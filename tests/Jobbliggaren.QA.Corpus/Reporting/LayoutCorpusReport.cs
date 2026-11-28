@@ -500,11 +500,13 @@ public static class LayoutCorpusReport
         L("  from anything this report prints (CLAUDE.md §5: no verdict without cited evidence).");
         L("  The two rendered halves are the discriminator; revisit if an arm ever publishes");
         L("  promoted field values.");
-        L("- **Three arms author a `\"Company, City\"` field line (#2353).** The two");
-        L("  `pdf-mixed-header-layouts-*` arms write it under a role line, and");
-        L("  `pdf-roleless-employer-line` writes it alone above the period. When the employer carries");
-        L("  an organisation form and the city is a known place, the line is read as the organisation:");
-        L("  the role line above it is the title, and with no role line the entry has no title. A");
+        L("- **Five arms author a `\"Company, City\"` field line (#2353).** The three");
+        L("  `pdf-mixed-header-layouts-*` arms write it under a role line,");
+        L("  `pdf-roleless-employer-line` writes it alone above a job's period, and");
+        L("  `pdf-degreeless-education-line` writes it alone above an education's period. When the");
+        L("  organisation carries an organisation form and the city is a known place, the line is read as");
+        L("  the organisation: the role line above it is the title, and with no role line the entry has no");
+        L("  title, or for an education no degree. A");
         L("  comma line without an organisation form, or with a place outside SCB's Swedish data,");
         L("  still splits into (Company, City) when it is the line the split reads, and no arm");
         L("  authors that population.");

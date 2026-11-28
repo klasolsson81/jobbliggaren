@@ -11,7 +11,7 @@ namespace Jobbliggaren.QA.Corpus;
 /// <summary>
 /// #2353 D4 over every PDF arm of the layout corpus. The extractor measures every page (the GetText
 /// mirror aligns), and its text equals the unjoined text except where a seam's <c>'\n'</c> became
-/// <c>' '</c>. No arm wraps a line today, so any join here would be a false one.
+/// <c>' '</c>.
 /// </summary>
 public sealed class PdfWrapJoinCorpusTests
 {
@@ -35,7 +35,18 @@ public sealed class PdfWrapJoinCorpusTests
         Enumerable.Range(0, unjoined.Length)
             .Where(i => result.RawText[i] != unjoined[i] && !(unjoined[i] == '\n' && result.RawText[i] == ' '))
             .ShouldBeEmpty();
-        result.RawText.ShouldBe(unjoined);
+
+        if (arm.WrappedItems is not { } items)
+        {
+            result.RawText.ShouldBe(unjoined);
+            return;
+        }
+
+        items.ShouldBeSubsetOf(result.RawText.Split('\n'));
+        var spans = items.Select(item => (Start: result.RawText.IndexOf(item, StringComparison.Ordinal), item.Length)).ToList();
+        Enumerable.Range(0, unjoined.Length)
+            .Where(i => result.RawText[i] != unjoined[i])
+            .ShouldAllBe(i => spans.Any(span => i > span.Start && i < span.Start + span.Length));
     }
 
     // The extraction before D4: GetText per page, pages joined by a line end, normalised.

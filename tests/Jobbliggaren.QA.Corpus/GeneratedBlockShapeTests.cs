@@ -48,6 +48,7 @@ public class GeneratedBlockShapeTests
             read.Title.ShouldBe(entry.Title, $"{stratum} #{generated.Index}");
             read.Organization.ShouldBe(entry.Organization, $"{stratum} #{generated.Index}");
             read.Period.ShouldBe(entry.Period, $"{stratum} #{generated.Index}");
+            read.Description.ShouldBe(entry.Description, $"{stratum} #{generated.Index}");
         }
     }
 

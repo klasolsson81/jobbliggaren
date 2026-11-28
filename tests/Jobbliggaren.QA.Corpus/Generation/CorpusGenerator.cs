@@ -2,6 +2,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 namespace Jobbliggaren.QA.Corpus.Generation;
 
@@ -219,7 +220,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
             new ParsedContact("Anna Andersson", "anna@example.com", "070-123 45 67",
                 Pick(SwedishCorpusLexicon.Locations, rng)),
             $"Erfaren {title.ToLowerInvariant()} med åtta års erfarenhet.",
-            [new ParsedExperience(title, org, "2021–2024", $"{title} — {org}\n2021–2024\n{bullet}")],
+            [Entry(title, org, "2021–2024", $"{title} — {org}\n2021–2024\n{bullet}")],
             [new ParsedEducation("KTH", "Civilingenjör", "2016–2021", "KTH Civilingenjör 2016–2021")],
             [.. SwedishCorpusLexicon.Skills.Take(3)],
             ["Svenska", "Engelska"]);
@@ -235,8 +236,8 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
             new ParsedContact("Bo Berg", "bo@example.com", "070-000 00 00", Pick(SwedishCorpusLexicon.Locations, rng)),
             $"Bakgrund som {title.ToLowerInvariant()} och {secondary}.",
             [
-                new ParsedExperience(title, org, "2020–2024", $"{title}, {org}, 2020–2024."),
-                new ParsedExperience(secondary, "Tidigare AB", "2012–2019", $"{secondary}, Tidigare AB, 2012–2019."),
+                Entry(title, org, "2020–2024", $"{title}, {org}, 2020–2024."),
+                Entry(secondary, "Tidigare AB", "2012–2019", $"{secondary}, Tidigare AB, 2012–2019."),
             ],
             [new ParsedEducation("Yrkeshögskola", "Diplom", "2010–2012", "Yrkeshögskola Diplom 2010–2012")],
             [.. SwedishCorpusLexicon.Skills.Take(2)],
@@ -256,7 +257,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact("Cecilia Carlsson", "cc@example.com", null, null),
             phrase,
-            [new ParsedExperience(phrase, null, "2022–2024", $"{phrase} 2022–2024")],
+            [Entry(phrase, null, "2022–2024", $"{phrase} 2022–2024")],
             [], [], ["Svenska"]);
         return (content, $"Cecilia Carlsson\n{phrase}", ResumeLanguage.Sv);
     }
@@ -267,7 +268,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact("John Smith", "john@example.com", "+44 20 1234 5678", "London"),
             $"Experienced {title} delivering scalable systems.",
-            [new ParsedExperience(title, "Globex", "2019-2024", $"{title} at Globex, 2019-2024\nLed a team of 8.")],
+            [Entry(title, "Globex", "2019-2024", $"{title} at Globex, 2019-2024\nLed a team of 8.")],
             [new ParsedEducation("MIT", "B.Sc.", "2015-2019", "MIT B.Sc. 2015-2019")],
             ["C#", "Go", "Kubernetes"], ["English"]);
         return (content, $"John Smith\n{title}", ResumeLanguage.En);
@@ -279,7 +280,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact($"D{noise}avid", $"d{noise}@example.com", "070 11 22 33", $"Stockholm{noise}"),
             $"Profil{noise} med erfarenhet{noise}.",
-            [new ParsedExperience($"Tekniker{noise}", $"Org{noise}", "20â€”21", $"Tekniker{noise} 20â€”21")],
+            [Entry($"Tekniker{noise}", $"Org{noise}", "20â€”21", $"Tekniker{noise} 20â€”21")],
             [], [Pick(SwedishCorpusLexicon.Skills, rng)], []);
         return (content, $"D{noise}avid\nTekniker{noise}{noise}", ResumeLanguage.Sv);
     }
@@ -292,7 +293,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact(name, "newcomer@example.com", null, location),
             "Recently arrived. Söker arbete. Open to work.",
-            [new ParsedExperience(track, "Tidigare arbete utomlands", null, $"{track}\nTidigare arbete utomlands")],
+            [Entry(track, "Tidigare arbete utomlands", null, $"{track}\nTidigare arbete utomlands")],
             [], [Pick(SwedishCorpusLexicon.Skills, rng)], ["Engelska", "Arabiska"]);
         return (content, $"{name}\nSöker arbete", ResumeLanguage.En);
     }
@@ -305,7 +306,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact("XY", "a@b.c", "\t\t\t", new string('Z', 500)),
             new string('å', 1000),
-            [new ParsedExperience(title, "Org", period, $"{title}, Org, {period}\n{rawText[..Math.Min(rawText.Length, 4000)]}")],
+            [Entry(title, "Org", period, $"{title}, Org, {period}\n{rawText[..Math.Min(rawText.Length, 4000)]}")],
             [], [], []);
         return (content, rawText, ResumeLanguage.Sv);
     }
@@ -317,7 +318,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         var content = new ParsedResumeContent(
             new ParsedContact("Erik Eriksson", "erik@example.com", "070-555 00 00", "Göteborg"),
             $"Systemvetare. Personnummer: {pnr}.",
-            [new ParsedExperience("Systemvetare", org, "2020–2024", $"Systemvetare, {org}, 2020–2024\nPnr {pnr}.")],
+            [Entry("Systemvetare", org, "2020–2024", $"Systemvetare, {org}, 2020–2024\nPnr {pnr}.")],
             [new ParsedEducation("GU", "Kandidat", "2016–2019", "GU Kandidat 2016–2019")],
             ["SQL", "C#"], ["Svenska"]);
         return (content, $"Erik Eriksson\n{pnr}\nSystemvetare", ResumeLanguage.Sv);
@@ -374,4 +375,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
         suffix.StartsWith(' ') ? baseName + suffix : baseName.ToLowerInvariant() + suffix;
 
     private static T Pick<T>(IReadOnlyList<T> items, Random rng) => items[rng.Next(items.Count)];
+
+    private static ParsedExperience Entry(string? title, string? organization, string? period, string rawText) =>
+        new(title, organization, period, rawText, EntryDescription.Text(rawText, organization));
 }

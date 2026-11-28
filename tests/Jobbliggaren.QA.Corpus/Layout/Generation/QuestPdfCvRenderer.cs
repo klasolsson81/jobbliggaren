@@ -448,6 +448,30 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>
+    /// #2353 (senior-cto-advisor 2026-11-29, ruling 1): the first education is headed by its
+    /// institution line alone, "Institution AB, City" over the period, with no degree line. Every other
+    /// line is <see cref="SingleColumn"/>'s.
+    /// </summary>
+    internal static byte[] DegreelessEducationLine(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m);
+            col.Item().Text(m.Headings.Education);
+            for (var i = 0; i < m.Educations.Count; i++)
+            {
+                var e = m.Educations[i];
+                col.Item().Text(i == 0 ? $"{e.Marker}, {m.City}" : $"{e.Degree} - {e.Marker}");
+                col.Item().Text(e.Period);
+            }
+
+            Section(col, m.Headings.Skills, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
     // ── shared building blocks ───────────────────────────────────────────────
 
     private static byte[] Render(Action<PageDescriptor> build) =>

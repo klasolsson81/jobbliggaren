@@ -168,7 +168,13 @@ export default async function CanonicalCvReviewPage({
           profile={profile}
           documentName={resume.name}
           notice={<CvPreamble preamble={findMasterVersion(resume)?.content.preamble ?? null} />}
-          languageChoice={<CvLanguageChoice resumeId={id} initialLanguage={resume.language} />}
+          languageChoice={
+            <CvLanguageChoice
+              resumeId={id}
+              initialLanguage={resume.language}
+              hasResolvedFindings={review?.verdicts.some((v) => v.userStatus === "Resolved") ?? false}
+            />
+          }
         />
       </div>
       <PageFeedback pageKey="cv-review" />

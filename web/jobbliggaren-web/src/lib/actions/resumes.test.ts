@@ -591,9 +591,22 @@ describe("setResumeLanguageAction", () => {
 
   it("429 → mapActionError's tooManyAttempts, and a network error → serverUnreachable", async () => {
     global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 429 }));
-    const limited = await setResumeLanguageAction(VALID_ID, "Sv");
-    expect(limited.success).toBe(false);
-    if (!limited.success) expect(limited.error).not.toBe("Det gick inte att byta språk. Försök igen om en stund.");
+    expect(await setResumeLanguageAction(VALID_ID, "Sv")).toEqual({
+      success: false,
+      error: "För många försök. Vänta en stund och försök igen.",
+    });
+
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 401 }));
+    expect(await setResumeLanguageAction(VALID_ID, "Sv")).toEqual({
+      success: false,
+      error: "Du är inte inloggad.",
+    });
+
+    global.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }));
+    expect(await setResumeLanguageAction(VALID_ID, "Sv")).toEqual({
+      success: false,
+      error: "Resursen hittades inte.",
+    });
 
     global.fetch = vi.fn().mockRejectedValue(new Error("network"));
     expect(await setResumeLanguageAction(VALID_ID, "Sv")).toEqual({

@@ -21,15 +21,18 @@ type WriteOutcome = { ok: true; at: Date } | { ok: false; error: string };
 export function CvLanguageChoice({
   resumeId,
   initialLanguage,
+  hasResolvedFindings = false,
 }: {
   resumeId: string;
   initialLanguage: ResumeLanguage;
+  hasResolvedFindings?: boolean;
 }) {
   const t = useTranslations("resumes.languageChoice");
   const format = useFormatter();
   const router = useRouter();
   const labelId = useId();
   const errorId = useId();
+  const noteId = useId();
   const groupRef = useRef<HTMLDivElement>(null);
 
   const [language, setLanguage] = useState<ResumeLanguage>(initialLanguage);
@@ -79,7 +82,7 @@ export function CvLanguageChoice({
       </span>
       <Segment
         aria-labelledby={labelId}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={[hasResolvedFindings ? noteId : null, error ? errorId : null].filter(Boolean).join(" ") || undefined}
         value={language}
         onChange={onChange}
         options={options}
@@ -96,6 +99,11 @@ export function CvLanguageChoice({
           {status}
         </p>
       )}
+      {hasResolvedFindings ? (
+        <p id={noteId} className="basis-full text-body-sm text-text-primary">
+          {t("resolvedNote")}
+        </p>
+      ) : null}
     </div>
   );
 }

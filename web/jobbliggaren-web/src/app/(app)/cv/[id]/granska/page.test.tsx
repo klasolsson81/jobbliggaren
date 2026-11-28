@@ -81,7 +81,7 @@ const RESUME = {
   language: "En",
 } as unknown as ResumeDetailDto;
 
-const REVIEW = { rubricVersion: "2.3.0" } as unknown as CvReviewDto;
+const REVIEW = { rubricVersion: "2.3.0", verdicts: [] } as unknown as CvReviewDto;
 
 function invoke(searchParams: { profile?: string } = {}) {
   return CanonicalCvReviewPage({
@@ -146,12 +146,25 @@ describe("/cv/[id]/granska — what the page hands the ledger", () => {
       const choice = lastPanelProps().languageChoice as React.ReactElement<{
         resumeId: string;
         initialLanguage: string;
+        hasResolvedFindings: boolean;
       }>;
       expect(isValidElement(choice)).toBe(true);
       expect(choice.type).toBe(CvLanguageChoice);
       expect(choice.props.resumeId).toBe(RESUME_ID);
       expect(choice.props.initialLanguage).toBe("En");
+      expect(choice.props.hasResolvedFindings).toBe(false);
     }
+  });
+
+  it("tells the language choice when the review holds an Åtgärdad mark", async () => {
+    getResumeReview.mockResolvedValue({
+      kind: "ok",
+      data: { ...REVIEW, verdicts: [{ criterionId: "C7", userStatus: "Resolved" }] },
+    });
+    render(await invoke());
+
+    const choice = lastPanelProps().languageChoice as React.ReactElement<{ hasResolvedFindings: boolean }>;
+    expect(choice.props.hasResolvedFindings).toBe(true);
   });
 });
 

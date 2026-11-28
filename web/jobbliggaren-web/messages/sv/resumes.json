@@ -167,7 +167,8 @@
     "swedish": "Svenska",
     "english": "Engelska",
     "saving": "Sparar…",
-    "savedAt": "Sparat {time}"
+    "savedAt": "Sparat {time}",
+    "resolvedNote": "Ett språkbyte tar bort markeringen Åtgärdad från anmärkningar som ändras."
   },
   "preview": {
     "trigger": "Öppna CV-filen",

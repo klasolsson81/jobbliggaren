@@ -420,4 +420,17 @@ describe("CvReviewPanel — review could not be loaded", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getByTestId("notice")).toBeInTheDocument();
   });
+
+  it("keeps the language choice", () => {
+    render(
+      <CvReviewPanel
+        review={null}
+        target={{ kind: "canonical", resumeId: "resume-1" }}
+        profile="Ats"
+        documentName="Mitt CV"
+        languageChoice={<div data-testid="language-choice" />}
+      />,
+    );
+    expect(screen.getByTestId("language-choice")).toBeInTheDocument();
+  });
 });

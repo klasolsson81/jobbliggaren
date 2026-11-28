@@ -32,6 +32,31 @@ beforeEach(() => {
 });
 
 describe("CvLanguageChoice", () => {
+  it("says before a switch that it removes Åtgärdad marks, only when there is one, and describes the group with it", () => {
+    const { rerender } = render(<CvLanguageChoice resumeId={RESUME_ID} initialLanguage="Sv" />);
+    expect(screen.queryByText(/Ett språkbyte tar bort/)).not.toBeInTheDocument();
+    expect(screen.getByRole("radiogroup")).not.toHaveAttribute("aria-describedby");
+
+    rerender(<CvLanguageChoice resumeId={RESUME_ID} initialLanguage="Sv" hasResolvedFindings />);
+    const note = screen.getByText(
+      "Ett språkbyte tar bort markeringen Åtgärdad från anmärkningar som ändras.",
+    );
+    expect(note).toBeVisible();
+    expect(screen.getByRole("radiogroup")).toHaveAttribute("aria-describedby", note.id);
+  });
+
+  it("describes the group with both the note and a refusal", async () => {
+    setResumeLanguageActionMock.mockResolvedValue({ success: false, error: "Det gick inte att byta språk. Försök igen om en stund." });
+    const user = userEvent.setup();
+    render(<CvLanguageChoice resumeId={RESUME_ID} initialLanguage="Sv" hasResolvedFindings />);
+
+    await user.click(screen.getByRole("radio", { name: "Engelska" }));
+
+    const alert = await screen.findByRole("alert");
+    const note = screen.getByText(/Ett språkbyte tar bort/);
+    expect(screen.getByRole("radiogroup").getAttribute("aria-describedby")?.split(" ")).toEqual([note.id, alert.id]);
+  });
+
   it("names the group with its visible label and checks the saved language", () => {
     render(<CvLanguageChoice resumeId={RESUME_ID} initialLanguage="En" />);
 

@@ -167,7 +167,8 @@
     "swedish": "Swedish",
     "english": "English",
     "saving": "Saving…",
-    "savedAt": "Saved {time}"
+    "savedAt": "Saved {time}",
+    "resolvedNote": "A language change removes the Fixed mark from findings that change."
   },
   "preview": {
     "trigger": "Open your CV file",

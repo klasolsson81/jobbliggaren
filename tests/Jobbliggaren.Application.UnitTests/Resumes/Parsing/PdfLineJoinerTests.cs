@@ -1,3 +1,4 @@
+using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
 using static Jobbliggaren.Infrastructure.Resumes.Parsing.PdfPageLines;
@@ -44,6 +45,9 @@ public class PdfLineJoinerTests
     [InlineData("the time from a reported defect.", "verified fix")]
     [InlineData("the time from a reported defect:", "verified fix")]
     [InlineData("the time from a reported defect…", "verified fix")]
+    [InlineData("the time from a reported defect!", "verified fix")]
+    [InlineData("the time from a reported defect?", "verified fix")]
+    [InlineData("the time from a reported defect;", "verified fix")]
     [InlineData("the time from a reported defect to a", "● verified fix")]
     [InlineData("the time from a reported defect to a", "- verified fix")]
     public void AWrapIsNotJoined_WhenTheTextSaysTheAuthorEndedTheLine(string previous, string next) =>
@@ -81,6 +85,15 @@ public class PdfLineJoinerTests
         joined.Provenance[0].Left.ShouldBe(72);
         joined.Provenance[1].Joined.ShouldBeFalse();
         joined.Provenance[1].Measured.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Join_RecordsTheFirstSegmentWithoutTheSpaceAroundIt()
+    {
+        var joined = PdfLineJoiner.Join(" the time from a reported defect to a \nverified fix",
+            [Full(), Line(1, 72, 40, 20)]).ShouldNotBeNull();
+
+        joined.Provenance[0].FirstSegmentLength.ShouldBe("the time from a reported defect to a".Length);
     }
 
     [Fact]
@@ -142,12 +155,29 @@ public class PdfLineJoinerTests
     public void Join_ContinuesAListItemAcrossADigitLedWrap_AndStartsTheNextItemAfresh()
     {
         const string text = "● Handled tickets for the school network with about\n1,200 users\n● Mentored two testers";
-        var lines = new[] { ItemLine(), Line(1, 108, 30, 30), new PhysicalLine(1, [new Word(90, 96), new Word(108, 160)]) };
+        var continuation = new PhysicalLine(1, [new Word(108, 138), new Word(143, 173)]);
+        var lines = new[] { ItemLine(), continuation, new PhysicalLine(1, [new Word(90, 96), new Word(108, 160)]) };
 
         var joined = PdfLineJoiner.Join(text, lines).ShouldNotBeNull();
 
         joined.Text.ShouldBe("● Handled tickets for the school network with about 1,200 users\n● Mentored two testers");
+        joined.Provenance[0].Left.ShouldBe(90);
+        joined.Provenance[0].SpaceWidth.ShouldBe(3);
     }
+
+    [Fact]
+    public void APersonnummerTheLayoutSplitInAListItem_IsFoundOnlyOnceTheWrapIsJoined()
+    {
+        const string text = "● Registered the case under the test number 811218\n9876 in the ticket system";
+
+        var joined = PdfLineJoiner.Join(text, [ItemLine(), Line(1, 108, 30, 30)]).ShouldNotBeNull();
+
+        CandidateCount(text).ShouldBe(0);
+        CandidateCount(joined.Text).ShouldBe(1);
+    }
+
+    private static int CandidateCount(string text) =>
+        PersonnummerScanner.Scan(PersonnummerTextNormalizer.Normalize(text, PersonnummerGapProfile.ExtractedDocumentText)).Count;
 
     [Fact]
     public void Join_IsNull_WhenTheLinesDoNotIndexTheText() =>

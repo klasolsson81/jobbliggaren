@@ -34,9 +34,8 @@ internal static class ReviewText
 
     /// <summary>
     /// The scored description bullets across all experience entries — the DESCRIPTION lines,
-    /// NOT the whole entry block. A1/A2/A6 must read the description, so on the staging arm
-    /// (where <c>Text</c> is the segmenter's verbatim block: header line, period line, then
-    /// the description) the header and any pure-period / organisation line are excluded
+    /// NOT the whole entry block. A1/A2/A6 must read the description, so the header and any
+    /// pure-period / organisation line are excluded
     /// (#487) — pre-fix the whole block was one "bullet", so A1 counted the employment DATES
     /// as a measurable result and A2 read the job TITLE instead of a verb. On the canonical
     /// arm <c>Text</c> is already the pure description (Fas 4b PR-4, D8).

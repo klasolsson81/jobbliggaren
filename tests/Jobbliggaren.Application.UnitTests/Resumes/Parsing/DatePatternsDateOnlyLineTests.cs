@@ -6,10 +6,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// <summary>
 /// #1060 β-3 follow-up — the promoted predicate's OWN surface.
 /// <c>DatePatterns.StripTrailingDate</c> / <c>DatePatterns.IsDateOnlyLine</c> became
-/// assembly-internal API (<c>DatePatterns</c> is <c>internal</c>, so the consumer set is closed
-/// and named: <c>HeadingDrivenResumeSegmenter.StripTrailingPeriod</c> and <c>EntryHeader</c> for the
-/// reduction, <c>HeadingDrivenResumeSegmenter.SplitTitleOrganization</c> and
-/// <c>EntryDescription.Lines</c> for the predicate), and until this file it had no direct test of its
+/// assembly-internal API (<c>DatePatterns</c> is <c>internal</c>, so the consumer set is closed),
+/// and until this file it had no direct test of its
 /// own: both readers exercised it only through their own behaviour, so the shared contract was
 /// asserted nowhere. A predicate two engines depend on is pinned where it lives.
 ///

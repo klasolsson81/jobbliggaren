@@ -183,8 +183,7 @@ public class HeadingDrivenResumeSegmenterTests
     public void Segment_BareCityInTheContactBlock_ExtractsItFromThePlaceLexicon()
     {
         // Klas's CV: "Göteborg" stands alone in the contact rail, with no label and no postal
-        // code. The kommun vocabulary comes from the versioned taxonomy snapshot (ADR 0043) —
-        // never a hand-written city list in C# (§5).
+        // code.
         var result = _sut.Segment(SidebarOrderCv);
 
         result.Content.Contact.Location.ShouldBe("Göteborg");

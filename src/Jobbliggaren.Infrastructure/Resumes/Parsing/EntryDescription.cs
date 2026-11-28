@@ -9,6 +9,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal static class EntryDescription
 {
+    internal static string? Text(string entryText, string? organization) =>
+        Lines(entryText, organization) is { Count: > 0 } lines ? string.Join('\n', lines) : null;
+
     internal static IReadOnlyList<string> Lines(string entryText, string? organization)
     {
         ArgumentNullException.ThrowIfNull(entryText);

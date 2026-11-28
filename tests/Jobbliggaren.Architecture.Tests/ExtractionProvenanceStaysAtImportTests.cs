@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Mono.Cecil;
 using Shouldly;
 
 namespace Jobbliggaren.Architecture.Tests;
@@ -24,16 +25,89 @@ public class ExtractionProvenanceStaysAtImportTests
     public void Only_the_extraction_port_the_import_and_the_parser_name_the_provenance_types()
     {
         var outside = new List<string>();
+        var inside = 0;
         foreach (var (relative, text) in SourceFiles())
         {
             if (AllowedFolders.Any(folder => relative.StartsWith(folder, StringComparison.Ordinal)))
+            {
+                inside += Mention.Count(StripComments(text));
                 continue;
+            }
 
             foreach (Match match in Mention.Matches(StripComments(text)))
                 outside.Add(relative + ": " + match.Value);
         }
 
+        inside.ShouldBeGreaterThan(0);
         outside.ShouldBeEmpty();
+    }
+
+    private static readonly string[] ProvenanceTypes =
+    [
+        "Jobbliggaren.Application.Resumes.Abstractions.CvTextProvenance",
+        "Jobbliggaren.Application.Resumes.Abstractions.CvLineProvenance",
+    ];
+
+    private static readonly string[] Owners =
+        ["ImportResumeCommandHandler", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
+
+    private static readonly string[] AllowedNamespaces =
+    [
+        "Jobbliggaren.Application.Resumes.Abstractions",
+        "Jobbliggaren.Application.Resumes.Commands.ImportResume",
+        "Jobbliggaren.Infrastructure.Resumes.Parsing",
+    ];
+
+    [Fact]
+    public void Only_the_extraction_port_the_import_and_the_parser_reference_the_provenance_types_in_IL()
+    {
+        var referencing = new List<TypeDefinition>();
+        foreach (var assembly in ProductionAssemblies.All)
+        {
+            using var definition = assembly.ReadDefinition();
+            referencing.AddRange(definition.MainModule.GetTypes().Where(References).Select(Outermost));
+        }
+
+        var names = referencing.Select(type => type.Name).Distinct(StringComparer.Ordinal).ToList();
+        Owners.ShouldBeSubsetOf(names);
+        referencing.Where(type => !AllowedNamespaces.Contains(type.Namespace))
+            .Select(type => type.FullName).Distinct(StringComparer.Ordinal).ShouldBeEmpty();
+    }
+
+    private static bool References(TypeDefinition type) =>
+        Signatures(type).Any(signature => ProvenanceTypes.Any(name => signature.Contains(name, StringComparison.Ordinal)));
+
+    private static IEnumerable<string> Signatures(TypeDefinition type)
+    {
+        if (type.BaseType is { } baseType)
+            yield return baseType.FullName;
+        foreach (var contract in type.Interfaces)
+            yield return contract.InterfaceType.FullName;
+        foreach (var field in type.Fields)
+            yield return field.FieldType.FullName;
+        foreach (var property in type.Properties)
+            yield return property.PropertyType.FullName;
+        foreach (var method in type.Methods)
+        {
+            yield return method.FullName;
+            if (!method.HasBody)
+                continue;
+            foreach (var variable in method.Body.Variables)
+                yield return variable.VariableType.FullName;
+            foreach (var instruction in method.Body.Instructions)
+            {
+                if (instruction.Operand is MemberReference member)
+                    yield return member.FullName;
+            }
+        }
+    }
+
+    private static TypeDefinition Outermost(TypeDefinition type)
+    {
+        while (type.DeclaringType is { } outer)
+            type = outer;
+
+        return type;
     }
 
     private static IEnumerable<(string Relative, string Text)> SourceFiles()

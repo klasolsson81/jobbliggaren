@@ -22,7 +22,7 @@ public class PdfPageLinesTests
         var version = typeof(UglyToad.PdfPig.PdfDocument).Assembly
             .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
 
-        version.ShouldStartWith("0.1.16");
+        version.ShouldMatch(@"^0\.1\.16(\+|$)");
     }
 
     [Fact]
@@ -44,6 +44,40 @@ public class PdfPageLinesTests
         lines[1].FirstWordWidth.ShouldBe(20);
         lines[1].SpaceWidth.ShouldBeNull();
     }
+
+    [Fact]
+    public void Align_GivesNoSpaceWidth_WhenALinesSmallestGapIsNotPositive()
+    {
+        GlyphBox[] letters = [.. Word("led", 72, 700), .. Word("the", 92, 700), .. Word("team", 106, 700)];
+
+        Align(1, "led the team", letters).ShouldNotBeNull()[0].SpaceWidth.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(690.9, "ab\ncd", 2)]
+    [InlineData(691.1, "ab cd", 1)]
+    public void Align_BreaksALineOnlyPastNineTenthsOfTheSmallerRoundedSize(double baseline, string text, int expected)
+    {
+        GlyphBox[] letters =
+        [
+            new("a", 72, 77, 700, 11), new("b", 77, 82, 700, 11),
+            new("c", 92, 97, baseline, 10.4), new("d", 97, 102, baseline, 10.4),
+        ];
+
+        Align(1, text, letters).ShouldNotBeNull().Count.ShouldBe(expected);
+    }
+
+    [Fact]
+    public void Align_NeverStartsALineAtASpace_AndComparesWithTheLastLetterThatIsNotOne()
+    {
+        GlyphBox[] letters = [Glyph('a', 72, 700), new(" ", 77, 82, 680, 11), Glyph('b', 82, 700)];
+
+        Align(1, "a b", letters).ShouldNotBeNull().Count.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Align_IsNull_WhenTheLettersHoldMoreThanTheLinesCharacters() =>
+        Align(1, "ab", [.. Word("abc", 72, 700)]).ShouldBeNull();
 
     [Fact]
     public void Align_IsNull_WhenTheTextHasAnotherLineCountThanTheLetters() =>

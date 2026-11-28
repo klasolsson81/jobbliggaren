@@ -30,8 +30,8 @@ public class LanguageSwitchFindingStatusTests
     public LanguageSwitchFindingStatusTests()
     {
         _currentUser.UserId.Returns(_userId);
-        StubEngineFor(ResumeLanguage.Sv, C7Warn("Ledde"), A1Fail());
-        StubEngineFor(ResumeLanguage.En, C7Warn("teamet"), A1Fail());
+        StubEngineFor(ResumeLanguage.Sv, C7Warn("tested"), A1Fail());
+        StubEngineFor(ResumeLanguage.En, C7Warn("Ledde"), A1Fail());
     }
 
     private RubricVersion Version => _rubricProvider.GetRubric().Version;
@@ -42,7 +42,9 @@ public class LanguageSwitchFindingStatusTests
 
     private static CvCriterionVerdict A1Fail() =>
         CvCriterionVerdict.Assessed("A1", RubricCategory.Content, CriterionVerdict.Fail,
-            [new TextSpanEvidence(new TextSpan(0, 13, "Ledde teamet."), "inget mätbart resultat")]);
+            [new TextSpanEvidence(new TextSpan(0, Description.Length, Description), "inget mätbart resultat")]);
+
+    private const string Description = "Ledde teamet and tested the release.";
 
     private void StubEngineFor(ResumeLanguage language, params CvCriterionVerdict[] verdicts) =>
         _engine.ReviewAsync(
@@ -58,7 +60,9 @@ public class LanguageSwitchFindingStatusTests
         var ct = TestContext.Current.CancellationToken;
         var clock = FakeDateTimeProvider.Default;
         var db = TestAppDbContextFactory.Create(
-            new FakeContentHydrationInterceptor(resumeContent: ResumeContent.Empty("Anna Andersson")));
+            new FakeContentHydrationInterceptor(resumeContent: new ResumeContent(
+                new PersonalInfo("Anna Andersson", null, null, null),
+                experiences: [new Experience("Exempel AB", "Testledare", new DateOnly(2020, 1, 1), new DateOnly(2023, 1, 1), Description)])));
         var seeker = JobSeeker.Register(_userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         db.JobSeekers.Add(seeker);
         var resume = Resume.Create(seeker.Id, "Mitt CV", "Anna Andersson", clock).Value;
@@ -70,7 +74,7 @@ public class LanguageSwitchFindingStatusTests
         var reconciler = new ResumeReviewReconciler(_engine, TestFindingFingerprinter.Instance, clock);
         await reconciler.ReconcileAsync(resume, autoResolveCriteria: null, ct);
         resume.SetFindingStatus(Version.ToString(), "C7", ReviewFindingStatus.Resolved,
-            TestFindingFingerprinter.Compute(Version, C7Warn("Ledde")), clock).IsSuccess.ShouldBeTrue();
+            TestFindingFingerprinter.Compute(Version, C7Warn("tested")), clock).IsSuccess.ShouldBeTrue();
         resume.SetFindingStatus(Version.ToString(), "A1", ReviewFindingStatus.Resolved,
             TestFindingFingerprinter.Compute(Version, A1Fail()), clock).IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(ct);

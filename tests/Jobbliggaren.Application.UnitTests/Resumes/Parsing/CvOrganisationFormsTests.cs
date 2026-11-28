@@ -21,7 +21,6 @@ public class CvOrganisationFormsTests
     [InlineData("Göteborgs Stad")]
     [InlineData("Beta Ltd")]
     [InlineData("Exempel A/S")]
-    [InlineData("Region Skåne")]
     [InlineData("AB Volvo")]
     [InlineData("Handelsbolaget Cajin")]
     [InlineData("Exempel AB, Göteborg")]
@@ -45,6 +44,23 @@ public class CvOrganisationFormsTests
     public void IsOrganisation_AFieldWithoutAWholeFormAndAName_NamesNone(string field) =>
         Lexicon.IsOrganisation(field).ShouldBeFalse();
 
+    [Theory]
+    [InlineData("Region Skåne")]
+    [InlineData("Västra Götalandsregionen")]
+    [InlineData("Region Jämtland Härjedalen")]
+    [InlineData("Region Skåne Hälso- och sjukvård")]
+    [InlineData("Västra Götalandsregionen, Göteborg")]
+    public void IsOrganisation_ARegionByItsName_NamesAnOrganisation(string field) =>
+        Lexicon.IsOrganisation(field).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("Region Manager")]
+    [InlineData("Region Syd")]
+    [InlineData("Region Jönköping")]
+    [InlineData("region Skåne")]
+    public void IsOrganisation_AFieldOpeningWithTheWordRegion_NamesNoRegion(string field) =>
+        Lexicon.IsOrganisation(field).ShouldBeFalse();
+
     private static MemoryStream Json(string organisationForms) => new(Encoding.UTF8.GetBytes(
         $$"""
         { "version": 9,
@@ -61,6 +77,8 @@ public class CvOrganisationFormsTests
     [InlineData("""{ "prefixes": ["Region Stockholm"] }""", "can never match")]
     [InlineData("""{ "suffixes": ["AB", " AB "] }""", "listed twice")]
     [InlineData("""{ "prefixes": ["Region", "Region"] }""", "listed twice")]
+    [InlineData("""{ "names": ["Region Skåne", "Region Skåne"] }""", "listed twice")]
+    [InlineData("""{ "names": ["Region|Skåne"] }""", "can never match")]
     public void Load_RefusesAnOrganisationFormThatCouldNeverMatch(string organisationForms, string reason) =>
         Should.Throw<InvalidOperationException>(() => CvParsingLexiconLoader.LoadFrom(Json(organisationForms)))
             .Message.ShouldContain(reason);

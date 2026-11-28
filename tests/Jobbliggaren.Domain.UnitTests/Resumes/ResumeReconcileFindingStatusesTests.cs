@@ -10,8 +10,8 @@ namespace Jobbliggaren.Domain.UnitTests.Resumes;
 // Fas 4b CV-motor v2 PR-8.1 (issue #657, epic #649, ADR 0093, local ADR 0097 §5; CTO-bind
 // docs/reviews/2026-07-09-fas4b-cv-v2-pr8-cto.md Q1/Q5/Q6). The version-scoped RECONCILE path on
 // the Resume aggregate: Resume.ReconcileFindingStatuses seeds/refreshes Open rows for the review's
-// currently-actionable (Fail/Warn) findings, drops now-passing Open rows, and NEVER touches a
-// user's Resolved/Ignored decision. It is the batch complement to SetFindingStatus (the single-row
+// currently-actionable (Fail/Warn) findings and drops now-passing Open rows. It is the batch
+// complement to SetFindingStatus (the single-row
 // upsert) and, unlike it, stamps ReviewedRubricVersion + raises ResumeReviewReconciledDomainEvent.
 // Version-scoped: rows of a different rubric version are inert (ADR 0097 §5 non-carry).
 //
@@ -113,7 +113,7 @@ public class ResumeReconcileFindingStatusesTests
     }
 
     // ---------------------------------------------------------------
-    // NEVER touches a user's decision (Resolved / Ignored)
+    // A user's decision (Resolved / Ignored)
     // ---------------------------------------------------------------
 
     [Fact]

@@ -1,7 +1,10 @@
 using System.Text;
+using Jobbliggaren.Application.Resumes;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Review;
 using QuestPDF.Fluent;
@@ -280,9 +283,8 @@ public class PdfWrapJoinFromPdfBytesTests
     }
 
     [Fact]
-    public void ThePersonnummerScan_FindsTheSameCandidates_InTheJoinedAndTheUnjoinedText()
+    public void ThePersonnummerScan_FindsTheSameCandidates_AcrossALowerCaseWrap()
     {
-        // A join only ever replaces a line end before a lower-case letter, so it cannot glue digits.
         // The scan runs on the joined text (ImportResumeCommandHandler); this pins that it finds what
         // it found before D4.
         const string paragraph =
@@ -333,5 +335,66 @@ public class PdfWrapJoinFromPdfBytesTests
             CvReviewContext.FromParsed(ResumeFromCvText(raw)), RenderProfile.Ats, TestContext.Current.CancellationToken);
 
         VerdictOf(review, "A9").ShouldBe(CriterionVerdict.Pass);
+    }
+
+    // The test user's shape (senior-cto-advisor D4, D11): list items indented with no glyph and no
+    // full stop, long enough to wrap. Every word after an item's first is lower-case, so every wrap
+    // in it is joined.
+    private static readonly string[] WrappingItems =
+    [
+        "Automated 35 regression tests for the booking flow and cut the regression cycle from two days to four hours for every release",
+        "Designed a test strategy for the payment service together with three development teams and the support team in both offices",
+        "Responsible for manual test cases for an insurance portal used by the customers of an insurer in the south of the country",
+        "Handled 40 support tickets a week for a municipal school network with about twelve hundred users across three schools",
+    ];
+
+    [Fact]
+    public async Task ItemsThatWrapInTheTestUsersShape_AreCitedWhole_AndAssessedOnTheSavedCv()
+    {
+        var pdf = QuestDocument.Create(container =>
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(2, Unit.Centimetre);
+                page.DefaultTextStyle(t => t.FontSize(11));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in (string[])["Testa Testsson", "testa@example.com | 070-000 00 00", "Experience",
+                                 "QA Engineer — Exempelbolaget AB", "2021 – 2024"])
+                        col.Item().Text(line);
+                    col.Item().PaddingLeft(18).Text(WrappingItems[0]);
+                    col.Item().PaddingLeft(18).Text(WrappingItems[1]);
+                    foreach (var line in (string[])["Test Analyst", "Fiktiva Konsult AB, Malmö", "2018 – 2021"])
+                        col.Item().Text(line);
+                    col.Item().PaddingLeft(18).Text(WrappingItems[2]);
+                    foreach (var line in (string[])["Support Technician — Exempel IT AB", "2016 – 2018"])
+                        col.Item().Text(line);
+                    col.Item().PaddingLeft(18).Text(WrappingItems[3]);
+                    foreach (var line in (string[])["Education", "BSc Computer Science — Exempeluniversitetet", "2015 – 2018"])
+                        col.Item().Text(line);
+                });
+            })).GeneratePdf();
+        UnjoinedText(pdf).Split('\n').ShouldNotContain(line => WrappingItems.Contains(line));
+
+        var raw = Extract(pdf).RawText;
+        WrappingItems.ShouldBeSubsetOf(raw.Split('\n'));
+        var parsed = ResumeFromCvText(raw);
+        parsed.Content.Experience.Count.ShouldBe(3);
+        var engine = new CvReviewEngine(RealRubricProvider(), RealClicheLexicon(), RealVerbMapper(), Analyzer(),
+            AllCorrectSpellChecker(), RealAllowlist(), RealCvConventionsProvider(), RealParsingLexicon());
+        var ct = TestContext.Current.CancellationToken;
+
+        var staging = await engine.ReviewAsync(CvReviewContext.FromParsed(parsed), RenderProfile.Ats, ct);
+        var content = ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parsed.Content));
+        var saved = await engine.ReviewAsync(
+            CvReviewContext.FromCanonical(content, ResumeContentLinearizer.Linearize(content), ResumeLanguage.En),
+            RenderProfile.Ats, ct);
+
+        foreach (var criterion in (string[])["A1", "A2", "A6"])
+        {
+            Verdict(staging, criterion).Evidence.OfType<TextSpanEvidence>()
+                .ShouldAllBe(evidence => WrappingItems.Contains(evidence.Span.Quote));
+            VerdictOf(saved, criterion).ShouldNotBe(CriterionVerdict.NotAssessed);
+        }
     }
 }

@@ -185,9 +185,11 @@ internal static class CvReviewFixtures
         string? organization = "Acme AB",
         string? period = "2021–2024",
         string? rawText = null,
-        IReadOnlyList<string>? bullets = null) =>
-        new(title, organization, period,
-            rawText ?? BuildEntryRawText(title, organization, period, bullets));
+        IReadOnlyList<string>? bullets = null)
+    {
+        var raw = rawText ?? BuildEntryRawText(title, organization, period, bullets);
+        return new(title, organization, period, raw, EntryDescription.Text(raw, organization));
+    }
 
     // The realistic entry shape HeadingDrivenResumeSegmenter emits: a header line
     // (title — organization), the period on its own line, then the description bullets — one

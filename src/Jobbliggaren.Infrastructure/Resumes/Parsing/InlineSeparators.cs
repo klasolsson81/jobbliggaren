@@ -65,17 +65,17 @@ internal static partial class InlineSeparators
     /// </remarks>
     internal static string TrimGlue(string item)
     {
-        var previous = item;
-        var current = item.Trim().Trim(GlueGlyphs).Trim();
+        var start = 0;
+        var end = item.Length;
+        while (start < end && IsGlueOrSpace(item[start]))
+            start++;
+        while (end > start && IsGlueOrSpace(item[end - 1]))
+            end--;
 
-        while (current.Length != previous.Length)
-        {
-            previous = current;
-            current = current.Trim().Trim(GlueGlyphs).Trim();
-        }
-
-        return current;
+        return item[start..end];
     }
+
+    private static bool IsGlueOrSpace(char c) => char.IsWhiteSpace(c) || Array.IndexOf(GlueGlyphs, c) >= 0;
 
     internal static readonly char[] GlueGlyphs = ['•', '-', '*', '·', '–', '—', '|'];
 }

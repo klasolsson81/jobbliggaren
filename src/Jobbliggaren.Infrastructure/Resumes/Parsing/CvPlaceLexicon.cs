@@ -28,8 +28,6 @@ internal sealed class CvPlaceLexicon
 
     internal string TatortVersion { get; }
 
-    internal int Count => _places.Count;
-
     /// <summary>The whole trimmed fragment is a place name. <see cref="ContactPatterns"/> asks this for
     /// every call site, after its own normalisation of the fragment.</summary>
     internal bool Contains(string fragment)

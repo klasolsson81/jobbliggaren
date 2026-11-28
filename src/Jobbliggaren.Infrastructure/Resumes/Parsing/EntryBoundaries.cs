@@ -276,30 +276,31 @@ internal static class EntryBoundaries
 
 /// <summary>
 /// The vocabularies an entry header is read against (#2353, senior-cto-advisor D8): the lexicon's
-/// organisation forms and the place lexicon. The boundary reader and the field reader ask these same
-/// predicates, so a line has one reading.
+/// organisation forms and the place lexicon.
 /// </summary>
-internal readonly record struct EntryVocabulary(CvParsingLexiconData Lexicon, CvPlaceLexicon Places)
+internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
+    internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
+
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>
     internal bool IsEmployerLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out var first, out var second, out _)
-        && Lexicon.IsOrganisation(first)
-        && ContactPatterns.IsBarePlace(second, Places);
+        && lexicon.IsOrganisation(first)
+        && ContactPatterns.IsBarePlace(second, places);
 
     /// <summary>"Testare — Exempel AB": the second field names an organisation and the first does not.</summary>
     internal bool IsRoleOrgLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out var first, out var second, out _)
-        && Lexicon.IsOrganisation(second)
-        && !Lexicon.IsOrganisation(first);
+        && lexicon.IsOrganisation(second)
+        && !lexicon.IsOrganisation(first);
 
     /// <summary>"Exempel Konsult, Göteborg": a comma and a known place after it.</summary>
     internal bool IsCommaPlaceLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out _, out var second, out var separator)
-        && separator == ", "
-        && ContactPatterns.IsBarePlace(second, Places);
+        && CvLineShapes.IsCommaSeparator(separator)
+        && ContactPatterns.IsBarePlace(second, places);
 
     /// <summary>A line the vocabularies read as an organisation: one that names an organisation
     /// ("Exempel AB", "Exempel AB, Göteborg"), or "X, known place".</summary>
-    internal bool IsOrganisationLine(string line) => Lexicon.IsOrganisation(line) || IsCommaPlaceLine(line);
+    internal bool IsOrganisationLine(string line) => IsOrganisation(line) || IsCommaPlaceLine(line);
 }

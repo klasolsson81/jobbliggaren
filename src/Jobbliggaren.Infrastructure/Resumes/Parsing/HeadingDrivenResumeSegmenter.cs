@@ -383,10 +383,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 break;
 
             var (title, organization) = SplitTitleOrganization(entry, vocabulary);
-            var description = EntryDescription.Lines(entry.Text, organization);
             result.Add(new ParsedExperience(
                 title, organization, ExtractPeriod(entry), entry.Text,
-                description.Count > 0 ? string.Join('\n', description) : null));
+                EntryDescription.Text(entry.Text, organization)));
         }
 
         return result;
@@ -580,7 +579,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // reading below, so "Employer, City" / role / period reads as it did.
         if (entry.Lines.Count >= 3
             && !DatePatterns.IsDateOnlyLine(entry.Lines[0])
-            && !vocabulary.Lexicon.IsOrganisation(entry.Lines[0])
+            && !vocabulary.IsOrganisation(entry.Lines[0])
             && vocabulary.IsOrganisationLine(entry.Lines[1])
             && DatePatterns.IsDateOnlyLine(entry.Lines[2]))
         {
@@ -624,7 +623,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // WHAT THIS TRANSFERS, named because three reviewers reconstructed it independently and the
         // tree did not carry it (bind 2026-08-01 §1-§3). Lines[1] now meets the separator table, so
         // a period-first template whose field line is written company-first ("Klarna AB - Backend-
-        // utvecklare") or as "Company, City" ("Verkstaden AB, Göteborg") now PROMOTES with the two
+        // utvecklare") now PROMOTES with the two
         // slots swapped, where it previously blocked on the missing Role. That is worse for that
         // user and it is accepted, for one reason: before this change the same line was assigned
         // WHOLE to Organization, so the block was standing in front of a FUSED field, not a correct

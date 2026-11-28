@@ -70,7 +70,8 @@ public class CvParsingLexiconIntegrityTests
         var lexicon = CvParsingLexiconFixture.Load();
 
         lexicon.OrganisationSuffixes.Count.ShouldBe(41);
-        lexicon.OrganisationPrefixes.Count.ShouldBe(5);
+        lexicon.OrganisationPrefixes.Count.ShouldBe(4);
+        lexicon.OrganisationNames.Count.ShouldBe(21);
     }
 
     /// <summary>

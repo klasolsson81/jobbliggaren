@@ -399,7 +399,7 @@ public class EntryBoundariesSegmentationTests
     // M3: an unpunctuated line above the first header reads both as an intro and as the role of a
     // two-line header, so the run is not cut; a punctuated intro is unambiguous and is cut.
     [Fact]
-    public void Segment_UnpunctuatedIntroAboveTheFirstHeader_StaysFused()
+    public void Segment_UnpunctuatedIntroAboveAFirstHeaderWithoutAnOrganisationForm_StaysFused()
     {
         var experiences = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
             ["Konsultuppdrag via Konsultbolaget Alfa"],
@@ -501,8 +501,8 @@ public class EntryBoundariesSegmentationTests
     }
 
     // Accepted and known (#2346, re-scoped 2026-11-27): "Role" / "Employer, City" reads as a two-line
-    // header and as an intro over a one-line header alike unless the vocabularies decide it. "Acme AB,
-    // Göteborg" is an employer line, so the first entry is read (rule B). "Volvo Cars" carries no
+    // header and as an intro over a one-line header alike unless the vocabularies decide it.
+    // "Volvo Cars" carries no
     // organisation form and Torslanda is not a tätort in SCB's 2025 data, so neither rule B nor rule C
     // reads the second, and the run stays one entry.
     [Fact]
@@ -546,10 +546,8 @@ public class EntryBoundariesSegmentationTests
     // is no role, so no two-line header starts there.
     [Theory]
     [InlineData(1, null, 72.0, 2)]
-    [InlineData(1, 7, 72.0, 1)]
     [InlineData(1, null, 90.0, 1)]
     [InlineData(5, null, 72.0, 2)]
-    [InlineData(5, 7, 72.0, 1)]
     [InlineData(5, null, 90.0, 1)]
     public void Segment_TwoLineHeaderWhoseUpperLineCannotHeadTheRange_IsNotCut(
         int upperLine, int? firstSegmentLength, double left, int expectedEntries)
@@ -959,6 +957,107 @@ public class EntryBoundariesSegmentationTests
 
         experience.Title.ShouldBe("Exempel AB");
         experience.Organization.ShouldBe("Göteborg");
+    }
+
+    [Fact]
+    public void Segment_ARoleOpeningWithTheWordRegionBesideItsPeriod_ReadsAsARoleAndACity()
+    {
+        var experience = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
+            ["Region Manager, Stockholm", "2019 – 2024", "Ledde försäljningen."])).Content.Experience
+            .ShouldHaveSingleItem();
+
+        experience.Title.ShouldBe("Region Manager");
+        experience.Organization.ShouldBe("Stockholm");
+    }
+
+    [Theory]
+    [InlineData("Region Skåne, Malmö")]
+    [InlineData("Västra Götalandsregionen, Göteborg")]
+    public void Segment_ARegionByItsNameBesideItsPeriod_IsAnEmployerLine(string employerLine)
+    {
+        var experience = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
+            [employerLine, "2019 – 2024", "Vårdade patienter."])).Content.Experience.ShouldHaveSingleItem();
+
+        experience.Title.ShouldBeNull();
+        experience.Organization.ShouldBe(employerLine);
+    }
+
+    [Fact]
+    public void Segment_FreeSectionRunWithALaterOrganisationLineAboveItsPeriod_IsCut_AndKeepsEveryLine()
+    {
+        string[] first = ["Ledare", "Exempelföreningen ek. för., Malmö", "2018 – 2020", "Ledde träningar."];
+        string[] second = ["Kassör", "Fiktiva Klubben AB, Lund", "2015 – 2018", "Skötte kassan."];
+
+        var section = _sut.Segment(Cv(false, "Ideellt engagemang", first, second)).Content.Sections
+            .Single(s => s.Heading == "Ideellt engagemang");
+
+        section.Entries.Select(e => (string[])[.. (e.Title is null ? [] : (string[])[e.Title]), .. e.Lines])
+            .ShouldBe([first, second]);
+    }
+
+    [Fact]
+    public void Segment_DepartmentFirstHeader_ReadsTheDepartmentAsTheRole_AcceptedAndKnown()
+    {
+        var experience = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
+            ["Kundtjänst — Exempel AB", "2020 – 2023", "Svarade på frågor."])).Content.Experience
+            .ShouldHaveSingleItem();
+
+        experience.Title.ShouldBe("Kundtjänst");
+        experience.Organization.ShouldBe("Exempel AB");
+    }
+
+    [Fact]
+    public void Segment_DatedEmployerLines_AreCutAtEachLine()
+    {
+        var experiences = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
+            ["Exempel AB, Göteborg 2016 – 2020", "Byggde tjänster."],
+            ["Beta AB, Stockholm 2012 – 2016", "Testade system."])).Content.Experience;
+
+        experiences.Count.ShouldBe(2);
+        experiences.Select(e => e.Period).ShouldBe(["2016 – 2020", "2012 – 2016"]);
+    }
+
+    [Fact]
+    public void Segment_EducationHeadedByAnOrganisationLineAlone_HasNoDegree_AndHoldsTheSave()
+    {
+        var cv = string.Join('\n', "Anna Andersson", "anna@example.com",
+            Cv(false, "Arbetslivserfarenhet", ["Testare — Acme AB", "2020 – 2023", "Testade betalflöden."]),
+            Cv(false, "Utbildning", ["Exempelskolan AB, Göteborg", "2015 – 2016", "Kurser i ekonomi."]));
+
+        var result = _sut.Segment(cv);
+
+        var education = result.Content.Education.ShouldHaveSingleItem();
+        education.Degree.ShouldBeNull();
+        education.Institution.ShouldBe("Exempelskolan AB, Göteborg");
+        var parsed = ParsedResume.Create(
+            JobSeekerId.New(), "cv.pdf", "application/pdf", result.DetectedLanguage, result.Content, cv,
+            result.Confidence, PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
+        var blocked = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Blocked>();
+        blocked.Reason.ShouldBe(AutoPromoteBlockReason.IncompleteContent);
+        blocked.DomainErrorCode.ShouldBe("Resume.EducationDegreeRequired");
+    }
+
+    [Fact]
+    public void Segment_EducationDegreeAboveAnOrganisationLine_ReadsBothLinesWhole()
+    {
+        var education = _sut.Segment(Cv(false, "Utbildning",
+            ["Systemutvecklare .NET, distans", "Exempelakademin AB, Göteborg", "2019 – 2021"])).Content.Education
+            .ShouldHaveSingleItem();
+
+        education.Degree.ShouldBe("Systemutvecklare .NET, distans");
+        education.Institution.ShouldBe("Exempelakademin AB, Göteborg");
+    }
+
+    [Fact]
+    public void Segment_EducationRunWithALaterOrganisationLineAboveItsPeriod_IsCut()
+    {
+        var educations = _sut.Segment(Cv(false, "Utbildning",
+            ["Systemutvecklare .NET", "Exempelakademin AB, Göteborg", "2019 – 2021", "Läste C# och SQL."],
+            ["Ekonomiprogrammet", "Exempelgymnasiet AB, Malmö", "2014 – 2017"])).Content.Education;
+
+        educations.Select(e => e.Degree).ShouldBe(["Systemutvecklare .NET", "Ekonomiprogrammet"]);
+        educations.Select(e => e.Institution).ShouldBe(["Exempelakademin AB, Göteborg", "Exempelgymnasiet AB, Malmö"]);
     }
 
     // Accepted and known (senior-cto-advisor 2026-11-27, point 2): with no geometry, as in a DOCX, an

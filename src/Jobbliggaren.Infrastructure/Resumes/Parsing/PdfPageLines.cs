@@ -25,7 +25,7 @@ internal static class PdfPageLines
 
         public double FirstWordWidth => Words[0].Right - Words[0].Left;
 
-        /// <summary>The line's smallest gap between two words; null for a one-word line or when no gap is positive.</summary>
+        /// <summary>The line's smallest gap between two words; null for a one-word line.</summary>
         public double? SpaceWidth { get; } = SmallestGap(Words);
 
         private static double? SmallestGap(IReadOnlyList<Word> words)

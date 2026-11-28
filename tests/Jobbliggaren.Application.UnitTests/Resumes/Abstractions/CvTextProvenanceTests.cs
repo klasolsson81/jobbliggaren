@@ -49,13 +49,18 @@ public class CvTextProvenanceTests
         // count), and the import hands both on unchanged. If that invariant breaks, the segmenter reads
         // the text as if nothing was measured.
         var sut = CvParsingLexiconFixture.Segmenter();
-        const string text = "Anna Andersson\nanna@example.com\n\nProfil\nTestare med tio års erfarenhet.";
-        var foreign = CvTextProvenance.For("En rad", [new CvLineProvenance(12, 90.0, 3.05)]);
+        const string text = "Anna Andersson\nanna@example.com\n\nProfil\nTestare med tio års erfarenhet.\n\n"
+            + "Arbetslivserfarenhet\nSystemutvecklare\nExempel Konsult\n2019 – 2024\nByggde integrationer.\n"
+            + "Backend-utvecklare\nExempel Data\n2015 – 2019\nByggde tjänster.";
+        var count = text.Split('\n').Length + 1;
+        var foreign = CvTextProvenance.For(string.Join('\n', Enumerable.Repeat("En rad", count)),
+            [.. Enumerable.Repeat(new CvLineProvenance(12, 90.0, 3.05), count)]);
 
         var withForeign = sut.Segment(text, foreign);
         var withNone = sut.Segment(text);
 
         withForeign.Content.Profile.ShouldBe(withNone.Content.Profile);
         withForeign.Content.Contact.ShouldBe(withNone.Content.Contact);
+        withForeign.Content.Experience.Count.ShouldBe(withNone.Content.Experience.Count);
     }
 }

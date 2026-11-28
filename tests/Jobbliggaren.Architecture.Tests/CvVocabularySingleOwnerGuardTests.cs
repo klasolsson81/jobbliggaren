@@ -31,7 +31,7 @@ public partial class CvVocabularySingleOwnerGuardTests
             PlaceLexiconDeclaration().Matches(text)
                 .Select(m => m.Groups["name"].Value)
                 .Distinct(StringComparer.Ordinal)
-                .Any(name => Regex.IsMatch(text, $@"\b{Regex.Escape(name)}\s*\.\s*Contains\s*\(",
+                .Any(name => Regex.IsMatch(text, $@"\b{Regex.Escape(name)}\s*\??\.\s*Contains\s*\(",
                     RegexOptions.CultureInvariant)),
             allowed);
 
@@ -57,7 +57,7 @@ public partial class CvVocabularySingleOwnerGuardTests
             "hittade ingen fråga mot organisationsformerna i CvParsingLexicon.cs — antingen har ägaren " +
             "flyttat (uppdatera listan) eller så matchar inte mönstret längre.");
         offenders.ShouldBeEmpty(
-            "Dessa filer frågar OrganisationSuffixes/OrganisationPrefixes direkt i stället för via " +
+            "Dessa filer frågar OrganisationSuffixes/OrganisationPrefixes/OrganisationNames direkt i stället för via " +
             $"CvParsingLexiconData.IsOrganisation: {string.Join(", ", offenders)}.");
     }
 
@@ -94,7 +94,7 @@ public partial class CvVocabularySingleOwnerGuardTests
     [GeneratedRegex(@"\bCvPlaceLexicon\s+(?<name>[A-Za-z_]\w*)\b(?!\s*\()", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceLexiconDeclaration();
 
-    [GeneratedRegex(@"\bOrganisation(Suffixes|Prefixes)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
+    [GeneratedRegex(@"\bOrganisation(Suffixes|Prefixes|Names)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
         RegexOptions.CultureInvariant)]
     private static partial Regex OrganisationFormsQuery();
 

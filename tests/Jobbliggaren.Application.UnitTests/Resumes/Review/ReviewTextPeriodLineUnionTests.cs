@@ -79,8 +79,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Review;
 /// other or widened to inputs both predicates reach.</para>
 ///
 /// <para><b>Why THIS layout, and it is load-bearing.</b> Every case runs the REAL
-/// <c>HeadingDrivenResumeSegmenter</c> over a "Title / Company / Dates / bullet" CV — the layout
-/// <c>DescriptionBullets</c>' own docblock names. The date row is then <c>Lines[2]</c>, the
+/// <c>HeadingDrivenResumeSegmenter</c> over a "Title / Company / Dates / bullet" CV. The date row
+/// is then <c>Lines[2]</c>, the
 /// organisation is genuinely "Acme AB", and the organisation-equality test at the call site
 /// CANNOT fire on the date row. That is what isolates the period test: in the two-line
 /// "Title / Dates" layout the segmenter fabricates the date row into <c>Organization</c> and the

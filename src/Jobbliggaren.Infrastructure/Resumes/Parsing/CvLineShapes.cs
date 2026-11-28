@@ -21,12 +21,14 @@ internal static class CvLineShapes
 
     // Read in this order, not by position in the line, so "Role — Employer, City" splits on the dash.
     // A separator that also joins two prose clauses reads a header only when it starts upper-case.
-    private static readonly HeaderSeparator[] HeaderSeparators =
+    private const string CommaSeparator = ", ";
+
+    private static readonly HeaderSeparator[] TitleOrgSeparators =
     [
         new(" — ", JoinsProse: false),
         new(" – ", JoinsProse: false),
         new(" - ", JoinsProse: false),
-        new(", ", JoinsProse: true),
+        new(CommaSeparator, JoinsProse: true),
         new(" | ", JoinsProse: false),
         new(" @ ", JoinsProse: false),
         new(" at ", JoinsProse: true),
@@ -36,8 +38,6 @@ internal static class CvLineShapes
 
     /// <summary>The list-item glyphs, for a caller that composes them with another set.</summary>
     internal static IReadOnlyList<char> MarkerGlyphList => MarkerGlyphs;
-
-    internal static bool IsMarker(char c) => Markers.Contains(c);
 
     /// <summary>The line's first non-space character is a list-item glyph.</summary>
     internal static bool IsMarkerLed(string line)
@@ -62,7 +62,9 @@ internal static class CvLineShapes
 
     /// <summary>A header that starts in lower case is read only on a separator that never joins prose.</summary>
     internal static bool ReadsLowercaseHeader(string separator) =>
-        HeaderSeparators.Any(s => !s.JoinsProse && s.Token == separator);
+        TitleOrgSeparators.Any(s => !s.JoinsProse && s.Token == separator);
+
+    internal static bool IsCommaSeparator(string separator) => separator == CommaSeparator;
 
     /// <summary>
     /// Splits an entry header into its two fields on the first separator in table order. A trailing
@@ -72,7 +74,7 @@ internal static class CvLineShapes
         string line, out string title, out string organization, out string separator)
     {
         var text = DatePatterns.StripTrailingDate(line.Trim());
-        foreach (var candidate in HeaderSeparators)
+        foreach (var candidate in TitleOrgSeparators)
         {
             var index = text.IndexOf(candidate.Token, StringComparison.OrdinalIgnoreCase);
             if (index > 0 && index + candidate.Token.Length < text.Length)

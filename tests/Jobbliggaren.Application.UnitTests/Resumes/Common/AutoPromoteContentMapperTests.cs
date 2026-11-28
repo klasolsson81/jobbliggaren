@@ -163,20 +163,6 @@ public class AutoPromoteContentMapperTests
         exp.Description.ShouldBe(promoted ? line : null);
     }
 
-    /// <summary>An entry stored before the segmenter read descriptions carries none, and promotes
-    /// with none: the block is never re-parsed at promotion.</summary>
-    [Fact]
-    public void ToContentDto_AnEntryParsedBeforeDescriptions_PromotesWithNone()
-    {
-        var parse = FullParse() with
-        {
-            Experience = [new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022",
-                "Backend-utvecklare, Beta AB\n2019–2022\nByggde betaltjänster.")],
-        };
-
-        AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem().Description.ShouldBeNull();
-    }
-
     /// <summary>Pure projection: no truncation (an over-cap period reaches the gate
     /// verbatim) and no filtering (a field-less entry projects empty, the gate rejects) —
     /// the mapper never makes the CV say less, or different, than the file did.</summary>

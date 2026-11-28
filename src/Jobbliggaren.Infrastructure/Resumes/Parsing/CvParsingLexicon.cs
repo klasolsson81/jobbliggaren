@@ -24,7 +24,10 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> NameParticles,
     FrozenSet<string> LocationLabels,
     FrozenSet<string> OrganisationSuffixes,
-    FrozenSet<string> OrganisationPrefixes)
+    FrozenSet<string> OrganisationPrefixes,
+    FrozenSet<string> OrganisationNames,
+    int LongestOrganisationSuffix,
+    int LongestOrganisationName)
 {
     /// <summary>
     /// Is this line a CV-title BANNER ("Curriculum Vitae", "Meritförteckning", "- CV")? (#428, #898.)
@@ -48,7 +51,8 @@ internal sealed record CvParsingLexiconData(
     /// <summary>
     /// Does this entry-header field name an organisation (#2353, senior-cto-advisor D8)? It does when
     /// one of its items ends in a legal-form or public-body word ("Exempel AB", "Exempel AB, Göteborg",
-    /// "Lerums kommun") or opens with a prefix form and goes on ("Region Skåne", "AB Volvo").
+    /// "Lerums kommun"), opens with a prefix form and goes on ("AB Volvo"), or is one of the regions by
+    /// name or begins with one ("Region Skåne", "Västra Götalandsregionen").
     ///
     /// <para>A form matches whole words, case-sensitively, and never alone. "Karlstad" does not end in
     /// the word "stad", "as" is not "AS", and a lone "SE" names no company.</para>
@@ -58,13 +62,19 @@ internal sealed record CvParsingLexiconData(
         foreach (var item in InlineSeparators.Split(field))
         {
             var words = CvParsingLexiconLoader.OrganisationWords(item);
+            for (var count = 1; count <= words.Length && count <= LongestOrganisationName; count++)
+            {
+                if (OrganisationNames.Contains(string.Join(' ', words[..count])))
+                    return true;
+            }
+
             if (words.Length < 2)
                 continue;
 
             if (OrganisationPrefixes.Contains(words[0]))
                 return true;
 
-            for (var count = 1; count < words.Length; count++)
+            for (var count = 1; count < words.Length && count <= LongestOrganisationSuffix; count++)
             {
                 if (OrganisationSuffixes.Contains(string.Join(' ', words[^count..])))
                     return true;
@@ -228,6 +238,8 @@ internal static partial class CvParsingLexiconLoader
             displayForms[key] = form;
         }
 
+        var suffixes = LoadOrganisationForms(file, file.OrganisationForms?.Suffixes, OrganisationFormKind.Suffix);
+        var names = LoadOrganisationForms(file, file.OrganisationForms?.Names, OrganisationFormKind.Name);
         return new CvParsingLexiconData(
             file.Version,
             headingMap.ToFrozenDictionary(StringComparer.Ordinal),
@@ -242,8 +254,11 @@ internal static partial class CvParsingLexiconLoader
             LoadNameParticles(file),
             (file.ContactLabels?.Location ?? []).Select(l => l.Trim().ToLowerInvariant())
                 .Where(l => l.Length > 0).ToFrozenSet(StringComparer.Ordinal),
-            LoadOrganisationForms(file, file.OrganisationForms?.Suffixes, "suffix"),
-            LoadOrganisationForms(file, file.OrganisationForms?.Prefixes, "prefix"));
+            suffixes,
+            LoadOrganisationForms(file, file.OrganisationForms?.Prefixes, OrganisationFormKind.Prefix),
+            names,
+            LongestForm(suffixes),
+            LongestForm(names));
     }
 
     /// <summary>
@@ -257,8 +272,9 @@ internal static partial class CvParsingLexiconLoader
     /// compared with a field's first word. A form listed twice also fails loud, since the set would
     /// swallow it. An absent block is not an error: it only narrows what is recognised.</para>
     /// </summary>
-    private static FrozenSet<string> LoadOrganisationForms(LexiconFile file, string[]? forms, string kind)
+    private static FrozenSet<string> LoadOrganisationForms(LexiconFile file, string[]? forms, OrganisationFormKind kind)
     {
+        var noun = kind.ToString().ToLowerInvariant();
         var stored = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (var raw in forms ?? [])
@@ -267,10 +283,10 @@ internal static partial class CvParsingLexiconLoader
                 continue;
 
             var words = OrganisationWords(raw);
-            if (words.Length == 0 || InlineSeparators.Split(raw).Length > 1 || (kind == "prefix" && words.Length > 1))
+            if (words.Length == 0 || InlineSeparators.Split(raw).Length > 1 || (kind == OrganisationFormKind.Prefix && words.Length > 1))
             {
                 throw new InvalidOperationException(
-                    $"CV-parsing lexicon v{file.Version}: the organisation {kind} '{raw}' can never match a " +
+                    $"CV-parsing lexicon v{file.Version}: the organisation {noun} '{raw}' can never match a " +
                     "field. A form must keep at least one word after the glue is trimmed, hold none of the " +
                     "glyphs a field is split on, and a prefix must be one word. Fail loud, not silently dead.");
             }
@@ -278,12 +294,22 @@ internal static partial class CvParsingLexiconLoader
             if (!stored.Add(string.Join(' ', words)))
             {
                 throw new InvalidOperationException(
-                    $"CV-parsing lexicon v{file.Version}: the organisation {kind} '{raw}' is listed twice.");
+                    $"CV-parsing lexicon v{file.Version}: the organisation {noun} '{raw}' is listed twice.");
             }
         }
 
         return stored.ToFrozenSet(StringComparer.Ordinal);
     }
+
+    private enum OrganisationFormKind
+    {
+        Suffix,
+        Prefix,
+        Name,
+    }
+
+    private static int LongestForm(FrozenSet<string> forms) =>
+        forms.Count == 0 ? 0 : forms.Max(form => form.Split(' ').Length);
 
     /// <summary>
     /// THE organisation-form normaliser (#2353): the glue trimmed, then the whitespace-separated words.
@@ -471,5 +497,5 @@ internal static partial class CvParsingLexiconLoader
     private sealed record ContactLabelsFile(string[]? Location);
 
     /// <summary>v8 (#2353): the legal-form and public-body words an employer field ends in or opens with.</summary>
-    private sealed record OrganisationFormsFile(string[]? Suffixes, string[]? Prefixes);
+    private sealed record OrganisationFormsFile(string[]? Suffixes, string[]? Prefixes, string[]? Names);
 }

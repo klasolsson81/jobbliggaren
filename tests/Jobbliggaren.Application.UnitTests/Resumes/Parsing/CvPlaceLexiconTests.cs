@@ -20,6 +20,7 @@ public class CvPlaceLexiconTests
     [InlineData("Mölnlycke")]
     [InlineData("Öjersjö")]
     [InlineData("Göteborg")]
+    [InlineData("Solna")]
     [InlineData("åkersberga")]
     [InlineData(" Åkersberga ")]
     public void TheShippedVocabulary_HoldsKommunerAndTätorter_AsWholeFragments(string place) =>
@@ -39,6 +40,16 @@ public class CvPlaceLexiconTests
 
         places.TatortVersion.ShouldBe("2025.v1");
         places.KommunVersion.ShouldBe(CriterionReferenceLoader.LoadKommuner().Version);
+    }
+
+    [Fact]
+    public void EverySCBKommun_IsAPlace()
+    {
+        var places = CvParsingLexiconFixture.Places();
+
+        CriterionReferenceLoader.LoadKommuner().Kommuner
+            .SelectMany(kommun => PlaceNames.Keys(kommun.Name))
+            .ShouldAllBe(name => places.Contains(name));
     }
 
     [Theory]

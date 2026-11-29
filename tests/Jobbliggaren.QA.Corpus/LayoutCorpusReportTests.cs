@@ -77,8 +77,11 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>af0f5864</c> on 2026-11-26 (#2249), in the same commit as the
     /// regeneration: entry boundaries read without blank lines move the product.</para>
+    ///
+    /// <para>Bumped to <c>8960f8d0</c> on 2026-11-29 (#2353), in the same commit as the
+    /// regeneration.</para>
     /// </summary>
-    private const string BaseCommit = "af0f5864";
+    private const string BaseCommit = "8960f8d0";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

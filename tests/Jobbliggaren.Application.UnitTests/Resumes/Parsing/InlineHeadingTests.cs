@@ -195,6 +195,12 @@ public class InlineHeadingTests
         Detect("Erfarenhet", JobOne, "Projekt:", "Ett urval av mina projekt.", JobTwo)
             .Headings.ShouldHaveSingleItem().Heading.ShouldBe("Erfarenhet");
 
+    // R1 reads only inside Experience and Education: elsewhere a colon heading reads as before.
+    [Fact]
+    public void Detect_ColonHeadingInsideAListSectionAboveAJob_IsAHeadingAsBefore() =>
+        Detect("Kompetenser", "C#, SQL", "Projekt:", "Ett urval av mina projekt.", JobTwo)
+            .Headings.Select(h => h.Heading).ShouldBe(["Kompetenser", "Projekt"]);
+
     // C-2 (a): a label with no entry above it in its occurrence is lead.
     [Fact]
     public void Segment_ColonLabelAboveTheFirstJob_IsRoutedUnderTheSectionsHeading()

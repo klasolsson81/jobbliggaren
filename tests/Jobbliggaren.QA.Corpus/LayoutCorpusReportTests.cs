@@ -55,7 +55,7 @@ public sealed class LayoutCorpusReportTests
     /// <summary>The commit this baseline's branch is BASED on — its merge-base, not a commit that
     /// can reproduce the file. Stated that way because the looser reading is false and was read as
     /// a defect: on any PR that changes the product, the baseline beside it carries rows the base
-    /// commit cannot produce, and this one does (rows 22 and 23 do not exist at <c>d435a9c4</c>).
+    /// commit cannot produce.
     /// What the string answers is "what was this measured AGAINST", which is the question a
     /// baseline diff asks. It has two homes — here and the committed baseline's own header — and
     /// nothing checks them against each other, so bump it DELIBERATELY when regenerating, never as
@@ -182,7 +182,7 @@ public sealed class LayoutCorpusReportTests
         // docx-label-first rows promoted, and for the whole of β-1 and β-2 no case in the corpus
         // blocked on IncompleteContent and no row carried a Domain code.
         //
-        // SINCE #1060 β-3 ONE ROW DOES AGAIN: docx-irreducible-unattributed-experience blocks on
+        // SINCE #1060 β-3 docx-irreducible-unattributed-experience blocks on
         // IncompleteContent and publishes Resume.ExperienceCompanyRequired. Written in the past
         // tense above because the sentence was true when written and this file is the record of
         // what was measured when — but a reader at HEAD must not take it for the present.
@@ -190,8 +190,8 @@ public sealed class LayoutCorpusReportTests
         // WHAT THAT DOES AND DOES NOT RESTORE, because the distinction is the whole point of this
         // assert. It restores the Domain-code COLUMN, and therefore the tracked baseline: a
         // regression in that propagation now moves a published cell. It does NOT re-arm THIS
-        // assert, whose red condition is READABILITY (BlockDetailUnreadable), and whose two causes
-        // were already exercised by rows 16 and 17. There is exactly one LogLeftPending call site,
+        // assert, whose red condition is READABILITY (BlockDetailUnreadable).
+        // There is exactly one LogLeftPending call site,
         // so a code-bearing row arms no second placeholder — a regression sending null or a
         // non-string in BlockDetail still yields matches.Count == 1, Unreadable false, and this
         // assert green. The earlier revision said a code-bearing row would fix "here"; it fixes

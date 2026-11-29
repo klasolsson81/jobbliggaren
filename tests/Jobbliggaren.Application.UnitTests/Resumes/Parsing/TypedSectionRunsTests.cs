@@ -436,6 +436,53 @@ public class TypedSectionRunsTests
         content.Sections.ShouldBeEmpty();
     }
 
+    // ── A sentence below a role is never its employer (L3b) ────────────────────────
+
+    [Fact]
+    public void Segment_RoleOverAProseLine_ReadsNoOrganisation()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Frilansande fotograf", "Fotograferade bröllop och evenemang."], EntryOne)).Content;
+
+        var experience = content.Experience[0];
+        experience.Title.ShouldBe("Frilansande fotograf");
+        experience.Organization.ShouldBeNull();
+        experience.Description.ShouldBe("Fotograferade bröllop och evenemang.");
+    }
+
+    [Fact]
+    public void AutoPromoteGate_RoleOverAProseLine_IsBlockedOnTheMissingEmployer()
+    {
+        var cv = Cv(false, Experience, ["Frilansande fotograf", "Fotograferade bröllop och evenemang."]);
+        var result = _sut.Segment(cv);
+
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Segment_RoleOverAnOrganisationLineEndingInAFullStop_KeepsIt(bool dated)
+    {
+        string[] run = dated ? ["Konsult", "Acme Inc.", "2020 – 2023"] : ["Konsult", "Acme Inc."];
+
+        var content = _sut.Segment(Cv(true, Experience, run, EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Konsult");
+        content.Experience[0].Organization.ShouldBe("Acme Inc.");
+    }
+
+    [Fact]
+    public void Segment_RoleOverAProseLineOverADateOnlyLine_KeepsTheLineAsTheEmployer()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Målare", "Bröderna Exempels Måleri.", "2020 – 2023"], EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Målare");
+        content.Experience[0].Organization.ShouldBe("Bröderna Exempels Måleri.");
+    }
+
     // ── Free sections keep their own rule ──────────────────────────────────────────
 
     [Fact]

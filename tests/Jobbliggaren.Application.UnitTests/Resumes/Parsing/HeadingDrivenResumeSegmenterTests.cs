@@ -338,7 +338,11 @@ public class HeadingDrivenResumeSegmenterTests
         var result = _sut.Segment(cv);
 
         result.Content.Sections.ShouldBeEmpty();
-        result.Content.Education.Count.ShouldBeGreaterThanOrEqualTo(1);
+        result.Content.Education.Count.ShouldBe(2);
+        // #2347 (L3b): the course line is the second entry's degree, and the sentence below it is no
+        // institution, so the entry carries none.
+        result.Content.Education[1].Degree.ShouldBe("Kurs: Databaser 7,5 hp");
+        result.Content.Education[1].Institution.ShouldBeNull();
     }
 
     [Fact]

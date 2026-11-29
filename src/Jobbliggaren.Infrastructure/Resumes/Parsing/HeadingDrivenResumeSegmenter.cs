@@ -926,10 +926,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // (IsDateOnlyLine IS that comparison), and it is what makes a mutation of the predicate
         // itself fall on this reader too.
         var org = orgCandidate is not null && !DatePatterns.IsDateOnlyLine(orgCandidate)
+            && SecondLineReadsAsOrganisation(entry.Lines, vocabulary)
             ? NullIfEmpty(orgCandidate)
             : null;
         return (NullIfEmpty(first.Trim()), org);
     }
+
+    // #2347 (senior-cto-advisor 2026-11-29, L3b): the second line becomes the organisation only when
+    // it reads as one: it is no prose line, the vocabularies read it as an organisation line, or a
+    // date-only line follows it, the employer slot of a two-line header. Lines[2] is evidence for
+    // Lines[1] and never the organisation, so the fallback still relocates nothing. A sentence below
+    // a role is never its employer.
+    private static bool SecondLineReadsAsOrganisation(IReadOnlyList<string> lines, EntryVocabulary vocabulary) =>
+        !EntryBoundaries.IsProseLine(lines[1])
+        || vocabulary.IsOrganisationLine(lines[1])
+        || (lines.Count >= 3 && DatePatterns.IsDateOnlyLine(lines[2]));
 
     // Remove a TRAILING date range or year from the line the split is about to read, reusing the
     // same patterns ExtractPeriod uses. (Since #1060 β-1 that is Lines[0] or, when Lines[0] carries

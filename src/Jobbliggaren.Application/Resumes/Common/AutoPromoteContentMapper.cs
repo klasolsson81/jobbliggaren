@@ -20,7 +20,8 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// UNTRUNCATED — an over-long period is for the buildability gate to reject, not for this
 /// projection to silently shorten (#914 honest-date-absence).</item>
 /// <item><b>Description:</b> the segmenter's own description of the entry (#2353, senior-cto-advisor
-/// D11): the block without its header, period and organisation lines, verbatim. Never the
+/// D11): the block without its header, period and organisation lines, with the lines the segmenter
+/// attached above and below it (#2347), verbatim and in document order. Never the
 /// <c>RawText</c> block itself, which would double those lines in render and feed them to the review
 /// engine as <c>TextIsDescriptionOnly</c> prose. Over <see cref="Experience.DescriptionMaxLength"/> the
 /// entry promotes with no description, so a description never moves an entry from Promoted to

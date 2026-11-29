@@ -66,6 +66,13 @@ internal static class CvLineShapes
 
     internal static bool IsCommaSeparator(string separator) => separator == CommaSeparator;
 
+    /// <summary>The trimmed line holds no white space: one word, whatever its punctuation (#2347).</summary>
+    internal static bool IsSingleWord(string line)
+    {
+        var trimmed = line.Trim();
+        return trimmed.Length > 0 && !trimmed.Any(char.IsWhiteSpace);
+    }
+
     /// <summary>
     /// Splits an entry header into its two fields on the first separator in table order. A trailing
     /// date is stripped first (<see cref="DatePatterns.StripTrailingDate"/>).

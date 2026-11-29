@@ -99,8 +99,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var preambleText = PreambleResidue.ToText(residue, out var droppedLineCount);
 
         var profileText = SectionText(blocks, ParsedSectionKind.Profile);
-        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary);
-        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary);
+        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, AttachedLines.Describe);
+        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, AttachedLines.Route);
         var experiences = ParseExperiences(experienceParse.Entries, _vocabulary);
         var educations = ParseEducations(educationParse.Entries, _vocabulary);
         var skillsParse = ParseList(blocks, ParsedSectionKind.Skills, MaxSkills);
@@ -230,10 +230,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         ParsedSectionKind Kind, string Heading, string Body, IReadOnlyList<CvLine> BodyLines);
 
     /// <summary>
-    /// A free section's body → entries, reusing the SAME entry rule as Experience/Education
-    /// (DRY — one owner of what an "entry" is). The first line becomes the entry Title only when
-    /// the entry has more than one line; a lone line, or a bullet, is content, and the parser will
-    /// not promote it into a title it did not write.
+    /// A free section's body → entries: one per blank-line run, and in a body without blank lines
+    /// #2249's dated-entry split, whose lead is an entry of its own (#2347). The typed sections' prose
+    /// rules do not apply here: a free section has no field a misread line could fabricate. The first
+    /// line becomes the entry Title only when the entry has more than one line; a lone line, or a
+    /// bullet, is content, and the parser will not promote it into a title it did not write.
     /// </summary>
     private static List<ParsedSectionEntry> BuildSectionEntries(
         string block, IReadOnlyList<CvLine> bodyLines, EntryVocabulary vocabulary)
@@ -384,8 +385,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var (title, organization) = SplitTitleOrganization(entry, vocabulary);
             result.Add(new ParsedExperience(
-                title, organization, ExtractPeriod(entry), entry.Text,
-                EntryDescription.Text(entry.Text, organization)));
+                title, organization, ExtractPeriod(entry), entry.RawText,
+                EntryDescription.Text(entry.Text, organization, entry.Above, entry.Below)));
         }
 
         return result;
@@ -400,20 +401,79 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 break;
 
             var (degree, institution) = SplitTitleOrganization(entry, vocabulary);
-            result.Add(new ParsedEducation(institution, degree, ExtractPeriod(entry), entry.Text));
+            result.Add(new ParsedEducation(institution, degree, ExtractPeriod(entry), entry.RawText));
         }
 
         return result;
     }
 
-    // The entries of every occurrence of one typed heading, in document order. Lines above an
-    // occurrence's first dated entry are no entry: they are Routed, verbatim, as a free section
-    // carrying that occurrence's heading, one title-less entry (#2249; the #856 routing, so
-    // MaxSections does not gate it). A line containing the person's name is never read as an entry
+    // The entries of every occurrence of one typed heading, in document order (#2347). An
+    // occurrence's lead groups are no entry: each is Routed, verbatim, as a title-less entry of a free
+    // section carrying that occurrence's heading (#2249; the #856 routing, so MaxSections does not gate
+    // it, and MaxEntries bounds it). A line containing the person's name is never read as an entry
     // header.
     private readonly record struct TypedEntryParse(IReadOnlyList<Entry> Entries, IReadOnlyList<ParsedSection> Routed);
 
+    // What happens to the lines the typed reading attached to an entry (#2347). An education has no
+    // description to hold them (ParsedEducation; ADR 0109 §3), so under Utbildning they are routed.
+    private enum AttachedLines
+    {
+        Describe,
+        Route,
+    }
+
     private static TypedEntryParse TypedEntries(
+        List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary,
+        AttachedLines attached)
+    {
+        var entries = new List<Entry>();
+        var routed = new List<ParsedSection>();
+        foreach (var segment in segments)
+        {
+            if (segment.Kind != kind || segment.Body.Length == 0)
+                continue;
+
+            var split = SplitTypedEntries(segment.BodyLines, fullName, vocabulary);
+            var routedEntries = new List<ParsedSectionEntry>();
+            foreach (var group in split.Lead)
+                Route(group);
+
+            foreach (var entry in split.Entries)
+            {
+                if (attached == AttachedLines.Describe)
+                {
+                    entries.Add(entry);
+                    continue;
+                }
+
+                if (entry.Above.Count > 0)
+                    Route(entry.Above);
+                foreach (var group in entry.Below)
+                    Route(group);
+                entries.Add(entry with { Above = [], Below = [] });
+            }
+
+            if (routedEntries.Count > 0)
+                routed.Add(new ParsedSection(segment.Heading, routedEntries));
+
+            void Route(IReadOnlyList<string> group)
+            {
+                if (routedEntries.Count < MaxEntries)
+                    routedEntries.Add(new ParsedSectionEntry(null, group));
+            }
+        }
+
+        // Routing never leaves a typed kind with no entry (senior-cto-advisor 2026-11-29, R3): such a
+        // kind reads as it did before #2347.
+        if (entries.Count == 0 && routed.Count > 0)
+            return ReadPerRun(segments, kind, fullName, vocabulary);
+
+        return new TypedEntryParse(entries, routed);
+    }
+
+    // The typed reading before #2347: one entry per blank-line run, and #2249's lead in a body without
+    // blank lines.
+    private static TypedEntryParse ReadPerRun(
         List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary)
     {
         var entries = new List<Entry>();
@@ -523,7 +583,19 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return null;
     }
 
-    private readonly record struct Entry(IReadOnlyList<string> Lines, string Text);
+    // An entry's own lines, the only lines its fields, its period and its D11 description are read
+    // from, and the lines the typed reading attached to it (#2347): Above, the lines above its anchor
+    // in a later run (rule 3), and Below, the prose runs after it (rule 4). Attached lines are
+    // verbatim and never read for a field.
+    private readonly record struct Entry(
+        IReadOnlyList<string> Lines, string Text,
+        IReadOnlyList<string> Above, IReadOnlyList<IReadOnlyList<string>> Below)
+    {
+        // The entry's block in document order: attached lines above, its own lines, attached runs below.
+        public string RawText => Above.Count == 0 && Below.Count == 0
+            ? Text
+            : string.Join('\n', [.. Above, .. Lines, .. Below.SelectMany(group => group)]).Trim();
+    }
 
     private readonly record struct SegmentSplit(IReadOnlyList<Entry> Entries, IReadOnlyList<string> Lead);
 
@@ -532,6 +604,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // while a block whose author wrote blank lines keeps them as its only boundary.
     private static SegmentSplit SplitEntries(
         IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
+    {
+        var runs = BlankLineRuns(lines);
+
+        if (runs.Count == 1 && EntryBoundaries.Split(runs[0], excludedName, vocabulary) is { } split)
+            return new SegmentSplit([.. split.Entries.Select(ToEntry)], [.. split.Lead.Select(l => l.Text)]);
+
+        return new SegmentSplit([.. runs.Select(ToEntry)], []);
+    }
+
+    // The block's runs between blank lines, each line trimmed.
+    private static List<List<CvLine>> BlankLineRuns(IReadOnlyList<CvLine> lines)
     {
         var runs = new List<List<CvLine>>();
         var current = new List<CvLine>();
@@ -555,15 +638,90 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         if (current.Count > 0)
             runs.Add(current);
 
-        if (runs.Count == 1 && EntryBoundaries.Split(runs[0], excludedName, vocabulary) is { } split)
-            return new SegmentSplit([.. split.Entries.Select(ToEntry)], [.. split.Lead.Select(l => l.Text)]);
-
-        return new SegmentSplit([.. runs.Select(ToEntry)], []);
+        return runs;
     }
+
+    // A typed occurrence's entries and its lead groups: a prose run, or the lines above the first
+    // evidence run's anchor (#2347).
+    private readonly record struct TypedSplit(IReadOnlyList<Entry> Entries, IReadOnlyList<IReadOnlyList<string>> Lead);
+
+    // The typed reading of one occurrence (#2347, senior-cto-advisor 2026-11-29). A run with no entry
+    // evidence is prose: before the first entry it is lead (rule 1), after one it continues that entry
+    // (rule 4). In a run with evidence, the lines above its first anchor are lead in the first such run
+    // (rule 2) and the run's own entry's attached lines in a later one (rule 3). Nothing else is cut
+    // inside a run the author delimited with blank lines (rule 5, #2249 D1(b)). A body without blank
+    // lines is one run: lead whole when it is prose, else split as #2249 does.
+    private static TypedSplit SplitTypedEntries(
+        IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
+    {
+        var runs = BlankLineRuns(lines);
+        var lead = new List<IReadOnlyList<string>>();
+        var entries = new List<EntryBuilder>();
+
+        if (runs.Count == 1)
+        {
+            var run = runs[0];
+            if (EntryBoundaries.IsProseRun(run))
+            {
+                lead.Add(Texts(run));
+            }
+            else if (EntryBoundaries.Split(run, excludedName, vocabulary) is { } split)
+            {
+                if (split.Lead.Count > 0)
+                    lead.Add(Texts(split.Lead));
+                entries.AddRange(split.Entries.Select(entry => new EntryBuilder(Texts(entry), [])));
+            }
+            else
+            {
+                entries.Add(new EntryBuilder(Texts(run), []));
+            }
+
+            return new TypedSplit([.. entries.Select(e => e.Build())], lead);
+        }
+
+        foreach (var run in runs)
+        {
+            if (EntryBoundaries.IsProseRun(run))
+            {
+                if (entries.Count == 0)
+                    lead.Add(Texts(run));
+                else
+                    entries[^1].AttachBelow(Texts(run));
+                continue;
+            }
+
+            var above = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary) ?? 0;
+            var own = Texts(run.Skip(above));
+            if (above > 0 && entries.Count == 0)
+            {
+                lead.Add(Texts(run.Take(above)));
+                entries.Add(new EntryBuilder(own, []));
+            }
+            else
+            {
+                entries.Add(new EntryBuilder(own, Texts(run.Take(above))));
+            }
+        }
+
+        return new TypedSplit([.. entries.Select(e => e.Build())], lead);
+    }
+
+    // One entry while its occurrence is read: the prose runs below it are collected here and frozen
+    // once, so attaching a run costs a list append and never a copy of the entry.
+    private sealed class EntryBuilder(IReadOnlyList<string> lines, IReadOnlyList<string> above)
+    {
+        private readonly List<IReadOnlyList<string>> _below = [];
+
+        public void AttachBelow(IReadOnlyList<string> run) => _below.Add(run);
+
+        public Entry Build() => new(lines, string.Join('\n', lines).Trim(), above, _below);
+    }
+
+    private static IReadOnlyList<string> Texts(IEnumerable<CvLine> lines) => [.. lines.Select(l => l.Text)];
 
     private static Entry ToEntry(IReadOnlyList<CvLine> lines) => ToEntry([.. lines.Select(l => l.Text)]);
 
-    private static Entry ToEntry(IReadOnlyList<string> lines) => new(lines, string.Join('\n', lines).Trim());
+    private static Entry ToEntry(IReadOnlyList<string> lines) => new(lines, string.Join('\n', lines).Trim(), [], []);
 
     // Header line → (title, organization) best-effort, the split reading the SECOND line when the
     // first carries nothing but a period; falls back to the second line as the organization for

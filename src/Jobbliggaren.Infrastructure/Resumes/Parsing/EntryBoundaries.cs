@@ -4,10 +4,11 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// Where one dated entry ends and the next begins in a run of lines that carries no blank line
-/// (#2249). A boundary is cut only where the document admits exactly one reading of it. Two kinds of
-/// evidence can make a reading unique (#2353): the vocabularies (an organisation form, a known place)
-/// and the extractor's line geometry (a joined wrap, an indent). A boundary that is still ambiguous
-/// or unreadable is not cut, and the run stays one entry.
+/// (#2249), and which runs are prose rather than an entry (#2347). A boundary is cut only where the
+/// document admits exactly one reading of it. Two kinds of evidence can make a reading unique
+/// (#2353): the vocabularies (an organisation form, a known place) and the extractor's line geometry
+/// (a joined wrap, an indent). A boundary that is still ambiguous or unreadable is not cut, and the
+/// run stays one entry.
 /// </summary>
 internal static class EntryBoundaries
 {
@@ -15,6 +16,9 @@ internal static class EntryBoundaries
 
     private static readonly SearchValues<char> SentenceEnds =
         SearchValues.Create(['.', '!', '?', ':', ';', ',']);
+
+    // The sentence marks among SentenceEnds. On a single word they are a stray mark on a title (#2347).
+    private static readonly SearchValues<char> SentenceMarks = SearchValues.Create(['.', '!', '?']);
 
     private enum Layout
     {
@@ -37,22 +41,17 @@ internal static class EntryBoundaries
     internal sealed record RunSplit(IReadOnlyList<CvLine> Lead, IReadOnlyList<IReadOnlyList<CvLine>> Entries);
 
     /// <summary>
-    /// The run's entries, or null when it is not split: fewer than two anchors, a first anchor that
-    /// admits more than one reading, or a dated line above the first anchor. A line containing
-    /// <paramref name="excludedName"/> is never a header.
+    /// The run's entries and the lines above the first, or null when the run has no readable first
+    /// anchor: none, one that admits more than one reading, or a dated line above it. With one anchor
+    /// the run is one entry below its lead (#2347); a cut between two entries needs two anchors. A
+    /// line containing <paramref name="excludedName"/> is never a header.
     /// </summary>
     internal static RunSplit? Split(IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(lines);
 
-        if (FirstAnchor(lines, excludedName, vocabulary) is not { } first)
+        if (ReadableFirstAnchor(lines, excludedName, vocabulary) is not { } first)
             return null;
-
-        for (var i = 0; i < first.Start; i++)
-        {
-            if (IsDated(lines[i].Text))
-                return null;
-        }
 
         var anchors = new List<Anchor> { first };
         var previousDateLine = first.DateLine;
@@ -65,9 +64,6 @@ internal static class EntryBoundaries
             previousDateLine = i;
         }
 
-        if (anchors.Count < 2)
-            return null;
-
         var entries = new List<IReadOnlyList<CvLine>>(anchors.Count);
         for (var a = 0; a < anchors.Count; a++)
         {
@@ -77,6 +73,58 @@ internal static class EntryBoundaries
         }
 
         return new RunSplit([.. lines.Take(first.Start)], entries);
+    }
+
+    /// <summary>The number of lines above the run's first readable anchor, or null when it has none:
+    /// the reading <see cref="Split"/> starts from.</summary>
+    internal static int? FirstEntryStart(IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return ReadableFirstAnchor(lines, excludedName, vocabulary)?.Start;
+    }
+
+    /// <summary>
+    /// A line written as prose rather than as part of an entry's header (#2347): a list item, a line
+    /// longer than a header can be, or a line ending in a sentence or clause mark. A single word ending
+    /// in '.', '!' or '?' is a title with a stray mark and no prose; a single word ending in ':', ';'
+    /// or ',' introduces or continues something and is prose.
+    /// </summary>
+    internal static bool IsProseLine(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        var trimmed = line.Trim();
+        if (trimmed.Length == 0)
+            return false;
+
+        if (IsBulletLine(trimmed) || trimmed.Length > MaxHeaderLength)
+            return true;
+
+        return SentenceEnds.Contains(trimmed[^1])
+            && !(SentenceMarks.Contains(trimmed[^1]) && CvLineShapes.IsSingleWord(trimmed));
+    }
+
+    /// <summary>A run with no entry evidence: every line is prose and none is dated (#2347).</summary>
+    internal static bool IsProseRun(IReadOnlyList<CvLine> run)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+        return run.All(line => IsProseLine(line.Text) && !IsDated(line.Text));
+    }
+
+    // The first anchor, refused when a dated line stands above it: a range there is a dated entry the
+    // rule could not read (#2249 D3's fallback).
+    private static Anchor? ReadableFirstAnchor(IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
+    {
+        if (FirstAnchor(lines, excludedName, vocabulary) is not { } first)
+            return null;
+
+        for (var i = 0; i < first.Start; i++)
+        {
+            if (IsDated(lines[i].Text))
+                return null;
+        }
+
+        return first;
     }
 
     // A bulleted line is content, never a header.

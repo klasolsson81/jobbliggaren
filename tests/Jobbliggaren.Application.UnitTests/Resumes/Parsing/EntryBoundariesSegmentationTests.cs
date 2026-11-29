@@ -1205,6 +1205,39 @@ public class EntryBoundariesSegmentationTests
         experiences.Select(e => e.Period).ShouldBe(["2021 – 2024", "2018 – 2021", "2016 – 2018"]);
     }
 
+    // #2347 (T5′) from bytes: in PDF text an intro above a single dated entry is routed under the
+    // heading, and the entry keeps its own fields instead of reading the intro as its title.
+    [Fact]
+    public void ExtractAndSegment_IntroAboveASingleEntryFromPdfBytes_IsRoutedAndTheEntryKeepsItsFields()
+    {
+        var bytes = QuestDocument.Create(container =>
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(2, Unit.Centimetre);
+                page.DefaultTextStyle(t => t.FontSize(9));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in (string[])[
+                        "Testa Testsson", "testa@example.com | 070-000 00 00", "Erfarenhet",
+                        "Jag har arbetat som konsult i tio år.", "Testledare — Kund Ett AB", "2020 – 2023",
+                        "Ledde testarbetet.", "Utbildning", "Civilingenjör — Exempeluniversitetet", "2012 – 2017"])
+                    {
+                        col.Item().Text(line);
+                    }
+                });
+            })).GeneratePdf();
+        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+
+        var content = _sut.Segment(extraction.RawText, extraction.Provenance).Content;
+
+        var experience = content.Experience.ShouldHaveSingleItem();
+        experience.Title.ShouldBe("Testledare");
+        experience.Organization.ShouldBe("Kund Ett AB");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
     // The PDF twin of the text residual above (senior-cto-advisor 2026-11-27, point 2): the last item
     // above a role-less employer line is excluded by its indent or by its glyph, so the employer line
     // heads the entry alone, with no title (point 4 (ii)).

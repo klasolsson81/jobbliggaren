@@ -3,14 +3,30 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <summary>
 /// An entry's description lines (#2353, senior-cto-advisor D11): the entry's block without its
 /// header line (<see cref="EntryHeader"/>), the lines above it, its period lines and its
-/// organisation line, each line trimmed and otherwise verbatim. The segmenter stores them as the
-/// entry's description, and the review reads the same lines from an entry stored before the
-/// segmenter did (#487 review side, #534 improve side).
+/// organisation line, each line trimmed and otherwise verbatim. The segmenter stores them, with the
+/// lines its typed reading attached to the entry (#2347), as the entry's description, and the review
+/// reads the same lines from an entry stored before the segmenter did (#487 review side, #534
+/// improve side).
 /// </summary>
 internal static class EntryDescription
 {
     internal static string? Text(string entryText, string? organization) =>
         Lines(entryText, organization) is { Count: > 0 } lines ? string.Join('\n', lines) : null;
+
+    /// <summary>
+    /// The description with the lines the typed reading attached to the entry (#2347): the lines
+    /// above its anchor, its own description lines, then the runs below it, in document order and
+    /// verbatim. Attached lines never pass the header, period or organisation filter.
+    /// </summary>
+    internal static string? Text(
+        string entryText, string? organization, IReadOnlyList<string> above, IEnumerable<IReadOnlyList<string>> below)
+    {
+        ArgumentNullException.ThrowIfNull(above);
+        ArgumentNullException.ThrowIfNull(below);
+
+        List<string> lines = [.. above, .. Lines(entryText, organization), .. below.SelectMany(run => run)];
+        return lines.Count > 0 ? string.Join('\n', lines) : null;
+    }
 
     internal static IReadOnlyList<string> Lines(string entryText, string? organization)
     {

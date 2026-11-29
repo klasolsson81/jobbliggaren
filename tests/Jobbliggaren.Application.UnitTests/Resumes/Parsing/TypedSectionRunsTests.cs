@@ -1,0 +1,463 @@
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Common;
+using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Shouldly;
+
+namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+
+// #2347 (senior-cto-advisor 2026-11-29): a run of an Experience or Education section with no entry
+// evidence is prose, never an entry. Above the first entry it is routed verbatim under the section's
+// own heading; below an entry it continues that entry. Every fixture is synthetic.
+public class TypedSectionRunsTests
+{
+    private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
+
+    private static readonly EntryVocabulary Vocabulary =
+        new(CvParsingLexiconFixture.Load(), CvParsingLexiconFixture.Places());
+
+    private const string Experience = "Arbetslivserfarenhet";
+
+    private static readonly string[] EntryOne = ["Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet."];
+    private static readonly string[] EntryTwo = ["Testare — Kund Två AB", "2017 – 2020", "Skrev testfall."];
+
+    private static string Cv(bool blanks, string heading, params string[][] runs)
+    {
+        var lines = new List<string> { heading };
+        foreach (var run in runs)
+        {
+            if (blanks)
+                lines.Add(string.Empty);
+            lines.AddRange(run);
+        }
+
+        return string.Join('\n', lines);
+    }
+
+    private static List<CvLine> Lines(params string[] texts) =>
+        [.. texts.Select(text => new CvLine(text, CvLineProvenance.Unmeasured))];
+
+    private static AutoPromoteGateVerdict Gate(string cv, ResumeSegmentationResult result)
+    {
+        var parsed = ParsedResume.Create(
+            JobSeekerId.New(), "cv.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, cv, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+        return AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default);
+    }
+
+    // ── The prose predicates ────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("Jag testade betalflöden.")]
+    [InlineData("Vad gör vi nu?")]
+    [InlineData("Det gick bra!")]
+    [InlineData("Ansvar för drift:")]
+    [InlineData("Testade och byggde;")]
+    [InlineData("Bland annat,")]
+    public void EntryBoundaries_LineEndingInASentenceOrClauseMark_IsProse(string line) =>
+        EntryBoundaries.IsProseLine(line).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("Frilansare.")]
+    [InlineData("Klart!")]
+    [InlineData("Varför?")]
+    public void EntryBoundaries_SingleWordEndingInASentenceMark_IsNoProse(string line) =>
+        EntryBoundaries.IsProseLine(line).ShouldBeFalse();
+
+    [Theory]
+    [InlineData("Ansvar:")]
+    [InlineData("Arbetsuppgifter;")]
+    [InlineData("Bland,")]
+    public void EntryBoundaries_SingleWordEndingInAClauseMark_IsProse(string line) =>
+        EntryBoundaries.IsProseLine(line).ShouldBeTrue();
+
+    [Theory]
+    [InlineData("• Testade betalflöden")]
+    [InlineData("- Segling")]
+    public void EntryBoundaries_MarkerLedLine_IsProse(string line) =>
+        EntryBoundaries.IsProseLine(line).ShouldBeTrue();
+
+    [Fact]
+    public void EntryBoundaries_LineOverTheHeaderCap_IsProse()
+    {
+        EntryBoundaries.IsProseLine(new string('a', 121)).ShouldBeTrue();
+        EntryBoundaries.IsProseLine(new string('a', 120)).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("Testledare — Kund Ett AB")]
+    [InlineData("2020 – 2023")]
+    [InlineData("Kurs: Databaser 7,5 hp")]
+    [InlineData("Frilansare")]
+    public void EntryBoundaries_HeaderShapedLine_IsNoProse(string line) =>
+        EntryBoundaries.IsProseLine(line).ShouldBeFalse();
+
+    [Fact]
+    public void EntryBoundaries_RunWithAnyNonProseLine_IsNoProseRun()
+    {
+        EntryBoundaries.IsProseRun(Lines("Testade betalflöden.", "Frilansande fotograf")).ShouldBeFalse();
+        EntryBoundaries.IsProseRun(Lines("Testade betalflöden.", "Byggde tjänster.")).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void EntryBoundaries_RunWhoseProseLineIsDated_IsNoProseRun() =>
+        EntryBoundaries.IsProseRun(Lines("• Uppdrag 2014 – 2024")).ShouldBeFalse();
+
+    [Fact]
+    public void EntryBoundaries_SplitWithOneAnchorBelowALead_ReturnsTheLeadAndOneEntry()
+    {
+        var split = EntryBoundaries.Split(
+            Lines("Jag har arbetat som konsult i tio år.", "Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet."),
+            excludedName: null, Vocabulary);
+
+        split.ShouldNotBeNull();
+        split.Lead.Select(l => l.Text).ShouldBe(["Jag har arbetat som konsult i tio år."]);
+        split.Entries.ShouldHaveSingleItem().Select(l => l.Text)
+            .ShouldBe(["Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet."]);
+    }
+
+    [Fact]
+    public void EntryBoundaries_SplitWithADatedLineAboveItsOnlyAnchor_ReturnsNull() =>
+        EntryBoundaries.Split(
+                Lines("Sommarjobb på Exempelbolaget.", "2014", "Testledare — Kund Ett AB", "2020 – 2023"),
+                excludedName: null, Vocabulary)
+            .ShouldBeNull();
+
+    [Fact]
+    public void EntryBoundaries_FirstEntryStart_CountsTheLinesAboveTheFirstAnchor()
+    {
+        EntryBoundaries.FirstEntryStart(
+                Lines("Uppdrag via Konsultbolaget Alfa AB", "Testare — Kund Två AB", "2017 – 2020"), null, Vocabulary)
+            .ShouldBe(1);
+        EntryBoundaries.FirstEntryStart(Lines("Frilansare", "Fotograferade bröllop."), null, Vocabulary).ShouldBeNull();
+    }
+
+    // ── Prose above the first entry is routed ──────────────────────────────────────
+
+    // #2347's own shape: the intro run used to become a company-less entry that held back the CV.
+    [Fact]
+    public void Segment_OneLineIntroRunAboveBlankSeparatedEntries_IsRoutedVerbatimUnderTheHeading()
+    {
+        var content = _sut.Segment(Cv(true, Experience, ["Jag har arbetat som konsult i tio år."], EntryOne, EntryTwo)).Content;
+
+        content.Experience.Select(e => e.Title).ShouldBe(["Testledare", "Testare"]);
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Sections.ShouldHaveSingleItem().Heading.ShouldBe(Experience);
+        content.Sections[0].Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Jag har arbetat som konsult i tio år."]);
+        content.Sections[0].Entries[0].Title.ShouldBeNull();
+    }
+
+    // Klas's acceptance for #2347: the issue's synthetic text saves, with the intro kept verbatim.
+    [Fact]
+    public void AutoPromoteGate_IssueFixtureWithAnIntroAboveBlankSeparatedEntries_IsPromotableWithTheIntroVerbatim()
+    {
+        var cv = string.Join('\n',
+            "Testa Testsson", "testa.testsson@example.com", "070-000 00 00", "",
+            Experience, "",
+            "Jag har arbetat som konsult i tio år.", "",
+            "Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet.", "",
+            "Testare — Kund Två AB", "2017 – 2020", "",
+            "Utbildning", "Civilingenjör — Exempeluniversitetet", "2012 – 2017");
+        var result = _sut.Segment(cv);
+
+        var verdict = Gate(cv, result);
+
+        verdict.ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
+        var routed = result.Content.Sections.ShouldHaveSingleItem();
+        routed.Heading.ShouldBe(Experience);
+        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
+    [Fact]
+    public void Segment_TwoLineIntroRun_IsOneRoutedEntryWithBothLines()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Jag har arbetat som konsult i tio år.", "Uppdragen nedan är ett urval."], EntryOne)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Organization.ShouldBe("Kund Ett AB");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Jag har arbetat som konsult i tio år.", "Uppdragen nedan är ett urval."]);
+    }
+
+    // A sentence carrying a header separator used to be split into a fabricated role and employer.
+    [Theory]
+    [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år.")]
+    [InlineData("Jag har arbetat som konsult, främst inom test.")]
+    public void Segment_IntroSentenceCarryingASeparator_IsRoutedAndNeverSplitIntoFields(string intro)
+    {
+        var content = _sut.Segment(Cv(true, Experience, [intro], EntryOne)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Testledare");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe([intro]);
+    }
+
+    [Fact]
+    public void Segment_TwoProseRunsBeforeTheFirstEntry_AreTwoTitleLessRoutedEntries()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Jag har arbetat som konsult i tio år."], ["Uppdragen nedan är ett urval."], EntryOne)).Content;
+
+        content.Sections.ShouldHaveSingleItem().Entries.Select(e => string.Join("|", e.Lines))
+            .ShouldBe(["Jag har arbetat som konsult i tio år.", "Uppdragen nedan är ett urval."]);
+        content.Sections[0].Entries.ShouldAllBe(e => e.Title == null);
+    }
+
+    // T5: blank lines between the entries, but none between the intro and the first header.
+    [Fact]
+    public void Segment_IntroDirectlyAboveTheFirstHeaderInRunOne_IsRoutedAndTheEntryKeepsItsFields()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Jag har arbetat som konsult i tio år.", .. EntryOne], EntryTwo)).Content;
+
+        content.Experience.Select(e => e.Title).ShouldBe(["Testledare", "Testare"]);
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
+    // T5′: a body without blank lines and one dated entry. The intro used to become its job title.
+    [Fact]
+    public void Segment_BlankLineFreeIntroAboveASingleEntry_IsRoutedAndTheEntryKeepsItsFields()
+    {
+        var content = _sut.Segment(Cv(false, Experience, ["Jag har arbetat som konsult i tio år."], EntryOne)).Content;
+
+        var experience = content.Experience.ShouldHaveSingleItem();
+        experience.Title.ShouldBe("Testledare");
+        experience.Organization.ShouldBe("Kund Ett AB");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
+    [Fact]
+    public void Segment_MultiWordTitleEndingInAFullStopAboveEntries_IsRouted_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv(true, Experience, ["Frilansande fotograf."], EntryOne)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Testledare");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Frilansande fotograf."]);
+    }
+
+    [Fact]
+    public void Segment_ProseRunsBeyondTheEntryCap_AreRoutedUpToTheCap()
+    {
+        var prose = Enumerable.Range(0, 105).Select(i => new[] { $"Mening nummer {i} om mina uppdrag." }).ToArray();
+
+        var content = _sut.Segment(Cv(true, Experience, [.. prose, EntryOne])).Content;
+
+        content.Experience.ShouldHaveSingleItem();
+        content.Sections.ShouldHaveSingleItem().Entries.Count.ShouldBe(100);
+    }
+
+    // ── Prose below an entry continues it ──────────────────────────────────────────
+
+    [Fact]
+    public void Segment_ParagraphAfterItsHeaderBlock_IsThatEntrysDescriptionInDocumentOrder()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Testledare — Kund Ett AB", "2020 – 2023"], ["Ledde testarbetet för en påhittad e-tjänst."],
+            ["Testare — Kund Två AB", "2017 – 2020"])).Content;
+
+        content.Experience.Count.ShouldBe(2);
+        var first = content.Experience[0];
+        first.Description.ShouldBe("Ledde testarbetet för en påhittad e-tjänst.");
+        first.RawText.ShouldBe("Testledare — Kund Ett AB\n2020 – 2023\nLedde testarbetet för en påhittad e-tjänst.");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_BulletParagraphAfterItsHeaderBlock_IsThatEntrysDescription()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Testledare — Kund Ett AB", "2020 – 2023"], ["• Testade betalflöden.", "• Ledde testarbetet."],
+            EntryTwo)).Content;
+
+        content.Experience.Select(e => e.Title).ShouldBe(["Testledare", "Testare"]);
+        content.Experience[0].Description.ShouldBe("• Testade betalflöden.\n• Ledde testarbetet.");
+    }
+
+    [Fact]
+    public void Segment_TwoProseRunsAfterAnEntry_AreAppendedInDocumentOrder()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            EntryOne, ["Byggde en testmiljö."], ["Mentor för två testare."], EntryTwo)).Content;
+
+        content.Experience[0].Description.ShouldBe("Ledde testarbetet.\nByggde en testmiljö.\nMentor för två testare.");
+        content.Experience[0].RawText.ShouldEndWith("Ledde testarbetet.\nByggde en testmiljö.\nMentor för två testare.");
+    }
+
+    // Rule 3: the lines above a later run's anchor stay with that run's own entry, never as its fields.
+    [Fact]
+    public void Segment_LinesAboveALaterRunsAnchor_AreThatEntrysDescriptionInDocumentOrder()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            EntryOne, ["Uppdrag via Konsultbolaget Alfa AB", "Testare — Kund Två AB", "2017 – 2020", "Skrev testfall."])).Content;
+
+        var second = content.Experience[1];
+        second.Title.ShouldBe("Testare");
+        second.Organization.ShouldBe("Kund Två AB");
+        second.Description.ShouldBe("Uppdrag via Konsultbolaget Alfa AB\nSkrev testfall.");
+        second.RawText.ShouldBe("Uppdrag via Konsultbolaget Alfa AB\nTestare — Kund Två AB\n2017 – 2020\nSkrev testfall.");
+    }
+
+    // ── Education: attached lines are routed, an education has no description ──────
+
+    [Fact]
+    public void Segment_EducationIntroRun_IsRoutedUnderItsHeading()
+    {
+        var content = _sut.Segment(Cv(true, "Utbildning",
+            ["Jag har studerat både teknik och ekonomi."],
+            ["Civilingenjör — Exempeluniversitetet", "2012 – 2017"])).Content;
+
+        content.Education.ShouldHaveSingleItem().Institution.ShouldBe("Exempeluniversitetet");
+        content.Sections.ShouldHaveSingleItem().Heading.ShouldBe("Utbildning");
+        content.Sections[0].Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Jag har studerat både teknik och ekonomi."]);
+    }
+
+    [Fact]
+    public void Segment_EducationParagraphAndLinesAboveALaterAnchor_AreRoutedInDocumentOrder()
+    {
+        var content = _sut.Segment(Cv(true, "Utbildning",
+            ["Civilingenjör — Exempeluniversitetet", "2012 – 2017"],
+            ["Examensarbete om testautomation."],
+            ["Utbytesår vid ett partneruniversitet.", "Gymnasieexamen — Exempelgymnasiet", "2009 – 2012"])).Content;
+
+        content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
+        content.Education[0].RawText.ShouldBe("Civilingenjör — Exempeluniversitetet\n2012 – 2017");
+        content.Sections.ShouldHaveSingleItem().Entries.Select(e => string.Join("|", e.Lines))
+            .ShouldBe(["Examensarbete om testautomation.", "Utbytesår vid ett partneruniversitet."]);
+    }
+
+    // ── A typed section is never emptied by routing (R3) ───────────────────────────
+
+    [Fact]
+    public void Segment_TypedSectionOfOnlyProseRuns_ReadsAsBefore()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Jag har arbetat med många saker."], ["Mest inom test och kvalitet."])).Content;
+
+        content.Experience.Select(e => e.Title)
+            .ShouldBe(["Jag har arbetat med många saker.", "Mest inom test och kvalitet."]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_TypedSectionWhoseOnlyRunIsProse_ReadsAsBefore()
+    {
+        var content = _sut.Segment(Cv(false, Experience, ["Jag har arbetat med många saker.", "Mest inom test."])).Content;
+
+        content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Jag har arbetat med många saker.");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AutoPromoteGate_SingleWordJobEndingInAFullStop_StaysAnEntryAndIsBlocked()
+    {
+        var cv = Cv(false, Experience, ["Frilansare."]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Frilansare.");
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    // ── What reads as before ───────────────────────────────────────────────────────
+
+    [Fact]
+    public void Segment_UndatedRoleAndOrganisationRun_ReadsAsBefore()
+    {
+        var content = _sut.Segment(Cv(true, Experience, ["Volontär — Fiktiva Hjälpföreningen"], EntryOne)).Content;
+
+        content.Experience.Select(e => e.Title).ShouldBe(["Volontär", "Testledare"]);
+        content.Experience.Select(e => e.Organization).ShouldBe(["Fiktiva Hjälpföreningen", "Kund Ett AB"]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_UndatedRoleOverEmployerLineOverSentence_ReadsAsBefore()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Systemutvecklare", "Acme AB, Göteborg", "Byggde integrationer."], EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Systemutvecklare");
+        content.Experience[0].Organization.ShouldBe("Acme AB, Göteborg");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void AutoPromoteGate_LoneRoleLine_StaysAnEntryAndIsBlocked()
+    {
+        var cv = Cv(false, Experience, ["Frilansare"]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Frilansare");
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    [Fact]
+    public void Segment_UnpunctuatedIntroRun_StaysAnEntry_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv(true, Experience, ["Konsultuppdrag via Konsultbolaget Alfa"], EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Konsultuppdrag via Konsultbolaget Alfa");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_IntroEndingInADateRange_StaysAnEntry_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv(true, Experience, ["Konsult i tio år, 2014 – 2024"], EntryOne)).Content;
+
+        content.Experience[0].Period.ShouldBe("2014 – 2024");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_IntroDirectlyAboveAnUndatedEntry_StaysOneEntry_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Jag har arbetat som konsult i tio år.", "Frilansande fotograf", "Fotograferade bröllop."], EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Jag har arbetat som konsult i tio år.");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_IntroAboveATwoLineHeaderPastItsSecondLineWithoutAForm_StaysFused_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv(false, Experience,
+            ["Jag har arbetat som konsult.", "Testledare", "Kund Ett", "2020 – 2023", "Ledde testarbetet."], EntryTwo)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Jag har arbetat som konsult.");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    // ── Free sections keep their own rule ──────────────────────────────────────────
+
+    [Fact]
+    public void Segment_FreeSectionRunsWithAProseRun_KeepOneEntryPerRun()
+    {
+        var content = _sut.Segment(Cv(true, "Projekt",
+            ["Kassasystem", "Byggde ett kassasystem."], ["En kort beskrivning av projekten."])).Content;
+
+        var section = content.Sections.ShouldHaveSingleItem();
+        section.Entries.Select(e => e.Title).ShouldBe(["Kassasystem", null]);
+        section.Entries[1].Lines.ShouldBe(["En kort beskrivning av projekten."]);
+    }
+
+    [Fact]
+    public void Segment_FreeSectionIntroAboveOneDatedEntry_IsAnEntryOfItsOwnVerbatim()
+    {
+        var content = _sut.Segment(Cv(false, "Ideellt engagemang",
+            ["Jag har varit aktiv i föreningslivet.", "Ledare — Exempelföreningen", "2018 – 2020", "Ledde träningar."])).Content;
+
+        var section = content.Sections.ShouldHaveSingleItem();
+        section.Entries.Count.ShouldBe(2);
+        section.Entries[0].Lines.ShouldBe(["Jag har varit aktiv i föreningslivet."]);
+        section.Entries[1].Title.ShouldBe("Ledare — Exempelföreningen");
+    }
+}

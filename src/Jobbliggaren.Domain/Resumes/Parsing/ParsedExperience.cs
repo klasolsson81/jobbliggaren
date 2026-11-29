@@ -8,8 +8,10 @@ namespace Jobbliggaren.Domain.Resumes.Parsing;
 /// </summary>
 /// <param name="Description">
 /// The entry's description lines joined with a newline (#2353): the block without its header, its
-/// period lines and its organisation line, each line verbatim. Null when the entry has none, and on
-/// an entry parsed before the segmenter read them; the review reads both alike.
+/// period lines and its organisation line, with the lines the segmenter attached above the header
+/// and the paragraphs it attached below the block (#2347), each line verbatim and in document order.
+/// Null when the entry has none, and on an entry parsed before the segmenter read them; the review
+/// reads both alike.
 /// </param>
 public sealed record ParsedExperience(
     string? Title,

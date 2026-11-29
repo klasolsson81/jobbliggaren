@@ -506,6 +506,17 @@ public class TypedSectionRunsTests
         content.Experience[0].Organization.ShouldBe("Bröderna Exempels Måleri.");
     }
 
+    // A line written as a header keeps the employer slot without any form or date to vouch for it.
+    [Fact]
+    public void Segment_RoleOverAHeaderShapedLineNamingNoOrganisationForm_KeepsItAsTheEmployer()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            ["Lagerarbetare", "Fiktiva Lagret", "Plockade order."], EntryOne)).Content;
+
+        content.Experience[0].Title.ShouldBe("Lagerarbetare");
+        content.Experience[0].Organization.ShouldBe("Fiktiva Lagret");
+    }
+
     // ── Free sections keep their own rule ──────────────────────────────────────────
 
     [Fact]

@@ -1,10 +1,12 @@
 using System.Buffers;
+using Jobbliggaren.Application.Resumes.Abstractions;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// Where one dated entry ends and the next begins in a run of lines that carries no blank line
-/// (#2249), and which runs are prose rather than an entry (#2347). A boundary is cut only where the
+/// (#2249), which runs are prose rather than an entry (#2347), and the same anchor reading over blocks
+/// of a whole document for the heading detector (#2345). A boundary is cut only where the
 /// document admits exactly one reading of it. Two kinds of evidence can make a reading unique
 /// (#2353): the vocabularies (an organisation form, a known place) and the extractor's line geometry
 /// (a joined wrap, an indent). A boundary that is still ambiguous or unreadable is not cut, and the
@@ -104,11 +106,12 @@ internal static class EntryBoundaries
             && !(SentenceMarks.Contains(trimmed[^1]) && CvLineShapes.IsSingleWord(trimmed));
     }
 
-    /// <summary>A run with no entry evidence: every line is prose and none is dated (#2347).</summary>
+    /// <summary>A run with no entry evidence: no line is dated, and every line is prose (#2347) or in a
+    /// label's scope (#2345).</summary>
     internal static bool IsProseRun(IReadOnlyList<CvLine> run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return run.All(line => IsProseLine(line.Text) && !IsDated(line.Text));
+        return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line.Text)));
     }
 
     // The first anchor, refused when a dated line stands above it: a range there is a dated entry the
@@ -320,6 +323,162 @@ internal static class EntryBoundaries
 
     private static bool SplitsIntoFields(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out _, out _, out _);
+
+    /// <summary>
+    /// A block of a document's lines, [<paramref name="Start"/>, <paramref name="End"/>), read with
+    /// <paramref name="Head"/> in place of line <paramref name="Start"/> when it is set: the text after
+    /// an inline heading's colon (#2345).
+    /// </summary>
+    internal readonly record struct AnchorBlock(int Start, int End, string? Head);
+
+    /// <summary>
+    /// <see cref="EntryBoundaries.FirstEntryStart"/> and <see cref="Split"/>'s anchor walk, read over
+    /// blocks of one document with no line materialised (#2345, ADR 0195): each query costs a constant
+    /// number of line reads after a precompute linear in the document. The first anchor's reading
+    /// depends on the block's start only through the three lines above the block's first dated line,
+    /// and the walk's reading of a date line depends on the previous date line only while that line is
+    /// within three lines of it. A query therefore reads a window of at most five lines, and the walk
+    /// past that reach reads a per-layout table.
+    /// </summary>
+    internal sealed class DocumentAnchors
+    {
+        // StartAt reads a date line the same way for every previous date line this far above it or more.
+        private const int WalkReach = 4;
+
+        private readonly CvLine[] _lines;
+        private readonly EntryVocabulary _vocabulary;
+
+        // The first line at or after i that ends in a date range, and the count of dated lines above i.
+        private readonly int[] _nextRanged;
+        private readonly int[] _datedAbove;
+
+        // Per layout, built on first use: the first line at or after i that StartAt reads as an anchor
+        // with no previous date line within its reach.
+        private readonly int[]?[] _nextStart = new int[]?[Enum.GetValues<Layout>().Length];
+
+        internal DocumentAnchors(IReadOnlyList<string> lines, EntryVocabulary vocabulary)
+        {
+            ArgumentNullException.ThrowIfNull(lines);
+
+            _vocabulary = vocabulary;
+            _lines = new CvLine[lines.Count];
+            _nextRanged = new int[lines.Count + 1];
+            _datedAbove = new int[lines.Count + 1];
+            for (var i = 0; i < lines.Count; i++)
+            {
+                _lines[i] = new CvLine(lines[i], CvLineProvenance.Unmeasured);
+                _datedAbove[i + 1] = _datedAbove[i] + (IsDated(lines[i]) ? 1 : 0);
+            }
+
+            _nextRanged[lines.Count] = lines.Count;
+            for (var i = lines.Count - 1; i >= 0; i--)
+                _nextRanged[i] = EndsInRange(lines[i]) ? i : _nextRanged[i + 1];
+        }
+
+        /// <summary>The document line where the block's first readable anchor starts, or null: what
+        /// <see cref="EntryBoundaries.FirstEntryStart"/> answers on the block's lines.</summary>
+        internal int? FirstEntryStart(AnchorBlock block) => ReadableFirst(block)?.Start;
+
+        /// <summary>The number of anchors <see cref="Split"/> reads in the block, counted up to
+        /// <paramref name="limit"/>.</summary>
+        internal int AnchorCountUpTo(AnchorBlock block, int limit)
+        {
+            if (limit <= 0 || ReadableFirst(block) is not { } first)
+                return 0;
+
+            var count = 1;
+            var previous = first.DateLine;
+            while (count < limit && NextDateLine(block, first.Layout, previous) is { } next)
+            {
+                count++;
+                previous = next;
+            }
+
+            return count;
+        }
+
+        private Anchor? ReadableFirst(AnchorBlock block)
+        {
+            if (block.Start < 0 || block.Start > block.End || block.End > _lines.Length)
+                throw new ArgumentOutOfRangeException(nameof(block), block, "The block lies outside the document.");
+
+            if (block.Start == block.End)
+                return null;
+
+            var f = block.Head is not { } head ? _nextRanged[block.Start]
+                : EndsInRange(head) ? block.Start
+                : _nextRanged[block.Start + 1];
+            if (f >= block.End)
+                return null;
+
+            var from = Math.Max(block.Start, f - 3);
+            if (FirstAnchor(Window(block, from, Math.Min(block.End, f + 2)), excludedName: null, _vocabulary) is not { } anchor)
+                return null;
+
+            var start = from + anchor.Start;
+            return HasDatedLineAbove(block, start)
+                ? null
+                : anchor with { Start = start, DateLine = from + anchor.DateLine };
+        }
+
+        // ReadableFirstAnchor's refusal: a dated line between the block's start and its first anchor.
+        private bool HasDatedLineAbove(AnchorBlock block, int start)
+        {
+            if (start == block.Start)
+                return false;
+
+            if (block.Head is not { } head)
+                return _datedAbove[start] > _datedAbove[block.Start];
+
+            return IsDated(head) || _datedAbove[start] > _datedAbove[block.Start + 1];
+        }
+
+        // The walk's next date line after `previous`, as Split reads it on the block's lines.
+        private int? NextDateLine(AnchorBlock block, Layout layout, int previous)
+        {
+            var near = Math.Min(block.End, previous + WalkReach);
+            for (var i = previous + 1; i < near; i++)
+            {
+                var from = Math.Max(block.Start, i - 3);
+                var window = Window(block, from, Math.Min(block.End, i + 2));
+                if (StartAt(window, i - from, layout, previous - from, excludedName: null, _vocabulary) is not null)
+                    return i;
+            }
+
+            if (previous + WalkReach >= block.End)
+                return null;
+
+            var next = (_nextStart[(int)layout] ??= BuildNextStart(layout))[previous + WalkReach];
+
+            // A period-first anchor reads the line below its date, which a block's last line does not have.
+            var end = layout == Layout.PeriodFirst ? block.End - 1 : block.End;
+            return next < end ? next : null;
+        }
+
+        private int[] BuildNextStart(Layout layout)
+        {
+            var next = new int[_lines.Length + 1];
+            next[_lines.Length] = _lines.Length;
+            for (var i = _lines.Length - 1; i >= 0; i--)
+            {
+                var reads = i >= WalkReach
+                    && StartAt(_lines, i, layout, i - WalkReach, excludedName: null, _vocabulary) is not null;
+                next[i] = reads ? i : next[i + 1];
+            }
+
+            return next;
+        }
+
+        private CvLine[] Window(AnchorBlock block, int from, int to)
+        {
+            var window = new CvLine[to - from];
+            Array.Copy(_lines, from, window, 0, to - from);
+            if (block.Head is { } head && block.Start >= from && block.Start < to)
+                window[block.Start - from] = new CvLine(head, CvLineProvenance.Unmeasured);
+
+            return window;
+        }
+    }
 }
 
 /// <summary>
@@ -328,6 +487,10 @@ internal static class EntryBoundaries
 /// </summary>
 internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
+    /// <summary>The organisation forms and no place: the heading detector's vocabulary (#2345, ADR 0195),
+    /// so every caller of the detector reads the same entries.</summary>
+    internal static EntryVocabulary WithoutPlaces(CvParsingLexiconData lexicon) => new(lexicon, CvPlaceLexicon.Empty);
+
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
 
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>

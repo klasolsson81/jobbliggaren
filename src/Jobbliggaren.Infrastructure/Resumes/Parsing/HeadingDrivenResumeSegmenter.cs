@@ -52,8 +52,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var lines = SplitLines(rawText);
         // A provenance that does not index exactly these lines is not read.
         var lineProvenance = provenance.LineCount == lines.Length ? provenance : CvTextProvenance.None;
-        var headings = CvHeadingDetector.Detect(lines, _lexicon);
-        var (blocks, segments, freeSections) = BuildSectionBlocks(lines, lineProvenance, headings, _vocabulary);
+        var reading = CvHeadingDetector.Detect(lines, _lexicon);
+        var headings = reading.Headings;
+        var (blocks, segments, freeSections) =
+            BuildSectionBlocks(lines, lineProvenance, headings, LabelScope(lines.Length, reading.Labels), _vocabulary);
         var preamble = PreambleLines(lines, headings);
         var language = DetectLanguage(rawText);
 
@@ -155,8 +157,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     /// user as content, so casing and wording are preserved — "PROJEKT" is not "projekt". The
     /// normalised <c>Matched</c> form remains structural evidence only.
     /// </param>
-    // Heading DETECTION (whole-line + the boundary-gated inline form, #421) lives in
-    // CvHeadingDetector (8b.4b): the order analyzer must observe EXACTLY the headings this
+    // Heading DETECTION (whole-line, the inline form of #421, and #2345's readings of what follows a
+    // heading) lives in CvHeadingDetector (8b.4b): the order analyzer must observe EXACTLY the headings this
     // segmenter segmented on, or it silently reports an order the document does not have. Sharing
     // the normaliser was not enough — the drift was in the detection rule.
 
@@ -180,7 +182,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     /// </summary>
     private static (Dictionary<ParsedSectionKind, string> Typed, List<TypedSegment> Segments, List<ParsedSection> Free)
         BuildSectionBlocks(
-            string[] lines, CvTextProvenance provenance, List<DetectedHeading> headings, EntryVocabulary vocabulary)
+            string[] lines, CvTextProvenance provenance, IReadOnlyList<DetectedHeading> headings, bool[] inLabelScope,
+            EntryVocabulary vocabulary)
     {
         var blocks = new Dictionary<ParsedSectionKind, string>();
         var segments = new List<TypedSegment>();
@@ -199,7 +202,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 bodyLines.Add(new CvLine(inlineContent, CvLineProvenance.Unmeasured));
 
             for (var i = start; i < end; i++)
-                bodyLines.Add(new CvLine(lines[i], provenance[i]));
+                bodyLines.Add(new CvLine(lines[i], provenance[i], inLabelScope[i]));
 
             var block = string.Join('\n', bodyLines.Select(l => l.Text)).Trim();
 
@@ -228,6 +231,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // a repeated heading's two blocks ("Arbetslivserfarenhet", "Anställningar") is always a boundary.
     private readonly record struct TypedSegment(
         ParsedSectionKind Kind, string Heading, string Body, IReadOnlyList<CvLine> BodyLines);
+
+    // The document lines inside a label's scope (#2345): the typed reading takes none of them as
+    // evidence of an entry, so a label's lines stay with the entry above them, or are lead.
+    private static bool[] LabelScope(int lineCount, IReadOnlyList<DetectedLabel> labels)
+    {
+        var scope = new bool[lineCount];
+        foreach (var label in labels)
+            Array.Fill(scope, true, label.Line, label.EndLine - label.Line);
+
+        return scope;
+    }
 
     /// <summary>
     /// A free section's body → entries: one per blank-line run, and in a body without blank lines
@@ -268,7 +282,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     private static List<string> PreambleLines(
         string[] lines,
-        List<DetectedHeading> headings)
+        IReadOnlyList<DetectedHeading> headings)
     {
         var firstHeading = headings.Count > 0 ? headings[0].Line : lines.Length;
         return lines.Take(firstHeading).ToList();
@@ -553,7 +567,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // with at most MaxEntries entries.
     private static void AppendRoutedSection(
         List<ParsedSection> freeSections,
-        List<DetectedHeading> headings,
+        IReadOnlyList<DetectedHeading> headings,
         ParsedSectionKind kind,
         IReadOnlyList<string> routed)
     {
@@ -572,7 +586,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         freeSections.Add(new ParsedSection(heading, entries));
     }
 
-    private static string? VerbatimHeading(List<DetectedHeading> headings, ParsedSectionKind kind)
+    private static string? VerbatimHeading(IReadOnlyList<DetectedHeading> headings, ParsedSectionKind kind)
     {
         foreach (var heading in headings)
         {
@@ -1089,7 +1103,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     /// evidence cites STRUCTURE, never CV content — the confidence block is not a PII channel.</para>
     /// </summary>
     private static SectionConfidence ProfileConfidence(
-        List<DetectedHeading> headings, string? profileText, string? preambleText, int droppedLineCount)
+        IReadOnlyList<DetectedHeading> headings, string? profileText, string? preambleText, int droppedLineCount)
     {
         var heading = MatchedHeading(headings, ParsedSectionKind.Profile);
         if (heading is null)
@@ -1131,7 +1145,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // parse_confidence column (parity with ProfileConfidence's dropped-line count).
     private static SectionConfidence ListSectionConfidence(
         ParsedSectionKind kind,
-        List<DetectedHeading> headings,
+        IReadOnlyList<DetectedHeading> headings,
         int count,
         int routedCount = 0)
     {
@@ -1160,7 +1174,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         $"{routedCount} over-long entr{(routedCount == 1 ? "y" : "ies")} routed to a free section";
 
     private static string? MatchedHeading(
-        List<DetectedHeading> headings,
+        IReadOnlyList<DetectedHeading> headings,
         ParsedSectionKind kind)
     {
         foreach (var heading in headings)

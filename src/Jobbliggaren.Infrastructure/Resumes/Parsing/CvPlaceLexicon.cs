@@ -24,6 +24,10 @@ internal sealed class CvPlaceLexicon
         _places = placeNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
     }
 
+    /// <summary>A lexicon that knows no place: the heading detector's (#2345, ADR 0195), which reads
+    /// entries from the lines and the organisation forms only.</summary>
+    internal static CvPlaceLexicon Empty { get; } = new(string.Empty, string.Empty, []);
+
     internal string KommunVersion { get; }
 
     internal string TatortVersion { get; }

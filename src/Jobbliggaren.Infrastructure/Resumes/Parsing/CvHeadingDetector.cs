@@ -21,84 +21,92 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <para>Sharing the NORMALISER was not enough, and the old comment saying so was the tell: the
 /// drift was never in the normaliser, it was in the <b>detection rule</b>. One knowledge piece, one
 /// home (ADR 0108 doctrine, applied to the layer that actually carries it).</para>
+///
+/// <para><b>Whether entries follow (#2345, ADR 0195).</b> Two readings ask whether dated entries
+/// follow a line, through <see cref="EntryBoundaries.DocumentAnchors"/>, from the lines and the
+/// organisation forms only, so every caller still gets one answer. An entry anchored only by a place
+/// is not counted, which errs toward not reading the heading.</para>
 /// </summary>
 internal static class CvHeadingDetector
 {
+    // D4(b) (#2345): an inline Experience or Education heading with no blank line above it is read only
+    // over at least this many entries.
+    private const int ConfirmingAnchors = 2;
+
     /// <summary>
-    /// Every heading line in the document, in order. <see cref="DetectedHeading.Kind"/> is the typed
-    /// section, or <c>null</c> for a FREE section (whose canonical id is
-    /// <see cref="DetectedHeading.FreeId"/>) — the two id-spaces are distinct and exactly one is set.
+    /// Every heading line in the document, in order, and the label scopes read inside Experience and
+    /// Education (#2345). <see cref="DetectedHeading.Kind"/> is the typed section, or <c>null</c> for
+    /// a FREE section (whose canonical id is <see cref="DetectedHeading.FreeId"/>) — the two id-spaces
+    /// are distinct and exactly one is set.
     /// </summary>
-    internal static List<DetectedHeading> Detect(string[] lines, CvParsingLexiconData lexicon)
+    internal static HeadingReading Detect(string[] lines, CvParsingLexiconData lexicon)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(lexicon);
 
-        var headings = new List<DetectedHeading>();
-
+        var shapes = new HeadingShape[lines.Length];
+        var readsEntries = false;
         for (var i = 0; i < lines.Length; i++)
         {
-            // Whole-line heading ("Kompetenser" / "Kompetenser:" — NormalizeHeading strips a
-            // trailing colon). Position-independent: a bare heading token is a heading anywhere.
-            if (TryMatch(lines[i], lexicon, out var kind, out var freeId, out var matched))
-            {
-                headings.Add(new DetectedHeading(i, kind, freeId, matched, HeadingTextOf(lines[i])));
-                continue;
-            }
-
-            // #421 (#252-class): a heading may carry its content inline on the same line after a
-            // colon ("Kompetenser: C#, PostgreSQL, Docker"). NormalizeHeading strips only a
-            // TRAILING colon, so the inline form would otherwise register no heading and silently
-            // drop the whole section (CLAUDE.md §5). Split on the FIRST colon only; when the left
-            // part is a known heading and real content follows, register the heading with that
-            // remainder as its first content line.
-            //
-            // Gate the inline split to a SECTION BOUNDARY (senior-cto-advisor 2026-07-01): a prose
-            // line whose first word happens to be a heading token ("Erfarenhet: över 10 år inom
-            // IT.", "Språk: flytande svenska") must NOT hijack and truncate the section it sits in
-            // into a phantom section — the mirror risk of the silent-drop fix. Content shape cannot
-            // distinguish the wanted inline "Profil: <prose>" from unwanted prose, so we gate on
-            // document POSITION with the one robust single-pass invariant: a line starts a section
-            // only if it is the document's first line or is preceded by a blank line. Prose sitting
-            // directly under a heading is therefore that heading's content, never a new section
-            // (adjacency without a blank line is a deliberate, safe miss). Every other colon line
-            // (URLs, times, "Ansvarig för: …" prose) is left untouched.
-            var atSectionBoundary = i == 0 || lines[i - 1].Trim().Length == 0;
-
-            var colon = lines[i].IndexOf(':', StringComparison.Ordinal);
-            if (!atSectionBoundary || colon <= 0)
-            {
-                continue;
-            }
-
-            var inlineContent = lines[i][(colon + 1)..].Trim();
-
-            // #815: the inline split is restricted to TYPED headings. A free heading may only be
-            // recognised as a whole line.
-            //
-            // Why: every entry in Erfarenhet/Utbildning is separated by a blank line, so an entry's
-            // FIRST line always satisfies the boundary gate above. A label-shaped free token would
-            // then hijack it — "Kurs: Databaser 7,5 hp" inside an education entry would TERMINATE
-            // Utbildning and degrade the remaining entries into free-section text. That is the
-            // engine inventing structure the user did not write, which is the one thing it must
-            // never do (ADR 0071). The typed vocabulary is small, curated and already lives with
-            // this gate (2026-07-01 bind); the free vocabulary is open and label-shaped, so it does
-            // not get the same privilege.
-            //
-            // Cost, accepted: "Projekt: A, B" written inline is not recognised as a section. Its
-            // content stays in the section above — visible, editable, lossless. That is the honest
-            // failure mode, and it is strictly better than a fabricated section boundary.
-            if (inlineContent.Length > 0
-                && TryMatch(lines[i][..colon], lexicon, out var inlineKind, out _, out var inlineMatched)
-                && inlineKind is not null)
-            {
-                headings.Add(new DetectedHeading(
-                    i, inlineKind, FreeId: null, inlineMatched,
-                    HeadingTextOf(lines[i][..colon]), inlineContent));
-            }
+            shapes[i] = Classify(lines, i, lexicon);
+            readsEntries |= IsCandidate(shapes[i], ParsedSectionKind.Experience)
+                || IsCandidate(shapes[i], ParsedSectionKind.Education);
         }
 
-        return headings;
+        CandidateReading[]? underExperience = null;
+        CandidateReading[]? underEducation = null;
+        if (readsEntries)
+        {
+            var anchors = new EntryBoundaries.DocumentAnchors(lines, EntryVocabulary.WithoutPlaces(lexicon));
+            underExperience = Sweep(shapes, ParsedSectionKind.Experience, anchors);
+            underEducation = Sweep(shapes, ParsedSectionKind.Education, anchors);
+        }
+
+        var headings = new List<DetectedHeading>();
+        var labels = new List<DetectedLabel>();
+        ParsedSectionKind? section = null;
+        for (var i = 0; i < lines.Length; i++)
+        {
+            var shape = shapes[i];
+            if (!shape.IsHeading)
+                continue;
+
+            // The section-boundary gate (senior-cto-advisor 2026-07-01): an inline heading registers
+            // only on the document's first line or after a blank line, so a prose line that opens
+            // with a heading word ("Erfarenhet: över 10 år inom IT.") stays in the section it sits
+            // in. Two exceptions read whether entries follow (ADR 0195): outside Experience and
+            // Education, an inline Experience or Education heading registers over at least two
+            // entries (D4(b)); inside them, a colon heading of another kind registers when its first
+            // line starts an entry, and is a label of the entry it sits in when one starts further
+            // down (R1, R4).
+            bool registers;
+            if (section is { } kind && IsEntryKind(kind) && IsLabelCandidate(shape, kind))
+            {
+                var reading = (kind == ParsedSectionKind.Experience ? underExperience : underEducation)![i];
+                if (reading.Kind == ReadingKind.Label)
+                    AddLabel(labels, i, reading.LabelEnd);
+                registers = Registers(shape, reading);
+            }
+            else if (section is not { } current || !IsEntryKind(current))
+            {
+                registers = shape.Kind is { } own && IsEntryKind(own) && IsConfirmable(shape, own)
+                    ? (own == ParsedSectionKind.Experience ? underExperience : underEducation)![i].Kind
+                        == ReadingKind.Confirmed
+                    : shape.Whole || shape.AtBoundary;
+            }
+            else
+            {
+                registers = shape.Whole || shape.AtBoundary;
+            }
+
+            if (!registers)
+                continue;
+
+            headings.Add(shape.At(i));
+            section = shape.Kind;
+        }
+
+        return new HeadingReading(headings, labels);
     }
 
     /// <summary>
@@ -108,6 +116,56 @@ internal static class CvHeadingDetector
     /// structural evidence only).
     /// </summary>
     internal static string HeadingTextOf(string line) => line.Trim().TrimEnd(':', '.', ' ', '\t');
+
+    private static HeadingShape Classify(string[] lines, int i, CvParsingLexiconData lexicon)
+    {
+        var line = lines[i];
+        if (line.Trim().Length == 0)
+            return HeadingShape.BlankLine;
+
+        // Whole-line heading ("Kompetenser" / "Kompetenser:" — NormalizeHeading strips a
+        // trailing colon). Position-independent: a bare heading token is a heading anywhere.
+        if (TryMatch(line, lexicon, out var kind, out var freeId, out var matched))
+            return HeadingShape.WholeLine(kind, freeId, matched, HeadingTextOf(line), line.TrimEnd().EndsWith(':'));
+
+        // #421 (#252-class): a heading may carry its content inline on the same line after a
+        // colon ("Kompetenser: C#, PostgreSQL, Docker"). NormalizeHeading strips only a
+        // TRAILING colon, so the inline form would otherwise register no heading and silently
+        // drop the whole section (CLAUDE.md §5). Split on the FIRST colon only; when the left
+        // part is a known heading and real content follows, the heading carries that remainder
+        // as its first content line. Every other colon line (URLs, times, "Ansvarig för: …"
+        // prose) is left untouched.
+        var colon = line.IndexOf(':', StringComparison.Ordinal);
+        if (colon <= 0)
+            return HeadingShape.Content;
+
+        var inlineContent = line[(colon + 1)..].Trim();
+
+        // #815: the inline split is restricted to TYPED headings. A free heading may only be
+        // recognised as a whole line.
+        //
+        // Why: every entry in Erfarenhet/Utbildning is separated by a blank line, so an entry's
+        // FIRST line always satisfies the boundary gate above. A label-shaped free token would
+        // then hijack it — "Kurs: Databaser 7,5 hp" inside an education entry would TERMINATE
+        // Utbildning and degrade the remaining entries into free-section text. That is the
+        // engine inventing structure the user did not write, which is the one thing it must
+        // never do (ADR 0071). The typed vocabulary is small, curated and already lives with
+        // this gate (2026-07-01 bind); the free vocabulary is open and label-shaped, so it does
+        // not get the same privilege.
+        //
+        // Cost, accepted: "Projekt: A, B" written inline is not recognised as a section. Its
+        // content stays in the section above — visible, editable, lossless. That is the honest
+        // failure mode, and it is strictly better than a fabricated section boundary.
+        if (inlineContent.Length > 0
+            && TryMatch(line[..colon], lexicon, out var inlineKind, out _, out var inlineMatched)
+            && inlineKind is { } typed)
+        {
+            var atBoundary = i == 0 || lines[i - 1].Trim().Length == 0;
+            return HeadingShape.InlineHeading(typed, inlineMatched, HeadingTextOf(line[..colon]), inlineContent, atBoundary);
+        }
+
+        return HeadingShape.Content;
+    }
 
     /// <summary>
     /// True when the line normalises to a known section heading, out-ing the typed kind OR the free
@@ -146,7 +204,156 @@ internal static class CvHeadingDetector
         // it: it ranks sections by identity, and two synonyms of one section must rank alike.
         return lexicon.FreeSectionIdByHeading.TryGetValue(matched, out freeId);
     }
+
+    // ── Whether entries follow (#2345, ADR 0195) ──────────────────────────────────────────────────
+
+    private static bool IsEntryKind(ParsedSectionKind kind) =>
+        kind is ParsedSectionKind.Experience or ParsedSectionKind.Education;
+
+    private static ParsedSectionKind OtherEntryKind(ParsedSectionKind kind) =>
+        kind == ParsedSectionKind.Experience ? ParsedSectionKind.Education : ParsedSectionKind.Experience;
+
+    private static bool IsCandidate(HeadingShape shape, ParsedSectionKind kind) =>
+        IsLabelCandidate(shape, kind) || IsConfirmable(shape, kind);
+
+    // R1 and R4: inside `kind`, a whole-line heading of another kind written with a colon, or an inline
+    // heading of the other entry kind, would end the section; whether it does depends on what follows.
+    private static bool IsLabelCandidate(HeadingShape shape, ParsedSectionKind kind) =>
+        (shape.Whole && shape.Colon && shape.Kind != kind)
+        || (shape.Inline && shape.Kind == OtherEntryKind(kind));
+
+    // D4(b): an inline heading of `kind` with no blank line above it, read outside Experience and Education.
+    private static bool IsConfirmable(HeadingShape shape, ParsedSectionKind kind) =>
+        shape.Inline && shape.Kind == kind && !shape.AtBoundary;
+
+    // Inside `kind`, the lines that register a heading whatever follows them: a whole-line heading
+    // without a colon or of `kind` itself, and an inline heading at a section boundary of any kind but
+    // the other entry kind.
+    private static bool EndsBlock(HeadingShape shape, ParsedSectionKind kind) =>
+        (shape.Whole && (!shape.Colon || shape.Kind == kind))
+        || (shape.Inline && shape.AtBoundary && shape.Kind != OtherEntryKind(kind));
+
+    private static bool Registers(HeadingShape shape, CandidateReading reading) => reading.Kind switch
+    {
+        ReadingKind.Heading => true,
+        ReadingKind.AsToday => shape.Whole || shape.AtBoundary,
+        _ => false,
+    };
+
+    // Every candidate's reading under `kind`, right to left (senior-cto-advisor 2026-11-29, C-1). A
+    // candidate's block runs from its first content line to the nearest later line that registers a
+    // heading under `kind`. That line is decided by the lines after it alone, so each reading is final
+    // when it is made, and the sweep reads the document once.
+    private static CandidateReading[] Sweep(
+        HeadingShape[] shapes, ParsedSectionKind kind, EntryBoundaries.DocumentAnchors anchors)
+    {
+        var readings = new CandidateReading[shapes.Length];
+        var blockEnd = shapes.Length;
+        var nextContent = shapes.Length;
+        for (var i = shapes.Length - 1; i >= 0; i--)
+        {
+            var shape = shapes[i];
+            if (IsLabelCandidate(shape, kind))
+            {
+                readings[i] = ReadLabelCandidate(shape, i, nextContent, blockEnd, anchors);
+                if (Registers(shape, readings[i]))
+                    blockEnd = i;
+            }
+            else
+            {
+                if (IsConfirmable(shape, kind)
+                    && anchors.AnchorCountUpTo(new(i, blockEnd, shape.InlineContent), ConfirmingAnchors) >= ConfirmingAnchors)
+                {
+                    readings[i] = new CandidateReading(ReadingKind.Confirmed);
+                }
+
+                if (EndsBlock(shape, kind))
+                    blockEnd = i;
+            }
+
+            if (!shape.Blank)
+                nextContent = i;
+        }
+
+        return readings;
+    }
+
+    // A heading when its first content line starts the first entry in its block, a label up to that
+    // entry when the entry starts further down, and as before when no entry is read in the block. The
+    // first content line is the remainder of an inline heading, or the first non-blank line below a
+    // whole-line one.
+    private static CandidateReading ReadLabelCandidate(
+        HeadingShape shape, int line, int nextContent, int blockEnd, EntryBoundaries.DocumentAnchors anchors)
+    {
+        var block = shape.Inline
+            ? new EntryBoundaries.AnchorBlock(line, blockEnd, shape.InlineContent)
+            : new EntryBoundaries.AnchorBlock(nextContent, blockEnd, Head: null);
+        if (anchors.FirstEntryStart(block) is not { } start)
+            return new CandidateReading(ReadingKind.AsToday);
+
+        return start == block.Start
+            ? new CandidateReading(ReadingKind.Heading)
+            : new CandidateReading(ReadingKind.Label, start);
+    }
+
+    // Stacked labels share the entry below them, so their scopes are one.
+    private static void AddLabel(List<DetectedLabel> labels, int line, int end)
+    {
+        if (labels.Count > 0 && labels[^1].EndLine > line)
+            labels[^1] = labels[^1] with { EndLine = Math.Max(labels[^1].EndLine, end) };
+        else
+            labels.Add(new DetectedLabel(line, end));
+    }
+
+    private enum ReadingKind
+    {
+        None,
+        AsToday,
+        Heading,
+        Label,
+        Confirmed,
+    }
+
+    private readonly record struct CandidateReading(ReadingKind Kind, int LabelEnd = 0);
+
+    // What one line could be: blank, a whole-line heading, a typed heading with its first content line
+    // after a colon, or content. Kind, FreeId, Matched and Heading are DetectedHeading's.
+    private readonly record struct HeadingShape(
+        bool Blank,
+        bool Whole,
+        bool Colon,
+        ParsedSectionKind? Kind,
+        string? FreeId,
+        string Matched,
+        string Heading,
+        string? InlineContent,
+        bool AtBoundary)
+    {
+        public static HeadingShape BlankLine => new(true, false, false, null, null, string.Empty, string.Empty, null, false);
+
+        public static HeadingShape Content => new(false, false, false, null, null, string.Empty, string.Empty, null, false);
+
+        public bool Inline => InlineContent is not null;
+
+        public bool IsHeading => Whole || Inline;
+
+        public static HeadingShape WholeLine(
+            ParsedSectionKind? kind, string? freeId, string matched, string heading, bool colon) =>
+            new(false, true, colon, kind, freeId, matched, heading, null, false);
+
+        public static HeadingShape InlineHeading(
+            ParsedSectionKind kind, string matched, string heading, string inlineContent, bool atBoundary) =>
+            new(false, false, false, kind, null, matched, heading, inlineContent, atBoundary);
+
+        public DetectedHeading At(int line) => new(line, Kind, FreeId, Matched, Heading, InlineContent);
+    }
 }
+
+/// <summary>
+/// What <see cref="CvHeadingDetector.Detect"/> read: the headings, and the label scopes inside
+/// Experience and Education (#2345), lines that stay in the entry they sit in.
+/// </summary>
+internal sealed record HeadingReading(IReadOnlyList<DetectedHeading> Headings, IReadOnlyList<DetectedLabel> Labels);
 
 /// <summary>
 /// One heading line the detector found. Exactly one of <paramref name="Kind"/> (a typed section)
@@ -163,3 +370,10 @@ internal readonly record struct DetectedHeading(
     string Matched,
     string Heading,
     string? InlineContent = null);
+
+/// <summary>
+/// A label inside Experience or Education and the lines below it up to the entry it introduces
+/// (#2345): document lines [<paramref name="Line"/>, <paramref name="EndLine"/>). Stacked labels are
+/// one scope.
+/// </summary>
+internal readonly record struct DetectedLabel(int Line, int EndLine);

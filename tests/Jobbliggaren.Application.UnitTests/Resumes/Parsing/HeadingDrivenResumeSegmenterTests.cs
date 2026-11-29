@@ -1912,13 +1912,13 @@ public class HeadingDrivenResumeSegmenterTests
     }
 
     // ── #421 section-boundary gate (senior-cto-advisor 2026-07-01) ─────────
-    // The inline-heading split fires ONLY at a section boundary — the document's first line, or a
-    // line preceded by a blank line. A prose line whose first word is a heading token
-    // ("Erfarenhet: …", "Språk: …") sitting directly under a heading is that heading's content, not
-    // a new section: it must NOT hijack/truncate the section into a phantom one (the mirror risk of
-    // the silent-drop fix, §5). Position, not content shape, is the distinguisher (the wanted inline
-    // "Profil: <prose>" is content-shape-identical to unwanted prose). Adjacency without a blank
-    // line is a deliberate, safe miss (the line stays as content, never mis-attributed).
+    // The inline-heading split fires at a section boundary — the document's first line, or a line
+    // preceded by a blank line — and otherwise only where #2345 reads dated entries below it
+    // (ADR 0195). A prose line whose first word is a heading token ("Erfarenhet: …", "Språk: …")
+    // sitting directly under a heading is that heading's content, not a new section: it must NOT
+    // hijack/truncate the section into a phantom one (the mirror risk of the silent-drop fix, §5).
+    // Position, not content shape, is the distinguisher (the wanted inline "Profil: <prose>" is
+    // content-shape-identical to unwanted prose).
 
     [Fact]
     public void Segment_ProseWithInlineHeadingWordDirectlyUnderHeading_DoesNotTruncateOrSpawnPhantom()
@@ -1970,8 +1970,8 @@ public class HeadingDrivenResumeSegmenterTests
     [Fact]
     public void Segment_InlineHeadingImmediatelyAfterHeadingNoBlankLine_NotTreatedAsSectionStart()
     {
-        // Accepted trade-off: an inline heading on the line directly after another heading, with NO
-        // blank line between, is NOT detected as a new section (it stays as the first heading's
+        // Accepted trade-off: an inline list heading on the line directly after another heading, with
+        // NO blank line between, is NOT detected as a new section (it stays as the first heading's
         // content). Adjacency without a blank line is rare in real CVs and the failure mode is the
         // safe one — no phantom section, no mis-attribution. The blank-line-separated form (the
         // common case) is covered by the inline tests above.

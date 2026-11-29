@@ -206,7 +206,7 @@ internal static class SectionOrderAnalyzer
 
         var seenTyped = new HashSet<ParsedSectionKind>();
 
-        foreach (var heading in CvHeadingDetector.Detect(linearText.Split('\n'), lexicon))
+        foreach (var heading in CvHeadingDetector.Detect(linearText.Split('\n'), lexicon).Headings)
         {
             if (heading.Kind is { } kind)
             {

@@ -497,7 +497,7 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     internal bool IsEmployerLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out var first, out var second, out _)
         && lexicon.IsOrganisation(first)
-        && ContactPatterns.IsBarePlace(second, places);
+        && ContactPatterns.IsBarePlace(second, CvLineShapes.CaseOf(line), places);
 
     /// <summary>"Testare — Exempel AB": the second field names an organisation and the first does not.</summary>
     internal bool IsRoleOrgLine(string line) =>
@@ -509,7 +509,7 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     internal bool IsCommaPlaceLine(string line) =>
         CvLineShapes.TryReadHeaderFields(line, out _, out var second, out var separator)
         && CvLineShapes.IsCommaSeparator(separator)
-        && ContactPatterns.IsBarePlace(second, places);
+        && ContactPatterns.IsBarePlace(second, CvLineShapes.CaseOf(line), places);
 
     /// <summary>A line the vocabularies read as an organisation: one that names an organisation
     /// ("Exempel AB", "Exempel AB, Göteborg"), or "X, known place".</summary>

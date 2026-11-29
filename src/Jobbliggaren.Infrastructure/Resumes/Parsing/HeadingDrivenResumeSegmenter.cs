@@ -80,10 +80,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // an experience entry must never become the person's home (see ContactLocationExtractor).
         //
         // NOTE the RAW preamble, deliberately — NOT the residue. The residue SUBTRACTS the bare
-        // kommun (it is one of its consumption terms), so feeding it here would leave the city
-        // claimed by the subtraction and harvested by nobody.
-        var contactScope = ContactScopeLines(preamble, blocks);
-        var location = ContactLocationExtractor.Extract(rawText, contactScope, _lexicon.LocationLabels, _places);
+        // place (it is one of its consumption terms), so feeding it here would leave the city
+        // claimed by the subtraction and harvested by nobody. It is the same list the residue read,
+        // so both read the same stacked name off it (#2347).
+        var location = ContactLocationExtractor.Extract(rawText, preamble, ContactBlockLines(blocks), _lexicon, _places);
 
         var contact = new ParsedContact(fullName, email, phone, location);
 
@@ -1194,21 +1194,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static string? NullIfEmpty(string value) => value.Length == 0 ? null : value;
 
     /// <summary>
-    /// The lines a bare city name may be read from: the preamble (everything before the first
-    /// heading — where a rail-style CV puts its contact details) plus the Contact block itself.
+    /// The Contact block's lines. With the preamble (everything before the first heading — where a
+    /// rail-style CV puts its contact details), they are the lines a bare city name may be read from.
     /// Deliberately NOT the whole document: see ContactLocationExtractor for why that scope is the
     /// honesty guard, not an optimisation.
     /// </summary>
-    private static List<string> ContactScopeLines(
-        List<string> preamble, Dictionary<ParsedSectionKind, string> blocks)
-    {
-        var scope = new List<string>(preamble);
-
-        if (blocks.TryGetValue(ParsedSectionKind.Contact, out var contactBlock))
-            scope.AddRange(SplitLines(contactBlock));
-
-        return scope;
-    }
+    private static string[] ContactBlockLines(Dictionary<ParsedSectionKind, string> blocks) =>
+        blocks.TryGetValue(ParsedSectionKind.Contact, out var contactBlock) ? SplitLines(contactBlock) : [];
 
     // #487 / #844: the shared-form aliases. The date shapes moved to DatePatterns (so the review
     // engine masks the SAME dates this segmenter extracts); the CONTACT shapes and the inline-glue

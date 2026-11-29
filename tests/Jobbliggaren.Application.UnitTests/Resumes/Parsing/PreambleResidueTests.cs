@@ -833,20 +833,26 @@ public class PreambleResidueTests
     /// and the extractor must reach the SAME verdict on each — otherwise the city is claimed by one side
     /// and harvested by neither, and it reaches NO FIELD AT ALL. That "• Göteborg" once worked was a
     /// COINCIDENCE (the bullet sits in both sets); a trailing comma exposed it.</para>
+    ///
+    /// <para>#2347 adds the casing forms: a name in capitals is a place on a line written in capitals,
+    /// on both sides, and it is harvested verbatim.</para>
     /// </summary>
     [Theory]
-    [InlineData("Göteborg")]        // plain
-    [InlineData("• Göteborg")]      // glue AND separator
-    [InlineData("- Göteborg")]      // glue only (what a PDF/OCR extractor emits for a bullet)
-    [InlineData("* Göteborg")]      // glue only
-    [InlineData("Göteborg,")]       // separator only, TRAILING — the form that broke the coincidence
-    [InlineData("Göteborg;")]       // separator only, trailing
-    [InlineData("Göteborg |")]      // both, trailing
-    [InlineData("· Göteborg ·")]    // both, on both ends
-    [InlineData(", Göteborg")]      // separator only, leading
-    [InlineData("* - Göteborg")]    // TWO glue runs split by a space — only equal under an IDEMPOTENT trim
-    [InlineData("- - Göteborg")]    // same, same glyph
-    public void Segment_BareKommunInAnyGlueOrSeparatorForm_ReachesTheLocationField(string cityLine)
+    [InlineData("Göteborg", "Göteborg")]        // plain
+    [InlineData("• Göteborg", "Göteborg")]      // glue AND separator
+    [InlineData("- Göteborg", "Göteborg")]      // glue only (what a PDF/OCR extractor emits for a bullet)
+    [InlineData("* Göteborg", "Göteborg")]      // glue only
+    [InlineData("Göteborg,", "Göteborg")]       // separator only, TRAILING — the form that broke the coincidence
+    [InlineData("Göteborg;", "Göteborg")]       // separator only, trailing
+    [InlineData("Göteborg |", "Göteborg")]      // both, trailing
+    [InlineData("· Göteborg ·", "Göteborg")]    // both, on both ends
+    [InlineData(", Göteborg", "Göteborg")]      // separator only, leading
+    [InlineData("* - Göteborg", "Göteborg")]    // TWO glue runs split by a space — only equal under an IDEMPOTENT trim
+    [InlineData("- - Göteborg", "Göteborg")]    // same, same glyph
+    [InlineData("GÖTEBORG", "GÖTEBORG")]        // capitals, on a line written in capitals
+    [InlineData("• GÖTEBORG", "GÖTEBORG")]      // capitals behind glue AND separator
+    [InlineData("GÖTEBORG,", "GÖTEBORG")]       // capitals, trailing separator
+    public void Segment_BareKommunInAnyGlueOrSeparatorForm_ReachesTheLocationField(string cityLine, string expected)
     {
         var cv =
             $"""
@@ -862,12 +868,119 @@ public class PreambleResidueTests
         var content = _sut.Segment(cv).Content;
 
         // Claimed by the extractor …
-        content.Contact.Location.ShouldBe("Göteborg");
+        content.Contact.Location.ShouldBe(expected);
 
         // … and therefore consumed by the subtraction, so it is not ALSO sitting in the carrier. The
         // carrier being null here is what keeps A8's earned Fail alive on a CV with no summary.
         content.Preamble.ShouldBeNull();
     }
+
+    // #2347 (R2, C-3 (c)): on a contact rail written in capitals, a place in capitals is harvested by
+    // the extractor as the subtraction consumes it.
+    [Fact]
+    public void Segment_CapitalsPlaceOnARailWrittenInCapitals_ReachesTheLocationField()
+    {
+        const string cv =
+            """
+            TESTA TESTSSON | 070-000 00 00 | GÖTEBORG
+
+            Arbetslivserfarenhet
+            Utvecklare — Acme AB
+            2021 - 2024
+            """;
+
+        var content = _sut.Segment(cv).Content;
+
+        content.Contact.Location.ShouldBe("GÖTEBORG");
+        content.Preamble.ShouldBeNull();
+    }
+
+    // #2347 (senior-cto-advisor 2026-11-29, R2 and C-3 (c)): the other half of the same agreement. A
+    // name in lower case or in another mix of cases is no place, and a name in capitals inside mixed
+    // text is an abbreviation, so NEITHER side reads a place: the extractor harvests nothing, the
+    // subtraction consumes nothing, and the text is carried verbatim.
+    [Theory]
+    [InlineData("göteborg", "göteborg")]
+    [InlineData("• göteborg", "• göteborg")]
+    [InlineData("GöteBorg", "GöteBorg")]
+    [InlineData("vi", "vi")]
+    [InlineData("testa.testsson@example.com | GÖTEBORG", "GÖTEBORG")]
+    public void Segment_PlaceNotWrittenAsTheListOrInCapitalsOnACapitalsLine_IsClaimedByNeitherSide(
+        string line, string carried)
+    {
+        var cv =
+            $"""
+            Testa Testsson
+            070-000 00 00
+            {line}
+
+            Arbetslivserfarenhet
+            Utvecklare — Acme AB
+            2021 - 2024
+            """;
+
+        var content = _sut.Segment(cv).Content;
+
+        content.Contact.Location.ShouldBeNull();
+        content.Preamble.ShouldBe(carried);
+    }
+
+    // #2347 (R2, C-3 (a), addendum 5): a name stacked over the preamble's first two lines below any
+    // name banner, each a single word written capitalised or in capitals, is never a place, on either
+    // side. The extractor reads the real Ort below it, and the subtraction consumes neither name line,
+    // so both are dropped by position, counted. A word in lower case is no name word, and no place either.
+    [Theory]
+    [InlineData("ÅSA", "LINDQVIST", "Göteborg", 2)]
+    [InlineData("Åsa", "Lindqvist", "Göteborg", 2)]
+    [InlineData("åsa", "lindqvist", "Göteborg", 2)]
+    [InlineData("LINDQVIST", "ÅSA", "Göteborg", 2)]
+    [InlineData("LINDQVIST", "ÅSA|070-0000000", "Göteborg", 2)] // a single word that is also a rail
+    [InlineData("ÅSA", "Lindqvist", "Göteborg", 2)]
+    [InlineData("Åsa", "LINDQVIST", "Göteborg", 2)]
+    [InlineData("Anna-Karin", "Lund", "Göteborg", 2)]
+    public void Segment_StackedNameAboveTheContactLines_IsAPlaceOnNeitherSide(
+        string first, string second, string expectedLocation, int droppedLines)
+    {
+        var cv =
+            $"""
+            {first}
+            {second}
+            asa.lindqvist@example.com
+            Göteborg
+
+            Arbetslivserfarenhet
+            Utvecklare — Acme AB
+            2021 - 2024
+            """;
+
+        var result = _sut.Segment(cv);
+
+        result.Content.Contact.Location.ShouldBe(expectedLocation);
+        result.Content.Preamble.ShouldBeNull();
+        result.Confidence.Sections.First(s => s.Kind == ParsedSectionKind.Profile).Evidence
+            .ShouldContain($"text dropped from {droppedLines} line(s) as contact-block material");
+    }
+
+    // Addendum 5, Q-C: a banner above a stacked name is skipped, so its first word is never the Ort.
+    [Theory]
+    [InlineData("CURRICULUM VITAE")]
+    [InlineData("Meritförteckning")]
+    public void Segment_StackedNameBelowANameBanner_IsAPlaceOnNeitherSide(string banner)
+    {
+        var content = _sut.Segment(
+            $"{banner}\nÅSA\nLINDQVIST\nasa.lindqvist@example.com\nGöteborg\n\nArbetslivserfarenhet\n"
+            + "Utvecklare — Acme AB\n2021 - 2024").Content;
+
+        content.Contact.Location.ShouldBe("Göteborg");
+        content.Preamble.ShouldBeNull();
+    }
+
+    // Accepted and known (addendum 5): a name part in lower case is no name word, so the town in
+    // capitals below it is read as the Ort.
+    [Fact]
+    public void Segment_LowerCaseNameWordAboveATownInCapitals_GivesThatTown_AcceptedAndKnown() =>
+        _sut.Segment("anna\nLUND\nanna.lund@example.com\n\nArbetslivserfarenhet\nUtvecklare — Acme AB\n2021 - 2024")
+            .Content.Contact.Location.ShouldBe("LUND");
 
     [Fact]
     public void Segment_CityFollowedByCountry_IsClaimedByNeitherSide()
@@ -1336,4 +1449,126 @@ public class PreambleResidueTests
         content.Contact.Location.ShouldBe("Åkersberga");
         content.Preamble.ShouldBe("LinkedIn: testa-testsson");
     }
+
+    // ── #2347 (senior-cto-advisor 2026-11-29, R2 and C-3): the case rule and the stacked name ────────
+
+    private const string ExperienceBody =
+        "\nArbetslivserfarenhet\nTestledare — Kund Ett AB\n2020 – 2023\nLedde testarbetet.\n";
+
+    // A name stacked in capitals above the contact lines was read as the Ort ("ÅSA"), and the real Ort
+    // below it was never reached.
+    [Fact]
+    public void Segment_NameStackedInCapitalsAboveTheContactLines_TheOrtBelowIsTheLocation()
+    {
+        var content = _sut.Segment(
+            "ÅSA\nLINDQVIST\nasa.lindqvist@example.com\n070-000 00 00\nGöteborg\n" + ExperienceBody).Content;
+
+        content.Contact.Location.ShouldBe("Göteborg");
+        content.Contact.FullName.ShouldBeNull();
+        content.Preamble.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Segment_StackedNameAndAKontaktSectionWithTheFullName_TheOrtBelowIsTheLocation()
+    {
+        var content = _sut.Segment(
+            "ÅSA\nLINDQVIST\nasa.lindqvist@example.com\n070-000 00 00\nGöteborg\n" + ExperienceBody
+            + "\nKontakt\nÅsa Lindqvist\n").Content;
+
+        content.Contact.Location.ShouldBe("Göteborg");
+        content.Contact.FullName.ShouldBe("Åsa Lindqvist");
+    }
+
+    // A lone "vi" in the contact block was read as the Ort. It is the word, so the Ort below it is read
+    // instead, and "vi" is dropped with the contact block, counted.
+    [Fact]
+    public void Segment_LoneLowerCaseWordThatSCBListsCapitalised_IsNoOrt_AndTheOrtBelowIsRead()
+    {
+        var result = _sut.Segment(
+            "Testa Testsson\ntesta.testsson@example.com\n070-000 00 00\nvi\nGöteborg\n" + ExperienceBody);
+
+        result.Content.Contact.Location.ShouldBe("Göteborg");
+        result.Content.Preamble.ShouldBeNull();
+        result.Confidence.Sections.First(s => s.Kind == ParsedSectionKind.Profile).Evidence
+            .ShouldContain("text dropped from 2 line(s) as contact-block material");
+    }
+
+    // With nothing below it, the lone "vi" gives no Ort at all and is carried for the user to see.
+    [Fact]
+    public void Segment_LoneLowerCaseWordThatSCBListsCapitalised_WithNoOrtBelow_GivesNoLocation()
+    {
+        var content = _sut.Segment(
+            "Testa Testsson\ntesta.testsson@example.com\n070-000 00 00\nvi\n" + ExperienceBody).Content;
+
+        content.Contact.Location.ShouldBeNull();
+        content.Preamble.ShouldBe("vi");
+    }
+
+    [Fact]
+    public void Segment_LowerCaseWordThatSCBListsCapitalisedOnTheRail_GivesNoLocation_AndIsCarried()
+    {
+        var content = _sut.Segment("Testa Testsson | testa.testsson@example.com | se\n" + ExperienceBody).Content;
+
+        content.Contact.Location.ShouldBeNull();
+        content.Contact.FullName.ShouldBe("Testa Testsson");
+        content.Preamble.ShouldBe("se");
+    }
+
+    // Accepted and known (C-3 (b)): a single word above a one-word town in the same casing cannot be
+    // told from a stacked name without a list of names, so the town gives no Ort. The rule errs toward
+    // no Ort, which B3 reports, rather than a false one.
+    [Fact]
+    public void Segment_SingleWordAboveAOneWordTownInTheSameCasing_GivesNoLocation_AcceptedAndKnown()
+    {
+        var content = _sut.Segment("Testa\nGöteborg\ntesta.testsson@example.com\n" + ExperienceBody).Content;
+
+        content.Contact.Location.ShouldBeNull();
+    }
+
+    // Accepted and known (C-3 (c)): a lone line in capitals equal to a short key in SCB's lists ("Se",
+    // from "Hillsta och Se") is still a place.
+    [Fact]
+    public void Segment_LoneCapitalsLineEqualToAShortPlaceKey_IsTheLocation_AcceptedAndKnown()
+    {
+        var content = _sut.Segment("Testa Testsson\ntesta.testsson@example.com\nSE\n" + ExperienceBody).Content;
+
+        content.Contact.Location.ShouldBe("SE");
+        content.Preamble.ShouldBeNull();
+    }
+
+    // Accepted and known (R2): only the preamble's first two lines can be a stacked name. A name word on
+    // a line of its own anywhere else, below them or in a Kontakt section, is still a place when it is one.
+    [Theory]
+    [InlineData("TESTA\nTESTSSON\nNORA\ntesta.testsson@example.com\n" + ExperienceBody)]
+    [InlineData(ExperienceBody + "\nKontakt\nNORA\nTESTSSON\nnora.testsson@example.com\n")]
+    public void Segment_NameWordOnALineOfItsOwnOutsideAStackedName_IsStillAPlace_AcceptedAndKnown(string cv) =>
+        _sut.Segment(cv).Content.Contact.Location.ShouldBe("NORA");
+
+    // The one function both sides ask, over the raw preamble: its first two non-blank lines below any
+    // name banner, each a single word written capitalised or in capitals.
+    [Theory]
+    [InlineData("ÅSA|LINDQVIST", 0, 1)]
+    [InlineData("Åsa|Lindqvist|Berg", 0, 1)]
+    [InlineData(" |ÅSA| |LINDQVIST", 1, 3)]
+    [InlineData("ÅSA|Lindqvist", 0, 1)]
+    [InlineData("Anna-Karin|Lund", 0, 1)]
+    [InlineData("CURRICULUM VITAE|ÅSA|LINDQVIST", 1, 2)]
+    [InlineData("Meritförteckning| |Åsa|Lindqvist", 2, 3)]
+    [InlineData("åsa|lindqvist", -1, -1)]
+    [InlineData("anna|LUND", -1, -1)]
+    [InlineData("McKenzie|DeVito", -1, -1)]
+    [InlineData("Åsa Lindqvist|ÅSA|LINDQVIST", -1, -1)]
+    [InlineData("ÅSA LINDQVIST|GÖTEBORG", -1, -1)]
+    [InlineData("ÅSA", -1, -1)]
+    [InlineData("0700000000|0701111111", -1, -1)]
+    public void FindStackedName_ReadsTheFirstTwoNonBlankLinesBelowAnyBanner(string preamble, int first, int second)
+    {
+        var stacked = ContactPatterns.FindStackedName(preamble.Split('|'), CvParsingLexiconFixture.Load());
+
+        (stacked.First, stacked.Second).ShouldBe((first, second));
+    }
+
+    [Fact]
+    public void FindStackedName_OfAnEmptyPreamble_IsNone() =>
+        ContactPatterns.FindStackedName([], CvParsingLexiconFixture.Load()).ShouldBe(ContactPatterns.StackedName.None);
 }

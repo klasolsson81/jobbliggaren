@@ -8,20 +8,29 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// The CV import's place vocabulary (#2343, senior-cto-advisor D7): Sweden's kommuner and its
-/// tätorter with a population in 2025, both from SCB (CC0). A place matches as a whole fragment,
-/// case-insensitively, after the stored names are normalised (<see cref="PlaceNames"/>); never as
-/// a substring, so "Göteborgsvägen" is not Göteborg. Built once at host start and registered as an
-/// instance, so a broken asset stops the host instead of a user's import.
+/// tätorter with a population in 2025, both from SCB (CC0). A place matches as a whole fragment
+/// after the stored names are normalised (<see cref="PlaceNames"/>); never as a substring, so
+/// "Göteborgsvägen" is not Göteborg. Built once at host start and registered as an instance, so a
+/// broken asset stops the host instead of a user's import.
+///
+/// <para>A fragment matches only as SCB writes the name, or in capitals on a line whose letters are
+/// all capitals (#2347, senior-cto-advisor 2026-11-29, R2 and C-3). Capitals used as styling cover a
+/// whole line, while capitals inside mixed text mark an abbreviation ("Göteborg, SE"), and a word in
+/// lower case is the word ("vi", "se").</para>
 /// </summary>
 internal sealed class CvPlaceLexicon
 {
-    private readonly FrozenSet<string> _places;
+    private readonly FrozenSet<string> _written;
+    private readonly FrozenSet<string> _capitals;
 
     internal CvPlaceLexicon(string kommunVersion, string tatortVersion, IEnumerable<string> placeNames)
     {
         KommunVersion = kommunVersion;
         TatortVersion = tatortVersion;
-        _places = placeNames.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
+        var names = placeNames.ToList();
+        _written = names.ToFrozenSet(StringComparer.Ordinal);
+        _capitals = names.Select(name => name.ToUpperInvariant()).ToFrozenSet(StringComparer.Ordinal);
     }
 
     /// <summary>A lexicon that knows no place: the heading detector's (#2345, ADR 0195), which reads
@@ -34,10 +43,14 @@ internal sealed class CvPlaceLexicon
 
     /// <summary>The whole trimmed fragment is a place name. <see cref="ContactPatterns"/> asks this for
     /// every call site, after its own normalisation of the fragment.</summary>
-    internal bool Contains(string fragment)
+    /// <param name="lineCase">The casing of the whole line the fragment comes from
+    /// (<see cref="CvLineShapes.CaseOf"/>). The caller reads it once per line, so a line of many
+    /// fragments is scanned once.</param>
+    internal bool Contains(string fragment, LetterCase lineCase)
     {
         var trimmed = fragment.Trim();
-        return trimmed.Length > 0 && _places.Contains(trimmed);
+        return trimmed.Length > 0
+            && (_written.Contains(trimmed) || (lineCase == LetterCase.Capitals && _capitals.Contains(trimmed)));
     }
 }
 

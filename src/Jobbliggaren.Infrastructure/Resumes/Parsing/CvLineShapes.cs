@@ -74,6 +74,52 @@ internal static class CvLineShapes
     }
 
     /// <summary>
+    /// How the text's letters are cased, read over its letters only (#2347). Every letter a capital is
+    /// <see cref="LetterCase.Capitals"/>, a lone capital included; every letter lower case is
+    /// <see cref="LetterCase.Lower"/>; each hyphen-joined part a capital followed only by lower-case
+    /// letters ("Åsa", "Anna-Karin") is <see cref="LetterCase.Capitalised"/> (senior-cto-advisor
+    /// 2026-11-29, addendum 5).
+    /// </summary>
+    internal static LetterCase CaseOf(string text)
+    {
+        var letters = 0;
+        var allUpper = true;
+        var allLower = true;
+        var capitalised = true;
+        var partStart = true;
+        foreach (var c in text)
+        {
+            if (c is '-' or '‐' or '‑')
+            {
+                partStart = true;
+                continue;
+            }
+
+            if (!char.IsLetter(c))
+                continue;
+
+            var upper = char.IsUpper(c);
+            var lower = char.IsLower(c);
+            capitalised &= partStart ? upper : lower;
+            partStart = false;
+            letters++;
+            allUpper &= upper;
+            allLower &= lower;
+        }
+
+        if (letters == 0)
+            return LetterCase.None;
+
+        if (allUpper)
+            return LetterCase.Capitals;
+
+        if (allLower)
+            return LetterCase.Lower;
+
+        return capitalised ? LetterCase.Capitalised : LetterCase.Mixed;
+    }
+
+    /// <summary>
     /// Splits an entry header into its two fields on the first separator in table order. A trailing
     /// date is stripped first (<see cref="DatePatterns.StripTrailingDate"/>).
     /// </summary>
@@ -96,4 +142,14 @@ internal static class CvLineShapes
         title = organization = separator = string.Empty;
         return false;
     }
+}
+
+/// <summary>The casing <see cref="CvLineShapes.CaseOf"/> reads off a text's letters.</summary>
+internal enum LetterCase
+{
+    None,
+    Capitals,
+    Lower,
+    Capitalised,
+    Mixed,
 }

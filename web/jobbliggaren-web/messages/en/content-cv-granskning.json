@@ -4,7 +4,7 @@
     "description": "How Jobbliggaren's CV review works: fully rule-based, no AI. Four verdicts with cited evidence, no hidden score, and improvement suggestions you work in yourself."
   },
   "title": "How we review your CV",
-  "updated": "Last updated: 2026-11-27",
+  "updated": "Last updated: 2026-11-29",
   "intro": "Jobbliggaren reviews your CV with fixed rules, without AI, and shows exactly where in the text each verdict comes from. Here we explain how the review works and how the improvement suggestions are given.",
   "deterministic": {
     "heading": "Fully rule-based, no AI",

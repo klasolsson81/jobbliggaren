@@ -44,7 +44,7 @@ The review is deterministic and uses no AI (ADR 0071). Two defects in how the im
 
 ### D3 — The four rules (`EntryBoundaries`, `EntryVocabulary`)
 
-`EntryVocabulary(Lexicon, Places)` carries the two vocabularies and the four line predicates: `IsEmployerLine` (the first field names an organisation and the second is a known place), `IsRoleOrgLine` (the second field names an organisation and the first does not), `IsCommaPlaceLine` (a `", "` separator and a known place after it) and `IsOrganisationLine` (an organisation, or "X, known place"). Where the extractor measured a line (ADR 0192), rule D reads its provenance.
+`EntryVocabulary(Lexicon, Places)` carries the two vocabularies and the line predicates: `IsEmployerLine` (the first field names an organisation and the second is a known place), `IsRoleOrgLine` (the second field names an organisation and the first does not), `IsCommaPlaceLine` (a `", "` separator and a known place after it) and `IsOrganisationLine` (an organisation, or "X, known place"). Where the extractor measured a line (ADR 0192), rule D reads its provenance.
 
 - **A — a role and its employer.** In "X ⟨sep⟩ Y", when Y is an organisation and X is not, the line is a one-line header read as role and employer, so the line above it is not part of the header.
 - **B — an employer line.** "X, Y" with X an organisation and Y a known place is an employer line. With a line directly above it that can head the range, the two are a two-line header at any anchor, and the one-line reading is excluded; except in a period-first run, where the line above a date ends the previous entry. With no such line above it, the employer line heads the entry alone: no title, and the line verbatim as the organisation (D4). This relaxes #2249's amendment 1 and only here, because the data makes the reading unique: a role is neither an organisation nor a place (senior-cto-advisor 2026-11-26, D8).
@@ -139,7 +139,7 @@ Not built (point 2); see ADR 0192's alternatives.
 
 ## Implementation
 
-Part of PR #2353. Infrastructure (`Resumes/Parsing/`): `CvPlaceLexicon` and its loader, `scb-tatorter-2025.v1.json`, `cv-parsing-lexicon.v1.json` (version 8), `CvParsingLexiconData.IsOrganisation`, `EntryBoundaries` with `EntryVocabulary`, `HeadingDrivenResumeSegmenter.SplitTitleOrganization`, `ContactPatterns`, `ContactLocationExtractor`, `PreambleResidue`; `tools/scb-tatorter/`. Architecture: `CvVocabularySingleOwnerGuardTests`. Corpus: three arms in `LayoutCaseCatalog`. The diff is the record of the rest.
+Part of PR #2353. Infrastructure (`Resumes/Parsing/`): `CvPlaceLexicon` and its loader, `scb-tatorter-2025.v1.json`, `cv-parsing-lexicon.v1.json` (version 8), `CvParsingLexiconData.IsOrganisation`, `EntryBoundaries` with `EntryVocabulary`, `HeadingDrivenResumeSegmenter.SplitTitleOrganization`, `ContactPatterns`, `ContactLocationExtractor`, `PreambleResidue`; `tools/scb-tatorter/`. Architecture: `CvVocabularySingleOwnerGuardTests`. The diff is the record of the rest.
 
 ## References
 

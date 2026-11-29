@@ -17,8 +17,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 ///   2. <b>Postal-code adjacency</b> — "412 58 Göteborg". A Swedish postnummer followed by a place
 ///      name. Also unambiguous, also document-wide. This is a SHAPE, so it lives in C# (parity with
 ///      the e-mail/phone/date patterns), not in the lexicon.
-///   3. <b>Bare municipality name</b> — a known kommun ("Göteborg"), matched against the versioned
-///      taxonomy snapshot (ADR 0043). This rung is <b>scoped to the contact block and the preamble
+///   3. <b>Bare municipality name</b> — a known kommun ("Göteborg").
+///      This rung is <b>scoped to the contact block and the preamble
 ///      ONLY</b>, and that scope is the whole point: "Operatör — Verkstaden AB, Göteborg" states the
 ///      EMPLOYER's city. Reading it as the person's home would be a fabrication, and this engine
 ///      never synthesises what the user did not write.

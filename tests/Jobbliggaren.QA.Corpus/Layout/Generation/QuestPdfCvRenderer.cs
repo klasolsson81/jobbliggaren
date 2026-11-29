@@ -61,6 +61,37 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>#2345: <see cref="SingleColumn"/> with the experience and education headings written
+    /// inline, at the start of each section's first entry line ("ARBETSLIVSERFARENHET: Senior
+    /// backend-utvecklare - Klarna AB"), and with no heading line of their own. PDF text carries no
+    /// blank line, so neither heading stands at a blank-line boundary.</summary>
+    internal static byte[] InlineSectionHeadings(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            for (var i = 0; i < m.Employments.Count; i++)
+            {
+                var e = m.Employments[i];
+                var line = $"{e.Role} - {e.Marker}";
+                col.Item().Text(i == 0 ? $"{m.Headings.Experience}: {line}" : line);
+                col.Item().Text(e.Period);
+                col.Item().Text(e.Bullet);
+            }
+
+            for (var i = 0; i < m.Educations.Count; i++)
+            {
+                var e = m.Educations[i];
+                var line = $"{e.Degree} - {e.Marker}";
+                col.Item().Text(i == 0 ? $"{m.Headings.Education}: {line}" : line);
+                col.Item().Text(e.Period);
+            }
+
+            Section(col, m.Headings.Skills, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
     /// <summary>
     /// The same chronological CV as <see cref="SingleColumn"/>, authored the way a word processor
     /// actually lays one out: as BLOCKS with paragraph spacing between them, not as a flat run of

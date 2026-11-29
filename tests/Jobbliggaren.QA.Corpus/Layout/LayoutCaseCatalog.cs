@@ -47,7 +47,8 @@ public sealed record LayoutCase(
     IReadOnlyList<string>? WrappedItems = null);
 
 /// <summary>The authored cases, ordered PDF then DOCX with controls adjacent to what they
-/// control. The count is deliberately NOT written here: two revisions of this comment carried a
+/// control; the #2347 arms are appended after the DOCX arms, so every earlier row keeps its
+/// number. The count is deliberately NOT written here: two revisions of this comment carried a
 /// stale number (16 while 17 existed, then 19 while 20 existed), and a third revision replaced
 /// them with a claim about where the count is emitted that was itself false. Count the list.</summary>
 public static class LayoutCaseCatalog
@@ -87,6 +88,14 @@ public static class LayoutCaseCatalog
 
     private static readonly IReadOnlyList<string> WrappingItems =
         [.. WrappingEnglish.Employments.Select(e => e.Bullet.TrimEnd('.'))];
+
+    // The nine separators SplitTitleOrganization tries, in its order (see the irreducible arm).
+    private static readonly string[] HeaderSeparators =
+        [" — ", " – ", " - ", ", ", " | ", " @ ", " at ", " på ", " hos "];
+
+    // Word's blank-paragraph form, in either serialization the SDK writes.
+    private static bool HasBlankParagraphForm(string xml) =>
+        xml.Contains("<w:pPr />", StringComparison.Ordinal) || xml.Contains("<w:pPr/>", StringComparison.Ordinal);
 
     // #2353 (ruling 1): no corpus institution carries an organisation form, so the first is replaced.
     private static readonly CvModel DegreelessEducation = CvModel.Swedish with
@@ -538,7 +547,7 @@ public static class LayoutCaseCatalog
             OneVariableStepFrom: "docx-table-label-first-with-blanks",
             ProjectHeadingRendered: UnknownProjectHeading),
 
-        // #1060 D3(β-3). The corpus has never carried a block that is IRREDUCIBLY non-buildable:
+        // #1060 D3(β-3). Until this arm, the corpus carried no block that is IRREDUCIBLY non-buildable:
         // every arm authors complete entries, and the three that once blocked did so because a
         // parser defect destroyed a field the document did carry (β-1 fixed it). This one is
         // different in kind — no upstream fix can BUILD this block, because the employer is
@@ -567,7 +576,7 @@ public static class LayoutCaseCatalog
         // confound "the Domain refused this entry" with "the parser already lost that entry".
         new("docx-irreducible-unattributed-experience",
             "the clean promote control plus ONE experience block that names no employer",
-            "(c) table-based Word template — the only arm whose block no upstream fix can build",
+            "(c) table-based Word template — the first arm whose block no upstream fix can build",
             "docx", "cv.docx", Docx,
             OpenXmlCvRenderer.RoleFirstWithBlanksAndUnattributedBlock, CvModel.SwedishWithUnattributedExperience,
             p =>
@@ -587,12 +596,11 @@ public static class LayoutCaseCatalog
                 //
                 // ALL NINE separators, not just " - ": SplitTitleOrganization tries " — " and
                 // " – " BEFORE the hyphen, so covering only the hyphen would miss the two that
-                // decide first. The table is duplicated here because the fixture cannot read the
+                // decide first. The table is duplicated in HeaderSeparators because the fixture cannot read the
                 // segmenter's internal constant — that is a knowingly accepted copy of a lexicon,
                 // not the corpus measuring its own constants: the copy is checked against
                 // AUTHORED BYTES, and if it drifts the arm still fails loudly on the split.
-                foreach (var separator in new[]
-                         { " — ", " – ", " - ", ", ", " | ", " @ ", " at ", " på ", " hos " })
+                foreach (var separator in HeaderSeparators)
                 {
                     p.Require(
                         !xml.Contains("Frilansande systemutvecklare" + separator, StringComparison.Ordinal),
@@ -614,6 +622,119 @@ public static class LayoutCaseCatalog
             + "role-first employment lines and the blank separators the one-variable step holds fixed",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2347: an intro paragraph under the experience heading, separated from the entries by the
+        // author's blank lines. One variable moved in the model; every axis held at the control's.
+        new("docx-intro-above-entries-with-blanks",
+            "the clean promote control plus ONE intro paragraph under the experience heading",
+            "(c) table-based Word template — #2347: an intro above blank-separated entries",
+            "docx", "cv.docx", Docx,
+            OpenXmlCvRenderer.RoleFirstWithBlanksAndExperienceIntro, CvModel.SwedishWithExperienceIntro,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                var intro = CvModel.SwedishWithExperienceIntro.ExperienceIntro[0].Lines[0];
+                p.Require(xml.Contains(intro, StringComparison.Ordinal), "expected the intro paragraph to be rendered");
+                foreach (var separator in HeaderSeparators)
+                {
+                    p.Require(!intro.Contains(separator, StringComparison.Ordinal),
+                        $"the intro carries the separator '{separator}', so it could read as a header");
+                }
+
+                p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
+                p.Require(xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
+                    "expected the employment lines role-first, as the control renders them");
+                p.Require(HasBlankParagraphForm(xml), "expected Word's blank-paragraph form — the step holds blank separators fixed");
+            },
+            "the intro is present and carries no header separator, in a w:tbl, with role-first "
+            + "employment lines and the blank separators the one-variable step holds fixed",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2347: each employment's bullet as a paragraph of its own, after a blank paragraph below
+        // its period. One axis moved: the description paragraph.
+        new("docx-description-paragraph-with-blanks",
+            "the clean promote control with each bullet written as its own paragraph below its header block",
+            "(c) table-based Word template — #2347: a description paragraph below its header block",
+            "docx", "cv.docx", Docx, OpenXmlCvRenderer.RoleFirstWithBlanksAndDescriptionParagraph, CvModel.Swedish,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                foreach (var e in CvModel.Swedish.Employments)
+                {
+                    p.Require(
+                        System.Text.RegularExpressions.Regex.IsMatch(xml,
+                            System.Text.RegularExpressions.Regex.Escape(e.Period)
+                            + "</w:t></w:r></w:p><w:p><w:pPr ?/></w:p><w:p><w:r><w:t>"
+                            + System.Text.RegularExpressions.Regex.Escape(e.Bullet)),
+                        $"expected one blank paragraph between the period '{e.Period}' and its bullet");
+                }
+
+                p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
+                p.Require(xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
+                    "expected the employment lines role-first, as the control renders them");
+            },
+            "a blank paragraph sits between each period and its bullet, in a w:tbl, with role-first "
+            + "employment lines",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2347 (the β-1 fallback): an undated block that names a role and one sentence and no
+        // employer. One variable moved in the model; every axis held at the control's.
+        new("docx-undated-roleonly-entry-with-blanks",
+            "the clean promote control plus ONE undated block naming a role and a sentence and no employer",
+            "(c) table-based Word template — #2347: a role over a sentence, with no employer and no period",
+            "docx", "cv.docx", Docx,
+            OpenXmlCvRenderer.RoleFirstWithBlanksAndUndatedRoleOnlyBlock, CvModel.SwedishWithUndatedRoleOnlyExperience,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                var block = CvModel.SwedishWithUndatedRoleOnlyExperience.UndatedRoleOnlyExperience[0];
+                p.Require(xml.Contains(block.Role, StringComparison.Ordinal)
+                          && xml.Contains(block.Description, StringComparison.Ordinal),
+                    "expected the undated role-only block to be rendered");
+                foreach (var separator in HeaderSeparators)
+                {
+                    p.Require(!block.Role.Contains(separator, StringComparison.Ordinal)
+                              && !block.Description.Contains(separator, StringComparison.Ordinal),
+                        $"the block carries the separator '{separator}', so it would not be employer-less");
+                }
+
+                p.Require(!block.Role.Any(char.IsDigit) && !block.Description.Any(char.IsDigit),
+                    "the block carries a digit, so it could carry a period");
+                p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
+                p.Require(xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
+                    "expected the employment lines role-first, as the control renders them");
+                p.Require(HasBlankParagraphForm(xml), "expected Word's blank-paragraph form — the step holds blank separators fixed");
+            },
+            "the undated block is present with no separator and no digit, in a w:tbl, with role-first "
+            + "employment lines and the blank separators the one-variable step holds fixed",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2345: the experience and education headings written inline at the start of each section's
+        // first entry line, in PDF text, which carries no blank line.
+        new("pdf-inline-section-headings",
+            "single-column chronological with the experience and education headings written inline",
+            "(b) single-column chronological — #2345: inline section headings",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.InlineSectionHeadings, CvModel.Swedish,
+            p =>
+            {
+                var m = CvModel.Swedish;
+                p.RequireNoVerticalGutter(15);
+                p.RequireLine($"{m.Headings.Experience}: {m.Employments[0].Role} - {m.Employments[0].Marker}");
+                p.RequireLine($"{m.Headings.Education}: {m.Educations[0].Degree} - {m.Educations[0].Marker}");
+                p.Require(p.PdfLines().All(l => l.Text != m.Headings.Experience && l.Text != m.Headings.Education),
+                    "found an experience or education heading on a line of its own");
+            },
+            "one column; the experience and education headings open their first entry line and have "
+            + "no line of their own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
     ];
 

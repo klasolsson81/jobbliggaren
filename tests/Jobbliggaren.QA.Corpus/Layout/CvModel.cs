@@ -40,6 +40,23 @@ public sealed record EducationBlock(string Marker, string Degree, string Period)
 /// </summary>
 public sealed record UnattributedBlock(string Role, string Period, string Bullet);
 
+/// <summary>
+/// An intro paragraph the document renders under the EXPERIENCE heading, above the first
+/// employment, written as prose about the section rather than as an entry (#2347).
+///
+/// <para>It names no role, period or employer, so it carries no marker and leaves the ground-truth
+/// counts unchanged. Its lines are still folded into the non-entry text every marker is compared
+/// against (<c>CvGroundTruth.Validate</c>), so it cannot make a dropped marker read as present.</para>
+/// </summary>
+public sealed record SectionIntro(IReadOnlyList<string> Lines);
+
+/// <summary>
+/// An experience block that names a role and one sentence about it, and no period and no employer
+/// (#2347, the β-1 fallback). It is not an <see cref="UnattributedBlock"/>, which carries a period.
+/// It carries no marker, and its text is folded into the non-entry text as that block's is.
+/// </summary>
+public sealed record UndatedRoleOnlyBlock(string Role, string Description);
+
 /// <summary>The heading words a case renders. Swapping this record is what makes the English
 /// case the SAME renderer over a different vocabulary rather than a second renderer.</summary>
 public sealed record HeadingVocabulary(
@@ -74,7 +91,9 @@ public sealed record CvModel(
     IReadOnlyList<string> ProjectLines,
     HeadingVocabulary Headings,
     string? SyntheticPersonnummer = null,
-    IReadOnlyList<UnattributedBlock>? UnattributedExperience = null)
+    IReadOnlyList<UnattributedBlock>? UnattributedExperience = null,
+    IReadOnlyList<SectionIntro>? ExperienceIntro = null,
+    IReadOnlyList<UndatedRoleOnlyBlock>? UndatedRoleOnlyExperience = null)
 {
     /// <summary>
     /// Experience-section blocks that name no employer (#1060 D3(β-3)). Additive trailing
@@ -84,6 +103,15 @@ public sealed record CvModel(
     /// </summary>
     public IReadOnlyList<UnattributedBlock> UnattributedExperience { get; init; } =
         UnattributedExperience ?? [];
+
+    /// <summary>Intro paragraphs above the first employment (#2347). Additive trailing parameter
+    /// defaulting to EMPTY, as <see cref="UnattributedExperience"/> is.</summary>
+    public IReadOnlyList<SectionIntro> ExperienceIntro { get; init; } = ExperienceIntro ?? [];
+
+    /// <summary>Undated, employer-less blocks after the employments (#2347). Additive trailing
+    /// parameter defaulting to EMPTY, as <see cref="UnattributedExperience"/> is.</summary>
+    public IReadOnlyList<UndatedRoleOnlyBlock> UndatedRoleOnlyExperience { get; init; } =
+        UndatedRoleOnlyExperience ?? [];
 
     /// <summary>Ground truth, DERIVED. Never a literal.</summary>
     public int GroundTruthEmployments => Employments.Count;
@@ -171,6 +199,22 @@ public sealed record CvModel(
             new("Frilansande systemutvecklare", "2026 - 2026",
                 "Uppdrag åt mindre uppdragsgivare utan fast anställningsförhållande."),
         ],
+    };
+
+    /// <summary>The Swedish model plus one intro paragraph under the experience heading (#2347). A
+    /// <c>with</c>-derived variant, so it reaches only the arm that names it. The intro holds none of
+    /// the nine header separators, no organisation form and no marker.</summary>
+    public static CvModel SwedishWithExperienceIntro { get; } = Swedish with
+    {
+        ExperienceIntro = [new(["Uppdragen nedan är ett urval av mina anställningar."])],
+    };
+
+    /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two
+    /// words and its description is one sentence with no separator, organisation form or comma.</summary>
+    public static CvModel SwedishWithUndatedRoleOnlyExperience { get; } = Swedish with
+    {
+        UndatedRoleOnlyExperience =
+            [new("Frilansande fotograf", "Fotograferade bröllop och evenemang åt privatpersoner.")],
     };
 
     /// <summary>

@@ -25,7 +25,7 @@ The review is deterministic and uses no AI (ADR 0071). Two defects in how the im
 
 ## Decision
 
-**The import asks two vocabularies, each through one predicate. A place is a name in SCB's kommuner or in SCB's 2025 tätorter. An organisation is a field that ends in, or opens with, a form on a curated list of legal-form and public-body words. The entry-boundary reader and the field reader ask the same predicates, so a line has one reading: an organisation form beside a known place proves which side of "X, Y" is the organisation, and nothing else infers slot order.**
+**The import asks two vocabularies, each through one predicate. A place is a name in SCB's kommuner or in SCB's 2025 tätorter. An organisation is a field that ends in, or opens with, a form on a curated list of legal-form and public-body words. An organisation form beside a known place proves which side of "X, Y" is the organisation, and nothing else infers slot order.**
 
 ### D1 — The place lexicon: SCB's kommuner and tätorter (#2343)
 
@@ -33,18 +33,18 @@ The review is deterministic and uses no AI (ADR 0071). Two defects in how the im
 - **The kommun source changes from the JobTech taxonomy to SCB** so that both halves come from one authority and a tätort's kommun code can be checked. The change is neutral: the taxonomy's 290 kommun labels and SCB's 290 kommun names are equal as sets (measured 2026-11-27T10:50Z).
 - **Matching normalises a name and never changes the stored string:** trim, a trailing parenthesis removed ("(preliminär beteckning)" and SCB's year notes), split on `", "` and `" och "`, empties dropped, repeats dropped. A fragment matches when it equals a whole name fragment, case-insensitively. A substring never matches, so "Göteborgsvägen" is not Göteborg.
 - **One predicate, three call sites.** `ContactPatterns.IsBarePlace` and `TryBarePlaceLine` carry the normalisation every place question needs. The contact block's location (`ContactLocationExtractor`), the preamble residue (`PreambleResidue`) and the entry-boundary reader (`EntryVocabulary`) all ask through them. `CvVocabularySingleOwnerGuardTests` fails the build when the lexicon's `Contains` is called from anywhere else.
-- **Built at host start and registered as an instance,** so a broken asset stops the host and not a user's import. The loader refuses a missing resource, a missing version, no tätorter, a malformed code, a kommun code missing from the SCB catalogue, a repeated code and a nameless row. `MunicipalityLexicon` is deleted and its completeness test moves to the new type.
+- **Built at host start and registered as an instance,** so a broken asset stops the host and not a user's import. The loader refuses a missing resource, a missing version, no tätorter, a malformed code, a kommun code missing from the SCB catalogue, a repeated code and a nameless row. `MunicipalityLexicon` is deleted.
 
 ### D2 — The organisation forms: a curated list in the lexicon, version 8
 
-- `cv-parsing-lexicon.v1.json` version 8 adds `organisationForms`: **41 suffixes** (the Swedish forms and their spelling variants, the public-body words "kommun" and "stad", and the common foreign forms) and **5 prefixes** (`Region`, `AB`, `Aktiebolaget`, `Handelsbolaget`, `Kommanditbolaget`). Curated by hand, not imported.
-- **Sources, read 2026-11-27.** Bolagsverket's naming pages for aktiebolag, handelsbolag, kommanditbolag and ekonomisk förening: an aktiebolag's name contains "aktiebolag" or "AB", and a public one carries "(publ)"; a handelsbolag's or kommanditbolag's name contains the full word and may not contain "HB" or "KB", which stay listed because the ruling lists them and a CV is not a register; an ekonomisk förening's name contains "ekonomisk förening" or "ek. för.". The foreign forms were checked against GLEIF's ISO 20275 entity-legal-forms code list v1.6 (February 2026, the file dated 2026-02-19), read in part. **The list is not imported:** its licence is unverified (searched 2026-11-26; only GLEIF's software is stated as CC0).
-- **`CvParsingLexiconData.IsOrganisation(field)`** reads a field's items. An item is an organisation when it ends in a listed suffix, as whole words and never as a string suffix, or when it opens with a listed prefix and goes on. Matching is case-sensitive, because "as", "se" and "sa" are common words. A form never matches alone: "Karlstad" does not end in the word "stad" and a lone "SE" names no company.
+- `cv-parsing-lexicon.v1.json` version 8 adds `organisationForms`: **41 suffixes** (the Swedish forms and their spelling variants, the public-body words "kommun" and "stad", and the common foreign forms), **4 prefixes** (`AB`, `Aktiebolaget`, `Handelsbolaget`, `Kommanditbolaget`) and **the 21 regions by name** (`Region Stockholm` … `Region Norrbotten`, with `Västra Götalandsregionen`). Curated by hand, not imported.
+- **Sources, read 2026-11-27.** Bolagsverket's naming pages for aktiebolag, handelsbolag, kommanditbolag and ekonomisk förening: an aktiebolag's name contains "aktiebolag" or "AB", and a public one carries "(publ)"; a handelsbolag's or kommanditbolag's name contains the full word and may not contain "HB" or "KB", which stay listed because the ruling lists them and a CV is not a register; an ekonomisk förening's name contains "ekonomisk förening" or "ek. för.". The foreign forms were checked against GLEIF's ISO 20275 entity-legal-forms code list v1.6 (February 2026, the file dated 2026-02-19), read in part. **The list is not imported:** its licence is unverified (searched 2026-11-26; only GLEIF's software is stated as CC0). The regions' names are SKR's list "Regioner, lista" (https://skr.se/kommunerochregioner/regionerlista.8289.html, updated 2026-01-08, read 2026-11-29); the government's page on the regional level gives the same count, 21 (https://www.regeringen.se/sa-styrs-sverige/arbetet-pa-regional-niva/, updated 2020-01-01, read 2026-11-29).
+- **`CvParsingLexiconData.IsOrganisation(field)`** reads a field's items. An item is an organisation when it ends in a listed suffix, as whole words and never as a string suffix, when it opens with a listed prefix and goes on, or when its words are a listed region's name or begin with one. Matching is case-sensitive, because "as", "se" and "sa" are common words. A form never matches alone: "Karlstad" does not end in the word "stad" and a lone "SE" names no company.
 - **The loader and the predicate share one normaliser** (`CvParsingLexiconLoader.OrganisationWords`), so storing and asking cannot disagree (#898). The loader refuses a form that could never match (one that normalises to nothing, one holding a glyph a field is split on, a prefix of more than one word) and a form listed twice. `CvVocabularySingleOwnerGuardTests` keeps the raw lists asked only through the predicate.
 
 ### D3 — The four rules (`EntryBoundaries`, `EntryVocabulary`)
 
-`EntryVocabulary(Lexicon, Places)` carries the two vocabularies and the four line predicates the boundary reader asks: `IsEmployerLine` (the first field names an organisation and the second is a known place), `IsRoleOrgLine` (the second field names an organisation and the first does not), `IsCommaPlaceLine` (a `", "` separator and a known place after it) and `IsOrganisationLine` (an organisation, or "X, known place"). Where the extractor measured a line (ADR 0192), rule D reads its provenance.
+`EntryVocabulary(Lexicon, Places)` carries the two vocabularies and the four line predicates: `IsEmployerLine` (the first field names an organisation and the second is a known place), `IsRoleOrgLine` (the second field names an organisation and the first does not), `IsCommaPlaceLine` (a `", "` separator and a known place after it) and `IsOrganisationLine` (an organisation, or "X, known place"). Where the extractor measured a line (ADR 0192), rule D reads its provenance.
 
 - **A — a role and its employer.** In "X ⟨sep⟩ Y", when Y is an organisation and X is not, the line is a one-line header read as role and employer, so the line above it is not part of the header.
 - **B — an employer line.** "X, Y" with X an organisation and Y a known place is an employer line. With a line directly above it that can head the range, the two are a two-line header at any anchor, and the one-line reading is excluded; except in a period-first run, where the line above a date ends the previous entry. With no such line above it, the employer line heads the entry alone: no title, and the line verbatim as the organisation (D4). This relaxes #2249's amendment 1 and only here, because the data makes the reading unique: a role is neither an organisation nor a place (senior-cto-advisor 2026-11-26, D8).
@@ -53,12 +53,12 @@ The review is deterministic and uses no AI (ADR 0071). Two defects in how the im
 
 Everything else reads as before. Two readings the vocabularies now decide have pins of their own: an unpunctuated intro above a "Role — Org AB" header is routed and the entries are cut (rule A), and a later "Role" / "Beta AB, Stockholm" entry is cut whatever the first entry's layout (rule B). The #2249 pins whose fixtures no vocabulary decides still hold: a later entry whose employer has no organisation form and an unknown city, or whose employer line carries its dates, stays fused.
 
-### D4 — The field reader asks the same predicates (point 4 of the 2026-11-27 ruling)
+### D4 — The field reader (point 4 of the 2026-11-27 ruling)
 
-`SplitTitleOrganization` reads a line the way the boundary reader cut it, whether or not the run split:
+`SplitTitleOrganization` reads a line:
 
 - "role / organisation line / period", where the first line is not itself an organisation and the second is an organisation line, is two whole fields. The role is read whole, so a role with a comma ("Test Analyst, QA") is one role.
-- An employer line beside its period, in either order, is read as no title and the line verbatim as the organisation. The company is never read as the title, since its form and its place say which side is which.
+- An employer line beside its period, in either order, is read as no title (for an education, no degree) and the line verbatim as the organisation. The company is never read as the title, since its form and its place say which side is which.
 - "Employer, City" / "Role" / period, where the first line names an organisation itself, keeps the reading it had.
 
 Rejected for an employer line with no acceptable role line above it: cutting nothing, which fuses the job into the one above or routes it when it is first, loses its employer and period, and lets A4 assert a gap that does not exist; and keeping today's reading, which saves a company name as a job title against the data.
@@ -73,7 +73,7 @@ An organisation form and a known place prove which side of "X, Y" is the organis
 
 ### D7 — The corpus
 
-Three layout arms are new: `pdf-mixed-header-layouts-indented-list` (role-first and "Role" / "Employer, City" headers in one section, list items indented with no glyph and no full stop), `pdf-mixed-header-layouts-glyph-list` (its glyph-led twin) and `pdf-roleless-employer-line`. The last has an employment headed by "Employer, City" alone, and it moves **from a save to `Blocked` with `IncompleteContent`**: a job without a title stops the automatic save. The corpus gate is Klas's decision (senior-cto-advisor 2026-11-26, escalation 1): the diff is presented to him before `agents-done`. #2346 stays open with a dated re-scope to its second entry instead of closing (*Residuals*).
+Five layout arms are new: `pdf-mixed-header-layouts-indented-list` (role-first and "Role" / "Employer, City" headers in one section, list items indented with no glyph and no full stop), `pdf-mixed-header-layouts-glyph-list` (its glyph-led twin), `pdf-mixed-header-layouts-wrapped-list` (its wrapping twin), `pdf-roleless-employer-line` and `pdf-degreeless-education-line`. The last two have an employment, or an education, headed by "Employer, City" alone, and they move **from a save to `Blocked` with `IncompleteContent`**: a job without a title or an education without a degree stops the automatic save. The corpus gate is Klas's decision (senior-cto-advisor 2026-11-26, escalation 1): the diff is presented to him before `agents-done`. #2346 stays open with a dated re-scope to its second entry instead of closing (*Residuals*).
 
 ## Evidence
 
@@ -84,7 +84,7 @@ All dated 2026-11-27 and the driving session's unless a file says otherwise; non
 | The kommun source switch | the taxonomy's 290 kommun labels and SCB's 290 kommun names are equal as sets (2026-11-27T10:50Z) |
 | The tätort asset | 2,009 rows, counted from the committed file |
 | The predicates of rules A–D (D3) and of the field reader (D4) | 35 of 35 mutants killed |
-| The three new corpus arms | the last moves from a save to `Blocked`, `IncompleteContent` (D7) |
+| The five new corpus arms | the last two move from a save to `Blocked`, `IncompleteContent` (D7) |
 
 ## Residuals
 
@@ -103,7 +103,7 @@ Stated as facts about the vocabularies and the seam, never as promises.
 ## Alternatives considered
 
 ### Alt A — The chosen design (D1–D7)
-**For:** two vocabularies, each from a source with a name, a date and a licence, each asked through one predicate; the boundary reader and the field reader cannot disagree about a line; a cut is made only where the evidence makes one reading unique.
+**For:** two vocabularies, each from a source with a name, a date and a licence, each asked through one predicate; a cut is made only where the evidence makes one reading unique.
 **Against:** see *Residuals* and *Consequences*.
 
 ### Reading every "X, known place" as an employer line
@@ -132,7 +132,7 @@ Not built (point 2); see ADR 0192's alternatives.
 - The organisation and place vocabularies are data with a source, a date and a version; a broken asset stops the host and not an import.
 
 ### Negative and accepted
-- **A CV in the role-less shape moves from Promoted to Blocked.** A title written below the dates is not read; that is β-3's own accepted mirror. Approving the corpus diff approves this and one more behaviour: in a Word file whose bullets come from Word's list button, a last bullet without a full stop directly above a "Company AB, City" line is read as that job's title (today the two jobs are read as one), while in a PDF the bullet is recognised and the job gets no title.
+- **A CV in the role-less shape, for a job or an education, moves from Promoted to Blocked.** A title written below the dates is not read; that is β-3's own accepted mirror. In a Word file whose bullets come from Word's list button, a last bullet without a full stop directly above a "Company AB, City" line is read as that job's title (today the two jobs are read as one), while in a PDF the bullet is recognised and the job gets no title.
 - **The 2026-06-23 bind is narrowed for one case** (D5), by evidence and not by guessing.
 - **The residuals above are accepted and known.**
 - **Two vocabularies to keep:** a new legal form or a new edition of SCB's data is a new version of an asset.

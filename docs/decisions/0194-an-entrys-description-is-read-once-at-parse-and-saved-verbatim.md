@@ -68,7 +68,6 @@ Dated 2026-11-27, the driving session's; not re-run for this ADR.
 
 ## Residuals
 
-- **An entry parsed before this change has no description and promotes with none.** Nothing is re-parsed or backfilled.
 - **A description over 2,000 characters is dropped at promotion.** The entry is saved without it, so the review does not assess that entry's bullets; the text stays in the original file.
 - **Null is ambiguous by design** (D3).
 - **The author's markers are kept verbatim,** including a doubled one if an exporter produced it (D4's measurement saw none).

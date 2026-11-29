@@ -14,7 +14,7 @@ public class AutoPromoteContentMapperTests
 {
     // The description the segmenter stores for an entry (#2353): EntryDescription.Lines of its block.
     private static ParsedExperience Described(ParsedExperience entry) =>
-        entry with { Description = string.Join('\n', EntryDescription.Lines(entry.RawText, entry.Organization)) };
+        entry with { Description = EntryDescription.Text(entry.RawText, entry.Organization) };
 
     private static ParsedResumeContent FullParse() => new(
         new ParsedContact("Fil Namnsson", "fil@example.com", "070-1234567", "Stockholm"),
@@ -161,6 +161,18 @@ public class AutoPromoteContentMapperTests
         var exp = AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem();
 
         exp.Description.ShouldBe(promoted ? line : null);
+    }
+
+    [Fact]
+    public void ToContentDto_AnEntryWithNoDescriptionLines_PromotesWithNone()
+    {
+        var parse = FullParse() with
+        {
+            Experience = [Described(new ParsedExperience("Utvecklare", "Beta AB", "2019–2022",
+                "Utvecklare — Beta AB\n2019–2022"))],
+        };
+
+        AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem().Description.ShouldBeNull();
     }
 
     /// <summary>Pure projection: no truncation (an over-cap period reaches the gate

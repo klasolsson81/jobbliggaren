@@ -541,16 +541,16 @@ public class EntryBoundariesSegmentationTests
         experiences.Count.ShouldBe(1);
     }
 
-    // Rule D on a two-line header's upper line, at the first anchor and at a later one: a line the
-    // extractor joined from a wrap, or one indented under the organisation line by more than a space,
+    // Rule D on a two-line header's upper line, at the first anchor and at a later one: a line
+    // indented under the organisation line by more than a space
     // is no role, so no two-line header starts there.
     [Theory]
-    [InlineData(1, null, 72.0, 2)]
-    [InlineData(1, null, 90.0, 1)]
-    [InlineData(5, null, 72.0, 2)]
-    [InlineData(5, null, 90.0, 1)]
+    [InlineData(1, 72.0, 2)]
+    [InlineData(1, 90.0, 1)]
+    [InlineData(5, 72.0, 2)]
+    [InlineData(5, 90.0, 1)]
     public void Segment_TwoLineHeaderWhoseUpperLineCannotHeadTheRange_IsNotCut(
-        int upperLine, int? firstSegmentLength, double left, int expectedEntries)
+        int upperLine, double left, int expectedEntries)
     {
         string[] lines =
         [
@@ -561,7 +561,7 @@ public class EntryBoundariesSegmentationTests
         var text = string.Join('\n', lines);
         var margin = new CvLineProvenance(null, 72.0, 3.0);
         var provenance = CvTextProvenance.For(text,
-            [.. lines.Select((_, i) => i == upperLine ? new CvLineProvenance(firstSegmentLength, left, 3.0) : margin)]);
+            [.. lines.Select((_, i) => i == upperLine ? new CvLineProvenance(null, left, 3.0) : margin)]);
 
         _sut.Segment(text, provenance).Content.Experience.Count.ShouldBe(expectedEntries);
     }

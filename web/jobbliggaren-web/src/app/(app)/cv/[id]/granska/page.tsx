@@ -172,7 +172,7 @@ export default async function CanonicalCvReviewPage({
             <CvLanguageChoice
               resumeId={id}
               initialLanguage={resume.language}
-              hasResolvedFindings={review?.verdicts.some((v) => v.userStatus === "Resolved") ?? false}
+              hasResolvedFindings={review === null || review.verdicts.some((v) => v.userStatus === "Resolved")}
             />
           }
         />

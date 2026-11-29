@@ -146,25 +146,29 @@ describe("/cv/[id]/granska — what the page hands the ledger", () => {
       const choice = lastPanelProps().languageChoice as React.ReactElement<{
         resumeId: string;
         initialLanguage: string;
-        hasResolvedFindings: boolean;
       }>;
       expect(isValidElement(choice)).toBe(true);
       expect(choice.type).toBe(CvLanguageChoice);
       expect(choice.props.resumeId).toBe(RESUME_ID);
       expect(choice.props.initialLanguage).toBe("En");
-      expect(choice.props.hasResolvedFindings).toBe(false);
     }
   });
 
-  it("tells the language choice when the review holds an Åtgärdad mark", async () => {
-    getResumeReview.mockResolvedValue({
-      kind: "ok",
-      data: { ...REVIEW, verdicts: [{ criterionId: "C7", userStatus: "Resolved" }] },
-    });
-    render(await invoke());
+  it("tells the language choice whether the review holds an Åtgärdad mark, and assumes one when the review fails", async () => {
+    const verdicts = (...statuses: (string | null)[]) =>
+      statuses.map((userStatus, i) => ({ criterionId: `C${i + 1}`, userStatus }));
+    for (const [review, expected] of [
+      [{ kind: "ok", data: REVIEW }, false],
+      [{ kind: "ok", data: { ...REVIEW, verdicts: verdicts("Ignored", null) } }, false],
+      [{ kind: "ok", data: { ...REVIEW, verdicts: verdicts("Ignored", "Resolved") } }, true],
+      [{ kind: "error" }, true],
+    ] as const) {
+      getResumeReview.mockResolvedValue(review);
+      render(await invoke());
 
-    const choice = lastPanelProps().languageChoice as React.ReactElement<{ hasResolvedFindings: boolean }>;
-    expect(choice.props.hasResolvedFindings).toBe(true);
+      const choice = lastPanelProps().languageChoice as React.ReactElement<{ hasResolvedFindings: boolean }>;
+      expect(choice.props.hasResolvedFindings).toBe(expected);
+    }
   });
 });
 

@@ -144,9 +144,8 @@ internal static class CvHeadingDetector
         // #815: the inline split is restricted to TYPED headings. A free heading may only be
         // recognised as a whole line.
         //
-        // Why: every entry in Erfarenhet/Utbildning is separated by a blank line, so an entry's
-        // FIRST line always satisfies the boundary gate above. A label-shaped free token would
-        // then hijack it — "Kurs: Databaser 7,5 hp" inside an education entry would TERMINATE
+        // Why: on an entry's first line after a blank line, a label-shaped free token would
+        // hijack the entry — "Kurs: Databaser 7,5 hp" inside an education entry would TERMINATE
         // Utbildning and degrade the remaining entries into free-section text. That is the
         // engine inventing structure the user did not write, which is the one thing it must
         // never do (ADR 0071). The typed vocabulary is small, curated and already lives with

@@ -50,11 +50,8 @@ namespace Jobbliggaren.Domain.Resumes;
 /// <para><b>Why public, when today the aggregate is the only caller.</b> The decomposition
 /// stands on SRP alone (Martin 2017 ch. 7): <c>ValidateContent</c> mixed the per-entry rule
 /// with the document-level ones, and separating them is justified whether or not anything
-/// else ever asks. The intended second caller is #1060 D3(β)'s Application-side router, which
-/// is NOT next and may never be built: since β-1 no layout class in the corpus blocks on
-/// <c>IncompleteContent</c> at all, so the trigger that licenses routing (bind R2,
-/// 2026-07-25) is unfired, and the class that would fire it is unrepresented until β-3
-/// authors it. An earlier revision of this paragraph told a reader who found no caller
+/// else ever asks. The intended second caller is #1060 D3(β)'s Application-side router. An
+/// earlier revision of this paragraph told a reader who found no caller
 /// outside <c>Resume.ValidateContent</c> that the sequencing bind "was broken and this type
 /// should be inlined back". That instruction is WITHDRAWN — the condition is the expected
 /// state, not a breach (CTO-bind 2026-08-02 §5). The per-ENTRY-KIND surface is decided, not

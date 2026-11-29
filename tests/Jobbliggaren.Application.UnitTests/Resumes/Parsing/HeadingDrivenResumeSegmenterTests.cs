@@ -318,8 +318,7 @@ public class HeadingDrivenResumeSegmenterTests
     public void Segment_LabelShapedFreeToken_DoesNotHijackARealSection()
     {
         // Fria rubriker känns igen ENBART som hel rad, aldrig i inline-form ("Kurs: ...").
-        // Varje post i Utbildning inleds efter en tom rad, så postens första rad passerar alltid
-        // inline-splittens boundary-port. En etikettformad fri token hade därför TERMINERAT
+        // En etikettformad fri token hade annars TERMINERAT
         // Utbildning och degraderat resterande poster till fri-sektionstext — motorn hade uppfunnit
         // en sektionsgräns användaren inte skrev. Innehållet stannar i stället kvar där det står:
         // förlustfritt, synligt, redigerbart.

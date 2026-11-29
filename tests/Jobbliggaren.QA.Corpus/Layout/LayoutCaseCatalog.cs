@@ -259,7 +259,7 @@ public static class LayoutCaseCatalog
             "one column; one employment headed by a role line over an \"Employer, City\" line; every "
             + "list item indented at least 12 pt and none led by a glyph",
             SpikeMeasuredExtractSegment: false,
-            ProjectHeadingRendered: UnknownProjectHeading),
+            ProjectHeadingRendered: CvModel.English.Headings.UnknownProjects),
 
         new("pdf-mixed-header-layouts-glyph-list",
             "the indented-list arm with each list item led by a bullet glyph at the margin instead",
@@ -277,7 +277,7 @@ public static class LayoutCaseCatalog
             "one column; no line indented; every list item led by a bullet glyph",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-mixed-header-layouts-indented-list",
-            ProjectHeadingRendered: UnknownProjectHeading),
+            ProjectHeadingRendered: CvModel.English.Headings.UnknownProjects),
 
         new("pdf-mixed-header-layouts-wrapped-list",
             "the indented-list arm with every list item long enough to wrap at the text edge, continuing "
@@ -294,7 +294,7 @@ public static class LayoutCaseCatalog
             "one column; every list item indented, wrapping at the text edge, its continuation in lower case",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-mixed-header-layouts-indented-list",
-            ProjectHeadingRendered: UnknownProjectHeading,
+            ProjectHeadingRendered: WrappingEnglish.Headings.UnknownProjects,
             WrappedItems: WrappingItems),
 
         // #2353 (senior-cto-advisor 2026-11-27, point 4): an employer line with no role line above

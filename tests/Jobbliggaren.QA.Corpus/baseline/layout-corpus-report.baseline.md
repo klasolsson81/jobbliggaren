@@ -15,7 +15,7 @@
   UTF-8 reader can decode and that render as mojibake on GitHub. PR E rewrote the whole file
   as UTF-8 (CLAUDE.md 10 - UTF-8 everywhere). Append to it with a UTF-8 writer only.
 
-  It was NOT placed under docs/reviews/: that directory is gitignored (.gitignore:123) under the
+  It was NOT placed under docs/reviews/: that directory is gitignored (its docs/reviews/ entry) under the
   ADR 0072 docs-privacy rule, so a file there could not be committed at all. The content here is
   synthetic throughout — invented person, employers and schools — and carries no personnummer.
 
@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `8960f8d0`.
+> Base commit: `bf6d7859`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -1035,18 +1035,21 @@ it never over-reports.
 | `pdf-sidebar-spaced` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
 | `pdf-sidebar-spaced` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
 | `pdf-sidebar-spaced` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-indented-list` | Languages ← 'SELECTED PROJECTS (SHORTLIST)' (declared home: projects) |
 | `pdf-mixed-header-layouts-indented-list` | Languages ← 'Jobbliggaren - a deterministic CV reviewer i…' (declared home: projects) |
 | `pdf-mixed-header-layouts-indented-list` | Languages ← 'Kartkollen - open data on municipal decision…' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
 | `pdf-mixed-header-layouts-indented-list` | Languages ← 'built on PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
 | `pdf-mixed-header-layouts-indented-list` | Languages ← 'Turlistan - a public transport journey plann…' (declared home: projects) |
 | `pdf-mixed-header-layouts-indented-list` | Languages ← 'Bokhyllan - a catalogue service for public l…' (declared home: projects) |
 | `pdf-mixed-header-layouts-indented-list` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - a deterministic CV reviewer i…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-glyph-list` | Languages ← 'SELECTED PROJECTS (SHORTLIST)' (declared home: projects) |
 | `pdf-mixed-header-layouts-glyph-list` | Languages ← 'Jobbliggaren - a deterministic CV reviewer i…' (declared home: projects) |
 | `pdf-mixed-header-layouts-glyph-list` | Languages ← 'Kartkollen - open data on municipal decision…' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
 | `pdf-mixed-header-layouts-glyph-list` | Languages ← 'built on PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
 | `pdf-mixed-header-layouts-glyph-list` | Languages ← 'Turlistan - a public transport journey plann…' (declared home: projects) |
 | `pdf-mixed-header-layouts-glyph-list` | Languages ← 'Bokhyllan - a catalogue service for public l…' (declared home: projects) |
 | `pdf-mixed-header-layouts-glyph-list` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - a deterministic CV reviewer i…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-wrapped-list` | Languages ← 'SELECTED PROJECTS (SHORTLIST)' (declared home: projects) |
 | `pdf-mixed-header-layouts-wrapped-list` | Languages ← 'Jobbliggaren - a deterministic CV reviewer i…' (declared home: projects) |
 | `pdf-mixed-header-layouts-wrapped-list` | Languages ← 'Kartkollen - open data on municipal decision…' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
 | `pdf-mixed-header-layouts-wrapped-list` | Languages ← 'built on PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |

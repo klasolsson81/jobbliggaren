@@ -1617,6 +1617,25 @@ public class ResumeTests
         result.Error.Code.ShouldBe("Resume.SectionEntryTooLong");
     }
 
+    // #2348: the auto-promote mapper splits an over-long section entry into consecutive entries, and
+    // that rests on the aggregate setting no cap on how many entries a section holds.
+    [Fact]
+    public void UpdateMasterContent_WithFiveHundredSectionEntries_ReturnsSuccess()
+    {
+        var resume = CreateValidResume();
+        var content = new ResumeContent(
+            new PersonalInfo(ValidFullName, null, null, null),
+            sections: new[]
+            {
+                new ResumeSection("Projekt",
+                    Enumerable.Range(0, 500).Select(i => new SectionEntry(null, [$"Rad {i}."])).ToArray()),
+            });
+
+        var result = resume.UpdateMasterContent(content, Clock);
+
+        result.IsSuccess.ShouldBeTrue();
+    }
+
     [Fact]
     public void UpdateMasterContent_WithSectionEntryLinesExactlyAtLimit_ReturnsSuccess()
     {

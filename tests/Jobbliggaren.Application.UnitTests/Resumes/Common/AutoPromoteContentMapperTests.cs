@@ -329,4 +329,111 @@ public class AutoPromoteContentMapperTests
         entry.Title.ShouldBeNull(); // the parser found no title and the mapper invents none
         entry.Lines.ShouldBe(["Lämnas på begäran."]);
     }
+
+    // ── #2348: an over-cap section entry is re-partitioned, never truncated ──────────
+    //
+    // The lengths are literal numbers on purpose: a change to the Domain's caps turns these red
+    // as well as the Domain's own tests.
+
+    private static IReadOnlyList<Jobbliggaren.Application.Resumes.Queries.SectionEntryDto> Project(ParsedSectionEntry entry) =>
+        AutoPromoteContentMapper.ToContentDto(new ParsedResumeContent(
+                ParsedContact.Empty, sections: [new ParsedSection("Projekt", [entry])]))
+            .Sections.ShouldNotBeNull().ShouldHaveSingleItem().Entries.ShouldNotBeNull();
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOfExactly2000_StayOneEntry()
+    {
+        var entries = Project(new ParsedSectionEntry("Kassasystem", [new string('a', 1_000), new string('b', 1_000)]));
+
+        entries.ShouldHaveSingleItem().Title.ShouldBe("Kassasystem");
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOf2001_SplitAtTheLineBoundaryIntoTwo()
+    {
+        var a = new string('a', 1_000);
+        var b = new string('b', 1_001);
+
+        var entries = Project(new ParsedSectionEntry("Kassasystem", [a, b]));
+
+        entries.Count.ShouldBe(2);
+        entries[0].Title.ShouldBe("Kassasystem");
+        entries[0].Lines.ShouldBe([a]);
+        entries[1].Title.ShouldBeNull();
+        entries[1].Lines.ShouldBe([b]);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOverTheCap_SplitGreedilyInOrder()
+    {
+        var lines = Enumerable.Range(0, 5).Select(i => new string((char)('a' + i), 600)).ToArray();
+
+        var entries = Project(new ParsedSectionEntry(null, lines));
+
+        entries.Select(e => e.Lines!.Count).ShouldBe([3, 2]);
+        entries.SelectMany(e => e.Lines!).ShouldBe(lines);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryTitleOf200_StaysTheTitle()
+    {
+        var title = new string('t', 200);
+
+        Project(new ParsedSectionEntry(title, ["Byggde en tjänst."])).ShouldHaveSingleItem().Title.ShouldBe(title);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryTitleOf201_BecomesTheFirstLineWithNoTitle()
+    {
+        var title = new string('t', 201);
+
+        var entry = Project(new ParsedSectionEntry(title, ["Byggde en tjänst."])).ShouldHaveSingleItem();
+
+        entry.Title.ShouldBeNull();
+        entry.Lines.ShouldBe([title, "Byggde en tjänst."]);
+    }
+
+    [Fact]
+    public void ToContentDto_SingleSectionLineOver2000_StaysWholeInAnEntryOfItsOwn()
+    {
+        var big = new string('b', 2_001);
+
+        var entries = Project(new ParsedSectionEntry("Kassasystem", ["Kort rad.", big, "Sista raden."]));
+
+        entries.Select(e => string.Join("|", e.Lines!)).ShouldBe(["Kort rad.", big, "Sista raden."]);
+        entries[0].Title.ShouldBe("Kassasystem");
+    }
+
+    [Fact]
+    public void ToContentDto_RepartitionedSections_PassTheAggregatesValidation()
+    {
+        var parse = new ParsedResumeContent(
+            new ParsedContact(null, "fil@example.com", null, null),
+            sections: [new ParsedSection("Projekt", [
+                new ParsedSectionEntry(new string('t', 250), Enumerable.Range(0, 9).Select(i => new string('x', 500)).ToArray()),
+            ])]);
+
+        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
+        var created = Resume.CreateFromParsed(
+            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
+            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+
+        created.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ToContentDto_SingleSectionLineOver2000_IsRefusedByTheAggregate()
+    {
+        var parse = new ParsedResumeContent(
+            new ParsedContact(null, "fil@example.com", null, null),
+            sections: [new ParsedSection("Projekt", [new ParsedSectionEntry(null, [new string('b', 2_001)])])]);
+
+        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
+        var created = Resume.CreateFromParsed(
+            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
+            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+
+        created.IsFailure.ShouldBeTrue();
+        created.Error.Code.ShouldBe("Resume.SectionEntryTooLong");
+    }
 }

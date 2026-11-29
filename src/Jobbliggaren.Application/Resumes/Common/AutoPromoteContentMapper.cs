@@ -11,7 +11,7 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// (personnummer guard on the DTO → <c>ResumeContentMapper.ToDomain</c> →
 /// <c>Resume.CreateFromParsed</c>), keeping ONE guard surface and ONE validation authority.
 ///
-/// <para>Pure projection, three bound policies, zero synthesis (ADR 0071/CLAUDE.md §5):</para>
+/// <para>Pure projection, four bound policies, zero synthesis (ADR 0071/CLAUDE.md §5):</para>
 /// <list type="bullet">
 /// <item><b>Name:</b> none (ADR 0142 D7), and the parsed <c>Contact.FullName</c> is never used
 /// (Klas-bound 2026-07-16).</item>
@@ -27,6 +27,12 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// entry promotes with no description, so a description never moves an entry from Promoted to
 /// Blocked. An entry parsed before the segmenter read descriptions promotes with none; nothing is
 /// re-parsed or backfilled (CTO-bind §1 fork (a), whose premise D11 retired).</item>
+/// <item><b>Sections:</b> a free-section entry over the Domain's caps is re-partitioned, never
+/// truncated (#2348, senior-cto-advisor 2026-11-29). A Title over
+/// <see cref="SectionEntry.TitleMaxLength"/> becomes the entry's first line, and lines over
+/// <see cref="SectionEntry.LinesMaxLength"/> are split at line boundaries into consecutive entries,
+/// the first keeping the Title. A single line over the cap stays whole, and the buildability gate
+/// refuses it.</item>
 /// </list>
 ///
 /// <para>Entries are NEVER filtered or dropped: an entry missing its organization projects
@@ -76,7 +82,7 @@ internal static class AutoPromoteContentMapper
             .Select(s => new ResumeSectionDto(
                 s.Heading,
                 s.Entries
-                    .Select(e => new SectionEntryDto(e.Title, e.Lines))
+                    .SelectMany(ProjectSectionEntry)
                     .ToList()))
             .ToList();
 
@@ -106,5 +112,38 @@ internal static class AutoPromoteContentMapper
             SkillGroups: [],
             Sections: sections,
             Preamble: parsed.Preamble);
+    }
+
+    // The Sections policy: a Title over its cap becomes the first line, then the lines are split
+    // greedily at line boundaries so no entry's lines pass SectionEntry.LinesMaxLength, measured by
+    // the Domain's own LineLength. Order is kept and the first entry keeps the Title.
+    private static IEnumerable<SectionEntryDto> ProjectSectionEntry(ParsedSectionEntry entry)
+    {
+        var title = entry.Title;
+        IReadOnlyList<string> lines = entry.Lines;
+        if (title is { Length: > SectionEntry.TitleMaxLength })
+        {
+            lines = [title, .. lines];
+            title = null;
+        }
+
+        var chunk = new List<string>();
+        var length = 0;
+        foreach (var line in lines)
+        {
+            var lineLength = SectionEntry.LineLength(line);
+            if (chunk.Count > 0 && length + lineLength > SectionEntry.LinesMaxLength)
+            {
+                yield return new SectionEntryDto(title, chunk);
+                title = null;
+                chunk = [];
+                length = 0;
+            }
+
+            chunk.Add(line);
+            length += lineLength;
+        }
+
+        yield return new SectionEntryDto(title, chunk);
     }
 }

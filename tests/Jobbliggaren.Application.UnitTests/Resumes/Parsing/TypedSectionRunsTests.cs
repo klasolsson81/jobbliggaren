@@ -436,6 +436,29 @@ public class TypedSectionRunsTests
         content.Sections.ShouldBeEmpty();
     }
 
+    // ── An over-long routed or free entry no longer holds back the CV (#2348) ───────
+
+    // The lead #2344's code-reviewer measured: 2 383 characters above two dated entries.
+    [Fact]
+    public void AutoPromoteGate_LeadOf2383CharactersAboveDatedEntries_IsPromotable()
+    {
+        string[] lead = [.. Enumerable.Range(0, 19).Select(i => new string((char)('a' + i), 118) + "."), new string('z', 121) + "."];
+        lead.Sum(l => l.Length).ShouldBe(2_383);
+        var cv = Cv(false, Experience, [.. lead, .. EntryOne], EntryTwo);
+        var result = _sut.Segment(cv);
+
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
+        result.Content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe(lead);
+    }
+
+    [Fact]
+    public void AutoPromoteGate_FreeSectionTitleOf250Characters_IsPromotable()
+    {
+        var cv = string.Join('\n', "testa.testsson@example.com", "", "Projekt", "", new string('p', 250), "Byggde en tjänst.");
+
+        Gate(cv, _sut.Segment(cv)).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
+    }
+
     // ── A sentence below a role is never its employer (L3b) ────────────────────────
 
     [Fact]

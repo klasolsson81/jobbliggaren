@@ -4,6 +4,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
@@ -76,6 +77,18 @@ public class AutoPromoteGateTests
             confidence ?? Confident(),
             pnr ?? PersonnummerScanOutcome.None,
             [], FakeDateTimeProvider.Default).Value;
+
+    [Fact]
+    public void Evaluate_ADescriptionOverTheCap_PromotesTheEntryWithoutIt()
+    {
+        var block = "Backend-utvecklare — Beta AB\n2019–2022\nB" + new string('x', Experience.DescriptionMaxLength);
+        var parsed = BuildParsed(CleanContent(
+            [new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022", block, EntryDescription.Text(block, "Beta AB"))]));
+
+        var promotable = Evaluate(parsed).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
+
+        promotable.Resume.MasterVersion.Content.Experiences.ShouldHaveSingleItem().Description.ShouldBeNull();
+    }
 
     private static AutoPromoteGateVerdict Evaluate(ParsedResume parsed, string? label = null) =>
         AutoPromoteGate.Evaluate(

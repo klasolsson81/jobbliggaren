@@ -46,7 +46,10 @@ export default function Loading() {
         <div className="jp-cvledger">
           <div className="jp-cvledger__head">
             <span className="jp-skeleton block h-7 w-80 max-w-full" />
-            <span className="jp-skeleton block h-9 w-56 max-w-full" />
+            <span className="jp-skeleton block h-10 w-56 max-w-full [@media(max-width:768px)]:h-[46px]" />
+            <span className="jp-cvledger__language">
+              <span className="jp-skeleton block h-10 w-72 max-w-full [@media(max-width:768px)]:h-[46px]" />
+            </span>
           </div>
           <div className="jp-cvstrip">
             {DIMENSIONS.map((dimension) => (

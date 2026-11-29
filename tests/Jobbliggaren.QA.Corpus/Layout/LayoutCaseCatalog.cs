@@ -40,7 +40,11 @@ public sealed record LayoutCase(
     /// paired control — which renders the KNOWN one — read "no" unconditionally and could not
     /// fall, and the contamination sweep reported a finding for a heading the document never
     /// contained.</summary>
-    string? ProjectHeadingRendered = null);
+    string? ProjectHeadingRendered = null,
+
+    /// <summary>The list items this case writes long enough to wrap at the text edge, each as the one
+    /// line the extraction joins it into, or null when the case wraps none.</summary>
+    IReadOnlyList<string>? WrappedItems = null);
 
 /// <summary>The authored cases, ordered PDF then DOCX with controls adjacent to what they
 /// control. The count is deliberately NOT written here: two revisions of this comment carried a
@@ -70,6 +74,29 @@ public static class LayoutCaseCatalog
 
     private static readonly CvModel PnrModel =
         CvModel.Swedish with { SyntheticPersonnummer = SyntheticPersonnummer };
+
+    // #2353 (senior-cto-advisor 2026-11-29, ruling 3): every list item long enough to wrap at the
+    // text edge, and every word after an item's first in lower case.
+    private const string WrapTail =
+        " together with the developers, the testers and the support team in both of the offices that run the service every week";
+
+    private static readonly CvModel WrappingEnglish = CvModel.English with
+    {
+        Employments = [.. CvModel.English.Employments.Select(e => e with { Bullet = e.Bullet.TrimEnd('.') + WrapTail })],
+    };
+
+    private static readonly IReadOnlyList<string> WrappingItems =
+        [.. WrappingEnglish.Employments.Select(e => e.Bullet.TrimEnd('.'))];
+
+    // #2353 (ruling 1): no corpus institution carries an organisation form, so the first is replaced.
+    private static readonly CvModel DegreelessEducation = CvModel.Swedish with
+    {
+        Educations =
+        [
+            new("Exempelskolan AB", "Yrkeshögskoleexamen, mjukvarutestning", "2005 - 2010"),
+            .. CvModel.Swedish.Educations.Skip(1),
+        ],
+    };
 
     public static IReadOnlyList<LayoutCase> All { get; } =
     [
@@ -210,6 +237,106 @@ public static class LayoutCaseCatalog
             + "entries here is NOT the document withholding the boundary",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-sidebar-emitted-first",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2353 — the layout of a real test user's CV, rebuilt over the corpus model: one-line and
+        // two-line headers in one section, under list items that carry no glyph and no full stop.
+        // Before #2353 no arm authored either the mixed layout or a "Company, City" employer line.
+        new("pdf-mixed-header-layouts-indented-list",
+            "one column, \"Role - Employer\" and \"Role\" / \"Employer, City\" headers in one section, "
+            + "list items indented with no glyph and no full stop",
+            "(b) single-column chronological — #2353: the test user's layout",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.MixedHeaderLayoutsIndentedList, CvModel.English,
+            p =>
+            {
+                var twoLine = CvModel.English.Employments[QuestPdfCvRenderer.TwoLineHeaderEmployment];
+                p.RequireNoVerticalGutter(15);
+                p.RequireLine(twoLine.Role);
+                p.RequireLine($"{twoLine.Marker}, {CvModel.English.City}");
+                p.RequireIndentedLines(12, CvModel.English.Employments.Count);
+                p.Require(p.PdfLines().All(l => !l.Text.StartsWith('•')), "found a bullet glyph in the text layer");
+            },
+            "one column; one employment headed by a role line over an \"Employer, City\" line; every "
+            + "list item indented at least 12 pt and none led by a glyph",
+            SpikeMeasuredExtractSegment: false,
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-mixed-header-layouts-glyph-list",
+            "the indented-list arm with each list item led by a bullet glyph at the margin instead",
+            "(b) single-column chronological — #2353: the glyph-led twin",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.MixedHeaderLayoutsGlyphList, CvModel.English,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireIndentedLines(12, 0);
+                p.Require(
+                    p.PdfLines().Count(l => l.Text.StartsWith("• ", StringComparison.Ordinal))
+                        == CvModel.English.Employments.Count,
+                    "expected every list item led by a bullet glyph in the text layer");
+            },
+            "one column; no line indented; every list item led by a bullet glyph",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-mixed-header-layouts-indented-list",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-mixed-header-layouts-wrapped-list",
+            "the indented-list arm with every list item long enough to wrap at the text edge, continuing "
+            + "in lower case",
+            "(b) single-column chronological — #2353: the test user's layout, wrapping",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.MixedHeaderLayoutsIndentedList, WrappingEnglish,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.Require(WrappingItems.All(item => p.PdfLines().All(l => l.Text.Trim() != item)),
+                    "expected every declared list item to wrap in the unjoined text");
+                p.Require(p.PdfLines().All(l => !l.Text.StartsWith('•')), "found a bullet glyph in the text layer");
+            },
+            "one column; every list item indented, wrapping at the text edge, its continuation in lower case",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-mixed-header-layouts-indented-list",
+            ProjectHeadingRendered: UnknownProjectHeading,
+            WrappedItems: WrappingItems),
+
+        // #2353 (senior-cto-advisor 2026-11-27, point 4): an employer line with no role line above
+        // it heads its entry with no title, so a CV in this shape stops at the gate where it used to
+        // save the company name as a job title. This arm measures the move.
+        new("pdf-roleless-employer-line",
+            "single-column chronological whose first employment is headed by \"Employer, City\" alone, "
+            + "with no role line",
+            "(b) single-column chronological — #2353: the role-less employer line",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.RolelessEmployerLine, CvModel.Swedish,
+            p =>
+            {
+                var first = CvModel.Swedish.Employments[0];
+                p.RequireNoVerticalGutter(15);
+                p.RequireLine($"{first.Marker}, {CvModel.Swedish.City}");
+                p.Require(p.PdfLines().All(l => !l.Text.Contains(first.Role, StringComparison.Ordinal)),
+                    "found the first employment's role line, which this arm omits");
+            },
+            "one column; the first employment's header is its \"Employer, City\" line and its role "
+            + "line is absent",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2353 (senior-cto-advisor 2026-11-29, ruling 1): the education twin of the arm above.
+        new("pdf-degreeless-education-line",
+            "single-column chronological whose first education is headed by \"Institution AB, City\" "
+            + "alone, with no degree line",
+            "(b) single-column chronological — #2353: the degree-less education line",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.DegreelessEducationLine, DegreelessEducation,
+            p =>
+            {
+                var first = DegreelessEducation.Educations[0];
+                p.RequireNoVerticalGutter(15);
+                p.RequireLine($"{first.Marker}, {DegreelessEducation.City}");
+                p.Require(p.PdfLines().All(l => !l.Text.Contains(first.Degree, StringComparison.Ordinal)),
+                    "found the first education's degree line, which this arm omits");
+            },
+            "one column; the first education's header is its \"Institution AB, City\" line and its degree "
+            + "line is absent",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
 
         new("pdf-single-column-en",

@@ -17,8 +17,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 ///   2. <b>Postal-code adjacency</b> — "412 58 Göteborg". A Swedish postnummer followed by a place
 ///      name. Also unambiguous, also document-wide. This is a SHAPE, so it lives in C# (parity with
 ///      the e-mail/phone/date patterns), not in the lexicon.
-///   3. <b>Bare municipality name</b> — a known kommun ("Göteborg"), matched against the versioned
-///      taxonomy snapshot (ADR 0043). This rung is <b>scoped to the contact block and the preamble
+///   3. <b>Bare municipality name</b> — a known kommun ("Göteborg").
+///      This rung is <b>scoped to the contact block and the preamble
 ///      ONLY</b>, and that scope is the whole point: "Operatör — Verkstaden AB, Göteborg" states the
 ///      EMPLOYER's city. Reading it as the person's home would be a fabrication, and this engine
 ///      never synthesises what the user did not write.
@@ -43,11 +43,12 @@ internal static class ContactLocationExtractor
     internal static string? Extract(
         string rawText,
         IEnumerable<string> contactScope,
-        IReadOnlySet<string> locationLabels)
+        IReadOnlySet<string> locationLabels,
+        CvPlaceLexicon places)
     {
         return FromLabel(rawText, locationLabels)
             ?? FromPostalCode(rawText)
-            ?? FromBareMunicipality(contactScope);
+            ?? FromBarePlace(contactScope, places);
     }
 
     /// <summary>
@@ -111,7 +112,7 @@ internal static class ContactLocationExtractor
     }
 
     /// <summary>
-    /// Rung 3 — a bare kommun name, inside contact scope only (see the class remarks: an employer's
+    /// Rung 3 — a bare place name (a kommun or a tätort), inside contact scope only (see the class remarks: an employer's
     /// city must never become the person's home).
     ///
     /// <para><b>Fragment-wise, but ONLY on a line that carries a contact span</b> (#844). A
@@ -132,7 +133,7 @@ internal static class ContactLocationExtractor
     /// <para>A line with NO contact span keeps the original whole-line rule — so a plain "Göteborg" on
     /// its own line in the contact block still resolves, exactly as before.</para>
     /// </summary>
-    private static string? FromBareMunicipality(IEnumerable<string> contactScope)
+    private static string? FromBarePlace(IEnumerable<string> contactScope, CvPlaceLexicon places)
     {
         foreach (var line in contactScope)
         {
@@ -142,11 +143,11 @@ internal static class ContactLocationExtractor
             {
                 // No contact span ⇒ this is not a rail. Whole-line rule only (pre-#844 behaviour) —
                 // but TRIM THE GLUE FIRST, exactly as the subtraction does. A bulleted contact line
-                // ("• Göteborg") is TrimGlue'd before IsMunicipality on the subtraction side and was
+                // ("• Göteborg") is TrimGlue'd before the place lookup on the subtraction side and was
                 // NOT here, so the kommun was consumed by the subtraction and harvested by nobody:
                 // the city reached no field at all. The two sides must normalise identically, or the
                 // agreement is a claim rather than a fact.
-                if (ContactPatterns.TryBareMunicipalityLine(whole, out var bare))
+                if (ContactPatterns.TryBarePlaceLine(whole, places, out var bare))
                     return bare;
 
                 continue;
@@ -154,7 +155,7 @@ internal static class ContactLocationExtractor
 
             foreach (var fragment in InlineSeparators.Split(line))
             {
-                if (ContactPatterns.IsBareMunicipality(fragment))
+                if (ContactPatterns.IsBarePlace(fragment, places))
                     return InlineSeparators.TrimGlue(fragment);
             }
         }

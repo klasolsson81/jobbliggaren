@@ -149,3 +149,105 @@ Part of PR #2353 (`fix/2342-pdf-wrapped-bullets`). Infrastructure: `PdfPageLines
 - **Issues:** #2342, #2349, #2350, #2351.
 - **ADRs:** ADR 0045 · ADR 0071 · ADR 0074 · ADR 0093 · ADR 0191.
 - Martin, *Clean Architecture* (2017), ch. 8 (OCP) · Evans, *Domain-Driven Design* (2003), ch. 14 (Anti-Corruption Layer) · PdfPig 0.1.16, `ContentOrderTextExtractor` (the rule D1 mirrors; links rot).
+
+## Amendment 2026-11-30 — a page that admits one reading is read top to bottom (#2365)
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief (CLAUDE.md §9.2, §13); it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it replaces or narrows (the Context's fourth point, the *Decision* paragraph's "The text is `GetText`'s with only those seams' newlines changed", D1's title and its sentence "The geometry never changes what `GetText` returned", and the *Residuals*' "The personnummer scan reads the same text apart from a joined seam's newline") stay as they were written and are read together with it. It records the ruling of `senior-cto-advisor` of 2026-11-30 on #2365 (`docs/reviews/2026-11-30-2365-senior-cto-advisor.md`: "PR 1 — L2b, the shape", "PR 1 — what must not change" and Addendum 1), `dotnet-architect`'s pre-code review of the same day (`docs/reviews/2026-11-30-2365-pr1-dotnet-architect.md`), which added conditions (b) and (d) to the predicate and moved the scan copy to `RevisionText`, Klas's directive of 2026-11-26 that a defect with the same root cause or in the same area is fixed in the same PR and not filed, and his approval of the plan on 2026-11-30. Both reports are local and gitignored, so what they decided is restated here and they are cited as local provenance; their labels are their own and are not this ADR's D1–D6 or this amendment's D7–D11. Code facts were read in the working tree of `fix/cv-import-proposals`, cut from `origin/main` at `bdad93531` and not yet committed, on 2026-11-30. The measurements under *Evidence* are the driving session's of the same day, taken on synthetic files and, for the reporting user's file, by geometry and counts only; they were not re-run for this amendment. Every example is synthetic and nothing from a real CV is quoted.
+
+### Why
+
+`GetText` (0.1.16) follows the content stream, and a producer may write a page's lines in another order than the page shows them: one browser print-to-PDF file writes each page's body lines before its headings. The segmenter reads `RawText` line by line, so a heading that comes after its body is read with an empty block, and the section it heads goes with it. D1 kept `GetText`'s lines in `GetText`'s order. This amendment keeps the lines and changes their order on the pages whose geometry admits exactly one reading, the doctrine that #2249 and #2344 already use: read only where the layout admits one reading. Every other page stays as it was.
+
+### D1 — The text is `GetText`'s lines, whole and unchanged; their order is the page's where the page admits exactly one reading (replaces "The text stays `GetText`'s")
+
+The text is `GetText`'s lines, whole and unchanged. On a page that admits exactly one reading (D7) their order is the page's, and on every other page it is `GetText`'s. No line is split, joined, changed or moved to another page, and the pages keep their order. D2 and D3 then read the text in that order. D1's other rules stand: the geometry is read beside the text by `PdfPageLines`, the join is all or nothing per document, and the pin to PdfPig 0.1.16 holds, now also for the band's expression (D7). A DOCX is unaffected.
+
+### D7 (new) — A page admits exactly one reading when four conditions hold
+
+Every quantity is read from the letters `GetText` reads, and no constant is introduced.
+
+- **(a) The page is measured.** `PdfPageLines.Read` returned its lines (D1), there are at least two, every line has a band, and every quantity below is finite: each band's top and bottom and each line's left and right.
+- **(b) The page is upright.** `Page.Rotation` is 0 and every non-whitespace letter has `TextOrientation.Horizontal` (PdfPig 0.1.16). A page that cannot be asked is not upright. On a rotated page "up" is not the greater y, and a vertical label set letter by letter is one `GetText` line per letter, which a top-to-bottom order would read backwards.
+- **(c) No two lines share a baseline band, by `GetText`'s own line-break test.** A line's band is the highest and lowest baseline (`StartBaseLine.Y`) of its non-whitespace letters and the largest of their rounded point sizes (`PdfPageLines.BaselineBand`, set on `PhysicalLine.Band` by `Align`; a space letter has no baseline of the line's own and is left out). Two lines share a band when their bands overlap or touch, or when the gap from the upper line's lowest baseline to the lower line's highest is not past 0.9 times the smaller of their two rounded sizes. That test is `PdfPageLines.AreApart`, with `RoundedSize`, the same expression `IsNewline` uses and now calls; the refactoring is byte-equivalent and the 0.1.16 pin covers it. Two lines on one band are two columns or an overprint.
+- **(d) Read top to bottom, every line overlaps the next horizontally.** That is `PhysicalLine.OverlapsInX`: the two lines' extents intersect, `Left < other.Right && other.Left < Right`. It is the overlap `PdfLineJoiner` already asks of a wrap, now defined once. Two lines that stand apart belong to two columns.
+
+(b) and (d) are `dotnet-architect`'s additions to the ruling's "no two lines share a baseline band". The band takes the range of a line's baselines and its largest size so that the relation between two lines covers the relation between each pair of their letters: the gap between two ranges is at most the gap between any two of their letters, and the largest size is at least every letter's size. An error therefore always falls toward keeping the stream's order, and nothing moves inside a line.
+
+**A page already in order is not touched.** When the sort of D10 gives the stream's own order, the page is appended as `GetText` gave it, byte for byte, with the lines measured for it: its text, its provenance and its wrap join are as before. That keeps the stream-order corpus arms where they were.
+
+### D8 (new) — One permutation moves the text and the measured lines, and every page is measured
+
+- **One permutation.** `PdfReadingOrder.Read` splits a reordered page's text into its lines as `Align` splits it (a carriage return normalised), joins them with `'\n'` in the new order, and moves the page's `PhysicalLine`s by the same permutation. A page whose text splits into another number of lines than were measured is returned as it was, which `Align` already rules out.
+- **The join is unchanged.** `PdfLineJoiner` takes its overlap from `PhysicalLine.OverlapsInX` and nothing else in it changes. It now reads real page neighbours, and `IsWrap` is page-local. The document's edge, the furthest line end of the whole document (D2), does not depend on the order of its lines. The provenance is built from the same lines in the same order, so `CvTextProvenance.For` still indexes exactly the lines returned (D4).
+- **Every page is measured.** Before, a page was measured only while every earlier page had aligned. Now every page is measured. `measuredWhole` keeps its meaning, that every appended page was measured and the document was not cut at the character cap, and gates the join only (D1). A page that aligns is read in its page's order when another page does not, and the document is then unjoined as D1 says. A document in which every page aligned was measured whole before and is measured as before.
+- **The budget and the cap.** `MaxOutputChars` is charged on each page's `GetText` text, as before, so the pages read do not depend on the order. The page the cap cuts is appended in the stream's order and is never reordered, and the document is then not measured whole. `MaxPages`, the cancellation between pages, the DOCX path and `PdfPigCvLayoutAnalyzer` are unchanged.
+- **One answer for every consumer.** `RawText` is produced by the extractor alone, so the segmenter and `SectionOrderAnalyzer` read the page's order by construction: ADR 0195's reading is of `RawText`'s lines, and only their order changes. ADR 0193's rule D reads each line's own provenance, which moves with the line.
+
+### D9 (new) — `RevisionText` carries the stream-order lines `RawText` does not hold
+
+When some page was reordered, `CvExtractionResult.RevisionText` holds the lines that reading every page in the stream's order gives, joined as the stream's order would join them (D2 and D3, when the document is measured whole), and that `RawText` does not hold as whole lines, each as often as it is missing, in their order. Lines are compared without the whitespace around them, because the document's first and last line are trimmed and which line that is depends on the order. `RevisionText` is empty when no page was reordered and when the two readings hold the same lines: a document that is not measured whole joins neither reading, and a permutation of whole lines holds the same lines. `ScanText` is then byte-identical to `RawText`, as it was. `AuxiliaryText` stays empty for a PDF. The port's signature is unchanged. The XML doc of `CvExtractionResult`, which said `RevisionText` was empty for a PDF, states this rule, and so does the comment on the scan copy in `ImportResumeCommandHandler`.
+
+- **Exactly additive against the base.** Every line the scan read before this change is a whole line of what it reads now, in `RawText` or in `RevisionText`. The personnummer normaliser and the scanner are line-local (dotnet-architect read both), so a permutation of whole lines changes no match, and only a join that differs between the two readings can; those lines are in `RevisionText`. The scan therefore reads at least what it read before (senior-cto-advisor, "what must not change").
+- **Count follows the rule of ADR 0074's DX4 amendment.** A number is counted once when it stands in a line both readings hold, and twice only when it stands in a line the two readings join differently, which is the overcount DX4 already accepts for a DOCX. ADR 0074 carries an amendment of the same date.
+- **Segmentation and persistence read `RawText` only,** as for a DOCX. The wider surface is the personnummer guard's alone (Invariant 1).
+
+### D10 (new) — The algorithm and its bound
+
+The lines are sorted by the band's top, highest first, with ties in the stream's order (a stable sort, O(n log n)). When that gives the stream's order the page is left as it is. Otherwise two linear checks follow.
+
+1. **Bands.** A pass over neighbours requires each band to lie wholly below the one before it. Once it does, the gap from a line grows with every line further away, and a pair's tolerance is set by its smaller size. A line therefore shares a band with a line above it of at least its own size exactly when it shares one with the nearest such line, and with a line below it of greater size exactly when it shares one with the nearest such line. Two monotone-stack passes, one from each end, test those two candidates, and every pair is covered by the pass for its smaller line. This is exact for every pair without a window and without a line-spacing constant: a test of neighbours alone passes two large lines on one band across a small line that shares none with either, and a test of every pair is O(n²).
+2. **Neighbours.** Each line overlaps the next horizontally (D7 (d)).
+
+Per page the cost is O(L) for the alignment, the bands and the upright check (L is the page's letters), O(n log n) for the sort, O(n) for the two checks and O(c) to rebuild the text. D9's difference is O(C) over the document. The extractor's 50 pages and 1,000,000 characters bound the total, and no shape a PDF can give a page costs more than n log n. No timing of the pass is recorded here.
+
+### Evidence
+
+All dated 2026-11-30 and the driving session's; none was re-run for this amendment.
+
+| What | Reading |
+|---|---|
+| The reporting user's file: a single-column PDF with Type3 fonts whose content stream writes each page's body lines before its headings; measured by geometry and counts only, never by text | Before the change its import stored no skill proposal, at `8960f8d0b` and at `bdad93531`. With the change every page of it that holds more than one line is read top to bottom, and its import stores skill proposals. |
+| The synthetic reproduction, `CvPdfFixtures.HeadingsEmittedAfterBody`: a one-column page of five headings, each above the lines it heads and emitted after them | Before the change all five headings are read with empty blocks and the import stores 0 skill and 0 occupation proposals. With the change it stores the same 7 skills and 2 occupation groups as the same page emitted in place (`ImportProposalsFromPdfTests`). |
+| The layout corpus, regenerated against base commit `bdad9353` | Two arms are added: `pdf-single-column-slots`, and `pdf-headings-emitted-after-body`, whose extracted text has the same digest as its control. One existing arm moves, `pdf-nonsequential-decorative`: its identity block, emitted last at the page top, is now read first, so the overall reading goes from Degraded to Confident, Contact reads the name, and Languages goes from 12 entries to 8. No other row moves. Which arms would move was read off the predicate before the extractor was changed. |
+| An ordinary PDF of the same person | `PdfPageLines.Read` aligns none of its pages, and the file is read in the stream's order, as before. |
+
+### Residuals
+
+Stated as facts about the seam, never as promises.
+
+- **A page whose stream is out of order and that holds one of these shapes stays in the stream's order,** because the predicate fails closed, and so the defect remains on that page. A page already in order is untouched whatever it holds. The shapes:
+  - a right-aligned date or place on a line of its own, a centred heading beside a short line, a right-aligned contact block beside a left-aligned name, or a right-aligned page number under a short last line (D7 (d): the line stands apart from its neighbour);
+  - a rotated page or any rotated run (D7 (b));
+  - two columns (D7 (c) and (d));
+  - an overprint or a watermark that shares a band with a line (D7 (c));
+  - a page `PdfPageLines.Read` cannot align (D7 (a)).
+
+  The share of uploads in each shape is not measured.
+- **`RawText` changes meaning once more for a reordered page.** It holds the author's lines in the page's order, where D1 gave the author's lines in the stream's order. Rows imported before this change keep their stream-ordered `RawText` and are not recomputed, and an import that stored no proposals keeps none until the file is uploaded again; recomputing stored proposals is not built (senior-cto-advisor, Addendum 1). A quotation is made against a row's own text, so each row stays consistent with itself.
+- **The verified producers are one browser print-to-PDF file and the synthetic QuestPDF forms.** A different producer's PDF may admit no single reading or may not align, and then reads as before. Nothing is claimed about the population of failing uploads (senior-cto-advisor, Addendum 1).
+- **No timing of the reading pass is recorded here** (D10).
+
+### D11 (new) — The corpus invariant, and the tests
+
+`PdfWrapJoinCorpusTests` kept D1's exact claim for every PDF arm: measured whole, with the text equal to the unjoined text except at joined seams. It keeps that claim for every arm except those declared `LayoutCase.ReadsInPageOrder` (`pdf-nonsequential-decorative` and `pdf-headings-emitted-after-body`), declared per case before the run from the predicate alone. Those arms hold the unjoined text's lines, each whole, as the same multiset of lines in another order, and in the page's order: the person's name above the first heading, and each heading above the first line it heads. The new arm's declaration rests on `ByteProof.RequireEmittedAfterWhileAbove`, which reads the letters' positions and stream order from the PDF's own bytes and does not use the product's predicate. The baseline movement (*Evidence*) is Klas's to approve at the corpus gate before `agents-done` (senior-cto-advisor's ruling, its question 1). Klas approved it in chat on 2026-11-30: "Ja, godkänn (Rek.)".
+
+The tests: `PdfReadingOrderTests` (the predicate and `Read`, with every line built by `PdfPageLines.Align` from letters, as production builds it), `PdfReadingOrderFromPdfBytesTests` (real PDF bytes through the extractor: a page read top to bottom, columns, staggered columns, an overprint, a rotated run, a page read beside one that is left alone, a wrap across a reordered page, the character cap and the personnummer scan), `PdfPageLinesTests` (the band, the space left out of it, `OverlapsInX`) and `ImportProposalsFromPdfTests` (the import through the real composition: the extractor, the segmenter, the skill resolver and the occupation deriver over the seeded taxonomy).
+
+### Alternatives considered
+
+**The ruling's first predicate, no two lines sharing a baseline band, alone.** Rejected by `dotnet-architect`'s pre-code review: it lets two columns through that are emitted one after the other with staggered baselines, and a sort by baseline then interleaves them, which is two readings. Geometrically that needs a line spacing past 1.8 times the point size in both columns, since at single spacing every y lies within some line's band; it happens at double spacing, or with a sparse side column whose few lines fall in the main column's section gaps. Condition (d) closes it (`PdfReadingOrderTests`).
+
+**The stream-order text of a reordered page in `AuxiliaryText`.** Rejected by `dotnet-architect`'s pre-code review, for three faults. Every personnummer on a reordered page would be counted twice, and `Count` is not de-duplicated, is persisted and is shown to the user. A join that only the stream's order makes would be in neither the unjoined stream text nor the new reading, so the scanned surface would shrink. And `AuxiliaryText` is, by ADR 0074's DX3 amendment, content `RawText` lacks, where `RevisionText` is, by its DX4 amendment, further readings of the same text, written only where they differ and exactly additive against the base (D9).
+
+**A geometric reading order for every page, by column detection.** No ruling took it. The rulings read a page only where its geometry admits exactly one reading and leave every other page as `GetText` gave it.
+
+### Implementation
+
+Part of PR 1 of #2365 (`fix/cv-import-proposals`). Infrastructure (`Resumes/Parsing/`): `PdfReadingOrder` (new), `PdfPageLines` (`BaselineBand`, `PhysicalLine.Band` and `OverlapsInX`, `RoundedSize`, `AreApart`, `SplitLines`), `PdfLineJoiner` (the overlap) and `PdfPigOpenXmlCvTextExtractor.ExtractPdf` (`LinesMissingFrom`). Application: the doc comment on `CvExtractionResult` and the comment on the scan copy in `ImportResumeCommandHandler`; no member changes. Tests and corpus: the files named in D11, `CvPdfFixtures`, `QuestPdfCvRenderer`, `LayoutCaseCatalog` and the regenerated baseline. The diff is the record of the rest.
+
+### References to this amendment
+
+- **Local reports (gitignored):** `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` ("PR 1 — L2b, the shape", "PR 1 — what must not change", Addendum 1) · `docs/reviews/2026-11-30-2365-pr1-dotnet-architect.md` (the findings on the predicate, the scan copy, the corpus invariant and `measuredWhole`, and its section 11).
+- **Issues:** #2365, #2249, #2344.
+- **ADRs:** ADR 0074 (its amendment of 2026-11-30, and DX3 and DX4) · ADR 0193 (rule D) · ADR 0195 · ADR 0071.
+- PdfPig 0.1.16, `ContentOrderTextExtractor.IsNewline`, `Letter.TextOrientation` and `Page.Rotation` (links rot).

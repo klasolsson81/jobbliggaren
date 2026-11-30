@@ -80,8 +80,11 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>8960f8d0</c> on 2026-11-29 (#2353), in the same commit as the
     /// regeneration.</para>
+    ///
+    /// <para>Bumped to <c>bf6d7859</c> on 2026-11-29 (#2347), in the same commit as the
+    /// regeneration.</para>
     /// </summary>
-    private const string BaseCommit = "8960f8d0";
+    private const string BaseCommit = "bf6d7859";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()
@@ -233,7 +236,7 @@ public sealed class LayoutCorpusReportTests
     {
         // Deterministic path, no timestamp in the filename (parity CorpusFindingsReportTests):
         // walk up from bin/Debug/net10.0 to the project root, then artifacts/. Gitignored twice
-        // (.gitignore:32 and :43) — the EMITTER is the deliverable.
+        // (the `tests/Jobbliggaren.QA.Corpus/artifacts/` and bare `artifacts/` entries) — the EMITTER is the deliverable.
         var dir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "artifacts"));
         Directory.CreateDirectory(dir);
         await File.WriteAllTextAsync(Path.Combine(dir, "layout-corpus-report.md"), markdown, ct);

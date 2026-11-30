@@ -21,4 +21,22 @@ namespace Jobbliggaren.Domain.Resumes;
 /// sends <c>""</c> for an absent title (controlled input) while the parser sends <c>null</c>. Both
 /// mean "no title", and a null-check alone is a latent bug.</para>
 /// </summary>
-public sealed record SectionEntry(string? Title, IReadOnlyList<string> Lines);
+public sealed record SectionEntry(string? Title, IReadOnlyList<string> Lines)
+{
+    /// <summary>The longest <see cref="Title"/> an entry may carry (#855, the client's <c>.max</c> parity).</summary>
+    public const int TitleMaxLength = 200;
+
+    /// <summary>The most characters an entry's lines may hold together (#2348):
+    /// <see cref="LinesLength"/>, the lines' lengths summed with no line break counted.</summary>
+    public const int LinesMaxLength = 2_000;
+
+    /// <summary>What one line adds to <see cref="LinesLength"/>: its length, and nothing for a null line.</summary>
+    public static int LineLength(string? line) => line?.Length ?? 0;
+
+    /// <summary>The measure <see cref="LinesMaxLength"/> caps.</summary>
+    public static int LinesLength(IEnumerable<string?> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        return lines.Sum(LineLength);
+    }
+}

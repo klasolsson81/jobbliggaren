@@ -318,8 +318,7 @@ public class HeadingDrivenResumeSegmenterTests
     public void Segment_LabelShapedFreeToken_DoesNotHijackARealSection()
     {
         // Fria rubriker känns igen ENBART som hel rad, aldrig i inline-form ("Kurs: ...").
-        // Varje post i Utbildning inleds efter en tom rad, så postens första rad passerar alltid
-        // inline-splittens boundary-port. En etikettformad fri token hade därför TERMINERAT
+        // En etikettformad fri token hade annars TERMINERAT
         // Utbildning och degraderat resterande poster till fri-sektionstext — motorn hade uppfunnit
         // en sektionsgräns användaren inte skrev. Innehållet stannar i stället kvar där det står:
         // förlustfritt, synligt, redigerbart.
@@ -338,7 +337,11 @@ public class HeadingDrivenResumeSegmenterTests
         var result = _sut.Segment(cv);
 
         result.Content.Sections.ShouldBeEmpty();
-        result.Content.Education.Count.ShouldBeGreaterThanOrEqualTo(1);
+        result.Content.Education.Count.ShouldBe(2);
+        // #2347 (L3b): the course line is the second entry's degree, and the sentence below it is no
+        // institution, so the entry carries none.
+        result.Content.Education[1].Degree.ShouldBe("Kurs: Databaser 7,5 hp");
+        result.Content.Education[1].Institution.ShouldBeNull();
     }
 
     [Fact]
@@ -1908,13 +1911,13 @@ public class HeadingDrivenResumeSegmenterTests
     }
 
     // ── #421 section-boundary gate (senior-cto-advisor 2026-07-01) ─────────
-    // The inline-heading split fires ONLY at a section boundary — the document's first line, or a
-    // line preceded by a blank line. A prose line whose first word is a heading token
-    // ("Erfarenhet: …", "Språk: …") sitting directly under a heading is that heading's content, not
-    // a new section: it must NOT hijack/truncate the section into a phantom one (the mirror risk of
-    // the silent-drop fix, §5). Position, not content shape, is the distinguisher (the wanted inline
-    // "Profil: <prose>" is content-shape-identical to unwanted prose). Adjacency without a blank
-    // line is a deliberate, safe miss (the line stays as content, never mis-attributed).
+    // The inline-heading split fires at a section boundary — the document's first line, or a line
+    // preceded by a blank line — and otherwise only where #2345 reads dated entries below it
+    // (ADR 0195). A prose line whose first word is a heading token ("Erfarenhet: …", "Språk: …")
+    // sitting directly under a heading is that heading's content, not a new section: it must NOT
+    // hijack/truncate the section into a phantom one (the mirror risk of the silent-drop fix, §5).
+    // Position, not content shape, is the distinguisher (the wanted inline "Profil: <prose>" is
+    // content-shape-identical to unwanted prose).
 
     [Fact]
     public void Segment_ProseWithInlineHeadingWordDirectlyUnderHeading_DoesNotTruncateOrSpawnPhantom()
@@ -1966,11 +1969,9 @@ public class HeadingDrivenResumeSegmenterTests
     [Fact]
     public void Segment_InlineHeadingImmediatelyAfterHeadingNoBlankLine_NotTreatedAsSectionStart()
     {
-        // Accepted trade-off: an inline heading on the line directly after another heading, with NO
-        // blank line between, is NOT detected as a new section (it stays as the first heading's
-        // content). Adjacency without a blank line is rare in real CVs and the failure mode is the
-        // safe one — no phantom section, no mis-attribution. The blank-line-separated form (the
-        // common case) is covered by the inline tests above.
+        // Accepted trade-off: an inline list heading on the line directly after another heading, with
+        // NO blank line between, is NOT detected as a new section (it stays as the first heading's
+        // content). The blank-line-separated form is covered by the inline tests above.
         const string cv =
             """
             Erik Eriksson

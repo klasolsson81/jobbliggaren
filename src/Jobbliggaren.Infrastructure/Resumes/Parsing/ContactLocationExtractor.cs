@@ -17,11 +17,13 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 ///   2. <b>Postal-code adjacency</b> — "412 58 Göteborg". A Swedish postnummer followed by a place
 ///      name. Also unambiguous, also document-wide. This is a SHAPE, so it lives in C# (parity with
 ///      the e-mail/phone/date patterns), not in the lexicon.
-///   3. <b>Bare municipality name</b> — a known kommun ("Göteborg").
-///      This rung is <b>scoped to the contact block and the preamble
-///      ONLY</b>, and that scope is the whole point: "Operatör — Verkstaden AB, Göteborg" states the
-///      EMPLOYER's city. Reading it as the person's home would be a fabrication, and this engine
-///      never synthesises what the user did not write.
+///   3. <b>Bare place name</b> — a kommun or a tätort in SCB's lists (<see cref="CvPlaceLexicon"/>),
+///      written as SCB writes it or in capitals on a line written in capitals ("Göteborg",
+///      "GÖTEBORG"). Never one of the two lines of a stacked name
+///      (<see cref="ContactPatterns.FindStackedName"/>). This rung is <b>scoped to the contact block
+///      and the preamble ONLY</b>, and that scope is the whole point: "Operatör — Verkstaden AB,
+///      Göteborg" states the EMPLOYER's city. Reading it as the person's home would be a fabrication,
+///      and this engine never synthesises what the user did not write.
 ///
 /// <para><b>The shapes are not owned here</b> (#844). Rungs 1-2 delegate to
 /// <see cref="ContactPatterns"/>, which <see cref="HeadingDrivenResumeSegmenter"/> and
@@ -32,23 +34,30 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 internal static class ContactLocationExtractor
 {
     /// <param name="rawText">The whole CV text (rungs 1-2: a label/postal code is unambiguous).</param>
-    /// <param name="contactScope">
-    /// The contact block plus the RAW preamble — the ONLY place a bare city name may be read from.
-    /// It must be the RAW preamble, never <see cref="PreambleResidue"/>'s output: the residue
-    /// SUBTRACTS the bare-kommun fragment (it is one of its consumption terms), so feeding the
-    /// residue here would silently kill rung 3 — the city would be claimed by the subtraction and
-    /// harvested by nobody, landing in no field at all.
+    /// <param name="preamble">
+    /// The RAW preamble, read before <paramref name="contactBlock"/>. With the contact block, the
+    /// ONLY place a bare city name may be read from. It must be the RAW preamble, never
+    /// <see cref="PreambleResidue"/>'s output: the residue SUBTRACTS the bare-place fragment (it is
+    /// one of its consumption terms), so feeding the residue here would silently kill rung 3 — the
+    /// city would be claimed by the subtraction and harvested by nobody, landing in no field at all.
+    /// It comes apart from the contact block because the residue reads the stacked name off this list
+    /// alone, and both sides must read it off the same one.
     /// </param>
-    /// <param name="locationLabels">Lowercased label vocabulary from the versioned lexicon.</param>
+    /// <param name="contactBlock">The lines of the Contact section, if the CV has one.</param>
+    /// <param name="lexicon">The versioned lexicon: its location labels for rung 1, its name banners
+    /// for the stacked name.</param>
     internal static string? Extract(
         string rawText,
-        IEnumerable<string> contactScope,
-        IReadOnlySet<string> locationLabels,
+        IReadOnlyList<string> preamble,
+        IEnumerable<string> contactBlock,
+        CvParsingLexiconData lexicon,
         CvPlaceLexicon places)
     {
-        return FromLabel(rawText, locationLabels)
+        ArgumentNullException.ThrowIfNull(lexicon);
+
+        return FromLabel(rawText, lexicon.LocationLabels)
             ?? FromPostalCode(rawText)
-            ?? FromBarePlace(contactScope, places);
+            ?? FromBarePlace(preamble, contactBlock, lexicon, places);
     }
 
     /// <summary>
@@ -132,32 +141,49 @@ internal static class ContactLocationExtractor
     ///
     /// <para>A line with NO contact span keeps the original whole-line rule — so a plain "Göteborg" on
     /// its own line in the contact block still resolves, exactly as before.</para>
+    ///
+    /// <para>The preamble's stacked-name lines are skipped, as the residue skips them (#2347).</para>
     /// </summary>
-    private static string? FromBarePlace(IEnumerable<string> contactScope, CvPlaceLexicon places)
+    private static string? FromBarePlace(
+        IReadOnlyList<string> preamble, IEnumerable<string> contactBlock, CvParsingLexiconData lexicon,
+        CvPlaceLexicon places)
     {
-        foreach (var line in contactScope)
+        var stackedName = ContactPatterns.FindStackedName(preamble, lexicon);
+        for (var i = 0; i < preamble.Count; i++)
         {
-            var whole = line.Trim();
+            if (!stackedName.Covers(i) && BarePlaceOn(preamble[i], places) is { } place)
+                return place;
+        }
 
-            if (!PreambleResidue.CarriesContactSpan(whole))
-            {
-                // No contact span ⇒ this is not a rail. Whole-line rule only (pre-#844 behaviour) —
-                // but TRIM THE GLUE FIRST, exactly as the subtraction does. A bulleted contact line
-                // ("• Göteborg") is TrimGlue'd before the place lookup on the subtraction side and was
-                // NOT here, so the kommun was consumed by the subtraction and harvested by nobody:
-                // the city reached no field at all. The two sides must normalise identically, or the
-                // agreement is a claim rather than a fact.
-                if (ContactPatterns.TryBarePlaceLine(whole, places, out var bare))
-                    return bare;
+        foreach (var line in contactBlock)
+        {
+            if (BarePlaceOn(line, places) is { } place)
+                return place;
+        }
 
-                continue;
-            }
+        return null;
+    }
 
-            foreach (var fragment in InlineSeparators.Split(line))
-            {
-                if (ContactPatterns.IsBarePlace(fragment, places))
-                    return InlineSeparators.TrimGlue(fragment);
-            }
+    private static string? BarePlaceOn(string line, CvPlaceLexicon places)
+    {
+        var whole = line.Trim();
+
+        if (!PreambleResidue.CarriesContactSpan(whole))
+        {
+            // No contact span ⇒ this is not a rail. Whole-line rule only (pre-#844 behaviour) —
+            // but TRIM THE GLUE FIRST, exactly as the subtraction does. A bulleted contact line
+            // ("• Göteborg") is TrimGlue'd before the place lookup on the subtraction side and was
+            // NOT here, so the kommun was consumed by the subtraction and harvested by nobody:
+            // the city reached no field at all. The two sides must normalise identically, or the
+            // agreement is a claim rather than a fact.
+            return ContactPatterns.TryBarePlaceLine(whole, places, out var bare) ? bare : null;
+        }
+
+        var lineCase = CvLineShapes.CaseOf(line);
+        foreach (var fragment in InlineSeparators.Split(line))
+        {
+            if (ContactPatterns.IsBarePlace(fragment, lineCase, places))
+                return InlineSeparators.TrimGlue(fragment);
         }
 
         return null;

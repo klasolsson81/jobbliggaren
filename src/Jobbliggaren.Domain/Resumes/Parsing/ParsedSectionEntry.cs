@@ -1,8 +1,8 @@
 namespace Jobbliggaren.Domain.Resumes.Parsing;
 
 /// <summary>
-/// One entry inside a free <see cref="ParsedSection"/>, split by the rule the typed
-/// Experience/Education sections use (#815).
+/// One entry inside a free <see cref="ParsedSection"/>: a run between blank lines, or in a body
+/// without blank lines a dated entry or the lines above the first one (#815, #2249, #2347).
 ///
 /// <para><see cref="Title"/> is deliberately nullable and deliberately tolerant: when the entry
 /// opens with a bullet or a plain sentence there IS no title, and the parser will not invent one.

@@ -840,11 +840,11 @@ public sealed class Resume : AggregateRoot<ResumeId>
 
                 // #855: cap the entry TITLE (200, client .max parity). Title is optional (an entry
                 // may carry only lines, #815), so cap only when present.
-                if (entry.Title is { Length: > 200 })
+                if (entry.Title is { Length: > SectionEntry.TitleMaxLength })
                     return Result.Failure(DomainError.Validation(
                         "Resume.SectionEntryTitleTooLong", "Titel får vara max 200 tecken."));
 
-                if (entry.Lines.Sum(l => l?.Length ?? 0) > 2_000)
+                if (SectionEntry.LinesLength(entry.Lines) > SectionEntry.LinesMaxLength)
                     return Result.Failure(DomainError.Validation(
                         "Resume.SectionEntryTooLong",
                         "En sektionspost får innehålla max 2 000 tecken."));

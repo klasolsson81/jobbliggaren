@@ -270,8 +270,11 @@ internal static partial class ContactPatterns
     /// <para>Every call site goes through THIS method. Calling <see cref="CvPlaceLexicon.Contains"/>
     /// directly on un-normalised text is how the two sides drifted apart in the first place.</para>
     /// </summary>
-    internal static bool IsBarePlace(string candidate, CvPlaceLexicon places) =>
-        places.Contains(InlineSeparators.TrimGlue(candidate));
+    /// <param name="lineCase">The casing of the whole line <paramref name="candidate"/> comes from
+    /// (<see cref="CvLineShapes.CaseOf"/>): a place in capitals is read only on a line written in
+    /// capitals (#2347).</param>
+    internal static bool IsBarePlace(string candidate, LetterCase lineCase, CvPlaceLexicon places) =>
+        places.Contains(InlineSeparators.TrimGlue(candidate), lineCase);
 
     /// <summary>
     /// Is this whole LINE nothing but a bare place? ("Göteborg", "• Göteborg", "Göteborg,",
@@ -313,10 +316,65 @@ internal static partial class ContactPatterns
             single = candidate;
         }
 
-        if (single is null || !places.Contains(single))
+        if (single is null || !places.Contains(single, CvLineShapes.CaseOf(line)))
             return false;
 
         place = single;
         return true;
     }
+
+    /// <summary>The two preamble lines that hold a stacked name, by index, or <see cref="None"/>.</summary>
+    internal readonly record struct StackedName(int First, int Second)
+    {
+        internal static readonly StackedName None = new(-1, -1);
+
+        internal bool Covers(int line) => line == First || line == Second;
+    }
+
+    /// <summary>
+    /// A name stacked over the preamble's first two non-blank lines below any name banner ("ÅSA" /
+    /// "LINDQVIST", below "CURRICULUM VITAE" when the CV has one): each line a single word, written
+    /// capitalised or in capitals, a hyphen-joined name included ("Anna-Karin"). Those two lines are
+    /// never a place (#2347, senior-cto-advisor 2026-11-29, R2, C-3 and addendum 5), even when one of
+    /// them is also a town's name.
+    ///
+    /// <para><see cref="ContactLocationExtractor"/> and <see cref="PreambleResidue"/> both ask this of
+    /// the same list, the raw preamble, so the line the residue declines to consume as a place is the
+    /// line the extractor declines to harvest (#844 Round 3). The name itself is never read from it, and
+    /// nothing is fed back into the subtraction.</para>
+    ///
+    /// <para><b>Accepted and known:</b> a single word above a one-word town ("Testa" / "Göteborg")
+    /// cannot be told from a stacked name without a list of names, so that town gives no Ort; a name
+    /// word on a line of its own anywhere else is still read as a place when it is one; and a name
+    /// part with an inner capital and no hyphen ("McKenzie"), or written in lower case ("anna" /
+    /// "LUND"), is no name word.</para>
+    /// </summary>
+    internal static StackedName FindStackedName(IReadOnlyList<string> preamble, CvParsingLexiconData lexicon)
+    {
+        ArgumentNullException.ThrowIfNull(preamble);
+        ArgumentNullException.ThrowIfNull(lexicon);
+
+        var first = -1;
+        for (var i = 0; i < preamble.Count; i++)
+        {
+            if (preamble[i].Trim().Length == 0 || lexicon.IsNameBanner(preamble[i]))
+                continue;
+
+            if (first < 0)
+            {
+                first = i;
+                continue;
+            }
+
+            return IsNameWord(preamble[first]) && IsNameWord(preamble[i])
+                ? new StackedName(first, i)
+                : StackedName.None;
+        }
+
+        return StackedName.None;
+    }
+
+    private static bool IsNameWord(string line) =>
+        CvLineShapes.IsSingleWord(line)
+        && CvLineShapes.CaseOf(line) is LetterCase.Capitals or LetterCase.Capitalised;
 }

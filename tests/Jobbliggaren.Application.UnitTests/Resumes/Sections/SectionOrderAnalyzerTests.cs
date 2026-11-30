@@ -1,4 +1,5 @@
 using Jobbliggaren.Application.KnowledgeBank.Abstractions;
+using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Sections;
 using Shouldly;
@@ -14,8 +15,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Sections;
 /// <para><b>Why this file exists.</b> The first draft had no tests of its own — it was exercised
 /// only indirectly, through two consumers, over a handful of whole-line fixtures. That is exactly
 /// how its worst defect hid: it re-implemented heading DETECTION as "normalise the whole line, look
-/// it up", which is only HALF of what the segmenter recognises (it also parses the boundary-gated
-/// INLINE form, "Kompetenser: C#, PostgreSQL" — #421). A CV writing a section inline had that
+/// it up", which is only HALF of what the segmenter recognises (it also parses the INLINE form,
+/// "Kompetenser: C#, PostgreSQL" — #421). A CV writing a section inline had that
 /// section parsed and invisible to the order — so a genuinely deviating CV came back "in
 /// recommended order" and the transform stayed silent. The analyzer now runs the segmenter's own
 /// detector, and the first test below is the one that would have caught it.</para>
@@ -47,13 +48,41 @@ public class SectionOrderAnalyzerTests
     public void Analyze_ShouldNotObserveAProseLineThatMerelyStartsWithAHeadingWord()
     {
         // The mirror of the test above, and the reason the segmenter gates the inline split on a
-        // section boundary: "Erfarenhet: över 10 år inom IT." sitting directly under a heading is
-        // that heading's CONTENT, not a new section. An analyzer that hijacked it would invent
-        // structure the user did not write (ADR 0071).
+        // section boundary: "Erfarenhet: över 10 år inom IT." sitting directly under a heading, with
+        // no entries below it, is that heading's CONTENT, not a new section. An analyzer that
+        // hijacked it would invent structure the user did not write (ADR 0071).
         var order = Analyze("Profil\nErfarenhet: över 10 år inom IT.");
 
         order.Observed.Count.ShouldBe(1);
         order.Observed[0].TypedKind.ShouldBe(ParsedSectionKind.Profile);
+    }
+
+    // #2345 (ADR 0195): the readings of what follows a heading live in the shared detector, so the
+    // analyzer sees the sections the segmenter reads on the same text.
+    [Fact]
+    public void Analyze_ShouldObserveAnInlineExperienceHeadingOverTwoEntries_AsTheSegmenterReadsIt()
+    {
+        const string cv = "Profil\nErfaren testledare.\nErfarenhet: Testledare — Kund Ett AB 2020 – 2023\n"
+            + "Testare — Kund Två AB 2017 – 2020";
+
+        var order = Analyze(cv);
+
+        order.Observed.Select(o => o.TypedKind).ShouldBe([ParsedSectionKind.Profile, ParsedSectionKind.Experience]);
+        CvParsingLexiconFixture.Segmenter().Segment(cv).Content.Experience.Count.ShouldBe(2);
+    }
+
+    [Fact]
+    public void Analyze_ShouldNotObserveAColonLabelInsideAJob_AsTheSegmenterKeepsItInTheJob()
+    {
+        const string cv = "Arbetslivserfarenhet\nTestledare — Kund Ett AB 2020 – 2023\nUppdrag:\n"
+            + "- Testade en påhittad tjänst.\nTestare — Kund Två AB 2017 – 2020";
+
+        var order = Analyze(cv);
+
+        order.Observed.ShouldHaveSingleItem().TypedKind.ShouldBe(ParsedSectionKind.Experience);
+        var content = CvParsingLexiconFixture.Segmenter().Segment(cv).Content;
+        content.Experience.Count.ShouldBe(2);
+        content.Sections.ShouldBeEmpty();
     }
 
     // ===============================================================

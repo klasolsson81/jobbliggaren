@@ -811,6 +811,19 @@ public class EntryBoundariesSegmentationTests
         result.Content.Experience.ShouldBeEmpty();
     }
 
+    // #2345 (senior-cto-advisor 2026-11-29, C3): the inline heading has three dated entries below it,
+    // so it is the Experience heading, and the sentence after its colon is routed verbatim.
+    [Fact]
+    public void Segment_CompactEnglishCv_ReadsThreeEntriesAndRoutesTheLineAfterTheInlineHeading()
+    {
+        var content = _sut.Segment(CompactEnglishCv).Content;
+
+        content.Experience.Count.ShouldBe(3);
+        var routed = content.Sections.ShouldHaveSingleItem();
+        routed.Heading.ShouldBe("Experience");
+        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["See the attached portfolio for references."]);
+    }
+
     // ── #2353: organisation identity (senior-cto-advisor D8) ─────────────────────────
     //
     // The test user's CV, rebuilt with an invented person and invented employers: three roles in
@@ -1203,6 +1216,69 @@ public class EntryBoundariesSegmentationTests
         experiences.Select(e => e.Organization)
             .ShouldBe(["Exempelbolaget AB", "Fiktiva Konsult AB, Malmö", "Exempel IT AB"]);
         experiences.Select(e => e.Period).ShouldBe(["2021 – 2024", "2018 – 2021", "2016 – 2018"]);
+    }
+
+    // #2347 (T5′) from bytes: in PDF text an intro above a single dated entry is routed under the
+    // heading, and the entry keeps its own fields instead of reading the intro as its title.
+    [Fact]
+    public void ExtractAndSegment_IntroAboveASingleEntryFromPdfBytes_IsRoutedAndTheEntryKeepsItsFields()
+    {
+        var bytes = QuestDocument.Create(container =>
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(2, Unit.Centimetre);
+                page.DefaultTextStyle(t => t.FontSize(9));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in (string[])[
+                        "Testa Testsson", "testa@example.com | 070-000 00 00", "Erfarenhet",
+                        "Jag har arbetat som konsult i tio år.", "Testledare — Kund Ett AB", "2020 – 2023",
+                        "Ledde testarbetet.", "Utbildning", "Civilingenjör — Exempeluniversitetet", "2012 – 2017"])
+                    {
+                        col.Item().Text(line);
+                    }
+                });
+            })).GeneratePdf();
+        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+
+        var content = _sut.Segment(extraction.RawText, extraction.Provenance).Content;
+
+        var experience = content.Experience.ShouldHaveSingleItem();
+        experience.Title.ShouldBe("Testledare");
+        experience.Organization.ShouldBe("Kund Ett AB");
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
+    // #2345: PDF text carries no blank line, so an inline heading there always follows a line of text.
+    [Fact]
+    public void ExtractAndSegment_InlineSectionHeadingsFromPdfBytes_ReadTwoJobsAndAnEducation()
+    {
+        var bytes = QuestDocument.Create(container =>
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(2, Unit.Centimetre);
+                page.DefaultTextStyle(t => t.FontSize(9));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in (string[])[
+                        "Testa Testsson", "testa@example.com | 070-000 00 00", "Erfaren testledare med fokus på kvalitet.",
+                        "Erfarenhet: Testledare — Kund Ett AB 2020 – 2023", "Ledde testarbetet.",
+                        "Testare — Kund Två AB 2017 – 2020", "Skrev testfall.",
+                        "Utbildning: Civilingenjör — Exempeluniversitetet 2012 – 2017"])
+                    {
+                        col.Item().Text(line);
+                    }
+                });
+            })).GeneratePdf();
+        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+
+        var content = _sut.Segment(extraction.RawText, extraction.Provenance).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Education.ShouldHaveSingleItem().Institution.ShouldBe("Exempeluniversitetet");
     }
 
     // The PDF twin of the text residual above (senior-cto-advisor 2026-11-27, point 2): the last item

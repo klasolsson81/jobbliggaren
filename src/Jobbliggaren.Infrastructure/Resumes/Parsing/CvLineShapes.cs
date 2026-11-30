@@ -36,8 +36,25 @@ internal static class CvLineShapes
         new(" hos ", JoinsProse: true),
     ];
 
+    // The marks that end a sentence or a clause (#2347). The entry-boundary reader's header and prose
+    // predicates and the field reader read them here (senior-cto-advisor 2026-11-30).
+    private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(['.', '!', '?', ':', ';', ',']);
+
+    // The sentence marks among SentenceEnds. On a single word they are a stray mark on a title (#2347).
+    private static readonly SearchValues<char> SentenceMarks = SearchValues.Create(['.', '!', '?']);
+
     /// <summary>The list-item glyphs, for a caller that composes them with another set.</summary>
     internal static IReadOnlyList<char> MarkerGlyphList => MarkerGlyphs;
+
+    /// <summary>The text ends in '.', '!', '?', ':', ';' or ',', a mark that ends a sentence or a clause.</summary>
+    internal static bool EndsInClauseMark(string text) => text.Length > 0 && SentenceEnds.Contains(text[^1]);
+
+    /// <summary>The text ends in '.', '!' or '?'.</summary>
+    internal static bool EndsInSentenceMark(string text) => text.Length > 0 && SentenceMarks.Contains(text[^1]);
+
+    /// <summary>The text without the list-item glyph and the white space that lead it, when it has them.</summary>
+    internal static string WithoutLeadMarker(string text) =>
+        TryLeadMarker(text, out _) ? text.TrimStart()[1..].TrimStart() : text;
 
     /// <summary>The line's first non-space character is a list-item glyph.</summary>
     internal static bool IsMarkerLed(string line)
@@ -66,16 +83,86 @@ internal static class CvLineShapes
 
     internal static bool IsCommaSeparator(string separator) => separator == CommaSeparator;
 
+    /// <summary>The trimmed line holds no white space: one word, whatever its punctuation (#2347).</summary>
+    internal static bool IsSingleWord(string line)
+    {
+        var trimmed = line.Trim();
+        return trimmed.Length > 0 && !trimmed.Any(char.IsWhiteSpace);
+    }
+
+    /// <summary>
+    /// How the text's letters are cased, read over its letters only (#2347). Every letter a capital is
+    /// <see cref="LetterCase.Capitals"/>, a lone capital included; every letter lower case is
+    /// <see cref="LetterCase.Lower"/>; each hyphen-joined part a capital followed only by lower-case
+    /// letters ("Åsa", "Anna-Karin") is <see cref="LetterCase.Capitalised"/> (senior-cto-advisor
+    /// 2026-11-29, addendum 5).
+    /// </summary>
+    internal static LetterCase CaseOf(string text)
+    {
+        var letters = 0;
+        var allUpper = true;
+        var allLower = true;
+        var capitalised = true;
+        var partStart = true;
+        foreach (var c in text)
+        {
+            if (c is '-' or '‐' or '‑')
+            {
+                partStart = true;
+                continue;
+            }
+
+            if (!char.IsLetter(c))
+                continue;
+
+            var upper = char.IsUpper(c);
+            var lower = char.IsLower(c);
+            capitalised &= partStart ? upper : lower;
+            partStart = false;
+            letters++;
+            allUpper &= upper;
+            allLower &= lower;
+        }
+
+        if (letters == 0)
+            return LetterCase.None;
+
+        if (allUpper)
+            return LetterCase.Capitals;
+
+        if (allLower)
+            return LetterCase.Lower;
+
+        return capitalised ? LetterCase.Capitalised : LetterCase.Mixed;
+    }
+
     /// <summary>
     /// Splits an entry header into its two fields on the first separator in table order. A trailing
     /// date is stripped first (<see cref="DatePatterns.StripTrailingDate"/>).
     /// </summary>
     internal static bool TryReadHeaderFields(
-        string line, out string title, out string organization, out string separator)
+        string line, out string title, out string organization, out string separator) =>
+        TrySplit(DatePatterns.StripTrailingDate(line.Trim()), readsProseJoins: true, out title, out organization, out separator);
+
+    /// <summary>
+    /// The field reader's split of an entry's header line (#2347, senior-cto-advisor 2026-11-30):
+    /// <see cref="TryReadHeaderFields"/>, except that text ending in a sentence or clause mark once its
+    /// trailing date is removed is split only on a separator that never joins prose.
+    /// </summary>
+    internal static bool TryReadEntryFields(string line, out string title, out string organization)
     {
         var text = DatePatterns.StripTrailingDate(line.Trim());
+        return TrySplit(text, readsProseJoins: !EndsInClauseMark(text), out title, out organization, out _);
+    }
+
+    private static bool TrySplit(
+        string text, bool readsProseJoins, out string title, out string organization, out string separator)
+    {
         foreach (var candidate in TitleOrgSeparators)
         {
+            if (candidate.JoinsProse && !readsProseJoins)
+                continue;
+
             var index = text.IndexOf(candidate.Token, StringComparison.OrdinalIgnoreCase);
             if (index > 0 && index + candidate.Token.Length < text.Length)
             {
@@ -89,4 +176,14 @@ internal static class CvLineShapes
         title = organization = separator = string.Empty;
         return false;
     }
+}
+
+/// <summary>The casing <see cref="CvLineShapes.CaseOf"/> reads off a text's letters.</summary>
+internal enum LetterCase
+{
+    None,
+    Capitals,
+    Lower,
+    Capitalised,
+    Mixed,
 }

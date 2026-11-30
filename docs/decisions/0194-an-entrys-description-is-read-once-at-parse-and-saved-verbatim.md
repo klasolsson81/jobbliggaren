@@ -119,3 +119,56 @@ Part of PR #2353. Domain: `ParsedExperience.Description`, `Experience.Descriptio
 - **Local reports (gitignored):** `docs/reviews/2026-11-26-cv-user-senior-cto-advisor.md` (D11, escalation 3) · `docs/reviews/2026-11-27-2353-r3-senior-cto-advisor-precode.md` (points 3, 6) · `docs/reviews/2026-11-27-2353-r3-dotnet-architect-precode.md` (point 9).
 - **ADRs:** ADR 0071 · ADR 0074 · ADR 0093 · ADR 0191 · ADR 0192 · ADR 0193.
 - **Code:** `src/Jobbliggaren.Infrastructure/Resumes/Parsing/EntryDescription.cs` · `EntryHeader.cs` · `src/Jobbliggaren.Application/Resumes/Common/AutoPromoteContentMapper.cs` · `src/Jobbliggaren.Application/Resumes/Review/Abstractions/ReviewableCv.cs` · `src/Jobbliggaren.Domain/Resumes/Parsing/ParsedExperience.cs`.
+
+## Amendment 2026-11-29 (#2347, #2348) — the description carries the lines the typed reading attached to the entry, and a free-section entry over the Domain's caps is split and never truncated
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it qualifies (D1, D4's cap, D5's "pure verbatim projection", *Residuals* and *Open*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: Q1 with its addenda M2 and C1, and Q3) and `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §3 and §6); both are local and gitignored, and their labels are their own and are not this ADR's D1–D5. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29, and those of this amendment's D4 at `278d866b5` on 2026-11-30. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment. Every example is synthetic.
+
+### D1 — `Description` is the entry's lines in document order, attached lines included (#2347)
+
+D1 stored the entry's own block without its header, period and organisation lines. The typed reading of ADR 0193's amendment (D3) now also attaches to an entry lines that stand outside its own block:
+
+- **rule-3 lines,** the lines above the first anchor of a later blank-line run, which stand above the entry's header in the document; and
+- **rule-4 prose runs,** the paragraphs after the entry that hold no entry evidence. A colon label's run (ADR 0195 D6) is one.
+
+`ParsedExperience.Description` is now these three in document order: the rule-3 lines, then D1's own description lines, then the rule-4 runs, joined with `'\n'`. Each attached line is trimmed and verbatim, passes none of the header, period or organisation filters, and never feeds the entry's title, organisation, period or the description's header-position filter. `RawText` is likewise in document order: the rule-3 lines, the entry's own lines with its header, then the rule-4 runs. D2's one function stays one function: `EntryDescription.Text(entryText, organization, above, below)` is an overload of it, so the own-lines reading has one home. An entry with attached lines has a non-null description, so the review's fallback that reads `RawText`'s first line as the header (`ReviewableCv`) is never reached for it (derived by dotnet-architect, not measured).
+
+**An education has no description,** so an education's attached lines are routed under the occurrence's heading, as lead is (ADR 0193's amendment, D3). Whether an education gets a description is #2358, filed under the 2026-11-29 ruling: the 2026-11-26 ruling D11 gave one only to experience, and the field would render in documents sent to employers, so it is a content-model question and Klas's. The base reading shows the gap that makes it a question: an education's own detail line with no blank line above it is in the parsed entry's `RawText` and in no saved field. After this change the same text is saved, as a routed entry, when a blank line separates it, and not saved when none does (senior-cto-advisor, derived from the code).
+
+**A residual.** D1 joins with `'\n'`, so an author's blank line between two paragraphs is not kept in `Description`; the lines are, in order.
+
+### D4 — A description over the cap keeps the leading lines that fit (senior-cto-advisor, addendum 6 of 2026-11-30)
+
+D4 promoted a description over `Experience.DescriptionMaxLength` (2,000) as none, so a job's own lines left the saved CV whenever the whole was over the cap. D1's attached lines made that reachable from text that fit: measured on 2026-11-30 on a synthetic CV, a job with its own 1,454-character description and a 675-character paragraph attached below it was saved with no description. Before this change the same CV was `Blocked`, because the paragraph was a company-less entry of its own.
+
+For every description over the cap, the job's own lines included, the mapper now keeps the longest leading run of whole lines whose joined text, the string the Domain measures, fits the cap. It stops at the first line that does not fit and never skips one to fit a later one, which would remove text from the middle. A first line over the cap alone still gives none. A description therefore still never moves an entry from Promoted to `Blocked`, and in the measured case the job keeps its 1,454 characters (`AutoPromoteContentMapperTests`, `TypedSectionRunsTests`; the shortened output is pinned to pass the aggregate's validation).
+
+**The lines past the cap are not saved; routing them word for word is #2357's.** It needs a carrier for the occurrence's heading and a router ahead of the mapper, which is β-4's bound design. When β-4 lands it also closes D4's older loss for a job's own over-cap text.
+
+No layout-corpus row moves and the review's findings corpus is unchanged (measured at `278d866b5`, 2026-11-30). Klas approved the rule on 2026-11-30, as an eighth behaviour of the #2347 PR's corpus escalation: "Ja, godkänn (Rek.)".
+
+### D5 — "Pure verbatim projection" is no longer one to one for a free-section entry
+
+D5 kept the mapper a pure verbatim projection with no synthesis, and entries never filtered or dropped. What changes is that an over-cap free-section entry becomes consecutive entries, so the number of entries changes and the text does not.
+
+### D6 (new) — The mapper's fourth projection policy: a free-section entry over the Domain's caps is split, never truncated (#2348)
+
+**Cause.** `Resume.ValidateContent` caps a section entry at 2,000 characters across its lines and a title at 200. Any free-section entry over either cap held back the whole CV at the automatic save. #2344 and #2347 route verbatim text into free sections, so more text can reach those caps. Base readings, 2026-11-29: a 2,383-character lead was `Blocked` on `Resume.SectionEntryTooLong`, and a free-section title of 250 characters was `Blocked` on `Resume.SectionEntryTitleTooLong`.
+
+**The constants and the measure are the Domain's.** `SectionEntry.TitleMaxLength` (200) and `SectionEntry.LinesMaxLength` (2,000) are public Domain constants, beside `Experience.DescriptionMaxLength`. The measure is `SectionEntry.LineLength` (a line's length, and nothing for a null line) and `SectionEntry.LinesLength` (the lines' lengths summed, with no line break counted). `Resume.ValidateContent` reads them, and its error messages keep their literal numbers. The mapper reads the Domain's measure and does not re-type it. The segmenter reads neither, so the parsed artifact stays independent of the aggregate's invariants (the 2026-08-02 β-3 bind).
+
+**The policy.** It is the fourth bound policy of the mapper, bound in #1060's R2 (senior-cto-advisor, 2026-07-25) and placed in the mapper by senior-cto-advisor on 2026-11-29:
+
+1. A title over its cap becomes the entry's first line, and the entry then has no title.
+2. Lines whose total exceeds the cap are split greedily at line boundaries into consecutive entries, each within the cap, the first keeping the title; the order is unchanged.
+3. A single line over the cap stays whole, and the Domain refuses it. That is the bound residual.
+
+Nothing is truncated, split inside a line, merged or dropped. The split terminates (β-1 §4.3, senior-cto-advisor 2026-08-01). It rests on the aggregate setting no cap on how many entries a section holds, which a Domain test pins (`UpdateMasterContent_WithFiveHundredSectionEntries_ReturnsSuccess`). The mapper's tests use literal numbers, so a change to a cap turns them red together with the Domain's own. The re-partitioned output is pinned to pass the aggregate's validation, and a single line over the cap is pinned to be refused by it (`AutoPromoteContentMapperTests`). The zod schema stays the client's own mirror (R2).
+
+As the commit's message (`6aa156074`) states it: the 2,383-character lead and a 250-character free-section title now promote, and no layout-corpus row moves.
+
+**Rejected** (senior-cto-advisor, Q3): one line per lead entry, which fixes the lead and leaves the class; leaving an over-cap lead uncut, which puts the Domain's cap into the segmenter; and splitting at sentences, which cuts the author's line.
+
+### Open — the question to `security-auditor` widens
+
+*Open* routes to `security-auditor` the personnummer guard's reading of description lines that no longer have the header and period lines between them. The attached lines now stand next to the description lines in the same string (dotnet-architect, §6), so the question covers them too. This amendment records no verdict on it.

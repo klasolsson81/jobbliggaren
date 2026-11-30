@@ -74,6 +74,26 @@ public class CvLineShapesTests
         separator.ShouldBe(" — ");
     }
 
+    // #2347: the casing the place lexicon and the stacked-name rule read, over letters only.
+    [Theory]
+    [InlineData("ÅSA", "Capitals")]
+    [InlineData("Å", "Capitals")]
+    [InlineData("• GÖTEBORG, SE 412 58", "Capitals")]
+    [InlineData("åsa", "Lower")]
+    [InlineData("asa.lindqvist@example.com", "Lower")]
+    [InlineData("Åsa", "Capitalised")]
+    [InlineData("Göteborg.", "Capitalised")]
+    [InlineData("Göteborg, SE", "Mixed")]
+    [InlineData("Lindqvist-Berg", "Capitalised")] // each hyphen-joined part capitalised (addendum 5)
+    [InlineData("Anna-Karin", "Capitalised")]
+    [InlineData("Anna-karin", "Mixed")]
+    [InlineData("McKenzie", "Mixed")]              // accepted and known: an inner capital with no hyphen
+    [InlineData("O'Brien", "Mixed")]
+    [InlineData("070-000 00 00", "None")]
+    [InlineData("", "None")]
+    public void CaseOf_ReadsTheCasingOfTheLettersAlone(string text, string expected) =>
+        CvLineShapes.CaseOf(text).ToString().ShouldBe(expected);
+
     [Fact]
     public void Segment_ASkillsListLedByListItemGlyphs_KeepsTheSkillsWithoutTheirGlyphs()
     {

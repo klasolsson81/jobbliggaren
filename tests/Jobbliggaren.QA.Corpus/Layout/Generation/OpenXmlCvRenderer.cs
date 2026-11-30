@@ -37,12 +37,14 @@ internal static class OpenXmlCvRenderer
     /// because the split ran against a line carrying nothing but a period. It now reads the next
     /// line instead.</para></summary>
     internal static byte[] TableLabelFirstNoBlanks(CvModel m) =>
-        Build(m, useTable: true, blankSeparators: false, roleFirst: false, companyFirst: false);
+        Build(m, new GridCoordinate(
+            UseTable: true, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
 
     /// <summary>The invisibility probe: identical content and order, NO table at all. Paired with
     /// <see cref="TableLabelFirstNoBlanks"/>, whose extracted text this must equal.</summary>
     internal static byte[] FlatLabelFirstNoBlanks(CvModel m) =>
-        Build(m, useTable: false, blankSeparators: false, roleFirst: false, companyFirst: false);
+        Build(m, new GridCoordinate(
+            UseTable: false, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
 
     /// <summary>The one-variable twin of <see cref="TableLabelFirstNoBlanks"/>: same body, only
     /// <c>&lt;w:p&gt;&lt;w:pPr /&gt;&lt;/w:p&gt;</c> separators added. This is the arm that isolates
@@ -54,7 +56,8 @@ internal static class OpenXmlCvRenderer
     /// trusting an ordinal here; one was written and went stale inside a single PR. It remains
     /// the blank-line isolator it was authored to be; only its verdict moved.</para></summary>
     internal static byte[] TableLabelFirstWithBlanks(CvModel m) =>
-        Build(m, useTable: true, blankSeparators: true, roleFirst: false, companyFirst: false);
+        Build(m, new GridCoordinate(
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
 
     /// <summary>The PROMOTE-level control: blank separators AND role-first header lines. Measured
     /// 2026-07-26 to return 5/5 experiences and 3/3 educations with title, organization and period
@@ -62,8 +65,10 @@ internal static class OpenXmlCvRenderer
     /// preserved, faithful result. It is a one-variable step from
     /// <see cref="TableLabelFirstWithBlanks"/> (header-line order), NOT from the first arm; a
     /// comparison against the first arm moves two variables and the report says so.</summary>
-    internal static byte[] RoleFirstWithBlanks(CvModel m) =>
-        Build(m, useTable: true, blankSeparators: true, roleFirst: true, companyFirst: false);
+    internal static byte[] RoleFirstWithBlanks(CvModel m) => Build(m, RoleFirstWithBlanksGrid);
+
+    private static readonly GridCoordinate RoleFirstWithBlanksGrid = new(
+        UseTable: true, BlankSeparators: true, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false);
 
     /// <summary>The fourth cell of the <c>useTable: true</c> 2×2 over (header order × blank
     /// separators), which the other three above already occupy. It exists to answer ONE question
@@ -78,7 +83,8 @@ internal static class OpenXmlCvRenderer
     /// second pairing is stated here because it is what makes this arm a CONTROL rather than a
     /// twenty-second measurement.</para></summary>
     internal static byte[] RoleFirstNoBlanks(CvModel m) =>
-        Build(m, useTable: true, blankSeparators: false, roleFirst: true, companyFirst: false);
+        Build(m, new GridCoordinate(
+            UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false));
 
     /// <summary>The COST arm for #1060 β-1, and the only arm in the corpus that authors its
     /// field-bearing line COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
@@ -96,7 +102,8 @@ internal static class OpenXmlCvRenderer
     /// <c>RetainedButOrphaned</c>. It is the first row where the two verdicts disagree in the
     /// direction "the numbers are right and the content is wrong".</para></summary>
     internal static byte[] CompanyFirstHeaderWithBlanks(CvModel m) =>
-        Build(m, useTable: true, blankSeparators: true, roleFirst: false, companyFirst: true);
+        Build(m, new GridCoordinate(
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: true, DescriptionParagraph: false));
 
     /// <summary>The IRREDUCIBLE arm (#1060 D3(β-3)): every axis held at
     /// <see cref="RoleFirstWithBlanks"/>'s coordinate — the corpus's clean promote control, 5/5
@@ -104,7 +111,7 @@ internal static class OpenXmlCvRenderer
     /// period and NO employer.
     /// <para>Its subject is a document the engine parses CORRECTLY. Nothing is fused, nothing is
     /// mis-slotted, no blank line is missing: the employer is absent because the SOURCE has none,
-    /// which is a normal thing for a CV to say. That is what makes it the only arm in the corpus
+    /// which is a normal thing for a CV to say. That is what made it the first arm in the corpus
     /// whose block is irreducibly non-buildable, and why the control it steps from must be the
     /// faithful one — stepping from a lossy arm would confound "the Domain refused this entry"
     /// with "the parser already lost that entry".</para>
@@ -125,18 +132,48 @@ internal static class OpenXmlCvRenderer
                 "this renderer's name claims an unattributed block; the model carries none");
         }
 
-        return Build(m, useTable: true, blankSeparators: true, roleFirst: true, companyFirst: false);
+        return Build(m, RoleFirstWithBlanksGrid);
     }
 
-    // NO DEFAULT on any axis, deliberately. This file is a factorial design and its whole
-    // epistemic value is the one-variable step, so every call site must state its full grid
-    // coordinate. The five sites that would have inherited `companyFirst: false` are exactly
-    // the CONTROLS for the company-first arm — a default would hide the coordinate precisely
-    // where it is load-bearing. Revisit an options/shape type at a FIFTH axis; four named
-    // booleans still read.
-    private static byte[] Build(
-        CvModel m, bool useTable, bool blankSeparators, bool roleFirst, bool companyFirst)
+    /// <summary>#2347: <see cref="RoleFirstWithBlanks"/>'s coordinate with ONE variable moved in the
+    /// model, an intro paragraph under the experience heading above the first employment. Guarded
+    /// like <see cref="RoleFirstWithBlanksAndUnattributedBlock"/>, because the moved variable lives
+    /// in the model and not in the axes.</summary>
+    internal static byte[] RoleFirstWithBlanksAndExperienceIntro(CvModel m)
     {
+        ArgumentNullException.ThrowIfNull(m);
+        if (m.ExperienceIntro.Count == 0)
+            throw new InvalidOperationException("this renderer's name claims an experience intro; the model carries none");
+
+        return Build(m, RoleFirstWithBlanksGrid);
+    }
+
+    /// <summary>#2347: <see cref="RoleFirstWithBlanks"/> with ONE axis moved: inside each employment,
+    /// a blank paragraph between the period and the bullet, so the bullet is a paragraph of its
+    /// own below its header block.</summary>
+    internal static byte[] RoleFirstWithBlanksAndDescriptionParagraph(CvModel m) =>
+        Build(m, RoleFirstWithBlanksGrid with { DescriptionParagraph = true });
+
+    /// <summary>#2347: <see cref="RoleFirstWithBlanks"/>'s coordinate with ONE variable moved in the
+    /// model, an undated block that names a role and a sentence and no employer. Guarded like
+    /// <see cref="RoleFirstWithBlanksAndUnattributedBlock"/>.</summary>
+    internal static byte[] RoleFirstWithBlanksAndUndatedRoleOnlyBlock(CvModel m)
+    {
+        ArgumentNullException.ThrowIfNull(m);
+        if (m.UndatedRoleOnlyExperience.Count == 0)
+            throw new InvalidOperationException("this renderer's name claims an undated role-only block; the model carries none");
+
+        return Build(m, RoleFirstWithBlanksGrid);
+    }
+
+    // NO DEFAULT on any axis, deliberately: every call site states its full grid coordinate, which
+    // is what keeps each arm a checkable one-variable step from its control.
+    private readonly record struct GridCoordinate(
+        bool UseTable, bool BlankSeparators, bool RoleFirst, bool CompanyFirst, bool DescriptionParagraph);
+
+    private static byte[] Build(CvModel m, GridCoordinate grid)
+    {
+        var (useTable, blankSeparators, roleFirst, companyFirst, descriptionParagraph) = grid;
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(
             stream, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
@@ -166,6 +203,15 @@ internal static class OpenXmlCvRenderer
 
             Line(m.Headings.Experience);
             Blank();
+
+            // #2347. Empty on every arm but the intro arm, so this loop is a no-op elsewhere.
+            foreach (var intro in m.ExperienceIntro)
+            {
+                foreach (var line in intro.Lines)
+                    Line(line);
+                Blank();
+            }
+
             foreach (var e in m.Employments)
             {
                 var pair = companyFirst ? $"{e.Marker} - {e.Role}" : $"{e.Role} - {e.Marker}";
@@ -174,16 +220,21 @@ internal static class OpenXmlCvRenderer
 
                 if (useTable)
                 {
+                    var cell = new TableCell(new Paragraph(new Run(new Text(second))));
+                    if (descriptionParagraph)
+                        cell.AppendChild(new Paragraph(new ParagraphProperties()));
+                    cell.AppendChild(new Paragraph(new Run(new Text(e.Bullet))));
+
                     body.AppendChild(new Table(new TableRow(
                         new TableCell(new Paragraph(new Run(new Text(header)))),
-                        new TableCell(
-                            new Paragraph(new Run(new Text(second))),
-                            new Paragraph(new Run(new Text(e.Bullet)))))));
+                        cell)));
                 }
                 else
                 {
                     Line(header);
                     Line(second);
+                    if (descriptionParagraph)
+                        body.AppendChild(new Paragraph(new ParagraphProperties()));
                     Line(e.Bullet);
                 }
 
@@ -213,6 +264,25 @@ internal static class OpenXmlCvRenderer
                     Line(header);
                     Line(second);
                     Line(u.Bullet);
+                }
+
+                Blank();
+            }
+
+            // #2347. Empty on every arm but the undated role-only arm. A role and one sentence, and
+            // no period and no employer.
+            foreach (var r in m.UndatedRoleOnlyExperience)
+            {
+                if (useTable)
+                {
+                    body.AppendChild(new Table(new TableRow(
+                        new TableCell(new Paragraph(new Run(new Text(r.Role)))),
+                        new TableCell(new Paragraph(new Run(new Text(r.Description)))))));
+                }
+                else
+                {
+                    Line(r.Role);
+                    Line(r.Description);
                 }
 
                 Blank();

@@ -100,6 +100,10 @@ internal static class PreambleResidue
     /// and it is found.
     /// But <c>DetectName</c>'s ANSWER never feeds back into the subtraction — see
     /// <see cref="ToText"/>.</para>
+    ///
+    /// <para>The two lines of a stacked name (<see cref="ContactPatterns.FindStackedName"/>) are never
+    /// consumed as a place, because <see cref="ContactLocationExtractor"/> asks the same function of
+    /// the same list and never harvests them (#2347).</para>
     /// </summary>
     internal static List<PreambleLine> Subtract(
         IReadOnlyList<string> preambleLines, CvParsingLexiconData lexicon, CvPlaceLexicon places)
@@ -108,9 +112,10 @@ internal static class PreambleResidue
         ArgumentNullException.ThrowIfNull(lexicon);
         ArgumentNullException.ThrowIfNull(places);
 
+        var stackedName = ContactPatterns.FindStackedName(preambleLines, lexicon);
         var residue = new List<PreambleLine>(preambleLines.Count);
-        foreach (var line in preambleLines)
-            residue.Add(SubtractLine(line, lexicon, places));
+        for (var i = 0; i < preambleLines.Count; i++)
+            residue.Add(SubtractLine(preambleLines[i], lexicon, places, readsPlace: !stackedName.Covers(i)));
 
         return residue;
     }
@@ -337,7 +342,8 @@ internal static class PreambleResidue
     /// case), and otherwise the original line with the consumed fragments and the glue that attached
     /// them cut out — so what survives is still the user's own text, never a rewrite.
     /// </summary>
-    private static PreambleLine SubtractLine(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    private static PreambleLine SubtractLine(
+        string line, CvParsingLexiconData lexicon, CvPlaceLexicon places, bool readsPlace)
     {
         var empty = new PreambleLine(string.Empty, string.Empty, Consumed: false);
 
@@ -365,17 +371,18 @@ internal static class PreambleResidue
         // one empty trailing fragment, which sent the line down the rebuild path and returned it
         // WITHOUT the user's comma. The engine handing back text it silently rewrote is precisely what
         // this class refuses. Empty fragments are NEUTRAL: they decide nothing.
-        // Does this line identify itself as CONTACT material? A bare kommun is only the person's home
+        // Does this line identify itself as CONTACT material? A bare place is only the person's home
         // when it sits on a contact line; on any other line it is somebody else's city (an employer's,
-        // a school's). See the IsConsumed municipality arm.
+        // a school's). See the IsConsumed place arm.
         var isRail = CarriesContactSpan(line);
 
-        // "Is this line a bare kommun?" is asked of the RECOGNISER, which owns the split. Deriving it
+        // "Is this line a bare place?" is asked of the RECOGNISER, which owns the split. Deriving it
         // here — by counting surviving fragments — was still a second normaliser: the extractor derived
         // the same fact from the UN-SPLIT line, and a trailing comma was enough to make them disagree
         // ("Göteborg," → consumed by one side, declined by the other → the city reached no field).
         // FRAGMENTATION IS A NORMALISER. One question, one owner, one argument: the raw line.
         var lineIsBarePlace = ContactPatterns.TryBarePlaceLine(line, places, out _);
+        var lineCase = CvLineShapes.CaseOf(line);
 
         var consumed = new bool[fragments.Count];
         var lastConsumed = -1;
@@ -388,7 +395,7 @@ internal static class PreambleResidue
                 continue;
 
             sawRealFragment = true;
-            consumed[i] = IsConsumed(text, lexicon, places, isRail, lineIsBarePlace);
+            consumed[i] = IsConsumed(text, lexicon, places, readsPlace, lineCase, isRail, lineIsBarePlace);
             if (consumed[i])
                 lastConsumed = i;
         }
@@ -452,6 +459,8 @@ internal static class PreambleResidue
         string fragment,
         CvParsingLexiconData lexicon,
         CvPlaceLexicon places,
+        bool readsPlace,
+        LetterCase lineCase,
         bool lineIsContactRail,
         bool lineIsBarePlace)
     {
@@ -463,21 +472,26 @@ internal static class PreambleResidue
         if (lexicon.IsNameBanner(candidate))
             return true;
 
-        // A bare kommun — the same taxonomy rung ContactLocationExtractor reads (ADR 0043) — and gated
+        // A bare place — the same SCB rung ContactLocationExtractor reads (ADR 0193 D1) — and gated
         // the SAME way that rung is, because the subtraction and the extractor must agree about what
         // counts as contact material. If they disagree, a city gets CLAIMED BY THE SUBTRACTION AND
         // HARVESTED BY NOBODY: absent from Location, absent from the carrier, present in no field at
         // all. That is the silent loss this whole change exists to end, so the two conditions are one
         // rule with two call sites.
         //
-        // A kommun counts as contact material when it is the WHOLE line ("Göteborg" under the name), or
+        // A place counts as contact material when it is the WHOLE line ("Göteborg" under the name), or
         // when it sits on a line that carries a contact span (a rail: "Anna | mail | 070 | Göteborg").
         // On any other line it is somebody else's city — an employer's ("Vårdcentralen, Göteborg"), a
         // school's — and reading it as the person's home would be a fabrication (ADR 0071). This case
         // is not exotic: a CV whose headings the lexicon does not know detects ZERO headings, and then
-        // the "preamble" is the WHOLE DOCUMENT, experience lines included.
-        if (ContactPatterns.IsBarePlace(candidate, places) && (lineIsBarePlace || lineIsContactRail))
+        // the "preamble" is the WHOLE DOCUMENT, experience lines included. A line of a stacked name is
+        // never a place on either side (readsPlace).
+        if (readsPlace
+            && (lineIsBarePlace || lineIsContactRail)
+            && ContactPatterns.IsBarePlace(candidate, lineCase, places))
+        {
             return true;
+        }
 
         // "Ort: Göteborg" — the lexicon's labelled-value rule, whole.
         if (ContactPatterns.TryLabelledValue(candidate, lexicon.LocationLabels, out _))
@@ -508,7 +522,7 @@ internal static class PreambleResidue
     ///
     /// <para>This is the "rail signature" — the evidence that a line has already identified itself as
     /// contact material and may therefore be read fragment-wise.
-    /// <see cref="ContactLocationExtractor"/> gates its bare-kommun rung on it, and it must be THIS
+    /// <see cref="ContactLocationExtractor"/> gates its bare-place rung on it, and it must be THIS
     /// predicate rather than a second copy: the two would otherwise disagree about what a contact line
     /// is, which is the recognition-rule-with-two-homes defect the whole design exists to make
     /// unavailable.</para>

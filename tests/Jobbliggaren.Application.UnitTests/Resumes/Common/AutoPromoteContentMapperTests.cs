@@ -1,4 +1,9 @@
+using Jobbliggaren.Application.Resumes;
 using Jobbliggaren.Application.Resumes.Common;
+using Jobbliggaren.Application.Resumes.Queries;
+using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -8,13 +13,21 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
 
 // CV-pivot PR 5a — the bound verbatim projection (CTO-bind 2026-07-17 §1), pinned row by
 // row so a single mapping regression fails a single named test. The mapper is a PURE
-// projection: no filtering, no truncation, no synthesis (ADR 0071/CLAUDE.md §5) — the
+// projection: no filtering, no synthesis (ADR 0071/CLAUDE.md §5) — the
 // buildability gate downstream owns rejection.
 public class AutoPromoteContentMapperTests
 {
     // The description the segmenter stores for an entry (#2353): EntryDescription.Lines of its block.
     private static ParsedExperience Described(ParsedExperience entry) =>
         entry with { Description = EntryDescription.Text(entry.RawText, entry.Organization) };
+
+    // The mapper's output through the aggregate's own validation, as CreateFromParsed runs it.
+    private static (ResumeContent Content, Result<Resume> Created) Promote(ParsedResumeContent parse)
+    {
+        var content = ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
+        return (content, Resume.CreateFromParsed(
+            JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv, FakeDateTimeProvider.Default));
+    }
 
     private static ParsedResumeContent FullParse() => new(
         new ParsedContact("Fil Namnsson", "fil@example.com", "070-1234567", "Stockholm"),
@@ -144,8 +157,8 @@ public class AutoPromoteContentMapperTests
         exp.Description.ShouldBe("Byggde betaltjänster.");
     }
 
-    /// <summary>A description over the canonical cap promotes as none, so a description never moves
-    /// an entry from Promoted to Blocked; one at the cap promotes whole.</summary>
+    /// <summary>A description never moves an entry from Promoted to Blocked; one at the cap promotes
+    /// whole.</summary>
     [Theory]
     [InlineData(Experience.DescriptionMaxLength, true)]
     [InlineData(Experience.DescriptionMaxLength + 1, false)]
@@ -163,6 +176,81 @@ public class AutoPromoteContentMapperTests
         exp.Description.ShouldBe(promoted ? line : null);
     }
 
+    // ── Addendum 6 (senior-cto-advisor 2026-11-30): an over-cap description keeps the leading lines
+    //    that fit. The lengths are literal numbers, so a change to the Domain's cap turns these red too.
+
+    private static string? ProjectDescription(params string[] lines)
+    {
+        var parse = FullParse() with
+        {
+            Experience = [Described(new ParsedExperience("Utvecklare", "Beta AB", "2019–2022",
+                "Utvecklare — Beta AB\n2019–2022\n" + string.Join('\n', lines)))],
+        };
+
+        return AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem().Description;
+    }
+
+    private static string Line(char letter, int length) => letter + new string('x', length - 2) + ".";
+
+    [Fact]
+    public void ToContentDto_DescriptionOfExactly2000Characters_IsKeptWhole()
+    {
+        string[] lines = [Line('A', 1_000), Line('B', 999)];
+
+        ProjectDescription(lines).ShouldBe(string.Join('\n', lines));
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionOf2001Characters_KeepsItsLeadingLineThatFits()
+    {
+        var first = Line('A', 1_000);
+
+        ProjectDescription(first, Line('B', 1_000)).ShouldBe(first);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionOverTheCap_StopsAtTheFirstLineThatDoesNotFit()
+    {
+        var first = Line('A', 1_500);
+
+        ProjectDescription(first, Line('B', 600), Line('C', 100)).ShouldBe(first);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionOverTheCap_KeepsEveryLeadingLineThatFits()
+    {
+        string[] lines = [Line('A', 800), Line('B', 800), Line('C', 600)];
+
+        ProjectDescription(lines).ShouldBe(lines[0] + "\n" + lines[1]);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionWhoseFirstLineIsExactly2000Characters_KeepsThatLine()
+    {
+        var first = Line('A', 2_000);
+
+        ProjectDescription(first, Line('B', 10)).ShouldBe(first);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionWhoseFirstLineIsOver2000Characters_IsNone() =>
+        ProjectDescription(Line('A', 2_001), Line('B', 10)).ShouldBeNull();
+
+    [Fact]
+    public void ToContentDto_ShortenedDescription_PassesTheAggregatesValidation()
+    {
+        var parse = FullParse() with
+        {
+            Experience = [Described(new ParsedExperience("Utvecklare", "Beta AB", "2019–2022",
+                "Utvecklare — Beta AB\n2019–2022\n" + Line('A', 1_999) + "\n" + Line('B', 600)))],
+        };
+
+        var (content, created) = Promote(parse);
+
+        created.IsSuccess.ShouldBeTrue();
+        content.Experiences.ShouldHaveSingleItem().Description.ShouldBe(Line('A', 1_999));
+    }
+
     [Fact]
     public void ToContentDto_AnEntryWithNoDescriptionLines_PromotesWithNone()
     {
@@ -176,8 +264,7 @@ public class AutoPromoteContentMapperTests
     }
 
     /// <summary>Pure projection: no truncation (an over-cap period reaches the gate
-    /// verbatim) and no filtering (a field-less entry projects empty, the gate rejects) —
-    /// the mapper never makes the CV say less, or different, than the file did.</summary>
+    /// verbatim) and no filtering (a field-less entry projects empty, the gate rejects).</summary>
     [Fact]
     public void ToContentDto_NeverTruncatesPeriod_NeverDropsEntries()
     {
@@ -328,5 +415,106 @@ public class AutoPromoteContentMapperTests
 
         entry.Title.ShouldBeNull(); // the parser found no title and the mapper invents none
         entry.Lines.ShouldBe(["Lämnas på begäran."]);
+    }
+
+    // ── #2348: an over-cap section entry is re-partitioned, never truncated ──────────
+    //
+    // The lengths are literal numbers on purpose: a change to the Domain's caps turns these red
+    // as well as the Domain's own tests.
+
+    private static IReadOnlyList<SectionEntryDto> Project(ParsedSectionEntry entry) =>
+        AutoPromoteContentMapper.ToContentDto(new ParsedResumeContent(
+                ParsedContact.Empty, sections: [new ParsedSection("Projekt", [entry])]))
+            .Sections.ShouldNotBeNull().ShouldHaveSingleItem().Entries.ShouldNotBeNull();
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOfExactly2000_StayOneEntry()
+    {
+        var entries = Project(new ParsedSectionEntry("Kassasystem", [new string('a', 1_000), new string('b', 1_000)]));
+
+        entries.ShouldHaveSingleItem().Title.ShouldBe("Kassasystem");
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOf2001_SplitAtTheLineBoundaryIntoTwo()
+    {
+        var a = new string('a', 1_000);
+        var b = new string('b', 1_001);
+
+        var entries = Project(new ParsedSectionEntry("Kassasystem", [a, b]));
+
+        entries.Count.ShouldBe(2);
+        entries[0].Title.ShouldBe("Kassasystem");
+        entries[0].Lines.ShouldBe([a]);
+        entries[1].Title.ShouldBeNull();
+        entries[1].Lines.ShouldBe([b]);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryLinesOverTheCap_SplitGreedilyInOrder()
+    {
+        var lines = Enumerable.Range(0, 5).Select(i => new string((char)('a' + i), 600)).ToArray();
+
+        var entries = Project(new ParsedSectionEntry(null, lines));
+
+        entries.Select(e => e.Lines!.Count).ShouldBe([3, 2]);
+        entries.SelectMany(e => e.Lines!).ShouldBe(lines);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryTitleOf200_StaysTheTitle()
+    {
+        var title = new string('t', 200);
+
+        Project(new ParsedSectionEntry(title, ["Byggde en tjänst."])).ShouldHaveSingleItem().Title.ShouldBe(title);
+    }
+
+    [Fact]
+    public void ToContentDto_SectionEntryTitleOf201_BecomesTheFirstLineWithNoTitle()
+    {
+        var title = new string('t', 201);
+
+        var entry = Project(new ParsedSectionEntry(title, ["Byggde en tjänst."])).ShouldHaveSingleItem();
+
+        entry.Title.ShouldBeNull();
+        entry.Lines.ShouldBe([title, "Byggde en tjänst."]);
+    }
+
+    [Fact]
+    public void ToContentDto_SingleSectionLineOver2000_StaysWholeInAnEntryOfItsOwn()
+    {
+        var big = new string('b', 2_001);
+
+        var entries = Project(new ParsedSectionEntry("Kassasystem", ["Kort rad.", big, "Sista raden."]));
+
+        entries.Select(e => string.Join("|", e.Lines!)).ShouldBe(["Kort rad.", big, "Sista raden."]);
+        entries[0].Title.ShouldBe("Kassasystem");
+    }
+
+    [Fact]
+    public void ToContentDto_RepartitionedSections_PassTheAggregatesValidation()
+    {
+        var parse = new ParsedResumeContent(
+            new ParsedContact(null, "fil@example.com", null, null),
+            sections: [new ParsedSection("Projekt", [
+                new ParsedSectionEntry(new string('t', 250), Enumerable.Range(0, 9).Select(i => new string('x', 500)).ToArray()),
+            ])]);
+
+        var (_, created) = Promote(parse);
+
+        created.IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void ToContentDto_SingleSectionLineOver2000_IsRefusedByTheAggregate()
+    {
+        var parse = new ParsedResumeContent(
+            new ParsedContact(null, "fil@example.com", null, null),
+            sections: [new ParsedSection("Projekt", [new ParsedSectionEntry(null, [new string('b', 2_001)])])]);
+
+        var (_, created) = Promote(parse);
+
+        created.IsFailure.ShouldBeTrue();
+        created.Error.Code.ShouldBe("Resume.SectionEntryTooLong");
     }
 }

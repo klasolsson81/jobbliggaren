@@ -11,7 +11,7 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// (personnummer guard on the DTO → <c>ResumeContentMapper.ToDomain</c> →
 /// <c>Resume.CreateFromParsed</c>), keeping ONE guard surface and ONE validation authority.
 ///
-/// <para>Pure projection, three bound policies, zero synthesis (ADR 0071/CLAUDE.md §5):</para>
+/// <para>Pure projection, four bound policies, zero synthesis (ADR 0071/CLAUDE.md §5):</para>
 /// <list type="bullet">
 /// <item><b>Name:</b> none (ADR 0142 D7), and the parsed <c>Contact.FullName</c> is never used
 /// (Klas-bound 2026-07-16).</item>
@@ -20,12 +20,21 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// UNTRUNCATED — an over-long period is for the buildability gate to reject, not for this
 /// projection to silently shorten (#914 honest-date-absence).</item>
 /// <item><b>Description:</b> the segmenter's own description of the entry (#2353, senior-cto-advisor
-/// D11): the block without its header, period and organisation lines, verbatim. Never the
+/// D11): the block without its header, period and organisation lines, with the lines the segmenter
+/// attached above and below it (#2347), verbatim and in document order. Never the
 /// <c>RawText</c> block itself, which would double those lines in render and feed them to the review
 /// engine as <c>TextIsDescriptionOnly</c> prose. Over <see cref="Experience.DescriptionMaxLength"/> the
-/// entry promotes with no description, so a description never moves an entry from Promoted to
-/// Blocked. An entry parsed before the segmenter read descriptions promotes with none; nothing is
+/// description keeps its longest leading run of whole lines within the cap, and none when its first
+/// line alone is over it (senior-cto-advisor 2026-11-30, addendum 6), so a description never moves an
+/// entry from Promoted to Blocked. The lines past the cap are not saved; routing them verbatim is
+/// #2357's. An entry parsed before the segmenter read descriptions promotes with none; nothing is
 /// re-parsed or backfilled (CTO-bind §1 fork (a), whose premise D11 retired).</item>
+/// <item><b>Sections:</b> a free-section entry over the Domain's caps is re-partitioned, never
+/// truncated (#2348, senior-cto-advisor 2026-11-29). A Title over
+/// <see cref="SectionEntry.TitleMaxLength"/> becomes the entry's first line, and lines over
+/// <see cref="SectionEntry.LinesMaxLength"/> are split at line boundaries into consecutive entries,
+/// the first keeping the Title. A single line over the cap stays whole, and the buildability gate
+/// refuses it.</item>
 /// </list>
 ///
 /// <para>Entries are NEVER filtered or dropped: an entry missing its organization projects
@@ -46,9 +55,7 @@ internal static class AutoPromoteContentMapper
                 Role: e.Title ?? string.Empty,
                 StartDate: null,
                 EndDate: null,
-                Description: e.Description is { Length: <= Experience.DescriptionMaxLength } description
-                    ? description
-                    : null,
+                Description: FitDescription(e.Description),
                 RawPeriod: e.Period))
             .ToList();
 
@@ -75,7 +82,7 @@ internal static class AutoPromoteContentMapper
             .Select(s => new ResumeSectionDto(
                 s.Heading,
                 s.Entries
-                    .Select(e => new SectionEntryDto(e.Title, e.Lines))
+                    .SelectMany(ProjectSectionEntry)
                     .ToList()))
             .ToList();
 
@@ -105,5 +112,50 @@ internal static class AutoPromoteContentMapper
             SkillGroups: [],
             Sections: sections,
             Preamble: parsed.Preamble);
+    }
+
+    // The Description policy (addendum 6): the longest leading run of whole lines whose joined text,
+    // the string the Domain measures, is within Experience.DescriptionMaxLength. It stops at the first
+    // line that does not fit and never skips one to fit a later one.
+    private static string? FitDescription(string? description)
+    {
+        if (description is null || description.Length <= Experience.DescriptionMaxLength)
+            return description;
+
+        var cut = description.LastIndexOf('\n', Experience.DescriptionMaxLength);
+        return cut > 0 ? description[..cut] : null;
+    }
+
+    // The Sections policy: a Title over its cap becomes the first line, then the lines are split
+    // greedily at line boundaries so no entry's lines pass SectionEntry.LinesMaxLength, measured by
+    // the Domain's own LineLength. Order is kept and the first entry keeps the Title.
+    private static IEnumerable<SectionEntryDto> ProjectSectionEntry(ParsedSectionEntry entry)
+    {
+        var title = entry.Title;
+        IReadOnlyList<string> lines = entry.Lines;
+        if (title is { Length: > SectionEntry.TitleMaxLength })
+        {
+            lines = [title, .. lines];
+            title = null;
+        }
+
+        var chunk = new List<string>();
+        var length = 0;
+        foreach (var line in lines)
+        {
+            var lineLength = SectionEntry.LineLength(line);
+            if (chunk.Count > 0 && length + lineLength > SectionEntry.LinesMaxLength)
+            {
+                yield return new SectionEntryDto(title, chunk);
+                title = null;
+                chunk = [];
+                length = 0;
+            }
+
+            chunk.Add(line);
+            length += lineLength;
+        }
+
+        yield return new SectionEntryDto(title, chunk);
     }
 }

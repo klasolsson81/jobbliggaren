@@ -62,6 +62,12 @@ public static class CvGroundTruth
         otherText.AddRange(m.UnattributedExperience.Select(e => e.Bullet));
         otherText.AddRange(m.UnattributedExperience.Select(e => e.Period));
 
+        // #2347: an intro paragraph and an undated role-only block carry no marker either, and
+        // they are folded in for the same reason.
+        otherText.AddRange(m.ExperienceIntro.SelectMany(i => i.Lines));
+        otherText.AddRange(m.UndatedRoleOnlyExperience.Select(e => e.Role));
+        otherText.AddRange(m.UndatedRoleOnlyExperience.Select(e => e.Description));
+
         foreach (var marker in markers)
         {
             foreach (var text in otherText)

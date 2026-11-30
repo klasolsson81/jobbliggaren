@@ -13,6 +13,9 @@ public class CvPlaceLexiconTests
 {
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
 
+    private static readonly EntryVocabulary Vocabulary =
+        new(CvParsingLexiconFixture.Load(), CvParsingLexiconFixture.Places());
+
     [Theory]
     [InlineData("Åkersberga")]
     [InlineData("Bunkeflostrand")]
@@ -21,17 +24,36 @@ public class CvPlaceLexiconTests
     [InlineData("Öjersjö")]
     [InlineData("Göteborg")]
     [InlineData("Solna")]
-    [InlineData("åkersberga")]
     [InlineData(" Åkersberga ")]
     public void TheShippedVocabulary_HoldsKommunerAndTätorter_AsWholeFragments(string place) =>
-        CvParsingLexiconFixture.Places().Contains(place).ShouldBeTrue();
+        CvParsingLexiconFixture.Places().Contains(place, CvLineShapes.CaseOf(place)).ShouldBeTrue();
 
+    // A substring and an unsplit SCB name are no place, and since #2347 (senior-cto-advisor 2026-11-29,
+    // R2) neither is a name in lower case or cased otherwise than SCB writes it.
     [Theory]
     [InlineData("Åkersbergavägen")]
     [InlineData("Mölnlycke och Öjersjö")]
     [InlineData("")]
-    public void ASubstringOrAnUnsplitSCBName_IsNotAPlace(string candidate) =>
-        CvParsingLexiconFixture.Places().Contains(candidate).ShouldBeFalse();
+    [InlineData("åkersberga")]
+    [InlineData("ÅkersBerga")]
+    [InlineData("åKERSBERGA")]
+    [InlineData("vi")]
+    [InlineData("se")]
+    public void Contains_ASubstringAnUnsplitSCBNameOrAnotherCasing_IsNotAPlace(string candidate) =>
+        CvParsingLexiconFixture.Places().Contains(candidate, CvLineShapes.CaseOf(candidate)).ShouldBeFalse();
+
+    // #2347 (C-3 (c)): a name in capitals is a place only on a line whose letters are all capitals.
+    // Capitals inside mixed text mark an abbreviation. Accepted and known: a lone short key in
+    // capitals ("SE", from SCB's "Hillsta och Se") is a place.
+    [Theory]
+    [InlineData("ÅKERSBERGA", "ÅKERSBERGA", true)]
+    [InlineData("GÖTEBORG", "TESTA TESTSSON | 070-000 00 00 | GÖTEBORG", true)]
+    [InlineData("SE", "SE", true)]
+    [InlineData("GÖTEBORG", "Testa Testsson | testa@example.com | GÖTEBORG", false)]
+    [InlineData("SE", "Göteborg, SE", false)]
+    public void Contains_ANameInCapitals_IsAPlaceOnlyOnALineWrittenInCapitals(
+        string fragment, string line, bool expected) =>
+        CvParsingLexiconFixture.Places().Contains(fragment, CvLineShapes.CaseOf(line)).ShouldBe(expected);
 
     [Fact]
     public void TheShippedVocabulary_NamesItsTwoSources()
@@ -49,7 +71,8 @@ public class CvPlaceLexiconTests
 
         CriterionReferenceLoader.LoadKommuner().Kommuner
             .SelectMany(kommun => PlaceNames.Keys(kommun.Name))
-            .ShouldAllBe(name => places.Contains(name));
+            .ShouldAllBe(name => places.Contains(name, CvLineShapes.CaseOf(name))
+                && places.Contains(name.ToUpperInvariant(), LetterCase.Capitals));
     }
 
     [Theory]
@@ -103,4 +126,24 @@ public class CvPlaceLexiconTests
 
         _sut.Segment(cv).Content.Contact.Location.ShouldBeNull();
     }
+
+    // #2347: the entry-boundary reader asks the same place question, so the case rule reaches rules B
+    // and C. A word in lower case after the comma names no place ("Exempel AB, se", "Utvecklare, vi").
+    [Theory]
+    [InlineData("Exempel AB, Göteborg", true)]
+    [InlineData("EXEMPEL AB, GÖTEBORG", true)]
+    [InlineData("Exempel AB, göteborg", false)]
+    [InlineData("Exempel AB, GÖTEBORG", false)]
+    [InlineData("Exempel AB, se", false)]
+    public void IsEmployerLine_ReadsItsPlaceByTheCaseRule(string line, bool expected) =>
+        Vocabulary.IsEmployerLine(line).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("Utvecklare, Göteborg", true)]
+    [InlineData("UTVECKLARE, GÖTEBORG", true)]
+    [InlineData("Utvecklare, göteborg", false)]
+    [InlineData("Utvecklare, GÖTEBORG", false)]
+    [InlineData("Utvecklare, vi", false)]
+    public void IsCommaPlaceLine_ReadsItsPlaceByTheCaseRule(string line, bool expected) =>
+        Vocabulary.IsCommaPlaceLine(line).ShouldBe(expected);
 }

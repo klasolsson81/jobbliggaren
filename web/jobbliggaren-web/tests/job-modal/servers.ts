@@ -150,9 +150,25 @@ export type Harness = {
   captureDelayMs: number;
   /** #2285 — whether the list answers that its search may be stored, which is what offers "Spara sökningen"; off by default. */
   listStorable: boolean;
+  /** #2366 — the list's total, so a page 2 exists; null answers the fixture's own count. */
+  listTotalCount: number | null;
   reset(): void;
   stop(): Promise<void>;
 };
+
+function taxonomyLabel(conceptId: string) {
+  for (const region of TAXONOMY.regions) {
+    if (region.conceptId === conceptId) return { conceptId, label: region.label, widerConceptId: null };
+    const municipality = region.municipalities.find((m) => m.conceptId === conceptId);
+    if (municipality) return { conceptId, label: municipality.label, widerConceptId: region.conceptId };
+  }
+  const flat = [
+    ...TAXONOMY.occupationFields.flatMap((field) => field.occupationGroups),
+    ...TAXONOMY.employmentTypes,
+    ...TAXONOMY.worktimeExtents,
+  ];
+  return { conceptId, label: flat.find((c) => c.conceptId === conceptId)?.label ?? null, widerConceptId: null };
+}
 
 function listen(server: Server | TlsServer, port: number): Promise<void> {
   return new Promise((resolve) => server.listen(port, () => resolve()));
@@ -359,11 +375,13 @@ export async function startHarness(informationFlows = false, applicationCopies =
     captureStored: true,
     captureDelayMs: 0,
     listStorable: false,
+    listTotalCount: null,
     reset() {
       captures.length = 0;
       harness.captureStored = true;
       harness.captureDelayMs = 0;
       harness.listStorable = false;
+      harness.listTotalCount = null;
       harness.recentSearches = [];
       harness.juniorQuickLinkEnabled = true;
       harness.juniorItCount = { status: 200, body: { count: 0 } };
@@ -601,8 +619,17 @@ export async function startHarness(informationFlows = false, applicationCopies =
         });
       case "GET /api/v1/job-ads": {
         const items = ads.map(summary);
-        return json(200, { items, totalCount: items.length, page: 1, pageSize: 20, isStorableAsRecentSearch: harness.listStorable });
+        return json(200, {
+          items,
+          totalCount: harness.listTotalCount ?? items.length,
+          page: Number(url.searchParams.get("page") ?? "1"),
+          pageSize: Number(url.searchParams.get("pageSize") ?? "20"),
+          isStorableAsRecentSearch: harness.listStorable,
+        });
       }
+      // #2366 — the chip panel's names and wider values, from the fixture taxonomy, as the API answers them.
+      case "GET /api/v1/job-ads/taxonomy/labels":
+        return json(200, url.searchParams.getAll("ids").map(taxonomyLabel));
       case "POST /api/v1/me/job-ad-match-tags": {
         const { jobAdIds = [] } = (await bodyOf(request)) as { jobAdIds?: string[] };
         const detail = matchDetail(harness.occupationStated);

@@ -24,8 +24,10 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// attached above and below it (#2347), verbatim and in document order. Never the
 /// <c>RawText</c> block itself, which would double those lines in render and feed them to the review
 /// engine as <c>TextIsDescriptionOnly</c> prose. Over <see cref="Experience.DescriptionMaxLength"/> the
-/// entry promotes with no description, so a description never moves an entry from Promoted to
-/// Blocked. An entry parsed before the segmenter read descriptions promotes with none; nothing is
+/// description keeps its longest leading run of whole lines within the cap, and none when its first
+/// line alone is over it (senior-cto-advisor 2026-11-30, addendum 6), so a description never moves an
+/// entry from Promoted to Blocked. The lines past the cap are not saved; routing them verbatim is
+/// #2357's. An entry parsed before the segmenter read descriptions promotes with none; nothing is
 /// re-parsed or backfilled (CTO-bind §1 fork (a), whose premise D11 retired).</item>
 /// <item><b>Sections:</b> a free-section entry over the Domain's caps is re-partitioned, never
 /// truncated (#2348, senior-cto-advisor 2026-11-29). A Title over
@@ -53,9 +55,7 @@ internal static class AutoPromoteContentMapper
                 Role: e.Title ?? string.Empty,
                 StartDate: null,
                 EndDate: null,
-                Description: e.Description is { Length: <= Experience.DescriptionMaxLength } description
-                    ? description
-                    : null,
+                Description: FitDescription(e.Description),
                 RawPeriod: e.Period))
             .ToList();
 
@@ -112,6 +112,18 @@ internal static class AutoPromoteContentMapper
             SkillGroups: [],
             Sections: sections,
             Preamble: parsed.Preamble);
+    }
+
+    // The Description policy (addendum 6): the longest leading run of whole lines whose joined text,
+    // the string the Domain measures, is within Experience.DescriptionMaxLength. It stops at the first
+    // line that does not fit and never skips one to fit a later one.
+    private static string? FitDescription(string? description)
+    {
+        if (description is null || description.Length <= Experience.DescriptionMaxLength)
+            return description;
+
+        var cut = description.LastIndexOf('\n', Experience.DescriptionMaxLength);
+        return cut > 0 ? description[..cut] : null;
     }
 
     // The Sections policy: a Title over its cap becomes the first line, then the lines are split

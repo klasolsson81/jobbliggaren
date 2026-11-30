@@ -459,6 +459,22 @@ public class TypedSectionRunsTests
         Gate(cv, _sut.Segment(cv)).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
     }
 
+    // Addendum 6 (senior-cto-advisor 2026-11-30): a paragraph attached below a job whose own description
+    // fits no longer takes that description out of the saved CV; the job keeps its own lines.
+    [Fact]
+    public void AutoPromote_ParagraphPushingAJobsDescriptionOverTheCap_KeepsTheJobsOwnLines()
+    {
+        var own = "Ledde testarbetet för en påhittad bokningstjänst " + new string('a', 1_404) + ".";
+        var paragraph = "Uppdraget fortsatte med " + new string('b', 650) + ".";
+        var cv = string.Join('\n', "Testa Testsson", "testa.testsson@example.com", "", Experience, "",
+            "Testledare — Kund Ett AB", "2020 – 2023", own, "", paragraph, "", "Testare — Kund Två AB", "2017 – 2020");
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience[0].Description.ShouldBe(own + "\n" + paragraph);
+        AutoPromoteContentMapper.ToContentDto(result.Content).Experiences![0].Description.ShouldBe(own);
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
+    }
+
     // ── A sentence below a role is never its employer (L3b) ────────────────────────
 
     [Fact]

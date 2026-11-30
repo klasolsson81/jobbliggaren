@@ -163,6 +163,68 @@ public class AutoPromoteContentMapperTests
         exp.Description.ShouldBe(promoted ? line : null);
     }
 
+    // ── Addendum 6 (senior-cto-advisor 2026-11-30): an over-cap description keeps the leading lines
+    //    that fit. The lengths are literal numbers, so a change to the Domain's cap turns these red too.
+
+    private static string? ProjectDescription(params string[] lines)
+    {
+        var parse = FullParse() with
+        {
+            Experience = [Described(new ParsedExperience("Utvecklare", "Beta AB", "2019–2022",
+                "Utvecklare — Beta AB\n2019–2022\n" + string.Join('\n', lines)))],
+        };
+
+        return AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem().Description;
+    }
+
+    private static string Line(char letter, int length) => letter + new string('x', length - 2) + ".";
+
+    [Fact]
+    public void ToContentDto_DescriptionOfExactly2000Characters_IsKeptWhole()
+    {
+        string[] lines = [Line('A', 1_000), Line('B', 999)];
+
+        ProjectDescription(lines).ShouldBe(string.Join('\n', lines));
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionOf2001Characters_KeepsItsLeadingLineThatFits()
+    {
+        var first = Line('A', 1_000);
+
+        ProjectDescription(first, Line('B', 1_000)).ShouldBe(first);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionOverTheCap_StopsAtTheFirstLineThatDoesNotFit()
+    {
+        var first = Line('A', 1_500);
+
+        ProjectDescription(first, Line('B', 600), Line('C', 100)).ShouldBe(first);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionWhoseFirstLineIsOver2000Characters_IsNone() =>
+        ProjectDescription(Line('A', 2_001), Line('B', 10)).ShouldBeNull();
+
+    [Fact]
+    public void ToContentDto_ShortenedDescription_PassesTheAggregatesValidation()
+    {
+        var parse = FullParse() with
+        {
+            Experience = [Described(new ParsedExperience("Utvecklare", "Beta AB", "2019–2022",
+                "Utvecklare — Beta AB\n2019–2022\n" + Line('A', 1_999) + "\n" + Line('B', 600)))],
+        };
+
+        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
+        var created = Resume.CreateFromParsed(
+            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
+            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+
+        created.IsSuccess.ShouldBeTrue();
+        content.Experiences.ShouldHaveSingleItem().Description.ShouldBe(Line('A', 1_999));
+    }
+
     [Fact]
     public void ToContentDto_AnEntryWithNoDescriptionLines_PromotesWithNone()
     {

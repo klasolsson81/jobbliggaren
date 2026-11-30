@@ -191,8 +191,8 @@ sudo systemctl enable --now jobbliggaren-logship.timer jobbliggaren-logship-fres
 ```
 
 ⚠ **The re-arm is owed precisely BECAUSE the disarm is invisible.** It takes down the archive and
-`-fresh`, its only staleness probe, in one command — and until the box pulls the `FLOOR_TIMERS`
-edit, no `floor-timer-down=` fires to remind anyone the archive is off. ADR 0126's "What this
+`-fresh`, its only staleness probe, in one command — and no `floor-timer-down=` fires to remind
+anyone the archive is off, because the pair is off `FLOOR_TIMERS` since 2026-11-29 (#2359). ADR 0126's "What this
 decision does NOT do" names journal erasure among what local detection cannot see; the off-box
 archive is that mitigation.
 
@@ -205,11 +205,6 @@ not the probe's, since `-fresh` itself runs hourly. ⚠ A POST cadence, not a pa
 fault inside the window changes only a body nobody reads. It stays latched because the hand-start that would clear it is not
 available to you: mechanically it runs fine with the timer disabled, but it would ship the very
 journal you disarmed for.
-
-⚠ **The floor cost of a disarm is repo-side until the box's clone advances.** `FLOOR_TIMERS` names
-both timers in the repo since 2026-08-18, but `/opt/jobbliggaren`'s copy — which is what
-`jobbliggaren-heartbeat.service` actually runs — carries them only after the next advance of the
-clone. Before that advance a disarm lights no `floor-timer-down=` at all.
 
 ```bash
 sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-inject-secrets.sh

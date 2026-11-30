@@ -11,7 +11,8 @@ namespace Jobbliggaren.QA.Corpus;
 /// <summary>
 /// #2353 D4 over every PDF arm of the layout corpus. The extractor measures every page (the GetText
 /// mirror aligns), and its text equals the unjoined text except where a seam's <c>'\n'</c> became
-/// <c>' '</c>.
+/// <c>' '</c>. An arm declared <see cref="LayoutCase.ReadsInPageOrder"/> (#2365) holds the unjoined
+/// text's lines, each whole, in the order the page shows them.
 /// </summary>
 public sealed class PdfWrapJoinCorpusTests
 {
@@ -32,6 +33,21 @@ public sealed class PdfWrapJoinCorpusTests
         result.Provenance.LineCount.ShouldBe(lineCount);
         Enumerable.Range(0, lineCount).ShouldAllBe(line => result.Provenance[line].Measured);
         result.RawText.Length.ShouldBe(unjoined.Length);
+
+        if (arm.ReadsInPageOrder)
+        {
+            var lines = result.RawText.Split('\n');
+            lines.Order(StringComparer.Ordinal).ShouldBe(unjoined.Split('\n').Order(StringComparer.Ordinal));
+            result.RawText.ShouldNotBe(unjoined);
+            foreach (var (above, below) in PageOrder(arm.Model))
+            {
+                Array.IndexOf(lines, above).ShouldBeGreaterThanOrEqualTo(0);
+                Array.IndexOf(lines, above).ShouldBeLessThan(Array.IndexOf(lines, below));
+            }
+
+            return;
+        }
+
         Enumerable.Range(0, unjoined.Length)
             .Where(i => result.RawText[i] != unjoined[i] && !(unjoined[i] == '\n' && result.RawText[i] == ' '))
             .ShouldBeEmpty();
@@ -47,6 +63,18 @@ public sealed class PdfWrapJoinCorpusTests
         Enumerable.Range(0, unjoined.Length)
             .Where(i => result.RawText[i] != unjoined[i])
             .ShouldAllBe(i => spans.Any(span => i > span.Start && i < span.Start + span.Length));
+    }
+
+    // What the page shows, whatever its stream holds: the name above the first heading, and each
+    // section heading above the first line it heads.
+    private static IEnumerable<(string Above, string Below)> PageOrder(CvModel m)
+    {
+        yield return (m.PersonName, m.Headings.Profile);
+        yield return (m.Headings.Profile, m.ProfileLines[0]);
+        yield return (m.Headings.Experience, $"{m.Employments[0].Role} - {m.Employments[0].Marker}");
+        yield return (m.Headings.Education, $"{m.Educations[0].Degree} - {m.Educations[0].Marker}");
+        yield return (m.Headings.Skills, m.Skills[0]);
+        yield return (m.Headings.Languages, m.Languages[0]);
     }
 
     // The extraction before D4: GetText per page, pages joined by a line end, normalised.

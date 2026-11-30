@@ -503,6 +503,83 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>
+    /// #2365: <see cref="SingleColumn"/> to the eye, written the way a browser's print-to-PDF writes
+    /// a page: every body line enters the content stream first, and the section headings follow in
+    /// a later layer, each at the place it has on the page. One column, every line in a slot of its
+    /// own, so each heading stands above the lines it heads while the stream holds it after them.
+    /// </summary>
+    internal static byte[] HeadingsEmittedAfterBody(CvModel m)
+    {
+        var lines = SlotLines(m);
+        return Render(page => page.Content().Layers(layers =>
+        {
+            layers.PrimaryLayer().Column(col =>
+            {
+                foreach (var (text, isHeading) in lines)
+                {
+                    var slot = col.Item().Height(SlotHeightPoints);
+                    if (!isHeading)
+                        slot.Text(text);
+                }
+            });
+
+            layers.Layer().Column(col =>
+            {
+                foreach (var (text, isHeading) in lines)
+                {
+                    var slot = col.Item().Height(SlotHeightPoints);
+                    if (isHeading)
+                        slot.Text(text);
+                }
+            });
+        }));
+    }
+
+    /// <summary>#2365: the control of <see cref="HeadingsEmittedAfterBody"/>. The same lines in the
+    /// same slots, emitted top to bottom, so the two differ in the stream's order alone.</summary>
+    internal static byte[] SingleColumnInSlots(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            foreach (var (text, _) in SlotLines(m))
+                col.Item().Height(SlotHeightPoints).Text(text);
+        }));
+
+    private const float SlotHeightPoints = 15f;
+
+    // SingleColumn's lines in its order, each marked as a section heading or not.
+    private static List<(string Text, bool IsHeading)> SlotLines(CvModel m)
+    {
+        List<(string, bool)> lines =
+        [
+            (m.PersonName, false), (m.Email, false), (m.Phone, false), (m.City, false),
+            (m.Headings.Profile, true),
+        ];
+        lines.AddRange(m.ProfileLines.Select(l => (l, false)));
+        lines.Add((m.Headings.Experience, true));
+        foreach (var e in m.Employments)
+        {
+            lines.Add(($"{e.Role} - {e.Marker}", false));
+            lines.Add((e.Period, false));
+            lines.Add((e.Bullet, false));
+        }
+
+        lines.Add((m.Headings.Education, true));
+        foreach (var e in m.Educations)
+        {
+            lines.Add(($"{e.Degree} - {e.Marker}", false));
+            lines.Add((e.Period, false));
+        }
+
+        lines.Add((m.Headings.Skills, true));
+        lines.AddRange(m.Skills.Select(l => (l, false)));
+        lines.Add((m.Headings.Languages, true));
+        lines.AddRange(m.Languages.Select(l => (l, false)));
+        lines.Add((m.Headings.UnknownProjects, true));
+        lines.AddRange(m.ProjectLines.Select(l => (l, false)));
+        return lines;
+    }
+
     // ── shared building blocks ───────────────────────────────────────────────
 
     private static byte[] Render(Action<PageDescriptor> build) =>

@@ -80,13 +80,19 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
         {
             using var document = PdfDocument.Open(file.ToArray());
 
+            // The text as it is read (#2365): a page that admits one reading in page order, every
+            // other page in the stream's. `stream` is the same pages in the stream's order
+            // throughout, which is what the char budget is charged on.
             var builder = new StringBuilder();
+            var stream = new StringBuilder();
             var pageCount = 0;
 
-            // #2353 D4: the physical lines of every appended page, read in the same pass as the text.
-            // Wraps are joined only when every appended page was measured whole.
+            // #2353 D4: the physical lines of every appended page, in the order of its text. Wraps
+            // are joined only when every appended page was measured whole.
             var physicalLines = new List<PdfPageLines.PhysicalLine>();
+            var streamLines = new List<PdfPageLines.PhysicalLine>();
             var measuredWhole = true;
+            var reordered = false;
 
             foreach (var page in document.GetPages())
             {
@@ -104,17 +110,30 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
                 {
                     // #272 SEC-2: bound EACH page to the remaining char budget so a single
                     // pathological page is truncated to the cap, not appended whole.
-                    var remaining = MaxOutputChars - builder.Length;
+                    var remaining = MaxOutputChars - stream.Length;
                     if (pageText.Length >= remaining)
                     {
                         builder.Append(pageText.AsSpan(0, remaining));
+                        stream.Append(pageText.AsSpan(0, remaining));
                         measuredWhole = false;
                         break;
                     }
 
-                    builder.Append(pageText).Append('\n');
-                    measuredWhole = measuredWhole && TryMeasure(page, pageText, physicalLines);
-                    if (builder.Length >= MaxOutputChars)
+                    var lines = TryMeasure(page, pageText);
+                    var reading = PdfReadingOrder.Read(
+                        pageText, lines, upright: lines is not null && PdfReadingOrder.IsUpright(page));
+
+                    builder.Append(reading.Text).Append('\n');
+                    stream.Append(pageText).Append('\n');
+                    measuredWhole = measuredWhole && lines is not null;
+                    reordered = reordered || reading.Reordered;
+                    if (lines is not null && reading.Lines is not null)
+                    {
+                        streamLines.AddRange(lines);
+                        physicalLines.AddRange(reading.Lines);
+                    }
+
+                    if (stream.Length >= MaxOutputChars)
                         break;
                 }
             }
@@ -131,15 +150,24 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
                         : CvExtractionStatus.Empty, AuxiliaryText: string.Empty, RevisionText: string.Empty);
             }
 
-            if (measuredWhole && TryJoinWraps(text, physicalLines) is { } joined)
+            var joined = measuredWhole ? TryJoinWraps(text, physicalLines) : null;
+            var rawText = joined?.Text ?? text;
+
+            // The personnummer scan reads at least what it read before a page was read in page
+            // order: the lines the stream's order gives, joined as it would have joined them, that
+            // the text does not hold as whole lines.
+            var streamOnly = string.Empty;
+            if (reordered)
             {
-                return new CvExtractionResult(joined.Text, CvExtractionStatus.Extracted, string.Empty, string.Empty)
-                {
-                    Provenance = joined.Provenance,
-                };
+                var streamText = Normalize(stream.ToString());
+                var streamJoined = measuredWhole ? TryJoinWraps(streamText, streamLines) : null;
+                streamOnly = LinesMissingFrom(rawText, streamJoined?.Text ?? streamText);
             }
 
-            return new CvExtractionResult(text, CvExtractionStatus.Extracted, string.Empty, string.Empty);
+            return new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, streamOnly)
+            {
+                Provenance = joined?.Provenance ?? CvTextProvenance.None,
+            };
         }
         catch (OperationCanceledException)
         {
@@ -155,22 +183,49 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
         }
     }
 
-    // #2353 D4: the geometry is read beside the text and never changes what GetText returned. A page it
-    // cannot measure (or a failure inside the pass) leaves the document unjoined, as before D4.
-    private static bool TryMeasure(UglyToad.PdfPig.Content.Page page, string pageText, List<PdfPageLines.PhysicalLine> lines)
+    // #2353 D4: the geometry is read beside the text. A page it cannot measure (or a failure inside
+    // the pass) is null: that page keeps the stream's order and the document stays unjoined.
+    private static IReadOnlyList<PdfPageLines.PhysicalLine>? TryMeasure(UglyToad.PdfPig.Content.Page page, string pageText)
     {
         try
         {
-            if (PdfPageLines.Read(page, pageText) is not { } pageLines)
-                return false;
-
-            lines.AddRange(pageLines);
-            return true;
+            return PdfPageLines.Read(page, pageText);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return false;
+            return null;
         }
+    }
+
+    // The lines of `other` that `text` does not hold, each as often as it is missing, in their order.
+    // Two lines that differ only in the whitespace around them are one line here: the document's
+    // first and last line are trimmed, and which line that is depends on the order.
+    private static string LinesMissingFrom(string text, string other)
+    {
+        var held = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var line in text.Split('\n'))
+        {
+            var key = line.Trim();
+            held[key] = held.GetValueOrDefault(key) + 1;
+        }
+
+        var missing = new StringBuilder();
+        foreach (var line in other.Split('\n'))
+        {
+            var key = line.Trim();
+            if (held.TryGetValue(key, out var count) && count > 0)
+            {
+                held[key] = count - 1;
+                continue;
+            }
+
+            if (missing.Length > 0)
+                missing.Append('\n');
+
+            missing.Append(line);
+        }
+
+        return missing.ToString();
     }
 
     private static PdfLineJoiner.Joined? TryJoinWraps(string text, List<PdfPageLines.PhysicalLine> lines)

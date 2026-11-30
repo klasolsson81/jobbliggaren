@@ -119,6 +119,41 @@ public sealed partial class ByteProofContext(string caseId, ReadOnlyMemory<byte>
             + "the cells do not abut closely enough for the runs to concatenate");
     }
 
+    /// <summary>
+    /// Proves <paramref name="heading"/> stands above <paramref name="body"/> on page 1 while the
+    /// content stream holds it after: the page's letters come in stream order, which a word
+    /// extractor would re-sort, so both positions are read off the letters.
+    /// </summary>
+    public void RequireEmittedAfterWhileAbove(string heading, string body)
+    {
+        using var document = PdfDocument.Open(bytes.ToArray());
+        var letters = document.GetPage(1).Letters;
+
+        // A letter may hold more than one character, so a position in the text is mapped back to
+        // the letter that holds it.
+        var stream = new StringBuilder();
+        var letterAt = new List<int>();
+        for (var i = 0; i < letters.Count; i++)
+        {
+            stream.Append(letters[i].Value);
+            letterAt.AddRange(Enumerable.Repeat(i, letters[i].Value.Length));
+        }
+
+        var text = stream.ToString();
+        var headingAt = text.IndexOf(heading, StringComparison.Ordinal);
+        var bodyAt = text.IndexOf(body, StringComparison.Ordinal);
+
+        Require(headingAt >= 0 && bodyAt >= 0, Invariant(
+            $"'{heading}' or '{body}' is absent from page 1's letters"));
+        Require(headingAt > bodyAt, Invariant(
+            $"expected '{heading}' after '{body}' in the content stream, found it at {headingAt} against {bodyAt}"));
+
+        var headingY = letters[letterAt[headingAt]].StartBaseLine.Y;
+        var bodyY = letters[letterAt[bodyAt]].StartBaseLine.Y;
+        Require(headingY > bodyY, Invariant(
+            $"expected '{heading}' above '{body}' on the page (y {headingY:F0} against {bodyY:F0})"));
+    }
+
     /// <summary>Proves a given word sits in the top <paramref name="topFraction"/> of the page's
     /// text area. The failure message deliberately avoids a percent FORMAT: this string is
     /// rendered verbatim into the artifact, and the emitter guard that forbids a percent sign

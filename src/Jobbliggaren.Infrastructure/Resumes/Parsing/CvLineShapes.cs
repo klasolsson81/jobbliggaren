@@ -36,8 +36,25 @@ internal static class CvLineShapes
         new(" hos ", JoinsProse: true),
     ];
 
+    // The marks that end a sentence or a clause (#2347). The entry-boundary reader's header and prose
+    // predicates and the field reader read them here (senior-cto-advisor 2026-11-30).
+    private static readonly SearchValues<char> SentenceEnds = SearchValues.Create(['.', '!', '?', ':', ';', ',']);
+
+    // The sentence marks among SentenceEnds. On a single word they are a stray mark on a title (#2347).
+    private static readonly SearchValues<char> SentenceMarks = SearchValues.Create(['.', '!', '?']);
+
     /// <summary>The list-item glyphs, for a caller that composes them with another set.</summary>
     internal static IReadOnlyList<char> MarkerGlyphList => MarkerGlyphs;
+
+    /// <summary>The text ends in '.', '!', '?', ':', ';' or ',', a mark that ends a sentence or a clause.</summary>
+    internal static bool EndsInClauseMark(string text) => text.Length > 0 && SentenceEnds.Contains(text[^1]);
+
+    /// <summary>The text ends in '.', '!' or '?'.</summary>
+    internal static bool EndsInSentenceMark(string text) => text.Length > 0 && SentenceMarks.Contains(text[^1]);
+
+    /// <summary>The text without the list-item glyph and the white space that lead it, when it has them.</summary>
+    internal static string WithoutLeadMarker(string text) =>
+        TryLeadMarker(text, out _) ? text.TrimStart()[1..].TrimStart() : text;
 
     /// <summary>The line's first non-space character is a list-item glyph.</summary>
     internal static bool IsMarkerLed(string line)
@@ -124,11 +141,28 @@ internal static class CvLineShapes
     /// date is stripped first (<see cref="DatePatterns.StripTrailingDate"/>).
     /// </summary>
     internal static bool TryReadHeaderFields(
-        string line, out string title, out string organization, out string separator)
+        string line, out string title, out string organization, out string separator) =>
+        TrySplit(DatePatterns.StripTrailingDate(line.Trim()), readsProseJoins: true, out title, out organization, out separator);
+
+    /// <summary>
+    /// The field reader's split of an entry's header line (#2347, senior-cto-advisor 2026-11-30):
+    /// <see cref="TryReadHeaderFields"/>, except that text ending in a sentence or clause mark once its
+    /// trailing date is removed is split only on a separator that never joins prose.
+    /// </summary>
+    internal static bool TryReadEntryFields(string line, out string title, out string organization)
     {
         var text = DatePatterns.StripTrailingDate(line.Trim());
+        return TrySplit(text, readsProseJoins: !EndsInClauseMark(text), out title, out organization, out _);
+    }
+
+    private static bool TrySplit(
+        string text, bool readsProseJoins, out string title, out string organization, out string separator)
+    {
         foreach (var candidate in TitleOrgSeparators)
         {
+            if (candidate.JoinsProse && !readsProseJoins)
+                continue;
+
             var index = text.IndexOf(candidate.Token, StringComparison.OrdinalIgnoreCase);
             if (index > 0 && index + candidate.Token.Length < text.Length)
             {

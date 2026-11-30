@@ -491,6 +491,36 @@ public class InlineHeadingTests
         Detect("Erfarenhet", JobOne, "Erfarenhet: Intern kurs — Exempelakademin 2019 – 2020", JobTwo)
             .Headings.Select(h => h.Line).ShouldBe([0, 2]);
 
+    // Addendum to Routing, round 1 (senior-cto-advisor 2026-11-30, form (A)): an inline heading of the
+    // same kind written again ends the block that the first one's two-entry count reads (ADR 0195 D4), so
+    // a first heading over one job is D2's single entry, with or without a blank line above the second.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Segment_InlineHeadingOverOneJobWrittenAgain_LeavesThatJobInTheTextAbove_AcceptedAndKnown(bool blankAbove)
+    {
+        string[] lines =
+        [
+            "Testa Testsson", "Erfaren testledare.", "Erfarenhet: " + JobOne, .. blankAbove ? new[] { "" } : [],
+            "Erfarenhet: " + JobTwo, "Konsult — Kund Tre AB 2015 – 2017",
+        ];
+
+        var content = _sut.Segment(string.Join('\n', lines)).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Två AB", "Kund Tre AB"]);
+        (content.Preamble ?? string.Empty).ShouldContain("Erfarenhet: " + JobOne);
+    }
+
+    [Fact]
+    public void Segment_InlineHeadingOverOneDescribedJobWrittenAgain_LeavesThatJobAndItsLineInTheTextAbove_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(string.Join('\n', "Testa Testsson", "Erfarenhet: " + JobOne, "Ledde testarbetet.",
+            "Erfarenhet: " + JobTwo, "Skrev testfall.", "Konsult — Kund Tre AB 2015 – 2017")).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Två AB", "Kund Tre AB"]);
+        (content.Preamble ?? string.Empty).ShouldContain("Erfarenhet: " + JobOne + "\nLedde testarbetet.");
+    }
+
     // ── R4: an inline heading of the other entry kind ────────────────────────────────────────
 
     [Fact]

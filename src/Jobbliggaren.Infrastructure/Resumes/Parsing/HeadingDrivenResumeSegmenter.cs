@@ -397,7 +397,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (title, organization) = SplitTitleOrganization(entry, vocabulary);
+            var (title, organization) = EntryFields(entry, vocabulary);
             result.Add(new ParsedExperience(
                 title, organization, ExtractPeriod(entry), entry.RawText,
                 EntryDescription.Text(entry.Text, organization, entry.Above, entry.Below)));
@@ -414,7 +414,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (result.Count >= MaxEntries)
                 break;
 
-            var (degree, institution) = SplitTitleOrganization(entry, vocabulary);
+            var (degree, institution) = EntryFields(entry, vocabulary);
             result.Add(new ParsedEducation(institution, degree, ExtractPeriod(entry), entry.RawText));
         }
 
@@ -751,6 +751,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     private static Entry ToEntry(IReadOnlyList<string> lines) => new(lines, string.Join('\n', lines).Trim(), [], []);
 
+    // An entry's two fields, without the list mark a field's line was written with (#2347,
+    // senior-cto-advisor 2026-11-30).
+    private static (string? Title, string? Organization) EntryFields(Entry entry, EntryVocabulary vocabulary)
+    {
+        var (title, organization) = SplitTitleOrganization(entry, vocabulary);
+        return (WithoutListMark(title), WithoutListMark(organization));
+    }
+
+    private static string? WithoutListMark(string? field) =>
+        field is null ? null : NullIfEmpty(CvLineShapes.WithoutLeadMarker(field));
+
     // Header line → (title, organization) best-effort, the split reading the SECOND line when the
     // first carries nothing but a period; falls back to the second line as the organization for
     // the common "Title / Company / Dates" layout.
@@ -766,7 +777,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         if (entry.Lines.Count >= 3
             && !DatePatterns.IsDateOnlyLine(entry.Lines[0])
             && !vocabulary.IsOrganisation(entry.Lines[0])
-            && vocabulary.IsOrganisationLine(entry.Lines[1])
+            && IsOrganisationLineByVocabulary(entry.Lines[1], vocabulary)
             && DatePatterns.IsDateOnlyLine(entry.Lines[2]))
         {
             return (NullIfEmpty(entry.Lines[0].Trim()), NullIfEmpty(entry.Lines[1].Trim()));
@@ -832,7 +843,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             return (null, NullIfEmpty(splitLine.Trim()));
         }
 
-        if (CvLineShapes.TryReadHeaderFields(splitLine, out var title, out var organization, out _))
+        if (CvLineShapes.TryReadEntryFields(splitLine, out var title, out var organization))
             return (NullIfEmpty(title), NullIfEmpty(organization));
 
         // #1060 β-3: a line that carries no fields must not BECOME a field — the mirror of β-1's
@@ -948,21 +959,23 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // (IsDateOnlyLine IS that comparison), and it is what makes a mutation of the predicate
         // itself fall on this reader too.
         var org = orgCandidate is not null && !DatePatterns.IsDateOnlyLine(orgCandidate)
-            && SecondLineReadsAsOrganisation(entry.Lines, vocabulary)
+            && SecondLineReadsAsOrganisation(orgCandidate, vocabulary)
             ? NullIfEmpty(orgCandidate)
             : null;
         return (NullIfEmpty(first.Trim()), org);
     }
 
-    // #2347 (senior-cto-advisor 2026-11-29, L3b): the second line becomes the organisation only when
-    // it reads as one: it is no prose line, the vocabularies read it as an organisation line, or a
-    // date-only line follows it, the employer slot of a two-line header. Lines[2] is evidence for
-    // Lines[1] and never the organisation, so the fallback still relocates nothing. A sentence below
-    // a role is never its employer.
-    private static bool SecondLineReadsAsOrganisation(IReadOnlyList<string> lines, EntryVocabulary vocabulary) =>
-        !EntryBoundaries.IsProseLine(lines[1])
-        || vocabulary.IsOrganisationLine(lines[1])
-        || (lines.Count >= 3 && DatePatterns.IsDateOnlyLine(lines[2]));
+    // #2347 (senior-cto-advisor 2026-11-29, L3b, and 2026-11-30): the second line becomes the organisation
+    // only when it reads as one: it is no prose line, or the vocabularies read it as an organisation line.
+    // A sentence below a role is never its employer.
+    private static bool SecondLineReadsAsOrganisation(string line, EntryVocabulary vocabulary) =>
+        !EntryBoundaries.IsProseLine(line) || IsOrganisationLineByVocabulary(line, vocabulary);
+
+    // #2347 (senior-cto-advisor 2026-11-30): the vocabularies alone admit an organisation line only when its
+    // closing mark is its sole prose clause, if it has one at all, so never a list item or a line over the
+    // header cap. The three-line reading and the fallback both ask it.
+    private static bool IsOrganisationLineByVocabulary(string line, EntryVocabulary vocabulary) =>
+        !EntryBoundaries.IsProseByForm(line) && vocabulary.IsOrganisationLine(line);
 
     // Remove a TRAILING date range or year from the line the split is about to read, reusing the
     // same patterns ExtractPeriod uses. (Since #1060 β-1 that is Lines[0] or, when Lines[0] carries

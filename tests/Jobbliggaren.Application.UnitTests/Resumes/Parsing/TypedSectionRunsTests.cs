@@ -541,14 +541,20 @@ public class TypedSectionRunsTests
         content.Experience[0].Organization.ShouldBe("Acme Inc.");
     }
 
+    // Accepted and known (senior-cto-advisor 2026-11-30, addendum 2): a line that ends in a full stop and
+    // names no organisation form cannot be told from a sentence, so above the dates it is no employer.
     [Fact]
-    public void Segment_RoleOverAProseLineOverADateOnlyLine_KeepsTheLineAsTheEmployer()
+    public void Segment_RoleOverAProseLineOverADateOnlyLine_ReadsNoOrganisation_AcceptedAndKnown()
     {
-        var content = _sut.Segment(Cv(true, Experience,
-            ["Målare", "Bröderna Exempels Måleri.", "2020 – 2023"], EntryOne)).Content;
+        var cv = Cv(true, Experience, ["Målare", "Bröderna Exempels Måleri.", "2020 – 2023"], EntryOne);
+        var result = _sut.Segment(cv);
 
-        content.Experience[0].Title.ShouldBe("Målare");
-        content.Experience[0].Organization.ShouldBe("Bröderna Exempels Måleri.");
+        var experience = result.Content.Experience[0];
+        experience.Title.ShouldBe("Målare");
+        experience.Organization.ShouldBeNull();
+        experience.Description.ShouldBe("Bröderna Exempels Måleri.");
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
     }
 
     // A line written as a header keeps the employer slot without any form or date to vouch for it.
@@ -620,6 +626,210 @@ public class TypedSectionRunsTests
 
         content.Education.Count.ShouldBe(2);
         content.Sections.ShouldBeEmpty();
+    }
+
+    // ── A sentence is never split into fields (Decision 3, senior-cto-advisor 2026-11-30, form (b)) ──
+
+    // test-writer round 1, M3: a section holding only a sentence was split at "på" or a comma into a
+    // fabricated role and employer, or degree and school, and saved.
+    [Theory]
+    [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år.")]
+    [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år, främst inom test.")]
+    public void AutoPromoteGate_ExperienceOfOnlyASentence_KeepsItWholeAndIsBlockedOnTheMissingEmployer(string sentence)
+    {
+        var cv = Cv(false, Experience, [sentence]);
+        var result = _sut.Segment(cv);
+
+        var experience = result.Content.Experience.ShouldHaveSingleItem();
+        experience.Title.ShouldBe(sentence);
+        experience.Organization.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    [Fact]
+    public void AutoPromoteGate_EducationOfOnlyASentence_KeepsItWholeAndIsBlockedOnTheMissingInstitution()
+    {
+        var cv = Cv(false, "Utbildning", ["Jag har läst mycket på egen hand."]);
+        var result = _sut.Segment(cv);
+
+        var education = result.Content.Education.ShouldHaveSingleItem();
+        education.Degree.ShouldBe("Jag har läst mycket på egen hand.");
+        education.Institution.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.EducationInstitutionRequired");
+    }
+
+    // Accepted and known: a header that ends in a full stop and joins its parts with "på", "hos", "at"
+    // or a comma is held back, also when its dates follow on the same line.
+    [Theory]
+    [InlineData("Utvecklare på Exempel AB.", "2020 – 2023")]
+    [InlineData("Utvecklare på Exempel AB. 2020 – 2023", null)]
+    public void AutoPromoteGate_HeaderEndingInAFullStopJoinedByAProseSeparator_IsBlocked_AcceptedAndKnown(
+        string header, string? period)
+    {
+        var cv = Cv(false, Experience, period is null ? [header] : [header, period]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    [Fact]
+    public void Segment_HeaderEndingInAFullStopJoinedByADash_StillReadsItsFields()
+    {
+        var experience = _sut.Segment(Cv(false, Experience, ["Testledare — Kund Ett AB.", "2020 – 2023"]))
+            .Content.Experience.ShouldHaveSingleItem();
+
+        experience.Title.ShouldBe("Testledare");
+        experience.Organization.ShouldBe("Kund Ett AB.");
+    }
+
+    // Accepted and known: a line with no closing mark still splits on a separator that joins prose,
+    // whatever its list mark or its length.
+    [Theory]
+    [InlineData("Jag har arbetat som konsult på Exempelbolaget i tio år")]
+    [InlineData("• Jag har arbetat som konsult på Exempelbolaget i tio år")]
+    public void Segment_SentenceWithNoClosingMark_StillSplitsIntoFields_AcceptedAndKnown(string line)
+    {
+        var experience = _sut.Segment(Cv(false, Experience, [line])).Content.Experience.ShouldHaveSingleItem();
+
+        experience.Title.ShouldBe("Jag har arbetat som konsult");
+        experience.Organization.ShouldBe("Exempelbolaget i tio år");
+    }
+
+    [Fact]
+    public void Segment_SentenceOverTheHeaderCapWithNoClosingMark_StillSplitsIntoFields_AcceptedAndKnown()
+    {
+        var tail = "Exempelbolaget i tio år och har under hela den tiden lett testarbetet i projekt för kunder i hela landet";
+        var line = "Jag har arbetat som konsult på " + tail;
+        line.Length.ShouldBeGreaterThan(120);
+
+        var experience = _sut.Segment(Cv(false, Experience, [line])).Content.Experience.ShouldHaveSingleItem();
+
+        experience.Title.ShouldBe("Jag har arbetat som konsult");
+        experience.Organization.ShouldBe(tail);
+    }
+
+    // ── An entry written as a bullet point (addendum to Routing, round 1) ─────────
+
+    // P4: the list mark is not saved. The second bullet is no anchor, because a list item is never a
+    // header, so it fuses into the first education, and an education keeps no description: it is in
+    // the raw text alone (#2358).
+    [Fact]
+    public void Segment_BulletedEducationLinesWithCommas_ReadTheFirstWithoutItsMark_AndKeepTheSecondInItsRawText()
+    {
+        var content = _sut.Segment(Cv(false, "Utbildning",
+            ["• Kandidatexamen i datavetenskap, Exempeluniversitetet, 2015 – 2018",
+                "• Gymnasieexamen, Exempelgymnasiet, 2012 – 2015"])).Content;
+
+        var education = content.Education.ShouldHaveSingleItem();
+        education.Degree.ShouldBe("Kandidatexamen i datavetenskap");
+        education.Institution.ShouldBe("Exempeluniversitetet");
+        education.Period.ShouldBe("2015 – 2018");
+        education.RawText.ShouldEndWith("• Gymnasieexamen, Exempelgymnasiet, 2012 – 2015");
+    }
+
+    // P5: with blank lines each bullet is its own education.
+    [Fact]
+    public void Segment_BulletedEducationsWithBlankLines_ReadEachWithoutItsMark()
+    {
+        var content = _sut.Segment(Cv(true, "Utbildning",
+            ["• Kandidatexamen i datavetenskap, Exempeluniversitetet", "2015 – 2018"],
+            ["• Gymnasieexamen, Exempelgymnasiet", "2012 – 2015"])).Content;
+
+        content.Education.Select(e => (e.Degree, e.Institution)).ShouldBe(
+            [("Kandidatexamen i datavetenskap", "Exempeluniversitetet"), ("Gymnasieexamen", "Exempelgymnasiet")]);
+    }
+
+    // P6: the second bullet is no header either, so it is a line of the first job's description.
+    [Fact]
+    public void Segment_BulletedJobLinesJoinedByPå_ReadTheFirstWithoutItsMark_AndDescribeItWithTheSecond()
+    {
+        var content = _sut.Segment(Cv(false, Experience,
+            ["• Testledare på Kund Ett AB, 2020 – 2023", "• Testare på Kund Två AB, 2017 – 2020"])).Content;
+
+        var experience = content.Experience.ShouldHaveSingleItem();
+        experience.Title.ShouldBe("Testledare");
+        experience.Organization.ShouldBe("Kund Ett AB");
+        experience.Description.ShouldBe("• Testare på Kund Två AB, 2017 – 2020");
+    }
+
+    // P7
+    [Fact]
+    public void Segment_DashBulletedEducationLines_ReadTheFirstWithoutItsMark_AndKeepTheSecondInItsRawText()
+    {
+        var content = _sut.Segment(Cv(false, "Utbildning",
+            ["- Kandidatexamen, Exempeluniversitetet 2015 – 2018", "- Gymnasieexamen, Exempelgymnasiet 2012 – 2015"])).Content;
+
+        var education = content.Education.ShouldHaveSingleItem();
+        education.Degree.ShouldBe("Kandidatexamen");
+        education.Institution.ShouldBe("Exempeluniversitetet");
+        education.RawText.ShouldEndWith("- Gymnasieexamen, Exempelgymnasiet 2012 – 2015");
+    }
+
+    // P8, through to the saved CV: the title is saved without the bullet.
+    [Fact]
+    public void ToContentDto_BulletedJobHeaderJoinedByADash_SavesTheTitleWithoutTheBullet()
+    {
+        var content = _sut.Segment(Cv(false, Experience, ["• Testledare — Kund Ett AB, 2020 – 2023"])).Content;
+
+        var saved = AutoPromoteContentMapper.ToContentDto(content).Experiences.ShouldNotBeNull().ShouldHaveSingleItem();
+        saved.Role.ShouldBe("Testledare");
+        saved.Company.ShouldBe("Kund Ett AB");
+    }
+
+    // ── What may be an entry's organisation line (addendum to Routing, round 1) ────
+
+    // The vocabularies alone never admit a list item: a bullet naming a company is no employer line.
+    [Fact]
+    public void AutoPromoteGate_DatedRoleOverABulletNamingACompany_ReadsNoEmployerAndIsBlocked()
+    {
+        var cv = Cv(false, Experience, ["Projektledare 2019 – 2021", "• Ansvarade för leveranser till Exempel AB"]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    // The three-line reading asks the same: a bullet naming a company is no employer line above its dates.
+    [Fact]
+    public void AutoPromoteGate_RoleOverABulletNamingACompanyOverItsDates_ReadsNoEmployerAndIsBlocked()
+    {
+        var cv = Cv(false, Experience, ["Projektledare", "• Ansvarade för leveranser till Exempel AB", "2019 – 2021"]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    // Addendum 2 to Routing, round 1 (senior-cto-advisor 2026-11-30): a sentence above the dates is no
+    // employer or school, so its date below no longer admits it.
+    [Fact]
+    public void AutoPromoteGate_RoleOverASentenceOverItsDates_ReadsNoEmployerAndIsBlocked()
+    {
+        var cv = Cv(false, Experience, ["Frilansare", "Byggde webbplatser åt småföretag.", "2019 – 2021"]);
+        var result = _sut.Segment(cv);
+
+        var experience = result.Content.Experience.ShouldHaveSingleItem();
+        experience.Organization.ShouldBeNull();
+        experience.Description.ShouldBe("Byggde webbplatser åt småföretag.");
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    [Fact]
+    public void AutoPromoteGate_DegreeOverASentenceOverItsDates_ReadsNoSchoolAndIsBlocked()
+    {
+        var cv = Cv(false, "Utbildning", ["Kandidatexamen i datavetenskap", "Läste mest på distans.", "2015 – 2018"]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Education.ShouldHaveSingleItem().Institution.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.EducationInstitutionRequired");
     }
 
     // ── Free sections keep their own rule ──────────────────────────────────────────

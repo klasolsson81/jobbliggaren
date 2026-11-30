@@ -1,4 +1,3 @@
-using System.Buffers;
 using Jobbliggaren.Application.Resumes.Abstractions;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -15,12 +14,6 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 internal static class EntryBoundaries
 {
     private const int MaxHeaderLength = 120;
-
-    private static readonly SearchValues<char> SentenceEnds =
-        SearchValues.Create(['.', '!', '?', ':', ';', ',']);
-
-    // The sentence marks among SentenceEnds. On a single word they are a stray mark on a title (#2347).
-    private static readonly SearchValues<char> SentenceMarks = SearchValues.Create(['.', '!', '?']);
 
     private enum Layout
     {
@@ -99,11 +92,21 @@ internal static class EntryBoundaries
         if (trimmed.Length == 0)
             return false;
 
-        if (IsBulletLine(trimmed) || trimmed.Length > MaxHeaderLength)
+        if (IsProseByForm(trimmed))
             return true;
 
-        return SentenceEnds.Contains(trimmed[^1])
-            && !(SentenceMarks.Contains(trimmed[^1]) && CvLineShapes.IsSingleWord(trimmed));
+        return CvLineShapes.EndsInClauseMark(trimmed)
+            && !(CvLineShapes.EndsInSentenceMark(trimmed) && CvLineShapes.IsSingleWord(trimmed));
+    }
+
+    /// <summary>A line written as prose whatever mark ends it (#2347): a list item, or a line longer than a
+    /// header can be.</summary>
+    internal static bool IsProseByForm(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+
+        var trimmed = line.Trim();
+        return IsBulletLine(trimmed) || trimmed.Length > MaxHeaderLength;
     }
 
     /// <summary>A run with no entry evidence: no line is dated, and every line is prose (#2347) or in a
@@ -308,7 +311,7 @@ internal static class EntryBoundaries
             && trimmed.Length <= MaxHeaderLength
             && !IsBulletLine(trimmed)
             && !DatePatterns.IsDateOnlyLine(trimmed)
-            && !SentenceEnds.Contains(trimmed[^1])
+            && !CvLineShapes.EndsInClauseMark(trimmed)
             && !trimmed.Contains(':', StringComparison.Ordinal)
             && (excludedName is null || !trimmed.Contains(excludedName, StringComparison.OrdinalIgnoreCase));
     }

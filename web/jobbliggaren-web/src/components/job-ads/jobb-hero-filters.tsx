@@ -13,7 +13,10 @@ import { ChevronDown } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
-import { buildJobbHref } from "@/lib/job-ads/search-params";
+import {
+  buildJobbHref,
+  type JobbParkedState,
+} from "@/lib/job-ads/search-params";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
   applyMunicipalityChange,
@@ -93,6 +96,11 @@ interface JobbHeroFiltersProps {
   employer: ReadonlyArray<string>;
   sortBy: JobAdSortBy;
   pageSize?: string;
+  /**
+   * #2366 — the chip panel's set-aside values, carried so a filter click keeps them. The URL
+   * writer drops those of a group the click leaves with no active value.
+   */
+  parked?: JobbParkedState;
 }
 
 type OpenPop = "ort" | "yrke" | "filter" | "match" | null;
@@ -136,6 +144,7 @@ export function JobbHeroFilters({
   employer,
   sortBy,
   pageSize,
+  parked,
 }: JobbHeroFiltersProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
@@ -265,6 +274,7 @@ export function JobbHeroFilters({
           employer,
           sortBy,
           pageSize,
+          parked,
         }),
         { scroll: false },
       );

@@ -85,8 +85,13 @@ vi.mock("@/components/job-ads/jobb-hero-search", async () => {
     ),
   };
 });
+// #2366 — what the page hands the filter pills, read by the set-aside-chips pin below.
+let heroFiltersProps: Record<string, unknown> | null = null;
 vi.mock("@/components/job-ads/jobb-hero-filters", () => ({
-  JobbHeroFilters: () => null,
+  JobbHeroFilters: (props: Record<string, unknown>) => {
+    heroFiltersProps = props;
+    return null;
+  },
 }));
 vi.mock("@/components/recent-searches/recent-searches-hero-chip", () => ({
   RecentSearchesHeroChip: () => null,
@@ -343,6 +348,31 @@ describe("/jobb — a planted commit flag reaches nothing", () => {
     expect(resultsProps).not.toBeNull();
     expect(resultsProps).not.toHaveProperty("commit");
     expect(resultsProps).toHaveProperty("q", "planterad");
+  });
+});
+
+// #2366 — the page parses the set-aside chips once, normalised, and hands the same value to the
+// results and the filter pills.
+describe("/jobb — set-aside chips", () => {
+  it("normalises them against the active values and passes them on", async () => {
+    ads = [];
+    resultsProps = null;
+    heroFiltersProps = null;
+    await renderPage({
+      municipality: "m1",
+      parkedMunicipality: "m2.m1",
+      parkedOccupationGroup: "og2",
+    });
+
+    const expected = {
+      region: [],
+      municipality: ["m2"],
+      occupationGroup: [],
+      occupationName: [],
+      employmentType: [],
+    };
+    expect(resultsProps).toHaveProperty("parked", expected);
+    expect(heroFiltersProps).toHaveProperty("parked", expected);
   });
 });
 

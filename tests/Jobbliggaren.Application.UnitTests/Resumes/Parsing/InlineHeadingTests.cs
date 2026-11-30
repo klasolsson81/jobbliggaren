@@ -213,6 +213,128 @@ public class InlineHeadingTests
         routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Uppdrag:", "- Testade en påhittad tjänst."]);
     }
 
+    // Decision 6 (senior-cto-advisor 2026-11-30, dotnet-architect round 1): the detector reads the label's
+    // entry with no name, the segmenter refuses a header holding the name, and the label's lines used to
+    // become that job's title and employer.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Segment_LabelAboveAJobWhoseHeaderHoldsTheName_IsNeverThatJobsFields(bool jobAbove)
+    {
+        string[] label = ["Uppdrag:", "Kund Ett", "Konsult — Anna Andersson Konsult AB", "2020 – 2023"];
+        string[] body = jobAbove ? ["Erfarenhet", "", "Testledare — Kund Två AB", "2017 – 2020", "", .. label] : ["Erfarenhet", .. label];
+
+        var content = _sut.Segment(string.Join('\n', ["Anna Andersson", "anna.andersson@example.com", "", .. body])).Content;
+
+        var job = content.Experience[^1];
+        job.Title.ShouldBe("Konsult");
+        job.Organization.ShouldBe("Anna Andersson Konsult AB");
+        if (jobAbove)
+        {
+            content.Experience.Count.ShouldBe(2);
+            job.Description.ShouldBe("Uppdrag:\nKund Ett");
+            content.Sections.ShouldBeEmpty();
+        }
+        else
+        {
+            content.Experience.ShouldHaveSingleItem();
+            content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Uppdrag:", "Kund Ett"]);
+        }
+    }
+
+    // test-writer m4(ii): across generated CVs that carry the person's name in the preamble and in an
+    // entry's header line, no line in a label's scope becomes a title, an employer, a degree or a school.
+    // Every role, employer and line below a label is used once per CV, so a field that equals a value
+    // read from a scope line was read from that line.
+    [Fact]
+    public void Segment_GeneratedCvsWithTheNameInAHeaderLine_ReadNoFieldFromALabelsScope()
+    {
+        var random = new Random(2345);
+        var labels = 0;
+        for (var cv = 0; cv < 600; cv++)
+        {
+            var lines = GeneratedCv(random);
+            var reading = Detect(lines);
+            labels += reading.Labels.Count;
+            string[] scope = [.. reading.Labels.SelectMany(l => lines[l.Line..l.EndLine]).Select(l => l.Trim()).Where(l => l.Length > 0)];
+            string[] fromScope = [.. scope.SelectMany(FieldsReadFrom)];
+
+            var content = _sut.Segment(string.Join('\n', lines)).Content;
+            string?[] fields =
+            [
+                .. content.Experience.SelectMany(e => new[] { e.Title, e.Organization }),
+                .. content.Education.SelectMany(e => new[] { e.Degree, e.Institution }),
+            ];
+
+            foreach (var field in fields.OfType<string>())
+                fromScope.ShouldNotContain(field, string.Join(" | ", lines));
+        }
+
+        labels.ShouldBeGreaterThan(120, "the generator produced too few labels");
+    }
+
+    private static readonly string[] GeneratedRoles =
+        ["Testledare", "Testare", "Utvecklare", "Konsult", "Projektledare", "Analytiker", "Arkitekt", "Handläggare"];
+
+    private static readonly string[] GeneratedEmployers =
+        ["Kund Ett AB", "Kund Två AB", "Exempel AB", "Fiktiva AB", "Påhittade AB", "Testbolaget AB", "Anna Andersson Konsult AB", "Exempelkonsult AB"];
+
+    private static readonly string[] GeneratedLabels = ["Uppdrag:", "Kurser:", "Projekt:", "Referenser:"];
+
+    private static readonly string[] GeneratedLabelLines =
+        ["Kund Alfa", "Kund Beta", "Internt projekt Gamma", "- Testade en påhittad tjänst.", "Ett urval av uppdragen.", "Kund Delta, Kund Epsilon", "Kund Zeta", "Kund Eta"];
+
+    private static readonly string[] GeneratedPeriods = ["2020 – 2023", "2017 – 2020", "2015 – 2017", "2012 – 2015"];
+
+    private static string[] GeneratedCv(Random random)
+    {
+        var roles = new Queue<string>(GeneratedRoles.OrderBy(_ => random.Next()));
+        var employers = new Queue<string>(GeneratedEmployers.OrderBy(_ => random.Next()));
+        var labelLines = new Queue<string>(GeneratedLabelLines.OrderBy(_ => random.Next()));
+        var blanks = random.Next(2) == 0;
+        List<string> lines = ["Anna Andersson", "anna.andersson@example.com", "", random.Next(2) == 0 ? "Erfarenhet" : "Utbildning"];
+
+        var entries = random.Next(1, 5);
+        for (var entry = 0; entry < entries; entry++)
+        {
+            if (random.Next(2) == 0)
+            {
+                if (blanks)
+                    lines.Add(string.Empty);
+                lines.AddRange(GeneratedLabels.OrderBy(_ => random.Next()).Take(random.Next(1, 3)));
+                for (var line = random.Next(0, 3); line > 0 && labelLines.Count > 0; line--)
+                    lines.Add(labelLines.Dequeue());
+            }
+
+            if (blanks && random.Next(4) > 0)
+                lines.Add(string.Empty);
+
+            var (role, employer, period) = (roles.Dequeue(), employers.Dequeue(), GeneratedPeriods[entry]);
+            lines.AddRange(random.Next(4) switch
+            {
+                0 => [$"{role} — {employer}", period],
+                1 => [$"{role} — {employer} {period}"],
+                2 => [role, employer, period],
+                _ => [period, $"{role} — {employer}"],
+            });
+        }
+
+        return [.. lines];
+    }
+
+    // The values the field reader can take from a line: the whole line, the line without its trailing
+    // date, or either side of a separator.
+    private static IEnumerable<string> FieldsReadFrom(string line)
+    {
+        yield return line;
+        yield return DatePatterns.StripTrailingDate(line).Trim();
+        if (CvLineShapes.TryReadHeaderFields(line, out var title, out var organization, out _))
+        {
+            yield return title;
+            yield return organization;
+        }
+    }
+
     // An education has no description, so a label's lines under Utbildning are routed (M2).
     [Fact]
     public void Segment_ColonLabelInsideAnEducation_IsRoutedUnderTheEducationHeading()

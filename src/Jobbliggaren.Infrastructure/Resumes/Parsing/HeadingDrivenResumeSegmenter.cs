@@ -233,7 +233,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         ParsedSectionKind Kind, string Heading, string Body, IReadOnlyList<CvLine> BodyLines);
 
     // The document lines inside a label's scope (#2345): the typed reading takes none of them as
-    // evidence of an entry, so a label's lines stay with the entry above them, or are lead.
+    // evidence of an entry.
     private static bool[] LabelScope(int lineCount, IReadOnlyList<DetectedLabel> labels)
     {
         var scope = new bool[lineCount];
@@ -661,10 +661,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     // The typed reading of one occurrence (#2347, senior-cto-advisor 2026-11-29). A run with no entry
     // evidence is prose: before the first entry it is lead (rule 1), after one it continues that entry
-    // (rule 4). In a run with evidence, the lines above its first anchor are lead in the first such run
-    // (rule 2) and the run's own entry's attached lines in a later one (rule 3). Nothing else is cut
-    // inside a run the author delimited with blank lines (rule 5, #2249 D1(b)). A body without blank
-    // lines is one run: lead whole when it is prose, else split as #2249 does.
+    // (rule 4). In a run with evidence, the lines above its first anchor, and the label lines it opens
+    // with, are lead in the first such run (rule 2) and the run's own entry's attached lines in a later
+    // one (rule 3). Nothing else is cut inside a run the author delimited with blank lines (rule 5,
+    // #2249 D1(b)). A body without blank lines is one run: lead whole when it is prose, else its label
+    // lines are lead and the rest is split as #2249 does.
     private static TypedSplit SplitTypedEntries(
         IReadOnlyList<CvLine> lines, string? excludedName, EntryVocabulary vocabulary)
     {
@@ -678,17 +679,20 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (EntryBoundaries.IsProseRun(run))
             {
                 lead.Add(Texts(run));
+                return new TypedSplit([], lead);
             }
-            else if (EntryBoundaries.Split(run, excludedName, vocabulary) is { } split)
-            {
-                if (split.Lead.Count > 0)
-                    lead.Add(Texts(split.Lead));
+
+            var labelLines = LeadingLabelLines(run);
+            var rest = run.GetRange(labelLines, run.Count - labelLines);
+            var split = EntryBoundaries.Split(rest, excludedName, vocabulary);
+            var leadLines = labelLines + (split?.Lead.Count ?? 0);
+            if (leadLines > 0)
+                lead.Add(Texts(run.Take(leadLines)));
+
+            if (split is not null)
                 entries.AddRange(split.Entries.Select(entry => new EntryBuilder(Texts(entry), [])));
-            }
             else
-            {
-                entries.Add(new EntryBuilder(Texts(run), []));
-            }
+                entries.Add(new EntryBuilder(Texts(rest), []));
 
             return new TypedSplit([.. entries.Select(e => e.Build())], lead);
         }
@@ -704,7 +708,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
                 continue;
             }
 
-            var above = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary) ?? 0;
+            var above = Math.Max(EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary) ?? 0, LeadingLabelLines(run));
             var own = Texts(run.Skip(above));
             if (above > 0 && entries.Count == 0)
             {
@@ -718,6 +722,16 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         }
 
         return new TypedSplit([.. entries.Select(e => e.Build())], lead);
+    }
+
+    // The lines a run opens with that lie in a label's scope (#2345, ADR 0195 D6).
+    private static int LeadingLabelLines(List<CvLine> run)
+    {
+        var count = 0;
+        while (count < run.Count && run[count].InLabelScope)
+            count++;
+
+        return count;
     }
 
     // One entry while its occurrence is read: the prose runs below it are collected here and frozen

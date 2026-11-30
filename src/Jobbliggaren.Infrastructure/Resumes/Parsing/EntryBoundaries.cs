@@ -333,17 +333,23 @@ internal static class EntryBoundaries
 
     /// <summary>
     /// <see cref="EntryBoundaries.FirstEntryStart"/> and <see cref="Split"/>'s anchor walk, read over
-    /// blocks of one document with no line materialised (#2345, ADR 0195): each query costs a constant
-    /// number of line reads after a precompute linear in the document. The first anchor's reading
-    /// depends on the block's start only through the three lines above the block's first dated line,
-    /// and the walk's reading of a date line depends on the previous date line only while that line is
-    /// within three lines of it. A query therefore reads a window of at most five lines, and the walk
-    /// past that reach reads a per-layout table.
+    /// blocks of one document (#2345, ADR 0195). The first anchor's reading depends on the block's start
+    /// only through the three lines above the first line that ends in a date range, and the walk's
+    /// reading of a date line depends on the previous date line only while that line is within three
+    /// lines of it. A query therefore reads a window of at most five lines, and the walk past that reach
+    /// reads a per-layout table. A window that holds no head is read once per document, so candidates
+    /// that share one share its reading, and the cost is linear in the document's characters as well as
+    /// in its lines.
     /// </summary>
     internal sealed class DocumentAnchors
     {
         // StartAt reads a date line the same way for every previous date line this far above it or more.
         private const int WalkReach = 4;
+
+        // FirstAnchor reads the three lines above its first line that ends in a date range and the one
+        // below it; StartAt reads the two lines above its date line and the one below it.
+        private const int WindowAbove = 3;
+        private const int WindowBelow = 2;
 
         private readonly CvLine[] _lines;
         private readonly EntryVocabulary _vocabulary;
@@ -356,12 +362,23 @@ internal static class EntryBoundaries
         // with no previous date line within its reach.
         private readonly int[]?[] _nextStart = new int[]?[Enum.GetValues<Layout>().Length];
 
-        internal DocumentAnchors(IReadOnlyList<string> lines, EntryVocabulary vocabulary)
+        // The readings of windows that hold no head, each made once.
+        private readonly Dictionary<(int From, int To), Anchor?> _firstAnchors = [];
+        private readonly Dictionary<(Layout Layout, int Previous, int End), int?> _nearWalks = [];
+
+        // How often each line's text has been handed to FirstAnchor or StartAt.
+        private readonly int[] _handOffs;
+
+        /// <summary>The anchor reading over the organisation forms and no place, the heading detector's
+        /// vocabulary, so every caller of the detector reads the same entries.</summary>
+        internal DocumentAnchors(IReadOnlyList<string> lines, CvParsingLexiconData lexicon)
         {
             ArgumentNullException.ThrowIfNull(lines);
+            ArgumentNullException.ThrowIfNull(lexicon);
 
-            _vocabulary = vocabulary;
+            _vocabulary = EntryVocabulary.WithoutPlaces(lexicon);
             _lines = new CvLine[lines.Count];
+            _handOffs = new int[lines.Count];
             _nextRanged = new int[lines.Count + 1];
             _datedAbove = new int[lines.Count + 1];
             for (var i = 0; i < lines.Count; i++)
@@ -374,6 +391,10 @@ internal static class EntryBoundaries
             for (var i = lines.Count - 1; i >= 0; i--)
                 _nextRanged[i] = EndsInRange(lines[i]) ? i : _nextRanged[i + 1];
         }
+
+        /// <summary>How often line <paramref name="line"/>'s text, or the head that stands for it, has been
+        /// handed to the anchor reading: the count that pins the linear bound.</summary>
+        internal int HandOffs(int line) => _handOffs[line];
 
         /// <summary>The document line where the block's first readable anchor starts, or null: what
         /// <see cref="EntryBoundaries.FirstEntryStart"/> answers on the block's lines.</summary>
@@ -399,8 +420,12 @@ internal static class EntryBoundaries
 
         private Anchor? ReadableFirst(AnchorBlock block)
         {
+            // Start and End only: a block's head is CV text and never goes into a message.
             if (block.Start < 0 || block.Start > block.End || block.End > _lines.Length)
-                throw new ArgumentOutOfRangeException(nameof(block), block, "The block lies outside the document.");
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(block), $"The block [{block.Start}, {block.End}) lies outside a document of {_lines.Length} lines.");
+            }
 
             if (block.Start == block.End)
                 return null;
@@ -411,14 +436,29 @@ internal static class EntryBoundaries
             if (f >= block.End)
                 return null;
 
-            var from = Math.Max(block.Start, f - 3);
-            if (FirstAnchor(Window(block, from, Math.Min(block.End, f + 2)), excludedName: null, _vocabulary) is not { } anchor)
+            var from = Math.Max(block.Start, f - WindowAbove);
+            if (FirstAnchorIn(block, from, Math.Min(block.End, f + WindowBelow)) is not { } anchor)
                 return null;
 
             var start = from + anchor.Start;
             return HasDatedLineAbove(block, start)
                 ? null
                 : anchor with { Start = start, DateLine = from + anchor.DateLine };
+        }
+
+        // FirstAnchor on the window [from, to), read once per window unless the block's head stands in it.
+        private Anchor? FirstAnchorIn(AnchorBlock block, int from, int to)
+        {
+            if (HoldsHead(block, from, to))
+                return FirstAnchor(Window(block, from, to), excludedName: null, _vocabulary);
+
+            if (!_firstAnchors.TryGetValue((from, to), out var anchor))
+            {
+                anchor = FirstAnchor(Window(block, from, to), excludedName: null, _vocabulary);
+                _firstAnchors[(from, to)] = anchor;
+            }
+
+            return anchor;
         }
 
         // ReadableFirstAnchor's refusal: a dated line between the block's start and its first anchor.
@@ -436,14 +476,8 @@ internal static class EntryBoundaries
         // The walk's next date line after `previous`, as Split reads it on the block's lines.
         private int? NextDateLine(AnchorBlock block, Layout layout, int previous)
         {
-            var near = Math.Min(block.End, previous + WalkReach);
-            for (var i = previous + 1; i < near; i++)
-            {
-                var from = Math.Max(block.Start, i - 3);
-                var window = Window(block, from, Math.Min(block.End, i + 2));
-                if (StartAt(window, i - from, layout, previous - from, excludedName: null, _vocabulary) is not null)
-                    return i;
-            }
+            if (NearDateLine(block, layout, previous) is { } near)
+                return near;
 
             if (previous + WalkReach >= block.End)
                 return null;
@@ -455,29 +489,70 @@ internal static class EntryBoundaries
             return next < end ? next : null;
         }
 
+        // The walk within its reach of `previous`. Its windows hold the lines previous - 2 to
+        // previous + 4. While the block starts above them, they depend on the block only through where
+        // it ends among them, so the reading is made once per layout, previous date line and end.
+        private int? NearDateLine(AnchorBlock block, Layout layout, int previous)
+        {
+            if (block.Start + 2 >= previous)
+                return WalkNear(block, layout, previous);
+
+            var key = (layout, previous, Math.Min(block.End, previous + WalkReach + 1));
+            if (!_nearWalks.TryGetValue(key, out var near))
+            {
+                near = WalkNear(block, layout, previous);
+                _nearWalks[key] = near;
+            }
+
+            return near;
+        }
+
+        private int? WalkNear(AnchorBlock block, Layout layout, int previous)
+        {
+            var near = Math.Min(block.End, previous + WalkReach);
+            for (var i = previous + 1; i < near; i++)
+            {
+                var from = Math.Max(block.Start, i - WindowAbove);
+                var window = Window(block, from, Math.Min(block.End, i + WindowBelow));
+                if (StartAt(window, i - from, layout, previous - from, excludedName: null, _vocabulary) is not null)
+                    return i;
+            }
+
+            return null;
+        }
+
         private int[] BuildNextStart(Layout layout)
         {
             var next = new int[_lines.Length + 1];
             next[_lines.Length] = _lines.Length;
             for (var i = _lines.Length - 1; i >= 0; i--)
             {
+                var from = i - 2;
                 var reads = i >= WalkReach
-                    && StartAt(_lines, i, layout, i - WalkReach, excludedName: null, _vocabulary) is not null;
+                    && StartAt(Window(block: null, from, Math.Min(_lines.Length, i + WindowBelow)), i - from, layout,
+                        i - WalkReach - from, excludedName: null, _vocabulary) is not null;
                 next[i] = reads ? i : next[i + 1];
             }
 
             return next;
         }
 
-        private CvLine[] Window(AnchorBlock block, int from, int to)
+        // The one place a line's text is handed to FirstAnchor or StartAt, counted per line.
+        private CvLine[] Window(AnchorBlock? block, int from, int to)
         {
             var window = new CvLine[to - from];
             Array.Copy(_lines, from, window, 0, to - from);
-            if (block.Head is { } head && block.Start >= from && block.Start < to)
-                window[block.Start - from] = new CvLine(head, CvLineProvenance.Unmeasured);
+            for (var i = from; i < to; i++)
+                _handOffs[i]++;
+
+            if (block is { Head: { } head } holder && HoldsHead(holder, from, to))
+                window[holder.Start - from] = new CvLine(head, CvLineProvenance.Unmeasured);
 
             return window;
         }
+
+        private static bool HoldsHead(AnchorBlock block, int from, int to) =>
+            block.Head is not null && block.Start >= from && block.Start < to;
     }
 }
 

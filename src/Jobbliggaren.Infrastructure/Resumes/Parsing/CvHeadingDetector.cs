@@ -39,10 +39,19 @@ internal static class CvHeadingDetector
     /// a FREE section (whose canonical id is <see cref="DetectedHeading.FreeId"/>) — the two id-spaces
     /// are distinct and exactly one is set.
     /// </summary>
-    internal static HeadingReading Detect(string[] lines, CvParsingLexiconData lexicon)
+    internal static HeadingReading Detect(string[] lines, CvParsingLexiconData lexicon) => Detect(lines, lexicon, out _);
+
+    /// <summary>
+    /// <see cref="Detect(string[], CvParsingLexiconData)"/>, handing out the anchor reading it asked, or
+    /// null when no line needed one, so a test can read how often each line was handed to it.
+    /// </summary>
+    internal static HeadingReading Detect(
+        string[] lines, CvParsingLexiconData lexicon, out EntryBoundaries.DocumentAnchors? anchorReading)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(lexicon);
+
+        anchorReading = null;
 
         var shapes = new HeadingShape[lines.Length];
         var readsEntries = false;
@@ -57,9 +66,10 @@ internal static class CvHeadingDetector
         CandidateReading[]? underEducation = null;
         if (readsEntries)
         {
-            var anchors = new EntryBoundaries.DocumentAnchors(lines, EntryVocabulary.WithoutPlaces(lexicon));
+            var anchors = new EntryBoundaries.DocumentAnchors(lines, lexicon);
             underExperience = Sweep(shapes, ParsedSectionKind.Experience, anchors);
             underEducation = Sweep(shapes, ParsedSectionKind.Education, anchors);
+            anchorReading = anchors;
         }
 
         var headings = new List<DetectedHeading>();

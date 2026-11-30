@@ -154,7 +154,9 @@ export type LensAxis = (typeof LENS_AXES)[number];
 
 /**
  * The unit the chip panel narrows. Ort spans region and municipality and Yrke spans group and
- * name, because the backend ORs each pair inside one dimension.
+ * name, because the backend ORs each pair inside one dimension. Distans (`remote`) is shown in the
+ * Ort row, since the backend unions it into the place predicate, but is no lens axis: it is never
+ * parked and never counted in "Alla" (ADR 0042 Amendment 2026-12-01).
  */
 export const LENS_GROUPS = {
   ort: ["region", "municipality"],

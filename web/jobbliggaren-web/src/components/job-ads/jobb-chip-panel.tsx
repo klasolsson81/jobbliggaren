@@ -1,0 +1,368 @@
+"use client";
+
+import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { Check, Minus, Search, X } from "lucide-react";
+import { isListMatchGrade, type ListMatchGrade } from "@/lib/dto/job-ad-match";
+import {
+  buildJobbHref,
+  EMPTY_PARKED,
+  type JobbUrlState,
+  type LensGroupId,
+} from "@/lib/job-ads/search-params";
+import {
+  applyLensClick,
+  buildChipGroups,
+  removeChipFromState,
+  type ChipGroup,
+  type ConceptLabelResolver,
+  type ConceptParents,
+  type LensTarget,
+  type SearchChip,
+} from "@/lib/job-ads/chip-models";
+import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
+import { formatOrgNr } from "@/lib/company-follows/org-nr";
+import { useSoleEmployerName } from "@/lib/job-ads/sole-employer-name-store";
+import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
+
+/**
+ * #2366 — the /jobb chip panel (variant B, Klas 2026-11-30): the search's active filters as one
+ * row per dimension. A row with two or more values leads with "Alla N" and narrows by toggle
+ * chips; Sökord, Arbetsgivare and Matchning chips are removed with ×.
+ *
+ * It renders on the page outside the results Suspense boundary, so a click never swaps it for
+ * the skeleton: each chip keeps its DOM node, and its focus, across the navigation it starts.
+ *
+ * Capture (ADR 0060): × and "Rensa" are deliberate searches and are stored, as they were in the
+ * toolbar. A lens click and a grade × are view-state and are not.
+ */
+interface JobbChipPanelProps {
+  urlState: JobbUrlState;
+  /** concept id → name, from the page's labels read. A missing id renders as an unknown code. */
+  labels: Readonly<Record<string, string>>;
+  /** concept id → the wider value covering it in its dimension, from the same read. */
+  parents: ConceptParents;
+  /** Grade chips show only while matching is active (`jobb-results.tsx` derives the same flag). */
+  matchActive: boolean;
+  /** Takes focus when a removal leaves no chip to move to: the page's h1 (DESIGN.md §6). */
+  fallbackFocusId: string;
+}
+
+export function JobbChipPanel({
+  urlState,
+  labels,
+  parents,
+  matchActive,
+  fallbackFocusId,
+}: JobbChipPanelProps) {
+  const t = useTranslations("jobads.ui");
+  const tPanel = useTranslations("jobads.ui.chipPanel");
+  const tEnum = useTranslations("jobads.enums");
+  const tGrade = useTranslations("jobads.ui.gradeFilter");
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const panelRef = useRef<HTMLDivElement>(null);
+
+  // Names and parents only ever accumulate. A labels read that failed or was rate-limited arrives
+  // empty, and replacing what was known with nothing would rename every chip "Okänd kod" and
+  // reorder the rows under the user's focus.
+  const [known, setKnown] = useState({ labels, parents });
+  const [lastRead, setLastRead] = useState({ labels, parents });
+  if (labels !== lastRead.labels || parents !== lastRead.parents) {
+    setLastRead({ labels, parents });
+    setKnown({
+      labels: { ...known.labels, ...labels },
+      parents: { ...known.parents, ...parents },
+    });
+  }
+
+  const [view, setView] = useOptimistic(urlState, (_current, next: JobbUrlState) => next);
+
+  function go(next: JobbUrlState, capture: boolean) {
+    startTransition(() => {
+      setView(next);
+      router.push(buildJobbHref(next), { scroll: false });
+    });
+    // After the navigation, so Next queues the action behind the results (ADR 0060).
+    if (capture) void captureRecentSearchAction(next).catch(() => undefined);
+  }
+
+  // DESIGN.md §6: focus lost with a removed chip goes to the next chip's stop, else the previous,
+  // else the h1. Moved before the navigation, while the removed chip is still in the DOM.
+  function releaseFocus(control: HTMLElement) {
+    if (!control.contains(document.activeElement)) return;
+    const stops = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-chip-stop]") ?? [])];
+    const at = stops.indexOf(control);
+    const target = stops[at + 1] ?? stops[at - 1] ?? document.getElementById(fallbackFocusId);
+    target?.focus();
+  }
+
+  const resolveLabel: ConceptLabelResolver = (_axis, conceptId) => {
+    const resolved = known.labels[conceptId];
+    if (resolved === undefined) return t("toolbar.unknownCode", { code: conceptId });
+    // Anställningsform och omfattning byter språk med locale:n; ort och yrke är egennamn (#1537).
+    return codedTaxonomyName(tEnum, conceptId, resolved);
+  };
+  const groups = buildChipGroups(view, resolveLabel, known.parents);
+
+  function onLens(groupId: LensGroupId, target: LensTarget) {
+    const next = applyLensClick(view, groupId, target, known.parents);
+    if (next !== null) go(next, false);
+  }
+
+  function onRemoveWord(chip: SearchChip, control: HTMLElement) {
+    releaseFocus(control);
+    go(removeChipFromState(view, chip), true);
+  }
+
+  const employers = view.employer ?? [];
+  const soleEmployer = employers.length === 1 ? employers[0] : undefined;
+  const soleEmployerName = useSoleEmployerName(soleEmployer);
+  // #1547 — one chip for the whole axis; a sole org.nr is named when the results named it (#1546).
+  const employerLabel =
+    soleEmployer === undefined
+      ? t("toolbar.employerChipMany", { count: employers.length })
+      : (soleEmployerName ?? formatOrgNr(soleEmployer));
+
+  const grades: ReadonlyArray<ListMatchGrade> = matchActive
+    ? view.matchGrades.filter(isListMatchGrade)
+    : [];
+
+  function clearAll(control: HTMLElement) {
+    if (control === document.activeElement) document.getElementById(fallbackFocusId)?.focus();
+    go(
+      {
+        ...view,
+        occupationGroup: [],
+        occupationName: [],
+        region: [],
+        municipality: [],
+        remote: false,
+        junior: false,
+        employmentType: [],
+        worktimeExtent: [],
+        employer: [],
+        q: "",
+        parked: EMPTY_PARKED,
+      },
+      true,
+    );
+  }
+
+  if (groups.length === 0 && employers.length === 0 && grades.length === 0) return null;
+
+  return (
+    <div
+      ref={panelRef}
+      className="jp-chippanel"
+      role="group"
+      aria-label={t("toolbar.activeFiltersLabel")}
+    >
+      {groups.map((group) => (
+        <ChipRow key={group.id} id={group.id} label={tPanel(`groups.${group.id}`)}>
+          <GroupChips
+            group={group}
+            allLabel={(count) => tPanel("all", { count })}
+            remoteLabel={tPanel("remote")}
+            removeLabel={(chip) =>
+              chip.excludedTerm !== undefined
+                ? t("toolbar.removeExcludedTerm", { label: chip.excludedTerm })
+                : t("toolbar.removeSearchTerm", { label: chip.label })
+            }
+            onLens={onLens}
+            onRemoveWord={onRemoveWord}
+          />
+        </ChipRow>
+      ))}
+
+      {employers.length > 0 && (
+        <ChipRow id="arbetsgivare" label={tPanel("groups.arbetsgivare")}>
+          <RemovableChip
+            label={employerLabel}
+            removeLabel={t("toolbar.removeFilter", { label: employerLabel })}
+            onRemove={(control) => {
+              releaseFocus(control);
+              go({ ...view, employer: [] }, true);
+            }}
+          />
+        </ChipRow>
+      )}
+
+      {grades.length > 0 && (
+        <ChipRow id="matchning" label={tPanel("groups.matchning")}>
+          {grades.map((grade) => {
+            const label = tGrade(`grade.${grade}`);
+            return (
+              <RemovableChip
+                key={grade}
+                label={label}
+                removeLabel={t("toolbar.removeFilter", { label })}
+                onRemove={(control) => {
+                  releaseFocus(control);
+                  go(
+                    {
+                      ...view,
+                      matchGrades: view.matchGrades.filter((g) => g !== grade),
+                      matchningOff: false,
+                    },
+                    false,
+                  );
+                }}
+              />
+            );
+          })}
+        </ChipRow>
+      )}
+
+      {groups.length > 0 && (
+        <div className="jp-chippanel__actions">
+          <button
+            type="button"
+            className="jp-clearlink"
+            onClick={(e) => clearAll(e.currentTarget)}
+          >
+            {t("toolbar.clearAll")}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ChipRow({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  const labelId = `jobb-chiprow-${id}`;
+  return (
+    <div className="jp-chiprow" role="group" aria-labelledby={labelId}>
+      <span id={labelId} className="jp-chiprow__label">
+        {label}
+      </span>
+      <div className="jp-chiprow__chips">{children}</div>
+    </div>
+  );
+}
+
+function GroupChips({
+  group,
+  allLabel,
+  remoteLabel,
+  removeLabel,
+  onLens,
+  onRemoveWord,
+}: {
+  group: ChipGroup;
+  allLabel: (count: number) => string;
+  remoteLabel: string;
+  removeLabel: (chip: SearchChip) => string;
+  onLens: (groupId: LensGroupId, target: LensTarget) => void;
+  onRemoveWord: (chip: SearchChip, control: HTMLElement) => void;
+}) {
+  switch (group.kind) {
+    case "lens":
+      return (
+        <>
+          <LensButton
+            pressed={group.allPressed}
+            label={allLabel(group.allCount)}
+            onClick={() => onLens(group.id, { kind: "all" })}
+          />
+          {group.chips.map((chip) => (
+            <LensButton
+              key={`${chip.axis}-${chip.value}`}
+              pressed={chip.pressed}
+              label={chip.label}
+              onClick={() =>
+                onLens(group.id, { kind: "value", axis: chip.axis, value: chip.value })
+              }
+            />
+          ))}
+          {group.remote && <StaticChip label={remoteLabel} />}
+        </>
+      );
+    case "static":
+      return (
+        <>
+          {group.chips.map((chip) => (
+            <StaticChip key={`${chip.axis}-${chip.value}`} label={chip.label} />
+          ))}
+          {group.remote && <StaticChip label={remoteLabel} />}
+        </>
+      );
+    case "removable":
+      return (
+        <>
+          {group.chips.map((chip) => {
+            // #2148 — an excluded word is not a search term: its own icon and tone.
+            const excluded = chip.excludedTerm !== undefined;
+            return (
+              <RemovableChip
+                key={chip.value}
+                label={chip.label}
+                icon={excluded ? Minus : Search}
+                excluded={excluded}
+                removeLabel={removeLabel(chip)}
+                onRemove={(control) => onRemoveWord(chip, control)}
+              />
+            );
+          })}
+        </>
+      );
+  }
+}
+
+function LensButton({
+  pressed,
+  label,
+  onClick,
+}: {
+  pressed: boolean;
+  label: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="jp-lenschip"
+      aria-pressed={pressed}
+      data-chip-stop=""
+      onClick={onClick}
+    >
+      {pressed && <Check size={12} aria-hidden="true" />}
+      {label}
+    </button>
+  );
+}
+
+function StaticChip({ label }: { label: string }) {
+  return <span className="jp-filterchip jp-filterchip--static">{label}</span>;
+}
+
+function RemovableChip({
+  label,
+  icon: Icon,
+  excluded = false,
+  removeLabel,
+  onRemove,
+}: {
+  label: string;
+  icon?: typeof Search;
+  excluded?: boolean;
+  removeLabel: string;
+  onRemove: (control: HTMLElement) => void;
+}) {
+  return (
+    <span className={excluded ? "jp-filterchip jp-filterchip--excluded" : "jp-filterchip"}>
+      {Icon && <Icon size={12} aria-hidden="true" />}
+      {label}
+      <button
+        type="button"
+        className="jp-filterchip__rm"
+        data-chip-stop=""
+        onClick={(e) => onRemove(e.currentTarget)}
+        aria-label={removeLabel}
+      >
+        <X size={12} aria-hidden="true" />
+      </button>
+    </span>
+  );
+}

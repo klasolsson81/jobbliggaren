@@ -1907,7 +1907,7 @@ a.jp-hero__quicklink:hover {
 }
 /* E2e (ADR 0067 rad 109): Rensa = röd text-länk per sektion (ej knapp).
    Kanonisk klass för rensa-affordances i popover-kolumnhuvuden OCH
-   results-toolbaren — danger-färgen markerar destruktiv handling
+   chippanelen på /jobb (#2366) — danger-färgen markerar destruktiv handling
    (#BE1B1B på vit/surface ≥5.9:1 light; dark-paret på mörk surface,
    WCAG AA för 13px-text). Ersätter .jp-popover__clear (accent-grön). */
 .jp-clearlink {
@@ -2984,13 +2984,7 @@ a.jp-hero__quicklink:hover {
   color: var(--jp-ink-1);
 }
 
-/* Active filter chips */
-.jp-filterchips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 4px;
-}
+/* Active filter chips — the chip panel's removable chips (#2366) */
 .jp-filterchip {
   display: inline-flex;
   align-items: center;
@@ -3029,6 +3023,71 @@ a.jp-hero__quicklink:hover {
 }
 .jp-filterchip--excluded .jp-filterchip__rm { color: var(--jp-warning); }
 .jp-filterchip--excluded .jp-filterchip__rm:hover { color: var(--jp-ink-1); }
+
+/* #2366 — the /jobb chip panel (variant B): one row per dimension, between the results heading and
+   the count. A row's label names the dimension, so its chips carry no axis icon. */
+.jp-chippanel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+.jp-chiprow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px 12px;
+}
+.jp-chiprow__label {
+  flex: 0 0 120px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  font-size: var(--text-caption);
+  font-weight: var(--jp-fw-semibold);
+  color: var(--jp-ink-2);
+}
+.jp-chiprow__chips {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+.jp-chippanel__actions { display: flex; }
+/* A value shown without a control: the only value of its row, Omfattning, Distans. */
+.jp-filterchip--static { padding: 0 12px; }
+/* The lens toggle: a button, so a white face and a 3:1 boundary (WCAG 1.4.11) where the static
+   chip is grey and borderless in weight. Pressed is the selection pair of DESIGN.md §3 — the
+   accent-50 fill alone measures 1.14:1, so the accent-700 border, the accent-700 text and the
+   check icon carry the state (WCAG 1.4.1). */
+.jp-lenschip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  max-width: 100%;
+  padding: 0 12px;
+  background: var(--jp-surface);
+  border: 1px solid var(--jp-border-strong);
+  border-radius: var(--jp-r-pill);
+  font: inherit;
+  font-size: var(--text-body-sm);
+  color: var(--jp-ink-1);
+  cursor: pointer;
+}
+.jp-lenschip:hover { background: var(--jp-surface-3); }
+.jp-lenschip[aria-pressed="true"] {
+  background: var(--jp-accent-50);
+  border-color: var(--jp-accent-700);
+  color: var(--jp-accent-700);
+}
+@media (max-width: 768px) {
+  /* DESIGN.md §5: touch targets go to 44px. The label takes its own line above its chips. */
+  .jp-filterchip,
+  .jp-lenschip { min-height: 44px; }
+  .jp-chiprow__label { flex-basis: 100%; min-height: 0; }
+}
 
 /* ── Modal ───────────────────────────────────────── */
 .jp-modal-scrim {

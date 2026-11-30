@@ -321,9 +321,20 @@
       "matchSortDisclosure": "Matchningssortering kräver att du anger vilka yrken du söker inom. Tills dess visas listan med nyaste först.",
       "matchSortDisclosureLink": "Ställ in matchning",
       "unknownCode": "Okänd kod ({code})",
-      "employerChip": "Arbetsgivare {orgNr}",
-      "employerChipNamed": "Arbetsgivare {name}",
       "employerChipMany": "{count, plural, other {# arbetsgivare}}"
+    },
+    "chipPanel": {
+      "groups": {
+        "ort": "Ort",
+        "yrke": "Yrke",
+        "anstallning": "Anställning",
+        "omfattning": "Omfattning",
+        "sokord": "Sökord",
+        "arbetsgivare": "Arbetsgivare",
+        "matchning": "Matchning"
+      },
+      "all": "Alla {count, number}",
+      "remote": "Distans"
     },
     "results": {
       "rateLimitedTitle": "För många förfrågningar",

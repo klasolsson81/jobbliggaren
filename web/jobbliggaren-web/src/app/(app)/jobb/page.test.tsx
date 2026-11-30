@@ -39,6 +39,11 @@ const getRecentSearches = vi.fn();
 const getSavedJobAds = vi.fn();
 const getTaxonomyTree = vi.fn();
 const getJuniorItCount = vi.fn();
+// #2366 — the chip panel's labels read. A default answer, so every block below renders a page.
+type LabelRow = { conceptId: string; label: string | null; widerConceptId?: string | null };
+const resolveTaxonomyLabels = vi.fn<
+  (ids: ReadonlyArray<string>) => Promise<{ kind: "ok"; data: LabelRow[] } | { kind: "error" }>
+>(async () => ({ kind: "ok", data: [] }));
 
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace?: string) =>
@@ -68,6 +73,7 @@ vi.mock("@/lib/api/saved-job-ads", () => ({
 }));
 vi.mock("@/lib/api/taxonomy", () => ({
   getTaxonomyTree: () => getTaxonomyTree(),
+  resolveTaxonomyLabels: (ids: ReadonlyArray<string>) => resolveTaxonomyLabels(ids),
 }));
 // ADR 0188 — the hero's fifth read, the junior quick link's count. Its own behaviour is pinned beside the reader.
 vi.mock("@/lib/api/junior-it-count", () => ({
@@ -94,6 +100,14 @@ let heroFiltersProps: Record<string, unknown> | null = null;
 vi.mock("@/components/job-ads/jobb-hero-filters", () => ({
   JobbHeroFilters: (props: Record<string, unknown>) => {
     heroFiltersProps = props;
+    return null;
+  },
+}));
+// #2366 — what the page hands the chip panel.
+let chipPanelProps: Record<string, unknown> | null = null;
+vi.mock("@/components/job-ads/jobb-chip-panel", () => ({
+  JobbChipPanel: (props: Record<string, unknown>) => {
+    chipPanelProps = props;
     return null;
   },
 }));
@@ -351,12 +365,12 @@ describe("/jobb — a planted commit flag reaches nothing", () => {
 
     expect(resultsProps).not.toBeNull();
     expect(resultsProps).not.toHaveProperty("commit");
-    expect(resultsProps).toHaveProperty("q", "planterad");
+    expect(resultsProps).toHaveProperty("urlState.q", "planterad");
   });
 });
 
 // #2366 — the page parses the set-aside chips once, normalised, and hands the same value to the
-// results and the filter pills.
+// results, the chip panel and the filter pills.
 describe("/jobb — set-aside chips", () => {
   it("normalises them against the active values and passes them on", async () => {
     ads = [];
@@ -376,9 +390,83 @@ describe("/jobb — set-aside chips", () => {
       occupationName: [],
       employmentType: [],
     };
-    expect(resultsProps).toHaveProperty("parked", expected);
+    expect(resultsProps).toHaveProperty("urlState.parked", expected);
+    expect(chipPanelProps).toHaveProperty("urlState.parked", expected);
     expect(heroSearchProps).toHaveProperty("parked", expected);
     expect(heroFiltersProps).toHaveProperty("parked", expected);
+  });
+});
+
+// #2366 — the chip panel's names and wider values are read once, on the page, for every value it
+// shows; a failed read gives the panel nothing to replace what it knows, and nothing to prune by.
+describe("/jobb — the chip panel", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    ads = [];
+    chipPanelProps = null;
+    resultsProps = null;
+    getServerSession.mockResolvedValue({ id: "u1", email: "u@example.test" });
+    getMyProfile.mockResolvedValue({ kind: "ok", data: { hasStatedDesiredOccupation: true } });
+    getRecentSearches.mockResolvedValue({ kind: "ok", data: [] });
+    getSavedJobAds.mockResolvedValue({ kind: "ok", data: [] });
+    getTaxonomyTree.mockResolvedValue({ kind: "ok", data: null });
+    getJuniorItCount.mockResolvedValue({ kind: "error" });
+  });
+
+  it("reads the names of the active and the set-aside values in one call, each id once", async () => {
+    await renderPage({
+      region: "r1",
+      municipality: "m1.m2",
+      worktimeExtent: "w1",
+      parkedMunicipality: "m3.m1",
+    });
+
+    expect(resolveTaxonomyLabels).toHaveBeenCalledTimes(1);
+    expect([...(resolveTaxonomyLabels.mock.calls[0]?.[0] ?? [])].sort()).toEqual(
+      ["m1", "m2", "m3", "r1", "w1"],
+    );
+  });
+
+  it("hands the panel the names and wider values the read knew, and leaves out the rest", async () => {
+    resolveTaxonomyLabels.mockResolvedValueOnce({
+      kind: "ok",
+      data: [
+        { conceptId: "m1", label: "Ale", widerConceptId: "r1" },
+        { conceptId: "r1", label: "Västra Götalands län", widerConceptId: null },
+        { conceptId: "gone", label: null, widerConceptId: null },
+      ],
+    });
+    await renderPage({ municipality: "m1", region: "r1" });
+
+    expect(chipPanelProps).toHaveProperty("labels", { m1: "Ale", r1: "Västra Götalands län" });
+    expect(chipPanelProps).toHaveProperty("parents", { m1: "r1" });
+  });
+
+  it("a failed read hands over no names and no wider values", async () => {
+    resolveTaxonomyLabels.mockResolvedValueOnce({ kind: "error" });
+    await renderPage({ municipality: "m1" });
+
+    expect(chipPanelProps).toHaveProperty("labels", {});
+    expect(chipPanelProps).toHaveProperty("parents", {});
+  });
+
+  it("the panel and the results read the same URL state", async () => {
+    await renderPage({ municipality: "m1", q: "java", sortBy: "ExpiresAtAsc" });
+
+    expect(chipPanelProps?.urlState).toBe(resultsProps?.urlState);
+    expect(chipPanelProps).toHaveProperty("urlState.sortBy", "ExpiresAtAsc");
+  });
+
+  it("grade chips follow matching: on with a stated occupation, off with ?matchning=off", async () => {
+    await renderPage({});
+    expect(chipPanelProps).toHaveProperty("matchActive", true);
+    await renderPage({ matchning: "off" });
+    expect(chipPanelProps).toHaveProperty("matchActive", false);
+  });
+
+  it("falls back to the h1 when a removal leaves no chip to focus", async () => {
+    await renderPage({ q: "java" });
+    expect(chipPanelProps).toHaveProperty("fallbackFocusId", "jobb-hero-title");
   });
 });
 

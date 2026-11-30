@@ -19,6 +19,7 @@ import { assertNever } from "@/lib/dto/_helpers";
 import {
   buildJobbHref,
   buildPageHref,
+  type JobbParkedState,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
@@ -80,6 +81,11 @@ interface JobbResultsProps {
   employer: ReadonlyArray<string>;
   q: string;
   /**
+   * #2366 — the chip panel's set-aside values, normalised in page.tsx. Never a filter; carried
+   * into the job-card link so closing an ad keeps the chips.
+   */
+  parked?: JobbParkedState;
+  /**
    * The raw search params. Their shape lives with `buildPageHref` in
    * `lib/job-ads/search-params.ts`.
    */
@@ -105,6 +111,7 @@ export async function JobbResults({
   onlyMatched,
   employer,
   q,
+  parked,
   rawParams,
 }: JobbResultsProps) {
   const t = await getTranslations("jobads.ui");
@@ -174,6 +181,7 @@ export async function JobbResults({
     employer,
     sortBy,
     pageSize: rawParams.pageSize,
+    parked,
   };
   const listHref = buildJobbHref(listState);
   const listBaseQuery = listHref.includes("?")
@@ -337,6 +345,7 @@ export async function JobbResults({
             q={q}
             sortBy={sortBy}
             pageSize={rawParams.pageSize}
+            parked={parked}
             hasStatedDesiredOccupation={hasStatedDesiredOccupation}
             matchActive={matchActive}
           />

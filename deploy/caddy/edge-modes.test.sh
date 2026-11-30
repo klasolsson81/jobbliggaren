@@ -323,7 +323,7 @@ h=$(get "$port_open" "$SITE" /)
 # Each key is sent twice, once as a `.`-joined list, the two forms the app writes (#2294). `keep` is
 # the control that proves the line was read at all, and the request field set is pinned whole.
 filtered=$(jq -r '.logging.logs.default.encoder.fields["request>uri"].actions[]? | .parameter' "$scratch/$name_open.test.json" | tr -d '\r')
-floor="token email occupationGroup occupationName"
+floor="token email occupationGroup occupationName parkedOccupationGroup parkedOccupationName"
 for key in $floor; do
   grep -qxF "$key" <<<"$filtered" || fail "N-1: the global filter no longer acts on $key"
 done

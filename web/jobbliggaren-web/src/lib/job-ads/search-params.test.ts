@@ -8,7 +8,13 @@ import {
   parseQParam,
   serializeJobbAxis,
   JOBB_AXIS_SEPARATOR,
+  EMPTY_PARKED,
+  normalizeParked,
+  parseParkedParams,
+  sameParked,
+  type JobbParkedState,
 } from "./search-params";
+import { MAX_CONCEPT_IDS } from "@/lib/dto/job-ads";
 
 const empty: JobbUrlState = {
   q: "",
@@ -687,5 +693,122 @@ describe("buildJobbHref and buildPageHref — the occupation-name axis (#2199)",
     expect(buildPageHref({ occupationName: ["n1", "n2"] }, 2, 20)).toBe(
       "/jobb?page=2&occupationName=n1.n2",
     );
+  });
+});
+
+describe("#2366 — set-aside chip values (parked) in the URL", () => {
+  const parked = (p: Partial<JobbParkedState>): JobbParkedState => ({
+    ...EMPTY_PARKED,
+    ...p,
+  });
+
+  it("writes no parked key when nothing is set aside, so every existing URL keeps its form", () => {
+    expect(buildJobbHref({ ...empty, municipality: ["m1"] })).toBe("/jobb?municipality=m1");
+    expect(
+      buildJobbHref({ ...empty, municipality: ["m1"], parked: EMPTY_PARKED }),
+    ).toBe("/jobb?municipality=m1");
+  });
+
+  it("writes one joined key per parked axis, last", () => {
+    expect(
+      buildJobbHref({
+        ...empty,
+        municipality: ["m1"],
+        occupationGroup: ["og1"],
+        sortBy: "Relevance",
+        q: "java",
+        parked: parked({ municipality: ["m2", "m3"], occupationGroup: ["og2"] }),
+      }),
+    ).toBe(
+      "/jobb?occupationGroup=og1&municipality=m1&q=java&sortBy=Relevance" +
+        "&parkedMunicipality=m2.m3&parkedOccupationGroup=og2",
+    );
+  });
+
+  it("round-trips through the page parser", () => {
+    const state: JobbUrlState = {
+      ...empty,
+      region: ["r1"],
+      employmentType: ["et1"],
+      parked: parked({ region: ["r2"], municipality: ["m2"], employmentType: ["et2", "et3"] }),
+    };
+    const params = new URLSearchParams(buildJobbHref(state).split("?")[1]);
+    const raw: JobbRawSearchParams = Object.fromEntries(params);
+    expect(
+      parseParkedParams(raw, {
+        region: ["r1"],
+        municipality: [],
+        occupationGroup: [],
+        occupationName: [],
+        employmentType: ["et1"],
+      }),
+    ).toEqual(state.parked);
+  });
+
+  it("drops a parked value that is also active", () => {
+    expect(
+      normalizeParked(
+        { ...empty, municipality: ["m1", "m2"] },
+        parked({ municipality: ["m2", "m3"] }),
+      ).municipality,
+    ).toEqual(["m3"]);
+  });
+
+  it("drops a group's parked values once the group has no active value", () => {
+    // An empty group filters nothing, so a set-aside chip in it would claim a filter that is not there.
+    const href = buildJobbHref({
+      ...empty,
+      occupationGroup: ["og1"],
+      parked: parked({ municipality: ["m2"], occupationGroup: ["og2"] }),
+    });
+    expect(href).toBe("/jobb?occupationGroup=og1&parkedOccupationGroup=og2");
+  });
+
+  it("reads Ort as one group: an active region keeps a parked municipality", () => {
+    expect(
+      normalizeParked({ ...empty, region: ["r1"] }, parked({ municipality: ["m2"] }))
+        .municipality,
+    ).toEqual(["m2"]);
+  });
+
+  it("drops values outside the concept-id grammar and duplicates", () => {
+    expect(
+      normalizeParked(
+        { ...empty, municipality: ["m1"] },
+        parked({ municipality: ["m2", "has space", "a".repeat(33), "<x>", "m2"] }),
+      ).municipality,
+    ).toEqual(["m2"]);
+  });
+
+  it("caps an axis at the backend's list cap, active and parked together", () => {
+    // "Alla" restores the parked values into the axis, so the union must stay a list the backend accepts.
+    const active = Array.from({ length: MAX_CONCEPT_IDS - 2 }, (_, i) => `a${i}`);
+    expect(
+      normalizeParked(
+        { ...empty, municipality: active },
+        parked({ municipality: ["p1", "p2", "p3", "p4"] }),
+      ).municipality,
+    ).toEqual(["p1", "p2"]);
+  });
+
+  it("carries parked values into a page link, normalised against the link's active values", () => {
+    expect(
+      buildPageHref(
+        {
+          municipality: "m1",
+          parkedMunicipality: "m2.m1",
+          parkedOccupationName: "on2",
+        },
+        2,
+        20,
+      ),
+    ).toBe("/jobb?page=2&municipality=m1&parkedMunicipality=m2");
+  });
+
+  it("compares parked states element-wise, an absent state equal to the empty one", () => {
+    expect(sameParked(undefined, EMPTY_PARKED)).toBe(true);
+    expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r1"] }))).toBe(true);
+    expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r2"] }))).toBe(false);
+    expect(sameParked(parked({ region: ["r1"] }), undefined)).toBe(false);
   });
 });

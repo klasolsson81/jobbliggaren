@@ -610,6 +610,24 @@ describe("sameUrlState #2261 (junior in the comparator)", () => {
   });
 });
 
+describe("sameUrlState #2366 (set-aside chips are no part of the search)", () => {
+  it("ignores parked values, which the hero adopts from the URL like sort", () => {
+    const active = { ...empty, municipality: ["m1"] };
+    expect(
+      sameUrlState(active, {
+        ...active,
+        parked: {
+          region: [],
+          municipality: ["m2"],
+          occupationGroup: [],
+          occupationName: [],
+          employmentType: [],
+        },
+      }),
+    ).toBe(true);
+  });
+});
+
 describe("sameUrlState #454 PR-0 (employer i komparatorn)", () => {
   it("olika employer ⇒ INTE samma filter-state (extern divergens-detektorn)", () => {
     expect(

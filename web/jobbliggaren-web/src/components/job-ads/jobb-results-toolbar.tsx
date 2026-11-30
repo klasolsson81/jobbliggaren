@@ -31,6 +31,7 @@ import { jobAdSortLabel } from "@/lib/job-ads/status";
 import {
   buildJobbHref,
   DEFAULT_SORT_BY,
+  type JobbParkedState,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
 import {
@@ -171,6 +172,8 @@ interface JobbResultsToolbarProps {
    * `matchActive` är false.
    */
   matchActive: boolean;
+  /** #2366 — the chip panel's set-aside values, carried in every href so sort and × keep them. */
+  parked?: JobbParkedState;
 }
 
 // Sort-alternativ i denna ordning. Labels per Klas-prompt E2e 2026-06-11 +
@@ -237,6 +240,7 @@ export function JobbResultsToolbar({
   pageSize,
   hasStatedDesiredOccupation,
   matchActive,
+  parked,
 }: JobbResultsToolbarProps) {
   const tEnum = useTranslations("jobads.enums");
   const t = useTranslations("jobads.ui");
@@ -290,6 +294,7 @@ export function JobbResultsToolbar({
       employer,
       sortBy,
       pageSize,
+      parked,
     }),
     [
       q,
@@ -309,6 +314,7 @@ export function JobbResultsToolbar({
       employer,
       sortBy,
       pageSize,
+      parked,
     ],
   );
   const [urlState, setOptimisticState] = useOptimistic(

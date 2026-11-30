@@ -137,6 +137,10 @@
 					# so the key goes whatever it carries.
 					delete occupationGroup
 					delete occupationName
+					# The same values once set aside in the /jobb chip panel (#2366): still the user's
+					# pick, so still the faith the pick can reveal.
+					delete parkedOccupationGroup
+					delete parkedOccupationName
 				}
 				request>headers delete
 			}

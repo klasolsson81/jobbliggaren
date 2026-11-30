@@ -699,6 +699,86 @@ describe("JobbHeroSearch — no-JS-stöd", () => {
   });
 });
 
+// #2366 — the chip panel's set-aside values are never text, but every commit carries them.
+describe("JobbHeroSearch — set-aside chips (#2366)", () => {
+  const parked = {
+    region: [],
+    municipality: ["AvNB_uwa_6n6"],
+    occupationGroup: [],
+    occupationName: [],
+    employmentType: [],
+  };
+  const hrefOf = (call: unknown[] | undefined) =>
+    new URL(String(call?.[0]), "http://localhost");
+
+  it("a text commit carries them", async () => {
+    const user = userEvent.setup();
+    setup({ municipality: ["PVZL_BQT_XtL"], parked });
+    await user.type(screen.getByRole("combobox"), " volvo ");
+    const url = hrefOf(replaceMock.mock.calls.at(-1));
+    expect(url.searchParams.get("q")).toBe("volvo");
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("a word that empties the group drops them, and a later word in it does not bring them back", async () => {
+    const user = userEvent.setup();
+    setup({ municipality: ["PVZL_BQT_XtL"], parked });
+    const field = screen.getByRole("combobox");
+    await user.clear(field);
+    await user.type(field, "volvo ");
+    expect(hrefOf(replaceMock.mock.calls.at(-1)).searchParams.has("parkedMunicipality")).toBe(false);
+    await user.type(field, "solna ");
+    const url = hrefOf(replaceMock.mock.calls.at(-1));
+    expect(url.searchParams.get("municipality")).toBe("zHxw_uJZ_NNh");
+    expect(url.searchParams.has("parkedMunicipality")).toBe(false);
+  });
+
+  it("an older own round trip arriving while a later commit is in flight does not bring them back", async () => {
+    const user = userEvent.setup();
+    const { rerender } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
+    const field = screen.getByRole("combobox");
+    // c1: q=volvo, Göteborg kept, so the set-aside chip stays.
+    await user.type(field, " volvo ");
+    // c2: Göteborg removed, so the group empties and the chip is dropped.
+    await user.clear(field);
+    await user.type(field, "volvo ");
+    // c1's round trip lands while c2 is still in flight.
+    rerender(
+      <JobbHeroSearch
+        taxonomy={taxonomy}
+        q="volvo"
+        occupationGroup={[]}
+        occupationName={[]}
+        region={[]}
+        municipality={["PVZL_BQT_XtL"]}
+        remote={false}
+        junior={false}
+        employmentType={[]}
+        worktimeExtent={[]}
+        matchGrades={[]}
+        employer={[]}
+        sortBy="PublishedAtDesc"
+        parked={parked}
+      />,
+    );
+    // c3: a word in the emptied group.
+    await user.type(field, "solna ");
+    const url = hrefOf(replaceMock.mock.calls.at(-1));
+    expect(url.searchParams.get("municipality")).toBe("zHxw_uJZ_NNh");
+    expect(url.searchParams.has("parkedMunicipality")).toBe(false);
+  });
+
+  it("the no-JS form carries them as one joined hidden input", () => {
+    const { container } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
+    expect(
+      container.querySelectorAll('input[type="hidden"][name="parkedMunicipality"]'),
+    ).toHaveLength(1);
+    expect(
+      container.querySelector('input[type="hidden"][name="parkedMunicipality"]'),
+    ).toHaveValue("AvNB_uwa_6n6");
+  });
+});
+
 describe("JobbHeroSearch — degraderad taxonomi", () => {
   it("utan träd blir orden fritext-q", async () => {
     const user = userEvent.setup();

@@ -614,3 +614,51 @@ describe("JobbResultsToolbar — the junior filter (#2261)", () => {
     ).toBeInTheDocument();
   });
 });
+
+// #2366 — the chip panel's set-aside values ride the toolbar's sort and chip ×; Rensa empties every
+// group, so the URL writer drops them.
+describe("JobbResultsToolbar — set-aside chips (#2366)", () => {
+  const parked = {
+    region: [],
+    municipality: ["AvNB_uwa_6n6"],
+    occupationGroup: [],
+    occupationName: [],
+    employmentType: [],
+  };
+  const lastHref = () =>
+    new URL(String(pushMock.mock.calls.at(-1)?.[0]), "http://localhost");
+
+  it("a sort change carries them", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ municipality: ["zHxw_uJZ_NNh"], resolvedLabels, parked });
+    await user.selectOptions(
+      screen.getByLabelText("Sortera"),
+      "Ansökningsdatum (sista ansökan)",
+    );
+    expect(lastHref().searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("a chip × that leaves the group an active value carries them", async () => {
+    const user = userEvent.setup();
+    renderToolbar({
+      region: ["CifL_Rzy_Mku"],
+      municipality: ["zHxw_uJZ_NNh"],
+      resolvedLabels,
+      parked,
+    });
+    await user.click(
+      screen.getByRole("button", { name: "Ta bort filter Stockholms län" }),
+    );
+    expect(lastHref().searchParams.get("municipality")).toBe("zHxw_uJZ_NNh");
+    expect(lastHref().searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("Rensa sökord och filter drops them", async () => {
+    const user = userEvent.setup();
+    renderToolbar({ municipality: ["zHxw_uJZ_NNh"], resolvedLabels, parked });
+    await user.click(
+      screen.getByRole("button", { name: "Rensa sökord och filter" }),
+    );
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb");
+  });
+});

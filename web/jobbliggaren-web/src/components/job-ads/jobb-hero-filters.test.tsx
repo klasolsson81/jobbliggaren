@@ -762,3 +762,42 @@ describe("HideApplied keyboard navigation", () => {
     expect(screen.getByRole("button", { name: /^Matchning/ })).toBeInTheDocument();
   });
 });
+
+// #2366 — the chip panel's set-aside values ride every popover commit; the URL writer drops those
+// of a group the commit leaves with no active value.
+describe("JobbHeroFilters — set-aside chips (#2366)", () => {
+  const parked = {
+    region: [],
+    municipality: ["AvNB_uwa_6n6"],
+    occupationGroup: [],
+    occupationName: [],
+    employmentType: [],
+  };
+
+  it("carries them through a pick in the same group", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Västra Götalands län"));
+    await user.click(screen.getByText("Göteborg"));
+    const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("carries them through a toggle outside the group", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked, hasSeeker: true });
+    await user.click(screen.getByRole("switch", { name: "Dölj ansökta" }));
+    const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("drops them when the pick leaves their group with no active value", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Stockholms län"));
+    await user.click(screen.getByText("Solna"));
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb", { scroll: false });
+  });
+});

@@ -204,6 +204,22 @@ public class AutoPromoteContentMapperTests
     }
 
     [Fact]
+    public void ToContentDto_DescriptionOverTheCap_KeepsEveryLeadingLineThatFits()
+    {
+        string[] lines = [Line('A', 800), Line('B', 800), Line('C', 600)];
+
+        ProjectDescription(lines).ShouldBe(lines[0] + "\n" + lines[1]);
+    }
+
+    [Fact]
+    public void ToContentDto_DescriptionWhoseFirstLineIsExactly2000Characters_KeepsThatLine()
+    {
+        var first = Line('A', 2_000);
+
+        ProjectDescription(first, Line('B', 10)).ShouldBe(first);
+    }
+
+    [Fact]
     public void ToContentDto_DescriptionWhoseFirstLineIsOver2000Characters_IsNone() =>
         ProjectDescription(Line('A', 2_001), Line('B', 10)).ShouldBeNull();
 

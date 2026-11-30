@@ -125,9 +125,9 @@ const PAGE_HREF_KEYS = emittedKeys(
 const EMITTED: ReadonlySet<string> = new Set([...JOBB_HREF_KEYS, ...PAGE_HREF_KEYS]);
 
 // What the kept reasons below do and do not claim (security-auditor, 2026-08-30). They describe
-// the value space the UI PRODUCES, not the one the builders will re-emit: only `employer` and `q`
-// are gated (`parseEmployerParam`, `parseQParam`), while `toStringList` splits, trims and drops
-// empties without validating, and `pageSize`/`sortBy` are re-emitted on a `!==` check. So a
+// the value space the UI PRODUCES, not the one the builders will re-emit: `toStringList` splits,
+// trims and drops empties without validating, and `pageSize`/`sortBy` are re-emitted on a `!==`
+// check. So a
 // hand-edited `?region=<anything>` does reach the edge — but that value is the visitor typing
 // into their own address bar, which is a different thing from a field the app INVITES free text
 // into. That difference is the whole of why `q` is scrubbed and these are not.

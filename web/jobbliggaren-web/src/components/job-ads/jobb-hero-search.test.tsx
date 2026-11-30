@@ -733,6 +733,41 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
     expect(url.searchParams.has("parkedMunicipality")).toBe(false);
   });
 
+  it("an older own round trip arriving while a later commit is in flight does not bring them back", async () => {
+    const user = userEvent.setup();
+    const { rerender } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
+    const field = screen.getByRole("combobox");
+    // c1: q=volvo, Göteborg kept, so the set-aside chip stays.
+    await user.type(field, " volvo ");
+    // c2: Göteborg removed, so the group empties and the chip is dropped.
+    await user.clear(field);
+    await user.type(field, "volvo ");
+    // c1's round trip lands while c2 is still in flight.
+    rerender(
+      <JobbHeroSearch
+        taxonomy={taxonomy}
+        q="volvo"
+        occupationGroup={[]}
+        occupationName={[]}
+        region={[]}
+        municipality={["PVZL_BQT_XtL"]}
+        remote={false}
+        junior={false}
+        employmentType={[]}
+        worktimeExtent={[]}
+        matchGrades={[]}
+        employer={[]}
+        sortBy="PublishedAtDesc"
+        parked={parked}
+      />,
+    );
+    // c3: a word in the emptied group.
+    await user.type(field, "solna ");
+    const url = hrefOf(replaceMock.mock.calls.at(-1));
+    expect(url.searchParams.get("municipality")).toBe("zHxw_uJZ_NNh");
+    expect(url.searchParams.has("parkedMunicipality")).toBe(false);
+  });
+
   it("the no-JS form carries them as one joined hidden input", () => {
     const { container } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
     expect(

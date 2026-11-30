@@ -261,27 +261,29 @@ export function JobbHeroSearch({
   const [prevBase, setPrevBase] = useState(base);
   if (base !== prevBase) {
     const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
-    const adoptViewState = () => {
+    const adoptViewState = (ownCommitsPending: boolean) => {
       // sameUrlState ignores sort, page size and the set-aside chips (#2366), so they are
       // taken from the base here. Otherwise an external sort change with unchanged filters
       // would leave a stale sortBy in the delta base, and the next text commit would
       // silently revert it; the same holds for a chip set aside in the chip panel.
+      const adoptParked =
+        !ownCommitsPending && !sameParked(lastCommitted.parked, base.parked);
       if (
         lastCommitted.sortBy !== base.sortBy ||
         lastCommitted.pageSize !== base.pageSize ||
-        !sameParked(lastCommitted.parked, base.parked)
+        adoptParked
       )
         setLastCommitted({
           ...lastCommitted,
           sortBy: base.sortBy,
           pageSize: base.pageSize,
-          parked: base.parked,
+          ...(adoptParked ? { parked: base.parked } : {}),
         });
     };
     if (hitIndex >= 0) {
       // Our own commit has arrived: the text stays as it is.
       setRecentCommits(recentCommits.slice(hitIndex + 1));
-      adoptViewState();
+      adoptViewState(hitIndex < recentCommits.length - 1);
     } else if (sameUrlState(base, lastCommitted)) {
       // The filters match what was last committed; only a parameter outside the
       // state changed. The text already mirrors this state, so it is not re-synced.
@@ -289,7 +291,7 @@ export function JobbHeroSearch({
       // re-serialising the user's text. The comparison
       // is against lastCommitted, not prevBase: prevBase can be stale, and a real
       // external "clear all" must not be mistaken for a no-op.
-      adoptViewState();
+      adoptViewState(recentCommits.length > 0);
     } else {
       // An external change (a chip removed in the toolbar, "clear all", a recent
       // search): sync the text and reset the delta bookkeeping, caret, notice and

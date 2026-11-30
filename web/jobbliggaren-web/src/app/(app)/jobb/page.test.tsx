@@ -80,12 +80,16 @@ vi.mock("@/lib/api/junior-it-count", () => ({
 vi.mock("@/components/job-ads/jobb-hero-search", async () => {
   const { useIsSearchStorable } = await import("@/components/job-ads/search-storability");
   return {
-    JobbHeroSearch: () => (
-      <span data-testid="hero-storable">{String(useIsSearchStorable(probeSearch()))}</span>
-    ),
+    JobbHeroSearch: (props: Record<string, unknown>) => {
+      heroSearchProps = props;
+      return (
+        <span data-testid="hero-storable">{String(useIsSearchStorable(probeSearch()))}</span>
+      );
+    },
   };
 });
-// #2366 — what the page hands the filter pills, read by the set-aside-chips pin below.
+// #2366 — what the page hands the hero field and the filter pills, read by the set-aside-chips pin below.
+let heroSearchProps: Record<string, unknown> | null = null;
 let heroFiltersProps: Record<string, unknown> | null = null;
 vi.mock("@/components/job-ads/jobb-hero-filters", () => ({
   JobbHeroFilters: (props: Record<string, unknown>) => {
@@ -357,6 +361,7 @@ describe("/jobb — set-aside chips", () => {
   it("normalises them against the active values and passes them on", async () => {
     ads = [];
     resultsProps = null;
+    heroSearchProps = null;
     heroFiltersProps = null;
     await renderPage({
       municipality: "m1",
@@ -372,6 +377,7 @@ describe("/jobb — set-aside chips", () => {
       employmentType: [],
     };
     expect(resultsProps).toHaveProperty("parked", expected);
+    expect(heroSearchProps).toHaveProperty("parked", expected);
     expect(heroFiltersProps).toHaveProperty("parked", expected);
   });
 });

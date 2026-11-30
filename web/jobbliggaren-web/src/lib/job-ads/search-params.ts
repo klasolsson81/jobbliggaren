@@ -206,7 +206,7 @@ export function normalizeParked(
     if (!axes.some((axis) => active[axis].length > 0)) continue;
     for (const axis of axes) {
       const activeValues = new Set(active[axis]);
-      const room = MAX_CONCEPT_IDS - activeValues.size;
+      const room = MAX_CONCEPT_IDS - active[axis].length;
       const kept = new Set<string>();
       for (const value of parked[axis] ?? []) {
         if (kept.size >= room) break;
@@ -553,7 +553,7 @@ export function buildJobbHref(state: JobbUrlState): string {
   if (q.length > 0) params.set("q", q);
   if (state.sortBy !== DEFAULT_SORT_BY) params.set("sortBy", state.sortBy);
   if (state.pageSize) params.set("pageSize", state.pageSize);
-  // #2366 — last, so a URL without set-aside chips keeps the form it has always had.
+  // #2366 — last.
   setParked(params, state, state.parked);
   const qs = params.toString();
   return qs.length > 0 ? `/jobb?${qs}` : "/jobb";
@@ -631,8 +631,7 @@ export interface JobbRawSearchParams {
 // it wrote before (`?municipality=a&municipality=b`), which every previously
 // shared or bookmarked link still carries. Both parse to the same values, so no
 // redirect and no migration are needed and a reader cannot tell which form
-// produced the state. Splitting is safe on every axis that reaches here: all six
-// carry JobTech conceptIds or the matchGrades enum names, and no legal conceptId
+// produced the state. Splitting is safe because no legal conceptId
 // can contain the separator (`SearchCriteria.ConceptIdPattern`, asserted against
 // the shipped corpus by `TaxonomyConceptIdGrammarTests`).
 //

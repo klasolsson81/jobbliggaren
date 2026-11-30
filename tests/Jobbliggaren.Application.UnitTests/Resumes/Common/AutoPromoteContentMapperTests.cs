@@ -1,4 +1,9 @@
+using Jobbliggaren.Application.Resumes;
 using Jobbliggaren.Application.Resumes.Common;
+using Jobbliggaren.Application.Resumes.Queries;
+using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -8,13 +13,21 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
 
 // CV-pivot PR 5a — the bound verbatim projection (CTO-bind 2026-07-17 §1), pinned row by
 // row so a single mapping regression fails a single named test. The mapper is a PURE
-// projection: no filtering, no truncation, no synthesis (ADR 0071/CLAUDE.md §5) — the
+// projection: no filtering, no synthesis (ADR 0071/CLAUDE.md §5) — the
 // buildability gate downstream owns rejection.
 public class AutoPromoteContentMapperTests
 {
     // The description the segmenter stores for an entry (#2353): EntryDescription.Lines of its block.
     private static ParsedExperience Described(ParsedExperience entry) =>
         entry with { Description = EntryDescription.Text(entry.RawText, entry.Organization) };
+
+    // The mapper's output through the aggregate's own validation, as CreateFromParsed runs it.
+    private static (ResumeContent Content, Result<Resume> Created) Promote(ParsedResumeContent parse)
+    {
+        var content = ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
+        return (content, Resume.CreateFromParsed(
+            JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv, FakeDateTimeProvider.Default));
+    }
 
     private static ParsedResumeContent FullParse() => new(
         new ParsedContact("Fil Namnsson", "fil@example.com", "070-1234567", "Stockholm"),
@@ -144,8 +157,8 @@ public class AutoPromoteContentMapperTests
         exp.Description.ShouldBe("Byggde betaltjänster.");
     }
 
-    /// <summary>A description over the canonical cap promotes as none, so a description never moves
-    /// an entry from Promoted to Blocked; one at the cap promotes whole.</summary>
+    /// <summary>A description never moves an entry from Promoted to Blocked; one at the cap promotes
+    /// whole.</summary>
     [Theory]
     [InlineData(Experience.DescriptionMaxLength, true)]
     [InlineData(Experience.DescriptionMaxLength + 1, false)]
@@ -232,10 +245,7 @@ public class AutoPromoteContentMapperTests
                 "Utvecklare — Beta AB\n2019–2022\n" + Line('A', 1_999) + "\n" + Line('B', 600)))],
         };
 
-        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
-        var created = Resume.CreateFromParsed(
-            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
-            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+        var (content, created) = Promote(parse);
 
         created.IsSuccess.ShouldBeTrue();
         content.Experiences.ShouldHaveSingleItem().Description.ShouldBe(Line('A', 1_999));
@@ -254,8 +264,7 @@ public class AutoPromoteContentMapperTests
     }
 
     /// <summary>Pure projection: no truncation (an over-cap period reaches the gate
-    /// verbatim) and no filtering (a field-less entry projects empty, the gate rejects) —
-    /// the mapper never makes the CV say less, or different, than the file did.</summary>
+    /// verbatim) and no filtering (a field-less entry projects empty, the gate rejects).</summary>
     [Fact]
     public void ToContentDto_NeverTruncatesPeriod_NeverDropsEntries()
     {
@@ -413,7 +422,7 @@ public class AutoPromoteContentMapperTests
     // The lengths are literal numbers on purpose: a change to the Domain's caps turns these red
     // as well as the Domain's own tests.
 
-    private static IReadOnlyList<Jobbliggaren.Application.Resumes.Queries.SectionEntryDto> Project(ParsedSectionEntry entry) =>
+    private static IReadOnlyList<SectionEntryDto> Project(ParsedSectionEntry entry) =>
         AutoPromoteContentMapper.ToContentDto(new ParsedResumeContent(
                 ParsedContact.Empty, sections: [new ParsedSection("Projekt", [entry])]))
             .Sections.ShouldNotBeNull().ShouldHaveSingleItem().Entries.ShouldNotBeNull();
@@ -491,10 +500,7 @@ public class AutoPromoteContentMapperTests
                 new ParsedSectionEntry(new string('t', 250), Enumerable.Range(0, 9).Select(i => new string('x', 500)).ToArray()),
             ])]);
 
-        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
-        var created = Resume.CreateFromParsed(
-            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
-            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+        var (_, created) = Promote(parse);
 
         created.IsSuccess.ShouldBeTrue();
     }
@@ -506,10 +512,7 @@ public class AutoPromoteContentMapperTests
             new ParsedContact(null, "fil@example.com", null, null),
             sections: [new ParsedSection("Projekt", [new ParsedSectionEntry(null, [new string('b', 2_001)])])]);
 
-        var content = Jobbliggaren.Application.Resumes.ResumeContentMapper.ToDomain(AutoPromoteContentMapper.ToContentDto(parse));
-        var created = Resume.CreateFromParsed(
-            Jobbliggaren.Domain.JobSeekers.JobSeekerId.New(), "CV", content, ParsedResumeId.New(), ResumeLanguage.Sv,
-            Jobbliggaren.Application.UnitTests.Common.FakeDateTimeProvider.Default);
+        var (_, created) = Promote(parse);
 
         created.IsFailure.ShouldBeTrue();
         created.Error.Code.ShouldBe("Resume.SectionEntryTooLong");

@@ -145,6 +145,22 @@ public class InlineHeadingTests
         content.Sections.ShouldBeEmpty();
     }
 
+    // Decision 4 (senior-cto-advisor 2026-11-30, code-reviewer Minor 4): #2249's one-layout limit, which a
+    // label now reaches. Split reads later anchors in the first entry's layout, so a job in another header
+    // layout fuses into the description above. Its period line is not saved in that description, and it
+    // stays in the entry's raw text.
+    [Fact]
+    public void Segment_LabelUpToAJobInAnotherHeaderLayout_FusesTheJobIntoTheJobAbove_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv("Erfarenhet", JobOne, "Ledde testarbetet.", "Uppdrag:", "- Testade en påhittad tjänst.",
+            "Systemutvecklare — Acme AB", "2017 – 2020")).Content;
+
+        var job = content.Experience.ShouldHaveSingleItem();
+        job.Organization.ShouldBe("Kund Ett AB");
+        job.Description.ShouldBe("Ledde testarbetet.\nUppdrag:\n- Testade en påhittad tjänst.\nSystemutvecklare — Acme AB");
+        job.RawText.ShouldEndWith("Systemutvecklare — Acme AB\n2017 – 2020");
+    }
+
     [Fact]
     public void Detect_StackedColonLabels_AreOneScope() =>
         Detect("Erfarenhet", JobOne, "Uppdrag:", "Kurser:", "- Testade en påhittad tjänst.", JobTwo)

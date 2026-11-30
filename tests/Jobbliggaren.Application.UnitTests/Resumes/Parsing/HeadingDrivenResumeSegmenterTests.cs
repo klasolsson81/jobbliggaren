@@ -1971,9 +1971,7 @@ public class HeadingDrivenResumeSegmenterTests
     {
         // Accepted trade-off: an inline list heading on the line directly after another heading, with
         // NO blank line between, is NOT detected as a new section (it stays as the first heading's
-        // content). Adjacency without a blank line is rare in real CVs and the failure mode is the
-        // safe one — no phantom section, no mis-attribution. The blank-line-separated form (the
-        // common case) is covered by the inline tests above.
+        // content). The blank-line-separated form is covered by the inline tests above.
         const string cv =
             """
             Erik Eriksson

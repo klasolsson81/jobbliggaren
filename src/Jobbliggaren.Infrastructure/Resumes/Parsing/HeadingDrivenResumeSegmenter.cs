@@ -793,14 +793,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // Scope, stated narrowly on purpose. This moves ONLY the line the separator loop reads,
         // and only when the first line carries nothing but a period. ONE step, never more: a third
         // line that would have to be searched for is guessing, not relocating. It does NOT move the
-        // fallback either — when the next line carries no separator, it is a single field and
-        // taking it as the organization is the honest reading; widening the fallback too was tried
-        // and measured to hand a description bullet to the organization slot.
-        //
-        // #1060 β-3 qualified that sentence rather than moving the fallback: "a single field" was
-        // only true when the line HAS one. Where Lines[1] carries nothing but a period, taking it
-        // was not a degradation but a fabrication, so the fallback now refuses that one case —
-        // still without relocating, and still without guessing slot order.
+        // fallback either; widening the fallback too was tried and measured to hand a description
+        // bullet to the organization slot.
         //
         // It changes WHICH LINE is read, never which SIDE of it is the role. StripTrailingPeriod's
         // bind below (senior-cto-advisor 2026-06-23) reserves slot ORDER as deliberately

@@ -10,8 +10,8 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 // #2347 (senior-cto-advisor 2026-11-29): a run of an Experience or Education section with no entry
-// evidence is prose, never an entry. Above the first entry it is routed verbatim under the section's
-// own heading; below an entry it continues that entry. Every fixture is synthetic.
+// evidence is prose. Above the first entry it is routed verbatim under the section's
+// own heading. Every fixture is synthetic.
 public class TypedSectionRunsTests
 {
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
@@ -102,6 +102,11 @@ public class TypedSectionRunsTests
         EntryBoundaries.IsProseRun(Lines("Testade betalflöden.", "Frilansande fotograf")).ShouldBeFalse();
         EntryBoundaries.IsProseRun(Lines("Testade betalflöden.", "Byggde tjänster.")).ShouldBeTrue();
     }
+
+    // C-4 (senior-cto-advisor 2026-11-29): a clause line that introduces bullets is prose, so the run is.
+    [Fact]
+    public void EntryBoundaries_ClauseLineAboveBullets_IsAProseRun() =>
+        EntryBoundaries.IsProseRun(Lines("Ansvar:", "• Testade betalflöden.", "• Ledde testarbetet.")).ShouldBeTrue();
 
     [Fact]
     public void EntryBoundaries_RunWhoseProseLineIsDated_IsNoProseRun() =>
@@ -277,6 +282,17 @@ public class TypedSectionRunsTests
 
         content.Experience.Select(e => e.Title).ShouldBe(["Testledare", "Testare"]);
         content.Experience[0].Description.ShouldBe("• Testade betalflöden.\n• Ledde testarbetet.");
+    }
+
+    [Fact]
+    public void Segment_ClauseLineAboveBulletsAfterAnEntry_IsThatEntrysDescription()
+    {
+        var content = _sut.Segment(Cv(true, Experience,
+            EntryOne, ["Ansvar:", "• Testade betalflöden.", "• Ledde testarbetet."], EntryTwo)).Content;
+
+        content.Experience.Select(e => e.Title).ShouldBe(["Testledare", "Testare"]);
+        content.Experience[0].Description.ShouldBe("Ledde testarbetet.\nAnsvar:\n• Testade betalflöden.\n• Ledde testarbetet.");
+        content.Sections.ShouldBeEmpty();
     }
 
     [Fact]
@@ -462,7 +478,7 @@ public class TypedSectionRunsTests
     // Addendum 6 (senior-cto-advisor 2026-11-30): a paragraph attached below a job whose own description
     // fits no longer takes that description out of the saved CV; the job keeps its own lines.
     [Fact]
-    public void AutoPromote_ParagraphPushingAJobsDescriptionOverTheCap_KeepsTheJobsOwnLines()
+    public void AutoPromoteGate_ParagraphPushingAJobsDescriptionOverTheCap_IsPromotableWithTheJobsOwnLines()
     {
         var own = "Ledde testarbetet för en påhittad bokningstjänst " + new string('a', 1_404) + ".";
         var paragraph = "Uppdraget fortsatte med " + new string('b', 650) + ".";
@@ -499,6 +515,19 @@ public class TypedSectionRunsTests
             .ShouldBe("Resume.ExperienceCompanyRequired");
     }
 
+    // C-5 (senior-cto-advisor 2026-11-29): the education twin, the segmenter test's own "Kurs:" fixture.
+    [Fact]
+    public void AutoPromoteGate_CourseLineOverADetailSentence_IsBlockedOnTheMissingInstitution()
+    {
+        var cv = string.Join('\n', "Anna Andersson", "", "Utbildning", "Civilingenjör — KTH", "2016 - 2021", "",
+            "Kurs: Databaser 7,5 hp", "Fördjupning i relationsdatabaser.");
+        var result = _sut.Segment(cv);
+
+        result.Content.Education[1].Institution.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.EducationInstitutionRequired");
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -531,6 +560,66 @@ public class TypedSectionRunsTests
 
         content.Experience[0].Title.ShouldBe("Lagerarbetare");
         content.Experience[0].Organization.ShouldBe("Fiktiva Lagret");
+    }
+
+    // ── Two occurrences of one kind (test-writer round 1, M4 and m2) ────────────────
+
+    // T3, T14: the first occurrence is prose only. R3 is per kind, so the prose is routed under its
+    // occurrence's heading and the kind keeps the second occurrence's jobs.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Segment_ProseOnlyOccurrenceBesideAnOccurrenceWithJobs_IsRoutedUnderItsOwnHeading(bool blanks)
+    {
+        string[] lines = blanks
+            ? ["Arbetslivserfarenhet", "", "Jag har arbetat i många år.", "", "Anställningar", "",
+               "Testledare — Kund Ett AB", "2020 – 2023", "", "Testare — Kund Två AB", "2017 – 2020"]
+            : ["Arbetslivserfarenhet", "Jag har arbetat i många år.", "Anställningar",
+               "Testledare — Kund Ett AB", "2020 – 2023", "Testare — Kund Två AB", "2017 – 2020"];
+
+        var content = _sut.Segment(string.Join('\n', lines)).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        var routed = content.Sections.ShouldHaveSingleItem();
+        routed.Heading.ShouldBe("Arbetslivserfarenhet");
+        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Jag har arbetat i många år."]);
+    }
+
+    // T4: the lead of the second occurrence is routed under the second occurrence's own heading.
+    [Fact]
+    public void Segment_LeadOfALaterOccurrence_IsRoutedUnderThatOccurrencesHeading()
+    {
+        var content = _sut.Segment(string.Join('\n',
+            "Arbetslivserfarenhet", "Testledare — Kund Ett AB", "2020 – 2023",
+            "Anställningar", "Jag har varit anställd på två konsultbolag.", "Testare — Kund Två AB", "2017 – 2020")).Content;
+
+        content.Experience.Count.ShouldBe(2);
+        content.Sections.ShouldHaveSingleItem().Heading.ShouldBe("Anställningar");
+    }
+
+    // T15: a routed lead is not gated by MaxSections (30), as ADR 0193's amendment D3 states.
+    [Fact]
+    public void Segment_RoutedLeadBesideThirtyFreeSections_IsStillSaved()
+    {
+        var lines = new List<string> { "Arbetslivserfarenhet", "Jag har arbetat som konsult i tio år.", "Testledare — Kund Ett AB", "2020 – 2023" };
+        for (var i = 0; i < 30; i++)
+            lines.AddRange(["", "Projekt", $"Projekt nummer {i}."]);
+
+        var content = _sut.Segment(string.Join('\n', lines)).Content;
+
+        content.Sections.Count.ShouldBe(31);
+        content.Sections.ShouldContain(s => s.Heading == "Arbetslivserfarenhet");
+    }
+
+    // T21: R3 holds for Education too: an Utbildning written only in prose reads as before #2347.
+    [Fact]
+    public void Segment_EducationOfOnlyProseRuns_ReadsAsBefore()
+    {
+        var content = _sut.Segment(string.Join("\n",
+            "Utbildning", "", "Jag har läst mycket på egen hand.", "", "Mest kurser på nätet.")).Content;
+
+        content.Education.Count.ShouldBe(2);
+        content.Sections.ShouldBeEmpty();
     }
 
     // ── Free sections keep their own rule ──────────────────────────────────────────

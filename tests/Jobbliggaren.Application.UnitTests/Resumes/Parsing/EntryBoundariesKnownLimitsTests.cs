@@ -88,7 +88,6 @@ public class EntryBoundariesKnownLimitsTests
     [Theory]
     [InlineData("Beta AB, Göteborg", 2)]
     [InlineData("BETA AB, GÖTEBORG", 2)]
-    [InlineData("Beta AB, göteborg", 1)]
     [InlineData("Beta AB, GÖTEBORG", 1)]
     public void Segment_LaterEmployerLine_IsCutOnlyWhenItsPlaceIsReadByTheCaseRule(string employerLine, int expectedEntries)
     {
@@ -105,7 +104,6 @@ public class EntryBoundariesKnownLimitsTests
     [Theory]
     [InlineData("Volvo Cars, Göteborg", 2)]
     [InlineData("VOLVO CARS, GÖTEBORG", 2)]
-    [InlineData("Volvo Cars, göteborg", 1)]
     [InlineData("Volvo Cars, GÖTEBORG", 1)]
     public void Segment_LaterCommaPlaceLineInATwoLineRun_IsCutOnlyWhenItsPlaceIsReadByTheCaseRule(
         string organisationLine, int expectedEntries)
@@ -117,4 +115,21 @@ public class EntryBoundariesKnownLimitsTests
         experiences.Count.ShouldBe(expectedEntries);
         experiences[0].Title.ShouldBe("Systemutvecklare");
     }
+
+    // Accepted and known (ADR 0193's amendment, D1): rule B reads no place written in lower case, so an
+    // employer line that carries one is no employer line and the run is not cut there.
+    [Fact]
+    public void Segment_LaterEmployerLineWhosePlaceIsInLowerCase_IsNoCut_AcceptedAndKnown() =>
+        _sut.Segment(Cv(
+                ["Testledare — Acme AB", "2020 – 2023", "Testade betalflöden."],
+                ["Utvecklare", "Beta AB, göteborg", "2016 – 2020", "Byggde tjänster."]))
+            .Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Testledare");
+
+    // Accepted and known (ADR 0193's amendment, D1): nor does rule C, so "X, place" is no organisation line.
+    [Fact]
+    public void Segment_LaterCommaPlaceLineWhosePlaceIsInLowerCase_IsNoCut_AcceptedAndKnown() =>
+        _sut.Segment(Cv(
+                ["Systemutvecklare", "Acme AB, Göteborg", "2019 – 2024", "Byggde integrationer."],
+                ["Backend-utvecklare", "Volvo Cars, göteborg", "2015 – 2019", "Byggde tjänster."]))
+            .Content.Experience.ShouldHaveSingleItem().Title.ShouldBe("Systemutvecklare");
 }

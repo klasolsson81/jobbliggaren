@@ -932,7 +932,6 @@ public class PreambleResidueTests
     [Theory]
     [InlineData("ÅSA", "LINDQVIST", "Göteborg", 2)]
     [InlineData("Åsa", "Lindqvist", "Göteborg", 2)]
-    [InlineData("åsa", "lindqvist", "Göteborg", 2)]
     [InlineData("LINDQVIST", "ÅSA", "Göteborg", 2)]
     [InlineData("LINDQVIST", "ÅSA|070-0000000", "Göteborg", 2)] // a single word that is also a rail
     [InlineData("ÅSA", "Lindqvist", "Göteborg", 2)]
@@ -981,6 +980,27 @@ public class PreambleResidueTests
     public void Segment_LowerCaseNameWordAboveATownInCapitals_GivesThatTown_AcceptedAndKnown() =>
         _sut.Segment("anna\nLUND\nanna.lund@example.com\n\nArbetslivserfarenhet\nUtvecklare — Acme AB\n2021 - 2024")
             .Content.Contact.Location.ShouldBe("LUND");
+
+    // Accepted and known (addendum 5, Q-B): a name part with an inner capital and no hyphen is no name
+    // word either, so the town in capitals below it is read as the Ort.
+    [Fact]
+    public void Segment_NameWordWithAnInnerCapitalAboveATownInCapitals_GivesThatTown_AcceptedAndKnown() =>
+        _sut.Segment("McKenzie\nLUND\nmckenzie.lund@example.com\n\nArbetslivserfarenhet\nUtvecklare — Acme AB\n2021 - 2024")
+            .Content.Contact.Location.ShouldBe("LUND");
+
+    // The case rule (R2): a name written in lower case is no stacked name and no place, so the Ort below
+    // it is read and both name lines are dropped with the contact block.
+    [Fact]
+    public void Segment_NameInLowerCaseAboveTheContactLines_IsNoPlace_AndTheOrtBelowIsRead()
+    {
+        var result = _sut.Segment(
+            "åsa\nlindqvist\nasa.lindqvist@example.com\nGöteborg\n\nArbetslivserfarenhet\nUtvecklare — Acme AB\n2021 - 2024");
+
+        result.Content.Contact.Location.ShouldBe("Göteborg");
+        result.Content.Preamble.ShouldBeNull();
+        result.Confidence.Sections.First(s => s.Kind == ParsedSectionKind.Profile).Evidence
+            .ShouldContain("text dropped from 2 line(s) as contact-block material");
+    }
 
     [Fact]
     public void Segment_CityFollowedByCountry_IsClaimedByNeitherSide()

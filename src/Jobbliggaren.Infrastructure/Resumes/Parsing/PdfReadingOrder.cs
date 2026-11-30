@@ -5,9 +5,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// The order a PDF page's lines are read in (#2365). <c>GetText</c> follows the content stream, and
-/// a producer may write a page's lines in another order than the page shows them: a browser's
-/// print-to-PDF writes each page's body text before its headings. Where a page admits exactly one
-/// reading, its lines are read top to bottom; every other page keeps the stream's order.
+/// a producer may write a page's lines in another order than the page shows them. Where a page
+/// admits exactly one reading, its lines are read top to bottom; every other page keeps the
+/// stream's order.
 /// <para>A page admits one reading when all of these hold:</para>
 /// <list type="bullet">
 /// <item>its lines were measured by <see cref="PdfPageLines.Read"/> and there are at least two;</item>
@@ -41,7 +41,7 @@ internal static class PdfReadingOrder
 
             foreach (var letter in page.Letters)
             {
-                if (!string.IsNullOrWhiteSpace(letter.Value) && letter.TextOrientation != TextOrientation.Horizontal)
+                if (PdfPageLines.CarriesText(letter.Value) && letter.TextOrientation != TextOrientation.Horizontal)
                     return false;
             }
 

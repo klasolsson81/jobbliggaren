@@ -71,9 +71,9 @@ public static class CvPdfFixtures
         }));
 
     /// <summary>
-    /// The same page to the eye, written the way a browser's print-to-PDF writes it: every body
-    /// line first, and the headings in a later layer, each at its own slot. The content stream then
-    /// holds the page's body before its headings.
+    /// The same page to the eye, written with every body line first and the headings in a later
+    /// layer, each at its own slot. The content stream then holds the page's body before its
+    /// headings.
     /// </summary>
     public static byte[] HeadingsEmittedAfterBody(IReadOnlyList<string> lines) =>
         Render(layers =>

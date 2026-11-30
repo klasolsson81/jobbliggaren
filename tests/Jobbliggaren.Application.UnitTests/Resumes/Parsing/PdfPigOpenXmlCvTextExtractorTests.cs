@@ -394,6 +394,24 @@ public class PdfPigOpenXmlCvTextExtractorTests
         result.RawText.ShouldBeEmpty();
     }
 
+    // Declared unreachable (AGENTS.md §5 Tests:): PdfPageLines.Align never builds a line without a
+    // word. This asserts only that the page-order pass answers null when it throws.
+    [Fact]
+    public void ReadInPageOrder_WhenThePassThrows_IsNull()
+    {
+        PdfPageLines.PhysicalLine wordless = new(1, []) { Band = new(700, 700, 11) };
+        PdfPageLines.PhysicalLine below = new(1, [new(72, 200)]) { Band = new(680, 680, 11) };
+        const string PageText = "first\nsecond";
+        var inStreamOrder = new CvExtractionResult(PageText, CvExtractionStatus.Extracted, string.Empty, string.Empty);
+
+        Should.Throw<ArgumentOutOfRangeException>(
+            () => PdfReadingOrder.Read(PageText, [wordless, below], upright: true));
+
+        PdfPigOpenXmlCvTextExtractor.ReadInPageOrder(
+            [new(PageText, [wordless, below], Upright: true, Whole: true)], measuredWhole: true, inStreamOrder)
+            .ShouldBeNull();
+    }
+
     // #272 SEC-1 — a DOCX whose main part decompresses to far more than the hard byte/char
     // bound (the "lying" bomb: declared size under the 64 MiB pre-flight ceiling, but the
     // actual inflated content is large). The byte-cap / MaxCharactersInDocument bound it

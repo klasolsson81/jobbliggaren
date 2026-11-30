@@ -9,7 +9,10 @@ using QuestPDF.Infrastructure;
 using Shouldly;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+using UglyToad.PdfPig.Writer;
+using PageRotationDegrees = UglyToad.PdfPig.Content.PageRotationDegrees;
 using QuestDocument = QuestPDF.Fluent.Document;
+using TextOrientation = UglyToad.PdfPig.Content.TextOrientation;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
@@ -79,7 +82,10 @@ public class PdfReadingOrderFromPdfBytesTests
 
     // The same slots, with the body lines emitted first and the headings in a later layer.
     private static Action<PageDescriptor> HeadingsLast(IReadOnlyList<string> lines, Action<LayersDescriptor>? more = null) =>
-        page => page.Content().Layers(layers =>
+        page => HeadingsLastIn(page.Content(), lines, more);
+
+    private static void HeadingsLastIn(IContainer content, IReadOnlyList<string> lines, Action<LayersDescriptor>? more = null) =>
+        content.Layers(layers =>
         {
             layers.PrimaryLayer().Column(col =>
             {
@@ -103,6 +109,14 @@ public class PdfReadingOrderFromPdfBytesTests
 
             more?.Invoke(layers);
         });
+
+    private static byte[] Rotated(byte[] pdf, int degrees)
+    {
+        using var source = PdfDocument.Open(pdf);
+        using var builder = new PdfDocumentBuilder();
+        builder.AddPage(source, 1).SetRotation(new PageRotationDegrees(degrees));
+        return builder.Build();
+    }
 
     // ── reading ─────────────────────────────────────────────────────────────────────────────
 
@@ -136,8 +150,8 @@ public class PdfReadingOrderFromPdfBytesTests
             : (unjoined, CvTextProvenance.None);
     }
 
-    // GetText per page, pages joined by a line end, normalised: no wrap joined.
-    private static string Unjoined(byte[] pdf)
+    // GetText per page, pages joined by a line end, as GetText wrote them: no wrap joined.
+    private static string PageTexts(byte[] pdf)
     {
         using var document = PdfDocument.Open(pdf);
         var builder = new StringBuilder();
@@ -148,7 +162,7 @@ public class PdfReadingOrderFromPdfBytesTests
                 builder.Append(text).Append('\n');
         }
 
-        return Normalised(builder.ToString());
+        return builder.ToString();
     }
 
     private static string Normalised(string text) =>
@@ -291,6 +305,27 @@ public class PdfReadingOrderFromPdfBytesTests
     }
 
     [Fact]
+    public void ARotatedPageWhoseLettersStandUpright_KeepsTheStreamsOrder()
+    {
+        var pdf = Rotated(Document(page =>
+        {
+            page.Size(PageSizes.A4.Landscape());
+            HeadingsLastIn(page.Content().RotateLayoutCounterclockwise(), Cv);
+        }), degrees: 90);
+        using (var document = PdfDocument.Open(pdf))
+        {
+            var rotatedPage = document.GetPage(1);
+            rotatedPage.Rotation.Value.ShouldBe(90);
+            rotatedPage.Letters.Where(l => !string.IsNullOrWhiteSpace(l.Value))
+                .ShouldAllBe(l => l.TextOrientation == TextOrientation.Horizontal);
+        }
+
+        PdfReadingOrder.TopToBottom(Geometry(pdf)).ShouldNotBeNull();
+
+        ShouldBeAsBefore(Extract(pdf), pdf);
+    }
+
+    [Fact]
     public void OnlyThePageThatAdmitsOneReading_IsReadTopToBottom_AndThePagesKeepTheirOrder()
     {
         string[] second = ["Sida två börjar här", "och har en andra rad"];
@@ -350,7 +385,8 @@ public class PdfReadingOrderFromPdfBytesTests
         using (var document = PdfDocument.Open(pdf))
             document.NumberOfPages.ShouldBe(32);
 
-        var before = Unjoined(pdf);
+        var pageTexts = PageTexts(pdf);
+        var before = Normalised(pageTexts);
         before.Length.ShouldBeGreaterThan(1_000_000);
 
         var result = Extract(pdf);
@@ -361,6 +397,7 @@ public class PdfReadingOrderFromPdfBytesTests
         result.RawText.Length.ShouldBeLessThanOrEqualTo(1_000_000);
         result.RawText.Length.ShouldBeGreaterThan(990_000);
         result.RawText[Cv.Sum(l => l.Length + 1)..].ShouldBe(before[Cv.Sum(l => l.Length + 1)..result.RawText.Length]);
+        result.RawText.Length.ShouldBe(Normalised(pageTexts[..1_000_000]).Length);
         result.Provenance.LineCount.ShouldBe(0);
     }
 
@@ -369,10 +406,12 @@ public class PdfReadingOrderFromPdfBytesTests
     [Fact]
     public void APageReadTopToBottom_GivesTheScanTheSameNumbers_AsThePageEmittedInPlace()
     {
-        // 811218-9876 is Skatteverket's published example number.
         string[] lines = [.. Cv, "Personnummer 811218-9876"];
+        var movedPdf = Document(HeadingsLast(lines));
+        var stream = StreamOrder(movedPdf).Text.Split('\n');
+        Array.IndexOf(stream, "KOMPETENSER").ShouldBeGreaterThan(Array.IndexOf(stream, "PostgreSQL"));
 
-        var moved = Extract(Document(HeadingsLast(lines)));
+        var moved = Extract(movedPdf);
         var inPlace = Extract(Document(page => page.Content().Column(col => InPlace(col, lines))));
 
         moved.RawText.ShouldBe(inPlace.RawText);
@@ -381,34 +420,65 @@ public class PdfReadingOrderFromPdfBytesTests
         PersonnummerCount(inPlace).ShouldBe(1);
     }
 
-    [Fact]
-    public void ALineOnlyTheStreamsOrderJoins_StaysInWhatTheScanReads()
+    private const string LongLine = "Byggde och förvaltade tjänster för betalflöden åt tre kunder under fem år";
+    private const string Continuation = "och ansvarade för driften";
+
+    // In the stream the continuation follows the long line, and the joiner reads the pair as a
+    // wrap. On the page a heading stands between them, so the text reads them as two lines.
+    private static void ContinuationBelowAHeading(PageDescriptor page) => page.Content().Layers(layers =>
     {
-        // In the stream the continuation follows the long line, and the joiner reads the pair as a
-        // wrap. On the page a heading stands between them, so the text reads them as two lines.
-        const string longLine = "Byggde och förvaltade tjänster för betalflöden åt tre kunder under fem år";
-        const string continuation = "och ansvarade för driften";
-        var pdf = Document(page => page.Content().Layers(layers =>
+        layers.PrimaryLayer().Column(LongLineAndContinuation);
+        layers.Layer().Column(col =>
         {
-            layers.PrimaryLayer().Column(col =>
-            {
-                col.Item().Height(SlotPoints).Text(longLine);
-                col.Item().Height(SlotPoints);
-                col.Item().Height(SlotPoints).Text(continuation);
-            });
-            layers.Layer().Column(col =>
-            {
-                col.Item().Height(SlotPoints);
-                col.Item().Height(SlotPoints).Text("KOMPETENSER");
-            });
-        }));
-        var before = StreamOrder(pdf).Text;
-        before.ShouldBe($"{longLine} {continuation}\nKOMPETENSER");
+            col.Item().Height(SlotPoints);
+            col.Item().Height(SlotPoints).Text("KOMPETENSER");
+        });
+    });
+
+    private static void LongLineAndContinuation(ColumnDescriptor col)
+    {
+        col.Item().Height(SlotPoints).Text(LongLine);
+        col.Item().Height(SlotPoints);
+        col.Item().Height(SlotPoints).Text(Continuation);
+    }
+
+    [Fact]
+    public void ALineOnlyTheStreamsOrderJoins_StaysInWhatTheScanReads_AsOftenAsTheTextMissesIt()
+    {
+        var pdf = Document(ContinuationBelowAHeading, page => page.Content().Column(LongLineAndContinuation));
+        StreamOrder(pdf).Text.ShouldBe($"{LongLine} {Continuation}\nKOMPETENSER\n{LongLine} {Continuation}");
 
         var result = Extract(pdf);
 
-        result.RawText.ShouldBe($"{longLine}\nKOMPETENSER\n{continuation}");
-        result.RevisionText.ShouldBe($"{longLine} {continuation}");
+        result.RawText.ShouldBe($"{LongLine}\nKOMPETENSER\n{Continuation}\n{LongLine} {Continuation}");
+        result.RevisionText.ShouldBe($"{LongLine} {Continuation}");
+    }
+
+    [Fact]
+    public void ALineOnlyTheStreamsOrderJoins_StaysInWhatTheScanReads_WhenALaterPageKeepsItsOrder()
+    {
+        string[] second = ["Sida två börjar här", "och har en andra rad"];
+        var pdf = Document(ContinuationBelowAHeading, page => page.Content().Column(col => InPlace(col, second)));
+        StreamOrder(pdf).Text.ShouldStartWith($"{LongLine} {Continuation}\nKOMPETENSER\n");
+        RunsTopToBottom(Geometry(pdf, pageNumber: 2)).ShouldBeTrue();
+
+        var result = Extract(pdf);
+
+        result.RawText.ShouldBe(string.Join('\n', [LongLine, "KOMPETENSER", Continuation, .. second]));
+        result.RevisionText.ShouldBe($"{LongLine} {Continuation}");
+    }
+
+    [Fact]
+    public void ALineOnlyTheStreamsOrderJoins_StaysInWhatTheScanReads()
+    {
+        var pdf = Document(ContinuationBelowAHeading);
+        var before = StreamOrder(pdf).Text;
+        before.ShouldBe($"{LongLine} {Continuation}\nKOMPETENSER");
+
+        var result = Extract(pdf);
+
+        result.RawText.ShouldBe($"{LongLine}\nKOMPETENSER\n{Continuation}");
+        result.RevisionText.ShouldBe($"{LongLine} {Continuation}");
         before.Split('\n').ShouldBeSubsetOf(result.ScanText.Split('\n'));
     }
 }

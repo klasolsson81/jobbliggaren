@@ -80,19 +80,15 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
         {
             using var document = PdfDocument.Open(file.ToArray());
 
-            // The text as it is read (#2365): a page that admits one reading in page order, every
-            // other page in the stream's. `stream` is the same pages in the stream's order
-            // throughout, which is what the char budget is charged on.
-            var builder = new StringBuilder();
+            // The pages in the content stream's order, which is what the char budget is charged on.
             var stream = new StringBuilder();
+            var pages = new List<StreamPage>();
             var pageCount = 0;
 
             // #2353 D4: the physical lines of every appended page, in the order of its text. Wraps
             // are joined only when every appended page was measured whole.
-            var physicalLines = new List<PdfPageLines.PhysicalLine>();
             var streamLines = new List<PdfPageLines.PhysicalLine>();
             var measuredWhole = true;
-            var reordered = false;
 
             foreach (var page in document.GetPages())
             {
@@ -113,32 +109,27 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
                     var remaining = MaxOutputChars - stream.Length;
                     if (pageText.Length >= remaining)
                     {
-                        builder.Append(pageText.AsSpan(0, remaining));
-                        stream.Append(pageText.AsSpan(0, remaining));
+                        var cut = pageText[..remaining];
+                        stream.Append(cut);
+                        pages.Add(new StreamPage(cut, Lines: null, Upright: false, Whole: false));
                         measuredWhole = false;
                         break;
                     }
 
                     var lines = TryMeasure(page, pageText);
-                    var reading = PdfReadingOrder.Read(
-                        pageText, lines, upright: lines is not null && PdfReadingOrder.IsUpright(page));
-
-                    builder.Append(reading.Text).Append('\n');
                     stream.Append(pageText).Append('\n');
+                    pages.Add(new StreamPage(
+                        pageText, lines, Upright: lines is not null && PdfReadingOrder.IsUpright(page), Whole: true));
                     measuredWhole = measuredWhole && lines is not null;
-                    reordered = reordered || reading.Reordered;
-                    if (lines is not null && reading.Lines is not null)
-                    {
+                    if (lines is not null)
                         streamLines.AddRange(lines);
-                        physicalLines.AddRange(reading.Lines);
-                    }
 
                     if (stream.Length >= MaxOutputChars)
                         break;
                 }
             }
 
-            var text = Normalize(builder.ToString());
+            var text = Normalize(stream.ToString());
 
             if (text.Length == 0)
             {
@@ -150,24 +141,14 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
                         : CvExtractionStatus.Empty, AuxiliaryText: string.Empty, RevisionText: string.Empty);
             }
 
-            var joined = measuredWhole ? TryJoinWraps(text, physicalLines) : null;
-            var rawText = joined?.Text ?? text;
-
-            // The personnummer scan reads at least what it read before a page was read in page
-            // order: the lines the stream's order gives, joined as it would have joined them, that
-            // the text does not hold as whole lines.
-            var streamOnly = string.Empty;
-            if (reordered)
-            {
-                var streamText = Normalize(stream.ToString());
-                var streamJoined = measuredWhole ? TryJoinWraps(streamText, streamLines) : null;
-                streamOnly = LinesMissingFrom(rawText, streamJoined?.Text ?? streamText);
-            }
-
-            return new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, streamOnly)
+            var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
+            var inStreamOrder = new CvExtractionResult(
+                joined?.Text ?? text, CvExtractionStatus.Extracted, string.Empty, string.Empty)
             {
                 Provenance = joined?.Provenance ?? CvTextProvenance.None,
             };
+
+            return ReadInPageOrder(pages, measuredWhole, inStreamOrder) ?? inStreamOrder;
         }
         catch (OperationCanceledException)
         {
@@ -180,6 +161,61 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
             // Encrypted/corrupt/malformed PDF — never surface the library exception or
             // any file content; route to manual fallback (OQ5).
             return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
+        }
+    }
+
+    /// <summary>
+    /// One page of <c>GetText</c> in the content stream's order, with its measured lines (null when
+    /// the page was not measured). <paramref name="Whole"/> is false for the page the char cap cut.
+    /// </summary>
+    internal readonly record struct StreamPage(
+        string Text, IReadOnlyList<PdfPageLines.PhysicalLine>? Lines, bool Upright, bool Whole);
+
+    /// <summary>
+    /// #2365: the same pages, each read top to bottom where it admits one reading
+    /// (<see cref="PdfReadingOrder"/>), with the lines only <paramref name="inStreamOrder"/> holds
+    /// as <c>RevisionText</c>. Null when no page moves and when anything in the pass fails.
+    /// </summary>
+    internal static CvExtractionResult? ReadInPageOrder(
+        IReadOnlyList<StreamPage> pages, bool measuredWhole, CvExtractionResult inStreamOrder)
+    {
+        try
+        {
+            var builder = new StringBuilder();
+            var lines = new List<PdfPageLines.PhysicalLine>();
+            var reordered = false;
+
+            foreach (var page in pages)
+            {
+                if (!page.Whole)
+                {
+                    builder.Append(page.Text);
+                    continue;
+                }
+
+                var reading = PdfReadingOrder.Read(page.Text, page.Lines, page.Upright);
+                builder.Append(reading.Text).Append('\n');
+                reordered = reordered || reading.Reordered;
+                if (reading.Lines is not null)
+                    lines.AddRange(reading.Lines);
+            }
+
+            if (!reordered)
+                return null;
+
+            var text = Normalize(builder.ToString());
+            var joined = measuredWhole ? TryJoinWraps(text, lines) : null;
+            var rawText = joined?.Text ?? text;
+
+            return new CvExtractionResult(
+                rawText, CvExtractionStatus.Extracted, string.Empty, LinesMissingFrom(rawText, inStreamOrder.RawText))
+            {
+                Provenance = joined?.Provenance ?? CvTextProvenance.None,
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 

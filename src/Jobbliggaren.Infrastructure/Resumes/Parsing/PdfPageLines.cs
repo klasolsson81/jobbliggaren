@@ -7,7 +7,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// lays them out, with the geometry <c>GetText</c> discards (#2353, senior-cto-advisor D4).
 /// <c>GetText</c> stays the text source. This type groups the same letters by <c>GetText</c>'s own
 /// line-break test and aligns each output line's non-whitespace characters to its letters. A page
-/// whose lines or characters do not align yields null, and the extractor then measures nothing.
+/// whose lines or characters do not align yields null.
 /// </summary>
 internal static class PdfPageLines
 {
@@ -93,7 +93,7 @@ internal static class PdfPageLines
         var size = 0;
         foreach (var letter in group)
         {
-            if (string.IsNullOrWhiteSpace(letter.Value))
+            if (!CarriesText(letter.Value))
                 continue;
 
             top = Math.Max(top, letter.BaselineY);
@@ -121,12 +121,15 @@ internal static class PdfPageLines
 
             groups[^1].Add(letter);
             seenAny = true;
-            if (!string.IsNullOrWhiteSpace(letter.Value))
+            if (CarriesText(letter.Value))
                 nonWhitespacePrevious = letter;
         }
 
         return groups;
     }
+
+    /// <summary>A letter's value that is neither empty nor whitespace.</summary>
+    internal static bool CarriesText(string value) => !string.IsNullOrWhiteSpace(value);
 
     // PdfPig 0.1.16 ContentOrderTextExtractor.IsNewline, on the same inputs.
     private static bool IsNewline(GlyphBox previous, GlyphBox letter) =>

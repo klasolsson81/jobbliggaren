@@ -117,6 +117,26 @@ public class PdfReadingOrderTests
             order.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData(692.0, false)] // 8.0 pt apart: within 0.9 x 9 pt, the smaller size.
+    [InlineData(691.5, true)]
+    public void TopToBottom_ReadsASmallerLineAboveALargerOneAsApart_OnlyPastNineTenthsOfTheSmallerSize(
+        double largerBaseline, bool reads)
+    {
+        // The lowest line stands between them in the stream, or GetText would read the pair 8 pt apart as one line.
+        var lines = Measure(
+            new("larger line", 72, largerBaseline, Size: 11),
+            new("lowest line", 72, 650, Size: 11),
+            new("smaller line", 72, 700, Size: 9));
+
+        var order = PdfReadingOrder.TopToBottom(lines);
+
+        if (reads)
+            order.ShouldBe([2, 0, 1]);
+        else
+            order.ShouldBeNull();
+    }
+
     [Fact]
     public void TopToBottom_IsNull_WhenALinesOwnBaselinesReachIntoTheNextLinesBand()
     {
@@ -139,33 +159,9 @@ public class PdfReadingOrderTests
     }
 
     [Fact]
-    public void TopToBottom_IsNull_WhenABaselineIsNotFinite()
-    {
-        GlyphBox[] letters =
-        [
-            new("a", 72, 77, double.NaN, 11), new("b", 77, 82, 700, 11),
-            new("c", 72, 77, 720, 11),
-        ];
-
-        var lines = Align(1, "ab\nc", letters).ShouldNotBeNull();
-
-        PdfReadingOrder.TopToBottom(lines).ShouldBeNull();
-        PdfReadingOrder.TopToBottom(Measure(new("ab", 72, 700), new("c", 72, 720))).ShouldBe([1, 0]);
-    }
-
-    [Fact]
     public void TopToBottom_IsNull_ForFewerThanTwoLines()
     {
-        PdfReadingOrder.TopToBottom([]).ShouldBeNull();
         PdfReadingOrder.TopToBottom(Measure(new Line("the only line", 72, 700))).ShouldBeNull();
-    }
-
-    [Fact]
-    public void TopToBottom_IsNull_ForALineBuiltWithoutItsLetters()
-    {
-        PhysicalLine[] lines = [new(1, [new Word(72, 120)]), new(1, [new Word(72, 120)])];
-
-        PdfReadingOrder.TopToBottom(lines).ShouldBeNull();
     }
 
     [Theory]
@@ -192,6 +188,79 @@ public class PdfReadingOrderTests
             order.ShouldBe([.. Enumerable.Range(0, bottomUp.Length).Reverse()]);
         else
             order.ShouldBeNull();
+    }
+
+    // dotnet-architect 2026-12-01: the differential reads generated pages by TopToBottom and by a
+    // test of every pair. A line's second half may sit lower than its first, within one GetText line.
+    [Fact]
+    public void TopToBottom_OnGeneratedPages_MatchesATestOfEveryPair()
+    {
+        var random = new Random(2365);
+        var compared = 0;
+        var read = 0;
+        var refused = 0;
+        for (var page = 0; page < 3_000; page++)
+        {
+            var text = new List<string>();
+            var letters = new List<GlyphBox>();
+            var count = random.Next(2, 8);
+            for (var i = 0; i < count; i++)
+            {
+                Line line = new(
+                    new string((char)('a' + i), random.Next(1, 12)),
+                    X: 72 + (random.Next(0, 3) * 40),
+                    Baseline: 600 + (random.Next(0, 60) * 2.5),
+                    Size: random.Next(0, 49));
+                var drift = random.Next(0, 3) * 0.4 * line.Size;
+                text.Add(line.Text);
+                letters.AddRange(Letters(line).Select((letter, k) =>
+                    k >= (line.Text.Length + 1) / 2 ? letter with { BaselineY = line.Baseline - drift } : letter));
+            }
+
+            if (Align(1, string.Join('\n', text), letters) is not { } lines)
+                continue;
+
+            var expected = ByEveryPair(lines);
+            PdfReadingOrder.TopToBottom(lines).ShouldBe(expected);
+
+            compared++;
+            read += expected is null ? 0 : 1;
+            refused += expected is null && !InStreamOrder(TopFirst(lines)) ? 1 : 0;
+        }
+
+        compared.ShouldBeGreaterThan(1_000, "the generator produced too few pages that align");
+        read.ShouldBeGreaterThan(50, "the generator produced too few pages that are read top to bottom");
+        refused.ShouldBeGreaterThan(500, "the generator produced too few pages that are out of order and refused");
+    }
+
+    private static int[] TopFirst(IReadOnlyList<PhysicalLine> lines) =>
+        [.. Enumerable.Range(0, lines.Count).OrderByDescending(i => lines[i].Band!.Value.Top).ThenBy(i => i)];
+
+    private static bool InStreamOrder(int[] order) => order.SequenceEqual(Enumerable.Range(0, order.Length));
+
+    private static int[]? ByEveryPair(IReadOnlyList<PhysicalLine> lines)
+    {
+        var order = TopFirst(lines);
+        if (InStreamOrder(order))
+            return null;
+
+        for (var upper = 0; upper < order.Length; upper++)
+        {
+            for (var lower = upper + 1; lower < order.Length; lower++)
+            {
+                var (above, below) = (lines[order[upper]].Band!.Value, lines[order[lower]].Band!.Value);
+                if (!AreApart(above.Bottom - below.Top, above.Size, below.Size))
+                    return null;
+            }
+        }
+
+        for (var k = 1; k < order.Length; k++)
+        {
+            if (!lines[order[k - 1]].OverlapsInX(lines[order[k]]))
+                return null;
+        }
+
+        return order;
     }
 
     [Fact]

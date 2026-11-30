@@ -504,10 +504,10 @@ internal static class QuestPdfCvRenderer
         }));
 
     /// <summary>
-    /// #2365: <see cref="SingleColumn"/> to the eye, written the way a browser's print-to-PDF writes
-    /// a page: every body line enters the content stream first, and the section headings follow in
-    /// a later layer, each at the place it has on the page. One column, every line in a slot of its
-    /// own, so each heading stands above the lines it heads while the stream holds it after them.
+    /// #2365: <see cref="SingleColumn"/> to the eye: every body line enters the content stream
+    /// first, and the section headings follow in a later layer, each at the place it has on the
+    /// page. One column, every line in a slot of its own, so each heading stands above the lines it
+    /// heads while the stream holds it after them.
     /// </summary>
     internal static byte[] HeadingsEmittedAfterBody(CvModel m)
     {

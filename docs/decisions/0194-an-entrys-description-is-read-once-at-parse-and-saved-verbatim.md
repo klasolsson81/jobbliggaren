@@ -122,7 +122,7 @@ Part of PR #2353. Domain: `ParsedExperience.Description`, `Experience.Descriptio
 
 ## Amendment 2026-11-29 (#2347, #2348) — the description carries the lines the typed reading attached to the entry, and a free-section entry over the Domain's caps is split and never truncated
 
-> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it qualifies (D1, D4's cap, D5's "pure verbatim projection", *Residuals* and *Open*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: Q1 with its addenda M2 and C1, and Q3) and `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §3 and §6); both are local and gitignored, and their labels are their own and are not this ADR's D1–D5. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment. Every example is synthetic.
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it qualifies (D1, D4's cap, D5's "pure verbatim projection", *Residuals* and *Open*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: Q1 with its addenda M2 and C1, and Q3) and `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §3 and §6); both are local and gitignored, and their labels are their own and are not this ADR's D1–D5. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29, and those of this amendment's D4 at `278d866b5` on 2026-11-30. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment. Every example is synthetic.
 
 ### D1 — `Description` is the entry's lines in document order, attached lines included (#2347)
 
@@ -149,7 +149,7 @@ No layout-corpus row moves and the review's findings corpus is unchanged (measur
 
 ### D5 — "Pure verbatim projection" is no longer one to one for a free-section entry
 
-D5 kept the mapper a pure verbatim projection with no synthesis, and entries never filtered or dropped. That stands: nothing is filtered, dropped, merged, truncated or synthesised. What changes is that an over-cap free-section entry becomes consecutive entries, so the number of entries changes and the text does not.
+D5 kept the mapper a pure verbatim projection with no synthesis, and entries never filtered or dropped. What changes is that an over-cap free-section entry becomes consecutive entries, so the number of entries changes and the text does not.
 
 ### D6 (new) — The mapper's fourth projection policy: a free-section entry over the Domain's caps is split, never truncated (#2348)
 

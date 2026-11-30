@@ -150,7 +150,7 @@ Part of PR #2353. Infrastructure (`Resumes/Parsing/`): `CvPlaceLexicon` and its 
 
 ## Amendment 2026-11-29 (#2347, #2346, #2345) — a place is read only as SCB writes it, a typed section's runs are read for prose, the second line of a header must read as an organisation, and #2346 is closed as a known limit
 
-> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it corrects (D1's "case-insensitively", and "re-scoped, not closed" or "stays open" in the *Related* line, D7 and the *Residuals*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: the pre-code ruling and five addenda; its labels Q1–Q5, R1–R4, C-1 to C-5 and Q-A to Q-C are its own and are not this ADR's D1–D7), `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §6) and Klas's answer of 2026-11-29; both reports are local and gitignored. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment; the rest are the commit messages' statements. Every example is synthetic. Heading detection has an ADR of its own, ADR 0195; this amendment cross-references it and records nothing of it beyond D3's last point.
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it corrects (D1's "case-insensitively", and "re-scoped, not closed" or "stays open" in the *Related* line, D7 and the *Residuals*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: the pre-code ruling and five addenda; its labels Q1–Q5, R1–R4, C-1 to C-5 and Q-A to Q-C are its own and are not this ADR's D1–D7), `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §6) and Klas's answer of 2026-11-29; both reports are local and gitignored. It also records that ruling's "Routing, round 1" of 2026-11-30 and its two addenda, in the same file. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29, and those of round 1 at `80a9732b7` on 2026-11-30. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment; the rest are the commit messages' statements. Every example is synthetic. Heading detection has an ADR of its own, ADR 0195; this amendment cross-references it and records nothing of it beyond D3's last point.
 
 ### D1 — A place is read only as SCB writes it, or in capitals on a line of capitals (replaces "case-insensitively")
 
@@ -215,7 +215,7 @@ In a body without blank lines (one run) a prose run is lead whole. Any other run
 
 **Routing** is the #2344 D3 form: one free section per heading occurrence under the user's own heading, never one the engine writes (#856), with one title-less entry per lead run; a lead from one run stays one entry. Under Utbildning a later run's lines above its anchor are one title-less entry, and each prose run after an entry is its own title-less entry, after the lead and in document order; the routed section is created even when the occurrence has no lead. Routing is bounded by `MaxEntries` and not gated by `MaxSections`.
 
-**Two refinements, both failing toward the reading before this change (R3).** A single word ending in `.`, `!` or `?` is not prose, so "Frilansare." stays an entry and is `Blocked`, as "Frilansare" is, because routing a CV's only entry is what the 2026-08-02 bind forbids. And if routing would leave Experience or Education with no entry, nothing of that kind is routed and the kind is read as it was before #2347: zero entries can only mean a kind that is prose throughout.
+**Two refinements (R3).** A single word ending in `.`, `!` or `?` is not prose, so "Frilansare." stays an entry and is `Blocked`, as "Frilansare" is, because routing a CV's only entry is what the 2026-08-02 bind forbids. And if routing would leave Experience or Education with no entry, nothing of that kind is routed and the kind is read as it was before #2347, except that D4's field reader no longer splits a sentence (Decision 3): zero entries can only mean a kind that is prose throughout.
 
 **Free sections** keep one entry per blank-line run and take none of the run rules, because a free section has no field a misread line could fabricate. They take the one-anchor lead: a free section's lead is an entry of its own, verbatim.
 
@@ -233,15 +233,54 @@ Unchanged and pinned: a role and an organisation undated (L1), a role over an em
 
 ### D4 — The second line of a header names an organisation only when it reads as one (L3b)
 
-D4's fallback took the second line as the organisation whenever it was not date-only. A job written "Frilansande fotograf" / "Fotograferade bröllop och evenemang." was therefore saved with that sentence as its employer (base reading, `Promotable`), and "Kurs: Databaser 7,5 hp" / "Fördjupning i relationsdatabaser." gave an education its detail sentence as its institution (base, `Promotable`). A line must never become a field it is not (ADR 0071; D4's own ground). The second line now becomes the organisation only when one of three holds:
+D4's fallback took the second line as the organisation whenever it was not date-only. A job written "Frilansande fotograf" / "Fotograferade bröllop och evenemang." was therefore saved with that sentence as its employer (base reading, `Promotable`), and "Kurs: Databaser 7,5 hp" / "Fördjupning i relationsdatabaser." gave an education its detail sentence as its institution (base, `Promotable`). A line must never become a field it is not (ADR 0071; D4's own ground). The second line now becomes the organisation only when one of two holds:
 
 - it is no prose line (D3's definition);
-- the vocabularies read it as an organisation line (`IsOrganisationLine`: an organisation, or "X, known place"; "Acme Inc." is one);
-- a date-only line follows it, the employer slot of a two-line header.
+- the vocabularies read it as an organisation line (`IsOrganisationLine`: an organisation, or "X, known place"). The vocabularies alone admit an organisation line only when its closing mark is its sole prose clause, if it has one at all:
+  - never a list item, never a line over the header cap;
+  - "Acme Inc." is still one;
+  - one predicate is shared by the three-line reading (#2353 D8) and the fallback.
 
-Otherwise the entry has no organisation, and the CV is held back with the existing gate message, as a job written with no employer line is. The third line is evidence for the second and never the organisation, so the fallback still relocates nothing and the 2026-06-23 slot-order bind is untouched. A role over a header-shaped line with no form and no date below it ("Lagerarbetare" / "Fiktiva Lagret" / "Plockade order.") keeps that line as its employer, pinned by itself.
+Otherwise the entry has no organisation, and the CV is held back with the existing gate message, as a job written with no employer line is. The fallback still relocates nothing and the 2026-06-23 slot-order bind is untouched. A role over a header-shaped line with no form and no date below it ("Lagerarbetare" / "Fiktiva Lagret" / "Plockade order.") keeps that line as its employer, pinned by itself.
+
+**The third admission is deleted** (senior-cto-advisor, addendum 2 to Routing, round 1, 2026-11-30). Its ground:
+
+- shape cannot tell "Bröderna Exempels Måleri." from "Byggde webbplatser åt småföretag."; both end in a full stop, name no organisation form and stand above a date-only line;
+- keeping the clause saves a sentence as the employer, unflagged; deleting it holds the CV back with the existing message;
+- ADR 0071 puts an honest absence ahead of a confident error, and #1060's β-3 accepted the same trade: it holds back "Role / Period / Employer" with the employer in the document (`SplitTitleOrganization`).
+
+Measured with the deletion alone at `fd614d4d7` on 2026-11-30:
+
+- one existing pin turned red, the one rewritten and recorded under *Accepted and known* below;
+- no layout row moved;
+- the findings dump was byte-identical to main's.
 
 As the commit's message (`e7b0859c5`) states it: the "Kurs: Databaser 7,5 hp" education, the segmenter test's own fixture, moves its gate from `Promotable` to `Blocked` on `Resume.EducationInstitutionRequired`, a move the CTO named in advance (C-5); and in the layout corpus, run uncommitted on that commit, `docx-undated-roleonly-entry-with-blanks` moves from `PromotedInflated` to `Blocked` on `Resume.ExperienceCompanyRequired`, with no other row moving. Unchanged: a "Konsult" / "Acme Inc." entry keeps its organisation, undated and dated (read at the base and pinned).
+
+**Decision 3: the field reader does not split a sentence** (senior-cto-advisor, Routing, round 1, 2026-11-30, in its addendum's form (b)).
+
+- The field reader does not split text that ends in `. ! ? : ; ,` at a separator that also joins prose (", ", " at ", " på ", " hos "). The text it reads is the line with its trailing date removed.
+- Other separators still split: "Testledare — Kund Ett AB." reads.
+- A list item and a line over the header cap split as before, because the rule reads only the closing mark.
+- The rule lives in the field reader's own call (`CvLineShapes.TryReadEntryFields`). Rules A to C, `IsCompleteHeader` and `SplitsIntoFields` read `TryReadHeaderFields` unchanged.
+- The marks that end a sentence or a clause have one owner, `CvLineShapes`.
+- Ground: L3b's own ground, that a line must never become a field it is not. Also the anchor reading's, which asks the same question of the same text: a dated line whose text before the date ends a sentence is never a dated header (`EntryBoundariesSegmentationTests`, fixture "Vikarierade hos Volvo. 2019 – 2020").
+
+Measured 2026-11-30 at `6a2c718c3` (test-writer, round 1, M3):
+
+- "Arbetslivserfarenhet" / "Jag har arbetat som konsult på Exempelbolaget i tio år." saved Title "Jag har arbetat som konsult" and Organization "Exempelbolaget i tio år.", Promotable;
+- "Utbildning" / "Jag har läst mycket på egen hand." saved Institution "egen hand.";
+- both are now held back, on `Resume.ExperienceCompanyRequired` and `Resume.EducationInstitutionRequired`.
+
+The first form ruled (every prose line, list items included) held back bulleted education lists. Measured in a throwaway worktree, 2026-11-30: "• Kandidatexamen i datavetenskap, Exempeluniversitetet, 2015 – 2018" moved from Promotable to Blocked. It also gave one bulleted job the next job's bullet line as its employer. Form (b) reads those as before.
+
+**The list mark is not saved** (senior-cto-advisor, the same addendum). A title, employer, degree or school is saved without the list mark its line was written with ("• Testledare — Kund Ett AB" saves the title "Testledare"), using `CvLineShapes`' marker set. Measured first: the mark reached the saved CV.
+
+**Accepted and known** (D4):
+
+- a heading that ends in a full stop and joins its parts with "på", "hos", "at" or a comma ("Utvecklare på Exempel AB.") is held back, also when its dates follow on the same line;
+- a line with no closing mark still splits on such a separator, whatever its list mark or length ("• Jag har arbetat som konsult på Exempelbolaget i tio år");
+- "Målare" / "Bröderna Exempels Måleri." / "2020 – 2023": the line between the title and the dates is no longer the employer. It stays in the description, and the CV is held back on `Resume.ExperienceCompanyRequired`. Pinned as `TypedSectionRunsTests.Segment_RoleOverAProseLineOverADateOnlyLine_ReadsNoOrganisation_AcceptedAndKnown`.
 
 **What this leaves.** A CV whose job has a title and no employer is held back, and its owner can fix it only by editing the file and uploading it again, because both routes of the retired review step answer "not found" (measured 2026-11-29). The design that would save such a CV, with the entry moved word for word into a section under the user's own heading, is #2357. Klas answered on 2026-11-29, "Ja, som nästa PR (Rek.)", to option (a): "Build it as the next PR. The CV is saved, the entry is kept word for word under the user's own heading, and a CV whose only job would be moved this way is still held back." It is not built here.
 
@@ -260,7 +299,7 @@ As the commit messages state them, all dated 2026-11-29:
 | `6aa156074`, `a9c15bc85` | no row moves |
 | `eecb4064a` (ADR 0195) | the inline arm moves from `PromotedLossy` to `PromotedFaithful` (5 and 3), as pre-registered; no other row moves |
 
-**The corpus gate (Klas, 2026-11-29).** The driving session showed Klas the verdicts of every arm against main at `e6179a9f5`. Only the four new arms move, the 28 existing arms keep every verdict, count, gate, marker and digest, and the review's findings corpus is byte-identical to main's at 9 450 rows. Klas approved that diff and the behaviours it carries: "Ja, godkänn (Rek.)". The baseline was regenerated from that artifact in commit `d6e5b5a06`.
+**The corpus gate (Klas, 2026-11-29).** The driving session showed Klas the verdicts of every arm against main at `e6179a9f5`. Only the four new arms move, the 28 existing arms keep every verdict, count, gate, marker and digest, and the review's findings corpus is byte-identical to main's at 9 450 rows. Klas approved that diff and the behaviours it carries: "Ja, godkänn (Rek.)". The baseline was regenerated from that artifact in commit `d6e5b5a06`. Round 1 moved no layout row: reading C at `80a9732b7` (2026-11-30) is verbatim inside the committed baseline Klas approved, and the findings dump is byte-identical to main's (9 450 rows).
 
 ### Residuals — what changes, and #2346 closed as a known limit
 

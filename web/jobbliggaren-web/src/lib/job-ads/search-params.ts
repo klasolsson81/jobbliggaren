@@ -1,4 +1,9 @@
-import { Q_MIN_LENGTH, type JobAdSortBy } from "@/lib/dto/job-ads";
+import {
+  CONCEPT_ID_PATTERN,
+  MAX_CONCEPT_IDS,
+  Q_MIN_LENGTH,
+  type JobAdSortBy,
+} from "@/lib/dto/job-ads";
 
 /**
  * Centraliserad searchParams-builder för /jobb (F4). Hero-filter-popovers
@@ -126,6 +131,126 @@ export interface JobbUrlState {
   employer?: ReadonlyArray<string>;
   sortBy: JobAdSortBy;
   pageSize?: string;
+  // #2366 — values of a lens axis the user has set aside in the chip panel: shown as a chip,
+  // not filtered by. The axis fields above always hold the ACTIVE values, so no result consumer
+  // reads this. Optional like the view toggles above: a builder that does not carry it loses
+  // only the set-aside chips, never filters wrongly. Every writer normalises it against the
+  // active values ({@link normalizeParked}).
+  parked?: JobbParkedState;
+}
+
+/**
+ * #2366 — the axes whose values the /jobb chip panel can park. Omfattning is radio-single and q is
+ * free text, so neither is one.
+ */
+export const LENS_AXES = [
+  "region",
+  "municipality",
+  "occupationGroup",
+  "occupationName",
+  "employmentType",
+] as const;
+export type LensAxis = (typeof LENS_AXES)[number];
+
+/**
+ * The unit the chip panel narrows. Ort spans region and municipality and Yrke spans group and
+ * name, because the backend ORs each pair inside one dimension.
+ */
+export const LENS_GROUPS = {
+  ort: ["region", "municipality"],
+  yrke: ["occupationGroup", "occupationName"],
+  anstallning: ["employmentType"],
+} as const satisfies Record<string, ReadonlyArray<LensAxis>>;
+export type LensGroupId = keyof typeof LENS_GROUPS;
+
+export type JobbParkedState = Readonly<Record<LensAxis, ReadonlyArray<string>>>;
+
+export const EMPTY_PARKED: JobbParkedState = {
+  region: [],
+  municipality: [],
+  occupationGroup: [],
+  occupationName: [],
+  employmentType: [],
+};
+
+/**
+ * One query param per parked axis, in the axis params' own joined form. The two occupation keys
+ * carry the same Art. 9 values as `occupationGroup`/`occupationName`, so the edge scrubs them too
+ * (`edge-log-verdicts.ts`).
+ */
+export const PARKED_PARAM = {
+  region: "parkedRegion",
+  municipality: "parkedMunicipality",
+  occupationGroup: "parkedOccupationGroup",
+  occupationName: "parkedOccupationName",
+  employmentType: "parkedEmploymentType",
+} as const satisfies Readonly<Record<LensAxis, string>>;
+
+/**
+ * #2366 — the one rule for parked values, applied by every writer and by the page parser:
+ * - a value that is active is not parked;
+ * - a group with no active value keeps no parked value, since an empty group filters nothing and
+ *   a chip that claims otherwise would be false;
+ * - a value outside the concept-id grammar is dropped, so a hand-edited link cannot reach the
+ *   labels call or the backend validator;
+ * - an axis holds at most `MAX_CONCEPT_IDS` values active and parked together, so "Alla" can
+ *   always restore them into a list query the backend accepts.
+ */
+export function normalizeParked(
+  active: Pick<JobbUrlState, LensAxis>,
+  parked: Partial<Record<LensAxis, ReadonlyArray<string>>> | undefined
+): JobbParkedState {
+  if (parked === undefined) return EMPTY_PARKED;
+  const out: Record<LensAxis, ReadonlyArray<string>> = { ...EMPTY_PARKED };
+  for (const axes of Object.values(LENS_GROUPS)) {
+    if (!axes.some((axis) => active[axis].length > 0)) continue;
+    for (const axis of axes) {
+      const activeValues = new Set(active[axis]);
+      const room = MAX_CONCEPT_IDS - activeValues.size;
+      const kept = new Set<string>();
+      for (const value of parked[axis] ?? []) {
+        if (kept.size >= room) break;
+        if (CONCEPT_ID_PATTERN.test(value) && !activeValues.has(value)) kept.add(value);
+      }
+      out[axis] = [...kept];
+    }
+  }
+  return out;
+}
+
+/** #2366 — element-wise equality per axis; an absent state equals the empty one. */
+export function sameParked(
+  a: JobbParkedState | undefined,
+  b: JobbParkedState | undefined
+): boolean {
+  const left = a ?? EMPTY_PARKED;
+  const right = b ?? EMPTY_PARKED;
+  return LENS_AXES.every(
+    (axis) =>
+      left[axis].length === right[axis].length &&
+      left[axis].every((value, i) => value === right[axis][i])
+  );
+}
+
+/** #2366 — the parked params of a raw URL, normalised against its active values. */
+export function parseParkedParams(
+  raw: JobbRawSearchParams,
+  active: Pick<JobbUrlState, LensAxis>
+): JobbParkedState {
+  const lists: Partial<Record<LensAxis, ReadonlyArray<string>>> = {};
+  // Indexed by the param's literal name, so a raw field missing for a parked param fails to compile.
+  for (const axis of LENS_AXES) lists[axis] = toStringList(raw[PARKED_PARAM[axis]]);
+  return normalizeParked(active, lists);
+}
+
+/** Writes the parked params, last, after normalising them against `active`. */
+function setParked(
+  params: URLSearchParams,
+  active: Pick<JobbUrlState, LensAxis>,
+  parked: JobbParkedState | undefined
+): void {
+  const normalized = normalizeParked(active, parked);
+  for (const axis of LENS_AXES) setAxis(params, PARKED_PARAM[axis], normalized[axis]);
 }
 
 /**
@@ -428,6 +553,8 @@ export function buildJobbHref(state: JobbUrlState): string {
   if (q.length > 0) params.set("q", q);
   if (state.sortBy !== DEFAULT_SORT_BY) params.set("sortBy", state.sortBy);
   if (state.pageSize) params.set("pageSize", state.pageSize);
+  // #2366 — last, so a URL without set-aside chips keeps the form it has always had.
+  setParked(params, state, state.parked);
   const qs = params.toString();
   return qs.length > 0 ? `/jobb?${qs}` : "/jobb";
 }
@@ -488,6 +615,13 @@ export interface JobbRawSearchParams {
   // array for a repeated query param. Typing this `string` did not make it one;
   // it only hid the crash from `tsc`. Normalised by `parseQParam`.
   q?: string | string[];
+  // #2366 — the chip panel's set-aside values, carried so a page-2 click keeps the chips.
+  // Normalised by `parseParkedParams`.
+  parkedRegion?: string | string[];
+  parkedMunicipality?: string | string[];
+  parkedOccupationGroup?: string | string[];
+  parkedOccupationName?: string | string[];
+  parkedEmploymentType?: string | string[];
 }
 
 // Normaliserar string | string[] | undefined → string[] (tomma värden bort).
@@ -559,17 +693,24 @@ export function buildPageHref(
   // the two builders cannot drift on the URL contract. Parsing with
   // `toStringList` first is also what makes a legacy repeated-form arrival heal:
   // a page-2 link built from one comes out in the joined form.
-  setAxis(url, "occupationGroup", toStringList(params.occupationGroup));
-  setAxis(url, "occupationName", toStringList(params.occupationName));
-  setAxis(url, "region", toStringList(params.region));
+  const active: Pick<JobbUrlState, LensAxis> = {
+    region: toStringList(params.region),
+    municipality: toStringList(params.municipality),
+    occupationGroup: toStringList(params.occupationGroup),
+    occupationName: toStringList(params.occupationName),
+    employmentType: toStringList(params.employmentType),
+  };
+  setAxis(url, "occupationGroup", active.occupationGroup);
+  setAxis(url, "occupationName", active.occupationName);
+  setAxis(url, "region", active.region);
   // E2b — utan denna rad tappar sida-2-klicket kommun-filtret (samma
   // felklass som F3 B-FIX; buildPageHref är en ANDRA URL-builder vid
   // sidan av buildJobbHref — architect-dom fråga 4.1).
-  setAxis(url, "municipality", toStringList(params.municipality));
+  setAxis(url, "municipality", active.municipality);
   // Klass 2 — utan dessa tappar sida-2-klicket anställningsform/omfattning
   // (samma felklass som municipality ovan; buildPageHref är en andra URL-
   // builder vid sidan av buildJobbHref).
-  setAxis(url, "employmentType", toStringList(params.employmentType));
+  setAxis(url, "employmentType", active.employmentType);
   setAxis(url, "worktimeExtent", toStringList(params.worktimeExtent));
   // STEG 5 — utan denna rad tappar sida-2-klicket grad-filtret (samma felklass
   // som municipality/Klass-2 ovan; buildPageHref är en andra URL-builder vid
@@ -606,6 +747,8 @@ export function buildPageHref(
   // upprepat ?q= inte längre kraschar länkbyggaren (`q.trim is not a function`).
   const clampedQ = parseQParam(params.q);
   if (clampedQ) url.set("q", clampedQ);
+  // #2366 — without this a page-2 click drops the set-aside chips. Same writer as buildJobbHref.
+  setParked(url, active, parseParkedParams(params, active));
   const qs = url.toString();
   return qs.length > 0 ? `/jobb?${qs}` : "/jobb";
 }

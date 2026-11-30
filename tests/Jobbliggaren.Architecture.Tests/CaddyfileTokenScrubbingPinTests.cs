@@ -157,6 +157,8 @@ public class CaddyfileTokenScrubbingPinTests
     /// filed under them (<c>ReligiousOccupationGroups</c>), so a request carrying one reveals a faith,
     /// Art. 9(1). The edge cannot tell those values from the rest, so both keys go. Their inventory is
     /// <c>web/jobbliggaren-web/src/lib/job-ads/edge-log-verdicts.ts</c>.
+    /// <c>parkedOccupationGroup</c> and <c>parkedOccupationName</c> (#2366) carry the same values once the
+    /// user sets them aside in the chip panel, so the same ground holds; same inventory.
     /// </para>
     /// <para>
     /// <b>What decides whether a name belongs here.</b> Scrub when the value's content is
@@ -189,7 +191,7 @@ public class CaddyfileTokenScrubbingPinTests
     private static readonly string[] AppSurfaceScrubbedParameters =
         ["employer", "q", "userId", "namn", "eventType", "aggregateType", "prefix",
          "code", "state", "hd", "error_description", "id", "next",
-         "occupationGroup", "occupationName"];
+         "occupationGroup", "occupationName", "parkedOccupationGroup", "parkedOccupationName"];
 
     private static readonly Regex TokenLink = new(
         @"https://\S+/logga-in/lank\?\S+",

@@ -404,3 +404,66 @@ edit in this very PR desynchronised it unnoticed.
 - ADR 0062 Amendment 2026-06-13 — the precedent that a filter-semantic change is an amendment
 - ADR 0087 D6/D8(c) — org.nr as canonical key, and the surfacing guard
 - ADR 0043 — the taxonomy snapshot the first block reads
+
+---
+
+## Amendment 2026-12-01 — the /jobb URL carries set-aside chip values, and the chip panel reads them (#2366)
+
+**Datum:** 2026-12-01
+**Källa:** [#2366](https://github.com/klasolsson81/jobbliggaren/issues/2366). A test user found the flat chip row on
+/jobb cluttered and asked to see one value's jobs without losing the others. Klas chose variant B on 2026-11-30:
+grouped rows, an "Alla N" chip, a value click narrows its group and sets the rest aside, an empty active set
+returns to "Alla", and group chips have no ×. PR #2370 delivered the URL half; PR 2 the panel.
+**Beslutsfattare:** Klas (variant B); `senior-cto-advisor` (rulings 1–3, 2026-12-01); `dotnet-architect`
+(the labels field, recommendation 3 on PR #2370 and the shape on PR 2).
+**Status:** Accepted 2026-12-01.
+
+**The contract.** Beslut B's axis params keep meaning what they always meant: the **active** values, the ones the
+list is filtered by. Values the user set aside go in five optional params, `parkedRegion`, `parkedMunicipality`,
+`parkedOccupationGroup`, `parkedOccupationName` and `parkedEmploymentType`, in the axis params' own joined form,
+written last. One rule, `normalizeParked`, normalises them in every writer and in the page's parser:
+- an active value is not parked;
+- a group with no active value parks nothing;
+- a value outside the concept-id grammar is dropped;
+- an axis holds at most `MaxConceptIds` values active and parked together, so "Alla" always restores a valid query.
+
+Parked values are no part of the search. They are not in the results' Suspense key, not compared by
+`sameUrlState`, not in the capture body (ADR 0060), and no result consumer reads them. A producer that drops them
+loses the chips, never the right results. The two parked occupation keys carry the same Art. 9 values as
+`occupationGroup`/`occupationName` (#2294), so the edge deletes them from the logged query like those two.
+
+**Rejected: the full set in the axis params plus a lens param.** It would have made every reader of the axis
+params (the list query, the facet counts, the capture, the replay, the edge log and the backend) apply the lens
+before reading, and a reader that did not would filter wrongly. The chosen form leaves every existing reader
+correct unchanged.
+
+**The groups.** A lens group is the unit the backend ORs inside one dimension: Ort spans region and municipality,
+Yrke spans occupation group and occupation name, Anställning is employment type. Omfattning is radio-single and q
+is free text, so neither is a lens group.
+
+**Distans sits in the Ort row and is no lens axis** (`senior-cto-advisor`, ruling 1). The backend unions it into
+the place predicate, so a narrowed Ort row that left it out would misstate the list. It renders as a static
+element: no button, never parked, not counted in "Alla N", untouched by a lens click. A Distans-only place filter
+renders the Ort row. The junior filter is AND-ed with the others, so leaving it out makes no shown chip false, and
+it has no chip.
+
+**A set-aside value its active wider value covers is dropped** (`senior-cto-advisor`, ruling 2). A parked
+municipality whose region is active, or a parked occupation name whose group is active, is listed anyway, so a
+chip calling it set aside would be false. The Yrke popover already shows such a name as included. The labels
+endpoint names each value's wider value (ADR 0043 Amendment 2026-12-01), and the panel drops covered values where
+it derives the chips and in every write; the popover writers do not. The relation is JobTech's classification,
+not a guarantee that every ad of the narrower value falls inside the wider one. The state arises when the Ort
+popover picks the whole region of a parked municipality, and when a lens click narrows Yrke to a group from an
+all-state that holds the group and one of its own names (the name picked first and the group second, since the
+other order is blocked: `jobb-yrke-popover.tsx:116`, `jobb-yrke-popover.test.tsx:482` and `:494`). Accepted
+trade-off: a pruned value is not restored by "Alla", as `toggleWholeRegion` already drops a region's
+municipalities.
+
+**Capture** is ADR 0060 Amendment 2026-12-01: a lens click stores nothing.
+
+### Referenser
+
+- [#2366](https://github.com/klasolsson81/jobbliggaren/issues/2366) · PR #2370 (PR 1, URL and edge scrub) · PR 2 (the panel)
+- ADR 0043 Amendment 2026-12-01 — the labels response's wider value · ADR 0060 Amendment 2026-12-01 — capture
+- `web/jobbliggaren-web/src/lib/job-ads/search-params.ts` (`normalizeParked`, `LENS_GROUPS`),
+  `web/jobbliggaren-web/src/lib/job-ads/chip-models.ts` (`buildChipGroups`, `applyLensClick`, `pruneCoveredParked`)

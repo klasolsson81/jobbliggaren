@@ -25,7 +25,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <para><b>Whether entries follow (#2345, ADR 0195).</b> Two readings ask whether dated entries
 /// follow a line, through <see cref="EntryBoundaries.DocumentAnchors"/>, from the lines and the
 /// organisation forms only, so every caller still gets one answer. An entry anchored only by a place
-/// is not counted, which errs toward not reading the heading.</para>
+/// is not counted.</para>
 /// </summary>
 internal static class CvHeadingDetector
 {
@@ -58,8 +58,8 @@ internal static class CvHeadingDetector
         for (var i = 0; i < lines.Length; i++)
         {
             shapes[i] = Classify(lines, i, lexicon);
-            readsEntries |= IsCandidate(shapes[i], ParsedSectionKind.Experience)
-                || IsCandidate(shapes[i], ParsedSectionKind.Education);
+            readsEntries |= IsLabelCandidate(shapes[i], ParsedSectionKind.Experience)
+                || IsLabelCandidate(shapes[i], ParsedSectionKind.Education);
         }
 
         CandidateReading[]? underExperience = null;
@@ -86,13 +86,14 @@ internal static class CvHeadingDetector
             // with a heading word ("Erfarenhet: över 10 år inom IT.") stays in the section it sits
             // in. Two exceptions read whether entries follow (ADR 0195): outside Experience and
             // Education, an inline Experience or Education heading registers over at least two
-            // entries (D4(b)); inside them, a colon heading of another kind registers when its first
-            // line starts an entry, and is a label of the entry it sits in when one starts further
-            // down (R1, R4).
+            // entries (D4(b)); inside them, a free or list heading written with a colon, an inline
+            // heading of the other entry kind and an inline heading of their own kind with no blank
+            // line above it register when their first line starts an entry, and are a label of the
+            // entry they sit in when one starts further down (R1, R4, senior-cto-advisor 2026-11-30).
             bool registers;
             if (section is { } kind && IsEntryKind(kind) && IsLabelCandidate(shape, kind))
             {
-                var reading = (kind == ParsedSectionKind.Experience ? underExperience : underEducation)![i];
+                var reading = ReadingUnder(kind, i, underExperience, underEducation);
                 if (reading.Kind == ReadingKind.Label)
                     AddLabel(labels, i, reading.LabelEnd);
                 registers = Registers(shape, reading);
@@ -100,8 +101,7 @@ internal static class CvHeadingDetector
             else if (section is not { } current || !IsEntryKind(current))
             {
                 registers = shape.Kind is { } own && IsEntryKind(own) && IsConfirmable(shape, own)
-                    ? (own == ParsedSectionKind.Experience ? underExperience : underEducation)![i].Kind
-                        == ReadingKind.Confirmed
+                    ? ReadingUnder(own, i, underExperience, underEducation).Confirmed
                     : shape.Whole || shape.AtBoundary;
             }
             else
@@ -222,25 +222,22 @@ internal static class CvHeadingDetector
     private static ParsedSectionKind OtherEntryKind(ParsedSectionKind kind) =>
         kind == ParsedSectionKind.Experience ? ParsedSectionKind.Education : ParsedSectionKind.Experience;
 
-    private static bool IsCandidate(HeadingShape shape, ParsedSectionKind kind) =>
-        IsLabelCandidate(shape, kind) || IsConfirmable(shape, kind);
-
-    // R1 and R4: inside `kind`, a whole-line heading of another kind written with a colon, or an inline
-    // heading of the other entry kind, would end the section; whether it does depends on what follows.
+    // R1, R4 and senior-cto-advisor 2026-11-30 (Decisions 1 and 5): inside `kind`, the lines whose
+    // reading depends on what follows them. They are a whole-line free or list heading written with a
+    // colon, an inline heading of the other entry kind, and an inline heading of `kind` with no blank
+    // line above it. The other entry kind's whole-line heading is none of them.
     private static bool IsLabelCandidate(HeadingShape shape, ParsedSectionKind kind) =>
-        (shape.Whole && shape.Colon && shape.Kind != kind)
-        || (shape.Inline && shape.Kind == OtherEntryKind(kind));
+        (shape.Whole && shape.Colon && shape.Kind != kind && shape.Kind != OtherEntryKind(kind))
+        || (shape.Inline && shape.Kind == OtherEntryKind(kind))
+        || IsConfirmable(shape, kind);
 
     // D4(b): an inline heading of `kind` with no blank line above it, read outside Experience and Education.
     private static bool IsConfirmable(HeadingShape shape, ParsedSectionKind kind) =>
         shape.Inline && shape.Kind == kind && !shape.AtBoundary;
 
-    // Inside `kind`, the lines that register a heading whatever follows them: a whole-line heading
-    // without a colon or of `kind` itself, and an inline heading at a section boundary of any kind but
-    // the other entry kind.
-    private static bool EndsBlock(HeadingShape shape, ParsedSectionKind kind) =>
-        (shape.Whole && (!shape.Colon || shape.Kind == kind))
-        || (shape.Inline && shape.AtBoundary && shape.Kind != OtherEntryKind(kind));
+    // A line that is no candidate under the sweep's kind registers as before: a whole-line heading, or
+    // an inline heading at a boundary.
+    private static bool EndsBlock(HeadingShape shape) => shape.Whole || (shape.Inline && shape.AtBoundary);
 
     private static bool Registers(HeadingShape shape, CandidateReading reading) => reading.Kind switch
     {
@@ -248,6 +245,13 @@ internal static class CvHeadingDetector
         ReadingKind.AsToday => shape.Whole || shape.AtBoundary,
         _ => false,
     };
+
+    // The line's reading under `kind`, or none when the document holds no candidate and no sweep ran.
+    private static CandidateReading ReadingUnder(
+        ParsedSectionKind kind, int line, CandidateReading[]? underExperience, CandidateReading[]? underEducation) =>
+        (kind == ParsedSectionKind.Experience ? underExperience : underEducation) is { } readings
+            ? readings[line]
+            : default;
 
     // Every candidate's reading under `kind`, right to left (senior-cto-advisor 2026-11-29, C-1). A
     // candidate's block runs from its first content line to the nearest later line that registers a
@@ -265,19 +269,23 @@ internal static class CvHeadingDetector
             if (IsLabelCandidate(shape, kind))
             {
                 readings[i] = ReadLabelCandidate(shape, i, nextContent, blockEnd, anchors);
+
+                // The same line outside Experience and Education is read by D4(b)'s count instead.
+                if (IsConfirmable(shape, kind))
+                {
+                    readings[i] = readings[i] with
+                    {
+                        Confirmed = anchors.AnchorCountUpTo(new(i, blockEnd, shape.InlineContent), ConfirmingAnchors)
+                            >= ConfirmingAnchors,
+                    };
+                }
+
                 if (Registers(shape, readings[i]))
                     blockEnd = i;
             }
-            else
+            else if (EndsBlock(shape))
             {
-                if (IsConfirmable(shape, kind)
-                    && anchors.AnchorCountUpTo(new(i, blockEnd, shape.InlineContent), ConfirmingAnchors) >= ConfirmingAnchors)
-                {
-                    readings[i] = new CandidateReading(ReadingKind.Confirmed);
-                }
-
-                if (EndsBlock(shape, kind))
-                    blockEnd = i;
+                blockEnd = i;
             }
 
             if (!shape.Blank)
@@ -320,10 +328,10 @@ internal static class CvHeadingDetector
         AsToday,
         Heading,
         Label,
-        Confirmed,
     }
 
-    private readonly record struct CandidateReading(ReadingKind Kind, int LabelEnd = 0);
+    // Confirmed is D4(b)'s count, read when the line stands outside Experience and Education.
+    private readonly record struct CandidateReading(ReadingKind Kind, int LabelEnd = 0, bool Confirmed = false);
 
     // What one line could be: blank, a whole-line heading, a typed heading with its first content line
     // after a colon, or content. Kind, FreeId, Matched and Heading are DetectedHeading's.

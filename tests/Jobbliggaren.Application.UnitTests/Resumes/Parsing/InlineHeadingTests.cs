@@ -349,6 +349,132 @@ public class InlineHeadingTests
         routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Kurser:", "Databaser, Nätverk"]);
     }
 
+    // ── Decision 1 (senior-cto-advisor 2026-11-30): the other entry kind's whole-line heading ────
+
+    // code-reviewer's probes A–C: an intro under "Utbildning:" made the heading a label, and the degrees
+    // were saved as jobs (mirrored, the jobs as degrees).
+    [Fact]
+    public void Detect_ColonEducationHeadingAboveAnIntroInsideExperience_IsTheEducationHeading()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Ledde testarbetet.", "Utbildning:", "Mina utbildningar i urval.",
+            "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Gymnasieexamen — Exempelgymnasiet 2009 – 2012");
+
+        reading.Headings.Select(h => (h.Line, h.Kind))
+            .ShouldBe([(0, ParsedSectionKind.Experience), (3, ParsedSectionKind.Education)]);
+        reading.Labels.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Detect_ColonExperienceHeadingAboveAnIntroInsideEducation_IsTheExperienceHeading() =>
+        Detect("Utbildning", "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Erfarenhet:",
+                "Jag har arbetat som konsult i tio år.", JobOne, JobTwo)
+            .Headings.Select(h => (h.Line, h.Kind))
+            .ShouldBe([(0, ParsedSectionKind.Education), (2, ParsedSectionKind.Experience)]);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Segment_ColonEducationHeadingAboveAnIntroAfterTheJobs_ReadsTheDegreesAsEducation(bool blanks)
+    {
+        string[] lines = blanks
+            ? ["Erfarenhet", "", "Testledare — Kund Ett AB", "2020 – 2023", "", "Utbildning:", "", "Mina utbildningar i urval.", "",
+                "Civilingenjör — Exempeluniversitetet", "2012 – 2017", "", "Gymnasieexamen — Exempelgymnasiet", "2009 – 2012"]
+            : ["Erfarenhet", JobOne, "Ledde testarbetet.", "Utbildning:", "Mina utbildningar i urval.",
+                "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Gymnasieexamen — Exempelgymnasiet 2009 – 2012"];
+
+        var content = _sut.Segment(Cv(lines)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Organization.ShouldBe("Kund Ett AB");
+        content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
+        var routed = content.Sections.ShouldHaveSingleItem();
+        routed.Heading.ShouldBe("Utbildning");
+        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Mina utbildningar i urval."]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Segment_ColonExperienceHeadingAboveAnIntroAfterTheDegrees_ReadsTheJobsAsExperience(bool blanks)
+    {
+        string[] lines = blanks
+            ? ["Utbildning", "", "Civilingenjör — Exempeluniversitetet", "2012 – 2017", "", "Erfarenhet:", "",
+                "Jag har arbetat som konsult i tio år.", "", "Testledare — Kund Ett AB", "2020 – 2023", "",
+                "Testare — Kund Två AB", "2017 – 2020"]
+            : ["Utbildning", "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Erfarenhet:",
+                "Jag har arbetat som konsult i tio år.", JobOne, JobTwo];
+
+        var content = _sut.Segment(Cv(lines)).Content;
+
+        content.Education.ShouldHaveSingleItem().Institution.ShouldBe("Exempeluniversitetet");
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        var routed = content.Sections.ShouldHaveSingleItem();
+        routed.Heading.ShouldBe("Erfarenhet");
+        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Jag har arbetat som konsult i tio år."]);
+    }
+
+    // Decision 1: written on a line of its own as a label inside a job, "Utbildning:" starts the
+    // education section, as before this PR, so the job below it is read as a degree.
+    [Fact]
+    public void Segment_ColonEducationHeadingWrittenAsALabelInsideAJob_StartsTheEducationSection_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv("Erfarenhet", JobOne, "Utbildning:", "Intern kurs i testledning.", JobTwo)).Content;
+
+        content.Experience.ShouldHaveSingleItem().Organization.ShouldBe("Kund Ett AB");
+        content.Education.ShouldHaveSingleItem().Institution.ShouldBe("Kund Två AB");
+    }
+
+    // Decision 1: a list heading written with a colon over an intro inside a job stays a label of that job.
+    [Fact]
+    public void Segment_ColonSkillsHeadingOverAnIntroInsideAJob_FoldsIntoTheJob_AcceptedAndKnown()
+    {
+        var content = _sut.Segment(Cv("Erfarenhet", JobOne, "Kompetenser:", "Testautomatisering och testledning.", JobTwo)).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Experience[0].Description.ShouldBe("Kompetenser:\nTestautomatisering och testledning.");
+        content.Skills.ShouldBeEmpty();
+    }
+
+    // ── Decision 5 (senior-cto-advisor 2026-11-30): an inline heading of the section's own kind ──
+
+    // test-writer m1: the second job used to be a line in the first job's description.
+    [Fact]
+    public void Detect_InlineHeadingOfTheSameKindWhoseRemainderStartsAnEntry_IsAHeading() =>
+        Detect("Erfarenhet", JobOne, "Ledde testarbetet.", "Erfarenhet: " + JobTwo, "Konsult — Kund Tre AB 2015 – 2017")
+            .Headings.Select(h => h.Line).ShouldBe([0, 3]);
+
+    [Fact]
+    public void Segment_InlineHeadingOfTheSameKindWhoseRemainderStartsAnEntry_ReadsEveryJob()
+    {
+        var content = _sut.Segment(Cv(
+            "Erfarenhet", JobOne, "Ledde testarbetet.", "Erfarenhet: " + JobTwo, "Konsult — Kund Tre AB 2015 – 2017")).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB", "Kund Tre AB"]);
+        content.Experience[0].Description.ShouldBe("Ledde testarbetet.");
+    }
+
+    [Fact]
+    public void Detect_InlineHeadingOfTheSameKindAboveALaterEntry_IsALabel()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Erfarenhet: 5 år inom test.", JobTwo);
+
+        reading.Headings.ShouldHaveSingleItem().Line.ShouldBe(0);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
+    }
+
+    [Fact]
+    public void Segment_InlineHeadingOfTheSameKindAboveALaterEntry_StaysInTheJobAbove()
+    {
+        var content = _sut.Segment(Cv("Erfarenhet", JobOne, "Erfarenhet: 5 år inom test.", JobTwo)).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Experience[0].Description.ShouldBe("Erfarenhet: 5 år inom test.");
+    }
+
+    [Fact]
+    public void Detect_InlineLabelOfTheSameKindWhoseRemainderEndsInADateRange_IsAHeading_AcceptedAndKnown() =>
+        Detect("Erfarenhet", JobOne, "Erfarenhet: Intern kurs — Exempelakademin 2019 – 2020", JobTwo)
+            .Headings.Select(h => h.Line).ShouldBe([0, 2]);
+
     // ── R4: an inline heading of the other entry kind ────────────────────────────────────────
 
     [Fact]

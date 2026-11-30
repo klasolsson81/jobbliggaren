@@ -151,7 +151,7 @@ cd /opt/jobbliggaren
 #    Nothing here repeats it; it carries the guards this step needs.
 
 # 2. (GO) The account, then the directory it owns. Order matters: the tmpfiles line names the account.
-#    Debian 13 ships neither drop-in directory on this box; `install` into a missing one fails.
+#    /etc/sysusers.d did not exist on this box; `install` into a missing directory fails.
 sudo install -d -m 0755 /etc/sysusers.d /etc/tmpfiles.d
 sudo install -m 0644 deploy/systemd/jobbliggaren-observe-sysusers.conf /etc/sysusers.d/jobbliggaren-observe.conf
 sudo systemd-sysusers /etc/sysusers.d/jobbliggaren-observe.conf
@@ -193,9 +193,6 @@ sudo systemctl start jobbliggaren-observe.service
 journalctl -u jobbliggaren-observe.service -n 20 --no-pager
 systemctl list-timers jobbliggaren-observe
 ```
-
-Write step 4's result (the date, the published states, the three counts and the property string) into §8 in the
-next PR that touches this file.
 
 The sampler is deliberately not in the heartbeat's floor timers (`jobbliggaren-heartbeat.sh`): its reader is
 the card, and a stopped sampler shows there as an old observation.
@@ -240,5 +237,5 @@ own design.
 | Date | Step | Result |
 |---|---|---|
 | 2026-10-10 | 2 | Account `jbl-observe` created (nologin, no home); `/run/jobbliggaren/observations` reads `755 jbl-observe:jbl-observe`. The first attempt failed because `/etc/sysusers.d` did not exist; the `install -d` line in section 5 is that repair. |
-| 2026-10-10 | 4 | One start of the installed unit published `{"lastSuccess":{"state":"missing"},"timer":{"state":"inactive"}}`. Entry counts without and under `InaccessiblePaths=`: host-secrets 0/0, secrets 10/0, `/etc/jobbliggaren` 1/0. |
+| 2026-10-10 | 4 | One start of the installed unit published `{"lastSuccess":{"state":"missing"},"timer":{"state":"inactive"}}`. Entry counts without and under `InaccessiblePaths=-/run/jobbliggaren/host-secrets -/run/jobbliggaren/secrets -/etc/jobbliggaren`: host-secrets 0/0, secrets 10/0, `/etc/jobbliggaren` 1/0. |
 | 2026-10-10 | 6 | `jobbliggaren-observe.timer` enabled; it fires every minute, no failed units, and the api container lists `backup.json` through its read-only mount. |

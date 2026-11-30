@@ -172,12 +172,11 @@ does not exist here.
 
 ## 3. After every reboot — inject
 
-⛔ **BEFORE YOU RUN THAT COMMAND — since 2026-08-18 the injection IS the firing of the log archive,
-and there is no second gate after it.** Shipping used to take TWO acts: inject the credential **and**
-arm the archive timers, the second performed by someone reading `log-sink.md` §2's precondition. Both
-timers are armed now, so it takes ONE. The injection creates `Backup__RcloneConfigBase64`, both
-services' `ConditionPathExists` starts passing, and `jobbliggaren-logship.timer` (`OnCalendar=*:17`,
-`Persistent=true`) fires within the hour with no cursor — the whole-journal run.
+⛔ **BEFORE YOU RUN THAT COMMAND — with the archive timers enabled, the injection IS the firing of
+the log archive, and there is no second gate after it.** The injection creates
+`Backup__RcloneConfigBase64`, both services' `ConditionPathExists` starts passing, and
+`jobbliggaren-logship.timer` (`OnCalendar=*:17`, `Persistent=true`) fires within the hour with no
+cursor — the whole-journal run.
 **Re-measure the journal here.** The discharge recorded later in this section is dated and is never
 inherited.
 
@@ -185,16 +184,11 @@ If it cannot be re-measured in this visit, disarm **both** timers before injecti
 
 ```bash
 sudo systemctl disable --now jobbliggaren-logship.timer jobbliggaren-logship-fresh.timer
-# … measure the journal, then — ONLY IF IT MEASURES CLEAN — re-arm BOTH. A vacuum produces that
-# state; a further rotation does not. The re-arm is a duty, not a courtesy:
-sudo systemctl enable --now jobbliggaren-logship.timer jobbliggaren-logship-fresh.timer
 ```
 
-⚠ **The re-arm is owed precisely BECAUSE the disarm is invisible.** It takes down the archive and
-`-fresh`, its only staleness probe, in one command — and no `floor-timer-down=` fires to remind
-anyone the archive is off, because the pair is off `FLOOR_TIMERS` since 2026-11-29 (#2359). ADR 0126's "What this
-decision does NOT do" names journal erasure among what local detection cannot see; the off-box
-archive is that mitigation.
+⚠ A disarm takes down the archive and `-fresh`, its only staleness probe, in one command; re-arming
+is #2359. ADR 0126's "What this decision does NOT do" names journal erasure among what local
+detection cannot see; the off-box archive is that mitigation.
 
 ⚠ **Disarming the shipping timer alone is the trap, and it fails in the more dangerous direction.**
 `-fresh` carries the same `ConditionPathExists`, so its shield lifts at the same injection; `--check`
@@ -369,7 +363,7 @@ sudo flock /run/jobbliggaren-reconcile.lock git -C /opt/jobbliggaren merge --ff-
 ```
 
 **Then start the archive by hand, once — MANDATORY, not tidiness, whenever
-`jobbliggaren-logship.timer` is ENABLED** (#1175; it has been since 2026-08-18):
+`jobbliggaren-logship.timer` is ENABLED**:
 
 ```bash
 sudo systemctl start jobbliggaren-logship.service
@@ -382,8 +376,7 @@ this: the catch-up firing happened at boot, when there was still no credential. 
 the alarm stays lit until the next `:17`, up to an hour, which is exactly the always-lit surface
 these units are written against.
 
-**And since 2026-08-18 that alarm is a PAGE rather than a lit lamp**, because both logship timers are
-now ENABLED — before that `-fresh` never fired at all. The surface is **P1** (failed units), not the
+**That alarm is a PAGE rather than a lit lamp.** The surface is **P1** (failed units), not the
 floor: `check_floor_timers` reads `is-enabled`/`is-active` on TIMERS and is unmoved by a failed
 service. `--check` dies on the absent stamp (`shipping has never succeeded`), `-fresh` fires
 at `:00` **before** the shipping timer's `*:17`, and a failed unit puts M-7's P1 into /fail every 15

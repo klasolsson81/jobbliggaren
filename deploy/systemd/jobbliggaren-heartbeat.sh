@@ -63,17 +63,12 @@ readonly AUDIT_RULES_FILE=/etc/audit/rules.d/zz-jobbliggaren.rules
 # The host-only timer stays out for exactly that reason until #197's credential exists.
 #
 # THE LOGSHIP PAIR IS NOT ON THE LIST, AND RETURNS IN THE CHANGE THAT RE-ARMS IT (#2359).
-# It joined 2026-08-18, the day it was enabled on the box (#1175), and left 2026-11-29: both
-# timers had been disabled on the box since 2026-10-19, so P3 failed on every run from then on.
-# The expecter notifies on the transition, so that one standing failure left P1-P5 unable to
-# page for the whole window. The trigger above runs in both directions, in mirrored order: a
-# timer is enabled before the list naming it reaches the box, and a list without it reaches the
-# box before a disable that is meant to last.
+# The trigger above runs in both directions, in mirrored order: a timer is enabled before the
+# list naming it reaches the box, and a list without it reaches the box before a disable that
+# is meant to last.
 #
 # While the pair is off the list, a disabled logship timer is on NO automated surface: P1 sees
-# no failure (the service skips) and P2 never considers it (a disabled timer is absent from its
-# input). A disarm takes BOTH timers: with the credential present, `-fresh` left armed alone
-# fails on the stale stamp and latches P1. log-sink.md §2 carries the commands.
+# no failure and P2 never considers it (a disabled timer is absent from its input).
 #
 # THE PRUNE TIMER JOINED 2026-09-03, the day it was enabled on the box (#1170), on the same
 # trigger and not on its install — here the two happened in one visit, so this entry names the

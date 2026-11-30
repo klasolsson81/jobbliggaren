@@ -8,10 +8,10 @@
 # its ConditionPathExists makes a run without the upload credential SKIP — inactive, logged,
 # explicitly not failed. So an archive that never once succeeds is invisible to every surface
 # M-7 reads: P1 lists failed units and this one is not failed, P2 lists enabled timers that are
-# inactive and this one is enabled and active, and P3's FLOOR_TIMERS -- which names this timer
-# since 2026-08-18 -- measures only that the TIMER is armed, never that a run shipped. All three
-# surfaces are satisfied by a pair that skips every hour forever. The stamp is the only thing that
-# separates "shipping" from "skipping every hour", and this unit is what reads it.
+# inactive and this one is enabled and active, and P3's FLOOR_TIMERS measures only that a named
+# TIMER is armed, never that a run shipped. All three surfaces are satisfied by a pair that skips
+# every hour forever. The stamp is the only thing that separates "shipping" from "skipping every
+# hour", and this unit is what reads it.
 Description=Jobbliggaren: verify the off-box log archive is not stale
 Documentation=https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/log-sink.md
 
@@ -51,9 +51,7 @@ ExecStart=/opt/jobbliggaren/deploy/systemd/jobbliggaren-logship.sh --check
 # HOW FAST depends on the credential, and after a reboot there is none. logship.timer is
 # Persistent=true, so a missed window archives on boot — but only if the credential is already
 # there, and on this box it is not until an operator injects it. So the honest bound is: the probe
-# stays lit from injection until the next :17, up to an hour, unless the operator runs
-# `systemctl start jobbliggaren-logship.service` right after injecting. master-key-ops.md's
-# injection procedure carries that line for exactly this reason.
+# stays lit from injection until the next :17, up to an hour.
 RemainAfterExit=no
 
 # NO [Install] SECTION — the timer enables this pair, the same discipline as the three other

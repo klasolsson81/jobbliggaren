@@ -485,26 +485,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return new TypedEntryParse(entries, routed);
     }
 
-    // The typed reading before #2347: one entry per blank-line run, and #2249's lead in a body without
-    // blank lines.
+    // The typed reading before #2347: one entry per blank-line run.
     private static TypedEntryParse ReadPerRun(
         List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary)
     {
         var entries = new List<Entry>();
-        var routed = new List<ParsedSection>();
         foreach (var segment in segments)
         {
             if (segment.Kind != kind || segment.Body.Length == 0)
                 continue;
 
             var split = SplitEntries(segment.BodyLines, fullName, vocabulary);
-            if (split.Lead.Count > 0)
-                routed.Add(new ParsedSection(segment.Heading, [new ParsedSectionEntry(null, split.Lead)]));
-
             entries.AddRange(split.Entries);
         }
 
-        return new TypedEntryParse(entries, routed);
+        return new TypedEntryParse(entries, []);
     }
 
     // #856: the outcome of parsing a typed list block. Kept = the short atoms that stay skills/

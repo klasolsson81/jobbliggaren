@@ -125,6 +125,17 @@ public class TypedSectionRunsTests
             .ShouldBe(["Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet."]);
     }
 
+    // #2249: a line that ends in a clause mark is never a header line, so below a first entry it starts no
+    // entry of its own.
+    [Theory]
+    [InlineData("Testare,")]
+    [InlineData("Testare;")]
+    public void EntryBoundaries_LineEndingInAClauseMarkAboveAnOrganisationLineAndItsDates_StartsNoEntry(string role) =>
+        EntryBoundaries.Split(
+                Lines("Testledare", "Kund Ett AB", "2020 – 2023", "Ledde testarbetet.", role, "Kund Två AB", "2017 – 2020"),
+                excludedName: null, Vocabulary)
+            .ShouldNotBeNull().Entries.ShouldHaveSingleItem();
+
     [Fact]
     public void EntryBoundaries_SplitWithADatedLineAboveItsOnlyAnchor_ReturnsNull() =>
         EntryBoundaries.Split(
@@ -769,6 +780,18 @@ public class TypedSectionRunsTests
         education.RawText.ShouldEndWith("- Gymnasieexamen, Exempelgymnasiet 2012 – 2015");
     }
 
+    // An employer line written as a bullet beside its period is read through its form and its place, and
+    // the employer is saved without the bullet.
+    [Fact]
+    public void Segment_EmployerLineWrittenAsABulletBesideItsPeriod_ReadsTheEmployerWithoutItsMark()
+    {
+        var experience = _sut.Segment(Cv(false, Experience, ["• Exempel AB, Göteborg", "2020 – 2023"]))
+            .Content.Experience.ShouldHaveSingleItem();
+
+        experience.Title.ShouldBeNull();
+        experience.Organization.ShouldBe("Exempel AB, Göteborg");
+    }
+
     // P8, through to the saved CV: the title is saved without the bullet.
     [Fact]
     public void ToContentDto_BulletedJobHeaderJoinedByADash_SavesTheTitleWithoutTheBullet()
@@ -799,6 +822,21 @@ public class TypedSectionRunsTests
     public void AutoPromoteGate_RoleOverABulletNamingACompanyOverItsDates_ReadsNoEmployerAndIsBlocked()
     {
         var cv = Cv(false, Experience, ["Projektledare", "• Ansvarade för leveranser till Exempel AB", "2019 – 2021"]);
+        var result = _sut.Segment(cv);
+
+        result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();
+        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
+            .ShouldBe("Resume.ExperienceCompanyRequired");
+    }
+
+    // Nor a line over the header cap, even with no closing mark.
+    [Fact]
+    public void AutoPromoteGate_RoleOverALineOverTheHeaderCapNamingACompany_ReadsNoEmployerAndIsBlocked()
+    {
+        const string line =
+            "Ansvarade för leveranser, inköp och avtal med underleverantörer i hela Norden under flera år för kunder hos Exempel Logistik AB";
+        line.Length.ShouldBeGreaterThan(120);
+        var cv = Cv(false, Experience, ["Projektledare", line, "2019 – 2021"]);
         var result = _sut.Segment(cv);
 
         result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBeNull();

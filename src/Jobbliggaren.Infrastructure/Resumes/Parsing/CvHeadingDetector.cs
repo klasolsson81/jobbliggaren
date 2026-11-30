@@ -86,10 +86,11 @@ internal static class CvHeadingDetector
             // with a heading word ("Erfarenhet: över 10 år inom IT.") stays in the section it sits
             // in. Two exceptions read whether entries follow (ADR 0195): outside Experience and
             // Education, an inline Experience or Education heading registers over at least two
-            // entries (D4(b)); inside them, a free or list heading written with a colon, an inline
-            // heading of the other entry kind and an inline heading of their own kind with no blank
-            // line above it register when their first line starts an entry, and are a label of the
-            // entry they sit in when one starts further down (R1, R4, senior-cto-advisor 2026-11-30).
+            // entries (D4(b)); inside them, a heading of a kind other than Experience and Education
+            // written with a colon, an inline heading of the other entry kind and an inline heading of
+            // their own kind with no blank line above it register when their first line starts an
+            // entry, and are a label of the entry they sit in when one starts further down (R1, R4,
+            // senior-cto-advisor 2026-11-30).
             bool registers;
             if (section is { } kind && IsEntryKind(kind) && IsLabelCandidate(shape, kind))
             {
@@ -223,9 +224,10 @@ internal static class CvHeadingDetector
         kind == ParsedSectionKind.Experience ? ParsedSectionKind.Education : ParsedSectionKind.Experience;
 
     // R1, R4 and senior-cto-advisor 2026-11-30 (Decisions 1 and 5): inside `kind`, the lines whose
-    // reading depends on what follows them. They are a whole-line free or list heading written with a
-    // colon, an inline heading of the other entry kind, and an inline heading of `kind` with no blank
-    // line above it. The other entry kind's whole-line heading is none of them.
+    // reading depends on what follows them. They are a whole-line heading of a kind other than
+    // Experience and Education written with a colon, an inline heading of the other entry kind, and an
+    // inline heading of `kind` with no blank line above it. The other entry kind's whole-line heading
+    // is none of them.
     private static bool IsLabelCandidate(HeadingShape shape, ParsedSectionKind kind) =>
         (shape.Whole && shape.Colon && shape.Kind != kind && shape.Kind != OtherEntryKind(kind))
         || (shape.Inline && shape.Kind == OtherEntryKind(kind))

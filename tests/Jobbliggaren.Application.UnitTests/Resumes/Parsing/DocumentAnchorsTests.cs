@@ -84,6 +84,7 @@ public class DocumentAnchorsTests
         var (at2K, longAt2K) = HandOffs(StackedOverALongLine(1_000, 4_000, yearFiller));
         var (at2L, longAt2L) = HandOffs(StackedOverALongLine(500, 8_000, yearFiller));
 
+        longAtK.ShouldBeGreaterThan(0);
         longAt2K.ShouldBe(longAtK);
         longAt2L.ShouldBe(longAtK);
         new[] { atK, at2K, at2L }.ShouldAllBe(most => most <= 16);
@@ -97,6 +98,7 @@ public class DocumentAnchorsTests
         var (atK, longAtK) = HandOffs(InlineStackedOverALongLine(500, 4_000, yearFiller));
         var (at2K, longAt2K) = HandOffs(InlineStackedOverALongLine(1_000, 4_000, yearFiller));
 
+        longAtK.ShouldBeGreaterThan(0);
         longAt2K.ShouldBe(longAtK);
         new[] { atK, at2K }.ShouldAllBe(most => most <= 16);
     }

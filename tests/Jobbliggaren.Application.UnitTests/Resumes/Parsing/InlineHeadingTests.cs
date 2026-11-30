@@ -338,9 +338,27 @@ public class InlineHeadingTests
         return [.. lines];
     }
 
-    // The values the field reader can take from a line: the whole line, the line without its trailing
-    // date, or either side of a separator.
     private static IEnumerable<string> FieldsReadFrom(string line)
+    {
+        foreach (var form in new[] { line, CvLineShapes.WithoutLeadMarker(line) })
+        {
+            foreach (var value in HeaderFieldsReadFrom(form))
+            {
+                yield return value;
+                yield return CvLineShapes.WithoutLeadMarker(value);
+            }
+
+            if (CvLineShapes.TryReadEntryFields(form, out var title, out var organization))
+            {
+                yield return title;
+                yield return organization;
+                yield return CvLineShapes.WithoutLeadMarker(title);
+                yield return CvLineShapes.WithoutLeadMarker(organization);
+            }
+        }
+    }
+
+    private static IEnumerable<string> HeaderFieldsReadFrom(string line)
     {
         yield return line;
         yield return DatePatterns.StripTrailingDate(line).Trim();
@@ -520,6 +538,50 @@ public class InlineHeadingTests
         content.Experience.Select(e => e.Organization).ShouldBe(["Kund Två AB", "Kund Tre AB"]);
         (content.Preamble ?? string.Empty).ShouldContain("Erfarenhet: " + JobOne + "\nLedde testarbetet.");
     }
+
+    // test-writer's re-check of round 1, N1: Decision 5 read where D4(b)'s two-entry count would not
+    // confirm it, over the last job of the list, and inside Utbildning.
+    private static readonly string[] LastJobUnderARepeatedInlineHeading =
+    [
+        "Testa Testsson", "testa.testsson@example.com", "", "Erfarenhet",
+        "Testledare — Kund Ett AB 2020 – 2023", "Ledde testarbetet.", "Erfarenhet: Testare — Kund Två AB 2017 – 2020",
+    ];
+
+    private static readonly string[] LastDegreeUnderARepeatedInlineHeading =
+    [
+        "Testa Testsson", "testa.testsson@example.com", "", "Utbildning",
+        "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Utbildning: Gymnasieexamen — Exempelgymnasiet 2009 – 2012",
+    ];
+
+    private static readonly string[] TwoDegreesUnderARepeatedInlineHeading =
+    [
+        "Testa Testsson", "testa.testsson@example.com", "", "Utbildning",
+        "Civilingenjör — Exempeluniversitetet 2012 – 2017", "Utbildning: Gymnasieexamen — Exempelgymnasiet 2009 – 2012",
+        "Grundskola — Exempelskolan 2000 – 2009",
+    ];
+
+    [Fact]
+    public void Detect_InlineHeadingOfTheSameKindOverTheLastJob_IsAHeading() =>
+        Detect(LastJobUnderARepeatedInlineHeading).Headings.Select(h => h.Line).ShouldBe([3, 6]);
+
+    [Fact]
+    public void Segment_InlineHeadingOfTheSameKindOverTheLastJob_ReadsBothJobs()
+    {
+        var content = _sut.Segment(string.Join('\n', LastJobUnderARepeatedInlineHeading)).Content;
+
+        content.Experience.Select(e => e.Organization).ShouldBe(["Kund Ett AB", "Kund Två AB"]);
+        content.Experience[0].Description.ShouldBe("Ledde testarbetet.");
+    }
+
+    [Fact]
+    public void Segment_InlineHeadingOfTheSameKindOverTheLastDegree_ReadsBothDegrees() =>
+        _sut.Segment(string.Join('\n', LastDegreeUnderARepeatedInlineHeading)).Content
+            .Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
+
+    [Fact]
+    public void Segment_InlineHeadingOfTheSameKindOverTwoDegrees_ReadsEveryDegree() =>
+        _sut.Segment(string.Join('\n', TwoDegreesUnderARepeatedInlineHeading)).Content
+            .Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet", "Exempelskolan"]);
 
     // ── R4: an inline heading of the other entry kind ────────────────────────────────────────
 

@@ -27,7 +27,7 @@ The review is deterministic and uses no AI (ADR 0071). Two defects in how the im
 
 ## Decision
 
-**A heading line is read by the dated entries that follow it, in the two places the 2026-07-01 gate decided by position alone. Outside Experience and Education, an inline Experience or Education heading with no blank line above it is a heading when at least two entries follow it (D2). Inside them, three kinds of line are read by the entry below them: a whole-line free or list heading written with a colon, an inline heading of the other entry kind, and an inline heading of the section's own kind with no blank line above it. Each is a heading when its first line starts the first entry below it, and otherwise a label that stays in the entry it sits in. The other entry kind's whole-line heading always ends the section (D3). "Below" is one definition (D4), counted from the lines and the organisation forms alone (D5), so the segmenter and the order analyzer get one answer. The label's scope reaches the segmenter's typed reading (D6), and the whole reading costs a pass linear in the document (D7).**
+**A heading line is read by the dated entries that follow it, in the two places the 2026-07-01 gate decided by position alone. Outside Experience and Education, an inline Experience or Education heading with no blank line above it is a heading when at least two entries follow it (D2). Inside them, three kinds of line are read by the entry below them: a whole-line heading of a kind other than Experience and Education written with a colon, an inline heading of the other entry kind, and an inline heading of the section's own kind with no blank line above it. Each is a heading when its first line starts the first entry below it, and otherwise a label that stays in the entry it sits in. The other entry kind's whole-line heading always ends the section (D3). "Below" is one definition (D4), counted from the lines and the organisation forms alone (D5), so the segmenter and the order analyzer get one answer. The label's scope reaches the segmenter's typed reading (D6), and the whole reading costs a pass linear in the document (D7).**
 
 ### D1 — What stays: the boundary gate, written down
 
@@ -43,7 +43,7 @@ Outside Experience and Education, an inline Experience or Education heading that
 
 ### D3 — Inside Experience or Education, a colon label stays in its job unless an entry starts at it (R1, R4)
 
-Inside an entry kind K, there are three *candidates*: a whole-line free or list heading that ends in a colon ("Uppdrag:"), an inline heading of K's other entry kind, at a boundary or not ("Utbildning: intern kurs." inside Experience), and an inline heading of K itself with no blank line above it ("Erfarenhet: Testare — Kund Två AB 2017 – 2020" inside the job list). The third is senior-cto-advisor's Decision 5 of 2026-11-30. Outside Experience and Education, the same line is read by D2. The detector reads the first readable anchor in the candidate's block (D4):
+Inside an entry kind K, there are three *candidates*: a whole-line heading of a kind other than Experience and Education that ends in a colon ("Uppdrag:"), an inline heading of K's other entry kind, at a boundary or not ("Utbildning: intern kurs." inside Experience), and an inline heading of K itself with no blank line above it ("Erfarenhet: Testare — Kund Två AB 2017 – 2020" inside the job list). The third is senior-cto-advisor's Decision 5 of 2026-11-30. Outside Experience and Education, the same line is read by D2. The detector reads the first readable anchor in the candidate's block (D4):
 
 - **Heading** when the candidate's first content line starts that anchor. "Utbildning: Civilingenjör - Exempeluniversitetet" followed by its period heads its own entry, so it is the Education heading with its one entry. A whole-line "Uppdrag:" directly above a job is a heading too.
 - **Label** when an anchor starts further down. The candidate is no heading. Its line and the lines up to that anchor are its scope, `[line, anchor start)`, and they stay in the entry the label sits in, as description lines never read as an entry or a field (ADR 0194's amendment). Stacked labels share the entry below them, so their scopes are one. Under Education the scope is routed, because an education has no description (ADR 0193's amendment, D3).
@@ -82,13 +82,13 @@ The label scopes reach the segmenter as `CvLine.InLabelScope`, and the typed rea
 
 ### D7 — One linear reading: `EntryBoundaries.DocumentAnchors`
 
-Asking each candidate to walk its own block would cost O(k·n) for k candidates, because the blocks overlap. `DocumentAnchors(lines, vocabulary)` answers `FirstEntryStart` and the number of anchors `Split` would read, over blocks of one document:
+Asking each candidate to walk its own block would cost O(k·n) for k candidates, because the blocks overlap. `DocumentAnchors` answers `FirstEntryStart` and the number of anchors `Split` would read, over blocks of one document:
 
 - a precompute linear in the document: the next line at or after each line that ends in a date range, and the count of dated lines above each line;
 - a window of at most five lines for the first anchor, because `FirstAnchor` depends on the block's start only through the three lines above the first line that ends in a date range;
 - the walk to later anchors reads the three lines after the previous anchor's date line directly and then a per-layout table of "next start" (built lazily, at most four), because `StartAt` reads a date line the same way for every previous date line four lines above it or more;
 - it is built only when the document holds a candidate.
-- **each distinct window and walk is read once per document** (senior-cto-advisor's Decision 2, 2026-11-30, on dotnet-architect's round-1 Kritiskt and security-auditor's round-1 Major 1). The first anchor is kept per window when the substituted head lies outside it, and the near walk per layout, previous date line and end. A long line is therefore read a fixed number of times, whatever the number of candidates that share it. `DocumentAnchors` counts, per line, how often it hands that line to `FirstAnchor` and `StartAt`. `DocumentAnchorsTests` bounds that count on stacked colon and inline candidates over a long line, with letter and year filler. Committed in `d0da76e65`.
+- (senior-cto-advisor's Decision 2, 2026-11-30, on dotnet-architect's round-1 Kritiskt and security-auditor's round-1 Major 1). The first anchor is kept per window when the substituted head lies outside it. A long line is therefore read a fixed number of times, whatever the number of candidates that share it. `DocumentAnchors` counts, per line, how often it hands that line to `FirstAnchor` and `StartAt`. `DocumentAnchorsTests` bounds that count on stacked colon and inline candidates over a long line, with letter and year filler. Committed in `d0da76e65`.
 
 It reads the internals of `FirstAnchor` and `StartAt`, which stay private to `EntryBoundaries`; the differential test below is what keeps the two in step.
 
@@ -163,7 +163,7 @@ Rejected (senior-cto-advisor, R4): its lines would have no section to go to (ADR
 - The gate has a tracked home, and the two readings that narrow it have a definition, a count and a cost.
 
 ### Negative and accepted
-- **The count is narrower than the parse.** An entry the parse reads through a place may not confirm a heading (*Accepted and known*).
+- An entry the parse reads through a place may not confirm a heading (*Accepted and known*).
 - **Heading detection now depends on the anchor reading.** A change to what an anchor is (ADR 0193 D3) can change what a heading is, and `DocumentAnchors` reads internals that stay private to `EntryBoundaries`. The differential test is the guard, over documents of at most 12 lines.
 - **The ten limits above are accepted and known.**
 

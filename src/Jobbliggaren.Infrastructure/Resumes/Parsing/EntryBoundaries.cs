@@ -340,9 +340,7 @@ internal static class EntryBoundaries
     /// only through the three lines above the first line that ends in a date range, and the walk's
     /// reading of a date line depends on the previous date line only while that line is within three
     /// lines of it. A query therefore reads a window of at most five lines, and the walk past that reach
-    /// reads a per-layout table. A window that holds no head is read once per document, so candidates
-    /// that share one share its reading, and the cost is linear in the document's characters as well as
-    /// in its lines.
+    /// reads a per-layout table. The cost is linear in the document's characters as well as in its lines.
     /// </summary>
     internal sealed class DocumentAnchors
     {
@@ -353,6 +351,7 @@ internal static class EntryBoundaries
         // below it; StartAt reads the two lines above its date line and the one below it.
         private const int WindowAbove = 3;
         private const int WindowBelow = 2;
+        private const int StartAtAbove = 2;
 
         private readonly CvLine[] _lines;
         private readonly EntryVocabulary _vocabulary;
@@ -497,10 +496,10 @@ internal static class EntryBoundaries
         // it ends among them, so the reading is made once per layout, previous date line and end.
         private int? NearDateLine(AnchorBlock block, Layout layout, int previous)
         {
-            if (block.Start + 2 >= previous)
+            if (block.Start + WindowAbove - 1 >= previous)
                 return WalkNear(block, layout, previous);
 
-            var key = (layout, previous, Math.Min(block.End, previous + WalkReach + 1));
+            var key = (layout, previous, Math.Min(block.End, previous + WalkReach + WindowBelow - 1));
             if (!_nearWalks.TryGetValue(key, out var near))
             {
                 near = WalkNear(block, layout, previous);
@@ -530,7 +529,7 @@ internal static class EntryBoundaries
             next[_lines.Length] = _lines.Length;
             for (var i = _lines.Length - 1; i >= 0; i--)
             {
-                var from = i - 2;
+                var from = i - StartAtAbove;
                 var reads = i >= WalkReach
                     && StartAt(Window(block: null, from, Math.Min(_lines.Length, i + WindowBelow)), i - from, layout,
                         i - WalkReach - from, excludedName: null, _vocabulary) is not null;

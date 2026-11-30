@@ -1,3 +1,4 @@
+import { Suspense, use, useState } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -790,6 +791,63 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
     await user.click(screen.getByRole("switch", { name: "Dölj ansökta" }));
     const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
     expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  // dotnet-architect N1 (PR #2370): a second pick while the first navigation is in flight builds on
+  // the first pick's set-aside values, not on the props. The real router keeps the transition
+  // pending until the page arrives; here the mocked push sets a state that suspends inside the same
+  // transition, which holds it open the same way.
+  it("a pick in flight does not bring back the values the previous pick dropped", async () => {
+    const pending = new Promise<never>(() => undefined);
+    let setHref: (href: string) => void = () => undefined;
+    function Navigation() {
+      const [href, set] = useState("");
+      setHref = set;
+      if (href !== "") use(pending);
+      return null;
+    }
+    pushMock.mockImplementation((href: string) => setHref(href));
+    const user = userEvent.setup();
+    render(
+      <>
+        <JobbHeroFilters
+          taxonomy={taxonomy}
+          initialOccupationGroup={[]}
+          initialOccupationName={[]}
+          initialRegion={[]}
+          initialMunicipality={["zHxw_uJZ_NNh"]}
+          initialRemote={false}
+          initialJunior={false}
+          initialEmploymentType={[]}
+          initialWorktimeExtent={[]}
+          initialMatchGrades={[]}
+          initialMatchningOff={false}
+          initialIncludeRelated={false}
+          initialHideApplied={false}
+          initialOnlyMatched={false}
+          hasStatedDesiredOccupation={false}
+          hasSeeker={false}
+          q=""
+          employer={[]}
+          sortBy="PublishedAtDesc"
+          parked={parked}
+        />
+        <Suspense fallback={null}>
+          <Navigation />
+        </Suspense>
+      </>,
+    );
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Stockholms län"));
+    // The first pick empties Ort, so its set-aside value goes.
+    await user.click(screen.getByText("Solna"));
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb", { scroll: false });
+    // The second pick makes Ort active again: Göteborg, which as its region's only municipality
+    // collapses to the region. The props still set Stockholm aside; the first pick's overlay does not.
+    await user.click(screen.getByText("Västra Götalands län"));
+    await user.click(screen.getByText("Göteborg"));
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb?region=oDpK_oQy_3Zc", { scroll: false });
+    pushMock.mockReset();
   });
 
   it("drops them when the pick leaves their group with no active value", async () => {

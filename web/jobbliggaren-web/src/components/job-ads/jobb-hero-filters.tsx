@@ -15,6 +15,8 @@ import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import {
   buildJobbHref,
+  EMPTY_PARKED,
+  normalizeParked,
   type JobbParkedState,
 } from "@/lib/job-ads/search-params";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
@@ -121,6 +123,9 @@ interface FilterSelection {
   includeRelated: boolean;
   hideApplied: boolean;
   onlyMatched: boolean;
+  // #2366 — the chip panel's set-aside values, in the overlay too: a second click while the first
+  // navigation is in flight must build on the values the first one kept, not on the props.
+  parked: JobbParkedState;
 }
 
 export function JobbHeroFilters({
@@ -155,8 +160,8 @@ export function JobbHeroFilters({
 
   // The URL, through props, is the only source of truth for the selected filters.
   // This component sits outside the Suspense boundary and is never remounted, so
-  // local useState copies would miss external URL changes (a chip removed in the
-  // toolbar, "clear all", a recent search). useOptimistic answers a click at once and
+  // local useState copies would miss external URL changes (a chip in the chip panel,
+  // "clear all", a recent search). useOptimistic answers a click at once and
   // falls back to the fresh props when the navigation lands.
   const base = useMemo<FilterSelection>(
     () => ({
@@ -173,6 +178,7 @@ export function JobbHeroFilters({
       includeRelated: initialIncludeRelated,
       hideApplied: initialHideApplied,
       onlyMatched: initialOnlyMatched,
+      parked: parked ?? EMPTY_PARKED,
     }),
     [
       initialOccupationGroup,
@@ -188,6 +194,7 @@ export function JobbHeroFilters({
       initialIncludeRelated,
       initialHideApplied,
       initialOnlyMatched,
+      parked,
     ],
   );
   const [selection, setOptimisticSelection] = useOptimistic(
@@ -252,7 +259,13 @@ export function JobbHeroFilters({
   // search and toolbar actions are. The whole state is carried into the URL.
   // `scroll: false`, as on /foretag/sok: a pick narrows the list the user is already reading, and
   // the popover stays open over it.
-  function commit(next: FilterSelection) {
+  function commit(proposed: FilterSelection) {
+    // #2366 — set-aside values as the URL writer will write them, kept in the overlay so the next
+    // click carries the same ones (dotnet-architect N1, PR #2370).
+    const next: FilterSelection = {
+      ...proposed,
+      parked: normalizeParked(proposed, proposed.parked),
+    };
     startTransition(() => {
       setOptimisticSelection(next);
       router.push(
@@ -274,7 +287,7 @@ export function JobbHeroFilters({
           employer,
           sortBy,
           pageSize,
-          parked,
+          parked: next.parked,
         }),
         { scroll: false },
       );

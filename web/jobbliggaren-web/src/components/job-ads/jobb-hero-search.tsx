@@ -36,7 +36,7 @@ import {
 } from "@/lib/job-ads/search-params";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { composeSuggestionChip } from "@/lib/job-ads/chip-composition";
-import { buildTaxonomyLabelResolver } from "@/lib/job-ads/chip-models";
+import { buildTaxonomyLabelResolver, isLensMove } from "@/lib/job-ads/chip-models";
 import {
   classifyWord,
   excludedTermOf,
@@ -281,9 +281,12 @@ export function JobbHeroSearch({
         });
     };
     if (hitIndex >= 0) {
-      // Our own commit has arrived: the text stays as it is.
-      setRecentCommits(recentCommits.slice(hitIndex + 1));
-      adoptViewState(hitIndex < recentCommits.length - 1);
+      // Our own commit has arrived: the text stays as it is. A later commit with the same filters
+      // as this base replaced the URL with itself, so no props will ever answer it; it is pruned
+      // rather than left to block the view state below (#2366, code-reviewer Minor 7).
+      const pending = recentCommits.slice(hitIndex + 1).filter((s) => !sameUrlState(base, s));
+      setRecentCommits(pending);
+      adoptViewState(pending.length > 0);
     } else if (sameUrlState(base, lastCommitted)) {
       // The filters match what was last committed; only a parameter outside the
       // state changed. The text already mirrors this state, so it is not re-synced.
@@ -313,8 +316,10 @@ export function JobbHeroSearch({
       setAnnouncement("");
       setLastCommitted(base);
       setRecentCommits([]);
-      // State that came from the URL counts as saved: a recent search already is.
-      setSavedByIntent(true);
+      // State that came from the URL counts as saved: a recent search already is. A lens click in
+      // the chip panel is view-state over the same search and stores nothing, so it leaves the
+      // saved-or-not state as it was (#2366, ADR 0060).
+      if (!isLensMove(prevBase, base)) setSavedByIntent(true);
       setSaveReceipt("none");
     }
     setPrevBase(base);

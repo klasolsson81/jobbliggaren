@@ -147,3 +147,142 @@ Part of PR #2353. Infrastructure (`Resumes/Parsing/`): `CvPlaceLexicon` and its 
 - **Issues:** #2343, #2346, #2249.
 - **ADRs:** ADR 0043 · ADR 0071 · ADR 0074 · ADR 0107 · ADR 0108 · ADR 0109 · ADR 0136 · ADR 0192.
 - **Sources, all read 2026-11-27 (links rot):** SCB, statistical database, table `MI0810A/LandarealTatortN`, and SCB's open-data terms (CC0 1.0): https://www.scb.se/om-scb/om-scb.se-och-anvandningsvillkor/oppna-data-api/ · Bolagsverket's pages on the names of an aktiebolag (https://bolagsverket.se/foretag/aktiebolag/startaaktiebolag/foretagsnamnochverksamhetforaktiebolag.493.html), a handelsbolag (https://bolagsverket.se/foretag/handelsbolag/startahandelsbolag/foretagsnamnochverksamhetforhandelsbolag.863.html), a kommanditbolag (https://bolagsverket.se/foretag/kommanditbolag/startakommanditbolag/foretagsnamnochverksamhetforkommanditbolag.915.html) and an ekonomisk förening (https://bolagsverket.se/forening/ekonomiskforening/startaekonomiskforening/namnochverksamhetforekonomiskforening.1337.html) · GLEIF, ISO 20275 entity legal forms code list v1.6, February 2026: https://www.gleif.org/en/about-lei/iso-20275-entity-legal-forms-code-list (read in part, not imported).
+
+## Amendment 2026-11-29 (#2347, #2346, #2345) — a place is read only as SCB writes it, a typed section's runs are read for prose, the second line of a header must read as an organisation, and #2346 is closed as a known limit
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentences it corrects (D1's "case-insensitively", and "re-scoped, not closed" or "stays open" in the *Related* line, D7 and the *Residuals*) stay as they were written and are read together with it. It records the rulings of `senior-cto-advisor` of 2026-11-29 (`docs/reviews/2026-11-29-2347-senior-cto-advisor.md`: the pre-code ruling and five addenda; its labels Q1–Q5, R1–R4, C-1 to C-5 and Q-A to Q-C are its own and are not this ADR's D1–D7), `dotnet-architect`'s pre-code pass (`docs/reviews/2026-11-29-2347-dotnet-architect-precode.md`, §6) and Klas's answer of 2026-11-29; both reports are local and gitignored. Code facts were read at the head `a9c15bc85` of `fix/2347-cv-entry-boundaries` in `C:/tmp/jbl-cv-entries` on 2026-11-29. The readings marked "base" are the driving session's, at `bf6d78596` the same day, taken on synthetic CVs, and were not re-run for this amendment; the rest are the commit messages' statements. Every example is synthetic. Heading detection has an ADR of its own, ADR 0195; this amendment cross-references it and records nothing of it beyond D3's last point.
+
+### D1 — A place is read only as SCB writes it, or in capitals on a line of capitals (replaces "case-insensitively")
+
+D1 says a fragment matches when it equals a whole name fragment, case-insensitively. That clause is replaced by the following.
+
+- **The case rule (R2, C-3).** A fragment is a place only as SCB writes the name, or in capitals on a line whose letters are all capitals. Capitals used as styling cover a whole line, while capitals inside mixed text mark an abbreviation ("Göteborg, SE"), and a word in lower case is the word ("vi", "se"). `CvPlaceLexicon` keeps the names as written and in capitals, both compared ordinally, and the caller passes the casing of the line the fragment comes from (`CvLineShapes.CaseOf`), read once per line. The rule reaches the contact block's location, the preamble residue and the entry-boundary reader (rules B and C) by construction, because all three ask through `ContactPatterns` (`IsBarePlace`, `TryBarePlaceLine`), so the single-owner guard needs no change. A town written in lower case now gives no Ort, which review criterion B3 (complete contact details) reports. The rule corrects senior-cto-advisor's own ruling of 2026-11-26 (its D7), which bound case-insensitive matching and which D1 records.
+- **A hyphen-joined name counts as capitalised (Q-B).** `CaseOf` reads a word as capitalised when each hyphen-joined part is a capital followed only by lower-case letters ("Åsa", "Anna-Karin", "Lindqvist-Berg"). The widening cannot change the capitals class. `CaseOf` is read by the case rule's callers and by the stacked-name rule and by nothing else (grep over `src/` at the head named above).
+- **The stacked-name rule (R2, C-3, Q-B, Q-C).** Below any line the lexicon reads as a name banner ("CURRICULUM VITAE", "Meritförteckning"), when the preamble's first two non-blank lines are each a single word written capitalised or in capitals, in any combination, they are a stacked name and never a place, even when one of them is also a town's name ("ÅSA" / "LINDQVIST", "Åsa" / "LINDQVIST", "Anna-Karin" / "Lund"). `ContactPatterns.FindStackedName` decides it over the raw preamble. `ContactLocationExtractor` and `PreambleResidue` both call it on that list, so the line the residue does not consume as a place is the line the extractor does not harvest (#844 Round 3); for that, `Extract` takes the preamble apart from the Contact block, and takes the lexicon for its banners, and the segmenter's `ContactScopeLines` became `ContactBlockLines`. The name itself is never read from it and never fed back. It reaches the two contact consumers and not `EntryVocabulary`.
+- **`CvPlaceLexicon.Empty`,** a lexicon that knows no place, is the heading detector's vocabulary (ADR 0195 D5).
+
+| What (synthetic) | Base `bf6d78596`, 2026-11-29 | At `a9c15bc85` (the commit's message) |
+|---|---|---|
+| "ÅSA" / "LINDQVIST" in the preamble, a real town below, with or without a Kontakt section that holds the full name (P06, P07) | Ort "ÅSA" (Åsa is a tätort) | Ort "Göteborg"; so too below a "CURRICULUM VITAE" banner, and for "Åsa" / "LINDQVIST" and "Anna-Karin" / "Lund" |
+| A lone lower-case "vi" line in the contact block, a town below it (P08a) | Ort "vi" | the town below it is the Ort, and the "vi" line is dropped and counted; with no town below it the CV has no Ort and "vi" is carried |
+| "se" as a rail fragment (P08b) | Ort "se" | no Ort; "se" is carried |
+| "Utvecklare, vi" and "Exempel AB, se" (P08c) | read as a place line and an employer line in an entry header | neither is a place line (`CvPlaceLexiconTests`) |
+
+The *Residuals*' "short place names that are also words" narrows with the rule: the lower-case word no longer matches, and the capitalised form matches only where SCB writes the name so.
+
+**Accepted and known, each pinned** (`PreambleResidueTests`, `CvPlaceLexiconTests`, `EntryBoundariesKnownLimitsTests`):
+
+- a name word on a line of its own anywhere else is still read as a place when it is one;
+- a single word above a one-word town in the same casing ("Testa" / "Göteborg") gives no Ort, because it cannot be told from a stacked name without a list of names, and the rule errs toward no Ort, which B3 reports, rather than a false Ort that is saved and rendered;
+- a lone line in capitals that equals a short key ("SE") is the Ort;
+- a name part with an inner capital and no hyphen ("McKenzie") or in lower case ("anna" / "LUND") is no name word, so the second line there is still read as a place;
+- an employer line whose place is in lower case is no employer line, so the run is not cut there;
+- the capitals rule is pinned on a capitals rail and inside a mixed comma line.
+
+### D3 — The typed reading of a section's runs: prose is not an entry (#2347)
+
+Before this change every blank-delimited run under a typed heading became an entry, and an intro or description paragraph became a job or an education with fields the author never wrote. Measured at the base, 2026-11-29:
+
+| What (synthetic) | Base reading |
+|---|---|
+| The issue's shape: an intro sentence, then two jobs and a degree, blank lines between | the sentence was a third "job" with no employer; the gate was `Blocked`, `Resume.ExperienceCompanyRequired` |
+| A description paragraph below its job's header block | its own entry with the sentence as its title; `Blocked` on `Resume.ExperienceCompanyRequired` |
+| A bullet-list paragraph below the header block | an entry whose title and organisation were the two bullets; `Promotable` |
+| An intro sentence carrying " på " or ", " | split at the separator into a title and an organisation; `Promotable` |
+| A blank-line-free intro above one dated entry | the intro was the entry's title and its header the organisation; `Promotable` |
+| The education twin of the issue's shape | the sentence was the degree, with no institution; `Blocked` on `Resume.EducationInstitutionRequired` |
+| An education's own detail line with no blank line above it | in the parsed entry's `RawText` and in no saved field |
+
+**The definitions** live in `EntryBoundaries` beside `IsHeaderShaped`, built from the constants it already reads (the terminal marks, the 120-character header cap, `CvLineShapes`' markers):
+
+- **A prose line** is a list item (a marker-led line), a line longer than 120 characters, or a line whose last character is `.`, `!`, `?`, `:`, `;` or `,`. A single word ending in `.`, `!` or `?` is not prose (R3, C-4): it is a title with a stray mark. A single word ending in `:`, `;` or `,` stays prose, because it introduces or continues something and never ends a title; "Ansvar:" above bullets is a prose run.
+- **Entry evidence** is a line that is no prose line, or a line `IsDated` holds for (a date-only line or one that ends in a date range).
+- **A prose run** is a run with no entry evidence. A line in a label's scope (ADR 0195 D6) is never evidence.
+
+Rejected as the test: `!IsHeaderShaped`, whose inner-colon and full-name clauses lean toward fewer anchors, and here fewer anchors means more demotion, so it would demote "Kurs: Databaser 7,5 hp"; the year fallback of `ExtractPeriod`, because a bare year inside a sentence is not evidence (#2344 D2(b)); and "the field reader yields no organisation", a buildability proxy that would route "Frilansare" and tie the artifact's shape to a required Domain field. Position decides where material without entry evidence goes, never whether a run is an entry.
+
+**The rules**, for Experience and Education only (`TypedEntries`), read per heading occurrence. In a body with blank lines (two or more runs), in order:
+
+1. A prose run before the first run with entry evidence is lead.
+2. In the first run with evidence, the lines above its first readable anchor are lead and the rest is an entry. A run with no readable anchor, or with a dated line above its anchor, is one entry whole.
+3. In a later run with evidence, the lines above its first readable anchor stay with that run's own entry, above it.
+4. A prose run after an entry continues that entry, below it. An ambiguous boundary fuses, as in #2344.
+5. Nothing else is cut inside a run (#2249 D1(b) stands).
+
+In a body without blank lines (one run) a prose run is lead whole. Any other run is read by `Split` as #2249 reads it, with one change: **`Split` returns the lead whenever a first anchor exists**, one anchor included, and a cut between two entries still needs two anchors. In PDF text an intro above a single dated entry is therefore no longer that entry's title. This reaches free sections too, as a verbatim cut.
+
+**Attached lines** (rules 3 and 4, and a label's run) are verbatim and in document order, and never feed the title, the organisation, the period or D11's description filter (ADR 0194's amendment). An education has no description, so under Utbildning they are routed with the lead.
+
+**Routing** is the #2344 D3 form: one free section per heading occurrence under the user's own heading, never one the engine writes (#856), with one title-less entry per lead run; a lead from one run stays one entry. Under Utbildning a later run's lines above its anchor are one title-less entry, and each prose run after an entry is its own title-less entry, after the lead and in document order; the routed section is created even when the occurrence has no lead. Routing is bounded by `MaxEntries` and not gated by `MaxSections`.
+
+**Two refinements, both failing toward the reading before this change (R3).** A single word ending in `.`, `!` or `?` is not prose, so "Frilansare." stays an entry and is `Blocked`, as "Frilansare" is, because routing a CV's only entry is what the 2026-08-02 bind forbids. And if routing would leave Experience or Education with no entry, nothing of that kind is routed and the kind is read as it was before #2347: zero entries can only mean a kind that is prose throughout.
+
+**Free sections** keep one entry per blank-line run and take none of the run rules, because a free section has no field a misread line could fabricate. They take the one-anchor lead: a free section's lead is an entry of its own, verbatim.
+
+**Accepted and known, each pinned** (`TypedSectionRunsTests`):
+
+- an intro with no punctuation stays an entry;
+- an intro sentence that ends in a date range stays an entry;
+- an intro directly above an undated entry, with no blank line between, stays one entry with it;
+- an intro above a two-line header past its second line, with no organisation form, stays fused;
+- a multi-word title that ends in a full stop, above other entries, is routed.
+
+Unchanged and pinned: a role and an organisation undated (L1), a role over an employer line over a sentence (L2), and a lone "Frilansare" (L3, `Blocked`; `GetParsedResumeEndpointTests`).
+
+**D3's last point.** The prose reading and heading detection meet in one place: a label's scope, which the detector reads (ADR 0195 D3), reaches this reading as `CvLine.InLabelScope` and is never evidence of an entry (ADR 0195 D6).
+
+### D4 — The second line of a header names an organisation only when it reads as one (L3b)
+
+D4's fallback took the second line as the organisation whenever it was not date-only. A job written "Frilansande fotograf" / "Fotograferade bröllop och evenemang." was therefore saved with that sentence as its employer (base reading, `Promotable`), and "Kurs: Databaser 7,5 hp" / "Fördjupning i relationsdatabaser." gave an education its detail sentence as its institution (base, `Promotable`). A line must never become a field it is not (ADR 0071; D4's own ground). The second line now becomes the organisation only when one of three holds:
+
+- it is no prose line (D3's definition);
+- the vocabularies read it as an organisation line (`IsOrganisationLine`: an organisation, or "X, known place"; "Acme Inc." is one);
+- a date-only line follows it, the employer slot of a two-line header.
+
+Otherwise the entry has no organisation, and the CV is held back with the existing gate message, as a job written with no employer line is. The third line is evidence for the second and never the organisation, so the fallback still relocates nothing and the 2026-06-23 slot-order bind is untouched. A role over a header-shaped line with no form and no date below it ("Lagerarbetare" / "Fiktiva Lagret" / "Plockade order.") keeps that line as its employer, pinned by itself.
+
+As the commit's message (`e7b0859c5`) states it: the "Kurs: Databaser 7,5 hp" education, the segmenter test's own fixture, moves its gate from `Promotable` to `Blocked` on `Resume.EducationInstitutionRequired`, a move the CTO named in advance (C-5); and in the layout corpus, run uncommitted on that commit, `docx-undated-roleonly-entry-with-blanks` moves from `PromotedInflated` to `Blocked` on `Resume.ExperienceCompanyRequired`, with no other row moving. Unchanged: a "Konsult" / "Acme Inc." entry keeps its organisation, undated and dated (read at the base and pinned).
+
+**What this leaves.** A CV whose job has a title and no employer is held back, and its owner can fix it only by editing the file and uploading it again, because both routes of the retired review step answer "not found" (measured 2026-11-29). The design that would save such a CV, with the entry moved word for word into a section under the user's own heading, is #2357. Klas answered on 2026-11-29, "Ja, som nästa PR (Rek.)", to option (a): "Build it as the next PR. The CV is saved, the entry is kept word for word under the user's own heading, and a CV whose only job would be moved this way is still held back." It is not built here.
+
+### D7 — The corpus: four arms and the readings they were measured in
+
+Four layout arms were appended after the existing rows (29–32, so rows 1–28 keep their numbers), each one variable away from an existing arm: `docx-intro-above-entries-with-blanks` (an intro paragraph under the experience heading), `docx-description-paragraph-with-blanks` (each bullet as its own paragraph below its header block), `docx-undated-roleonly-entry-with-blanks` (a role over one sentence, with no period and no employer) and `pdf-inline-section-headings` (the experience and education headings written inline, #2345 and ADR 0195). Three English mixed-header arms declared the Swedish project heading and now declare their model's own (commit `d6177a4a8`).
+
+As the commit messages state them, all dated 2026-11-29:
+
+| Commit | What the corpus did |
+|---|---|
+| `d6177a4a8` (reading A) | the baseline regenerated against the merge-base; only the base-commit line and one section 7 row per English arm moved |
+| `93abcbb20` (reading B) | the intro and description arms `Blocked` on `Resume.ExperienceCompanyRequired`; the undated arm `PromotedInflated` (6 against 5); the inline arm `PromotedLossy` at 0 of 5 jobs and 0 of 3 educations; rows 1–28 unchanged apart from the irreducible arm's provenance text |
+| `2db44ba14` (D3, run uncommitted) | the intro and description arms move from `Blocked` to `PromotedFaithful`; no other row moves |
+| `e7b0859c5` (D4, run uncommitted) | the undated arm moves from `PromotedInflated` to `Blocked` on `Resume.ExperienceCompanyRequired`; no other row moves |
+| `6aa156074`, `a9c15bc85` | no row moves |
+| `eecb4064a` (ADR 0195) | the inline arm moves from `PromotedLossy` to `PromotedFaithful` (5 and 3), as pre-registered; no other row moves |
+
+**The corpus gate (Klas, 2026-11-29).** The driving session showed Klas the verdicts of every arm against main at `e6179a9f5`. Only the four new arms move, the 28 existing arms keep every verdict, count, gate, marker and digest, and the review's findings corpus is byte-identical to main's at 9 450 rows. Klas approved that diff and the behaviours it carries: "Ja, godkänn (Rek.)". The baseline was regenerated from that artifact in commit `d6e5b5a06`.
+
+### Residuals — what changes, and #2346 closed as a known limit
+
+**#2346 is closed as a known limit.** The sentences above that say it is "re-scoped, not closed" (the Residuals' tätort-level bullet) and "stays open" (D7) describe 2026-11-27. On 2026-11-29 the question was put to Klas with two options, and he answered "Stäng som känd gräns (Rek.)", to (a), "Close #2346 as a known limit, recorded with its measured shapes in ADR 0193." This amendment is that record.
+
+**Its three shapes**, each read at the base `bf6d78596` on 2026-11-29 (readings P03, P04a and P04b, P05a in `docs/reviews/2026-11-29-2347-measure-first-readings.md`, local and gitignored) and pinned (`EntryBoundariesKnownLimitsTests`; the first shape by `EntryBoundariesSegmentationTests.Segment_TwoLineHeaderWhoseEmployerLineCarriesACity_StaysFused`):
+
+1. **No organisation form and a district, at a later anchor.** A "Backend-utvecklare" / "Exempel Cars, Torslanda" / period entry below a first job fuses with it: one experience, the second entry's lines inside the first's description. The line has no organisation form and a place SCB does not list, so neither rule B nor rule C reads it, and the run is not cut there.
+2. **No organisation form at the first anchor, whatever the place.** "Systemutvecklare" / "Exempel Cars, Göteborg" (a known place) and the same with "Exempel Cars, Torslanda" (a district) both fuse the whole run into one experience. The first anchor has two readings whatever the place names, so no list of places closes this shape.
+3. **An organisation form beside a place SCB does not list, at the first anchor.** "Systemutvecklare" / "Acme AB, Torslanda" / period fuses the whole run: an employer line (rule B) needs a known place.
+
+**P5** (readings P05b and P05c), a line with no end mark above a "Role — Employer" header, is cut when the header's second field names an organisation (rule A): "Ansvar för regressionstester" above "Utvecklare — Beta AB" stays in the first entry's description and the second entry starts at its header, two entries. Its twin without an organisation form ("Utvecklare — Beta") stays one entry, which is D3's recorded residual above. Neither keeps #2346 open.
+
+**The source evaluation, read 2026-11-29. No place data was added.**
+
+- **SCB.** The tätort table cannot hold a district inside a tätort. SCB's småort table is `MI0810E`, and småorter are settlements outside the tätorter; neither asset holds Torslanda or Kållered. RegSO names statistical areas, often with a direction word added ("Herrgården norr"), not the place names a CV writes.
+- **Lantmäteriet's "Ortnamn Nedladdning, vektor",** the only national candidate. It is free and is ordered through an account (Geotorget), where access has to be granted, an action only Klas can take. Its licence is stated CC BY 4.0 in the product documentation and CC0 on Lantmäteriet's general open-data page, so the two statements differ; the page that states the access terms is rendered by script and could not be read. It holds about 980,000 names in a 2022 count (the CTO's reading, through search summaries), among them farm and nature names, many of which are also Swedish surnames and would be read as places in contact details and job lines. The senior-cto-advisor's own reading of the same day found CC0 on the general page, CC BY 4.0 on OpenStreetMap's import page and a 404 on the product page; the two readings are not reconciled here.
+- **The cost of a false match** lands in three consumers: a saved and rendered Ort that also silences B3, a consumed preamble line, and a cut plus a field in rules B and C. The synthetic corpora carry no real distribution of names, so no gate could license a list, and the only Swedish word list measured so far is Hunspell's, which is LGPL.
+- **Narrowing a wider set to rule C** was rejected: narrowed at `StartAt`, the cut and the three-line rule's `IsOrganisationLine` would disagree, and narrowed for the whole `EntryVocabulary` the same name would be a place in a job line and not in a contact block. Either breaks D1's single predicate and its guard.
+
+The ruling's acceptance criteria for a register path (the licence stated on the product page on the day it is read, only a district or settlement-area category, Torslanda, Kållered and Kista all present, a collision gate per consumer) are in the local report, Q2(ii), and are not restated here.
+
+### Cross-reference
+
+Heading detection (an inline heading over two entries, a colon label inside a job, the block, the count and its linear reading) is ADR 0195. ADR 0194's amendment of the same day records what the attached lines become.

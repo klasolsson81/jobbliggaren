@@ -272,7 +272,8 @@ export const MAX_CONCEPT_IDS = 400;
 // Filter-form-schema för JobAdFilters Client Component. Speglar backend
 // validator-regler (`ListJobAdsQueryValidator`) i FE för defense-in-depth +
 // snabbare feedback. Concept-id-pattern måste matcha backend exakt.
-const conceptIdPattern = /^[A-Za-z0-9_-]{1,32}$/;
+// #2366 — exported for the parked-value gate in `search-params.ts`.
+export const CONCEPT_ID_PATTERN = /^[A-Za-z0-9_-]{1,32}$/;
 
 // ADR 0042 Beslut B — per-element concept-id-validering + maxantal-cap.
 // Speglar `ListJobAdsQueryValidator` (RuleForEach + MaxConceptIds-cap).
@@ -281,7 +282,7 @@ const conceptIdPattern = /^[A-Za-z0-9_-]{1,32}$/;
 const conceptIdListSchema = z
   .array(z.string())
   .max(MAX_CONCEPT_IDS, `Max ${MAX_CONCEPT_IDS} val per lista.`)
-  .refine((list) => list.every((v) => conceptIdPattern.test(v)), {
+  .refine((list) => list.every((v) => CONCEPT_ID_PATTERN.test(v)), {
     message:
       "Varje kod måste vara 1–32 tecken (bokstäver, siffror, _ eller -).",
   });

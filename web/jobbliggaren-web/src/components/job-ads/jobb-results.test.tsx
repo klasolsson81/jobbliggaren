@@ -91,20 +91,30 @@ const toolbarProps: {
   resolvedLabels?: Record<string, string>;
   occupationName?: ReadonlyArray<string>;
   junior?: boolean;
+  parked?: unknown;
 } = {};
 vi.mock("@/components/job-ads/jobb-results-toolbar", () => ({
   JobbResultsToolbar: (props: {
     resolvedLabels: Record<string, string>;
     occupationName: ReadonlyArray<string>;
     junior: boolean;
+    parked?: unknown;
   }) => {
     toolbarProps.resolvedLabels = props.resolvedLabels;
     toolbarProps.occupationName = props.occupationName;
     toolbarProps.junior = props.junior;
+    toolbarProps.parked = props.parked;
     return null;
   },
 }));
-vi.mock("@/components/job-ads/job-ad-list", () => ({ JobAdList: () => null }));
+// #2366 — the job-card link's query, which closing an ad restores the list from.
+const listProps: { listQuery?: string } = {};
+vi.mock("@/components/job-ads/job-ad-list", () => ({
+  JobAdList: (props: { listQuery: string }) => {
+    listProps.listQuery = props.listQuery;
+    return null;
+  },
+}));
 vi.mock("@/components/job-ads/job-ad-pagination", () => ({ JobAdPagination: () => null }));
 
 const { JobbResults } = await import("./jobb-results");
@@ -225,6 +235,29 @@ describe("JobbResults — the load's completion reaches the surface region", () 
       expect.objectContaining({ junior: true }),
     );
     expect(toolbarProps.junior).toBe(true);
+  });
+
+  it("#2366: set-aside chips ride the job-card link and the toolbar, and never reach the list query", async () => {
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+    const parked = {
+      region: [],
+      municipality: ["m2"],
+      occupationGroup: [],
+      occupationName: [],
+      employmentType: [],
+    };
+
+    await renderHosted({ municipality: ["m1"], parked });
+
+    expect(listProps.listQuery).toBe("municipality=m1&parkedMunicipality=m2");
+    expect(toolbarProps.parked).toEqual(parked);
+    expect(getJobAds).toHaveBeenCalledWith(
+      expect.objectContaining({ municipality: ["m1"] }),
+    );
+    expect(getJobAds.mock.calls.at(-1)?.[0]).not.toHaveProperty("parked");
   });
 
   it("a SEARCH announces the count — W3C's '18 results returned'", async () => {

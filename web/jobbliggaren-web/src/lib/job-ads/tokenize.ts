@@ -849,6 +849,9 @@ export function sameUrlState(a: JobbUrlState, b: JobbUrlState): boolean {
     // text-representabelt; komparatorn ska vara komplett så en extern
     // employer-ändring klassas som extern divergens, inte som no-op).
     sameList(a.employer ?? [], b.employer ?? [])
+    // #2366 — `parked` is deliberately not compared: it is no part of the search. The hero
+    // adopts it from the URL like sort and page size, and the storability verdict must match
+    // whatever chips are set aside.
   );
 }
 

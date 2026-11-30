@@ -17,6 +17,7 @@ import {
   JUNIOR_ON_VALUE,
   STATUS_ON_VALUE,
   parseEmployerParam,
+  parseParkedParams,
   toStringList,
 } from "@/lib/job-ads/search-params";
 import { Announcer } from "@/components/common/announcer";
@@ -73,6 +74,12 @@ type JobbSearchParams = {
   // would reject the whole query.
   employer?: string | string[];
   q?: string | string[];
+  // #2366 — the chip panel's set-aside values; never a filter.
+  parkedRegion?: string | string[];
+  parkedMunicipality?: string | string[];
+  parkedOccupationGroup?: string | string[];
+  parkedOccupationName?: string | string[];
+  parkedEmploymentType?: string | string[];
 };
 
 interface PageProps {
@@ -141,6 +148,15 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // would fail validation, and the hero would carry the invalid q into every
   // later search. buildPageHref shares the parser.
   const q = parseQParam(params.q);
+  // #2366 — set-aside chip values, normalised against the active ones. Not an input to the
+  // result list, so not part of the Suspense key below.
+  const parked = parseParkedParams(params, {
+    region,
+    municipality,
+    occupationGroup,
+    occupationName,
+    employmentType,
+  });
 
   // These reads feed the hero, which renders outside the Suspense boundary, so
   // only the results area is replaced by a skeleton during a search. A successful
@@ -259,6 +275,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
+                parked={parked}
               />
 
               {/* Filter pills with Platsbanken-style popovers (ADR 0055). Every
@@ -284,6 +301,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
+                parked={parked}
               />
             </div>
           </div>
@@ -339,6 +357,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
               onlyMatched={onlyMatched}
               employer={employer}
               q={q ?? ""}
+              parked={parked}
               rawParams={params}
             />
           </Suspense>

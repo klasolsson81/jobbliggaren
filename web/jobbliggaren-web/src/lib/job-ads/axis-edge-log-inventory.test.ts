@@ -12,6 +12,7 @@ import { EDGE_LOG_VERDICT } from "./edge-log-verdicts";
 import {
   buildJobbHref,
   buildPageHref,
+  LENS_AXES,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "./search-params";
@@ -75,6 +76,15 @@ const FULL_STATE: Required<JobbUrlState> = {
   employer: ["5560125790"],
   sortBy: "Relevance",
   pageSize: "50",
+  // #2366 — values that differ from the active ones in a group that has an active value, or the
+  // writer's normalisation drops them and this fixture stops being maximal.
+  parked: {
+    region: ["r2"],
+    municipality: ["m2"],
+    occupationGroup: ["og2"],
+    occupationName: ["on2"],
+    employmentType: ["et2"],
+  },
 };
 
 const FULL_RAW_PARAMS: Required<JobbRawSearchParams> = {
@@ -95,6 +105,11 @@ const FULL_RAW_PARAMS: Required<JobbRawSearchParams> = {
   junior: "on",
   employer: ["5560125790"],
   q: "backend",
+  parkedRegion: ["r2"],
+  parkedMunicipality: ["m2"],
+  parkedOccupationGroup: ["og2"],
+  parkedOccupationName: ["on2"],
+  parkedEmploymentType: ["et2"],
 };
 
 const TARGET_PAGE = 3;
@@ -110,9 +125,9 @@ const PAGE_HREF_KEYS = emittedKeys(
 const EMITTED: ReadonlySet<string> = new Set([...JOBB_HREF_KEYS, ...PAGE_HREF_KEYS]);
 
 // What the kept reasons below do and do not claim (security-auditor, 2026-08-30). They describe
-// the value space the UI PRODUCES, not the one the builders will re-emit: only `employer` and `q`
-// are gated (`parseEmployerParam`, `parseQParam`), while `toStringList` splits, trims and drops
-// empties without validating, and `pageSize`/`sortBy` are re-emitted on a `!==` check. So a
+// the value space the UI PRODUCES, not the one the builders will re-emit: `toStringList` splits,
+// trims and drops empties without validating, and `pageSize`/`sortBy` are re-emitted on a `!==`
+// check. So a
 // hand-edited `?region=<anything>` does reach the edge — but that value is the visitor typing
 // into their own address bar, which is a different thing from a field the app INVITES free text
 // into. That difference is the whole of why `q` is scrubbed and these are not.
@@ -135,8 +150,12 @@ const OCCUPATION_VALUES: ReadonlySet<string> = new Set(
   [
     FULL_STATE.occupationGroup,
     FULL_STATE.occupationName,
+    FULL_STATE.parked.occupationGroup,
+    FULL_STATE.parked.occupationName,
     FULL_RAW_PARAMS.occupationGroup,
     FULL_RAW_PARAMS.occupationName,
+    FULL_RAW_PARAMS.parkedOccupationGroup,
+    FULL_RAW_PARAMS.parkedOccupationName,
   ].flat()
 );
 
@@ -182,20 +201,22 @@ describe("/jobb axis inventory — an edge-log verdict per emitted query key", (
     // verdict map are emptied together. The numbers are meant to change when an axis is added:
     // re-derive the union, then give the new key a verdict.
     expect(EMITTED.size).toBeGreaterThan(0);
-    expect(JOBB_HREF_KEYS.size).toBe(17);
-    expect(PAGE_HREF_KEYS.size).toBe(17);
-    expect(EMITTED.size).toBe(18);
+    expect(JOBB_HREF_KEYS.size).toBe(22);
+    expect(PAGE_HREF_KEYS.size).toBe(22);
+    expect(EMITTED.size).toBe(23);
     expect(keysJudged("must-not-reach-a-stored-log-post").length).toBeGreaterThan(0);
   });
 
   it("writes one key per state field, so a filled field cannot go unemitted", () => {
     // `Required<…>` forces a new field to be PRESENT, never to be emitted: a new list field set
     // to [] compiles and writes nothing. This is the half that catches that.
+    // #2366 — `parked` is the one field that is a record, written as one key per lens axis.
+    const keysPerField = Object.keys(FULL_STATE).length - 1 + LENS_AXES.length;
     expect(
       JOBB_HREF_KEYS.size,
-      "buildJobbHref writes one key per JobbUrlState field. If a field stopped being emitted, " +
-        "re-derive the union per axis — do not loosen this."
-    ).toBe(Object.keys(FULL_STATE).length);
+      "buildJobbHref writes one key per JobbUrlState field, and one per lens axis for `parked`. " +
+        "If a field stopped being emitted, re-derive the union per axis — do not loosen this."
+    ).toBe(keysPerField);
 
     const readFields = Object.keys(FULL_RAW_PARAMS).filter((f) => f !== PAGE_FIELD);
     const carried = [...PAGE_HREF_KEYS].filter((k) => k !== PAGE_FIELD);

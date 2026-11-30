@@ -47,11 +47,41 @@ export const EDGE_LOG_VERDICT: EdgeLogVerdicts = {
       "four religious groups is a religious office too, so the same Art. 9(1) ground as " +
       "occupationGroup holds at a finer granularity. #2294.",
   },
+  parkedOccupationGroup: {
+    verdict: "must-not-reach-a-stored-log-post",
+    reason:
+      "An occupation group the user picked and then set aside in the chip panel (#2366). The " +
+      "value space is occupationGroup's, so the same Art. 9(1) ground holds: a set-aside pick " +
+      "of a religious office reveals the faith as surely as an active one. #2294.",
+  },
+  parkedOccupationName: {
+    verdict: "must-not-reach-a-stored-log-post",
+    reason:
+      "An occupation name set aside in the chip panel (#2366); occupationName's value space and " +
+      "Art. 9(1) ground. #2294.",
+  },
   region: {
     verdict: "kept",
     reason:
       "A public taxonomy region code: it names a place, and the same value is produced by every " +
       "visitor who picks that place.",
+  },
+  parkedRegion: {
+    verdict: "kept",
+    reason:
+      "A region set aside in the chip panel (#2366): region's value space, so region's reason.",
+  },
+  parkedMunicipality: {
+    verdict: "kept",
+    reason:
+      "A municipality set aside in the chip panel (#2366): municipality's value space, so " +
+      "municipality's reason.",
+  },
+  parkedEmploymentType: {
+    verdict: "kept",
+    reason:
+      "An employment type set aside in the chip panel (#2366): employmentType's closed set, so " +
+      "employmentType's reason.",
   },
   municipality: {
     verdict: "kept",

@@ -26,7 +26,12 @@ import {
   DISTANS_PARAM,
   JUNIOR_ON_VALUE,
   JUNIOR_PARAM,
+  LENS_AXES,
+  normalizeParked,
+  PARKED_PARAM,
+  sameParked,
   serializeJobbAxis,
+  type JobbParkedState,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
@@ -99,6 +104,11 @@ interface JobbHeroSearchProps {
   employer: ReadonlyArray<string>;
   sortBy: JobAdSortBy;
   pageSize?: string;
+  /**
+   * #2366 — the chip panel's set-aside values. Never text in the field, but carried by every
+   * commit, or typing after narrowing a group would erase the set-aside chips.
+   */
+  parked?: JobbParkedState;
 }
 
 const emptySubscribe = () => () => {};
@@ -131,6 +141,7 @@ export function JobbHeroSearch({
   employer,
   sortBy,
   pageSize,
+  parked,
 }: JobbHeroSearchProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
@@ -178,6 +189,7 @@ export function JobbHeroSearch({
       employer,
       sortBy,
       pageSize,
+      parked,
     }),
     [
       q,
@@ -193,6 +205,7 @@ export function JobbHeroSearch({
       employer,
       sortBy,
       pageSize,
+      parked,
     ],
   );
 
@@ -248,24 +261,29 @@ export function JobbHeroSearch({
   const [prevBase, setPrevBase] = useState(base);
   if (base !== prevBase) {
     const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
-    const adoptSortPageSize = () => {
-      // sameUrlState ignores sort and page size, so they are taken from the base here.
-      // Otherwise an external sort change with unchanged filters would leave a stale
-      // sortBy in the delta base, and the next text commit would silently revert it.
+    const adoptViewState = (ownCommitsPending: boolean) => {
+      // sameUrlState ignores sort, page size and the set-aside chips (#2366), so they are
+      // taken from the base here. Otherwise an external sort change with unchanged filters
+      // would leave a stale sortBy in the delta base, and the next text commit would
+      // silently revert it; the same holds for a chip set aside in the chip panel.
+      const adoptParked =
+        !ownCommitsPending && !sameParked(lastCommitted.parked, base.parked);
       if (
         lastCommitted.sortBy !== base.sortBy ||
-        lastCommitted.pageSize !== base.pageSize
+        lastCommitted.pageSize !== base.pageSize ||
+        adoptParked
       )
         setLastCommitted({
           ...lastCommitted,
           sortBy: base.sortBy,
           pageSize: base.pageSize,
+          ...(adoptParked ? { parked: base.parked } : {}),
         });
     };
     if (hitIndex >= 0) {
       // Our own commit has arrived: the text stays as it is.
       setRecentCommits(recentCommits.slice(hitIndex + 1));
-      adoptSortPageSize();
+      adoptViewState(hitIndex < recentCommits.length - 1);
     } else if (sameUrlState(base, lastCommitted)) {
       // The filters match what was last committed; only a parameter outside the
       // state changed. The text already mirrors this state, so it is not re-synced.
@@ -273,7 +291,7 @@ export function JobbHeroSearch({
       // re-serialising the user's text. The comparison
       // is against lastCommitted, not prevBase: prevBase can be stale, and a real
       // external "clear all" must not be mistaken for a no-op.
-      adoptSortPageSize();
+      adoptViewState(recentCommits.length > 0);
     } else {
       // An external change (a chip removed in the toolbar, "clear all", a recent
       // search): sync the text and reset the delta bookkeeping, caret, notice and
@@ -307,7 +325,15 @@ export function JobbHeroSearch({
   // navigation goes first and the Server Action after it, so Next queues the action behind
   // the navigation and the results are not held up by the store. A search the backend did
   // not store, while it is still the one on screen, offers "Spara sökningen" again.
-  function commit(next: JobbUrlState, announce: string, markCommit = false) {
+  function commit(proposed: JobbUrlState, announce: string, markCommit = false) {
+    // #2366 — the state kept as the next delta's base holds the set-aside chips as the URL
+    // writer will write them. Without this, a word that empties a group would leave that
+    // group's set-aside chips in the base, and a later word in the same group would bring
+    // them back.
+    const next: JobbUrlState =
+      proposed.parked === undefined
+        ? proposed
+        : { ...proposed, parked: normalizeParked(proposed, proposed.parked) };
     setLastCommitted(next);
     setRecentCommits((prev) => [...prev, next].slice(-10));
     setSavedByIntent(markCommit);
@@ -557,6 +583,7 @@ export function JobbHeroSearch({
     classifyWord(caretWord).kind === "positive" ? caretWord : "";
 
   const committedQ = lastCommitted.q.trim();
+  const committedParked = normalizeParked(lastCommitted, lastCommitted.parked);
 
   // The no-JS fallback's axis fields, serialised through the SAME writer the two
   // URL builders use so this producer cannot drift from them onto the repeated
@@ -571,6 +598,10 @@ export function JobbHeroSearch({
       ["worktimeExtent", lastCommitted.worktimeExtent],
       ["matchGrades", lastCommitted.matchGrades],
       ["employer", lastCommitted.employer ?? []],
+      // #2366 — the set-aside chips, last, as the URL builders write them.
+      ...LENS_AXES.map(
+        (axis) => [PARKED_PARAM[axis], committedParked[axis]] as const,
+      ),
     ] as const
   )
     .map(([name, values]) => [name, serializeJobbAxis(values)] as const)

@@ -66,6 +66,25 @@ public sealed class OccupationNameLineageArtefactTests
         pickerNames.Where(id => !currentIn.TryGetValue(id, out var versions) || !versions.Contains("30")).ShouldBeEmpty();
     }
 
+    // #2366 (dotnet-architect, PR 2) — the Yrke popover shows a name as included under a selected group by the
+    // frozen crosswalk (OccupationNameIndex); the chip panel prunes a set-aside name under an active group by the
+    // lineage's group. The two must name the same group for every name the picker offers.
+    [Fact]
+    public void EveryPickerName_IsFiledUnderTheCrosswalksGroup()
+    {
+        var lineage = RealLineage.Value;
+        var crosswalk = OccupationGroupMappingLoader.Load();
+        using var snapshot = JsonDocument.Parse(Resource(SnapshotResourceName));
+        var pickerNames = snapshot.RootElement.GetProperty("occupationFields").EnumerateArray()
+            .SelectMany(f => f.GetProperty("occupations").EnumerateArray())
+            .Select(o => o.GetProperty("conceptId").GetString()!)
+            .Where(crosswalk.ContainsKey)
+            .ToList();
+
+        pickerNames.ShouldNotBeEmpty();
+        pickerNames.Where(id => lineage.GroupOf(id) != crosswalk[id]).ShouldBeEmpty();
+    }
+
     // Projektledare, IT: current, no predecessors, in Mjukvaru- och systemutvecklare m.fl. Its pick is
     // its own id and nothing else (JobTech: 136 ads, all its own, 2026-10-24).
     [Fact]

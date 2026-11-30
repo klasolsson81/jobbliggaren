@@ -104,6 +104,18 @@ public sealed class OccupationNameLineage
     }
 
     /// <summary>
+    /// #2366 — the occupation group the artefact files <paramref name="occupationNameConceptId"/> under, or
+    /// <see langword="null"/> for a name it does not know or files under no group. Like
+    /// <see cref="ConceptIdsInGroups"/> it reads the entry's own group and never a replaced-by edge: which group a
+    /// name belongs to is JobTech's classification, and the edges are this class's search rule.
+    /// </summary>
+    public string? GroupOf(string occupationNameConceptId)
+    {
+        ArgumentNullException.ThrowIfNull(occupationNameConceptId);
+        return _groupOf.TryGetValue(occupationNameConceptId, out var group) ? group : null;
+    }
+
+    /// <summary>
     /// #2199 PR 2b — every name the artefact files under one of <paramref name="groupConceptIds"/>, deprecated
     /// names included, in Ordinal order. It reads each entry's own group and never a replaced-by edge: which
     /// group a name belongs to is JobTech's classification, and the edges are this class's search rule.

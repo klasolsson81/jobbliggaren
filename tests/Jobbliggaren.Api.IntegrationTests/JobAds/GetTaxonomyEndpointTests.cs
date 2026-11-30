@@ -177,11 +177,37 @@ public class GetTaxonomyEndpointTests(ApiFactory factory)
         unknownLabel.ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
+    // #2366 — each row names its wider value in the same filter dimension (ADR 0043 Amendment 2026-12-01):
+    // a municipality its region; a region has none, and the field is on the wire as JSON null, like `label`.
+    [Fact]
+    public async Task GET_taxonomy_labels_names_a_municipalitys_region_and_null_for_a_region()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+
+        var treeResp = await _client.GetAsync("/api/v1/job-ads/taxonomy", ct);
+        var tree = await treeResp.Content.ReadFromJsonAsync<JsonElement>(ct);
+        var region = tree.GetProperty("regions").EnumerateArray()
+            .First(r => r.GetProperty("municipalities").GetArrayLength() > 0);
+        var regionId = region.GetProperty("conceptId").GetString()!;
+        var municipalityId = region.GetProperty("municipalities")[0].GetProperty("conceptId").GetString()!;
+
+        var response = await _client.GetAsync(
+            $"/api/v1/job-ads/taxonomy/labels?ids={municipalityId}&ids={regionId}", ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var byId = (await response.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()
+            .ToDictionary(e => e.GetProperty("conceptId").GetString()!, e => e);
+        byId[municipalityId].GetProperty("widerConceptId").GetString().ShouldBe(regionId);
+        byId[regionId].TryGetProperty("widerConceptId", out var regionWider).ShouldBeTrue();
+        regionWider.ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
     [Fact]
     public async Task GET_taxonomy_labels_over_cap_returns_400()
     {
-        // DoS-cap (ResolveTaxonomyLabelsQueryValidator = MaxConceptIds ×4 efter
-        // C1, ADR 0067) enforce:as i Validation-pipeline → 400 innan handlern.
+        // DoS-cap (ResolveTaxonomyLabelsQueryValidator, MaxConceptIds ×6 since #2366)
+        // enforce:as i Validation-pipeline → 400 innan handlern.
         // Antalet härleds från konstanten (DRY) — cap+1 → over-cap → 400.
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);

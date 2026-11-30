@@ -1060,6 +1060,9 @@ public static class DependencyInjection
             new Taxonomy.OccupationNameLineageProvider(occupationNameLineage));
         services.AddSingleton<Jobbliggaren.Application.RecentJobSearches.Abstractions.IReligiousOccupations>(
             new Taxonomy.ReligiousOccupations(occupationNameLineage, Taxonomy.TaxonomySnapshotLoader.Load()));
+        // #2366 — the group each occupation name is filed under, for the labels query's wider value.
+        services.AddSingleton<Jobbliggaren.Application.JobAds.Abstractions.IOccupationNameClassification>(
+            new Taxonomy.OccupationNameClassification(occupationNameLineage));
         AddTaxonomyReadModel(services);
 
         // The matching behind the Art. 17 recruiter erasure (ADR 0106 Tier B; the channels are

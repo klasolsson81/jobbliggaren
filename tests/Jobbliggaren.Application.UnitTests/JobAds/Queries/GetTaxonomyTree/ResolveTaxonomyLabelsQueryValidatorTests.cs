@@ -17,13 +17,12 @@ public class ResolveTaxonomyLabelsQueryValidatorTests
     private readonly ResolveTaxonomyLabelsQueryValidator _validator = new();
 
     [Fact]
-    public void Validate_ShouldExposeCapAsFourTimesDomainMaxConceptIds_WhenInspected()
+    public void Validate_ShouldExposeCapAsSixTimesDomainMaxConceptIds_WhenInspected()
     {
-        // Self-dokumenterande: bekräftar att cap härleds från domänkonstanten
-        // ×4 (tre aktiva dimensioner + B2-headroom efter C2), inte en magisk
-        // literal (CLAUDE.md §5.1 magic-string-förbud).
+        // The cap is derived from the domain constant, not a literal: the six concept-id axes the /jobb chip
+        // panel names, active and set-aside values together (#2366).
         ResolveTaxonomyLabelsQueryValidator.MaxConceptIdsPerCall
-            .ShouldBe(SearchCriteria.MaxConceptIds * 4);
+            .ShouldBe(SearchCriteria.MaxConceptIds * 6);
     }
 
     [Fact]

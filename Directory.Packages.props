@@ -135,7 +135,7 @@
     <PackageVersion Include="Refit" Version="11.2.0" />
     <PackageVersion Include="Refit.HttpClientFactory" Version="11.2.0" />
     <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
-    <PackageVersion Include="WireMock.Net" Version="2.32.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.35.0" />
     <!-- Fas 4 lokal NLP-tier (ADR 0071 Beslut 6, BUILD.md §3.1 — INLÅST Pre-4 STEG 4;
          version-pin = Fas 4 STEG 0/F4-0). Deterministisk svensk NLP, ingen AI/LLM, körs
          lokalt på VPS:en. Catalyst medvetet UTE v1 (ADR 0071 Open Question 1, CTO-dom:
@@ -234,7 +234,7 @@
          plus rotens byggfiler, och noll Amazon-importer i någon .cs under samma rötter. Lägg inte tillbaka
          ett AWSSDK-paket "bara för att"; kryptering är fortsatt Local-only (#802) och
          SecretsManager/KeyManagementService/S3/Bedrock/AWS.Logger.* var bannade redan innan. -->
-    <PackageVersion Include="SixLabors.ImageSharp" Version="4.1.3" />
+    <PackageVersion Include="SixLabors.ImageSharp" Version="4.1.4" />
     <!-- #1981 PR 4a (ADR 0185, Klas GO K2 2026-10-24; MailKit 5 per its 2026-11-22 amendment) — the Worker reads the DMARC aggregate reports sent to
          dmarc@jobbliggaren.se over IMAPS, read-only. The BCL has no IMAP client and no MIME body parser, and
          Microsoft's own SmtpClient page points to MailKit. The PackageReference lives ONLY in

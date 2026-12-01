@@ -79,4 +79,55 @@ public class ParsedResumeContentBackCompatTests
         restored.Sections[0].Entries[0].Title.ShouldBe("Betalplattform");
         restored.Sections[0].Entries[1].Title.ShouldBeNull();
     }
+
+    // #2357: the entries' SectionHeading and RoutedEntriesBefore are the same expand half. An entry an
+    // artifact stored before them has neither key; it lands with no heading and position 0, and the
+    // automatic save therefore never moves it (senior-cto-advisor 2026-12-01, R2).
+    [Fact]
+    public void Deserialize_LegacyEntriesWithoutTheCarrierKeys_YieldNoHeadingAndPositionZero_NotThrow()
+    {
+        // Exactly the entry shape written before #2357: no "sectionHeading", no "routedEntriesBefore".
+        const string legacy =
+            """
+            {
+              "contact": { "fullName": null, "email": "anna@example.com", "phone": null, "location": null },
+              "experience": [
+                { "title": "Frilansare", "organization": null, "period": null, "rawText": "Frilansare", "description": null }
+              ],
+              "education": [
+                { "institution": "KTH", "degree": null, "period": "2015-2020", "rawText": "KTH\n2015-2020" }
+              ]
+            }
+            """;
+
+        var content = JsonSerializer.Deserialize<ParsedResumeContent>(legacy, Options);
+
+        content.ShouldNotBeNull();
+        var experience = content.Experience.ShouldHaveSingleItem();
+        experience.SectionHeading.ShouldBeNull();
+        experience.RoutedEntriesBefore.ShouldBe(0);
+        var education = content.Education.ShouldHaveSingleItem();
+        education.SectionHeading.ShouldBeNull();
+        education.RoutedEntriesBefore.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Roundtrip_TheCarrier_KeepsTheHeadingVerbatimAndThePosition()
+    {
+        var original = new ParsedResumeContent(
+            new ParsedContact(null, "anna@example.com", null, null),
+            experience: [new ParsedExperience("Testledare", null, "2020 – 2023", "Testledare\n2020 – 2023",
+                SectionHeading: "ARBETSLIVSERFARENHET", RoutedEntriesBefore: 2)],
+            education: [new ParsedEducation(null, "Kurs: Databaser 7,5 hp", null, "Kurs: Databaser 7,5 hp",
+                SectionHeading: "Utbildning", RoutedEntriesBefore: 1)]);
+
+        var json = JsonSerializer.Serialize(original, Options);
+        var restored = JsonSerializer.Deserialize<ParsedResumeContent>(json, Options);
+
+        restored.ShouldNotBeNull();
+        restored.Experience.ShouldHaveSingleItem().SectionHeading.ShouldBe("ARBETSLIVSERFARENHET");
+        restored.Experience[0].RoutedEntriesBefore.ShouldBe(2);
+        restored.Education.ShouldHaveSingleItem().SectionHeading.ShouldBe("Utbildning");
+        restored.Education[0].RoutedEntriesBefore.ShouldBe(1);
+    }
 }

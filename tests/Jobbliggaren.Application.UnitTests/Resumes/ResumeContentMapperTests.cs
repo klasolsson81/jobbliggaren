@@ -383,4 +383,26 @@ public class ResumeContentMapperTests
         edu.StartDate.ShouldBeNull();
         edu.RawPeriod.ShouldBe("2015–2019");
     }
+
+    // #2357: the per-entry projections are the ones ToDomain applies to every entry.
+    [Fact]
+    public void ToExperience_IsTheEntryToDomainMaps()
+    {
+        var dto = new ExperienceDto("Beta AB", "Backend-utvecklare",
+            new DateOnly(2021, 1, 1), new DateOnly(2024, 6, 30), "Byggde betaltjänster.", "2021 – 2024");
+        var content = ResumeContentMapper.ToDomain(new ResumeContentDto(
+            new PersonalInfoDto(null, null, null, null), Experiences: [dto], Educations: [], Skills: [], Summary: null));
+
+        ResumeContentMapper.ToExperience(dto).ShouldBe(content.Experiences.ShouldHaveSingleItem());
+    }
+
+    [Fact]
+    public void ToEducation_IsTheEntryToDomainMaps()
+    {
+        var dto = new EducationDto("KTH", "Civilingenjör", new DateOnly(2013, 9, 1), new DateOnly(2018, 6, 1), "2013 – 2018");
+        var content = ResumeContentMapper.ToDomain(new ResumeContentDto(
+            new PersonalInfoDto(null, null, null, null), Experiences: [], Educations: [dto], Skills: [], Summary: null));
+
+        ResumeContentMapper.ToEducation(dto).ShouldBe(content.Educations.ShouldHaveSingleItem());
+    }
 }

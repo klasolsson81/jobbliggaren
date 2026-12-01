@@ -17,7 +17,10 @@ namespace Jobbliggaren.Application.Resumes.Commands.AutoPromoteParsedResume;
 /// decision, so it has to track it:** no personnummer (fail-closed until the 5b consent path),
 /// extraction did not FAIL outright (`ParseConfidence.Overall != Failed` — a `Degraded` parse
 /// now promotes; see <c>AutoPromoteBlockReason.ParseNotConfident</c>), and buildable against the
-/// canonical <c>ValidateContent</c>. An unclassified preamble no longer blocks: it is carried
+/// canonical <c>ValidateContent</c> once <c>AutoPromoteEntryRouter</c> has kept each entry the Domain
+/// cannot build word for word under the user's own heading (#2357, ADR 0196 D3–D5) — except where
+/// that would leave a kind with no entry, or where the aggregate could not hold the entry as free
+/// text. An unclassified preamble no longer blocks: it is carried
 /// onto the CV verbatim under its own name (ADR 0109 amendment 2026-07-27), so the user still
 /// classifies it and the machine still asserts nothing about what it is.
 /// Anything not clean is NOT an error — the artifact stays pending

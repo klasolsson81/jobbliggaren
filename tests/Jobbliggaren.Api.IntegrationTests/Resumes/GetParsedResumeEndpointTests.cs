@@ -198,8 +198,8 @@ public class GetParsedResumeEndpointTests(ApiFactory factory)
         // Producible by production, not seeded: an experience heading followed by a role line
         // with no employer line is what the segmenter yields for a CV that lists a title without
         // a company, and the canonical Resume rejects the entry (the mapper never drops it to
-        // make it fit). This is the population D3(beta) is measuring; if the per-entry
-        // decomposition lands, this fixture is where its behaviour change first shows.
+        // make it fit). It is the CV's only job, so the automatic save does not move it into a
+        // free section either (#2357's floor) and the CV is held back.
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
 
@@ -225,6 +225,45 @@ public class GetParsedResumeEndpointTests(ApiFactory factory)
         // Tier 1 demonstrably did NOT answer this one.
         getJson.GetProperty("confidence").GetProperty("overall").GetString().ShouldBe("Confident");
         getJson.GetProperty("personnummer").GetProperty("found").GetBoolean().ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task Import_job_without_employer_beside_another_job_promotes_and_keeps_it_word_for_word_under_its_heading()
+    {
+        // #2357, end to end: DOCX → extractor → segmenter → the automatic save → the saved CV. A job
+        // with no employer beside a job the Domain can build no longer holds the CV back; the job is
+        // kept word for word, as one entry with no title, in a section under the user's own heading.
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+
+        var docx = CvDocxFixtures.BuildDocx(
+            "Anna Andersson", "anna@example.com",
+            "Erfarenhet", "",
+            "Testledare — Kund Ett AB", "2020 – 2023", "",
+            "Frilansande fotograf", "Fotograferade bröllop och evenemang.", "",
+            "Utbildning", "Civilingenjör - KTH", "2015-2020",
+            "Kompetenser", "C#, PostgreSQL");
+        using var form = FileForm(docx, "cv.docx", DocxContentType);
+        var import = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        import.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var importJson = await import.Content.ReadFromJsonAsync<JsonElement>(ct);
+        importJson.GetProperty("outcome").GetString().ShouldBe("Promoted");
+        var resumeId = importJson.GetProperty("resumeId").GetString()!;
+
+        var get = await _client.GetAsync($"/api/v1/resumes/{resumeId}", ct);
+        get.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var content = (await get.Content.ReadFromJsonAsync<JsonElement>(ct))
+            .GetProperty("versions")[0].GetProperty("content");
+
+        var experience = content.GetProperty("experiences").EnumerateArray().ShouldHaveSingleItem();
+        experience.GetProperty("company").GetString().ShouldBe("Kund Ett AB");
+        var section = content.GetProperty("sections").EnumerateArray().ShouldHaveSingleItem();
+        section.GetProperty("heading").GetString().ShouldBe("Erfarenhet");
+        var entry = section.GetProperty("entries").EnumerateArray().ShouldHaveSingleItem();
+        entry.GetProperty("title").ValueKind.ShouldBe(JsonValueKind.Null);
+        entry.GetProperty("lines").EnumerateArray().Select(l => l.GetString())
+            .ShouldBe(["Frilansande fotograf", "Fotograferade bröllop och evenemang."]);
     }
 
     private static async Task<JsonElement> MasterPersonalInfoAsync(

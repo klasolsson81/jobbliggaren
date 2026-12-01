@@ -47,31 +47,18 @@ namespace Jobbliggaren.Domain.Resumes;
 /// entry. A caller that treats a success from this type as "the CV is valid" is reading a
 /// per-entry answer as a document-level one.</para>
 ///
-/// <para><b>Why public, when today the aggregate is the only caller.</b> The decomposition
-/// stands on SRP alone (Martin 2017 ch. 7): <c>ValidateContent</c> mixed the per-entry rule
-/// with the document-level ones, and separating them is justified whether or not anything
-/// else ever asks. The intended second caller is #1060 D3(β)'s Application-side router. An
-/// earlier revision of this paragraph told a reader who found no caller
-/// outside <c>Resume.ValidateContent</c> that the sequencing bind "was broken and this type
-/// should be inlined back". That instruction is WITHDRAWN — the condition is the expected
-/// state, not a breach (CTO-bind 2026-08-02 §5). The per-ENTRY-KIND surface is decided, not
-/// provisional on the router.</para>
+/// <para><b>Why public.</b> The decomposition stands on SRP alone (Martin 2017 ch. 7):
+/// <c>ValidateContent</c> mixed the per-entry rule with the document-level ones. Its second caller
+/// is the Application-side <c>AutoPromoteEntryRouter</c> (#2357), which asks about one entry the
+/// aggregate would refuse and keeps it word for word in a free section instead. That caller is why
+/// the rule must stay in this one file: a per-entry check written inline in
+/// <c>ValidateContent</c> would refuse an entry the router was told is buildable
+/// (<c>PerEntryBuildabilityCodeTests</c> forbids it).</para>
 ///
-/// <para><b>Null is not guarded, and the reason is exposure rather than behaviour
-/// preservation.</b> Every call site today is inside the aggregate's own loop over a list the
-/// Domain owns, under solution-wide NRT with <c>TreatWarningsAsErrors</c>, and no <c>src/</c>
-/// path produces a null element — <c>ResumeContentMapper.ToDomain</c> would already throw in the
-/// mapper. Contrast <see cref="ResumeContentLinearizer.Linearize"/>, same folder and same
-/// <c>public static</c> shape, which DOES <c>ArgumentNullException.ThrowIfNull</c>: it is the
-/// entry point of a cross-layer API reached from outer layers, and that is the difference — not
-/// a house style this file quietly departs from. <b>When a caller outside the Domain passes an
-/// ENTRY from a list an outer layer built, the exposure profile becomes <c>Linearize</c>'s and
-/// the guard belongs here too — <c>ArgumentNullException.ThrowIfNull(experience)</c> on the
-/// parameter itself, never a <c>Result</c> failure: a null entry is a programming error, not a
-/// content-validity fact.</b> An earlier revision
-/// argued the absence from behaviour preservation instead; that reasoning was withdrawn because
-/// the falsifier it appealed to — the layout corpus — never passes a null entry and therefore
-/// cannot measure the question either way.</para>
+/// <para><b>Null is guarded on the parameter</b>, because the router passes an entry from a list an
+/// outer layer built, which is <see cref="ResumeContentLinearizer.Linearize"/>'s exposure profile
+/// and its guard. A null entry is a programming error, never a <c>Result</c> failure: it is not a
+/// content-validity fact.</para>
 /// </summary>
 public static class ResumeEntryBuildability
 {
@@ -81,6 +68,8 @@ public static class ResumeEntryBuildability
     /// </summary>
     public static Result Validate(Experience experience)
     {
+        ArgumentNullException.ThrowIfNull(experience);
+
         if (string.IsNullOrWhiteSpace(experience.Company))
             return Result.Failure(DomainError.Validation(
                 "Resume.ExperienceCompanyRequired", "Företagsnamn krävs på erfarenhet."));
@@ -132,6 +121,8 @@ public static class ResumeEntryBuildability
     /// </summary>
     public static Result Validate(Education education)
     {
+        ArgumentNullException.ThrowIfNull(education);
+
         if (string.IsNullOrWhiteSpace(education.Institution))
             return Result.Failure(DomainError.Validation(
                 "Resume.EducationInstitutionRequired", "Lärosäte krävs på utbildning."));

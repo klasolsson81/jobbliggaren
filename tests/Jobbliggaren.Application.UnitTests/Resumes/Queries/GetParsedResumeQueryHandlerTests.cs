@@ -234,7 +234,7 @@ public class GetParsedResumeQueryHandlerTests
     public async Task Handle_ShouldReportIncompleteContent_WhenTheCanonicalResumeRejectsAnEntry()
     {
         var content = CleanContent(
-            experience: [new ParsedExperience("Backend-utvecklare", null, "2021-2024", "raw")]);
+            experience: [new ParsedExperience("Backend-utvecklare", null, "2021-2024", "raw", SectionHeading: "Arbetslivserfarenhet")]);
         var db = CreateHydratedDb(content);
         var parsed = await SeedHydratedAsync(db, content);
 
@@ -243,5 +243,27 @@ public class GetParsedResumeQueryHandlerTests
 
         result.ShouldNotBeNull();
         result.BlockReason.ShouldBe(nameof(AutoPromoteBlockReason.IncompleteContent));
+    }
+
+    // #2357: the read path asks the same evaluation as the write path, so a job with no employer beside
+    // one the Domain can build reports no block reason here either.
+    [Fact]
+    public async Task Handle_ShouldReportNoBlockReason_WhenAnotherJobKeepsTheCvBuildable()
+    {
+        var content = CleanContent(
+            experience:
+            [
+                new ParsedExperience("Backend-utvecklare", "Acme AB", "2021-2024", "Acme AB, 2021-2024",
+                    SectionHeading: "Arbetslivserfarenhet"),
+                new ParsedExperience("Backend-utvecklare", null, "2019-2021", "raw", SectionHeading: "Arbetslivserfarenhet"),
+            ]);
+        var db = CreateHydratedDb(content);
+        var parsed = await SeedHydratedAsync(db, content);
+
+        var result = await CreateSut(db).Handle(
+            new GetParsedResumeQuery(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        result.BlockReason.ShouldBeNull();
     }
 }

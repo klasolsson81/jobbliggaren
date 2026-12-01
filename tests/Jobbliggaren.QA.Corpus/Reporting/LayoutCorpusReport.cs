@@ -173,12 +173,70 @@ public static class LayoutCorpusReport
         L("period-presence wearing a validity name. It has equalled `Promoted exp` in every baseline");
         L("published so far: no fixture yet distinguishes them, which is a fact about the fixtures.");
         L();
+        L("The verdict compares promoted counts with the EMPLOYER-ATTRIBUTED ground truth only. A block");
+        L("that names no employer is outside that count, so where the promoted CV holds a block as free");
+        L("text is published in §2b, not here.");
+        L();
         L("| # | Case | Verdict | GT emp | Parsed exp | Promoted exp | With period | GT edu | Parsed edu | Promoted edu | First blocking gate |");
         L("|---|---|---|---|---|---|---|---|---|---|---|");
         for (var i = 0; i < d.Cases.Count; i++)
         {
             var c = d.Cases[i];
             LI($"| {i + 1} | `{c.Case.Id}` | **{c.Verdict}** | {c.GroundTruthExperience} | {N(c.ParsedExperience)} | {N(c.PromotedExperience)} | {N(c.PromotedExperienceWithRawPeriod)} | {c.GroundTruthEducation} | {N(c.ParsedEducation)} | {N(c.PromotedEducation)} | {c.BlockReason?.ToString() ?? "—"} |");
+        }
+
+        L();
+
+        // ── Section 2b — where each authored entry block landed (#2357). Its own table, never a
+        // twelfth §2 column (CTO-bind D.3, beside §5's `Domain code` below).
+        L("## 2b. Authored blocks and where the promoted CV holds them");
+        L();
+        L("Every entry block the MODEL authors — each employment, education and experience block that");
+        L("names no employer — traced in the PROMOTED CV by the text it was authored with: an employer or");
+        L("institution by its marker, a block with no employer by its role. Read off the model, the");
+        L("extracted text and the promoted CV only, never off the parse or anything that routes it, so a");
+        L("block set aside under a heading the document did not write, or split across entries, cannot");
+        L("read as kept. A row that did not promote is `—` in every count, never `0`.");
+        L();
+        L("- `Own field` — the key IS the field it names on a promoted entry (exact equality).");
+        L("- `In its section, not as its field` — inside its side's structured section, fused, in the");
+        L("  other slot or carrying a suffix.");
+        L("- `Demoted to a free section` — held as free text in one of the promoted CV's own sections;");
+        L("  the detail table says under which heading, whether that is the document's own heading for");
+        L("  the block's side, and whether every text the extracted text carries for the block stands in");
+        L("  one entry.");
+        L("- `Elsewhere` — in another structured section (summary, skills, languages, contact) or only in");
+        L("  the preamble.");
+        L("- `Not in the promoted CV` — nowhere in it.");
+        L();
+        L("| # | Case | Authored blocks | Own field | In its section, not as its field | Demoted to a free section | Elsewhere | Not in the promoted CV |");
+        L("|---|---|---|---|---|---|---|---|");
+        for (var i = 0; i < d.Cases.Count; i++)
+        {
+            var c = d.Cases[i];
+            LI($"| {i + 1} | `{c.Case.Id}` | {c.BlockFates.Count} | {FateCount(c, BlockFate.OwnField)} | {FateCount(c, BlockFate.InItsSectionNotAsItsField)} | {FateCount(c, BlockFate.DemotedToFreeSection)} | {FateCount(c, BlockFate.InAnotherSection, BlockFate.InPreamble)} | {FateCount(c, BlockFate.NotInPromotedCv)} |");
+        }
+
+        L();
+        var fateDetail = d.Cases
+            .SelectMany(c => c.BlockFates
+                .Where(f => f.Fate == BlockFate.NotInExtractedText || (c.Promoted && f.Fate != BlockFate.OwnField))
+                .Select(f => (Case: c, Fate: f)))
+            .ToList();
+        if (fateDetail.Count == 0)
+        {
+            L("No authored block is outside its own field on a promoted row.");
+        }
+        else
+        {
+            L("One row per block that is not its own field on a promoted row.");
+            L();
+            L("| Case | Block | Traced by | Fate | Found in | Under the document's own heading | Every carried text in one entry |");
+            L("|---|---|---|---|---|---|---|");
+            foreach (var (c, f) in fateDetail)
+            {
+                LI($"| `{c.Case.Id}` | {f.Block.Kind} | {f.Block.Key} | **{f.Fate}** | {f.Section ?? "—"} | {YN(f.UnderDocumentHeading)} | {YN(f.EveryCarriedTextInOneEntry)} |");
+            }
         }
 
         L();
@@ -328,8 +386,10 @@ public static class LayoutCorpusReport
         L("`IncompleteContent` covers every code `Resume.CreateFromParsed` can return, and they do");
         L("not share a fix. Since #1060 D3(β-2) the file that DECLARES the code answers which fix:");
         L("the per-entry constraints on a work-experience or education entry are declared by");
-        L("`ResumeEntryBuildability`, so a caller can ask about ONE entry and act on the answer — a");
-        L("router can set that entry aside (`Resume.ExperienceCompanyRequired`). The rest are");
+        L("`ResumeEntryBuildability`, so a caller can ask about ONE entry and act on the answer, and");
+        L("since #2357 the automatic save does: it keeps such an entry word for word in a free section");
+        L("under its own heading, and §2b shows where. Such a code therefore reaches this column only for");
+        L("an entry that could not move, the kind's only one being the case two arms author. The rest are");
         L("declared by `Resume.ValidateContent` and by `CreateFromParsed`'s own preconditions, and a");
         L("whole-document refusal (`Resume.SummaryTooLong`) has no entry to set aside — a design");
         L("that assumed the first would spend a Domain refactor against a failure it cannot touch.");
@@ -533,6 +593,13 @@ public static class LayoutCorpusReport
     }
 
     private static string N(int? v) => v?.ToString(CultureInfo.InvariantCulture) ?? "—";
+
+    // A §2b count. A row that did not promote has no promoted CV to hold anything, so it is an
+    // em-dash, never a zero that would read as "held nothing".
+    private static string FateCount(LayoutCaseObservation c, params BlockFate[] fates) =>
+        c.Promoted
+            ? c.BlockFates.Count(f => fates.Contains(f.Fate)).ToString(CultureInfo.InvariantCulture)
+            : "—";
 
     private static string Quote(string? s) =>
         string.IsNullOrEmpty(s) ? "—" : $"`{(s.Length <= 44 ? s : s[..44] + "…")}`";

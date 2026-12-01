@@ -57,6 +57,29 @@ public sealed record SectionIntro(IReadOnlyList<string> Lines);
 /// </summary>
 public sealed record UndatedRoleOnlyBlock(string Role, string Description);
 
+/// <summary>Which authored entry list a block came from (#2357). The two marker-less kinds have their
+/// own members because they are traced by their role, never by an employer they do not have.</summary>
+public enum AuthoredBlockKind
+{
+    Employment,
+    Education,
+    UnattributedExperience,
+    UndatedRoleOnlyExperience,
+}
+
+/// <summary>
+/// One entry block the model authors, as the §2b axis traces it (#2357). <see cref="Key"/> is the text
+/// the block is traced by: the employer or institution marker, or the role of a block that names no
+/// employer. <see cref="Texts"/> is every field the block authors, the key included; a renderer may
+/// leave a field out (the role-less and degree-less arms do), so a reader compares only the texts the
+/// extracted text carries.
+/// </summary>
+public sealed record AuthoredEntryBlock(AuthoredBlockKind Kind, string Key, IReadOnlyList<string> Texts)
+{
+    /// <summary>True for the blocks the document writes under its EXPERIENCE heading.</summary>
+    public bool IsExperienceSide => Kind != AuthoredBlockKind.Education;
+}
+
 /// <summary>The heading words a case renders. Swapping this record is what makes the English
 /// case the SAME renderer over a different vocabulary rather than a second renderer.</summary>
 public sealed record HeadingVocabulary(
@@ -124,6 +147,20 @@ public sealed record CvModel(
 
     /// <summary>Every institution marker, in authored order.</summary>
     public IReadOnlyList<string> EducationMarkers => [.. Educations.Select(e => e.Marker)];
+
+    /// <summary>Every authored entry block, DERIVED from the four entry lists in authored order, never
+    /// a literal (#2357). An intro paragraph is not an entry block and is not traced.</summary>
+    public IReadOnlyList<AuthoredEntryBlock> AuthoredEntryBlocks =>
+    [
+        .. Employments.Select(e => new AuthoredEntryBlock(
+            AuthoredBlockKind.Employment, e.Marker, [e.Role, e.Marker, e.Period, e.Bullet])),
+        .. UnattributedExperience.Select(u => new AuthoredEntryBlock(
+            AuthoredBlockKind.UnattributedExperience, u.Role, [u.Role, u.Period, u.Bullet])),
+        .. UndatedRoleOnlyExperience.Select(r => new AuthoredEntryBlock(
+            AuthoredBlockKind.UndatedRoleOnlyExperience, r.Role, [r.Role, r.Description])),
+        .. Educations.Select(e => new AuthoredEntryBlock(
+            AuthoredBlockKind.Education, e.Marker, [e.Degree, e.Marker, e.Period])),
+    ];
 
     /// <summary>The Swedish baseline model. 5 employments, 3 educations, 7 skills, 2 languages,
     /// 4 project lines.</summary>

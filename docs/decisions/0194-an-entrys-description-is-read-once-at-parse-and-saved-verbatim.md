@@ -172,3 +172,18 @@ As the commit's message (`6aa156074`) states it: the 2,383-character lead and a 
 ### Open — the question to `security-auditor` widens
 
 *Open* routes to `security-auditor` the personnummer guard's reading of description lines that no longer have the header and period lines between them. The attached lines now stand next to the description lines in the same string (dotnet-architect, §6), so the question covers them too. This amendment records no verdict on it.
+
+## Amendment 2026-12-01 (#2357) — the lines past the cap are kept; see ADR 0196
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten, so the sentence it closes stays as written and is read together with it. It records what [ADR 0196](./0196-the-automatic-save-keeps-an-entry-it-cannot-build-word-for-word-under-the-users-own-heading.md) decided and built. The readings are the driving session's, in the commit messages that ADR cites, and were not re-run for this amendment. Every example is synthetic.
+
+**The residual of the 2026-11-29 amendment's D4 is closed.** That D4 ends "The lines past the cap are not saved; routing them word for word is #2357's", and adds that β-4 closes D4's older loss for a job's own over-cap text. ADR 0196 D6 closes both, on Klas's answer of 2026-12-01, "Ja, i samma PR (Rek.)":
+
+- `AutoPromoteContentMapper.CutDescription` is the one cut. The mapper keeps its `Kept` half exactly as D4 bound it: the longest leading run of whole lines within `Experience.DescriptionMaxLength`.
+- Of the lines past the cut, the leading run that each fit a free-section entry (`SectionEntry.LineFits`) is moved by `AutoPromoteEntryRouter`, word for word, as one title-less entry into the job's own section at its place, under the heading the carrier brings (`ParsedExperience.SectionHeading` and `RoutedEntriesBefore`, ADR 0196 D2).
+- The router never rewrites `Description`, so D4's guarantee that a description never moves an entry from Promoted to Blocked does not depend on it. A job that moves whole carries its description in its `RawText` and is never moved a second time.
+
+**Two residuals remain, each a consequence of the rule and pinned** (ADR 0196 D6; `AutoPromoteDescriptionRemainderTests`):
+
+1. A first description line over both caps is saved nowhere.
+2. A line after the first one too long to move is not saved.

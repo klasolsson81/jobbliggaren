@@ -820,7 +820,7 @@ public sealed class Resume : AggregateRoot<ResumeId>
                     "Resume.SectionHeadingRequired", "Rubrik krävs på sektion."));
 
             // #855: cap the section heading (200, client .max parity).
-            if (section.Heading.Length > 200)
+            if (section.Heading.Length > ResumeSection.HeadingMaxLength)
                 return Result.Failure(DomainError.Validation(
                     "Resume.SectionHeadingTooLong", "Rubrik får vara max 200 tecken."));
 

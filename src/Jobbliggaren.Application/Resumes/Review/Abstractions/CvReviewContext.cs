@@ -46,7 +46,14 @@ public sealed record CvReviewContext(
     // D9 file size, E2 whitespace). Present on the staging arm from an analyzed import; null
     // on the canonical arm (no source file until PR-9's Form C) → the rules verdict
     // NotAssessed on absence (honest ceiling, never fabricate geometry).
-    CvLayoutMetrics? Layout)
+    CvLayoutMetrics? Layout,
+    // #2357 (dotnet-architect, 2026-12-01): where the CV's own free sections stand in
+    // LinearText — GEOMETRY ONLY, the spans the linearizer already wrote. The engine reads a
+    // span's first line, its heading, to know which typed kind of the user's text is held as free
+    // text; a rule never reads a section's body through this (ADR 0109 §1: free sections stay
+    // outside AllProse). Null on the staging arm, whose artifact records no such geometry in
+    // RawText (honest capability, as Layout).
+    IReadOnlyList<LinearSection>? FreeSectionSpans)
 {
     /// <summary>
     /// The staging adapter: the parsed CV reviews against its own raw extraction —
@@ -86,7 +93,8 @@ public sealed record CvReviewContext(
             parsed.SourceFileName,
             parsed.SourceContentType,
             parsed.Confidence.Fallback,
-            parsed.LayoutMetrics);
+            parsed.LayoutMetrics,
+            FreeSectionSpans: null);
     }
 
     /// <summary>
@@ -149,7 +157,8 @@ public sealed record CvReviewContext(
             SourceContentType: null,
             ParseFallback: null,
             // No source file on the canonical arm until PR-9's Form C → layout NotAssessed (D-F).
-            Layout: null);
+            Layout: null,
+            FreeSectionSpans: [.. linearized.Sections.Where(s => s.Kind == LinearSectionKind.Custom)]);
     }
 
     // Standard linear sections map onto the parse-section vocabulary D6 verdicts on;

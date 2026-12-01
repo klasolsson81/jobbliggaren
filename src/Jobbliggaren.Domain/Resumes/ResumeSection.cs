@@ -13,4 +13,9 @@ namespace Jobbliggaren.Domain.Resumes;
 /// heading.) Both the heading and each entry are CV-PII free text scanned by
 /// <c>ResumeContentPersonnummerGuard</c>.
 /// </summary>
-public sealed record ResumeSection(string Heading, IReadOnlyList<SectionEntry> Entries);
+public sealed record ResumeSection(string Heading, IReadOnlyList<SectionEntry> Entries)
+{
+    /// <summary>The longest <see cref="Heading"/> a section may carry (#855, the client's <c>.max</c>
+    /// parity). Named in #2357, where a caller must know it before handing a heading to the aggregate.</summary>
+    public const int HeadingMaxLength = 200;
+}

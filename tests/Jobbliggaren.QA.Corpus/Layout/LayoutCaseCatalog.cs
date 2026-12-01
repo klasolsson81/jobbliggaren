@@ -112,6 +112,15 @@ public static class LayoutCaseCatalog
         ],
     };
 
+    // #2357 (senior-cto-advisor R8): the two floor witnesses. Each keeps ONE entry of its kind, the one
+    // the Domain cannot build, so a router may never move it: a CV whose only job or only education
+    // would be moved is held back (bind 6; Klas 2026-12-01). The counts stay asymmetric (0/3 and 5/1).
+    private static readonly CvModel LoneUnattributedExperience =
+        CvModel.SwedishWithUnattributedExperience with { Employments = [] };
+
+    private static readonly CvModel LoneDegreelessEducation =
+        DegreelessEducation with { Educations = [DegreelessEducation.Educations[0]] };
+
     public static IReadOnlyList<LayoutCase> All { get; } =
     [
         new("pdf-sidebar-emitted-first",
@@ -312,8 +321,9 @@ public static class LayoutCaseCatalog
             WrappedItems: WrappingItems),
 
         // #2353 (senior-cto-advisor 2026-11-27, point 4): an employer line with no role line above
-        // it heads its entry with no title, so a CV in this shape stops at the gate where it used to
-        // save the company name as a job title. This arm measures the move.
+        // it heads its entry with no title, so a CV in this shape stopped at the gate where it used to
+        // save the company name as a job title. Since #2357 the save keeps that entry word for word under
+        // the Experience heading instead (§2b). This arm measures both moves.
         new("pdf-roleless-employer-line",
             "single-column chronological whose first employment is headed by \"Employer, City\" alone, "
             + "with no role line",
@@ -570,8 +580,10 @@ public static class LayoutCaseCatalog
         //
         // The refutation is recorded HERE rather than pointed at by commit, because this PR
         // squash-merges and no intermediate commit survives on main to point at. #1060 β-3 then
-        // narrowed the fallback so a field-less line cannot BECOME a field, and this row reaches
-        // the refusal it was authored to measure.
+        // narrowed the fallback so a field-less line cannot BECOME a field, and this row reached
+        // the refusal it was authored to measure. #2357 then saves the CV with this block kept word for
+        // word under the Experience heading: the row publishes PromotedFaithful, which counts
+        // employer-attributed blocks only, and its §2b row says where the block went.
         //
         // The segmenter behaviour is pinned by HeadingDrivenResumeSegmenterTests'
         // Segment_HeaderLineCarryingNoSeparator_* family — named here because this corpus is
@@ -777,6 +789,66 @@ public static class LayoutCaseCatalog
             OneVariableStepFrom: "pdf-single-column-slots",
             ProjectHeadingRendered: UnknownProjectHeading,
             ReadsInPageOrder: true),
+
+        // #2357 (senior-cto-advisor R8): the experience floor's witness. Row 28's block with no
+        // employment beside it, so it is the CV's only job. Blocked on Resume.ExperienceCompanyRequired
+        // before any router and after one: routing it would leave no structured job (bind 6). It also
+        // keeps a code-bearing row in the Domain-code column once the router saves rows 12, 13, 28, 31.
+        new("docx-lone-unattributed-experience",
+            "the irreducible arm's employer-less block as the CV's ONLY experience entry",
+            "(c) table-based Word template — #2357: the floor, a lone job the Domain cannot build",
+            "docx", "cv.docx", Docx,
+            OpenXmlCvRenderer.RoleFirstWithBlanksAndUnattributedBlock, LoneUnattributedExperience,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                p.Require(
+                    xml.Contains("Frilansande systemutvecklare", StringComparison.Ordinal),
+                    "expected the employer-less experience block to be rendered");
+                foreach (var separator in HeaderSeparators)
+                {
+                    p.Require(
+                        !xml.Contains("Frilansande systemutvecklare" + separator, StringComparison.Ordinal),
+                        $"found the separator '{separator}' after the freelance role — the block must "
+                        + "carry no employer at all");
+                }
+
+                p.Require(
+                    CvModel.Swedish.Employments.All(e => !xml.Contains(e.Marker, StringComparison.Ordinal)),
+                    "found an employer in the document — this arm's only job is the employer-less block");
+                p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
+            },
+            "the employer-less block is the only entry under the experience heading, with no "
+            + "separator after its role, in a w:tbl",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-irreducible-unattributed-experience",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2357 (senior-cto-advisor R8): the education floor's witness, Klas 2026-12-01 ("Håll tillbaka
+        // CV:t (Rek.)"). Row 13's degree-less education as the CV's only one: Blocked on
+        // Resume.EducationDegreeRequired before any router and after one.
+        new("pdf-lone-degreeless-education-line",
+            "single-column chronological whose ONLY education is headed by \"Institution AB, City\" "
+            + "alone, with no degree line",
+            "(b) single-column chronological — #2357: the floor, a lone education the Domain cannot build",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.DegreelessEducationLine, LoneDegreelessEducation,
+            p =>
+            {
+                var only = LoneDegreelessEducation.Educations[0];
+                p.RequireNoVerticalGutter(15);
+                p.RequireLine($"{only.Marker}, {LoneDegreelessEducation.City}");
+                p.Require(p.PdfLines().All(l => !l.Text.Contains(only.Degree, StringComparison.Ordinal)),
+                    "found the education's degree line, which this arm omits");
+                p.Require(
+                    CvModel.Swedish.Educations.Skip(1)
+                        .All(e => p.PdfLines().All(l => !l.Text.Contains(e.Marker, StringComparison.Ordinal))),
+                    "found a second institution — this arm's only education is the degree-less one");
+            },
+            "one column; the only education's header is its \"Institution AB, City\" line and its "
+            + "degree line is absent",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-degreeless-education-line",
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
 
     /// <summary>

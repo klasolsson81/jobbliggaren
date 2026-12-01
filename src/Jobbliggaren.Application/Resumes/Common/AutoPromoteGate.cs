@@ -39,7 +39,8 @@ namespace Jobbliggaren.Application.Resumes.Common;
 ///
 /// <para><b>Order is load-bearing and unchanged from the handler it came from:</b> cheapest and
 /// highest-PII-priority first (parse-flag → extraction failure → label channel → composed
-/// content) and only then buildability. A personnummer anywhere reports
+/// content) and only then buildability. The composed content is what <see cref="AutoPromoteEntryRouter"/>
+/// offers (#2357), so the composed-content scan covers an entry it kept as free text. A personnummer anywhere reports
 /// <see cref="AutoPromoteBlockReason.PersonnummerPresent"/>, never
 /// <see cref="AutoPromoteBlockReason.IncompleteContent"/>, because
 /// <c>Resume.ValidateName</c>/<c>ValidateContent</c> would refuse it as a buildability failure
@@ -131,7 +132,13 @@ internal static class AutoPromoteGate
         }
 
         // ── Tier 2: buildability, through the ONE existing promote pipeline.
-        var dto = AutoPromoteContentMapper.ToContentDto(parsed.Content);
+        //
+        // #2357: AutoPromoteEntryRouter decides first which entries the aggregate is offered as
+        // structured entries; one the Domain cannot build is kept word for word under its own heading,
+        // unless moving it would empty its kind. It runs before the mapper (a content decision, not a
+        // projection) and before the DQ6 guard below, so the guard scans the moved text too.
+        var offered = AutoPromoteEntryRouter.Route(parsed.Content);
+        var dto = AutoPromoteContentMapper.ToContentDto(offered);
 
         // DQ6 on the COMPOSED content (arch-tripwire-required for every CreateFromParsed
         // caller — the tripwire's walk is transitive within the Application module, so the
@@ -188,7 +195,9 @@ internal abstract record AutoPromoteGateVerdict
     /// them have different fixes in different homes. Since #1060 D3(β-2) the DECLARING TYPE says
     /// which: a per-entry failure on a work-experience or education entry is declared by
     /// <see cref="Jobbliggaren.Domain.Resumes.ResumeEntryBuildability"/>
-    /// (<c>ExperienceCompanyRequired</c>) and a caller can act on that one entry, while a
+    /// (<c>ExperienceCompanyRequired</c>) and <see cref="AutoPromoteEntryRouter"/> acts on that one
+    /// entry before the aggregate is asked (#2357), so such a code reaches this arm only for an entry
+    /// it did not move, while a
     /// whole-document one is declared by <c>Resume.ValidateContent</c> itself
     /// (<c>SummaryTooLong</c>, bound to the lexicon asset instead) and has no entry to set aside.
     /// Until now no consumer could tell them apart: <c>Resume.CreateFromParsed</c> returned the

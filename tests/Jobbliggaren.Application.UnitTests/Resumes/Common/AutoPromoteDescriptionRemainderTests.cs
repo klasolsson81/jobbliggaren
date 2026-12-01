@@ -1,0 +1,186 @@
+using Jobbliggaren.Application.Resumes.Common;
+using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Shouldly;
+
+namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
+
+// #2357, ADR 0194 D4 (Klas 2026-12-01, "Ja, i samma PR (Rek.)"): a structured job keeps the leading lines
+// of its description that fit the Domain's cap, and the lines past them are kept word for word in its own
+// section, cut once (AutoPromoteContentMapper.CutDescription) and never moved a second time. Literal
+// numbers on purpose, so a change to a cap turns these red with the Domain's own tests. Synthetic.
+public class AutoPromoteDescriptionRemainderTests
+{
+    private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
+
+    private const string Experience = "Arbetslivserfarenhet";
+    private static readonly string[] JobTwo = ["Testare — Kund Två AB", "2017 – 2020"];
+
+    private static string Line(char c, int length) => "R" + new string(c, length - 2) + ".";
+
+    private ResumeContent Saved(params string[] jobOneDescription)
+    {
+        var text = string.Join('\n', [
+            "Testa Testsson", "testa@example.com", "", Experience, "",
+            "Testledare — Kund Ett AB", "2020 – 2023", .. jobOneDescription, "", .. JobTwo]);
+        var result = _sut.Segment(text);
+        var parsed = ParsedResume.Create(
+            Domain.JobSeekers.JobSeekerId.New(), "cv.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, text, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+
+        return AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+    }
+
+    // ── The cut ─────────────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void CutDescription_AtTheCap_KeepsItWholeAndMovesNothing()
+    {
+        var description = Line('a', 1_000) + "\n" + Line('b', 999);
+        description.Length.ShouldBe(2_000);
+
+        var cut = AutoPromoteContentMapper.CutDescription(description);
+
+        cut.Kept.ShouldBe(description);
+        cut.Movable.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CutDescription_OneLineOverTheCap_KeepsTheLeadingRunAndMovesTheRest()
+    {
+        var a = Line('a', 1_500);
+        var b = Line('b', 600);
+
+        var cut = AutoPromoteContentMapper.CutDescription(a + "\n" + b);
+
+        cut.Kept.ShouldBe(a);
+        cut.Movable.ShouldBe([b]);
+    }
+
+    [Fact]
+    public void CutDescription_AFirstLineOverBothCaps_IsKeptNowhereAndMovedNowhere()
+    {
+        var cut = AutoPromoteContentMapper.CutDescription(Line('a', 2_001) + "\n" + Line('b', 50));
+
+        cut.Kept.ShouldBeNull();
+        cut.Movable.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void CutDescription_StopsAtTheFirstLineTooLongToMove_NeverSkippingIt()
+    {
+        var a = Line('a', 1_500);
+        var b = Line('b', 1_000);
+
+        var cut = AutoPromoteContentMapper.CutDescription(string.Join('\n', a, b, Line('c', 2_001), Line('d', 10)));
+
+        cut.Kept.ShouldBe(a);
+        cut.Movable.ShouldBe([b]);
+    }
+
+    // ── Through the save ────────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Save_AParagraphPushingAJobsDescriptionOverTheCap_IsKeptInTheJobsSection()
+    {
+        // The measurement on #2357 (2026-11-30): a job's own 1 454 characters and a 675-character
+        // paragraph attached below it. The job keeps its own; the paragraph is no longer lost.
+        var own = "Ledde testarbetet för en påhittad bokningstjänst " + new string('a', 1_404) + ".";
+        var paragraph = "Uppdraget fortsatte med " + new string('b', 650) + ".";
+
+        var saved = Saved(own, "", paragraph);
+
+        saved.Experiences[0].Description.ShouldBe(own);
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe(Experience);
+        var entry = section.Entries.ShouldHaveSingleItem();
+        entry.Title.ShouldBeNull();
+        entry.Lines.ShouldBe([paragraph]);
+    }
+
+    [Fact]
+    public void Save_ARemainderLineExactlyAtTheSectionCap_IsKeptInTheJobsSection()
+    {
+        var own = Line('a', 1_500);
+        var atCap = Line('b', 2_000);
+
+        var saved = Saved(own, atCap);
+
+        saved.Experiences[0].Description.ShouldBe(own);
+        saved.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe([atCap]);
+    }
+
+    [Fact]
+    public void Save_ARemainderUnderAHeadingOverTheSectionHeadingCap_IsNotMoved_AndTheCvIsSaved()
+    {
+        // A typed heading is matched on its whitespace-collapsed form, so this one is read as Experience
+        // and is longer than a section heading may be (senior-cto-advisor R5 (iii)). Moved, the remainder
+        // would make the aggregate refuse the CV; kept back, the CV is saved without it.
+        var heading = "Work" + new string(' ', ResumeSection.HeadingMaxLength) + "experience";
+        var own = Line('a', 1_500);
+        var text = string.Join('\n', [
+            "Testa Testsson", "testa@example.com", "", heading, "",
+            "Testledare — Kund Ett AB", "2020 – 2023", own, Line('b', 600), "", .. JobTwo]);
+        var result = _sut.Segment(text);
+        result.Content.Experience[0].SectionHeading.ShouldBe(heading);
+        var parsed = ParsedResume.Create(
+            Domain.JobSeekers.JobSeekerId.New(), "cv.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, text, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+
+        var saved = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+
+        saved.Experiences[0].Description.ShouldBe(own);
+        saved.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Save_AFirstDescriptionLineOverBothCaps_SavesTheJobWithoutItAndMovesNothing()
+    {
+        var saved = Saved(Line('a', 2_001));
+
+        saved.Experiences[0].Description.ShouldBeNull();
+        saved.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Save_ADescriptionWithinTheCap_MovesNothing()
+    {
+        var saved = Saved(Line('a', 1_000), Line('b', 999));
+
+        saved.Experiences[0].Description!.Length.ShouldBe(2_000);
+        saved.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Save_AJobThatMovesWhole_DoesNotMoveItsRemainderASecondTime()
+    {
+        // A job with no employer moves by its RawText, which already holds its whole description.
+        var own = "Fotograferade bröllop " + new string('a', 1_480) + ".";
+        var more = "Och evenemang " + new string('b', 700) + ".";
+        var text = string.Join('\n', [
+            "Testa Testsson", "testa@example.com", "", Experience, "",
+            "Frilansande fotograf", own, more, "", "Testledare — Kund Ett AB", "2020 – 2023"]);
+        var result = _sut.Segment(text);
+        var parsed = ParsedResume.Create(
+            Domain.JobSeekers.JobSeekerId.New(), "cv.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, text, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+
+        var saved = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+
+        var lines = saved.Sections.ShouldHaveSingleItem().Entries.SelectMany(e => e.Lines).ToList();
+        lines.ShouldBe(["Frilansande fotograf", own, more]);
+    }
+}

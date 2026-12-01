@@ -390,4 +390,11 @@ public class ResumeEntryBuildabilityTests
         viaAggregate.Error.ShouldBe(ResumeEntryBuildability.Validate(unbuildable).Error);
         viaAggregate.Error.Kind.ShouldBe(ErrorKind.Validation);
     }
+
+    [Fact]
+    public void Validate_NullEntry_ThrowsArgumentNullException()
+    {
+        Should.Throw<ArgumentNullException>(() => ResumeEntryBuildability.Validate((Experience)null!));
+        Should.Throw<ArgumentNullException>(() => ResumeEntryBuildability.Validate((Education)null!));
+    }
 }

@@ -72,8 +72,7 @@ internal static class PdfLineJoiner
             return false;
 
         var didNotFit = previous.Right + space + next.FirstWordWidth > edge;
-        var overlaps = previous.Left < next.Right && next.Left < previous.Right;
-        if (!didNotFit || !overlaps || CvLineShapes.TryLeadMarker(nextText, out _))
+        if (!didNotFit || !previous.OverlapsInX(next) || CvLineShapes.TryLeadMarker(nextText, out _))
             return false;
 
         // #2349: a forced wrap inside a list item whose next line sits at the item's text indent

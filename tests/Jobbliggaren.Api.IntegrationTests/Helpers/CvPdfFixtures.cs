@@ -1,0 +1,119 @@
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
+using QuestDocument = QuestPDF.Fluent.Document;
+
+namespace Jobbliggaren.Api.IntegrationTests.Helpers;
+
+/// <summary>
+/// Real PDF bytes for tests that need an import to run the real extractor over a text layer. The
+/// 8-byte PDF stub used elsewhere has none, and <see cref="CvDocxFixtures"/> cannot carry the one
+/// thing a PDF has and a DOCX does not: a content stream whose order is the producer's choice.
+/// Every value is invented.
+/// </summary>
+public static class CvPdfFixtures
+{
+    public const string ContentType = "application/pdf";
+
+    // One slot per line, so the two renderings below place every line at the same position and
+    // differ only in the order the lines enter the content stream.
+    private const float SlotHeightPoints = 15f;
+
+    static CvPdfFixtures() => QuestPDF.Settings.License = LicenseType.Community;
+
+    /// <summary>The section headings of <see cref="DeveloperThenWarehouseCv"/>.</summary>
+    public static IReadOnlySet<string> Headings { get; } = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "PROFIL", "ARBETSLIVSERFARENHET", "UTBILDNING", "KOMPETENSER", "SPRÅK",
+    };
+
+    /// <summary>
+    /// A one-column Swedish CV: two jobs whose titles are occupation names, one education, seven
+    /// skills the taxonomy carries, two languages.
+    /// </summary>
+    public static IReadOnlyList<string> DeveloperThenWarehouseCv { get; } =
+    [
+        "Anna Andersson",
+        "anna.andersson@example.com",
+        "070-123 45 67",
+        "Göteborg",
+        "PROFIL",
+        "Systemutvecklare med erfarenhet av betalflöden och integrationer.",
+        "ARBETSLIVSERFARENHET",
+        "Systemutvecklare - Exempelbolaget AB",
+        "2021 - 2026",
+        "Byggde tjänster för betalflöden och ansvarade för driften.",
+        "Lagerarbetare - Provlagret AB",
+        "2018 - 2021",
+        "Plock, pack och inleverans i ett centrallager.",
+        "UTBILDNING",
+        "Civilingenjör, datateknik - Exempelhögskolan",
+        "2013 - 2018",
+        "KOMPETENSER",
+        "C#",
+        "PostgreSQL",
+        "TypeScript",
+        "SQL",
+        "Git",
+        "Docker",
+        "Scrum",
+        "SPRÅK",
+        "Svenska - modersmål",
+        "Engelska - flytande",
+    ];
+
+    /// <summary>Every line in its slot, emitted top to bottom: the stream order is the page order.</summary>
+    public static byte[] HeadingsInPlace(IReadOnlyList<string> lines) =>
+        Render(layers => layers.PrimaryLayer().Column(col =>
+        {
+            foreach (var line in lines)
+                Slot(col, line, Headings.Contains(line));
+        }));
+
+    /// <summary>
+    /// The same page to the eye, written with every body line first and the headings in a later
+    /// layer, each at its own slot. The content stream then holds the page's body before its
+    /// headings.
+    /// </summary>
+    public static byte[] HeadingsEmittedAfterBody(IReadOnlyList<string> lines) =>
+        Render(layers =>
+        {
+            layers.PrimaryLayer().Column(col =>
+            {
+                foreach (var line in lines)
+                {
+                    if (Headings.Contains(line))
+                        col.Item().Height(SlotHeightPoints);
+                    else
+                        Slot(col, line, isHeading: false);
+                }
+            });
+
+            layers.Layer().Column(col =>
+            {
+                foreach (var line in lines)
+                {
+                    if (Headings.Contains(line))
+                        Slot(col, line, isHeading: true);
+                    else
+                        col.Item().Height(SlotHeightPoints);
+                }
+            });
+        });
+
+    private static void Slot(ColumnDescriptor col, string line, bool isHeading)
+    {
+        var text = col.Item().Height(SlotHeightPoints).Text(line);
+        if (isHeading)
+            text.FontSize(12);
+    }
+
+    private static byte[] Render(Action<LayersDescriptor> build) =>
+        QuestDocument.Create(container => container.Page(page =>
+        {
+            page.Size(PageSizes.A4);
+            page.Margin(40f);
+            page.DefaultTextStyle(t => t.FontSize(10));
+            page.Content().Layers(build);
+        })).GeneratePdf();
+}

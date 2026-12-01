@@ -25,6 +25,10 @@
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
     <PackageReference Include="NSubstitute" />
+    <!-- #2365: authors real PDF bytes whose content-stream order the test controls, and reads
+         them back to prove it (both already product dependencies, centrally versioned). -->
+    <PackageReference Include="PdfPig" />
+    <PackageReference Include="QuestPDF" />
     <PackageReference Include="Shouldly" />
     <PackageReference Include="Testcontainers.PostgreSql" />
     <PackageReference Include="Testcontainers.Redis" />

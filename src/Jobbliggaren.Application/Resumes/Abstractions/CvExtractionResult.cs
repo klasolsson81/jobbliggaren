@@ -31,8 +31,10 @@ public enum CvExtractionStatus
 /// the group: the run text as written, deleted text left out and every paragraph end and break
 /// a line end; the text with every change accepted;
 /// and the text with every insertion rejected and every deletion kept.
-/// <see cref="AuxiliaryText"/> and <see cref="RevisionText"/> are empty for a PDF, and
-/// <see cref="RevisionText"/> for a DOCX without tracked changes. The personnummer scan reads
+/// For a PDF it holds the lines that reading every page in the content stream's order gives and
+/// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
+/// <see cref="AuxiliaryText"/> is empty for a PDF. <see cref="RevisionText"/> is empty for a DOCX
+/// without tracked changes and for a PDF whose two readings hold the same lines. The personnummer scan reads
 /// all three through <see cref="ScanText"/>, so the scanned surface is larger than
 /// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged
 /// (ADR 0074 Invariant 3).

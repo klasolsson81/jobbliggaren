@@ -187,10 +187,11 @@ public class AutoPromoteGateTests
     public void Evaluate_ExperienceEntryWithoutOrganization_BlocksOnIncompleteContent()
     {
         // The canonical Resume rejects an entry without an organization; the mapper never drops
-        // the entry to make it fit (that would promote a CV saying less than the file did).
+        // the entry to make it fit (that would promote a CV saying less than the file did). It is the
+        // CV's only job, so AutoPromoteEntryRouter does not move it either (the floor, #2357).
         var parsed = BuildParsed(
             content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]));
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.IncompleteContent);
     }
@@ -207,7 +208,7 @@ public class AutoPromoteGateTests
         // that does not fix anything (CLAUDE.md §5 — never mis-report a verdict).
         var parsed = BuildParsed(
             content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]),
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]),
             pnr: Flagged());
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);
@@ -218,7 +219,7 @@ public class AutoPromoteGateTests
     {
         var parsed = BuildParsed(
             content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]),
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]),
             confidence: ParseConfidence.Failed(ParseFallbackReason.ExtractionFailed));
 
         Evaluate(parsed).BlockReason.ShouldBe(AutoPromoteBlockReason.ParseNotConfident);
@@ -262,7 +263,7 @@ public class AutoPromoteGateTests
         // here, so this asserts transport, not a second opinion about what the Domain decided.
         var parsed = BuildParsed(
             content: CleanContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]));
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
 
         var blocked = Evaluate(parsed).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>();
 

@@ -37,11 +37,13 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// refuses it.</item>
 /// </list>
 ///
-/// <para>Entries are NEVER filtered or dropped: an entry missing its organization projects
+/// <para>Entries are NEVER filtered or dropped here: an entry missing its organization projects
 /// with an empty company (identical under the buildability rule's <c>IsNullOrWhiteSpace</c>,
 /// which <c>ValidateContent</c> applies)
 /// and the buildability gate turns it into an honest <c>LeftPending(IncompleteContent)</c> —
-/// silently dropping the entry would promote a CV that says less than the file did.</para>
+/// silently dropping the entry would promote a CV that says less than the file did. Which entries
+/// this projection is OFFERED is decided before it, by <see cref="AutoPromoteEntryRouter"/> (#2357),
+/// which keeps an entry the Domain cannot build as free text under its own heading.</para>
 /// </summary>
 internal static class AutoPromoteContentMapper
 {

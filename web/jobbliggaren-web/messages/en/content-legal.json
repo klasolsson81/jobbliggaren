@@ -5,7 +5,7 @@
       "description": "How Jobbliggaren processes your personal data: purposes, legal basis, retention periods, your rights and security. No tracking and no AI."
     },
     "title": "Privacy policy",
-    "updated": "Last updated: 2026-11-22",
+    "updated": "Last updated: 2026-12-01",
     "intro": "This privacy policy describes how Jobbliggaren processes your personal data, why, on what legal basis and for how long. It also covers your rights and how to exercise them. Jobbliggaren is a free service that helps you find and keep track of your job applications, built on open data about job openings from Arbetsförmedlingen JobTech (Platsbanken).",
     "sections": [
       {
@@ -103,8 +103,9 @@
           "netcup GmbH (hosting provider, Germany). Jobbliggaren is hosted on a server at netcup GmbH in Nuremberg, Germany, where the application and the database run.",
           "Arbetsförmedlingen JobTech (Platsbanken) is our source of open data about job openings, not a recipient of your personal data. We do not send any data about you to JobTech.",
           "Statistics Sweden (SCB) is planned to receive the organisation numbers looked up in the company search: when you search for an organisation number, it is sent to SCB's business register to fetch the company's name. SCB is an independent public authority with its own data-controller responsibility for its register and is not our data processor. This is planned and not yet in operation.",
-          "Scaleway SAS (email provider, France) delivers all email from the service via Scaleway Transactional Email. That covers both the notifications you turn on yourself and email about your account, for example to confirm your email address or to tell you that the address has been changed. The email is processed in the provider's fr-par region, and the provider undertakes in the data processing agreement that the processing takes place within the EU.",
-          "The data disclosed to Scaleway SAS is your email address and the content of the message. Receiving the notification also shows that you have turned that feature on. If you change your email address, the notice about the change goes to your previous address, which is therefore also disclosed to the provider.",
+          "Scaleway SAS (provider for email and for backup storage, France) delivers all email from the service via Scaleway Transactional Email. That covers both the notifications you turn on yourself and email about your account, for example to confirm your email address or to tell you that the address has been changed. The email is processed in the provider's fr-par region, and the provider undertakes in the data processing agreement that the processing takes place within the EU.",
+          "For email, the data disclosed to Scaleway SAS is your email address and the content of the message. Receiving the notification also shows that you have turned that feature on. If you change your email address, the notice about the change goes to your previous address, which is therefore also disclosed to the provider.",
+          "Scaleway SAS also stores our backups, which exist so that the service can be restored after a failure. Every night a copy is made of the service's database, which holds your account, your profile, your applications, your CV and your other data in the service. Screenshots in feedback and the service's internal queue for background jobs are not included. The copy is encrypted on our server before it is sent. The encryption keys for CVs, cover letters, notes and follow-ups are not part of that copy but are sent as a separate encrypted copy. Scaleway SAS receives only encrypted copies and holds no key to them. The copies are stored in the provider's fr-par region in France, within the EU. How long they are kept is stated in the section Security further down.",
           "STRATO GmbH (provider for incoming email, Germany) receives and stores the email you send to our contact address kontakt@jobbliggaren.se, for example when you want to exercise your rights. The data disclosed is your email address and what you write in the message yourself. We keep such correspondence for twelve months after the matter has been closed. If the message never becomes a closed matter, we keep it for twelve months from the day it arrived. STRATO also receives and stores the reports on email sent in our name that other email providers send to dmarc@jobbliggaren.se, see the section Security, operations and product features.",
           "Google (login with Google). If you choose to log in with Google, we send you to Google, which handles the login, and Google then learns that you are logging in to Jobbliggaren. Google then gives us the data described in the section Account, profile and applications above. Google is not our data processor but an independent controller of its own processing. For your Google account, if you are in the EU/EEA or Switzerland, this is Google Ireland Limited in Ireland. The part of the login that takes place between our servers and Google takes place with Google LLC in the USA, see the section Transfer to third countries. How Google processes your data is described in Google's privacy policy. We do not store any access to your Google account.",
           "GitHub (login with GitHub). If you choose to log in with GitHub, we send you to GitHub, which handles the login, and GitHub then learns that you are logging in to Jobbliggaren. GitHub then gives us the data described in the section Account, profile and applications above. GitHub is not our data processor but an independent controller of its own processing. According to GitHub's privacy statement, this is GitHub, Inc. or GitHub B.V. The part of the login that takes place between our servers and GitHub takes place with GitHub, Inc. in the USA, see the section Transfer to third countries. How GitHub processes your data is described in GitHub's privacy statement. We do not store any access to your GitHub account.",
@@ -137,7 +138,8 @@
           "Companies you follow. Which companies you follow and the hits on their ads are kept for as long as your account exists. If you stop following a company, neither the company nor its hits are shown any longer, but the data remains until your account is deleted in accordance with the points above.",
           "Industry watches. An industry watch is kept until you remove it or until your account is deleted in accordance with the points above. If you remove it, it is deleted immediately, together with its hits and the companies we worked out for it. A hit is removed automatically in the nightly run after the ad has stopped being active, and it is not shown anywhere once the ad has stopped being active.",
           "Follow-up of email delivery. Our own counts per day and type of email are deleted automatically no later than eight days after the day they concern.",
-          "Reports on email sent in our name. The reports are kept for twelve months from the day they arrived and are then deleted. In our database they are deleted automatically."
+          "Reports on email sent in our name. The reports are kept for twelve months from the day they arrived and are then deleted. In our database they are deleted automatically.",
+          "Backups. Data that has been deleted from the service remains in our backups until the backups have been deleted. How long the backups are kept is stated in the section Security further down."
         ]
       },
       {
@@ -179,7 +181,7 @@
         "heading": "Security",
         "paragraphs": [
           "We protect your data with technical and organisational measures. Your most sensitive data, that is your CV, your cover letters, your notes and your follow-ups, is encrypted field by field with strong encryption (AES-256-GCM) and with an encryption key that is unique to you.",
-          "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Older backups may contain data and keys until those backups expire under their separate retention periods. Account deletion does not remove backups immediately."
+          "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each copy of the database is deleted automatically after 30 days. The copy of the encryption keys is replaced at every successful nightly backup and is otherwise deleted automatically after 90 days. After the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either. Your other data remains in the copies of the database until those have been deleted."
         ]
       },
       {
@@ -572,7 +574,7 @@
       "description": "Information for contact persons named in job ads: what Jobbliggaren processes, where the data comes from, how long it is kept and your rights."
     },
     "title": "Are you a contact person in a job ad?",
-    "updated": "Last updated: 2026-10-12",
+    "updated": "Last updated: 2026-12-01",
     "intro": "Jobbliggaren retrieves job ads as open data from Arbetsförmedlingen's Platsbanken and shows them, both to jobseekers and on a public page that search engines can index. If you are named as a contact person in an ad, we therefore process some data about you even though you are not a user of the service. This page describes what we process, why, for how long and which rights you have.",
     "sections": [
       {
@@ -580,7 +582,8 @@
         "paragraphs": [
           "We retrieve ads from Arbetsförmedlingen's open JobTech API. If the ad names a contact person, we process the name, role, work email address and work phone number as published in the ad. The data comes from the ad at Arbetsförmedlingen, not from you.",
           "Before the ad text is stored, we automatically remove email addresses, phone numbers and personal identity numbers from the running text. The contact details are instead stored in a structured, separate field outside the free-text search. The removal is rule-based. It can miss details written in unusual ways or embedded in an image, and it does not remove names: a name in the ad's running text stays in the text.",
-          "The ad is also shown on a public page at jobbliggaren.se for as long as the ad is open. Anyone can open the page without logging in, and search engines can index it. The page shows the ad's title, the employer's name and the whole ad text as we have stored it. It never shows the separate contact block, but a name in the ad's running text is visible there and can be found through a search engine. The recipients are therefore the public and search engines."
+          "The ad is also shown on a public page at jobbliggaren.se for as long as the ad is open. Anyone can open the page without logging in, and search engines can index it. The page shows the ad's title, the employer's name and the whole ad text as we have stored it. It never shows the separate contact block, but a name in the ad's running text is visible there and can be found through a search engine. The recipients are therefore the public and search engines.",
+          "For hosting and backups we engage suppliers that process the data on our behalf (data processors). Who they are is stated in the privacy policy, in the section Recipients of data."
         ]
       },
       {
@@ -594,7 +597,8 @@
         "heading": "How long the data is kept",
         "paragraphs": [
           "The contact details on an ad are deleted when the ad can no longer be found in the service, for example when it has been archived or has left the Platsbanken feed. The public page then answers that the ad is no longer available. A name in the ad's running text is not deleted by that: it stays in the ad text with us until you request erasure.",
-          "If a user has registered an application for the ad, the ad data is frozen in that user's own application history. The frozen copy's contact details are deleted when the application is closed."
+          "If a user has registered an application for the ad, the ad data is frozen in that user's own application history. The frozen copy's contact details are deleted when the application is closed.",
+          "Data that has been deleted remains in our encrypted backups until the backups are deleted after 30 days."
         ]
       },
       {

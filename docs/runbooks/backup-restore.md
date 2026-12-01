@@ -487,7 +487,7 @@ sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-backup.sh --check
 The newest objects under `main/` need the owner's access, because the bucket policy refuses the
 box's key any listing outside `deks/`: read them in the Scaleway console (Object Storage →
 `jobbliggaren-backups` → Files). `deks/verified.stamp` is readable with the box's own key, the
-narrower read: `rclone --config <the box's config> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp`.
+narrower read, from the workstation's escrow copy and never from a decoded copy on disk: `rclone --config <the escrow copy of the box's config> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp`.
 
 **Read those two together, not separately.** The DEK stamp must be at least as recent as the
 newest main artefact. If it is behind, some run's DEK leg failed after its main artefact

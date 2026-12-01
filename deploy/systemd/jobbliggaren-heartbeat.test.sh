@@ -149,12 +149,12 @@ healthy_state() {
   # list-unit-files too — a property of systemd this box was checked against, not a count:
   #   systemctl list-unit-files 'jobbliggaren*' --state=enabled
   # Regenerate that command against the box rather than trusting this list to have kept up.
-  # Last regenerated 2026-11-29 from the box: the logship pair is disabled there (#2359), and the
-  # observe timer is enabled but deliberately off the floor.
-  printf 'jobbliggaren-heartbeat.timer enabled enabled\njobbliggaren-logprune.timer enabled enabled\njobbliggaren-observe.timer enabled enabled\njobbliggaren-reconcile.timer enabled enabled\njobbliggaren-secrets-present.timer enabled enabled\n' \
+  # Last regenerated 2026-12-01 from the box: the three #197 timers are enabled, the logship pair
+  # is disabled there (#2359), and the observe timer is enabled but deliberately off the floor.
+  printf 'jobbliggaren-backup-fresh.timer enabled enabled\njobbliggaren-backup.timer enabled enabled\njobbliggaren-heartbeat.timer enabled enabled\njobbliggaren-host-secrets-present.timer enabled enabled\njobbliggaren-logprune.timer enabled enabled\njobbliggaren-observe.timer enabled enabled\njobbliggaren-reconcile.timer enabled enabled\njobbliggaren-secrets-present.timer enabled enabled\n' \
     >"$TMPROOT/enabled-timers"
-  printf 'jobbliggaren-heartbeat.timer\njobbliggaren-logprune.timer\njobbliggaren-observe.timer\njobbliggaren-reconcile.timer\njobbliggaren-secrets-present.timer\n' >"$TMPROOT/active-timers"
-  printf 'jobbliggaren-heartbeat.timer\njobbliggaren-logprune.timer\njobbliggaren-observe.timer\njobbliggaren-reconcile.timer\njobbliggaren-secrets-present.timer\n' >"$TMPROOT/enabled-set"
+  printf 'jobbliggaren-backup-fresh.timer\njobbliggaren-backup.timer\njobbliggaren-heartbeat.timer\njobbliggaren-host-secrets-present.timer\njobbliggaren-logprune.timer\njobbliggaren-observe.timer\njobbliggaren-reconcile.timer\njobbliggaren-secrets-present.timer\n' >"$TMPROOT/active-timers"
+  printf 'jobbliggaren-backup-fresh.timer\njobbliggaren-backup.timer\njobbliggaren-heartbeat.timer\njobbliggaren-host-secrets-present.timer\njobbliggaren-logprune.timer\njobbliggaren-observe.timer\njobbliggaren-reconcile.timer\njobbliggaren-secrets-present.timer\n' >"$TMPROOT/enabled-set"
   cat >"$TMPROOT/audit.rules" <<'RULES'
 -w /run/jobbliggaren -p rwa -k jbl-key-tmpfs
 -w /etc/sudoers -p wa -k jbl-sudoers
@@ -253,6 +253,18 @@ printf 'jobbliggaren-heartbeat.timer\n' >"$TMPROOT/active-timers"
 run_sut
 assert_exit_zero "P3"
 assert_one_fail_post_naming "P3" "floor-timer-down="
+
+for t in jobbliggaren-backup.timer jobbliggaren-backup-fresh.timer jobbliggaren-host-secrets-present.timer; do
+  echo
+  echo "P3 — a disabled $t is on the floor (#197), not merely absent from P2's input"
+  healthy_state
+  for f in enabled-set active-timers enabled-timers; do
+    grep -v "^${t//./\\.}" "$TMPROOT/$f" >"$TMPROOT/$f.tmp"; mv "$TMPROOT/$f.tmp" "$TMPROOT/$f"
+  done
+  run_sut
+  assert_exit_zero "P3-$t"
+  assert_one_fail_post_naming "P3-$t" "floor-timer-down=$t"
+done
 
 echo
 echo "P4 — audit keys defined but NOT loaded in the kernel (the false-green trap)"

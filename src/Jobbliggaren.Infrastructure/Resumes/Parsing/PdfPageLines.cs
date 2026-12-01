@@ -7,7 +7,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// lays them out, with the geometry <c>GetText</c> discards (#2353, senior-cto-advisor D4).
 /// <c>GetText</c> stays the text source. This type groups the same letters by <c>GetText</c>'s own
 /// line-break test and aligns each output line's non-whitespace characters to its letters. A page
-/// whose lines or characters do not align yields null, and the extractor then measures nothing.
+/// whose lines or characters do not align yields null.
 /// </summary>
 internal static class PdfPageLines
 {
@@ -16,12 +16,24 @@ internal static class PdfPageLines
 
     internal readonly record struct Word(double Left, double Right);
 
+    /// <summary>
+    /// The baselines of one line's non-whitespace letters, highest and lowest, and the largest of
+    /// their rounded point sizes (#2365). A line set on one baseline has <c>Top == Bottom</c>.
+    /// </summary>
+    internal readonly record struct BaselineBand(double Top, double Bottom, int Size);
+
     /// <summary>One output line of <c>GetText</c>: its page and where its words sit, in PDF points.</summary>
     internal sealed record PhysicalLine(int Page, IReadOnlyList<Word> Words)
     {
+        /// <summary>Set by <see cref="Align"/>; null on a line built without its letters.</summary>
+        public BaselineBand? Band { get; init; }
+
         public double Left => Words[0].Left;
 
         public double Right => Words[^1].Right;
+
+        /// <summary>The two lines' horizontal extents intersect.</summary>
+        public bool OverlapsInX(PhysicalLine other) => Left < other.Right && other.Left < Right;
 
         public double FirstWordWidth => Words[0].Right - Words[0].Left;
 
@@ -52,7 +64,7 @@ internal static class PdfPageLines
     /// </summary>
     internal static IReadOnlyList<PhysicalLine>? Align(int page, string pageText, IReadOnlyList<GlyphBox> letters)
     {
-        var textLines = pageText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+        var textLines = SplitLines(pageText);
         var groups = Group(letters);
         if (groups.Count != textLines.Length)
             return null;
@@ -63,10 +75,33 @@ internal static class PdfPageLines
             if (Words(textLines[k], groups[k]) is not { Count: > 0 } words)
                 return null;
 
-            lines.Add(new PhysicalLine(page, words));
+            lines.Add(new PhysicalLine(page, words) { Band = BandOf(groups[k]) });
         }
 
         return lines;
+    }
+
+    /// <summary>The page text's lines, as <see cref="Align"/> indexes them.</summary>
+    internal static string[] SplitLines(string pageText) =>
+        pageText.Replace("\r\n", "\n", StringComparison.Ordinal).Replace('\r', '\n').Split('\n');
+
+    // The letters Words aligns: a whitespace letter carries no baseline of the line's own.
+    private static BaselineBand BandOf(List<GlyphBox> group)
+    {
+        var top = double.NegativeInfinity;
+        var bottom = double.PositiveInfinity;
+        var size = 0;
+        foreach (var letter in group)
+        {
+            if (!CarriesText(letter.Value))
+                continue;
+
+            top = Math.Max(top, letter.BaselineY);
+            bottom = Math.Min(bottom, letter.BaselineY);
+            size = Math.Max(size, RoundedSize(letter.PointSize));
+        }
+
+        return new BaselineBand(top, bottom, size);
     }
 
     // GetText starts a new line at a letter whose value is not " " when IsNewline holds against the
@@ -86,22 +121,31 @@ internal static class PdfPageLines
 
             groups[^1].Add(letter);
             seenAny = true;
-            if (!string.IsNullOrWhiteSpace(letter.Value))
+            if (CarriesText(letter.Value))
                 nonWhitespacePrevious = letter;
         }
 
         return groups;
     }
 
+    /// <summary>A letter's value that is neither empty nor whitespace.</summary>
+    internal static bool CarriesText(string value) => !string.IsNullOrWhiteSpace(value);
+
     // PdfPig 0.1.16 ContentOrderTextExtractor.IsNewline, on the same inputs.
-    private static bool IsNewline(GlyphBox previous, GlyphBox letter)
-    {
-        var ptSizePrevious = (int)Math.Round(previous.PointSize);
-        var ptSize = (int)Math.Round(letter.PointSize);
-        var minPtSize = ptSize < ptSizePrevious ? ptSize : ptSizePrevious;
-        var gap = Math.Abs(previous.BaselineY - letter.BaselineY);
-        return gap > minPtSize * 0.9;
-    }
+    private static bool IsNewline(GlyphBox previous, GlyphBox letter) =>
+        AreApart(
+            Math.Abs(previous.BaselineY - letter.BaselineY),
+            RoundedSize(previous.PointSize),
+            RoundedSize(letter.PointSize));
+
+    /// <summary>A point size as <c>GetText</c>'s line-break test rounds it.</summary>
+    internal static int RoundedSize(double pointSize) => (int)Math.Round(pointSize);
+
+    /// <summary>
+    /// <c>GetText</c>'s line-break test: two baselines <paramref name="gap"/> points apart are on
+    /// different lines when the gap exceeds 0.9 times the smaller rounded point size.
+    /// </summary>
+    internal static bool AreApart(double gap, int size, int otherSize) => gap > Math.Min(size, otherSize) * 0.9;
 
     // Each non-whitespace character of the line is taken by the next letter's characters, in order; a
     // word is a run of them between whitespace in the line. Null when the two sequences differ.

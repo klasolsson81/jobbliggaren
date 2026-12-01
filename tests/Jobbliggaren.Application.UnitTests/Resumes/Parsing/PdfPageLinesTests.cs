@@ -76,6 +76,41 @@ public class PdfPageLinesTests
     }
 
     [Fact]
+    public void Align_GivesALineTheBandOfItsLetters_TheirHighestAndLowestBaselineAndLargestRoundedSize()
+    {
+        GlyphBox[] letters =
+        [
+            new("a", 72, 77, 700, 10.4), new("b", 77, 82, 696, 11.6), new("c", 82, 87, 698, 9),
+            new("d", 72, 77, 650, 11),
+        ];
+
+        var lines = Align(1, "abc\nd", letters).ShouldNotBeNull();
+
+        lines[0].Band.ShouldBe(new BaselineBand(Top: 700, Bottom: 696, Size: 12));
+        lines[1].Band.ShouldBe(new BaselineBand(Top: 650, Bottom: 650, Size: 11));
+    }
+
+    [Fact]
+    public void Align_LeavesASpaceOutOfALinesBand()
+    {
+        // GetText never breaks a line at a space, whatever its baseline; it is not the line's own.
+        GlyphBox[] letters = [Glyph('a', 72, 700), new(" ", 77, 82, 680, 30), Glyph('b', 82, 700)];
+
+        Align(1, "a b", letters).ShouldNotBeNull()[0].Band
+            .ShouldBe(new BaselineBand(Top: 700, Bottom: 700, Size: 11));
+    }
+
+    [Fact]
+    public void OverlapsInX_HoldsOnlyWhenTheTwoExtentsIntersect()
+    {
+        var lines = Align(1, "ab\ncd\nef", [.. Word("ab", 72, 700), .. Word("cd", 80, 686), .. Word("ef", 82, 672)])
+            .ShouldNotBeNull();
+
+        lines[0].OverlapsInX(lines[1]).ShouldBeTrue();  // 72-82 and 80-90
+        lines[0].OverlapsInX(lines[2]).ShouldBeFalse(); // 72-82 and 82-92 only touch
+    }
+
+    [Fact]
     public void Align_IsNull_WhenTheLettersHoldMoreThanTheLinesCharacters() =>
         Align(1, "ab", [.. Word("abc", 72, 700)]).ShouldBeNull();
 

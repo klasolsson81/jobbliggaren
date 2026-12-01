@@ -44,7 +44,12 @@ public sealed record LayoutCase(
 
     /// <summary>The list items this case writes long enough to wrap at the text edge, each as the one
     /// line the extraction joins it into, or null when the case wraps none.</summary>
-    IReadOnlyList<string>? WrappedItems = null);
+    IReadOnlyList<string>? WrappedItems = null,
+
+    /// <summary>The case's content stream holds a page's lines in another order than the page shows
+    /// them, and the page admits one reading (#2365): the extraction reads it top to bottom. Declared
+    /// per case before the run, from the reading-order predicate alone.</summary>
+    bool ReadsInPageOrder = false);
 
 /// <summary>The authored cases, ordered PDF then DOCX with controls adjacent to what they
 /// control; the #2347 arms are appended after the DOCX arms, so every earlier row keeps its
@@ -365,7 +370,8 @@ public static class LayoutCaseCatalog
             p => p.RequireWordNearPageTop("Andersson", 0.25),
             "the identity block sits in the top quarter of the text area although it is emitted last",
             SpikeMeasuredExtractSegment: true,
-            ProjectHeadingRendered: UnknownProjectHeading),
+            ProjectHeadingRendered: UnknownProjectHeading,
+            ReadsInPageOrder: true),
 
         new("pdf-headingless",
             "no headings at all — the HONEST-FAILURE control",
@@ -736,6 +742,41 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2365: one column with every line in a slot of its own, emitted in place and then with each
+        // page's body lines before its section headings. Appended last, so every earlier row keeps
+        // its number.
+        new("pdf-single-column-slots",
+            "single-column chronological, every line in a fixed-height slot, emitted in page order",
+            "(b) single-column chronological — #2365: the control of the stream-order arm",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumnInSlots, CvModel.Swedish,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+            },
+            "no vertical gutter of 15 pt or more exists, AND every inter-baseline gap is within 2 pt "
+            + "of every other (one slot per line)",
+            SpikeMeasuredExtractSegment: false,
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-headings-emitted-after-body",
+            "the same slots, the section headings emitted after the page's body lines",
+            "(b) single-column chronological — #2365: stream order differs from page order",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.HeadingsEmittedAfterBody, CvModel.Swedish,
+            p =>
+            {
+                var m = CvModel.Swedish;
+                p.RequireNoVerticalGutter(15);
+                p.RequireEmittedAfterWhileAbove(m.Headings.Experience, m.Employments[0].Marker);
+                p.RequireEmittedAfterWhileAbove(m.Headings.Skills, m.Skills[0]);
+            },
+            "one column; the experience and skills headings stand above the lines they head and "
+            + "enter the content stream after them",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-slots",
+            ProjectHeadingRendered: UnknownProjectHeading,
+            ReadsInPageOrder: true),
     ];
 
     /// <summary>

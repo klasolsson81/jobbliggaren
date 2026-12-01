@@ -117,12 +117,13 @@ The doubling figures are recorded in that commit's message; no script or test in
 
 ## Accepted and known
 
-Each is pinned by a test except the last, which is unmeasured. None is a promise.
+Each is pinned by a test except the colon heading after the jobs, whose mechanism is pinned and whose measured shape is not, and the last, which is unmeasured. None is a promise.
 
 - **A single entry under an inline heading is not read.** "Erfarenhet: ⟨one job⟩" is no heading, and neither are an inline Erfarenhet over one job and an inline Utbildning over one degree written below it (`InlineHeadingTests`). An inline heading over one job, followed by an inline heading of the same kind, with or without a blank line between, leaves that job's line in the text above (`InlineHeadingTests`).
 - **An entry anchored only by a place is not counted.** The detector reads no place (D5), so "Role" / "Employer AB, City" / period, under rules B or C of ADR 0193, does not confirm an inline heading.
 - **A header line holding the person's name can count** toward the two entries, because the count passes no name (D5).
 - **A colon heading whose first line is an intro above dated entries folds into the section** ("Projekt:" / "Ett urval av mina projekt." above a job is a label inside Experience and not a section, whatever the author meant). The same holds for a list-kind heading: "Kompetenser:" over an intro inside a job folds into that job (Decision 1).
+- **A list-kind colon heading after the jobs, followed by a heading the lexicon does not list and a dated entry, is read as a label of the last job.** "Kompetenser:" with its skills, then such a heading and an entry with a date: the anchor below the heading is the entry under the unlisted heading, and the anchor reading cannot tell that entry from the job continuing, so the skills stay in the last job's description and the import stores no skill proposal. Measured 2026-11-30 on synthetic PDFs with the real skill resolver: 11 skill proposals at `8960f8d0b` and 0 at `bdad93531` with one skill per line, 8 and 0 with one comma list. The same heading followed by Utbildning still gives 11, because the block ends at that heading (D4). senior-cto-advisor's ruling of 2026-11-30 on #2365 (its section 2, `docs/reviews/2026-11-30-2365-senior-cto-advisor.md`; local and gitignored) keeps D3 as it stands: reading the heading as a section for list kinds would turn the jobs below a per-job label into skill items, which loses experience and creates false proposals, where this reading leaves the skills visible and editable in the job's description. No test of this shape is added in the PR that records it; `InlineHeadingTests.Segment_ColonSkillsHeadingOverAnIntroInsideAJob_FoldsIntoTheJob_AcceptedAndKnown` pins the mechanism (Decision 1).
 - **A label written without a colon still starts a section** ("UPPDRAG" inside a job).
 - **A label whose remainder itself ends in a date range is read as a heading** ("Utbildning: Intern kurs — Exempelakademin 2019 – 2020" starts an entry at its own line). The same rule holds for K's own kind (Decision 5): "Erfarenhet: Intern kurs — Exempelakademin 2019 – 2020" inside the job list.
 - **An inline Skills, Languages or Profile heading at a boundary inside a job still ends Experience.**
@@ -165,7 +166,7 @@ Rejected (senior-cto-advisor, R4): its lines would have no section to go to (ADR
 ### Negative and accepted
 - An entry the parse reads through a place may not confirm a heading (*Accepted and known*).
 - **Heading detection now depends on the anchor reading.** A change to what an anchor is (ADR 0193 D3) can change what a heading is, and `DocumentAnchors` reads internals that stay private to `EntryBoundaries`. The differential test is the guard, over documents of at most 12 lines.
-- **The ten limits above are accepted and known.**
+- **The eleven limits above are accepted and known.**
 
 ## Implementation
 

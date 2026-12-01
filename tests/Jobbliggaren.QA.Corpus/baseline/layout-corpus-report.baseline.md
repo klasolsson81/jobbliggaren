@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `bf6d7859`.
+> Base commit: `bdad9353`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -141,7 +141,7 @@ What this run is NOT, stated up front rather than left for a reader to discover:
 
 ## 0. Instrument integrity
 
-- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`
+- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`
 - **byte proofs FAILED:** none
 - **crashed:** none
 - **fixture invalid:** none
@@ -190,6 +190,8 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 | 30 | `docx-description-paragraph-with-blanks` | (c) table-based Word template — #2347: a description paragraph below its header block | docx | docx-role-first-with-blanks | no | a blank paragraph sits between each period and its bullet, in a w:tbl, with role-first employment lines |
 | 31 | `docx-undated-roleonly-entry-with-blanks` | (c) table-based Word template — #2347: a role over a sentence, with no employer and no period | docx | docx-role-first-with-blanks | no | the undated block is present with no separator and no digit, in a w:tbl, with role-first employment lines and the blank separators the one-variable step holds fixed |
 | 32 | `pdf-inline-section-headings` | (b) single-column chronological — #2345: inline section headings | pdf | pdf-single-column-sv | no | one column; the experience and education headings open their first entry line and have no line of their own |
+| 33 | `pdf-single-column-slots` | (b) single-column chronological — #2365: the control of the stream-order arm | pdf | — | no | no vertical gutter of 15 pt or more exists, AND every inter-baseline gap is within 2 pt of every other (one slot per line) |
+| 34 | `pdf-headings-emitted-after-body` | (b) single-column chronological — #2365: stream order differs from page order | pdf | pdf-single-column-slots | no | one column; the experience and skills headings stand above the lines they head and enter the content stream after them |
 
 **Mechanics**
 
@@ -225,6 +227,8 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `docx-description-paragraph-with-blanks` — the clean promote control with each bullet written as its own paragraph below its header block
 - `docx-undated-roleonly-entry-with-blanks` — the clean promote control plus ONE undated block naming a role and a sentence and no employer
 - `pdf-inline-section-headings` — single-column chronological with the experience and education headings written inline
+- `pdf-single-column-slots` — single-column chronological, every line in a fixed-height slot, emitted in page order
+- `pdf-headings-emitted-after-body` — the same slots, the section headings emitted after the page's body lines
 
 ## 2. Fidelity verdict
 
@@ -268,6 +272,8 @@ published so far: no fixture yet distinguishes them, which is a fact about the f
 | 30 | `docx-description-paragraph-with-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 31 | `docx-undated-roleonly-entry-with-blanks` | **Blocked** | 5 | 6 | — | — | 3 | 3 | — | IncompleteContent |
 | 32 | `pdf-inline-section-headings` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 33 | `pdf-single-column-slots` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 34 | `pdf-headings-emitted-after-body` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 
 ## 3. Marker trace
 
@@ -563,6 +569,22 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `pdf-inline-section-headings` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-section-headings` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-section-headings` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-slots` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-headings-emitted-after-body` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 
 ## 4. Extraction and form
 
@@ -600,6 +622,8 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 30 | `docx-description-paragraph-with-blanks` | yes | Extracted | 1548 | 67 | **19** | yes | Sv | 5 | null |
 | 31 | `docx-undated-roleonly-entry-with-blanks` | yes | Extracted | 1620 | 65 | **15** | yes | Sv | 5 | null |
 | 32 | `pdf-inline-section-headings` | yes | Extracted | 1531 | 46 | **0** | yes | Sv | 5 | null |
+| 33 | `pdf-single-column-slots` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 5 | null |
+| 34 | `pdf-headings-emitted-after-body` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 5 | null |
 
 ### 4b. Product-side observables
 
@@ -624,7 +648,7 @@ reader's inference, never an emitted ratio.
 | 12 | `pdf-roleless-employer-line` | `AA5C7AC0D57B` | no | no | `Anna Andersson` |
 | 13 | `pdf-degreeless-education-line` | `C5BC69DBBEF4` | no | no | `Anna Andersson` |
 | 14 | `pdf-single-column-en` | `1EF60B042871` | no | no | `Anna Andersson` |
-| 15 | `pdf-nonsequential-decorative` | `B25148E1CC6B` | no | no | `CV 2026` |
+| 15 | `pdf-nonsequential-decorative` | `AC2A1CFAB32E` | no | no | `Anna Andersson` |
 | 16 | `pdf-headingless` | `6AA911571D21` | no | no | `Anna Andersson` |
 | 17 | `pdf-unknown-heading-after-profile` | `4BA9EB7A1A94` | no | no | `Anna Andersson` |
 | 18 | `pdf-known-heading-after-profile` | `151E7C68EC39` | no | no | `Anna Andersson` |
@@ -642,6 +666,8 @@ reader's inference, never an emitted ratio.
 | 30 | `docx-description-paragraph-with-blanks` | `E32E8CD566A5` | no | no | `Anna Andersson` |
 | 31 | `docx-undated-roleonly-entry-with-blanks` | `B7F4122B532D` | no | no | `Anna Andersson` |
 | 32 | `pdf-inline-section-headings` | `6B3D2D243C88` | no | no | `Anna Andersson` |
+| 33 | `pdf-single-column-slots` | `05CD8018BF8A` | no | no | `Anna Andersson` |
+| 34 | `pdf-headings-emitted-after-body` | `05CD8018BF8A` | no | no | `Anna Andersson` |
 
 **Twin comparisons** — the only honest sentence this corpus can emit about tables. The
 DOCX extractor has no `w:tbl`/`w:tr`/`w:tc` handling, so a
@@ -668,6 +694,7 @@ extractor.
 - `docx-description-paragraph-with-blanks` vs `docx-role-first-with-blanks` — digests differ (`E32E8CD566A5` / `9858965A707E`)
 - `docx-undated-roleonly-entry-with-blanks` vs `docx-role-first-with-blanks` — digests differ (`B7F4122B532D` / `9858965A707E`)
 - `pdf-inline-section-headings` vs `pdf-single-column-sv` — digests differ (`6B3D2D243C88` / `05CD8018BF8A`)
+- `pdf-headings-emitted-after-body` vs `pdf-single-column-slots` — digests **EQUAL** (`05CD8018BF8A` / `05CD8018BF8A`)
 
 ## 5. Gate ladder
 
@@ -747,6 +774,8 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 30 | `docx-description-paragraph-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 31 | `docx-undated-roleonly-entry-with-blanks` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
 | 32 | `pdf-inline-section-headings` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 33 | `pdf-single-column-slots` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 34 | `pdf-headings-emitted-after-body` | passed | passed | passed | passed | passed | — | — | — | yes |
 
 **Observed Domain state** (this is aggregate state, NOT a gate verdict). The personnummer
 column prints the AUTHORED declaration and the OBSERVED aggregate flag side by side: if
@@ -770,7 +799,7 @@ corpus measures. The value itself is never printed.
 | `pdf-roleless-employer-line` | Confident | no | — | none | no |
 | `pdf-degreeless-education-line` | Confident | no | — | none | no |
 | `pdf-single-column-en` | Confident | no | no | none | no |
-| `pdf-nonsequential-decorative` | Degraded | yes | yes | none | no |
+| `pdf-nonsequential-decorative` | Confident | yes | yes | none | no |
 | `pdf-headingless` | Degraded | yes | yes | none | no |
 | `pdf-unknown-heading-after-profile` | Confident | no | no | none | no |
 | `pdf-known-heading-after-profile` | Confident | no | no | none | no |
@@ -788,6 +817,8 @@ corpus measures. The value itself is never printed.
 | `docx-description-paragraph-with-blanks` | Confident | no | no | none | no |
 | `docx-undated-roleonly-entry-with-blanks` | Confident | no | — | none | no |
 | `pdf-inline-section-headings` | Confident | no | no | none | no |
+| `pdf-single-column-slots` | Confident | no | no | none | no |
+| `pdf-headings-emitted-after-body` | Confident | no | no | none | no |
 
 ## 6. Section confidence, verbatim
 
@@ -923,12 +954,12 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 
 **`pdf-nonsequential-decorative`** — ground truth: 5 employments, 3 educations
 
-- `Contact: Degraded — email extracted; phone extracted`
+- `Contact: Confident — name extracted; email extracted; phone extracted`
 - `Profile: Confident — heading 'profil' matched; summary text present`
 - `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
 - `Education: Confident — heading 'utbildning' matched; 3 entries`
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
-- `Languages: Confident — heading 'språk' matched; 12 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
 
 **`pdf-headingless`** — ground truth: 5 employments, 3 educations
 
@@ -1075,6 +1106,24 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 
 **`pdf-inline-section-headings`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`pdf-single-column-slots`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`pdf-headings-emitted-after-body`** — ground truth: 5 employments, 3 educations
 
 - `Contact: Confident — name extracted; email extracted; phone extracted`
 - `Profile: Confident — heading 'profil' matched; summary text present`
@@ -1266,6 +1315,20 @@ it never over-reports.
 | `pdf-inline-section-headings` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
 | `pdf-inline-section-headings` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
 | `pdf-inline-section-headings` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `pdf-single-column-slots` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `pdf-single-column-slots` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `pdf-single-column-slots` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-single-column-slots` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-single-column-slots` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `pdf-single-column-slots` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `pdf-single-column-slots` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `pdf-headings-emitted-after-body` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `pdf-headings-emitted-after-body` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `pdf-headings-emitted-after-body` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-headings-emitted-after-body` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-headings-emitted-after-body` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `pdf-headings-emitted-after-body` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `pdf-headings-emitted-after-body` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
 
 ## 8. Pin P7 (unknown heading) and pin P5 (English non-difference)
 

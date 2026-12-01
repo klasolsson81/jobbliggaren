@@ -84,7 +84,7 @@ public sealed class LayoutCorpusReportTests
     /// <para>Bumped to <c>bf6d7859</c> on 2026-11-29 (#2347), in the same commit as the
     /// regeneration.</para>
     /// </summary>
-    private const string BaseCommit = "bf6d7859";
+    private const string BaseCommit = "bdad9353";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

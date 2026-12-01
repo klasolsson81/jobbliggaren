@@ -26,14 +26,16 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// engine as <c>TextIsDescriptionOnly</c> prose. Over <see cref="Experience.DescriptionMaxLength"/> the
 /// description keeps its longest leading run of whole lines within the cap, and none when its first
 /// line alone is over it (senior-cto-advisor 2026-11-30, addendum 6), so a description never moves an
-/// entry from Promoted to Blocked. The lines past the cap are not saved; routing them verbatim is
-/// #2357's. An entry parsed before the segmenter read descriptions promotes with none; nothing is
-/// re-parsed or backfilled (CTO-bind §1 fork (a), whose premise D11 retired).</item>
+/// entry from Promoted to Blocked (<see cref="CutDescription"/>). The lines past the cut are kept word
+/// for word in the job's own section by <see cref="AutoPromoteEntryRouter"/> (#2357). An entry parsed
+/// before the segmenter read descriptions promotes with none; nothing is re-parsed or backfilled
+/// (CTO-bind §1 fork (a), whose premise D11 retired).</item>
 /// <item><b>Sections:</b> a free-section entry over the Domain's caps is re-partitioned, never
 /// truncated (#2348, senior-cto-advisor 2026-11-29). A Title over
 /// <see cref="SectionEntry.TitleMaxLength"/> becomes the entry's first line, and lines over
 /// <see cref="SectionEntry.LinesMaxLength"/> are split at line boundaries into consecutive entries,
-/// the first keeping the Title. A single line over the cap stays whole, and the buildability gate
+/// the first keeping the Title. A single line over the cap (one that does not
+/// <see cref="SectionEntry.LineFits"/>) stays whole, and the buildability gate
 /// refuses it.</item>
 /// </list>
 ///
@@ -110,7 +112,7 @@ internal static class AutoPromoteContentMapper
         Role: e.Title ?? string.Empty,
         StartDate: null,
         EndDate: null,
-        Description: FitDescription(e.Description),
+        Description: CutDescription(e.Description).Kept,
         RawPeriod: e.Period);
 
     /// <summary>One education entry, as <see cref="ToContentDto"/> projects every one of them
@@ -122,17 +124,28 @@ internal static class AutoPromoteContentMapper
         EndDate: null,
         RawPeriod: e.Period);
 
-    // The Description policy (addendum 6): the longest leading run of whole lines whose joined text,
-    // the string the Domain measures, is within Experience.DescriptionMaxLength. It stops at the first
-    // line that does not fit and never skips one to fit a later one.
-    private static string? FitDescription(string? description)
+    /// <summary>The Description policy's one cut (addendum 6; #2357), read by this projection for what
+    /// the entry keeps and by <see cref="AutoPromoteEntryRouter"/> for what it may move. A description
+    /// within <see cref="Experience.DescriptionMaxLength"/> is kept whole. Over it, the job keeps the
+    /// longest leading run of whole lines whose joined text, the string the Domain measures, fits; the
+    /// cut stops at the first line that does not and never skips one to fit a later one. Of the lines
+    /// past the cut, <see cref="DescriptionCut.Movable"/> is their leading run that each fit a free-section
+    /// entry (<see cref="SectionEntry.LineFits"/>), stopping, by the same rule, at the first that does not.
+    /// A first line that fits neither cap is therefore kept nowhere and moved nowhere.</summary>
+    internal static DescriptionCut CutDescription(string? description)
     {
         if (description is null || description.Length <= Experience.DescriptionMaxLength)
-            return description;
+            return new DescriptionCut(description, []);
 
         var cut = description.LastIndexOf('\n', Experience.DescriptionMaxLength);
-        return cut > 0 ? description[..cut] : null;
+        var kept = cut > 0 ? description[..cut] : null;
+        var rest = (cut > 0 ? description[(cut + 1)..] : description).Split('\n');
+
+        return new DescriptionCut(kept, [.. rest.TakeWhile(SectionEntry.LineFits)]);
     }
+
+    /// <summary>What a job's description keeps, and the lines past it the automatic save may move.</summary>
+    internal readonly record struct DescriptionCut(string? Kept, IReadOnlyList<string> Movable);
 
     // The Sections policy: a Title over its cap becomes the first line, then the lines are split
     // greedily at line boundaries so no entry's lines pass SectionEntry.LinesMaxLength, measured by

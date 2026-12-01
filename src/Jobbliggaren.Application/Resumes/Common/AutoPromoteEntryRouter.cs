@@ -23,6 +23,12 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// line is non-blank and fits (<see cref="SectionEntry.LineFits"/>). An entry that cannot be held stays
 /// where it is and the CV is held back on its own code, which tells the user what to fix.</para>
 ///
+/// <para><b>What else moves.</b> A job that stays structured keeps the leading lines of its description
+/// that fit <see cref="Experience.DescriptionMaxLength"/>; the lines past them that fit a free-section
+/// entry move, word for word, as one entry in its own section at its place
+/// (<see cref="AutoPromoteContentMapper.CutDescription"/>, the one cut both read; ADR 0194 D4). A first
+/// line too long for either is kept nowhere.</para>
+///
 /// <para><b>The floors.</b> Moving never empties a kind: when no entry of a kind would remain, none of
 /// that kind moves, and the aggregate refuses the CV with the code it refused it with before. A job
 /// list emptied this way would leave the match profile no title, and an emptied education list would
@@ -52,15 +58,18 @@ internal static class AutoPromoteEntryRouter
                 ResumeContentMapper.ToExperience(AutoPromoteContentMapper.ToExperienceDto(e))).IsSuccess,
             e => e.SectionHeading,
             e => e.RoutedEntriesBefore,
-            e => e.RawText);
+            e => e.RawText,
+            e => AutoPromoteContentMapper.CutDescription(e.Description).Movable);
 
+        // An education has no description (ADR 0194 amendment D1), so nothing of it is past a cap.
         var (keptEducation, movedEducation) = Partition(
             parsed.Education,
             e => ResumeEntryBuildability.Validate(
                 ResumeContentMapper.ToEducation(AutoPromoteContentMapper.ToEducationDto(e))).IsSuccess,
             e => e.SectionHeading,
             e => e.RoutedEntriesBefore,
-            e => e.RawText);
+            e => e.RawText,
+            _ => []);
 
         if (movedExperience.Count == 0 && movedEducation.Count == 0)
             return parsed;
@@ -81,20 +90,39 @@ internal static class AutoPromoteEntryRouter
         Func<T, bool> isBuildable,
         Func<T, string?> heading,
         Func<T, int> routedEntriesBefore,
-        Func<T, string> rawText)
+        Func<T, string> rawText,
+        Func<T, IReadOnlyList<string>> movableRemainder)
     {
         var kept = new List<T>();
         var moved = new List<MovedEntry>();
         foreach (var entry in entries)
         {
-            var lines = rawText(entry).Split('\n');
-            if (!isBuildable(entry) && heading(entry) is { } sectionHeading && CanHold(sectionHeading, lines))
+            var sectionHeading = heading(entry);
+            if (!isBuildable(entry))
             {
-                moved.Add(new MovedEntry(sectionHeading, routedEntriesBefore(entry), new ParsedSectionEntry(null, lines)));
+                // An entry that moves carries its whole RawText, its description included, so nothing
+                // of it is moved a second time.
+                var lines = rawText(entry).Split('\n');
+                if (sectionHeading is not null && CanHold(sectionHeading, lines))
+                {
+                    moved.Add(new MovedEntry(sectionHeading, routedEntriesBefore(entry), new ParsedSectionEntry(null, lines)));
+                    continue;
+                }
+
+                kept.Add(entry);
                 continue;
             }
 
             kept.Add(entry);
+
+            // A structured job keeps the lines of its description that fit the Domain's cap; the lines
+            // past them go word for word to its own section, at its place (ADR 0194 D4; Klas 2026-12-01,
+            // "Ja, i samma PR (Rek.)").
+            if (sectionHeading is not null && movableRemainder(entry) is { Count: > 0 } remainder
+                && CanHold(sectionHeading, remainder))
+            {
+                moved.Add(new MovedEntry(sectionHeading, routedEntriesBefore(entry), new ParsedSectionEntry(null, remainder)));
+            }
         }
 
         // The floor: moving never empties a kind.

@@ -389,10 +389,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
     // owners, still read by FirstPhone and by the entry parsers below.
 
-    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<Entry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
     {
         var result = new List<ParsedExperience>();
-        foreach (var entry in entries)
+        foreach (var (entry, heading, routedBefore) in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
@@ -400,22 +400,27 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             var (title, organization) = EntryFields(entry, vocabulary);
             result.Add(new ParsedExperience(
                 title, organization, ExtractPeriod(entry), entry.RawText,
-                EntryDescription.Text(entry.Text, organization, entry.Above, entry.Below)));
+                EntryDescription.Text(entry.Text, organization, entry.Above, entry.Below),
+                SectionHeading: heading,
+                RoutedEntriesBefore: routedBefore));
         }
 
         return result;
     }
 
-    private static List<ParsedEducation> ParseEducations(IReadOnlyList<Entry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedEducation> ParseEducations(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
     {
         var result = new List<ParsedEducation>();
-        foreach (var entry in entries)
+        foreach (var (entry, heading, routedBefore) in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
 
             var (degree, institution) = EntryFields(entry, vocabulary);
-            result.Add(new ParsedEducation(institution, degree, ExtractPeriod(entry), entry.RawText));
+            result.Add(new ParsedEducation(
+                institution, degree, ExtractPeriod(entry), entry.RawText,
+                SectionHeading: heading,
+                RoutedEntriesBefore: routedBefore));
         }
 
         return result;
@@ -426,7 +431,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // section carrying that occurrence's heading (#2249; the #856 routing, so MaxSections does not gate
     // it, and MaxEntries bounds it). A line containing the person's name is never read as an entry
     // header.
-    private readonly record struct TypedEntryParse(IReadOnlyList<Entry> Entries, IReadOnlyList<ParsedSection> Routed);
+    private readonly record struct TypedEntryParse(IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSection> Routed);
+
+    // An entry with the evidence of where it stands (#2357): its occurrence's heading verbatim, and how
+    // many entries that occurrence's free section already holds when the entry is reached. Facts the
+    // reading pass already has in hand, carried out so the automatic save can keep an entry it cannot
+    // build in the user's own section, in its place. Never a routing decision: that is Application's.
+    private readonly record struct OccurrenceEntry(Entry Entry, string Heading, int RoutedEntriesBefore);
 
     // What happens to the lines the typed reading attached to an entry (#2347). An education has no
     // description to hold them (ParsedEducation; ADR 0109 §3), so under Utbildning they are routed.
@@ -440,7 +451,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary,
         AttachedLines attached)
     {
-        var entries = new List<Entry>();
+        var entries = new List<OccurrenceEntry>();
         var routed = new List<ParsedSection>();
         foreach (var segment in segments)
         {
@@ -456,15 +467,18 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             {
                 if (attached == AttachedLines.Describe)
                 {
-                    entries.Add(entry);
+                    entries.Add(new OccurrenceEntry(entry, segment.Heading, routedEntries.Count));
                     continue;
                 }
 
+                // The entry's own place is after the lines attached above it and before those
+                // attached below it, so its position is read between the two.
                 if (entry.Above.Count > 0)
                     Route(entry.Above);
+                var routedBefore = routedEntries.Count;
                 foreach (var group in entry.Below)
                     Route(group);
-                entries.Add(entry with { Above = [], Below = [] });
+                entries.Add(new OccurrenceEntry(entry with { Above = [], Below = [] }, segment.Heading, routedBefore));
             }
 
             if (routedEntries.Count > 0)
@@ -489,14 +503,15 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static TypedEntryParse ReadPerRun(
         List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary)
     {
-        var entries = new List<Entry>();
+        var entries = new List<OccurrenceEntry>();
         foreach (var segment in segments)
         {
             if (segment.Kind != kind || segment.Body.Length == 0)
                 continue;
 
+            // Nothing is routed on this reading, so no entry has a routed entry before it.
             var split = SplitEntries(segment.BodyLines, fullName, vocabulary);
-            entries.AddRange(split.Entries);
+            entries.AddRange(split.Entries.Select(entry => new OccurrenceEntry(entry, segment.Heading, 0)));
         }
 
         return new TypedEntryParse(entries, []);

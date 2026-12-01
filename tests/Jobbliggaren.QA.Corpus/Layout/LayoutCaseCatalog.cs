@@ -321,8 +321,9 @@ public static class LayoutCaseCatalog
             WrappedItems: WrappingItems),
 
         // #2353 (senior-cto-advisor 2026-11-27, point 4): an employer line with no role line above
-        // it heads its entry with no title, so a CV in this shape stops at the gate where it used to
-        // save the company name as a job title. This arm measures the move.
+        // it heads its entry with no title, so a CV in this shape stopped at the gate where it used to
+        // save the company name as a job title. Since #2357 the save keeps that entry word for word under
+        // the Experience heading instead (§2b). This arm measures both moves.
         new("pdf-roleless-employer-line",
             "single-column chronological whose first employment is headed by \"Employer, City\" alone, "
             + "with no role line",
@@ -579,8 +580,10 @@ public static class LayoutCaseCatalog
         //
         // The refutation is recorded HERE rather than pointed at by commit, because this PR
         // squash-merges and no intermediate commit survives on main to point at. #1060 β-3 then
-        // narrowed the fallback so a field-less line cannot BECOME a field, and this row reaches
-        // the refusal it was authored to measure.
+        // narrowed the fallback so a field-less line cannot BECOME a field, and this row reached
+        // the refusal it was authored to measure. #2357 then saves the CV with this block kept word for
+        // word under the Experience heading: the row publishes PromotedFaithful, which counts
+        // employer-attributed blocks only, and its §2b row says where the block went.
         //
         // The segmenter behaviour is pinned by HeadingDrivenResumeSegmenterTests'
         // Segment_HeaderLineCarryingNoSeparator_* family — named here because this corpus is

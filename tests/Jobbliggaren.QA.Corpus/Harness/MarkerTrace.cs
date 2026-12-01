@@ -48,7 +48,8 @@ public enum MarkerVerdict
     RetainedButOrphaned,
 
     /// <summary>The CV promoted and the marker IS in the promoted CV, but in the wrong section —
-    /// swallowed into a summary or a list. Present, but not as what it is. Not survival.</summary>
+    /// swallowed into a summary or a list, or held in a free section (#2357). Present, but not as what
+    /// it is. Not survival; §2b says which.</summary>
     AbsorbedIntoOtherSection,
 
     /// <summary>The auto-promote handler returned a genuine FAILURE (unknown or foreign artifact,

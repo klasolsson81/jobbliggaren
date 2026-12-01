@@ -191,10 +191,11 @@ public sealed class LayoutCorpusReportTests
         // docx-label-first rows promoted, and for the whole of β-1 and β-2 no case in the corpus
         // blocked on IncompleteContent and no row carried a Domain code.
         //
-        // SINCE #1060 β-3 docx-irreducible-unattributed-experience blocks on
-        // IncompleteContent and publishes Resume.ExperienceCompanyRequired. Written in the past
-        // tense above because the sentence was true when written and this file is the record of
-        // what was measured when — but a reader at HEAD must not take it for the present.
+        // FROM #1060 β-3 UNTIL #2357 docx-irreducible-unattributed-experience blocked on
+        // IncompleteContent and published Resume.ExperienceCompanyRequired. #2357 saves it with that
+        // block kept as free text (§2b), and the code-bearing rows are the two floor arms it added,
+        // docx-lone-unattributed-experience and pdf-lone-degreeless-education-line, whose only entry
+        // of its kind the save never moves.
         //
         // WHAT THAT DOES AND DOES NOT RESTORE, because the distinction is the whole point of this
         // assert. It restores the Domain-code COLUMN, and therefore the tracked baseline: a

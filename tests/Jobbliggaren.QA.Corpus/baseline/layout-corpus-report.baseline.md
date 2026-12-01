@@ -259,8 +259,8 @@ text is published in §2b, not here.
 | 9 | `pdf-mixed-header-layouts-indented-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 10 | `pdf-mixed-header-layouts-glyph-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 11 | `pdf-mixed-header-layouts-wrapped-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 12 | `pdf-roleless-employer-line` | **Blocked** | 5 | 5 | — | — | 3 | 3 | — | IncompleteContent |
-| 13 | `pdf-degreeless-education-line` | **Blocked** | 5 | 5 | — | — | 3 | 3 | — | IncompleteContent |
+| 12 | `pdf-roleless-employer-line` | **PromotedLossy** | 5 | 5 | 4 | 4 | 3 | 3 | 3 | — |
+| 13 | `pdf-degreeless-education-line` | **PromotedLossy** | 5 | 5 | 5 | 5 | 3 | 3 | 2 | — |
 | 14 | `pdf-single-column-en` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 15 | `pdf-nonsequential-decorative` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 16 | `pdf-headingless` | **PromotedLossy** | 5 | 0 | 0 | 0 | 3 | 0 | 0 | — |
@@ -275,10 +275,10 @@ text is published in §2b, not here.
 | 25 | `docx-role-first-with-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 26 | `docx-role-first-no-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 27 | `docx-company-first-header` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 28 | `docx-irreducible-unattributed-experience` | **Blocked** | 5 | 6 | — | — | 3 | 3 | — | IncompleteContent |
+| 28 | `docx-irreducible-unattributed-experience` | **PromotedFaithful** | 5 | 6 | 5 | 5 | 3 | 3 | 3 | — |
 | 29 | `docx-intro-above-entries-with-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 30 | `docx-description-paragraph-with-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 31 | `docx-undated-roleonly-entry-with-blanks` | **Blocked** | 5 | 6 | — | — | 3 | 3 | — | IncompleteContent |
+| 31 | `docx-undated-roleonly-entry-with-blanks` | **PromotedFaithful** | 5 | 6 | 5 | 5 | 3 | 3 | 3 | — |
 | 32 | `pdf-inline-section-headings` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 33 | `pdf-single-column-slots` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 34 | `pdf-headings-emitted-after-body` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
@@ -318,8 +318,8 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 9 | `pdf-mixed-header-layouts-indented-list` | 8 | 7 | 1 | 0 | 0 | 0 |
 | 10 | `pdf-mixed-header-layouts-glyph-list` | 8 | 7 | 1 | 0 | 0 | 0 |
 | 11 | `pdf-mixed-header-layouts-wrapped-list` | 8 | 7 | 1 | 0 | 0 | 0 |
-| 12 | `pdf-roleless-employer-line` | 8 | — | — | — | — | — |
-| 13 | `pdf-degreeless-education-line` | 8 | — | — | — | — | — |
+| 12 | `pdf-roleless-employer-line` | 8 | 7 | 0 | 1 | 0 | 0 |
+| 13 | `pdf-degreeless-education-line` | 8 | 7 | 0 | 1 | 0 | 0 |
 | 14 | `pdf-single-column-en` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 15 | `pdf-nonsequential-decorative` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 16 | `pdf-headingless` | 8 | 0 | 0 | 0 | 8 | 0 |
@@ -334,10 +334,10 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 25 | `docx-role-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 26 | `docx-role-first-no-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 27 | `docx-company-first-header` | 8 | 0 | 8 | 0 | 0 | 0 |
-| 28 | `docx-irreducible-unattributed-experience` | 9 | — | — | — | — | — |
+| 28 | `docx-irreducible-unattributed-experience` | 9 | 8 | 0 | 1 | 0 | 0 |
 | 29 | `docx-intro-above-entries-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 30 | `docx-description-paragraph-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 31 | `docx-undated-roleonly-entry-with-blanks` | 9 | — | — | — | — | — |
+| 31 | `docx-undated-roleonly-entry-with-blanks` | 9 | 8 | 0 | 1 | 0 | 0 |
 | 32 | `pdf-inline-section-headings` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 33 | `pdf-single-column-slots` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 34 | `pdf-headings-emitted-after-body` | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -361,6 +361,8 @@ One row per block that is not its own field on a promoted row.
 | `pdf-mixed-header-layouts-indented-list` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
 | `pdf-mixed-header-layouts-glyph-list` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
 | `pdf-mixed-header-layouts-wrapped-list` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
+| `pdf-roleless-employer-line` | Employment | Klarna AB | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `pdf-degreeless-education-line` | Education | Exempelskolan AB | **DemotedToFreeSection** | UTBILDNING | yes | yes |
 | `pdf-headingless` | Employment | Klarna AB | **InPreamble** | Preamble | — | — |
 | `pdf-headingless` | Employment | Volvo Cars | **InPreamble** | Preamble | — | — |
 | `pdf-headingless` | Employment | Västra Götalandsregionen | **InPreamble** | Preamble | — | — |
@@ -382,6 +384,8 @@ One row per block that is not its own field on a promoted row.
 | `docx-company-first-header` | Education | Chalmers tekniska högskola | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-company-first-header` | Education | Göteborgs universitet | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | **InItsSectionNotAsItsField** | Education | — | — |
+| `docx-irreducible-unattributed-experience` | UnattributedExperience | Frilansande systemutvecklare | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-undated-roleonly-entry-with-blanks` | UndatedRoleOnlyExperience | Frilansande fotograf | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
 
 ## 3. Marker trace
 
@@ -509,22 +513,22 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `pdf-mixed-header-layouts-wrapped-list` | Education | Chalmers University of Technology | yes | yes | yes | yes | — | **Survived** |
 | `pdf-mixed-header-layouts-wrapped-list` | Education | University of Gothenburg | yes | yes | yes | yes | — | **Survived** |
 | `pdf-mixed-header-layouts-wrapped-list` | Education | Hvitfeldtska Upper Secondary | yes | yes | yes | yes | — | **Survived** |
-| `pdf-roleless-employer-line` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-roleless-employer-line` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Education | Exempelskolan AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `pdf-degreeless-education-line` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-roleless-employer-line` | Employment | Klarna AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `pdf-roleless-employer-line` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-roleless-employer-line` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Education | Exempelskolan AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `pdf-degreeless-education-line` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-degreeless-education-line` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 | `pdf-single-column-en` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `pdf-single-column-en` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `pdf-single-column-en` | Employment | Region Vastra Gotaland | yes | yes | yes | yes | — | **Survived** |
@@ -637,14 +641,14 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-company-first-header` | Education | Chalmers tekniska högskola | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-company-first-header` | Education | Göteborgs universitet | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-irreducible-unattributed-experience` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-irreducible-unattributed-experience` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-irreducible-unattributed-experience` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `docx-irreducible-unattributed-experience` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 | `docx-intro-above-entries-with-blanks` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-intro-above-entries-with-blanks` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `docx-intro-above-entries-with-blanks` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
@@ -661,14 +665,14 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-description-paragraph-with-blanks` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `docx-description-paragraph-with-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-description-paragraph-with-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `docx-undated-roleonly-entry-with-blanks` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
-| `docx-undated-roleonly-entry-with-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-undated-roleonly-entry-with-blanks` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `docx-undated-roleonly-entry-with-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-section-headings` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-section-headings` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-section-headings` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
@@ -852,8 +856,10 @@ out of the buildability rung and read off the handler's own `BlockDetail` log pr
 `IncompleteContent` covers every code `Resume.CreateFromParsed` can return, and they do
 not share a fix. Since #1060 D3(β-2) the file that DECLARES the code answers which fix:
 the per-entry constraints on a work-experience or education entry are declared by
-`ResumeEntryBuildability`, so a caller can ask about ONE entry and act on the answer — a
-router can set that entry aside (`Resume.ExperienceCompanyRequired`). The rest are
+`ResumeEntryBuildability`, so a caller can ask about ONE entry and act on the answer, and
+since #2357 the automatic save does: it keeps such an entry word for word in a free section
+under its own heading, and §2b shows where. Such a code therefore reaches this column only for
+an entry that could not move, the kind's only one being the case two arms author. The rest are
 declared by `Resume.ValidateContent` and by `CreateFromParsed`'s own preconditions, and a
 whole-document refusal (`Resume.SummaryTooLong`) has no entry to set aside — a design
 that assumed the first would spend a Domain refactor against a failure it cannot touch.
@@ -876,8 +882,8 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 9 | `pdf-mixed-header-layouts-indented-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 10 | `pdf-mixed-header-layouts-glyph-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 11 | `pdf-mixed-header-layouts-wrapped-list` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 12 | `pdf-roleless-employer-line` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceRoleRequired` | — | no |
-| 13 | `pdf-degreeless-education-line` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.EducationDegreeRequired` | — | no |
+| 12 | `pdf-roleless-employer-line` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 13 | `pdf-degreeless-education-line` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 14 | `pdf-single-column-en` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 15 | `pdf-nonsequential-decorative` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 16 | `pdf-headingless` | passed | passed | passed | passed | passed | — | — | — | yes |
@@ -892,10 +898,10 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 25 | `docx-role-first-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 26 | `docx-role-first-no-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 27 | `docx-company-first-header` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 28 | `docx-irreducible-unattributed-experience` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
+| 28 | `docx-irreducible-unattributed-experience` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 29 | `docx-intro-above-entries-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 30 | `docx-description-paragraph-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 31 | `docx-undated-roleonly-entry-with-blanks` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
+| 31 | `docx-undated-roleonly-entry-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 32 | `pdf-inline-section-headings` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 33 | `pdf-single-column-slots` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 34 | `pdf-headings-emitted-after-body` | passed | passed | passed | passed | passed | — | — | — | yes |
@@ -921,8 +927,8 @@ corpus measures. The value itself is never printed.
 | `pdf-mixed-header-layouts-indented-list` | Confident | no | no | none | no |
 | `pdf-mixed-header-layouts-glyph-list` | Confident | no | no | none | no |
 | `pdf-mixed-header-layouts-wrapped-list` | Confident | no | no | none | no |
-| `pdf-roleless-employer-line` | Confident | no | — | none | no |
-| `pdf-degreeless-education-line` | Confident | no | — | none | no |
+| `pdf-roleless-employer-line` | Confident | no | no | none | no |
+| `pdf-degreeless-education-line` | Confident | no | no | none | no |
 | `pdf-single-column-en` | Confident | no | no | none | no |
 | `pdf-nonsequential-decorative` | Confident | yes | yes | none | no |
 | `pdf-headingless` | Degraded | yes | yes | none | no |
@@ -937,10 +943,10 @@ corpus measures. The value itself is never printed.
 | `docx-role-first-with-blanks` | Confident | no | no | none | no |
 | `docx-role-first-no-blanks` | Confident | no | no | none | no |
 | `docx-company-first-header` | Confident | no | no | none | no |
-| `docx-irreducible-unattributed-experience` | Confident | no | — | none | no |
+| `docx-irreducible-unattributed-experience` | Confident | no | no | none | no |
 | `docx-intro-above-entries-with-blanks` | Confident | no | no | none | no |
 | `docx-description-paragraph-with-blanks` | Confident | no | no | none | no |
-| `docx-undated-roleonly-entry-with-blanks` | Confident | no | — | none | no |
+| `docx-undated-roleonly-entry-with-blanks` | Confident | no | no | none | no |
 | `pdf-inline-section-headings` | Confident | no | no | none | no |
 | `pdf-single-column-slots` | Confident | no | no | none | no |
 | `pdf-headings-emitted-after-body` | Confident | no | no | none | no |

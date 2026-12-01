@@ -14,7 +14,9 @@ namespace Jobbliggaren.QA.Corpus.Harness;
 /// "silent loss = promoted AND delta &gt; 0" boolean would score that GREEN.</summary>
 public enum FidelityVerdict
 {
-    /// <summary>Promoted, and every authored employment and education survived as itself.</summary>
+    /// <summary>Promoted, and every authored employment and education survived as itself. A block that
+    /// names no employer is outside that count; where the promoted CV holds it is §2b's (#2357), so a
+    /// faithful row is read together with its §2b row.</summary>
     PromotedFaithful,
 
     /// <summary>Promoted with fewer entries than authored. The product said the CV was saved and
@@ -30,7 +32,8 @@ public enum FidelityVerdict
     /// the entry COUNT right — six blocks in, six entries out — and the CV inflated because one
     /// block naming no employer was promoted as an employment anyway, its organization fabricated
     /// from the period line below it. β-3's second commit narrowed the segmenter fallback, so that
-    /// row now blocks and <b>no row in the current baseline publishes this verdict at all.</b>
+    /// row blocked, and since #2357 it is saved with that block as free text (§2b): either way
+    /// <b>no row in the current baseline publishes this verdict at all.</b>
     /// <c>Decide</c> reaches it when promoted entries exceed <c>GroundTruthEmployments</c>, which
     /// counts employer-ATTRIBUTED blocks — hence the summary line above. Read the row, not the
     /// word: a term covering two mechanisms, only one of them ever observed, cannot tell you which

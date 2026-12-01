@@ -517,4 +517,30 @@ public class AutoPromoteContentMapperTests
         created.IsFailure.ShouldBeTrue();
         created.Error.Code.ShouldBe("Resume.SectionEntryTooLong");
     }
+
+    // ── One entry, one projection (#2357) ───────────────────────────────
+
+    // The per-entry projections are the ones ToContentDto applies to every entry, so a caller that
+    // asks the Domain about one entry asks about the entry the aggregate will see. Over the cap on
+    // purpose: the Description policy is part of what "the same entry" means.
+    [Fact]
+    public void ToExperienceDto_IsTheEntryToContentDtoProjects()
+    {
+        var entry = new ParsedExperience("Testledare", "Exempelbolaget AB", "2020 – 2023", "raw",
+            string.Join('\n', Enumerable.Range(0, 3).Select(i => new string((char)('a' + i), 900))));
+        var parse = new ParsedResumeContent(new ParsedContact(null, null, null, null), experience: [entry]);
+
+        AutoPromoteContentMapper.ToExperienceDto(entry)
+            .ShouldBe(AutoPromoteContentMapper.ToContentDto(parse).Experiences.ShouldHaveSingleItem());
+    }
+
+    [Fact]
+    public void ToEducationDto_IsTheEntryToContentDtoProjects()
+    {
+        var entry = new ParsedEducation(null, "Kurs: Databaser 7,5 hp", "2019", "raw");
+        var parse = new ParsedResumeContent(new ParsedContact(null, null, null, null), education: [entry]);
+
+        AutoPromoteContentMapper.ToEducationDto(entry)
+            .ShouldBe(AutoPromoteContentMapper.ToContentDto(parse).Educations.ShouldHaveSingleItem());
+    }
 }

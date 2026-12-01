@@ -49,24 +49,9 @@ internal static class AutoPromoteContentMapper
     {
         var contact = parsed.Contact;
 
-        var experiences = parsed.Experience
-            .Select(e => new ExperienceDto(
-                Company: e.Organization ?? string.Empty,
-                Role: e.Title ?? string.Empty,
-                StartDate: null,
-                EndDate: null,
-                Description: FitDescription(e.Description),
-                RawPeriod: e.Period))
-            .ToList();
+        var experiences = parsed.Experience.Select(ToExperienceDto).ToList();
 
-        var educations = parsed.Education
-            .Select(e => new EducationDto(
-                Institution: e.Institution ?? string.Empty,
-                Degree: e.Degree ?? string.Empty,
-                StartDate: null,
-                EndDate: null,
-                RawPeriod: e.Period))
-            .ToList();
+        var educations = parsed.Education.Select(ToEducationDto).ToList();
 
         var skills = parsed.Skills
             .Select(name => new SkillDto(name, YearsExperience: null))
@@ -113,6 +98,27 @@ internal static class AutoPromoteContentMapper
             Sections: sections,
             Preamble: parsed.Preamble);
     }
+
+    /// <summary>One work-experience entry, as <see cref="ToContentDto"/> projects every one of them:
+    /// the Dates and Description policies above. Named so a caller that asks the Domain about ONE
+    /// entry (#2357) asks about the entry the aggregate will see, with no
+    /// second copy of the projection.</summary>
+    public static ExperienceDto ToExperienceDto(ParsedExperience e) => new(
+        Company: e.Organization ?? string.Empty,
+        Role: e.Title ?? string.Empty,
+        StartDate: null,
+        EndDate: null,
+        Description: FitDescription(e.Description),
+        RawPeriod: e.Period);
+
+    /// <summary>One education entry, as <see cref="ToContentDto"/> projects every one of them
+    /// (#2357).</summary>
+    public static EducationDto ToEducationDto(ParsedEducation e) => new(
+        Institution: e.Institution ?? string.Empty,
+        Degree: e.Degree ?? string.Empty,
+        StartDate: null,
+        EndDate: null,
+        RawPeriod: e.Period);
 
     // The Description policy (addendum 6): the longest leading run of whole lines whose joined text,
     // the string the Domain measures, is within Experience.DescriptionMaxLength. It stops at the first

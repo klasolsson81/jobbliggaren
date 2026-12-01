@@ -15,6 +15,8 @@ public sealed class FieldEncryptionOptions
 {
     public const string SectionName = "FieldEncryption";
 
+    public const string LocalProvider = "Local";
+
     /// <summary>
     /// DEK-provider-val. Enda giltiga värdet efter AWS-exiten (#802/ADR 0066) är
     /// <c>"Local"</c> (lokal AES-256-GCM-wrappad envelope,
@@ -26,7 +28,7 @@ public sealed class FieldEncryptionOptions
     /// (AES-256-GCM-primitiv, <see cref="AesGcmFieldEncryptor"/>) är AWS-fri och
     /// oberoende av provider-valet — bara DEK-wrap/unwrap är provider-specifikt.
     /// </summary>
-    public string Provider { get; init; } = "Local";
+    public string Provider { get; init; } = LocalProvider;
 
     /// <summary>
     /// Base64 av en 32-byte (AES-256) lokal master-nyckel som wrappar

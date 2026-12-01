@@ -104,8 +104,9 @@ x-app-secrets-mount: &app-secrets-mount
   # without restating the path. YAML merges maps, never sequences, so `<<:` cannot do this.
   - &app-secrets-entry /run/jobbliggaren/secrets:/run/app-secrets:ro
 
-# ONE definition, two consumers: `migrate` (schema, every `up`) and `migrate-rewrap` (the
-# master-key rotation, ops profile only). Duplicating the string would let host, port, database,
+# ONE definition, three consumers: `migrate` (schema, every `up`), `migrate-rewrap` (the
+# master-key rotation, ops profile only) and `cv-import-replay` (ops profile only).
+# Duplicating the string would let host, port, database,
 # role or SSL mode drift between them — and the copy that drifts unnoticed would be the
 # rotation's, which runs once a year and is therefore discovered last. Same argument the
 # x-app-secrets anchor makes for api and worker.
@@ -673,6 +674,72 @@ services:
     restart: "no"
     networks: [rewrap-postgres]
 
+  # The counts-only replay of the CV import over every stored original (#2365, ADR 0197). An
+  # operations one-shot like the rotation above: under the profile, so `up` and the reconcile never
+  # start it. EVERY RUN NEEDS KLAS'S OWN GO, and the command is
+  # `docker compose ... --profile ops run --rm -e CV_REPLAY_RELEASE_COMMIT=<sha> cv-import-replay`
+  # (docs/runbooks/cv-import-replay.md). `--rm` is load-bearing: the json-file driver keeps a
+  # container's stdout and stderr until the container is removed.
+  #
+  # It decrypts stored originals, so it gets the master key and nothing else. TWO SINGLE-FILE MOUNTS,
+  # not the directory anchor: the three peppers never enter this container. `create_host_path: false`
+  # because a missing source would otherwise be created as a DIRECTORY named like the key file, and
+  # the next secret injection would then fail on it.
+  #
+  # NO `container_name`: `compose run` names its container itself, and the log prune's array is held
+  # equal to the `container_name` set (jobbliggaren-logprune.test.sh case 13).
+  #
+  # ITS OWN INTERNAL NETWORK, `replay-postgres`: every internal bridge in this file joins exactly two
+  # services (deploy/redis/service-boundaries.json), and this pair is pinned there and in
+  # DeployComposeCvImportReplayTests. Adding it to postgres's list changes postgres's definition, so
+  # THE FIRST RECONCILE AFTER THIS FILE REACHES THE BOX RECREATES THE POSTGRES CONTAINER, ONCE
+  # (measured 2026-12-01, `config --hash postgres`; docs/runbooks/cv-import-replay.md). Never run this
+  # during a master-key rotation.
+  #
+  # `read_only` with a tmpfs: no file this process writes can outlive it. `ulimits core 0`, and no
+  # DOTNET_DbgEnableMiniDump or DOTNET_EnableCrashReport, ever: a dump of this process would hold the
+  # master key and several users' documents. The box's core_pattern discards cores today, but that
+  # is the host's setting and not this file's. `memswap_limit == mem_limit` for the same reason as
+  # above. `cpus` bounds a file the per-file time limit cannot stop: that limit is cooperative.
+  cv-import-replay:
+    image: ghcr.io/klasolsson81/jobbliggaren-migrate:applied
+    pull_policy: never
+    profiles: ["ops"]
+    command: ["replay-cv-import"]
+    volumes:
+      - type: bind
+        source: /run/jobbliggaren/secrets/FieldEncryption__LocalMasterKeyBase64
+        target: /run/app-secrets/FieldEncryption__LocalMasterKeyBase64
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: /run/jobbliggaren/secrets/FieldEncryption__LocalMasterKeyId
+        target: /run/app-secrets/FieldEncryption__LocalMasterKeyId
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *migrate-app-connection
+      FieldEncryption__Provider: Local
+      FieldEncryption__LocalMasterKeyBase64_FILE: /run/app-secrets/FieldEncryption__LocalMasterKeyBase64
+      FieldEncryption__LocalMasterKeyId_FILE: /run/app-secrets/FieldEncryption__LocalMasterKeyId
+      # No diagnostics pipe to attach a dump tool to, and nothing the runtime needs to write.
+      DOTNET_EnableDiagnostics: "0"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    mem_limit: 1024m
+    memswap_limit: 1024m
+    cpus: 1.0
+    ulimits:
+      core: 0
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    restart: "no"
+    networks: [replay-postgres]
+
   # ==============================================================
   # Data
   # ==============================================================
@@ -751,7 +818,7 @@ services:
       - no-new-privileges:true
     logging: *logging
     restart: unless-stopped
-    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres]
+    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres, replay-postgres]
 
   redis:
     # BUMPING THIS TAG ALSO REQUIRES an edit to UPSTREAM_ALLOWLIST in
@@ -956,6 +1023,11 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.name: br-jp-5
+  replay-postgres:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-jp-14
   api-redis:
     driver: bridge
     internal: true

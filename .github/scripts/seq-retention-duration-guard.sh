@@ -92,7 +92,7 @@ readonly WINDOW=3
 #
 # ⚠ A SEPARATOR IS REQUIRED BEFORE A BARE SINGLE-LETTER "d", AND THAT IS A MEASURED UNDER-REACH
 # RATHER THAN AN OVERSIGHT. Solid "27d" is this repo's verification-ROW identifier — BUILD.md
-# carries "verifikationsrad 27d:s" three lines from a Seq retention sentence, and an earlier
+# carried "verifikationsrad 27d:s" three lines from a Seq retention sentence until 2026-12-01, and an earlier
 # revision of this pattern reported it as a duration. A guard that reports row numbers as
 # durations gets switched off, so the collision is excluded rather than tolerated. The cost,
 # stated so nobody discovers it as a surprise: a future solid "Seq retention 30d" in a scoped

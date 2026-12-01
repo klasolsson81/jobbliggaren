@@ -1,0 +1,55 @@
+{
+  "Version": "2023-04-17",
+  "Id": "jobbliggaren-backups-197",
+  "Statement": [
+    {
+      "Sid": "BoxPutAndGetMainAndDeksOverTls",
+      "Effect": "Allow",
+      "Principal": {
+        "SCW": "application_id:<box-application-id>"
+      },
+      "Action": [
+        "s3:PutObject",
+        "s3:GetObject"
+      ],
+      "Resource": [
+        "jobbliggaren-backups/main/*",
+        "jobbliggaren-backups/deks/*"
+      ],
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "true"
+        }
+      }
+    },
+    {
+      "Sid": "BoxListDeksPrefixOnlyOverTls",
+      "Effect": "Allow",
+      "Principal": {
+        "SCW": "application_id:<box-application-id>"
+      },
+      "Action": "s3:ListBucket",
+      "Resource": "jobbliggaren-backups",
+      "Condition": {
+        "Bool": {
+          "aws:SecureTransport": "true"
+        },
+        "StringEquals": {
+          "s3:prefix": "deks/"
+        }
+      }
+    },
+    {
+      "Sid": "OwnerFullAccess",
+      "Effect": "Allow",
+      "Principal": {
+        "SCW": "user_id:<owner-user-id>"
+      },
+      "Action": "s3:*",
+      "Resource": [
+        "jobbliggaren-backups",
+        "jobbliggaren-backups/*"
+      ]
+    }
+  ]
+}

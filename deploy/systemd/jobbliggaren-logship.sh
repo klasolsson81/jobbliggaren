@@ -14,18 +14,17 @@
 #     so neither has an age bound today. A lifecycle rule on the target supplies one.
 #   · The root-survivable copy M-7 deferred — see the next paragraph, which is the honest limit.
 #
-# THE ROOT-SURVIVAL PROPERTY IS NOT IN FORCE YET, AND THIS SCRIPT MUST NOT BE READ AS DELIVERING
-# IT. Verification row 27d (vps-deploy-stack.md) was measured FALSE 2026-08-09: the upload
-# credential CAN delete — `delete-object` succeeded against the live container. Until an OVH user
-# policy with an explicit `Deny s3:DeleteObject` is applied (owner: Klas, first-real-data gate),
-# an attacker holding this box's credential deletes the off-box copy too. The archive is
-# therefore a durable corpus against ACCIDENT and against a lower-privilege attacker, and a
-# DOCUMENTED-BUT-NOT-IN-FORCE one against the ADR 0123 root attacker. Same discipline the backup
-# script applies to the same credential, and for the same reason.
+# THE ROOT-SURVIVAL PROPERTY IS NOT IN FORCE, AND THIS SCRIPT MUST NOT BE READ AS DELIVERING IT.
+# On the Scaleway target (2026-12-01, vps-deploy-stack.md §5 row 27d′) the credential cannot
+# delete, and the bucket policy refuses it any write under `hostlogs/` until #2359 widens it.
+# Once it may write there it may also overwrite, because the bucket is unversioned, so an attacker
+# holding this box's credential can still replace the off-box copy. The archive is therefore a
+# durable corpus against ACCIDENT and against a lower-privilege attacker, and not against the
+# ADR 0123 root attacker. Same discipline the backup script applies to the same credential.
 #
 # THE BOX HOLDS NO PRIVATE KEY. age encrypts to a public recipient, exactly as #197 does, so the
-# target holds no readable personal data and OVH's register row does not change class — only its
-# categories do. Nothing here can decrypt what it just uploaded, which means this script cannot
+# target holds no readable personal data and the processor's register row does not change class —
+# only its categories do. Nothing here can decrypt what it just uploaded, which means this script cannot
 # verify its own output is readable; that is proven by the drill in the runbook and by nothing in
 # this file.
 #
@@ -342,7 +341,7 @@ fi
 #
 # THIS IS THE ONLY LEG CARRYING DATA-SUBJECT PERSONAL DATA. The journal carries the operator's
 # own source addresses; the audit log carries uid/exe/path. This one carries users. That is why
-# the register's OVH row gains a category alongside this change — in the register itself, which is
+# the register's processor row gains a category alongside this change — in the register itself, which is
 # gitignored and therefore not in this diff, so do not look for it here — and why the retention number on the
 # `hostlogs/` prefix is not a housekeeping detail.
 #

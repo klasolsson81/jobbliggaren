@@ -11,8 +11,10 @@ namespace Jobbliggaren.Application.Common.Security;
 /// MUST carry <see cref="IRequiresFieldEncryptionKey"/> (pinned by an architecture test, symmetric
 /// to the sealer pin). Fail-closed: if there is no owner in scope or the owner DEK is not warm,
 /// <see cref="Open"/> throws (never returns an empty or partial buffer). Unlike the string-field
-/// materialization interceptor, there is NO system-scope arm — only an authenticated owner ever
-/// reads their own original, so a missing owner or cold cache ALWAYS throws.</para>
+/// materialization interceptor, there is NO system-scope arm: a missing owner or cold cache ALWAYS
+/// throws. The owner in scope is an authenticated owner reading their own original, or the one owner
+/// a scope of the counts-only replay of the CV import is bound to (ADR 0197). Every caller is pinned
+/// by name (CvImportReplayBoundaryTests).</para>
 /// </summary>
 public interface IBinaryFieldOpener
 {

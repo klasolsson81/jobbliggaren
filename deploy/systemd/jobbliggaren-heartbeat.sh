@@ -40,8 +40,7 @@ readonly ENV_FILE=/etc/jobbliggaren/detection.env
 readonly AUDIT_RULES_FILE=/etc/audit/rules.d/zz-jobbliggaren.rules
 
 # The floor set: timers whose absence would make P1's emptiness meaningless.
-# KEEP IN SYNC AS UNITS LAND. #197's jobbliggaren-backup.timer and -backup-fresh.timer, and
-# #198's jobbliggaren-host-secrets-present.timer, belong here the moment they are ENABLED on the box, the
+# KEEP IN SYNC AS UNITS LAND. A timer belongs here from the moment it is ENABLED on the box, the
 # state check_floor_timers actually measures, and that handover is written in
 # docs/runbooks/host-detection.md rather than left to memory.
 #
@@ -60,7 +59,10 @@ readonly AUDIT_RULES_FILE=/etc/audit/rules.d/zz-jobbliggaren.rules
 # (#198's cutover). It is here because `enable` happened, not because its files were installed —
 # that is the trigger this block and host-detection.md §7 both name, and check_floor_timers
 # measures is-enabled AND is-active, so an installed-but-disabled unit here would fail every fire.
-# The host-only timer stays out for exactly that reason until #197's credential exists.
+#
+# #197's THREE JOINED 2026-12-01, the day they were enabled on the box: jobbliggaren-backup.timer,
+# -backup-fresh.timer and -host-secrets-present.timer, after the Scaleway credential was injected
+# and the first backup ran by hand. They were enabled BEFORE this list reached the box.
 #
 # THE LOGSHIP PAIR IS NOT ON THE LIST, AND RETURNS IN THE CHANGE THAT RE-ARMS IT (#2359).
 # The trigger above runs in both directions, in mirrored order: a timer is enabled before the
@@ -77,7 +79,7 @@ readonly AUDIT_RULES_FILE=/etc/audit/rules.d/zz-jobbliggaren.rules
 # jobbliggaren-observe.timer (#1982, the admin Backup card's sampler) IS NOT ON THE LIST, on purpose.
 # Its reader is the card, which shows a stopped sampler as an old observation after five minutes; a
 # page for it would light the one alarm surface for a unit whose only effect is that card.
-readonly FLOOR_TIMERS="jobbliggaren-reconcile.timer jobbliggaren-heartbeat.timer jobbliggaren-secrets-present.timer jobbliggaren-logprune.timer"
+readonly FLOOR_TIMERS="jobbliggaren-reconcile.timer jobbliggaren-heartbeat.timer jobbliggaren-secrets-present.timer jobbliggaren-logprune.timer jobbliggaren-backup.timer jobbliggaren-backup-fresh.timer jobbliggaren-host-secrets-present.timer"
 
 # Free-space floor, in percent. This absorbs the DETECTION half of a disk-usage finding
 # security-auditor routed to #196, which closed without it. The QUOTA half is deliberately not

@@ -71,9 +71,9 @@ export async function getTaxonomyTree(): Promise<ApiResult<TaxonomyTree>> {
  * stället ägs av katalogen (graceful, ADR 0043 Beslut B).
  *
  * Tom id-lista → tom lista utan backend-anrop (ingen DoS-yta, ingen
- * onödig rundtur). Cap = backend `SearchCriteria.MaxConceptIds * 4` (=1600)
- * i `ResolveTaxonomyLabelsQueryValidator` (sista barriär; ×4 sedan ADR
- * 0043-notatet 2026-06-09 — kommentaren här släpade på ×2).
+ * onödig rundtur). Cap = backend `SearchCriteria.MaxConceptIds * 6` in
+ * `ResolveTaxonomyLabelsQueryValidator`: the six concept-id axes, active and parked values
+ * together (#2366).
  *
  * Cache: backend skickar `private, no-store` (varierar per ids, auth) →
  * `authedFetch` tvingar `cache: "no-store"` så per-användar-svaret ej cachas.

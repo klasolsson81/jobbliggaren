@@ -36,7 +36,13 @@ import {
 } from "@/lib/job-ads/search-params";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { composeSuggestionChip } from "@/lib/job-ads/chip-composition";
-import { buildTaxonomyLabelResolver } from "@/lib/job-ads/chip-models";
+import {
+  buildTaxonomyLabelResolver,
+  isLensMove,
+  NO_PARENTS,
+  pruneCoveredParked,
+  type ConceptParents,
+} from "@/lib/job-ads/chip-models";
 import {
   classifyWord,
   excludedTermOf,
@@ -109,6 +115,8 @@ interface JobbHeroSearchProps {
    * commit, or typing after narrowing a group would erase the set-aside chips.
    */
   parked?: JobbParkedState;
+  /** #2366 — each chip value's wider value, from the page's labels read (ADR 0043). */
+  parents?: ConceptParents;
 }
 
 const emptySubscribe = () => () => {};
@@ -142,6 +150,7 @@ export function JobbHeroSearch({
   sortBy,
   pageSize,
   parked,
+  parents = NO_PARENTS,
 }: JobbHeroSearchProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
@@ -248,7 +257,7 @@ export function JobbHeroSearch({
   // which reverts to the stale base between transitions and would drop just-committed
   // filters from the next delta's base.
   const [lastCommitted, setLastCommitted] = useState<JobbUrlState>(base);
-  // An external change (a recent search, a chip in the toolbar) moves it as well as a commit does.
+  // An external change (a recent search, the chip panel) moves it as well as a commit does.
   useEffect(() => {
     latestCommitRef.current = lastCommitted;
   }, [lastCommitted]);
@@ -259,6 +268,7 @@ export function JobbHeroSearch({
   // is ahead of base until the list empties); anything else is external.
   const [recentCommits, setRecentCommits] = useState<JobbUrlState[]>([]);
   const [prevBase, setPrevBase] = useState(base);
+  const [prevParents, setPrevParents] = useState(parents);
   if (base !== prevBase) {
     const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
     const adoptViewState = (ownCommitsPending: boolean) => {
@@ -281,9 +291,12 @@ export function JobbHeroSearch({
         });
     };
     if (hitIndex >= 0) {
-      // Our own commit has arrived: the text stays as it is.
-      setRecentCommits(recentCommits.slice(hitIndex + 1));
-      adoptViewState(hitIndex < recentCommits.length - 1);
+      // Our own commit has arrived: the text stays as it is. A later commit with the same filters
+      // as this base replaced the URL with itself, so no props will ever answer it; it is pruned
+      // rather than left to block the view state below (#2366, code-reviewer Minor 7).
+      const pending = recentCommits.slice(hitIndex + 1).filter((s) => !sameUrlState(base, s));
+      setRecentCommits(pending);
+      adoptViewState(pending.length > 0);
     } else if (sameUrlState(base, lastCommitted)) {
       // The filters match what was last committed; only a parameter outside the
       // state changed. The text already mirrors this state, so it is not re-synced.
@@ -293,8 +306,7 @@ export function JobbHeroSearch({
       // external "clear all" must not be mistaken for a no-op.
       adoptViewState(recentCommits.length > 0);
     } else {
-      // An external change (a chip removed in the toolbar, "clear all", a recent
-      // search): sync the text and reset the delta bookkeeping, caret, notice and
+      // An external change (the chip panel, "clear all", a recent search): sync the text and reset the delta bookkeeping, caret, notice and
       // announcement. Otherwise a stale suggestion query could keep the list open,
       // and an identical later announcement would not be read out.
       const nextText = updateTextForStateChange(
@@ -313,11 +325,14 @@ export function JobbHeroSearch({
       setAnnouncement("");
       setLastCommitted(base);
       setRecentCommits([]);
-      // State that came from the URL counts as saved: a recent search already is.
-      setSavedByIntent(true);
+      // State that came from the URL counts as saved: a recent search already is. A lens click in
+      // the chip panel is view-state over the same search and stores nothing, so it leaves the
+      // saved-or-not state as it was (#2366, ADR 0060).
+      if (!isLensMove(prevBase, base, { ...prevParents, ...parents })) setSavedByIntent(true);
       setSaveReceipt("none");
     }
     setPrevBase(base);
+    setPrevParents(parents);
   }
 
   // `markCommit` marks a deliberate commit (Enter, the search button, a suggestion,
@@ -329,11 +344,18 @@ export function JobbHeroSearch({
     // #2366 — the state kept as the next delta's base holds the set-aside chips as the URL
     // writer will write them. Without this, a word that empties a group would leave that
     // group's set-aside chips in the base, and a later word in the same group would bring
-    // them back.
+    // them back. A set-aside value an active wider value covers is dropped, as every writer does.
     const next: JobbUrlState =
       proposed.parked === undefined
         ? proposed
-        : { ...proposed, parked: normalizeParked(proposed, proposed.parked) };
+        : {
+            ...proposed,
+            parked: pruneCoveredParked(
+              proposed,
+              normalizeParked(proposed, proposed.parked),
+              parents,
+            ),
+          };
     setLastCommitted(next);
     setRecentCommits((prev) => [...prev, next].slice(-10));
     setSavedByIntent(markCommit);
@@ -492,7 +514,7 @@ export function JobbHeroSearch({
         : // An employer is never written into the field: if it were, "Volvo" typed as
           // free text would claim an `?employer=` the user never chose. The employer
           // filter is set only through composeSuggestionChip and removed through the
-          // toolbar chip. It is checked explicitly rather than relying on employers
+          // chip panel. It is checked explicitly rather than relying on employers
           // having no conceptId.
           suggestion.kind !== "Employer" &&
           suggestion.conceptId !== null &&

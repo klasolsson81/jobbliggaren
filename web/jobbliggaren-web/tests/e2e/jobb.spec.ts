@@ -150,7 +150,10 @@ test.describe("/jobb — auth-gated rendering", () => {
     await page.waitForURL(/worktimeExtent=/);
 
     expect(page.url()).not.toMatch(/q=[^&]*heltid/i);
-    await expect(page.getByRole("button", { name: "Ta bort filter Heltid" })).toBeVisible();
+    // #2366 — Omfattning is a row of the chip panel, and a group chip has no ×.
+    await expect(
+      page.getByRole("group", { name: "Omfattning", exact: true }).getByText("Heltid"),
+    ).toBeVisible();
     await expect(page.getByRole("button", { name: "Ta bort sökordet backend" })).toBeVisible();
   });
 

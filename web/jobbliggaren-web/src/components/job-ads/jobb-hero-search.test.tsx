@@ -768,6 +768,41 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
     expect(url.searchParams.has("parkedMunicipality")).toBe(false);
   });
 
+  // code-reviewer Minor 7 (PR #2370 re-check): a commit with unchanged filters replaces the URL
+  // with itself, so no props ever answer it. Two of them must not leave an entry that makes a later
+  // delivery changing only the set-aside chips read as pending, or the next commit writes them back.
+  it("two no-op commits do not stop a later delivery of only new set-aside chips being adopted", async () => {
+    const user = userEvent.setup();
+    const props = {
+      taxonomy,
+      q: "volvo",
+      occupationGroup: [],
+      occupationName: [],
+      region: [],
+      municipality: ["PVZL_BQT_XtL"],
+      remote: false,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+    };
+    const { rerender } = render(
+      <JobbHeroSearch {...props} parked={{ ...parked, municipality: ["zHxw_uJZ_NNh"] }} />,
+    );
+    const field = screen.getByRole("combobox");
+    await user.click(field);
+    await user.keyboard("{Enter}");
+    await user.keyboard("{Enter}");
+    // Same filters, only the set-aside chips differ: the URL no longer sets Solna aside.
+    rerender(<JobbHeroSearch {...props} parked={parked} />);
+    await user.type(field, " lastbil ");
+    const url = hrefOf(replaceMock.mock.calls.at(-1));
+    expect(url.searchParams.get("q")).toContain("lastbil");
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
   it("the no-JS form carries them as one joined hidden input", () => {
     const { container } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
     expect(
@@ -813,6 +848,71 @@ describe("JobbHeroSearch — degraderad taxonomi", () => {
 describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
   // #2199 PR 2b — offered only when the backend admits the search; a refusal (a personnummer, a
   // religious occupation) or a verdict that has not come back yet offers nothing, and changes no copy.
+  // #2366 — a lens click is view-state over the same search and stores nothing (ADR 0060), so it
+  // neither hides the offer nor makes one; any other change from the URL counts as saved.
+  it("a lens click in the chip panel leaves the offer to save as it was", () => {
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: [],
+      occupationName: [],
+      region: [],
+      municipality: ["PVZL_BQT_XtL", "zHxw_uJZ_NNh"],
+      remote: false,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+    };
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    rerender(
+      <JobbHeroSearch
+        {...props}
+        municipality={["PVZL_BQT_XtL"]}
+        parked={{
+          region: [],
+          municipality: ["zHxw_uJZ_NNh"],
+          occupationGroup: [],
+          occupationName: [],
+          employmentType: [],
+        }}
+      />,
+    );
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    // A change to the search itself is no lens move: it counts as saved, as before.
+    rerender(<JobbHeroSearch {...props} q="utvecklare java" municipality={["PVZL_BQT_XtL"]} />);
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+  });
+
+  // code-reviewer Major 1 (PR #2372): a lens click that drops a covered name is still a lens click.
+  // The props follow page.tsx: each render's parents come from the labels read for that render's
+  // URL, so the second render, whose URL no longer holds the name, has none for it.
+  it("a lens click that drops a name its active group covers leaves the offer to save as it was", () => {
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: ["MVqp_eS8_kDZ"],
+      occupationName: ["z5AM_ayf_WcL"],
+      region: [],
+      municipality: [],
+      remote: false,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+      parents: { z5AM_ayf_WcL: "MVqp_eS8_kDZ" },
+    };
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    rerender(<JobbHeroSearch {...props} occupationName={[]} parents={{}} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
   it("offers no save when the backend's verdict for the search is no", () => {
     isStorableMock.mockImplementation(() => false);
     setup({ q: "utvecklare" });

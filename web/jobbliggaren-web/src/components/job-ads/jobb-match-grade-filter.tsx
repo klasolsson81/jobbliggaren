@@ -3,7 +3,7 @@
 // Client Component: interaktiv filterkontroll (switch + kryssrutor med
 // event-handlers + härlett on/av-tillstånd). Ingen egen state — speglar
 // URL-staten via `selected`-propen och rapporterar nästa lista uppåt
-// (föräldern commit:ar till URL:en, paritet med chip/sort i toolbaren).
+// (föräldern commit:ar till URL:en).
 
 import { useId } from "react";
 import { useTranslations } from "next-intl";

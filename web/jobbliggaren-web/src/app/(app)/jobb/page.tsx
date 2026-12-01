@@ -6,7 +6,7 @@ import { getJuniorItCount } from "@/lib/api/junior-it-count";
 import { getMyProfile } from "@/lib/api/me";
 import { getRecentSearches } from "@/lib/api/recent-searches";
 import { getSavedJobAds } from "@/lib/api/saved-job-ads";
-import { getTaxonomyTree } from "@/lib/api/taxonomy";
+import { getTaxonomyTree, resolveTaxonomyLabels } from "@/lib/api/taxonomy";
 import { jobAdSortBySchema, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { isListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
@@ -19,8 +19,11 @@ import {
   parseEmployerParam,
   parseParkedParams,
   toStringList,
+  type JobbUrlState,
 } from "@/lib/job-ads/search-params";
+import { chipConceptIds, pruneCoveredParked } from "@/lib/job-ads/chip-models";
 import { Announcer } from "@/components/common/announcer";
+import { JobbChipPanel } from "@/components/job-ads/jobb-chip-panel";
 import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
 import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
 import { JobbQuickLinks } from "@/components/job-ads/jobb-quick-links";
@@ -89,15 +92,9 @@ interface PageProps {
 const DEFAULT_PAGE_SIZE = 20;
 
 const HERO_HEADING_ID = "jobb-hero-title";
+const RESULTS_HEADING_ID = "jobb-results-title";
 
 export default async function JobbPage({ searchParams }: PageProps) {
-  // Start the hero's reads before awaiting the session, so they overlap the /me
-  // round-trip instead of following it. None of them needs the session object:
-  // each fetcher reads the session id itself and returns an error Result for a
-  // guest, which the redirect below discards. The promise cannot reject, since
-  // every fetcher returns a Result. getMyProfile is cache()-wrapped, so
-  // JobbResults reuses this read within the request. The fifth read is the
-  // junior quick link's count (ADR 0188), with a timeout of its own.
   const heroDataPromise = Promise.all([
     getTaxonomyTree(),
     getRecentSearches(),
@@ -106,10 +103,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
     getJuniorItCount(),
   ]);
 
-  const user = await getServerSession();
-  if (!user) redirect("/logga-in");
-
-  const t = await getTranslations("pages");
+  // #2366 — the params are read before the session too, so the chip panel's labels read can start
+  // alongside the hero reads; like them it answers a guest with an error Result.
   const params = await searchParams;
   const page = parsePositiveInt(params.page, 1);
   const pageSize = Math.min(
@@ -129,8 +124,6 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const matchGrades = [
     ...new Set(toStringList(params.matchGrades).filter(isListMatchGrade)),
   ];
-  // Only the flags are parsed here. JobbResults derives whether matching is
-  // active, and gates the matching-only flags on it.
   const matchningOff = params.matchning === MATCHNING_OFF_VALUE;
   const includeRelated = params.relaterade === RELATERADE_ON_VALUE;
   const hideApplied = params.doljAnsokta === STATUS_ON_VALUE;
@@ -158,21 +151,74 @@ export default async function JobbPage({ searchParams }: PageProps) {
     employmentType,
   });
 
+  // #2366 — the search's URL state as the URL carries it; `searchState` below is what the page hands on.
+  const urlState: JobbUrlState = {
+    q: q ?? "",
+    occupationGroup,
+    occupationName,
+    region,
+    municipality,
+    remote,
+    junior,
+    employmentType,
+    worktimeExtent,
+    matchGrades,
+    matchningOff,
+    includeRelated,
+    hideApplied,
+    onlyMatched,
+    employer,
+    sortBy,
+    pageSize: params.pageSize,
+    parked,
+  };
+  const labelsPromise = resolveTaxonomyLabels(chipConceptIds(urlState));
+
+  const user = await getServerSession();
+  if (!user) redirect("/logga-in");
+
+  const t = await getTranslations("pages");
+
   // These reads feed the hero, which renders outside the Suspense boundary, so
   // only the results area is replaced by a skeleton during a search. A successful
   // profile read means the user has a job-seeker profile:
   // hasStatedDesiredOccupation gates the matching control and hasSeeker gates
   // "Dölj ansökta", as the backend does. An error hides both controls.
   const [
-    taxonomyResult,
-    recentSearchesResult,
-    savedJobAdsResult,
-    profileResult,
-    juniorCountResult,
-  ] = await heroDataPromise;
+    [
+      taxonomyResult,
+      recentSearchesResult,
+      savedJobAdsResult,
+      profileResult,
+      juniorCountResult,
+    ],
+    labelsResult,
+  ] = await Promise.all([heroDataPromise, labelsPromise]);
   const hasStatedDesiredOccupation =
     profileResult.kind === "ok" && profileResult.data.hasStatedDesiredOccupation;
   const hasSeeker = profileResult.kind === "ok";
+  // Matching is active exactly when the user has stated an occupation and has not switched it off.
+  // Derived here once, for the results' gates and the panel's grade chips.
+  const matchActive = hasStatedDesiredOccupation && !matchningOff;
+
+  // #2366 — plain Records, since they cross the RSC boundary. An id without a name is left out, so
+  // the panel names it from the catalogue (ADR 0043 Beslut B); a failed read gives the panel
+  // nothing, and it keeps what it already knew and prunes nothing.
+  const labelRows = labelsResult.kind === "ok" ? labelsResult.data : [];
+  const chipLabels: Record<string, string> = Object.fromEntries(
+    labelRows.flatMap((row) => (row.label === null ? [] : [[row.conceptId, row.label] as const]))
+  );
+  const chipParents: Record<string, string> = Object.fromEntries(
+    labelRows.flatMap((row) =>
+      row.widerConceptId == null ? [] : [[row.conceptId, row.widerConceptId] as const]
+    )
+  );
+  // #2366 — the search's state, built once for the panel, the results and the hero, without the
+  // set-aside values an active wider value covers: a writer starting from it cannot bring one back.
+  const searchState: JobbUrlState = {
+    ...urlState,
+    parked: pruneCoveredParked(urlState, parked, chipParents),
+  };
 
   // On a read error the recent-searches and saved-ads chips fall back to their
   // empty state rather than showing an error (ADR 0060).
@@ -275,7 +321,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
-                parked={parked}
+                parked={searchState.parked}
+                parents={chipParents}
               />
 
               {/* Filter pills with Platsbanken-style popovers (ADR 0055). Every
@@ -301,7 +348,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
-                parked={parked}
+                parked={searchState.parked}
+                parents={chipParents}
               />
             </div>
           </div>
@@ -320,10 +368,20 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 A count is data-bound — hence the invariance rule this inherits from
                 `foretag-sok-results.tsx`, which here is structural and not only editorial.
             `jp-h2` and not `text-h2` for the reason written at that same file. */}
-        <section aria-labelledby="jobb-results-title">
-          <h2 id="jobb-results-title" className="jp-h2">
+        <section aria-labelledby={RESULTS_HEADING_ID}>
+          <h2 id={RESULTS_HEADING_ID} tabIndex={-1} className="jp-h2">
             {t("jobb.resultsHeading")}
           </h2>
+
+          {/* #2366 — the active-filter chips, here and not inside the boundary below: a click must
+              not swap them for the skeleton, or the chip the user pressed and its focus are gone. */}
+          <JobbChipPanel
+            urlState={searchState}
+            labels={chipLabels}
+            parents={chipParents}
+            matchActive={matchActive}
+            fallbackFocusId={RESULTS_HEADING_ID}
+          />
 
           {/* #1505 — the load-cycle region, HERE: inside the section so it is part of the
               labelled results area, and outside the boundary below so it is not swapped with
@@ -341,23 +399,9 @@ export default async function JobbPage({ searchParams }: PageProps) {
             <JobbResults
               page={page}
               pageSize={pageSize}
-              sortBy={sortBy}
-              occupationGroup={occupationGroup}
-              occupationName={occupationName}
-              region={region}
-              municipality={municipality}
-              remote={remote}
-              junior={junior}
-              employmentType={employmentType}
-              worktimeExtent={worktimeExtent}
-              matchGrades={matchGrades}
-              matchningOff={matchningOff}
-              includeRelated={includeRelated}
-              hideApplied={hideApplied}
-              onlyMatched={onlyMatched}
-              employer={employer}
-              q={q ?? ""}
-              parked={parked}
+              urlState={searchState}
+              hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+              matchActive={matchActive}
               rawParams={params}
             />
           </Suspense>

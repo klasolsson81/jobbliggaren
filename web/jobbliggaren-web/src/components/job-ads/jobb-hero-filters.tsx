@@ -15,8 +15,11 @@ import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import {
   buildJobbHref,
+  EMPTY_PARKED,
+  normalizeParked,
   type JobbParkedState,
 } from "@/lib/job-ads/search-params";
+import { NO_PARENTS, pruneCoveredParked, type ConceptParents } from "@/lib/job-ads/chip-models";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
   applyMunicipalityChange,
@@ -101,6 +104,8 @@ interface JobbHeroFiltersProps {
    * writer drops those of a group the click leaves with no active value.
    */
   parked?: JobbParkedState;
+  /** #2366 — each chip value's wider value, from the page's labels read (ADR 0043). */
+  parents?: ConceptParents;
 }
 
 type OpenPop = "ort" | "yrke" | "filter" | "match" | null;
@@ -121,6 +126,9 @@ interface FilterSelection {
   includeRelated: boolean;
   hideApplied: boolean;
   onlyMatched: boolean;
+  // #2366 — the chip panel's set-aside values, in the overlay too: a second click while the first
+  // navigation is in flight must build on the values the first one kept, not on the props.
+  parked: JobbParkedState;
 }
 
 export function JobbHeroFilters({
@@ -145,6 +153,7 @@ export function JobbHeroFilters({
   sortBy,
   pageSize,
   parked,
+  parents = NO_PARENTS,
 }: JobbHeroFiltersProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
@@ -155,8 +164,8 @@ export function JobbHeroFilters({
 
   // The URL, through props, is the only source of truth for the selected filters.
   // This component sits outside the Suspense boundary and is never remounted, so
-  // local useState copies would miss external URL changes (a chip removed in the
-  // toolbar, "clear all", a recent search). useOptimistic answers a click at once and
+  // local useState copies would miss external URL changes (a chip in the chip panel,
+  // "clear all", a recent search). useOptimistic answers a click at once and
   // falls back to the fresh props when the navigation lands.
   const base = useMemo<FilterSelection>(
     () => ({
@@ -173,6 +182,7 @@ export function JobbHeroFilters({
       includeRelated: initialIncludeRelated,
       hideApplied: initialHideApplied,
       onlyMatched: initialOnlyMatched,
+      parked: parked ?? EMPTY_PARKED,
     }),
     [
       initialOccupationGroup,
@@ -188,6 +198,7 @@ export function JobbHeroFilters({
       initialIncludeRelated,
       initialHideApplied,
       initialOnlyMatched,
+      parked,
     ],
   );
   const [selection, setOptimisticSelection] = useOptimistic(
@@ -247,12 +258,22 @@ export function JobbHeroFilters({
   }, [taxonomy]);
 
   // The optimistic overlay and the navigation share one transition: React discards
-  // an optimistic update made outside a transition. Filter changes navigate without
-  // the commit flag, so they are never saved as recent searches; only a deliberate
-  // search and toolbar actions are. The whole state is carried into the URL.
+  // an optimistic update made outside a transition. A filter change is never saved as a
+  // recent search (ADR 0060). The whole state is carried into the URL.
   // `scroll: false`, as on /foretag/sok: a pick narrows the list the user is already reading, and
   // the popover stays open over it.
-  function commit(next: FilterSelection) {
+  function commit(proposed: FilterSelection) {
+    // #2366 — set-aside values as the URL writer will write them, kept in the overlay so the next
+    // click carries the same ones (dotnet-architect N1, PR #2370). A set-aside value an active
+    // wider value covers is dropped, as every writer does.
+    const next: FilterSelection = {
+      ...proposed,
+      parked: pruneCoveredParked(
+        proposed,
+        normalizeParked(proposed, proposed.parked),
+        parents,
+      ),
+    };
     startTransition(() => {
       setOptimisticSelection(next);
       router.push(
@@ -274,7 +295,7 @@ export function JobbHeroFilters({
           employer,
           sortBy,
           pageSize,
-          parked,
+          parked: next.parked,
         }),
         { scroll: false },
       );
@@ -354,10 +375,6 @@ export function JobbHeroFilters({
     );
   }
 
-  // Matching is active exactly when an occupation is stated and matching is not
-  // switched off, as JobbResults derives it. An empty grade list means every grade
-  // is shown; only matchningOff turns matching off. Turning it off also forgets the
-  // grade choice and the toggles that depend on matching.
   const matchActive = hasStatedDesiredOccupation && !selection.matchningOff;
   const matchActiveCount = matchActive ? selection.matchGrades.length : 0;
 

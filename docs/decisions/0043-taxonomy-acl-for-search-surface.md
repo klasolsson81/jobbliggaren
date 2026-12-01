@@ -412,3 +412,26 @@ Beslut C's last point says "ACL:n lever utanför query-vägen". Since #2143 that
   (Beslut A).
 - **The ACL is untouched.** `ITaxonomyLabelMatcher` is unchanged and still injected by exactly one class, and the `ITaxonomyReadModel`
   allowlist is unchanged, because the search handler injects only `IOccupationSearcher`.
+
+---
+
+## Amendment 2026-12-01 — the labels endpoint names each value's wider value (#2366)
+
+**Datum:** 2026-12-01 · **Status:** Accepted 2026-12-01.
+**Beslutsfattare:** `senior-cto-advisor` (ruling 2: the parent comes from the owner of the hierarchy, this ACL);
+`dotnet-architect` (the shape).
+
+`GET /api/v1/job-ads/taxonomy/labels` answers `ResolvedTaxonomyLabelDto(ConceptId, Label, WiderConceptId)`.
+`WiderConceptId` is the wider value in the same filter dimension, the one the backend ORs with this one: a
+municipality's region, or an occupation name's group by JobTech's classification. It is `null` for every other
+kind and when nothing is known, and the client then behaves as before. It is a classification, not a guarantee
+that the narrower value's ads fall inside the wider one.
+
+- The region comes from `ITaxonomyReadModel.GetContainingRegionsAsync`, the port's documented containment.
+- The group comes from a narrow port, `IOccupationNameClassification`, over the occupation-name lineage entry's own
+  group. It never follows a replaced-by edge, which is the search rule's business.
+- `TaxonomyLabelDto` is not widened: saved and recent searches carry it on the wire.
+- The query's cap is `SearchCriteria.MaxConceptIds × 6`: the six concept-id axes, active and parked values together
+  (ADR 0042 Amendment 2026-12-01).
+
+The chip panel on /jobb is the reader (ADR 0042 Amendment 2026-12-01).

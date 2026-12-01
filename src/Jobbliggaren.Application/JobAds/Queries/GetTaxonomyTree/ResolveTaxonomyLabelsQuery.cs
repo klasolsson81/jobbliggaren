@@ -3,11 +3,8 @@ using Mediator;
 namespace Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 
 /// <summary>
-/// ADR 0043 — reverse-lookup för redan-sparade sökningar/valda chips
-/// (concept-id → namn). Cap per anrop speglar domänens
-/// <c>SearchCriteria.MaxConceptIds</c> ×2 (en sparad sökning bär som mest
-/// MaxConceptIds Ssyk + MaxConceptIds Region) — refererad konstant, ej
-/// hårdkodad (DRY/domän-konsekvens, MAP-3). Speglar Suggest-mönstret.
+/// ADR 0043 — the reverse lookup for chosen chips (concept id → name), and since #2366 each value's wider value
+/// in its filter dimension. The cap per call is in <see cref="ResolveTaxonomyLabelsQueryValidator"/>.
 /// </summary>
 public sealed record ResolveTaxonomyLabelsQuery(IReadOnlyList<string> ConceptIds)
-    : IQuery<IReadOnlyList<TaxonomyLabelDto>>;
+    : IQuery<IReadOnlyList<ResolvedTaxonomyLabelDto>>;

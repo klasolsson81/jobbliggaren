@@ -101,5 +101,16 @@ export const taxonomyLabelSchema = z.object({
 });
 export type TaxonomyLabel = z.infer<typeof taxonomyLabelSchema>;
 
-export const taxonomyLabelsResultSchema = z.array(taxonomyLabelSchema);
+// #2366 — the labels endpoint's own row: the shared row above plus the wider value in the same
+// filter dimension, the one the backend ORs with this one (a municipality's region, an occupation
+// name's group by JobTech's classification). `null` for every other kind and when unknown, which
+// leaves the chip panel as it was. Nullish rather than nullable: during a release a new web may
+// meet the old API for a moment, and a missing field must degrade, never fail the read.
+// `taxonomyLabelSchema` itself is not widened, since saved and recent searches share it.
+export const resolvedTaxonomyLabelSchema = taxonomyLabelSchema.extend({
+  widerConceptId: z.string().nullish(),
+});
+export type ResolvedTaxonomyLabel = z.infer<typeof resolvedTaxonomyLabelSchema>;
+
+export const taxonomyLabelsResultSchema = z.array(resolvedTaxonomyLabelSchema);
 export type TaxonomyLabelsResult = z.infer<typeof taxonomyLabelsResultSchema>;

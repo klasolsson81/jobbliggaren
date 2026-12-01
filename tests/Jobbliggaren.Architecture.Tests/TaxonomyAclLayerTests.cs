@@ -237,19 +237,32 @@ public class TaxonomyAclLayerTests
         ConstructorConsumersOf(port).ShouldBe([nameof(Jobbliggaren.Infrastructure.JobAds.JobAdSearchTextResolver)]);
     }
 
-    // #2199 PR 2b — the loaded lineage itself reaches exactly two constructors: the provider the search
-    // reads, and the religious occupations the recent-search capture gate reads. A third taker would be a
-    // reader the provider pin above cannot see.
+    // #2199 PR 2b — the loaded lineage itself reaches exactly three constructors: the provider the search
+    // reads, the religious occupations the recent-search capture gate reads, and (#2366) the classification
+    // the labels query reads. A fourth taker would be a reader the provider pin above cannot see.
     [Fact]
-    public void Only_the_lineage_provider_and_the_religious_occupations_take_the_loaded_lineage()
+    public void Only_the_lineage_provider_the_religious_occupations_and_the_classification_take_the_loaded_lineage()
     {
         ConstructorConsumersOf(typeof(Jobbliggaren.Application.JobAds.Abstractions.OccupationNameLineage))
             .ShouldBe(
                 [
                     nameof(Jobbliggaren.Infrastructure.Taxonomy.OccupationNameLineageProvider),
                     nameof(Jobbliggaren.Infrastructure.Taxonomy.ReligiousOccupations),
+                    nameof(Jobbliggaren.Infrastructure.Taxonomy.OccupationNameClassification),
                 ],
                 ignoreOrder: true);
+    }
+
+    // #2366 — the classification answers one question, a name's group, for one reader: the labels query's
+    // wider value. A second reader would be using it for something ADR 0043 Amendment 2026-12-01 does not cover.
+    [Fact]
+    public void Only_the_labels_handler_injects_IOccupationNameClassification()
+    {
+        ConstructorConsumersOf(typeof(Jobbliggaren.Application.JobAds.Abstractions.IOccupationNameClassification))
+            .ShouldBe(
+            [
+                nameof(Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree.ResolveTaxonomyLabelsQueryHandler),
+            ]);
     }
 
     [Fact]

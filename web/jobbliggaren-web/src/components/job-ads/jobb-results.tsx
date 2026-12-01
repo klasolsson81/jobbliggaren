@@ -10,16 +10,13 @@ import { getJobAdStatusBatch } from "@/lib/api/job-ad-status";
 import { getJobAdMatchTags } from "@/lib/api/job-ad-match";
 import { getEmployerApplicationCounts } from "@/lib/api/employer-application-counts";
 import { getFollowedJobAdIds } from "@/lib/api/company-follows";
-import { getMyProfile } from "@/lib/api/me";
 import { getJobsWatermark, markJobsSeen } from "@/lib/api/me-jobs";
-import { resolveTaxonomyLabels } from "@/lib/api/taxonomy";
 import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { MatchGrade, JobAdMatchBatch } from "@/lib/dto/job-ad-match";
 import { assertNever } from "@/lib/dto/_helpers";
 import {
   buildJobbHref,
   buildPageHref,
-  type JobbParkedState,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
@@ -27,6 +24,7 @@ import { maxCreatedAt } from "@/lib/job-ads/seen-window";
 import { JobAdList } from "@/components/job-ads/job-ad-list";
 import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
+import { SoleEmployerNamePublisher } from "@/components/job-ads/sole-employer-name-publisher";
 
 /**
  * The results part of /jobb, and the only part of the page that depends on
@@ -35,56 +33,28 @@ import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
  * `<Suspense fallback={<JobAdListSkeleton />}>`: during a search only the results
  * are replaced by the skeleton, and the search field the user just used stays.
  *
- * The hit count in `JobbResultsToolbar` and its chip labels depend on the data,
- * so the toolbar renders here with the list, and `JobAdListSkeleton` reserves the
- * toolbar's row so the layout does not jump when the data arrives.
+ * The hit count in `JobbResultsToolbar` depends on the data, so the toolbar renders
+ * here with the list, and `JobAdListSkeleton` reserves the toolbar's row so the layout
+ * does not jump when the data arrives. The active-filter chips render on the page,
+ * outside the boundary (`jobb-chip-panel.tsx`, #2366).
  */
 
 interface JobbResultsProps {
   page: number;
   pageSize: number;
-  sortBy: JobAdSortBy;
-  occupationGroup: string[];
-  /** Occupation-names (#2199), OR-ed with occupationGroup inside the Yrke dimension. */
-  occupationName: string[];
-  region: string[];
-  municipality: string[];
-  /** A place facet the backend combines with region and municipality. */
-  remote: boolean;
-  /** `?junior=on` (#2261): the junior IT list as a filter, AND-ed with every other axis. */
-  junior: boolean;
-  employmentType: string[];
-  worktimeExtent: string[];
-  /** Selected grades, validated in page.tsx. Empty means every grade is shown. */
-  matchGrades: string[];
-  /** From `?matchning=off`; `true` means off. `matchActive` is derived from it below. */
-  matchningOff: boolean;
   /**
-   * From `?relaterade=on`: also include ads graded as a related occupation, in both
-   * the list query and the grade batch. Applies only while matching is active.
+   * The search's URL state, parsed and normalised by page.tsx and built there once, so the list
+   * query, the job-card link, the save verdict and the chip panel read the same value (#2366).
+   * `parked` is never a filter: it rides the job-card link so closing an ad keeps the chips.
    */
-  includeRelated: boolean;
+  urlState: JobbUrlState;
+  /** Whether the user has stated an occupation, from the page's profile read. */
+  hasStatedDesiredOccupation: boolean;
   /**
-   * From `?doljAnsokta=on`: hide ads the user has applied to. Independent of
-   * matching; the control lives in the hero filter row.
+   * Whether matching is active, derived once by the page: `hasStatedDesiredOccupation &&
+   * !matchningOff`. Everything below that depends on matching reads it.
    */
-  hideApplied: boolean;
-  /**
-   * From `?baraMatchade=on`: list only ads with a positive grade for the user.
-   * Applies only while matching is active (see `effectiveOnlyMatched`).
-   */
-  onlyMatched: boolean;
-  /**
-   * Organisation numbers of 10 digits each, validated in page.tsx. The list query
-   * filters on them exactly, independently of matching.
-   */
-  employer: ReadonlyArray<string>;
-  q: string;
-  /**
-   * #2366 — the chip panel's set-aside values, normalised in page.tsx. Never a filter; carried
-   * into the job-card link so closing an ad keeps the chips.
-   */
-  parked?: JobbParkedState;
+  matchActive: boolean;
   /**
    * The raw search params. Their shape lives with `buildPageHref` in
    * `lib/job-ads/search-params.ts`.
@@ -95,53 +65,36 @@ interface JobbResultsProps {
 export async function JobbResults({
   page,
   pageSize,
-  sortBy,
-  occupationGroup,
-  occupationName,
-  region,
-  municipality,
-  remote,
-  junior,
-  employmentType,
-  worktimeExtent,
-  matchGrades,
-  matchningOff,
-  includeRelated,
-  hideApplied,
-  onlyMatched,
-  employer,
-  q,
-  parked,
+  urlState,
+  hasStatedDesiredOccupation,
+  matchActive,
   rawParams,
 }: JobbResultsProps) {
+  const {
+    q,
+    occupationGroup,
+    occupationName,
+    region,
+    municipality,
+    remote,
+    junior,
+    employmentType,
+    worktimeExtent,
+    matchGrades,
+    sortBy,
+  } = urlState;
+  // `?relaterade=on`: also include ads graded as a related occupation, while matching is active.
+  const includeRelated = urlState.includeRelated ?? false;
+  // `?doljAnsokta=on`: hide ads the user has applied to, independent of matching.
+  const hideApplied = urlState.hideApplied ?? false;
+  // `?baraMatchade=on`: only ads with a positive grade, while matching is active.
+  const onlyMatched = urlState.onlyMatched ?? false;
+  // Organisation numbers validated in page.tsx; an exact filter, independent of matching.
+  const employer = urlState.employer ?? [];
   const t = await getTranslations("jobads.ui");
   // The announced count is formatted by the same helper the toolbar renders with,
   // so the number a screen reader hears and the number on screen cannot diverge.
   const format = await getFormatter();
-  // Chip labels belong to the result, so they are resolved alongside the list. A
-  // concept id the backend cannot name comes back without a label, and the toolbar
-  // names its chip from the catalogue instead (ADR 0043 Beslut B).
-  const selectedConceptIds = [
-    ...occupationGroup,
-    ...occupationName,
-    ...region,
-    ...municipality,
-    ...employmentType,
-    ...worktimeExtent,
-  ];
-  // The profile is read before the list query because matchActive decides the
-  // sort and whether grades are fetched. getMyProfile is cache()-wrapped and the
-  // page has already started the same read, so this await costs no extra
-  // round-trip. An error or a guest counts as no stated occupation.
-  const profileResult = await getMyProfile();
-  const hasStatedDesiredOccupation =
-    profileResult.kind === "ok" &&
-    profileResult.data.hasStatedDesiredOccupation;
-
-  // Matching is active exactly when the user has stated an occupation and has not
-  // switched matching off. Everything below that depends on matching reads this.
-  const matchActive = hasStatedDesiredOccupation && !matchningOff;
-
   // Both toggles are matching concepts. Their controls render only while matching
   // is on, so these guards stop a stale or edited URL from widening or narrowing
   // the list when it is off.
@@ -163,27 +116,7 @@ export async function JobbResults({
   // closing equals the URL before opening; `page` is added so deep pages survive.
   // #2199 PR 2b: the same raw state tags the save verdict below, since it is the
   // state the hero holds for this URL.
-  const listState: JobbUrlState = {
-    q,
-    occupationGroup,
-    occupationName,
-    region,
-    municipality,
-    remote,
-    junior,
-    employmentType,
-    worktimeExtent,
-    matchGrades,
-    matchningOff,
-    includeRelated,
-    hideApplied,
-    onlyMatched,
-    employer,
-    sortBy,
-    pageSize: rawParams.pageSize,
-    parked,
-  };
-  const listHref = buildJobbHref(listState);
+  const listHref = buildJobbHref(urlState);
   const listBaseQuery = listHref.includes("?")
     ? listHref.slice(listHref.indexOf("?") + 1)
     : "";
@@ -194,7 +127,7 @@ export async function JobbResults({
   // The user's "seen up to" watermark is read alongside the list. "New" is judged
   // against the watermark as read, and the watermark moves forward afterwards (as
   // on /matchningar). A read error or a guest gives null, so nothing is new.
-  const [result, labelsResult, watermarkResult] = await Promise.all([
+  const [result, watermarkResult] = await Promise.all([
     getJobAds({
       page,
       pageSize,
@@ -214,24 +147,11 @@ export async function JobbResults({
       employer,
       q,
     }),
-    resolveTaxonomyLabels(selectedConceptIds),
     getJobsWatermark(),
   ]);
 
   const watermark =
     watermarkResult.kind === "ok" ? watermarkResult.data.lastSeenJobsAt : null;
-
-  // A plain Record rather than a Map, because it crosses the RSC boundary to the
-  // toolbar. Ids without a label are left out instead of carrying null: the
-  // toolbar already names a missing id from the catalogue.
-  const resolvedLabels: Record<string, string> =
-    labelsResult.kind === "ok"
-      ? Object.fromEntries(
-          labelsResult.data.flatMap((l) =>
-            l.label === null ? [] : [[l.conceptId, l.label] as const]
-          )
-        )
-      : {};
 
   switch (result.kind) {
     case "ok": {
@@ -293,9 +213,10 @@ export async function JobbResults({
 
       // `?employer=` is an exact filter on organisation number, so when exactly one
       // employer is filtered, every row belongs to it and its `companyName` is the
-      // employer's name. The chip shows that name without a lookup service and
-      // without putting the name in the URL. On an empty page the chip falls back
-      // to the organisation number.
+      // employer's name. The chip panel shows that name without a lookup service and
+      // without putting the name in the URL (#2366: through the sole-employer store,
+      // since the panel renders outside this boundary). On an empty page the chip
+      // falls back to the organisation number.
       const soleEmployerName =
         employer.length === 1
           ? [...new Set(result.data.items.map((it) => it.companyName))]
@@ -320,32 +241,16 @@ export async function JobbResults({
           {/* #2199 PR 2b — whether this search may be stored, for the hero's
               "Spara sökningen". The backend's capture gate decides; the frontend never does. */}
           <ReportSearchStorability
-            search={listState}
+            search={urlState}
             storable={result.data.isStorableAsRecentSearch}
           />
-          {/* Hit count, active filter chips and sort on one row (ADR 0055). */}
+          {soleEmployerName !== undefined && employer[0] !== undefined && (
+            <SoleEmployerNamePublisher orgNr={employer[0]} name={soleEmployerName} />
+          )}
+          {/* Hit count and sort on one row (ADR 0055). */}
           <JobbResultsToolbar
             totalCount={result.data.totalCount}
-            occupationGroup={occupationGroup}
-            occupationName={occupationName}
-            region={region}
-            municipality={municipality}
-            remote={remote}
-            junior={junior}
-            employmentType={employmentType}
-            worktimeExtent={worktimeExtent}
-            matchGrades={matchGrades}
-            includeRelated={includeRelated}
-            matchningOff={matchningOff}
-            hideApplied={hideApplied}
-            onlyMatched={onlyMatched}
-            employer={employer}
-            employerName={soleEmployerName}
-            resolvedLabels={resolvedLabels}
-            q={q}
-            sortBy={sortBy}
-            pageSize={rawParams.pageSize}
-            parked={parked}
+            urlState={urlState}
             hasStatedDesiredOccupation={hasStatedDesiredOccupation}
             matchActive={matchActive}
           />
@@ -392,7 +297,7 @@ export async function JobbResults({
           />
           {/* #2199 PR 2b — no verdict came back, and a save here would re-run a list that
               does not answer, so nothing would be stored. */}
-          <ReportSearchStorability search={listState} storable={false} />
+          <ReportSearchStorability search={urlState} storable={false} />
           <p className="text-body font-medium text-warning-700">
             {t("results.rateLimitedTitle")}
           </p>
@@ -416,7 +321,7 @@ export async function JobbResults({
           <Announce
             message={`${t("results.errorTitle")} ${t("results.errorBody")}`}
           />
-          <ReportSearchStorability search={listState} storable={false} />
+          <ReportSearchStorability search={urlState} storable={false} />
           <p className="text-body font-medium">{t("results.errorTitle")}</p>
           <p className="mt-1 text-body-sm">{t("results.errorBody")}</p>
         </div>

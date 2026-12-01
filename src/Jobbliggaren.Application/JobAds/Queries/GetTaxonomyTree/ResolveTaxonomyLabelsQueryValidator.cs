@@ -5,10 +5,16 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 
 /// <summary>
 /// ADR 0043 MAP-3 — reverse-lookup-cap enforce:as i Validation-pipeline FÖRE
-/// handlern. Cap = <see cref="SearchCriteria.MaxConceptIds"/> ×4 — refererad
+/// handlern. Cap = <see cref="SearchCriteria.MaxConceptIds"/> ×6 — refererad
 /// domänkonstant, ej hårdkodad (DRY; en chip-render kan aldrig be om fler koder
 /// än de filterbara dimensionerna tillsammans tillåter). Speglar
 /// <c>SuggestJobAdTermsQueryValidator</c>.
+/// <para>
+/// #2366 (ADR 0043 Amendment 2026-12-01): ×4 → ×6. The /jobb chip panel names every value of the six
+/// concept-id axes — region, municipality, occupation group, occupation name, employment type and
+/// worktime extent — active and set aside together, and the URL writer keeps each axis's two lists within
+/// one <see cref="SearchCriteria.MaxConceptIds"/>.
+/// </para>
 /// <para>
 /// ADR 0043 implementerings-notat 2026-06-09 (ADR 0067 Platsbanken sök-paritet
 /// Fas C1): multiplikator ×2→×4. Reverse-lookup-querryn tar en platt
@@ -32,9 +38,8 @@ public sealed class ResolveTaxonomyLabelsQueryValidator
     // security-auditor 2026-06-09 Minor — symmetri med övriga concept-id-ytor.
     private const string ConceptIdPattern = @"^[A-Za-z0-9_-]{1,32}\z";
 
-    // OccupationGroup + Municipality + Region + headroom (B2-dims post
-    // re-ingest) = fyra MaxConceptIds-listor en chip-render kan materialisera.
-    public static readonly int MaxConceptIdsPerCall = SearchCriteria.MaxConceptIds * 4;
+    // The six concept-id axes the chip panel can name, each at most MaxConceptIds active and parked.
+    public static readonly int MaxConceptIdsPerCall = SearchCriteria.MaxConceptIds * 6;
 
     public ResolveTaxonomyLabelsQueryValidator()
     {

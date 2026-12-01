@@ -249,8 +249,7 @@ export type MatchCodedDimensionDetail = z.infer<
  *
  * ⚠ `conceptId` renderas ALDRIG. Den bärs för att posten ska kunna EXISTERA utan namn, och
  * klienten säger hur många sådana poster en rad har — inte vilka. Att interpolera den vore
- * det externa systemets vokabulär rakt i ansiktet på användaren (AGENTS.md §5, ADR 0043), och
- * till skillnad från toolbar-chipet finns här inget × att träffa. Den kan inte slås upp
+ * det externa systemets vokabulär rakt i ansiktet på användaren (AGENTS.md §5, ADR 0043). Den kan inte slås upp
  * klient-sidan heller: namnet saknas exakt när konceptet saknar rad, och picker-trädet
  * klienten läser byggs ur samma lista.
  */

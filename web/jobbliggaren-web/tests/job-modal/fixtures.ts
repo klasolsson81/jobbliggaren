@@ -27,6 +27,10 @@ export const ALL_ADS: readonly HarnessAd[] = Object.values(ADS);
 const OCCUPATION = { conceptId: "DJh5_yyF_hEM", label: "Mjukvaru- och systemutvecklare m.fl." };
 const REGION = "zdoY_6u5_Krt";
 const MUNICIPALITY = { conceptId: "PVZL_BQT_XtL", label: "Göteborg" };
+// #2366 — two more municipalities in the same region, so an Ort row in the chip panel has a lens.
+const MUNICIPALITY_2 = { conceptId: "Mlnd_dal_0001", label: "Mölndal" };
+const MUNICIPALITY_3 = { conceptId: "Prtl_lle_0001", label: "Partille" };
+export const CHIP_PLACES = { region: "zdoY_6u5_Krt", goteborg: MUNICIPALITY, molndal: MUNICIPALITY_2, partille: MUNICIPALITY_3 } as const;
 const PERMANENT = "PFZr_Syz_cUq";
 
 const notAssessed = { verdict: "NotAssessed", matched: [], missing: [] };
@@ -88,7 +92,9 @@ export function profile(occupationStated: boolean) {
 }
 
 export const TAXONOMY = {
-  regions: [{ conceptId: REGION, label: "Västra Götalands län", municipalities: [MUNICIPALITY] }],
+  regions: [
+    { conceptId: REGION, label: "Västra Götalands län", municipalities: [MUNICIPALITY, MUNICIPALITY_2, MUNICIPALITY_3] },
+  ],
   occupationFields: [
     { conceptId: "apaJ_2ja_LuF", label: "Data/IT", occupationGroups: [{ conceptId: OCCUPATION.conceptId, label: "Mjukvaru- och systemutvecklare" }] },
   ],

@@ -87,7 +87,7 @@ export interface JobbUrlState {
   // `true` = matchningen är AVSTÄNGD (skriver `?matchning=off` i URL:en); badges
   // + match-sort göms och matchGrades töms. Frånvaro (false) = default PÅ (när
   // användaren angett ett yrke). Persistent, delningsbar URL-state. Härleds till `matchActive` i
-  // `jobb-results.tsx` (SSOT): `matchActive = hasStatedDesiredOccupation &&
+  // `jobb/page.tsx` (SSOT): `matchActive = hasStatedDesiredOccupation &&
   // !matchningOff`.
   matchningOff?: boolean;
   // #300 PR-5 (ADR 0084) — "Visa relaterade också"-toggle:n. `true` =
@@ -119,7 +119,7 @@ export interface JobbUrlState {
   // eftersom Översiktens summor spänner över varje bevakat företag. Tom lista = inget
   // arbetsgivar-filter (ren URL). Aldrig text-representabelt i hero-fältet
   // (som popover-dimensionerna, CTO VAL 4a); syns som avtagbar chip i
-  // toolbaren.
+  // chippanelen.
   //
   // ⚠ Här stod "FE emitterar ALDRIG en pnr-shaped employer-param (länk-producenten gatar
   // på IsProtectedIdentity — ADR 0087 D8(c))". Grinden vaktade en tom mängd mellan
@@ -154,7 +154,9 @@ export type LensAxis = (typeof LENS_AXES)[number];
 
 /**
  * The unit the chip panel narrows. Ort spans region and municipality and Yrke spans group and
- * name, because the backend ORs each pair inside one dimension.
+ * name, because the backend ORs each pair inside one dimension. Distans (`remote`) is shown in the
+ * Ort row, since the backend unions it into the place predicate, but is no lens axis: it is never
+ * parked and never counted in "Alla" (ADR 0042 Amendment 2026-12-01).
  */
 export const LENS_GROUPS = {
   ort: ["region", "municipality"],
@@ -450,12 +452,10 @@ function setAxis(
  * `!isProtectedIdentity && organizationNumber`; typeaheadens arbetsgivarförslag
  * (`composeSuggestionChip`) gatar i fyra led; en replayad senaste sökning
  * (`recent-search-href.ts`, #1471) gatar på servern (`EmployerAxisGate`).
- * En ny producent måste bära en egen grind — ingen ärvs. Utöver den round-trippar
- * `buildJobbHref`, `buildPageHref` och toolbarens
- * `commit()` round-trippar värdet ur URL:en, så en handskriven param återkommitteras av varje
- * toolbar-handling som bär commit-intent. Vilka de är avgörs av `commit()` mot `navigate()` i
- * `jobb-results-toolbar.tsx`, inte av en lista här. Backend-maskningen (ADR 0087 D8(c)) når inte
- * hit heller.
+ * En ny producent måste bära en egen grind — ingen ärvs. `buildJobbHref` och `buildPageHref`
+ * round-trippar värdet ur URL:en, så en handskriven param bärs av varje skrivare och sparas av
+ * varje handling som sparar en sökning (ADR 0060 namnger dem). Backend-maskningen (ADR 0087
+ * D8(c)) når inte hit heller.
  *
  * Det som FAKTISKT skyddar sedan 2026-08-19 är persistens-grinden i
  * `RecentSearchCaptureGate` (A2, Klas-beslut): en pnr-formad employer capturas

@@ -6,7 +6,8 @@ import { describe, expect, it } from "vitest";
 /**
  * #2285 (security-auditor Minor 3, #2285 plan read) — the web half of the backend's
  * `RecentSearchCaptureConsumerTests`. A search is stored only by the Server Action, and the action is called only by the
- * /jobb hero and toolbar on a deliberate search; the API helper is called only by the action. So no render, no filter
+ * /jobb hero, the toolbar (a sort change) and the chip panel (a ×, Rensa; never a lens click, #2366) on a deliberate
+ * search; the API helper is called only by the action. So no render, no filter
  * pick and no GET reaches the capture, which is what the privacy policy's "att bara bocka i ett filter räcker inte"
  * rests on. `strict-cookie-bounce-render-writes.test.ts` cannot see this: it does not see a write awaited during render.
  */
@@ -32,12 +33,13 @@ function filesNaming(identifier: RegExp): string[] {
 }
 
 describe("who can store a recent search", () => {
-  it("the Server Action is named by its module, the hero and the toolbar only", () => {
+  it("the Server Action is named by its module, the hero, the toolbar and the chip panel only", () => {
     expect(
       filesNaming(/\bcaptureRecentSearchAction\b/),
       "A new caller of captureRecentSearchAction stores searches from somewhere else. Only a deliberate search may " +
         "(ADR 0060 Amendment 2026-11-22): update the ADR and this list together.",
     ).toEqual([
+      "components/job-ads/jobb-chip-panel.tsx",
       "components/job-ads/jobb-hero-search.tsx",
       "components/job-ads/jobb-results-toolbar.tsx",
       "lib/actions/recent-searches.ts",

@@ -397,3 +397,18 @@ This amendment is additive. Beslut 3 and the Amendment 2026-06-12 above are not 
 - **The store** (`RecentSearchCaptureLatencyMeasurement`, three warmed runs): p95 30–57 ms for an insert with room (18 calls), 10–86 ms for an insert that evicts, and 5–108 ms for a bump. The high ends are from one run whose bump p50 was 36 ms, against 4–5 ms in the other two.
 
 The list handler's code is unchanged. A list request no longer runs a capture after its handler. A stored search revalidates `/jobb` and `/sokningar`, so the page renders once more, as `StripCommitParam`'s replace did before. That render follows the action, which follows the navigation, so it is off the results' critical path.
+
+# Amendment 2026-12-01 — the chip panel takes over the toolbar's chip actions, and a lens click stores nothing (#2366)
+
+**Status:** Accepted. **Beslutsunderlag:** `senior-cto-advisor` ruling 3, 2026-12-01 (`docs/reviews/2026-12-01-2366-pr2-rulings-senior-cto-advisor.md`, local). The carrier and the body of the Amendment 2026-11-22 are unchanged.
+
+**Who calls it**, replacing that amendment's caller line. The `/jobb` hero calls it on a deliberate search (Enter, the search button, a picked suggestion, clearing) and on "Spara sökningen". The toolbar calls it on a sort change. The chip panel (`jobb-chip-panel.tsx`, ADR 0042 Amendment 2026-12-01) calls it on the × of a Sökord or Arbetsgivare chip and on "Rensa sökord och filter": the actions it took over from the toolbar unchanged. The live preview, a filter pick, a grade × and **a lens click** never call it.
+
+**Why a lens click stores nothing.** It is a toggle that keeps every value of its group, so it is view-state over one search, the class the grade chips are in. A chip × discards a value; a lens click does not.
+- Storing it would make the privacy policy's "att bara bocka i ett filter räcker inte" false (Art. 12/13).
+- It would refill the recent-search list with lens intermediates, the spam E2j removed (Art. 5(1)(c)).
+- The body holds active values only, so a stored lens view would replay as a search the user never saw.
+
+**The hero's offer to save.** A change that comes from the URL has counted as already saved, since navigating to a recent search means it is. A lens click is no such change, so the hero leaves its saved-or-not state alone for one: `isLensMove` in `chip-models.ts` recognises it as the same values per group with only their active/parked split moved, and nothing else in the search changed.
+
+`recent-search-capture-callers.test.ts` lists the panel beside the hero and the toolbar.

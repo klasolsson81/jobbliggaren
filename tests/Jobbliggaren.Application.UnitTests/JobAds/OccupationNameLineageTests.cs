@@ -238,4 +238,19 @@ public sealed class OccupationNameLineageTests
     private static bool Admits(OccupationNameExpansion expansion, string name, string? group) =>
         expansion.ConceptIds.Contains(name)
         || expansion.SameGroupOnly.Any(s => s.GroupConceptId == group && s.ConceptIds.Contains(name));
+
+    // #2366 — the group the artefact files a name under, for the labels query's wider value: the entry's own
+    // group, never that of a name its replaced-by edges lead to (M's edges lead to X in G3 and Y in G4).
+    [Fact]
+    public void GroupOf_AnswersTheEntrysOwnGroup_EvenWhenAnEdgeLeadsIntoAnotherGroup() =>
+        Lineage().GroupOf("M").ShouldBe("G3");
+
+    [Fact]
+    public void GroupOf_AnswersNull_ForAnEntryWithNoGroup_AndForANameTheArtefactDoesNotKnow()
+    {
+        var lineage = Lineage();
+
+        lineage.GroupOf("7").ShouldBeNull();
+        lineage.GroupOf("unknown").ShouldBeNull();
+    }
 }

@@ -31,10 +31,8 @@ const getJobAdStatusBatch = vi.fn();
 const getJobAdMatchTags = vi.fn();
 const getEmployerApplicationCounts = vi.fn();
 const getFollowedJobAdIds = vi.fn();
-const getMyProfile = vi.fn();
 const getJobsWatermark = vi.fn();
 const markJobsSeen = vi.fn();
-const resolveTaxonomyLabels = vi.fn();
 const getSessionId = vi.fn();
 
 vi.mock("next-intl/server", () => ({
@@ -73,37 +71,27 @@ vi.mock("@/lib/api/employer-application-counts", () => ({
 vi.mock("@/lib/api/company-follows", () => ({
   getFollowedJobAdIds: (...a: unknown[]) => getFollowedJobAdIds(...a),
 }));
-vi.mock("@/lib/api/me", () => ({ getMyProfile: () => getMyProfile() }));
 vi.mock("@/lib/api/me-jobs", () => ({
   getJobsWatermark: () => getJobsWatermark(),
   markJobsSeen: (...a: unknown[]) => markJobsSeen(...a),
-}));
-vi.mock("@/lib/api/taxonomy", () => ({
-  resolveTaxonomyLabels: (...a: unknown[]) => resolveTaxonomyLabels(...a),
 }));
 
 // The toolbar is a client island needing router context, and it renders the count VISUALLY. What
 // is measured here is the ANNOUNCED sentence, which `jobb-results.tsx` owns — so the island is
 // stubbed rather than mounted. Its own visual rendering is covered by `jobb-results-toolbar.test.tsx`.
-// The stub records `resolvedLabels` because that record is composed HERE, and the shape it hands
-// over is the contract the toolbar's own fallback branch reads (#1540).
-const toolbarProps: {
-  resolvedLabels?: Record<string, string>;
-  occupationName?: ReadonlyArray<string>;
-  junior?: boolean;
-  parked?: unknown;
-} = {};
+// The stub records the URL state handed over, which a sort change carries whole.
+const toolbarProps: { urlState?: JobbUrlState } = {};
 vi.mock("@/components/job-ads/jobb-results-toolbar", () => ({
-  JobbResultsToolbar: (props: {
-    resolvedLabels: Record<string, string>;
-    occupationName: ReadonlyArray<string>;
-    junior: boolean;
-    parked?: unknown;
-  }) => {
-    toolbarProps.resolvedLabels = props.resolvedLabels;
-    toolbarProps.occupationName = props.occupationName;
-    toolbarProps.junior = props.junior;
-    toolbarProps.parked = props.parked;
+  JobbResultsToolbar: (props: { urlState: JobbUrlState }) => {
+    toolbarProps.urlState = props.urlState;
+    return null;
+  },
+}));
+// #2366 — the sole employer's name, handed to the chip panel outside this boundary.
+const publishedNames: Array<{ orgNr: string; name: string }> = [];
+vi.mock("@/components/job-ads/sole-employer-name-publisher", () => ({
+  SoleEmployerNamePublisher: (props: { orgNr: string; name: string }) => {
+    publishedNames.push(props);
     return null;
   },
 }));
@@ -134,32 +122,38 @@ const sampleAd = (id: string): JobAdDto => ({
 const announced = () =>
   document.querySelector('p[role="status"][aria-live="polite"]');
 
+const STATE: JobbUrlState = {
+  q: "",
+  occupationGroup: [],
+  occupationName: [],
+  region: [],
+  municipality: [],
+  remote: false,
+  junior: false,
+  employmentType: [],
+  worktimeExtent: [],
+  matchGrades: [],
+  matchningOff: false,
+  includeRelated: false,
+  hideApplied: false,
+  onlyMatched: false,
+  employer: [],
+  sortBy: "PublishedAtDesc",
+};
+
 const renderHosted = async (
-  over: Partial<Parameters<typeof JobbResults>[0]> = {},
+  over: Partial<JobbUrlState> = {},
+  { matchActive = false }: { matchActive?: boolean } = {},
 ) =>
   render(
     <Announcer>
       {await JobbResults({
         page: 1,
         pageSize: 20,
-        sortBy: "PublishedAtDesc",
-        occupationGroup: [],
-        occupationName: [],
-        region: [],
-        municipality: [],
-        remote: false,
-        junior: false,
-        employmentType: [],
-        worktimeExtent: [],
-        matchGrades: [],
-        matchningOff: false,
-        includeRelated: false,
-        hideApplied: false,
-        onlyMatched: false,
-        employer: [],
-        q: "",
+        urlState: { ...STATE, ...over },
+        hasStatedDesiredOccupation: matchActive,
+        matchActive,
         rawParams: {},
-        ...over,
       })}
     </Announcer>,
   );
@@ -167,9 +161,7 @@ const renderHosted = async (
 describe("JobbResults — the load's completion reaches the surface region", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getMyProfile.mockResolvedValue({ kind: "error" });
     getJobsWatermark.mockResolvedValue({ kind: "error" });
-    resolveTaxonomyLabels.mockResolvedValue({ kind: "error" });
     // Each stub returns the shape its REAL adapter emits on the degraded path — `EMPTY_BATCH` in
     // `job-ad-status.ts` / `employer-application-counts.ts`, `{ entries: {} }` in `job-ad-match.ts`,
     // `[]` in `company-follows.ts`. A convenience shape production never produces would make every
@@ -182,31 +174,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     getSessionId.mockResolvedValue(null);
   });
 
-  it("a label the snapshot could not resolve is OMITTED from resolvedLabels, never empty", async () => {
-    // #1540 — the port now answers `label: null` for a concept id it could not resolve, and the
-    // toolbar's existing fallback is keyed on `=== undefined`. So the row must be left OUT of the
-    // record. The regression this catches is `l.label ?? ""`, which the TYPE accepts: the entry
-    // would then exist as an empty string, miss the fallback branch, and render a blank chip.
-    getJobAds.mockResolvedValue({
-      kind: "ok",
-      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
-    });
-    resolveTaxonomyLabels.mockResolvedValue({
-      kind: "ok",
-      data: [
-        { conceptId: "CifL_Rzy_Mku", label: "Stockholms län" },
-        { conceptId: "gone_99", label: null },
-      ],
-    });
-
-    await renderHosted();
-
-    expect(toolbarProps.resolvedLabels).toEqual({
-      CifL_Rzy_Mku: "Stockholms län",
-    });
-  });
-
-  it("#2199: the occupation-names reach the list query, the label lookup and the toolbar", async () => {
+  it("#2199: the occupation-names reach the list query and the toolbar", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",
       data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
@@ -217,10 +185,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ occupationName: ["z5AM_ayf_WcL"] }),
     );
-    expect(resolveTaxonomyLabels).toHaveBeenCalledWith(
-      expect.arrayContaining(["z5AM_ayf_WcL"]),
-    );
-    expect(toolbarProps.occupationName).toEqual(["z5AM_ayf_WcL"]);
+    expect(toolbarProps.urlState?.occupationName).toEqual(["z5AM_ayf_WcL"]);
   });
 
   it("#2261: the junior filter reaches the list query and the toolbar", async () => {
@@ -234,7 +199,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ junior: true }),
     );
-    expect(toolbarProps.junior).toBe(true);
+    expect(toolbarProps.urlState?.junior).toBe(true);
   });
 
   it("#2366: set-aside chips ride the job-card link and the toolbar, and never reach the list query", async () => {
@@ -253,11 +218,50 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     await renderHosted({ municipality: ["m1"], parked });
 
     expect(listProps.listQuery).toBe("municipality=m1&parkedMunicipality=m2");
-    expect(toolbarProps.parked).toEqual(parked);
+    expect(toolbarProps.urlState?.parked).toEqual(parked);
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ municipality: ["m1"] }),
     );
     expect(getJobAds.mock.calls.at(-1)?.[0]).not.toHaveProperty("parked");
+  });
+
+  it("#2366: one filtered employer's name is handed to the chip panel, with its org.nr", async () => {
+    publishedNames.length = 0;
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+
+    await renderHosted({ employer: ["5560000001"] });
+
+    expect(publishedNames).toEqual([{ orgNr: "5560000001", name: "Acme AB" }]);
+  });
+
+  it("#2366: no name is handed over for several employers, or for an empty page", async () => {
+    publishedNames.length = 0;
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+    await renderHosted({ employer: ["5560000001", "5560000002"] });
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [], page: 1, pageSize: 20, totalCount: 0 },
+    });
+    await renderHosted({ employer: ["5560000001"] });
+
+    expect(publishedNames).toEqual([]);
+  });
+
+  it("#2366: grades are read when the page says matching is active, and not otherwise", async () => {
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+    await renderHosted({}, { matchActive: false });
+    expect(getJobAdMatchTags).not.toHaveBeenCalled();
+    await renderHosted({}, { matchActive: true });
+    expect(getJobAdMatchTags).toHaveBeenCalledTimes(1);
   });
 
   it("a SEARCH announces the count — W3C's '18 results returned'", async () => {
@@ -323,9 +327,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
 describe("JobbResults — the save verdict reaches the hero's context", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getMyProfile.mockResolvedValue({ kind: "error" });
     getJobsWatermark.mockResolvedValue({ kind: "error" });
-    resolveTaxonomyLabels.mockResolvedValue({ kind: "error" });
     getJobAdStatusBatch.mockResolvedValue({ savedIds: [], appliedIds: [] });
     getJobAdMatchTags.mockResolvedValue({ entries: {} });
     getEmployerApplicationCounts.mockResolvedValue({ countsByJobAdId: {} });
@@ -362,22 +364,9 @@ describe("JobbResults — the save verdict reaches the hero's context", () => {
           {await JobbResults({
             page: 1,
             pageSize: 20,
-            sortBy: "PublishedAtDesc",
-            occupationGroup: [],
-            occupationName: [],
-            region: [],
-            municipality: [],
-            remote: false,
-            junior: false,
-            employmentType: [],
-            worktimeExtent: [],
-            matchGrades: [],
-            matchningOff: false,
-            includeRelated: false,
-            hideApplied: false,
-            onlyMatched: false,
-            employer: [],
-            q: fetched,
+            urlState: { ...STATE, q: fetched },
+            hasStatedDesiredOccupation: false,
+            matchActive: false,
             rawParams: {},
           })}
         </Announcer>

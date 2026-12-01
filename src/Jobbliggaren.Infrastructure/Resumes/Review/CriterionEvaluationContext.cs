@@ -41,7 +41,12 @@ internal sealed record CriterionEvaluationContext(
     // RECOMMENDATION). The engine surfaces it here so D3StandardFontRule reaches it through the
     // context (parity SectionOrder/Allowlist — new()'d rules, no ctor deps). The <10 pt band is a
     // THRESHOLD read from the rubric via context.Criterion.RequiredThreshold, not carried here.
-    IReadOnlyList<string> FontAllowlist)
+    IReadOnlyList<string> FontAllowlist,
+    // #2357 (dotnet-architect, 2026-12-01): the typed kinds whose text the CV holds as free text,
+    // read by the engine off each free section's heading (CvHeadingDetector.KindOfHeadingLine). A
+    // rule that asserts something about a kind's structured entries asks this before it asserts an
+    // absence the free text may refute (senior-cto-advisor R6). Empty on the staging arm.
+    IReadOnlySet<ParsedSectionKind> FreeSectionKinds)
 {
     /// <summary>The source-agnostic structured content view (CV-PII, decrypted upstream).</summary>
     public ReviewableCv Content => Review.Content;

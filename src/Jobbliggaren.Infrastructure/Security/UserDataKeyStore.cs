@@ -30,7 +30,7 @@ public sealed partial class UserDataKeyStore(
     // (FieldEncryptionSentinel.VersionPrefix = "v1:") är låsta till SAMMA version.
     // Att bumpa den ena utan den andra + en versionsmedveten läsväg + en
     // re-encrypt-migration bricker befintlig ciphertext (#501/TD-102).
-    private const int CurrentDekVersion = 1;
+    internal const int CurrentDekVersion = 1;
 
     public Task<byte[]> GetOrCreateDataKeyAsync(JobSeekerId owner, CancellationToken ct) =>
         cache.GetOrUnwrapAsync(owner, () => ResolveDekAsync(owner, ct), ct);
@@ -141,7 +141,7 @@ public sealed partial class UserDataKeyStore(
     // loud (fail-closed) i stället för att tyst dekryptera med fel DEK. Lyft först
     // när (owner, version)-resolution + sentinel→version-matchning + re-encrypt-
     // migration finns (#501/TD-102).
-    private static void EnsureSupportedVersion(int dekVersion)
+    internal static void EnsureSupportedVersion(int dekVersion)
     {
         if (dekVersion != CurrentDekVersion)
         {

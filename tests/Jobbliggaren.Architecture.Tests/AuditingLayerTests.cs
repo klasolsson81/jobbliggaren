@@ -254,7 +254,7 @@ public class AuditingLayerTests
     {
         var consumers = Types.InAssembly(typeof(AppDbContext).Assembly)
             .That()
-            .HaveDependencyOn(SystemEventAuditorFqn)
+            .HaveDependencyOnAny(SystemEventAuditorFqn, "Jobbliggaren.Infrastructure.Auditing.SystemEventAuditor")
             .GetTypes()
             .Select(t => t.Name)
             .ToList();
@@ -272,13 +272,19 @@ public class AuditingLayerTests
             // jobs' JobAdsSynced. Additive ratchet; the audit-bypass discipline is preserved (a single
             // aggregate run-completion row, no per-item bypass into command-handlers).
             "ScbCompanyRegisterRefresher",
+            // #2365 (ADR 0197, ADR 0035 amendment) — the counts-only replay of the CV import writes its
+            // start row and its end row through this type, which builds the auditor by hand on a context
+            // of its own for each row. It is not a job and takes no scope's services; the replay's own
+            // container registers no auditor (CvImportReplayCompositionTests).
+            "CvImportReplayAuditTrail",
         };
         var unauthorized = consumers.Where(c => !allowed.Contains(c)).ToList();
 
         unauthorized.ShouldBeEmpty(
             $"ISystemEventAuditor i Infrastructure får endast konsumeras av " +
-            $"SystemEventAuditor (impl), DependencyInjection (registrering) eller " +
-            $"ScbCompanyRegisterRefresher (#560 register-orchestrator, ADR 0091). " +
+            $"SystemEventAuditor (impl), DependencyInjection (registrering), " +
+            $"ScbCompanyRegisterRefresher (#560 register-orchestrator, ADR 0091) eller " +
+            $"CvImportReplayAuditTrail (#2365, ADR 0197). " +
             $"Otillåtna: {string.Join(", ", unauthorized)}");
     }
 

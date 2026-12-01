@@ -26,6 +26,10 @@
       "postgres"
     ],
     [
+      "cv-import-replay",
+      "postgres"
+    ],
+    [
       "api",
       "redis-persistent"
     ],

@@ -7,7 +7,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Helpers;
 
 /// <summary>
 /// Real PDF bytes for tests that need an import to run the real extractor over a text layer. The
-/// 8-byte PDF stub used elsewhere has none, and <see cref="CvDocxFixtures"/> cannot carry the one
+/// 8-byte PDF stub used elsewhere has none, and the DOCX fixtures cannot carry the one
 /// thing a PDF has and a DOCX does not: a content stream whose order is the producer's choice.
 /// Every value is invented.
 /// </summary>

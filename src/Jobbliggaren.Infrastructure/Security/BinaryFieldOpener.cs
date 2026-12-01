@@ -9,12 +9,13 @@ namespace Jobbliggaren.Infrastructure.Security;
 /// owner DEK <c>FieldEncryptionKeyPrefetchBehavior</c> warmed
 /// (<see cref="ScopedUserDataKeyCache.TryPeekCachedDek"/> — sync by design; §3.5 forbids
 /// sync-over-async), with the same deliberate posture as the sealer: opening is NEVER
-/// scope-differentiated. There is no legitimate system-scope read of an owner's original (only the
-/// authenticated owner downloads their own file), so a missing owner or a cold cache ALWAYS throws
+/// scope-differentiated. It opens only under the key of the owner its scope is bound to: an
+/// authenticated owner downloading their own file, or the one owner a scope of the counts-only
+/// replay of the CV import serves (ADR 0197). A missing owner or a cold cache ALWAYS throws
 /// — fail-closed, a stranger's plaintext is never returned and a partial/unverified buffer never
 /// leaves this method. The peeked buffer is cache-owned (zeroed at scope dispose): it is read as a
 /// span for the decrypt call only — never copied, mutated, or zeroed here (§5). The returned
-/// plaintext is owned by the caller (the download DTO), never by the aggregate.
+/// plaintext is owned by the caller, never by the aggregate.
 /// </summary>
 public sealed class BinaryFieldOpener(
     ScopedUserDataKeyCache cache,

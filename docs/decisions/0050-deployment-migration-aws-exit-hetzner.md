@@ -1347,6 +1347,15 @@ roll är **före migreringar**, som en image-rollback inte kan ångra.
 
 ## Amendment 2026-08-11 — #706 Part 2: token-bärande e-postlänkar i access-loggens query-sträng
 
+> **Dated note 2026-12-01 (#197): the off-box target changed.** Where this amendment and the two
+> after it say OVH (`hostlogs/`, `eu-west-par`), they mean the target chosen 2026-08-09. OVH was
+> never used: its container was read at 0 objects and deleted, with its S3 user, on 2026-12-01.
+> The target is now Scaleway Object Storage (Scaleway SAS): bucket `jobbliggaren-backups` in Project
+> `jobbliggaren-backup`, region `fr-par`. Its bucket policy gives the box's key no write under
+> `hostlogs/` until #2359 widens it, and G3's two rules are created on that bucket in the same
+> change. The measured facts are in `vps-deploy-stack.md` §5 rows 27b′–27e′ and in
+> `backup-restore.md` §4.
+
 **Proveniens.** Fyndet är security-auditors (Minor, 2026-07-06, #679 FE-granskningen,
 eskalerad till Klas); leveransformen — spec här, implementation hos kant-ägaren —
 adjudicerades av senior-cto-advisor 2026-08-11. DPIA Part 1 registrerades 2026-07-11 som

@@ -364,6 +364,31 @@ carries the whole target, which is what keeps a vendor change to one constant an
 base64 -w0 < rclone.conf        # produce it wherever you configured rclone, then paste
 ```
 
+The config's shape since 2026-12-01 (Scaleway); the two key values are the IAM application
+`jobbliggaren-backup`'s, and nothing else goes in:
+
+```ini
+[jbl-backup]
+type = s3
+provider = Scaleway
+env_auth = false
+access_key_id = <the application key's access key>
+secret_access_key = <its secret key>
+region = fr-par
+endpoint = s3.fr-par.scw.cloud
+storage_class = STANDARD
+no_check_bucket = true
+chunk_size = 32M
+```
+
+- The section name is the part of `BACKUP_REMOTE` before the colon.
+- `no_check_bucket`: the application holds no bucket permission.
+- `chunk_size` of at least 32M: Scaleway caps a multipart upload at 1 000 parts, so 32 MiB
+  allows a 31.25 GiB stream.
+- No `acl` key: an ACL header needs `s3:PutObjectAcl`, which the bucket policy refuses.
+- No `session_token`, `sse_customer_*` or proxy key: `vps-deploy-stack.md` row 28a's three
+  conditional CVEs turn on exactly those.
+
 ---
 
 ## 3. After every reboot
@@ -379,9 +404,11 @@ Re-inject with the command above; there is nothing backup-specific to remember.
 > three otherwise-conditional CVEs. This is a pointer, not a re-measurement: if row 28a is
 > current, the advisory axis costs nothing extra here.
 >
-> ⚠ **This callout covers the ADVISORY axis only.** It is not a clearance to inject: the Art. 28
-> processor agreement with OVHcloud is unsigned (`security-auditor` escalation, 2026-08-30), and
-> injection is the event that makes the processing operative. Klas owns that sequencing decision.
+> ⚠ **This callout covers the ADVISORY axis only.** It is not a clearance to inject: injection is
+> the event that makes the processing operative, and Klas owns that sequencing decision. The first
+> injection, 2026-12-01, followed `security-auditor`'s P0–P5 for the Scaleway target (OVH
+> credential off the box and the OVH container deleted, the processor's evidence in the register,
+> the policy text live, rows 27c′–27e′ measured).
 
 **What happens in the meantime, precisely, because the two cases differ.** A *scheduled* run with
 no credential is **skipped**, not failed: `jobbliggaren-backup.service` carries
@@ -451,9 +478,11 @@ on the box does):
 ```bash
 systemctl --failed
 sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-backup.sh --check
-rclone --config <cfg> lsl jbl-backup:jobbliggaren-backups/main | tail -5   # newest artefacts
-rclone --config <cfg> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp
 ```
+
+The two remote reads need the owner's access, never the box's key: the bucket policy refuses
+that key any listing outside `deks/`. Read them in the Scaleway console (Object Storage →
+`jobbliggaren-backups` → Files): the newest objects under `main/`, and `deks/verified.stamp`.
 
 **Read those two together, not separately.** The DEK stamp must be at least as recent as the
 newest main artefact. If it is behind, some run's DEK leg failed after its main artefact
@@ -467,14 +496,16 @@ delete verb at all; it appends. Two reasons, and the second is the stronger: a p
 lifecycle policy is an artefact a third party issued and that we can export, which is what
 Art. 5(2) accountability asks for, whereas a prune journal is a document we write about ourselves,
 and its integrity depends on the very box that would be compromised in the scenario that matters.
-The credential is *supposed* to carry no `DELETE` so that the worst a compromised box can do is
-add; **measured 2026-08-09 it does carry it**, and the callout below is the current state rather
-than this paragraph.
+The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
+**It can still overwrite every object it can name, because the bucket is unversioned**, so a
+compromised box can destroy the backup history. `security-auditor` graded that Major on
+2026-11-30; it is open, not accepted, and its repair is a follow-up PR (versioning) before #197
+closes.
 
-**`deks/` outlives `main/`, and that ordering is the invariant.** Two rules on the target:
+**`deks/` outlives `main/`, and that ordering is the invariant.** Two of the target's rules:
 `k4-main-artefacts-30-days` (`main/`, 30 days) and `deks-outlive-main-90-days` (`deks/`, 90 days),
-both applied and read back 2026-08-09. **Never "no rule on `deks/`", and never an equal or shorter
-one.** Both prefixes are written in the same run, so a longer key expiry means a main artefact that
+applied and read back 2026-12-01 (row 27c′). **Never "no rule on `deks/`", and never an equal or
+shorter one.** Both prefixes are written in the same run, so a longer key expiry means a main artefact that
 is still alive implies its key generation still exists - by construction rather than by scheduling
 luck. Precisely: the ordering holds while the DEK leg has not failed for 60 consecutive days
 (90 - 30). Longer than that is an alarm nobody read, not a retention question. And `deks/` does need a bound: `user_data_keys` carries `JobSeekerId` and `CreatedAt`, which
@@ -489,48 +520,46 @@ the sha256 against what it sent, and only then writes the same verified bytes to
 generation is untouched — which matters, because without a DEK generation **every** retained main
 artefact is unreadable.
 
-**The target is CHOSEN and MEASURED, 2026-08-09 — the Art. 28 DPA is NOT signed (§7).** OVHcloud Object Storage, container
-`jobbliggaren-backups`, region **`eu-west-par`** (Paris), endpoint
-`https://s3.eu-west-par.io.cloud.ovh.net`. Measured against the live container the same day, not
-read off an order form: `get-bucket-location` -> `eu-west-par` (EU) - versioning **not enabled**
-- Object Lock **not enabled**. The last two are Klas's decision, and they are the simpler and
-strictly stronger branch for the one-generation property, since an unversioned overwrite genuinely
-replaces. The stated cost: Object Lock is a creation-time property and is therefore closed on this
-container permanently.
+**The target, chosen 2026-12-01 and measured the same day** (Klas: "Ja, kör Scaleway"; rows
+27b′–27e′ in `vps-deploy-stack.md` §5). Scaleway Object Storage, operated by Scaleway SAS (Paris):
+Organization `Jobbliggaren`, Project **`jobbliggaren-backup`** (never the default Project, which
+carries Transactional Email), bucket **`jobbliggaren-backups`**, region **`fr-par`**, endpoint
+`https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was never
+enabled and Object Lock is disabled. Object Lock *can* be enabled on an existing Scaleway bucket,
+and `ObjectStorageObjectsWrite` carries the retention calls, so the box's key was measured unable
+to set it (row 27d′). OVH was never used: its container was read at 0 objects and deleted, with
+its S3 user, on 2026-12-01.
 
-**K4 is now enforced by the provider rather than promised by us.** Lifecycle rule
-`k4-main-artefacts-30-days` (`Expiration: 30 days`), applied and read back 2026-08-09.
-**It is scoped to `main/` on purpose, and the scope is load-bearing:** a time expiry over `deks/`
-would delete the key generation 30 days after its last write, so a pause in the nightly job would
-expire the KEYS while 29-day-old main artefacts survived, leaving those permanently unreadable -
-the silent-data-loss shape this whole design exists to avoid. The DEK artefacts need no time rule
-at all: "exactly one generation" is achieved by overwrite.
+**K4 is enforced by the provider.** Three lifecycle rules, applied and read back 2026-12-01, each
+filtered by **prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag
+filter would put the expiry in the uploader's hand):
 
-> **THE UPLOAD CREDENTIAL CAN DELETE, AND NOTHING HAS YET TAKEN THAT AWAY.**
-> Measured 2026-08-09: `delete-object` with the box's credential **succeeded**. ADR 0125 Decision
-> 3 binds a credential *without* `DELETE` - that is the entire ransomware posture, and it is the
-> property that chose OVH over Hetzner Storage Box in the first place. Two further measurements
-> say why a policy cannot repair it here: `get-bucket-policy` returns **`NotImplemented`** on OVH,
-> and `get-bucket-acl` shows the backup user **owns** the container with `FULL_CONTROL` - and
-> OVH's documented evaluation authorises an owner even with no explicit allow.
->
-> **THE REPAIR IS A USER POLICY, AND AN EARLIER DRAFT OF THIS CALLOUT GOT THAT WRONG.** It said
-> the situation was irreparable by policy, reasoning from `NotImplemented` on *bucket* policies to
-> "no instrument exists". OVH's other instrument is a **user policy**, attached to the S3 user and
-> therefore invisible to `get-bucket-policy` by construction. Its documented evaluation checks for
-> an **explicit** `Deny` first, before any ACL fallback; the owner exemption defeats only
-> **implicit** deny. An explicit `Deny` on `s3:DeleteObject` is therefore honoured even for the
-> owner.
->
-> It is compatible with the mechanism, measured rather than assumed: this script issues **no delete
-> verb at all** - the DEK promotion is an overwrite, i.e. `PutObject`. Nothing breaks.
->
-> **Klas owns the next step, and it is a measurement before a plan:** apply the explicit `Deny`
-> (OVH panel, Object Storage, Policy Users, import JSON), then counter-measure - `put-object` must
-> still succeed and `delete-object` must return `AccessDenied`. Re-creating the container under a
-> different owner is *a* repair and the expensive one; it is not needed if the policy holds.
-> **Neither has been applied**, so D5's posture is documented and not in force. It blocks neither
-> taking backups nor the drill.
+| Rule | Filter | Action |
+|---|---|---|
+| `k4-main-artefacts-30-days` | `main/` | expire after 30 days |
+| `deks-outlive-main-90-days` | `deks/` | expire after 90 days |
+| `abort-incomplete-multipart-1-day` | whole bucket | abort incomplete multipart uploads after 1 day |
+
+**The `main/` rule is scoped on purpose:** a 30-day expiry over `deks/` would expire the KEYS while
+younger main artefacts survived. **The abort rule is a requirement, not hygiene:**
+`AbortMultipartUpload` sits in the Delete permission set the box does not hold, so the parts of a
+failed upload (ciphertext of personal data) would otherwise have no age bound at all.
+
+**Access is the intersection of two layers, and both are deny-by-default.**
+- **IAM:** application `jobbliggaren-backup` holds exactly `ObjectStorageObjectsRead` and
+  `ObjectStorageObjectsWrite`, scoped to the Project. One API key, preferred Object Storage
+  Project `jobbliggaren-backup`; its expiry and rotation are in `master-key-ops.md`.
+- **Bucket policy** `jobbliggaren-backups-197`, version `2023-04-17`, two principals and no
+  third: the box's application gets `s3:PutObject` and `s3:GetObject` on `main/*` and `deks/*`,
+  and `s3:ListBucket` only where `s3:prefix` equals `deks/`, each under `aws:SecureTransport`;
+  the Organization owner's user gets `s3:*` on the bucket and its objects.
+- **Why `ListBucket` on `deks/`, measured 2026-12-01:** `rclone cat` of a single object lists its
+  parent, so the DEK read-back was refused without it. Listing `main/`, or the whole bucket, is
+  still refused to the box. That is not a mitigation of the overwrite finding above: the object
+  names are in the journal anyway.
+- **Measured refusals for the box's key (row 27d′):** delete, abort multipart, any write outside
+  `main/` and `deks/` (including `hostlogs/`), object ACL, object tagging, listing outside `deks/`,
+  and every bucket-level write (lifecycle, versioning, policy, Object Lock, delete bucket).
 
 ---
 
@@ -833,7 +862,9 @@ a date is a claim that cannot be told from one that has decayed.
    §3's Object Lock rider is superseded on this provider — the two riders were mutually exclusive
    here. The recommendation that premise supported is moot: the container exists. *(Kept as a
    closed entry rather than deleted, so a reader who came for this question finds the answer
-   instead of its absence.)*
+   instead of its absence.)* **That measurement was OVH's, and the target changed 2026-12-01.**
+   On Scaleway, Object Lock can be enabled on an existing bucket, so the closure no longer holds;
+   what holds instead is that the box's key is refused `PutObjectLockConfiguration` (row 27d′).
 3. **Whether `rclone` can report a usable checksum for a streamed object on the chosen target.**
    The DEK promotion compares a full read-back rather than a remote hash precisely because this
    is unmeasured; if the read-back proves expensive at scale, that is when to measure it.

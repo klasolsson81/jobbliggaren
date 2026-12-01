@@ -1433,25 +1433,27 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   §7). **ADR 0125 (2026-08-09) urladdar dem** med en nattlig splittad dump — huvudartefakt utan
   `user_data_keys`-innehåll plus en separat DEK-artefakt — och binder ett **kravprofil-mål**
   (S3-kompatibelt, server-side lifecycle, credential utan `DELETE`, EU, **annan leverantör OCH
-  annat konto än Netcup**). **MÅLET ÄR VALT OCH MÄTT 2026-08-09:** OVHcloud Object Storage,
-  container `jobbliggaren-backups`, region `eu-west-par` (Paris), med **provider-verkställd**
-  30-dagarsregel scopad till `main/` (en tidsregel över `deks/` hade kunnat radera nycklarna före
-  ciphertexten). Versionering och Object Lock **av** — Klas-beslut, enklare och strikt starkare
-  för en-generationsegenskapen; priset är att Object Lock är permanent stängt på containern.
-  ⚠ **Två krav i profilen är INTE uppfyllda, båda Klas:** **Art. 28-avtalet är inte tecknat**
-  (konto och credits är inget biträdesavtal), och **credentialen KAN radera** (mätt). Det senare
-  är **reparerbart** — en OVH **user policy** med explicit `Deny` på `s3:DeleteObject`; explicit
-  deny hedras även för en ägare, det är bara *implicit* deny som inte gör det. Skriptet utfärdar
-  inget delete-verb alls, så inget går sönder. **Ingen av dem är applicerad.**
+  annat konto än Netcup**). **MÅLET ÄR VALT OCH MÄTT 2026-12-01** (Klas: "Ja, kör Scaleway"):
+  Scaleway Object Storage (Scaleway SAS, Paris) i ett eget Project `jobbliggaren-backup`, bucket
+  `jobbliggaren-backups`, region `fr-par`, med **provider-verkställda** livscykelregler — `main/`
+  30 dagar, `deks/` 90 dagar (en lika kort eller kortare regel över `deks/` hade kunnat radera
+  nycklarna före ciphertexten) och avbrott av ofullständiga multipart-uppladdningar efter 1 dag.
+  Versionering och Object Lock **av**. Lådans nyckel **kan inte radera**, mätt som effekt
+  2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har bara
+  `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
+  `deks/`. OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
+  Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
+  kan inte förstöra:** bucketen är oversionerad, så lådan kan skriva över varje objekt den kan
+  namnge. Det är `security-auditor`s öppna Major (2026-11-30); lagningen är versionering i en egen
+  PR, och #197 stängs inte före den.
   **Klas accepterade 2026-08-09 restexponeringen där en återställning från en artefakt äldre än
   en raderingsbegäran återuppväcker användaren** — daterat, och registrerat här därför att båda
   dess andra hemvister är gitignorerade och ett accepterande som bara finns i osynliga filer är
   inget accepterande.
-  `docs/runbooks/backup-restore.md`. **Tre grindar kvar och alla är Klas:** **Art. 28-avtalet** med
-  OVHcloud (målet är valt och mätt, avtalet är inte tecknat), **credentialens `DELETE`** — mätt att
-  den finns, reparerbar med en OVH user policy med explicit `Deny` (rad 27d) — och **escrow av
-  age-privatnyckeln**: en backup vars nyckel inte är escrowad är ingen backup (samma grind som
-  masternyckelns, `vps-deploy-stack.md` §5 rad 26 respektive 32).
+  `docs/runbooks/backup-restore.md`. **Kvar:** återställningsövningen (`vps-deploy-stack.md` §5
+  rad 31, grind M-4) och versioneringslagningen ovan. Biträdets belägg står i registret, och
+  escrow av age-privatnyckeln är stängd sedan 2026-08-12 (rad 32): en backup vars nyckel inte är
+  escrowad är ingen backup.
 - DNS / CDN / proxy: **utgår helt** (Klas-beslut K3 2026-08-04, ADR 0050 `Amendment 2026-08-04` §3).
   Ingen CDN, ingen edge-proxy; Caddy terminerar TLS direkt mot Let's Encrypt och DNS ligger hos
   Strato. **Strato är inte ett personuppgiftsbiträde:** en auktoritativ DNS-operatör publicerar vår
@@ -1604,8 +1606,7 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
     mäts i samma fils §4.
   - **Varaktighet** — `jobbliggaren-logship`, timrad off-box-arkivering krypterad med `age` till en
     mottagare lådan inte kan dekryptera. Bär journal + auditd + app-loggar. Detta, och inte Seq, är
-    kopian som är avsedd att överleva en root-angripare — **och den egenskapen är inte i kraft**
-    förrän verifikationsrad 27d:s `Deny s3:DeleteObject` är applicerad.
+    kopian som är avsedd att överleva en root-angripare — **och den egenskapen är inte i kraft**.
 - **Tre lager är TÄNKTA att hålla app-events, och de två åldersgränserna är mekanismer — inte
   tillstånd:** Seq (en handsatt policy), off-box-arkivet (en lifecycle-regel), och Dockers
   `json-file` som är **volymbunden och åldersobunden** och därför aldrig får en åldersgräns av sig

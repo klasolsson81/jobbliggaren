@@ -263,3 +263,16 @@ YAGNI mot en enkelriktad arkitektur-dom).
 operatör-creds fysiskt lagras på VPS:en (env vs Docker-secret vs `age`-krypterad), och
 det slutgiltiga VPS-`MIGRATE_SSL_MODE`-värdet (`Disable` på privat bridge vs intern CA +
 `VerifyFull`). #199 levererar mekanismen; #196 sätter värdena och verifierar oneshot-flödet.
+
+## Amendment 2026-12-01 — `replay-cv-import`: a mode that runs application logic and holds a key (#2365, ADR 0197)
+
+**Status:** Accepted (amendment to ADR 0033). The substance is ADR 0197; this section records only what the mode dispatch gains. It decides no run: every run of the new mode needs Klas's own GO.
+
+**What changes.** Until now the modes of `Jobbliggaren.Migrate` were schema and diagnostic tools, and the one that handles a key, `rewrap-master-key` (ADR 0049, amendment 2026-08-09), builds no DI container. The new arm `replay-cv-import` is the first mode that composes a DI container of its own (`AddCvImportReplay`, built from nothing) and runs application logic (`CvImportReplayRunner`), and the second that holds the master key.
+
+1. **The arm and the usage text.** `Program.cs` dispatches `replay-cv-import` to `CvImportReplayMode`, and `MigrateLog.UsageError` names the mode.
+2. **A line contract in place of `MigrateLog`.** The mode writes exactly one stdout line, `JBL_CV_IMPORT_REPLAY <json>`, and never a log line: the container it composes has no logger provider. The exit code is 0 for a `Completed` or `BelowFloor` run and 1 for a `Failed` one.
+3. **Its own outermost handler.** The mode catches what escapes its composition or its runner, so `MigrateLog.MigrateFailed(log, ex)` never sees a replay exception. Of an exception only the type name is printed.
+4. **SIGTERM is handled in the mode** (`PosixSignalRegistration`), not by the dispatch. It cancels the signal and the run's token, so the run can stop and write its end audit row; without it .NET ends the process after its exit handlers.
+5. **Env contract additions** (the `_FILE` seam as for the other modes): `MIGRATE_APP_CONNECTION_STRING` (as for `schema`); `FieldEncryption__Provider`, `FieldEncryption__LocalMasterKeyBase64` and `FieldEncryption__LocalMasterKeyId`; and `CV_REPLAY_RELEASE_COMMIT`, the run's one argument (7 to 40 hexadecimal characters, not a secret, never echoed).
+6. **Started by one compose service only:** `cv-import-replay` under profile `ops`, never by `up` or the reconcile. `migrate`, the `schema` service, stays without any mount.

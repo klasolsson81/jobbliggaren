@@ -255,3 +255,13 @@ Avvisat. Bryter audit-bypass-disciplinen från ADR 0024 D3. `IAuditTrailEraser` 
 
 - Fas 4 — när AI-jobb-audit börjar lagras (mer system-event-volym, payload-storlek växer)
 - Fas 6 — när admin-läs-yta över audit_log införs (filtrering per EventType `System.*` behövs)
+
+## Amendment 2026-12-01 — the port is consumed outside Hangfire, as a pair of rows with a fail-closed start row (#2365, ADR 0197)
+
+**Status:** Accepted (amendment to ADR 0035). The substance is ADR 0197; this section records what changes for the port and for §6's semantics.
+
+1. **A consumer that is no Hangfire job.** `ISystemEventAuditor` is consumed by `CvImportReplayAuditTrail` (Infrastructure), which the counts-only replay of the CV import (`Jobbliggaren.Migrate replay-cv-import`) calls. For each row it builds its own `AppDbContext` and its own `SystemEventAuditor`, with the run id as correlation id, and disposes both. The replay's container registers no auditor, so no owner's scope can reach a connection that may write. §7's architecture test gains one Infrastructure entry (`AuditingLayerTests`), and a new sweep shows that Migrate does not use the port itself (`CvImportReplayBoundaryTests`).
+2. **A bookend pair under two event types.** `System.CvImportReplayStarted` and `System.CvImportReplayCompleted`, both under aggregate type `System.CvImportReplay` with the run id as aggregate id. The auditor skips a second row with the same (event type, aggregate id) (§5), so one type would lose the end row. The payload is every public property of the event type, so each type's property set is pinned by exact membership.
+3. **The start row is fail-closed, where §6 is best-effort.** §6 leans on Hangfire's automatic retry, and the replay has none: `SystemEventAuditor` rethrows, so a start row that cannot be written ends the run as `Failed` before anything personal is read. The end row is written after the last owner's scope has closed, under its own 5 s limit and never under the run's token; if it cannot be written the run's totals are not reported.
+4. **A residual §6 did not have.** SIGKILL, an out-of-memory kill and a stack overflow leave only the start row.
+5. **No critical log line from the auditor.** Its logger in the replay is a null logger, by design (ADR 0197, D7), so the failure surfaces as an exception type name in the run line and not as a log line.

@@ -128,6 +128,16 @@ internal static class CvHeadingDetector
     /// </summary>
     internal static string HeadingTextOf(string line) => line.Trim().TrimEnd(':', '.', ' ', '\t');
 
+    /// <summary>
+    /// The typed kind of a line already known to be a section heading, or null for a free heading or
+    /// a line that is no heading (#2357). <see cref="Detect"/>'s own per-line classification, the
+    /// whole-line and the typed inline form alike, so a reader of a saved CV's free-section headings
+    /// cannot read a heading differently from the segmenter that wrote it; the block rules are not
+    /// asked again, because the line is a heading by construction.
+    /// </summary>
+    internal static ParsedSectionKind? KindOfHeadingLine(string line, CvParsingLexiconData lexicon) =>
+        Classify([line], 0, lexicon).Kind;
+
     private static HeadingShape Classify(string[] lines, int i, CvParsingLexiconData lexicon)
     {
         var line = lines[i];

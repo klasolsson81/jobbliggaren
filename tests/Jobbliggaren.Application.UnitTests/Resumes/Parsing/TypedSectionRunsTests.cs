@@ -527,16 +527,22 @@ public class TypedSectionRunsTests
     }
 
     // C-5 (senior-cto-advisor 2026-11-29): the education twin, the segmenter test's own "Kurs:" fixture.
+    // The segmenter still reads no school. Since #2357 the save keeps the course word for word under
+    // the user's own "Utbildning" instead of holding the CV back, because another education remains.
     [Fact]
-    public void AutoPromoteGate_CourseLineOverADetailSentence_IsBlockedOnTheMissingInstitution()
+    public void AutoPromoteGate_CourseLineOverADetailSentence_KeepsItWordForWordUnderItsHeading()
     {
         var cv = string.Join('\n', "Anna Andersson", "", "Utbildning", "Civilingenjör — KTH", "2016 - 2021", "",
             "Kurs: Databaser 7,5 hp", "Fördjupning i relationsdatabaser.");
         var result = _sut.Segment(cv);
 
         result.Content.Education[1].Institution.ShouldBeNull();
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.EducationInstitutionRequired");
+        var saved = Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+        saved.Educations.ShouldHaveSingleItem().Institution.ShouldBe("KTH");
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe("Utbildning");
+        section.Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Kurs: Databaser 7,5 hp", "Fördjupning i relationsdatabaser."]);
     }
 
     [Theory]
@@ -554,6 +560,8 @@ public class TypedSectionRunsTests
 
     // Accepted and known (senior-cto-advisor 2026-11-30, addendum 2): a line that ends in a full stop and
     // names no organisation form cannot be told from a sentence, so above the dates it is no employer.
+    // Since #2357 the save keeps that job word for word under the user's own heading, because another
+    // job remains, instead of holding the CV back.
     [Fact]
     public void Segment_RoleOverAProseLineOverADateOnlyLine_ReadsNoOrganisation_AcceptedAndKnown()
     {
@@ -564,8 +572,11 @@ public class TypedSectionRunsTests
         experience.Title.ShouldBe("Målare");
         experience.Organization.ShouldBeNull();
         experience.Description.ShouldBe("Bröderna Exempels Måleri.");
-        Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().DomainErrorCode
-            .ShouldBe("Resume.ExperienceCompanyRequired");
+        var saved = Gate(cv, result).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+        saved.Experiences.ShouldHaveSingleItem().Company.ShouldBe("Kund Ett AB");
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe(Experience);
+        section.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Målare", "Bröderna Exempels Måleri.", "2020 – 2023"]);
     }
 
     // A line written as a header keeps the employer slot without any form or date to vouch for it.

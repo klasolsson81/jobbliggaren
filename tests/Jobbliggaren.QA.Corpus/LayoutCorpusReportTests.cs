@@ -83,8 +83,14 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>bf6d7859</c> on 2026-11-29 (#2347), in the same commit as the
     /// regeneration.</para>
+    ///
+    /// <para>Bumped to <c>bdad9353</c> by #2365's PR 1 (#2371, merged as <c>d93236624</c>), in the
+    /// same commit as its regeneration; this line was not written then.</para>
+    ///
+    /// <para>Bumped to <c>d6dff3ee</c> on 2026-12-01 (#2357, commit 1), in the same commit as the
+    /// regeneration that first publishes §2b, before any router exists in the tree.</para>
     /// </summary>
-    private const string BaseCommit = "bdad9353";
+    private const string BaseCommit = "d6dff3ee";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()
@@ -185,10 +191,11 @@ public sealed class LayoutCorpusReportTests
         // docx-label-first rows promoted, and for the whole of β-1 and β-2 no case in the corpus
         // blocked on IncompleteContent and no row carried a Domain code.
         //
-        // SINCE #1060 β-3 docx-irreducible-unattributed-experience blocks on
-        // IncompleteContent and publishes Resume.ExperienceCompanyRequired. Written in the past
-        // tense above because the sentence was true when written and this file is the record of
-        // what was measured when — but a reader at HEAD must not take it for the present.
+        // FROM #1060 β-3 UNTIL #2357 docx-irreducible-unattributed-experience blocked on
+        // IncompleteContent and published Resume.ExperienceCompanyRequired. #2357 saves it with that
+        // block kept as free text (§2b), and the code-bearing rows are the two floor arms it added,
+        // docx-lone-unattributed-experience and pdf-lone-degreeless-education-line, whose only entry
+        // of its kind the save never moves.
         //
         // WHAT THAT DOES AND DOES NOT RESTORE, because the distinction is the whole point of this
         // assert. It restores the Domain-code COLUMN, and therefore the tracked baseline: a
@@ -221,10 +228,17 @@ public sealed class LayoutCorpusReportTests
         // loss", and a broken extractor would print a full delta as a finding. It stays an assert
         // because no plausible PR B/C/E change removes an authored employer name from the
         // EXTRACTED TEXT — a change that does is a genuine regression and red is the right answer.
+        //
+        // #2357 widened it to the §2b role keys on the same argument: a block with no employer is
+        // traced by its role, and a role the extracted text does not carry would publish a fate for
+        // text the corpus never saw.
         var invisible = observations
-            .Where(o => o.Markers.Any(m => !m.InExtractedBytes))
+            .Where(o => o.Markers.Any(m => !m.InExtractedBytes)
+                || o.BlockFates.Any(f => f.Fate == BlockFate.NotInExtractedText))
             .Select(o => $"{o.Case.Id} [{o.ExtractionStatus}]: "
-                + string.Join(",", o.Markers.Where(m => !m.InExtractedBytes).Select(m => m.Marker)))
+                + string.Join(",", o.Markers.Where(m => !m.InExtractedBytes).Select(m => m.Marker)
+                    .Concat(o.BlockFates.Where(f => f.Fate == BlockFate.NotInExtractedText).Select(f => f.Block.Key))
+                    .Distinct(StringComparer.Ordinal)))
             .ToList();
 
         invisible.ShouldBeEmpty(

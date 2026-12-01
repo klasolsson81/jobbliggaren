@@ -506,12 +506,40 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]));
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
 
         var result = await CreateSut(db).Handle(
             Command(parsed.Id.Value), TestContext.Current.CancellationToken);
 
         await AssertLeftPendingAsync(db, result, parsed, AutoPromoteBlockReason.IncompleteContent);
+    }
+
+    /// <summary>#2357: the write path adopts what AutoPromoteEntryRouter offers. A job with no employer
+    /// beside a job the Domain can build no longer holds the CV back: the CV is saved, and that job is
+    /// kept word for word in a section under its own heading. Same evaluation as the read path.</summary>
+    [Fact]
+    public async Task Handle_JobWithoutEmployerBesideAnotherJob_PromotesWithItInItsOwnSection()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var (parsed, _) = await SeedOwnedAsync(
+            db, _userId,
+            content: CleanParsedContent(
+                experience:
+                [
+                    new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022",
+                        "Backend-utvecklare — Beta AB\n2019–2022", SectionHeading: "Arbetslivserfarenhet"),
+                    new ParsedExperience("Frilansare", null, null, "Frilansare\nByggde webbplatser åt småföretag.",
+                        SectionHeading: "Arbetslivserfarenhet"),
+                ]));
+
+        var result = await CreateSut(db).Handle(
+            Command(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.Value.ShouldBeOfType<AutoPromoteOutcome.Promoted>();
+        var content = db.Resumes.Local.ShouldHaveSingleItem().MasterVersion.Content;
+        content.Experiences.ShouldHaveSingleItem().Company.ShouldBe("Beta AB");
+        content.Sections.Single(s => s.Heading == "Arbetslivserfarenhet").Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Frilansare", "Byggde webbplatser åt småföretag."]);
     }
 
     /// <summary>
@@ -534,7 +562,7 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw")]));
+                experience: [new ParsedExperience("Backend-utvecklare", null, "2019–2022", "raw", SectionHeading: "Arbetslivserfarenhet")]));
         var recorder = new RecordingLogger<AutoPromoteParsedResumeCommandHandler>();
 
         await CreateSut(db, recorder).Handle(
@@ -591,7 +619,7 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         var (parsed, _) = await SeedOwnedAsync(
             db, _userId,
             content: CleanParsedContent(
-                experience: [new ParsedExperience("Utvecklare", "Beta AB", new string('x', 101), "raw")]));
+                experience: [new ParsedExperience("Utvecklare", "Beta AB", new string('x', 101), "raw", SectionHeading: "Arbetslivserfarenhet")]));
 
         var result = await CreateSut(db).Handle(
             Command(parsed.Id.Value), TestContext.Current.CancellationToken);

@@ -20,15 +20,9 @@ internal static class ResumeContentMapper
             dto.PersonalInfo.Phone,
             dto.PersonalInfo.Location);
 
-        var experiences = dto.Experiences
-            .Select(e => new Experience(
-                e.Company, e.Role, e.StartDate, e.EndDate, e.Description, e.RawPeriod))
-            .ToList();
+        var experiences = dto.Experiences.Select(ToExperience).ToList();
 
-        var educations = dto.Educations
-            .Select(e => new Education(
-                e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod))
-            .ToList();
+        var educations = dto.Educations.Select(ToEducation).ToList();
 
         var skills = dto.Skills
             .Select(s => new Skill(s.Name, s.YearsExperience))
@@ -67,6 +61,16 @@ internal static class ResumeContentMapper
             personalInfo, experiences, educations, skills, dto.Summary,
             languages, skillGroups, sections, dto.Preamble);
     }
+
+    /// <summary>One work-experience entry, as <see cref="ToDomain"/> maps every one of them. Named so a
+    /// caller that asks the Domain about ONE entry (#2357) asks about the
+    /// entry the aggregate will see, with no second copy of the projection.</summary>
+    public static Experience ToExperience(ExperienceDto e) =>
+        new(e.Company, e.Role, e.StartDate, e.EndDate, e.Description, e.RawPeriod);
+
+    /// <summary>One education entry, as <see cref="ToDomain"/> maps every one of them (#2357).</summary>
+    public static Education ToEducation(EducationDto e) =>
+        new(e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod);
 
     /// <summary>
     /// The inverse projection (Fas 4b PR-7, #656; CTO D-F): maps server-COMPOSED domain

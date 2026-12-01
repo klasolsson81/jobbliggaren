@@ -78,6 +78,23 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         _rules = BuildRules().ToFrozenDictionary(rule => rule.CriterionId, StringComparer.Ordinal);
     }
 
+    // The typed kinds a free section's heading names, from its first line in the linear text. Empty on
+    // the staging arm, which carries no free-section geometry.
+    private static HashSet<ParsedSectionKind> FreeSectionKinds(CvReviewContext context, CvParsingLexiconData lexicon)
+    {
+        var kinds = new HashSet<ParsedSectionKind>();
+        foreach (var span in context.FreeSectionSpans ?? [])
+        {
+            var text = context.LinearText.AsSpan(span.Start, span.Length);
+            var end = text.IndexOf('\n');
+            var heading = (end < 0 ? text : text[..end]).ToString();
+            if (CvHeadingDetector.KindOfHeadingLine(heading, lexicon) is { } kind)
+                kinds.Add(kind);
+        }
+
+        return kinds;
+    }
+
     public ValueTask<CvReviewResult> ReviewAsync(
         CvReviewContext context, RenderProfile profile, CancellationToken cancellationToken)
     {
@@ -97,6 +114,11 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         var sectionOrder = SectionOrderAnalyzer.Analyze(
             context.LinearText, _parsingLexicon, _conventions);
 
+        // #2357 (dotnet-architect, 2026-12-01): which typed kinds of the user's text the CV holds as
+        // free text, read once per review off each free section's heading line through the
+        // segmenter's own line classification. Only the heading is read, never a section's body.
+        var freeSectionKinds = FreeSectionKinds(context, _parsingLexicon);
+
         var inProfile = rubric.Criteria.Where(c => InProfile(c.Profile, profile)).ToList();
 
         var scored = new List<CvCriterionVerdict>(inProfile.Count);
@@ -104,7 +126,8 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         {
             var evaluation = new CriterionEvaluationContext(
                 context, criterion, profile, language, cliches, verbs, _analyzer,
-                _spellChecker, allowlist, datedExperiences, sectionOrder, _conventions.FontAllowlist);
+                _spellChecker, allowlist, datedExperiences, sectionOrder, _conventions.FontAllowlist,
+                freeSectionKinds);
             scored.Add(Evaluate(evaluation));
         }
 

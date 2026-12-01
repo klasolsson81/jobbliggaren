@@ -33,6 +33,11 @@ public sealed record SectionEntry(string? Title, IReadOnlyList<string> Lines)
     /// <summary>What one line adds to <see cref="LinesLength"/>: its length, and nothing for a null line.</summary>
     public static int LineLength(string? line) => line?.Length ?? 0;
 
+    /// <summary>Whether one line fits an entry on its own: within <see cref="LinesMaxLength"/>, the one
+    /// cap no split at line boundaries can bring a line under (#2357). Read by whoever must know before
+    /// handing a line to the aggregate whether it can be saved at all.</summary>
+    public static bool LineFits(string? line) => LineLength(line) <= LinesMaxLength;
+
     /// <summary>The measure <see cref="LinesMaxLength"/> caps.</summary>
     public static int LinesLength(IEnumerable<string?> lines)
     {

@@ -383,6 +383,7 @@ public class ResumeContentMapperTests
         edu.StartDate.ShouldBeNull();
         edu.RawPeriod.ShouldBe("2015–2019");
     }
+
     // #2357: the per-entry projections are the ones ToDomain applies to every entry.
     [Fact]
     public void ToExperience_IsTheEntryToDomainMaps()

@@ -54,7 +54,7 @@ public class A4ExperienceHeldAsFreeTextTests
         return CvReviewContext.FromCanonical(content, ResumeContentLinearizer.Linearize(content), resume.Language);
     }
 
-    private static async Task<CvCriterionVerdict> A4Of(CvReviewContext context)
+    private static ValueTask<CvReviewResult> ReviewAsync(CvReviewContext context)
     {
         var engine = new Infrastructure.Resumes.Review.CvReviewEngine(
             CvReviewFixtures.RealRubricProvider(), CvReviewFixtures.RealClicheLexicon(),
@@ -62,9 +62,11 @@ public class A4ExperienceHeldAsFreeTextTests
             new Infrastructure.TextAnalysis.LocalTextAnalyzer(new Infrastructure.TextAnalysis.SnowballStemmer()),
             new Infrastructure.TextAnalysis.HunspellSpellChecker(), CvReviewFixtures.RealAllowlist(),
             CvReviewFixtures.RealCvConventionsProvider(), CvReviewFixtures.RealParsingLexicon());
-        var review = await engine.ReviewAsync(context, RenderProfile.Ats, TestContext.Current.CancellationToken);
-        return CvReviewFixtures.Verdict(review, "A4");
+        return engine.ReviewAsync(context, RenderProfile.Ats, TestContext.Current.CancellationToken);
     }
+
+    private static async Task<CvCriterionVerdict> A4Of(CvReviewContext context) =>
+        CvReviewFixtures.Verdict(await ReviewAsync(context), "A4");
 
     private static void ShouldAbstain(CvCriterionVerdict a4)
     {
@@ -84,6 +86,20 @@ public class A4ExperienceHeldAsFreeTextTests
     {
         (await A4Of(Canonical(Cv("Arbetslivserfarenhet", Newest, StructuredMiddle, Oldest))))
             .Verdict.ShouldBe(CriterionVerdict.Pass);
+    }
+
+    [Fact]
+    public async Task Review_AMovedMiddleJob_DiffersFromTheStructuredControlOnlyInA4()
+    {
+        // senior-cto-advisor R6, "Other criteria": the free text reaches no criterion but A4.
+        var moved = await ReviewAsync(Canonical(Cv("Arbetslivserfarenhet", Newest, MovedMiddle, Oldest)));
+        var control = await ReviewAsync(Canonical(Cv("Arbetslivserfarenhet", Newest, StructuredMiddle, Oldest)));
+
+        moved.Verdicts.Select(v => v.CriterionId).ShouldBe(control.Verdicts.Select(v => v.CriterionId));
+        moved.Verdicts.Zip(control.Verdicts)
+            .Where(pair => pair.First.Verdict != pair.Second.Verdict)
+            .Select(pair => pair.First.CriterionId)
+            .ShouldBe(["A4"]);
     }
 
     [Fact]
@@ -109,6 +125,15 @@ public class A4ExperienceHeldAsFreeTextTests
         // from a moved job, so it abstains a little more often than strictly needed — the honest way.
         ShouldAbstain(await A4Of(Canonical(Cv("Arbetslivserfarenhet",
             ["Uppdragen nedan är ett urval av mina anställningar."], Newest, Oldest))));
+    }
+
+    [Fact]
+    public async Task A4_OneDatedRoleBesideAnIntroUnderTheExperienceHeading_Abstains_AcceptedAndKnown()
+    {
+        // The intro case above, with one dated role instead of a gap: A4 cannot tell the intro from a
+        // moved job here either (dotnet-architect, post-code pass 2026-12-01).
+        ShouldAbstain(await A4Of(Canonical(Cv("Arbetslivserfarenhet",
+            ["Uppdragen nedan är ett urval av mina anställningar."], Newest))));
     }
 
     [Fact]
@@ -183,7 +208,7 @@ public class A4ExperienceHeldAsFreeTextTests
     [InlineData("Utbildning", ParsedSectionKind.Education)]
     [InlineData("Projekt", null)]
     [InlineData("Byggde en betaltjänst.", null)]
-    public void KindOfHeadingLine_IsDetectsOwnReadingOfTheLine(string line, ParsedSectionKind? expected)
+    public void KindOfHeadingLine_ALine_ReadsTheKindDetectReads(string line, ParsedSectionKind? expected)
     {
         var lexicon = CvParsingLexiconFixture.Load();
 

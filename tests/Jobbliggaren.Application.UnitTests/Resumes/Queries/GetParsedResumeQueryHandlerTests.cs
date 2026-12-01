@@ -244,6 +244,7 @@ public class GetParsedResumeQueryHandlerTests
         result.ShouldNotBeNull();
         result.BlockReason.ShouldBe(nameof(AutoPromoteBlockReason.IncompleteContent));
     }
+
     // #2357: the read path asks the same evaluation as the write path, so a job with no employer beside
     // one the Domain can build reports no block reason here either.
     [Fact]

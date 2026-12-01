@@ -49,9 +49,8 @@ public enum AutoPromoteBlockReason
     /// <summary>The parse maps to content the canonical <c>Resume</c> rejects
     /// (<c>ValidateContent</c>/<c>CreateFromParsed</c>). Since #2357 an entry the Domain cannot build
     /// is kept as free text under its own heading instead, so a per-entry refusal reaches this
-    /// reason only for an entry <c>AutoPromoteEntryRouter</c> did not move: its kind's only entry, an
-    /// entry stored before headings were carried, or one the aggregate could not hold as free text.
-    /// A whole-document refusal (an over-long summary, …) reaches it as before. The user fixes the
-    /// file and uploads it again.</summary>
+    /// reason only for an entry <c>AutoPromoteEntryRouter</c> did not move. A whole-document refusal
+    /// (an over-long summary, …) reaches it as before. The user fixes the file and uploads it
+    /// again.</summary>
     IncompleteContent,
 }

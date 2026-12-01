@@ -106,6 +106,44 @@ public class AutoPromoteDescriptionRemainderTests
     }
 
     [Fact]
+    public void Save_ARemainderLineExactlyAtTheSectionCap_IsKeptInTheJobsSection()
+    {
+        var own = Line('a', 1_500);
+        var atCap = Line('b', 2_000);
+
+        var saved = Saved(own, atCap);
+
+        saved.Experiences[0].Description.ShouldBe(own);
+        saved.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines.ShouldBe([atCap]);
+    }
+
+    [Fact]
+    public void Save_ARemainderUnderAHeadingOverTheSectionHeadingCap_IsNotMoved_AndTheCvIsSaved()
+    {
+        // A typed heading is matched on its whitespace-collapsed form, so this one is read as Experience
+        // and is longer than a section heading may be (senior-cto-advisor R5 (iii)). Moved, the remainder
+        // would make the aggregate refuse the CV; kept back, the CV is saved without it.
+        var heading = "Work" + new string(' ', ResumeSection.HeadingMaxLength) + "experience";
+        var own = Line('a', 1_500);
+        var text = string.Join('\n', [
+            "Testa Testsson", "testa@example.com", "", heading, "",
+            "Testledare — Kund Ett AB", "2020 – 2023", own, Line('b', 600), "", .. JobTwo]);
+        var result = _sut.Segment(text);
+        result.Content.Experience[0].SectionHeading.ShouldBe(heading);
+        var parsed = ParsedResume.Create(
+            Domain.JobSeekers.JobSeekerId.New(), "cv.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, text, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+
+        var saved = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+
+        saved.Experiences[0].Description.ShouldBe(own);
+        saved.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
     public void Save_AFirstDescriptionLineOverBothCaps_SavesTheJobWithoutItAndMovesNothing()
     {
         var saved = Saved(Line('a', 2_001));

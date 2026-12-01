@@ -129,9 +129,9 @@ internal static class AutoPromoteEntryRouter
         return kept.Count == 0 ? (entries, []) : (kept, moved);
     }
 
-    // Whether the aggregate can hold these lines as one title-less entry under this heading: every
-    // refusal ValidateContent has for a section and an entry, asked before the entry is moved, so a
-    // moved entry never turns a CV the user can fix into one held back on a free section's code.
+    // Whether the aggregate can hold these lines as one title-less entry under this heading, asked
+    // before the entry is moved, so a moved entry never turns a CV the user can fix into one held back
+    // on a free section's code.
     private static bool CanHold(string heading, IReadOnlyList<string> lines) =>
         !string.IsNullOrWhiteSpace(heading)
         && heading.Length <= ResumeSection.HeadingMaxLength

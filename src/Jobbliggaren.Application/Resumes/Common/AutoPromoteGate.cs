@@ -197,8 +197,7 @@ internal abstract record AutoPromoteGateVerdict
     /// <see cref="Jobbliggaren.Domain.Resumes.ResumeEntryBuildability"/>
     /// (<c>ExperienceCompanyRequired</c>) and <see cref="AutoPromoteEntryRouter"/> acts on that one
     /// entry before the aggregate is asked (#2357), so such a code reaches this arm only for an entry
-    /// it did not move — its kind's only entry, one with no carried heading, or one the aggregate could
-    /// not hold as free text — while a
+    /// it did not move, while a
     /// whole-document one is declared by <c>Resume.ValidateContent</c> itself
     /// (<c>SummaryTooLong</c>, bound to the lexicon asset instead) and has no entry to set aside.
     /// Until now no consumer could tell them apart: <c>Resume.CreateFromParsed</c> returned the

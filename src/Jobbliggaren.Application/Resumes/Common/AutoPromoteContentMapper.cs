@@ -139,7 +139,7 @@ internal static class AutoPromoteContentMapper
 
         var cut = description.LastIndexOf('\n', Experience.DescriptionMaxLength);
         var kept = cut > 0 ? description[..cut] : null;
-        var rest = (cut > 0 ? description[(cut + 1)..] : description).Split('\n');
+        var rest = (cut >= 0 ? description[(cut + 1)..] : description).Split('\n');
 
         return new DescriptionCut(kept, [.. rest.TakeWhile(SectionEntry.LineFits)]);
     }

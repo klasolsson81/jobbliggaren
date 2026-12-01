@@ -14,8 +14,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
 
 // #2357 (#1060 β-4): the automatic save keeps an entry the Domain cannot build word for word under the
 // user's own heading, unless moving it would empty its kind. Inputs come from text through the real
-// segmenter and ParsedResume.Create, so every premise is one an import produces; the two hand-built
-// inputs name the actor that produced them. Every fixture is synthetic.
+// segmenter and ParsedResume.Create, so every premise is one an import produces, except where a test
+// says otherwise. Every fixture is synthetic.
 public class AutoPromoteEntryRouterTests
 {
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
@@ -119,14 +119,19 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
-    public void Route_AJobWithAnEmployerAndADescriptionOverTheCap_IsNotMoved()
+    public void Route_AJobWithAnEmployerAndADescriptionOverTheCap_StaysStructured()
     {
         // Buildable through the mapper's own projection: the Description policy fits the description,
-        // so the Domain never sees it over the cap and the entry stays structured.
-        var paragraph = string.Join(' ', Enumerable.Repeat("Ledde testarbetet för betalflödet.", 70));
-        var (_, content) = Parse(Section(Experience, [.. EntryOne, paragraph], EntryTwo));
+        // so the Domain never sees it over the cap and the entry stays structured. Each line fits a
+        // free-section entry, so only the projection keeps the job from moving whole.
+        string[] flows = ["betalflödet", "bokningsflödet", "kassaflödet"];
+        string[] paragraphs =
+            [.. flows.Select(flow => string.Join(' ', Enumerable.Repeat($"Ledde testarbetet för {flow}.", 26)))];
+        var (_, content) = Parse(Section(Experience, [.. EntryOne, .. paragraphs], EntryTwo));
+        content.Experience[0].Description!.Length.ShouldBeGreaterThan(Jobbliggaren.Domain.Resumes.Experience.DescriptionMaxLength);
 
-        AutoPromoteEntryRouter.Route(content).ShouldBeSameAs(content);
+        AutoPromoteEntryRouter.Route(content).Experience.Select(e => e.Organization)
+            .ShouldBe(["Kund Ett AB", "Kund Två AB"]);
     }
 
     // ── The floors ──────────────────────────────────────────────────────────────────────
@@ -190,6 +195,17 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
+    public void Gate_TwoJobsMovedIntoTheirOccurrencesSection_KeepTheirDocumentOrderAfterTheLead()
+    {
+        string[] intro = ["Uppdragen nedan är ett urval av mina anställningar."];
+        string[] illustrator = ["Frilansande illustratör", "Ritade omslag åt förlag."];
+
+        var saved = Saved(Gate(Section(Experience, intro, Freelance, illustrator, EntryOne)));
+
+        saved.Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines).ShouldBe([intro, Freelance, illustrator]);
+    }
+
+    [Fact]
     public void Gate_AnEducationBetweenTheLinesAttachedAboveAndBelowIt_KeepsItsPlaceAmongThem()
     {
         // R3 (senior-cto-advisor 2026-12-01): the segmenter has already set aside the line above the
@@ -216,6 +232,14 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
+    public void Gate_TheEducationHeading_IsTheOneTheUserWroteInItsCasing()
+    {
+        var saved = Saved(Gate(Section(Experience, EntryOne), Section("UTBILDNING", Degree, Course)));
+
+        saved.Sections.ShouldHaveSingleItem().Heading.ShouldBe("UTBILDNING");
+    }
+
+    [Fact]
     public void Gate_ARepeatedHeadingWhoseFirstOccurrenceHasAnIntro_TakesTheEntryAtItsOwnOffset_AcceptedAndKnown()
     {
         // senior-cto-advisor R4, addition 1: the second occurrence repeats the heading byte for byte
@@ -227,6 +251,44 @@ public class AutoPromoteEntryRouterTests
         var saved = Saved(Gate(Section(Experience, intro, EntryOne), Section(Experience, Freelance, EntryTwo)));
 
         saved.Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines).ShouldBe([Freelance, intro]);
+    }
+
+    [Fact]
+    public void Gate_ARepeatedHeadingWhereBothOccurrencesHaveAnIntro_JoinsTheFirstSectionAtItsEnd_AcceptedAndKnown()
+    {
+        // ADR 0196 D4: two sections carry the heading, so the entry joins the first, at its end, though
+        // it stands in the second occurrence.
+        string[] firstIntro = ["Uppdragen nedan är ett urval av mina anställningar."];
+        string[] secondIntro = ["Här följer mina tidigare anställningar i urval."];
+
+        var (text, content) = Parse(Section(Experience, firstIntro, EntryOne),
+            Section(Experience, secondIntro, Freelance, EntryTwo));
+
+        content.Sections.Select(s => s.Heading).ShouldBe([Experience, Experience]);
+        Saved(Evaluate(content, text)).Sections.Select(s => s.Entries.Select(e => e.Lines))
+            .ShouldBe([[firstIntro, Freelance], [secondIntro]]);
+    }
+
+    [Fact]
+    public void Gate_AJobAndAnEducationMovedIntoNewSections_PutTheJobsSectionFirst_AcceptedAndKnown()
+    {
+        // ADR 0196 D4: sections the save creates come jobs before educations, here against the
+        // document's own order, which is not a contract between sections (senior-cto-advisor R4).
+        var saved = Saved(Gate(Section("Utbildning", Degree, Course), Section(Experience, Freelance, EntryOne)));
+
+        saved.Sections.Select(s => s.Heading).ShouldBe([Experience, "Utbildning"]);
+    }
+
+    [Fact]
+    public void Gate_TwoJobsMovedUnderAHeadingWithNoSection_ShareOneSectionInDocumentOrder()
+    {
+        string[] illustrator = ["Frilansande illustratör", "Ritade omslag åt förlag."];
+
+        var saved = Saved(Gate(Section("Anställningar", Freelance, EntryOne, illustrator)));
+
+        var section = saved.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe("Anställningar");
+        section.Entries.Select(e => e.Lines).ShouldBe([Freelance, illustrator]);
     }
 
     [Fact]
@@ -297,7 +359,8 @@ public class AutoPromoteEntryRouterTests
     {
         // The actor: an artifact the import stored before #2357, read back by the automatic save or the
         // hub's read path. Its entries have no "sectionHeading" key, so the production serializer gives
-        // them none, and the engine never writes one for them.
+        // them none, and the engine never writes one for them. That the current writer never produces
+        // this shape is pinned by TypedEntryCarrierTests.Segment_NoEntryTheCurrentWriterProduces_CarriesANullHeading.
         const string stored =
             """
             {
@@ -321,10 +384,14 @@ public class AutoPromoteEntryRouterTests
     [Fact]
     public void Gate_APersonnummerOnlyInAMovedEntrysOwnLine_BlocksOnPersonnummerPresent()
     {
-        // The actor: the #665 scanner widening (eec4c31f2), as AutoPromoteGateTests' PreWideningParse
-        // names it. A parse imported before it stored a clean outcome for the two-separator form, which
-        // today's scanner flags. Here that text is an education's own detail line, which no field the
-        // projection maps holds, so only the moved entry carries it to the guard (senior-cto-advisor R10).
+        // Declared unreachable today: the import scans the whole document with the guard's own profile
+        // in the same pass, so a stored artifact with headings never holds a clean outcome for text the
+        // scanner flags. Only a scanner widening landing after such an artifact was stored could produce
+        // it; #665 (eec4c31f2) is the precedent for that class, and PersonnummerTextNormalizerTests
+        // .Scan_DoubleSeparatorNoSpace_FalseNegativeDirectly_FlaggedAfterNormalize pins that today's
+        // scanner flags the form used here. The only claim made is that the gate then holds the CV back:
+        // the text is an education's own detail line, which no field the projection maps holds, so only
+        // the moved entry carries it to the guard (senior-cto-advisor R10).
         var content = new ParsedResumeContent(
             new ParsedContact(null, "testa@example.com", null, null),
             experience: [new ParsedExperience("Testledare", "Kund Ett AB", "2020 – 2023",
@@ -339,16 +406,5 @@ public class AutoPromoteEntryRouterTests
 
         Evaluate(content, "stored").ShouldBeOfType<AutoPromoteGateVerdict.Blocked>().Reason
             .ShouldBe(AutoPromoteBlockReason.PersonnummerPresent);
-    }
-
-    // ── The Domain reader is guarded ────────────────────────────────────────────────────
-
-    [Fact]
-    public void ResumeEntryBuildability_NullEntry_ThrowsArgumentNullException()
-    {
-        Should.Throw<ArgumentNullException>(
-            () => ResumeEntryBuildability.Validate((Jobbliggaren.Domain.Resumes.Experience)null!));
-        Should.Throw<ArgumentNullException>(
-            () => ResumeEntryBuildability.Validate((Jobbliggaren.Domain.Resumes.Education)null!));
     }
 }

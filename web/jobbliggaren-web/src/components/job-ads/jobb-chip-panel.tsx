@@ -119,7 +119,7 @@ export function JobbChipPanel({
     // A click that leaves the row one value, its covered values dropped, turns the row's buttons
     // into a plain chip: none of them can keep the focus.
     const row = buildChipGroups(next, resolveLabel, known.parents).find((g) => g.id === groupId);
-    if (row?.kind !== "lens") releaseFocus(control, control.closest(".jp-chiprow") ?? control);
+    if (row?.kind !== "lens") releaseFocus(control, control.closest("[data-chip-row]") ?? control);
     go(next, false);
   }
 
@@ -245,7 +245,7 @@ export function JobbChipPanel({
 function ChipRow({ id, label, children }: { id: string; label: string; children: ReactNode }) {
   const labelId = `jobb-chiprow-${id}`;
   return (
-    <div className="jp-chiprow" role="group" aria-labelledby={labelId}>
+    <div className="jp-chiprow" role="group" aria-labelledby={labelId} data-chip-row="">
       <span id={labelId} className="jp-chiprow__label">
         {label}
       </span>

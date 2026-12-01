@@ -3011,6 +3011,8 @@ a.jp-hero__quicklink:hover {
   align-items: center;
   justify-content: center;
   min-width: 32px;
+  min-height: 32px;
+  margin-block: -1px;
   padding: 0 8px;
   margin-right: -10px;
   display: inline-flex;

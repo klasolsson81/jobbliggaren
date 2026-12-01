@@ -268,6 +268,7 @@ export function JobbHeroSearch({
   // is ahead of base until the list empties); anything else is external.
   const [recentCommits, setRecentCommits] = useState<JobbUrlState[]>([]);
   const [prevBase, setPrevBase] = useState(base);
+  const [prevParents, setPrevParents] = useState(parents);
   if (base !== prevBase) {
     const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
     const adoptViewState = (ownCommitsPending: boolean) => {
@@ -327,10 +328,11 @@ export function JobbHeroSearch({
       // State that came from the URL counts as saved: a recent search already is. A lens click in
       // the chip panel is view-state over the same search and stores nothing, so it leaves the
       // saved-or-not state as it was (#2366, ADR 0060).
-      if (!isLensMove(prevBase, base, parents)) setSavedByIntent(true);
+      if (!isLensMove(prevBase, base, { ...prevParents, ...parents })) setSavedByIntent(true);
       setSaveReceipt("none");
     }
     setPrevBase(base);
+    setPrevParents(parents);
   }
 
   // `markCommit` marks a deliberate commit (Enter, the search button, a suggestion,

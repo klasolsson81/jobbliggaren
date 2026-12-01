@@ -888,6 +888,8 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
   });
 
   // code-reviewer Major 1 (PR #2372): a lens click that drops a covered name is still a lens click.
+  // The props follow page.tsx: each render's parents come from the labels read for that render's
+  // URL, so the second render, whose URL no longer holds the name, has none for it.
   it("a lens click that drops a name its active group covers leaves the offer to save as it was", () => {
     const props = {
       taxonomy,
@@ -907,7 +909,7 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     };
     const { rerender } = render(<JobbHeroSearch {...props} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    rerender(<JobbHeroSearch {...props} occupationName={[]} />);
+    rerender(<JobbHeroSearch {...props} occupationName={[]} parents={{}} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
   });
 

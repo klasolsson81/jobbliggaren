@@ -258,7 +258,7 @@ for t in jobbliggaren-backup.timer jobbliggaren-backup-fresh.timer jobbliggaren-
   echo
   echo "P3 — a disabled $t is on the floor (#197), not merely absent from P2's input"
   healthy_state
-  for f in enabled-set active-timers enabled-timers; do
+  for f in enabled-set enabled-timers; do
     grep -v "^${t//./\\.}" "$TMPROOT/$f" >"$TMPROOT/$f.tmp"; mv "$TMPROOT/$f.tmp" "$TMPROOT/$f"
   done
   run_sut

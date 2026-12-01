@@ -66,13 +66,13 @@ readonly BACKUP_REMOTE="jbl-backup:jobbliggaren-backups"
 # by overwriting the single object a restore depends on would, on a failed write, leave zero
 # readable DEK generations — and without a DEK generation every retained main artefact is
 # permanently unreadable.
-# KEEP IN SYNC WITH THE TARGET'S LIFECYCLE RULES, and unlike the PG_* block above this coupling
-# fails SILENTLY IN BOTH DIRECTIONS. The target carries `k4-main-artefacts-30-days`
-# (`Filter.Prefix: main/`, 30 days) and `deks-outlive-main-90-days` (`Filter.Prefix: deks/`,
-# 90 days). Change `MAIN_PREFIX` and K4 stops applying to anything, with no error anywhere; let a
-# DEK object land under `main/` and the KEYS expire at 30 days while ciphertext survives.
+# KEEP IN SYNC WITH THE TARGET'S LIFECYCLE RULES (deploy/backup/scaleway-lifecycle.json). The
+# target carries `k4-main-artefacts-30-days` (`Filter.Prefix: main/`, 30 days) and
+# `deks-outlive-main-90-days` (`Filter.Prefix: deks/`, 90 days). Change `MAIN_PREFIX` and the
+# bucket policy refuses the upload (403). Let a DEK object land under `main/` and the KEYS expire
+# at 30 days while ciphertext survives, silently.
 # The invariant the two rules encode: deks/ expiry > main/ expiry, so a live main artefact implies
-# its key generation still exists. vps-deploy-stack.md §5 row 27c.
+# its key generation still exists. vps-deploy-stack.md §5 row 27c′.
 readonly MAIN_PREFIX="main"
 readonly DEK_STAGED="deks/staged.dump.age"
 readonly DEK_VERIFIED="deks/verified.dump.age"

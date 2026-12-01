@@ -119,7 +119,7 @@ readonly ALLOWED_VERBS='rcat cat'
 # ⚠ AND IT IS NOT A CLAIM THAT `config` IS HARMLESS. `rclone config show` prints the S3
 # `access_key_id` and `secret_access_key` in CLEARTEXT to stdout; these units log to the journal,
 # and `jobbliggaren-logship.sh` ships the journal OFF-BOX. So this verb can disclose the very
-# credential row 27d measured able to DELETE the backup container. Rule A covers it in command
+# credential. Rule A covers it in command
 # position, which is why the residual is accepted — but a future reader must not read "no CVE" as
 # "safe to widen" (`security-auditor`, 2026-08-30).
 # Measured 2026-08-30: with these 52, zero false positives across all scoped files.

@@ -1,0 +1,34 @@
+{
+  "Rules": [
+    {
+      "ID": "k4-main-artefacts-30-days",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "main/"
+      },
+      "Expiration": {
+        "Days": 30
+      }
+    },
+    {
+      "ID": "deks-outlive-main-90-days",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": "deks/"
+      },
+      "Expiration": {
+        "Days": 90
+      }
+    },
+    {
+      "ID": "abort-incomplete-multipart-1-day",
+      "Status": "Enabled",
+      "Filter": {
+        "Prefix": ""
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    }
+  ]
+}

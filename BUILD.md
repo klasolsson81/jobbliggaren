@@ -1441,7 +1441,7 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   Versionering och Object Lock **av**. Lådans nyckel **kan inte radera**, mätt som effekt
   2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har bara
   `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
-  `deks/`. OVH användes aldrig; containern lästes av till 0 objekt och raderades 2026-12-01.
+  `deks/`. OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
   Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
   kan inte förstöra:** bucketen är oversionerad, så lådan kan skriva över varje objekt den kan
   namnge. Det är `security-auditor`s öppna Major (2026-11-30); lagningen är versionering i en egen
@@ -1606,8 +1606,7 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
     mäts i samma fils §4.
   - **Varaktighet** — `jobbliggaren-logship`, timrad off-box-arkivering krypterad med `age` till en
     mottagare lådan inte kan dekryptera. Bär journal + auditd + app-loggar. Detta, och inte Seq, är
-    kopian som är avsedd att överleva en root-angripare — **och den egenskapen är inte i kraft**
-    förrän verifikationsrad 27d:s `Deny s3:DeleteObject` är applicerad.
+    kopian som är avsedd att överleva en root-angripare — **och den egenskapen är inte i kraft**.
 - **Tre lager är TÄNKTA att hålla app-events, och de två åldersgränserna är mekanismer — inte
   tillstånd:** Seq (en handsatt policy), off-box-arkivet (en lifecycle-regel), och Dockers
   `json-file` som är **volymbunden och åldersobunden** och därför aldrig får en åldersgräns av sig

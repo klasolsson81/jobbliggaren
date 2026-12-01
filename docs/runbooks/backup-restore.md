@@ -343,11 +343,15 @@ sudo flock /run/jobbliggaren-reconcile.lock git -C /opt/jobbliggaren merge --ff-
 #     since the old value stays reachable from git history), the box per 3b, and
 #     vps-deploy-stack.md row 32.
 
-# 4. The units.
+# 4. The units. Install now; enable only after the credential is injected (below) and one run by
+#    hand has succeeded. Enabled earlier, -fresh fails on `--check` exit 1 and pages; left
+#    disabled once the heartbeat's floor names them, P3 pages. Measured order, 2026-12-01.
 sudo install -m 0644 /opt/jobbliggaren/deploy/systemd/jobbliggaren-backup*.{service,timer} \
   /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now jobbliggaren-backup.timer jobbliggaren-backup-fresh.timer
+# ...after the injection and `sudo systemctl start jobbliggaren-backup.service` succeeded:
+sudo systemctl enable --now jobbliggaren-backup.timer jobbliggaren-backup-fresh.timer \
+  jobbliggaren-host-secrets-present.timer
 ```
 
 The upload credential is injected by the same script as the crypto secrets, so it is one prompt
@@ -480,9 +484,10 @@ systemctl --failed
 sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-backup.sh --check
 ```
 
-The two remote reads need the owner's access, never the box's key: the bucket policy refuses
-that key any listing outside `deks/`. Read them in the Scaleway console (Object Storage →
-`jobbliggaren-backups` → Files): the newest objects under `main/`, and `deks/verified.stamp`.
+The newest objects under `main/` need the owner's access, because the bucket policy refuses the
+box's key any listing outside `deks/`: read them in the Scaleway console (Object Storage →
+`jobbliggaren-backups` → Files). `deks/verified.stamp` is readable with the box's own key, the
+narrower read: `rclone --config <the box's config> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp`.
 
 **Read those two together, not separately.** The DEK stamp must be at least as recent as the
 newest main artefact. If it is behind, some run's DEK leg failed after its main artefact
@@ -527,10 +532,11 @@ carries Transactional Email), bucket **`jobbliggaren-backups`**, region **`fr-pa
 `https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was never
 enabled and Object Lock is disabled. Object Lock *can* be enabled on an existing Scaleway bucket,
 and `ObjectStorageObjectsWrite` carries the retention calls, so the box's key was measured unable
-to set it (row 27d′). OVH was never used: its container was read at 0 objects and deleted, with
+to set it (row 27d′). OVH never held a backup: its container was read at 0 objects and deleted, with
 its S3 user, on 2026-12-01.
 
-**K4 is enforced by the provider.** Three lifecycle rules, applied and read back 2026-12-01, each
+**K4 is enforced by the provider.** Three lifecycle rules (tracked as
+`deploy/backup/scaleway-lifecycle.json`), applied and read back 2026-12-01, each
 filtered by **prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag
 filter would put the expiry in the uploader's hand):
 
@@ -549,7 +555,8 @@ failed upload (ciphertext of personal data) would otherwise have no age bound at
 - **IAM:** application `jobbliggaren-backup` holds exactly `ObjectStorageObjectsRead` and
   `ObjectStorageObjectsWrite`, scoped to the Project. One API key, preferred Object Storage
   Project `jobbliggaren-backup`; its expiry and rotation are in `master-key-ops.md`.
-- **Bucket policy** `jobbliggaren-backups-197`, version `2023-04-17`, two principals and no
+- **Bucket policy** `jobbliggaren-backups-197` (tracked as `deploy/backup/scaleway-bucket-policy.json`,
+  the two principal ids as placeholders), version `2023-04-17`, two principals and no
   third: the box's application gets `s3:PutObject` and `s3:GetObject` on `main/*` and `deks/*`,
   and `s3:ListBucket` only where `s3:prefix` equals `deks/`, each under `aws:SecureTransport`;
   the Organization owner's user gets `s3:*` on the bucket and its objects.
@@ -872,9 +879,9 @@ a date is a claim that cannot be told from one that has decayed.
    and the peak recorded in `vps-deploy-stack.md` §5 row 3 reflects idle operation because this
    job did not exist. That row is unblocked by this change and is #1235's to close.
 5. **Whether the target's lifecycle rules take EFFECT, not merely exist.** The *rule* half is
-   measured (row 27c): versioning is off, so an overwrite genuinely replaces, and both prefixes
+   measured (row 27c′): versioning is off, so an overwrite genuinely replaces, and both prefixes
    carry a rule with `deks/` outliving `main/`. **The effect half is not**: nothing has yet
-   confirmed that objects actually disappear on schedule. Row 27b owns it, and **only the `main/`
+   confirmed that objects actually disappear on schedule. Row 27b′ owns it, and **only the `main/`
    half is measurable**: a plain `main/` listing after 31 days showing the older artefacts gone.
    Main objects carry a per-run stamp in their names, so they accumulate and only the 30-day rule
    removes them — that listing can fail. **Not `list-object-versions`:** with versioning off
@@ -882,13 +889,13 @@ a date is a claim that cannot be told from one that has decayed.
    `deks/` listing either** ([#1292](https://github.com/klasolsson81/jobbliggaren/issues/1292)):
    three constant names overwritten nightly hold one generation by construction, and the nightly
    overwrite resets `LastModified`, so the 90-day rule never fires while the job runs. That rule
-   is dormant by design — row 27c wants it for the state after the job stops for good — but no
+   is dormant by design — row 27c′ wants it for the state after the job stops for good — but no
    instrument observes it on a running system.
    *(Split from a single premise that read as wholly unmeasured once its first half was closed;
    a discharged premise loitering in an unmeasured list makes the whole list less credible.)*
 6. **CLOSED 2026-08-09 — whether the target versions the `deks/` prefix.** It does not:
    `get-bucket-versioning` returns empty, so an overwrite genuinely replaces and the whole
-   noncurrent-version class does not arise (row 27c). *(Kept as a closed entry rather than
+   noncurrent-version class does not arise (row 27c′). *(Kept as a closed entry rather than
    deleted and its number reused — the same treatment item 2 got in this file, and for the same
    reason: a reader who came for this question should meet the answer, not its absence. The
    "is a stopped job ever noticed" question that briefly occupied this slot is not an unmeasured

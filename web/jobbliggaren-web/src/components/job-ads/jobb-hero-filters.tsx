@@ -19,6 +19,7 @@ import {
   normalizeParked,
   type JobbParkedState,
 } from "@/lib/job-ads/search-params";
+import { NO_PARENTS, pruneCoveredParked, type ConceptParents } from "@/lib/job-ads/chip-models";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
   applyMunicipalityChange,
@@ -103,6 +104,8 @@ interface JobbHeroFiltersProps {
    * writer drops those of a group the click leaves with no active value.
    */
   parked?: JobbParkedState;
+  /** #2366 — each chip value's wider value, from the page's labels read (ADR 0043). */
+  parents?: ConceptParents;
 }
 
 type OpenPop = "ort" | "yrke" | "filter" | "match" | null;
@@ -150,6 +153,7 @@ export function JobbHeroFilters({
   sortBy,
   pageSize,
   parked,
+  parents = NO_PARENTS,
 }: JobbHeroFiltersProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
@@ -254,17 +258,21 @@ export function JobbHeroFilters({
   }, [taxonomy]);
 
   // The optimistic overlay and the navigation share one transition: React discards
-  // an optimistic update made outside a transition. Filter changes navigate without
-  // the commit flag, so they are never saved as recent searches; only a deliberate
-  // search and toolbar actions are. The whole state is carried into the URL.
+  // an optimistic update made outside a transition. A filter change is never saved as a
+  // recent search (ADR 0060). The whole state is carried into the URL.
   // `scroll: false`, as on /foretag/sok: a pick narrows the list the user is already reading, and
   // the popover stays open over it.
   function commit(proposed: FilterSelection) {
     // #2366 — set-aside values as the URL writer will write them, kept in the overlay so the next
-    // click carries the same ones (dotnet-architect N1, PR #2370).
+    // click carries the same ones (dotnet-architect N1, PR #2370). A set-aside value an active
+    // wider value covers is dropped, as every writer does.
     const next: FilterSelection = {
       ...proposed,
-      parked: normalizeParked(proposed, proposed.parked),
+      parked: pruneCoveredParked(
+        proposed,
+        normalizeParked(proposed, proposed.parked),
+        parents,
+      ),
     };
     startTransition(() => {
       setOptimisticSelection(next);

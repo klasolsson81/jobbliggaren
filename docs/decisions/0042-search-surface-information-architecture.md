@@ -450,8 +450,9 @@ it has no chip.
 **A set-aside value its active wider value covers is dropped** (`senior-cto-advisor`, ruling 2). A parked
 municipality whose region is active, or a parked occupation name whose group is active, is listed anyway, so a
 chip calling it set aside would be false. The Yrke popover already shows such a name as included. The labels
-endpoint names each value's wider value (ADR 0043 Amendment 2026-12-01), and the panel drops covered values where
-it derives the chips and in every write; the popover writers do not. The relation is JobTech's classification,
+endpoint names each value's wider value (ADR 0043 Amendment 2026-12-01). The page drops covered values when it
+reads the URL, so no island starts from one, and every writer (the panel, the filter pills, the search field) drops
+them on commit. The relation is JobTech's classification,
 not a guarantee that every ad of the narrower value falls inside the wider one. The state arises when the Ort
 popover picks the whole region of a parked municipality, and when a lens click narrows Yrke to a group from an
 all-state that holds the group and one of its own names (the name picked first and the group second, since the

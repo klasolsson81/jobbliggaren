@@ -887,6 +887,30 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
   });
 
+  // code-reviewer Major 1 (PR #2372): a lens click that drops a covered name is still a lens click.
+  it("a lens click that drops a name its active group covers leaves the offer to save as it was", () => {
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: ["MVqp_eS8_kDZ"],
+      occupationName: ["z5AM_ayf_WcL"],
+      region: [],
+      municipality: [],
+      remote: false,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+      parents: { z5AM_ayf_WcL: "MVqp_eS8_kDZ" },
+    };
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    rerender(<JobbHeroSearch {...props} occupationName={[]} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
   it("offers no save when the backend's verdict for the search is no", () => {
     isStorableMock.mockImplementation(() => false);
     setup({ q: "utvecklare" });

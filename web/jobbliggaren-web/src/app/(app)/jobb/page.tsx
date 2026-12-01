@@ -21,7 +21,7 @@ import {
   toStringList,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
-import { chipConceptIds } from "@/lib/job-ads/chip-models";
+import { chipConceptIds, pruneCoveredParked } from "@/lib/job-ads/chip-models";
 import { Announcer } from "@/components/common/announcer";
 import { JobbChipPanel } from "@/components/job-ads/jobb-chip-panel";
 import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
@@ -92,6 +92,7 @@ interface PageProps {
 const DEFAULT_PAGE_SIZE = 20;
 
 const HERO_HEADING_ID = "jobb-hero-title";
+const RESULTS_HEADING_ID = "jobb-results-title";
 
 export default async function JobbPage({ searchParams }: PageProps) {
   // Start the hero's reads before awaiting the session, so they overlap the /me
@@ -159,7 +160,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
     employmentType,
   });
 
-  // #2366 — the search's URL state, built once: the chip panel and the results read this value.
+  // #2366 — the search's URL state as the URL carries it; `searchState` below is what the page hands on.
   const urlState: JobbUrlState = {
     q: q ?? "",
     occupationGroup,
@@ -205,7 +206,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const hasStatedDesiredOccupation =
     profileResult.kind === "ok" && profileResult.data.hasStatedDesiredOccupation;
   const hasSeeker = profileResult.kind === "ok";
-  // The same flag JobbResults derives for its own gates; the panel shows grade chips by it.
+  // Matching is active exactly when the user has stated an occupation and has not switched it off.
+  // Derived here once, for the results' gates and the panel's grade chips.
   const matchActive = hasStatedDesiredOccupation && !matchningOff;
 
   // #2366 — plain Records, since they cross the RSC boundary. An id without a name is left out, so
@@ -220,6 +222,12 @@ export default async function JobbPage({ searchParams }: PageProps) {
       row.widerConceptId == null ? [] : [[row.conceptId, row.widerConceptId] as const]
     )
   );
+  // #2366 — the search's state, built once for the panel, the results and the hero, without the
+  // set-aside values an active wider value covers: a writer starting from it cannot bring one back.
+  const searchState: JobbUrlState = {
+    ...urlState,
+    parked: pruneCoveredParked(urlState, parked, chipParents),
+  };
 
   // On a read error the recent-searches and saved-ads chips fall back to their
   // empty state rather than showing an error (ADR 0060).
@@ -322,7 +330,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
-                parked={parked}
+                parked={searchState.parked}
+                parents={chipParents}
               />
 
               {/* Filter pills with Platsbanken-style popovers (ADR 0055). Every
@@ -348,7 +357,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 employer={employer}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
-                parked={parked}
+                parked={searchState.parked}
+                parents={chipParents}
               />
             </div>
           </div>
@@ -367,19 +377,19 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 A count is data-bound — hence the invariance rule this inherits from
                 `foretag-sok-results.tsx`, which here is structural and not only editorial.
             `jp-h2` and not `text-h2` for the reason written at that same file. */}
-        <section aria-labelledby="jobb-results-title">
-          <h2 id="jobb-results-title" className="jp-h2">
+        <section aria-labelledby={RESULTS_HEADING_ID}>
+          <h2 id={RESULTS_HEADING_ID} tabIndex={-1} className="jp-h2">
             {t("jobb.resultsHeading")}
           </h2>
 
           {/* #2366 — the active-filter chips, here and not inside the boundary below: a click must
               not swap them for the skeleton, or the chip the user pressed and its focus are gone. */}
           <JobbChipPanel
-            urlState={urlState}
+            urlState={searchState}
             labels={chipLabels}
             parents={chipParents}
             matchActive={matchActive}
-            fallbackFocusId={HERO_HEADING_ID}
+            fallbackFocusId={RESULTS_HEADING_ID}
           />
 
           {/* #1505 — the load-cycle region, HERE: inside the section so it is part of the
@@ -398,7 +408,9 @@ export default async function JobbPage({ searchParams }: PageProps) {
             <JobbResults
               page={page}
               pageSize={pageSize}
-              urlState={urlState}
+              urlState={searchState}
+              hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+              matchActive={matchActive}
               rawParams={params}
             />
           </Suspense>

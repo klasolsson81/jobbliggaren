@@ -276,9 +276,9 @@ public static class JobAdsEndpoints
         })
         .RequireRateLimiting(RateLimitingExtensions.TaxonomyReadPolicy);
 
-        // ADR 0043 — reverse-lookup (concept-id → namn, and each value's wider value, #2366) för
-        // valda chips. Okänt id → rad med label null (graceful, aldrig 500). Cap i
-        // ResolveTaxonomyLabelsQueryValidator. Cache-Control: private (varierar per ids, auth).
+        // ADR 0043 — the reverse lookup for chosen chips: concept id → name, and since #2366 each
+        // value's wider value. An unknown id answers a row with a null label, never a 500. The cap is
+        // in ResolveTaxonomyLabelsQueryValidator. Cache-Control: private (it varies by ids and user).
         group.MapGet("/taxonomy/labels", async (
             IMediator mediator, HttpContext http,
             string[]? ids = null, CancellationToken ct = default) =>

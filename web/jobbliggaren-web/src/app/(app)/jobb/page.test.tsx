@@ -464,9 +464,42 @@ describe("/jobb — the chip panel", () => {
     expect(chipPanelProps).toHaveProperty("matchActive", false);
   });
 
-  it("falls back to the h1 when a removal leaves no chip to focus", async () => {
+  // design-reviewer Minor 3 (PR #2372): the results heading, right above the panel, not the h1.
+  it("falls back to the results heading, which can take focus, when a removal leaves no chip", async () => {
     await renderPage({ q: "java" });
-    expect(chipPanelProps).toHaveProperty("fallbackFocusId", "jobb-hero-title");
+    expect(chipPanelProps).toHaveProperty("fallbackFocusId", "jobb-results-title");
+    expect(screen.getByRole("heading", { level: 2, name: "Lediga jobb" })).toHaveAttribute(
+      "tabindex",
+      "-1",
+    );
+  });
+
+  // dotnet-architect (PR #2372): one rule, read where the URL is read. A set-aside value an active
+  // wider value covers reaches no island, so no writer can bring it back.
+  it("hands every island the set-aside values without those an active wider value covers", async () => {
+    resolveTaxonomyLabels.mockResolvedValueOnce({
+      kind: "ok",
+      data: [
+        { conceptId: "r1", label: "Västra Götalands län", widerConceptId: null },
+        { conceptId: "m2", label: "Mölndal", widerConceptId: "r1" },
+        { conceptId: "m1", label: "Göteborg", widerConceptId: "r1" },
+      ],
+    });
+    await renderPage({ region: "r1", municipality: "m2", parkedMunicipality: "m1" });
+
+    for (const props of [chipPanelProps, resultsProps]) {
+      expect(props).toHaveProperty("urlState.parked.municipality", []);
+    }
+    expect(heroSearchProps).toHaveProperty("parked.municipality", []);
+    expect(heroFiltersProps).toHaveProperty("parked.municipality", []);
+    expect(heroSearchProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
+    expect(heroFiltersProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
+  });
+
+  it("hands the results the matching flags it derived once", async () => {
+    await renderPage({ matchning: "off" });
+    expect(resultsProps).toHaveProperty("hasStatedDesiredOccupation", true);
+    expect(resultsProps).toHaveProperty("matchActive", false);
   });
 });
 

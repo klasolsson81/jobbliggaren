@@ -31,7 +31,7 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 interface JobbResultsToolbarProps {
   totalCount: number;
   /**
-   * The URL state of the search on screen, built once by the results (`jobb-results.tsx`). A sort
+   * The URL state of the search on screen, built once by the page (`jobb/page.tsx`). A sort
    * change carries every other part of it, set-aside chips included (ADR 0042 Beslut B).
    */
   urlState: JobbUrlState;
@@ -44,10 +44,9 @@ interface JobbResultsToolbarProps {
    */
   hasStatedDesiredOccupation: boolean;
   /**
-   * issue #292 (senior-cto-advisor-bind) — matchnings-axelns SSOT, härledd i
-   * `jobb-results.tsx`: `matchActive = hasStatedDesiredOccupation &&
-   * !matchningOff`. Gates the match-sort option, the select's coercion and the match-sort
-   * disclosure.
+   * issue #292 (senior-cto-advisor) — the matching axis, derived once in `jobb/page.tsx`:
+   * `matchActive = hasStatedDesiredOccupation && !matchningOff`. Gates the match-sort option, the
+   * select's coercion and the match-sort disclosure.
    */
   matchActive: boolean;
 }

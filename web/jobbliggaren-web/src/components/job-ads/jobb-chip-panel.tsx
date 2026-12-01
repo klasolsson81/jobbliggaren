@@ -1,5 +1,8 @@
 "use client";
 
+// "use client": toggle and remove buttons with click handlers, an optimistic overlay over the URL
+// state, and router navigation.
+
 import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -45,7 +48,7 @@ interface JobbChipPanelProps {
   parents: ConceptParents;
   /** Grade chips show only while matching is active (`jobb-results.tsx` derives the same flag). */
   matchActive: boolean;
-  /** Takes focus when a removal leaves no chip to move to: the page's h1 (DESIGN.md §6). */
+  /** Takes focus when a removal leaves no chip to move to: the results heading (DESIGN.md §6). */
   fallbackFocusId: string;
 }
 
@@ -89,12 +92,17 @@ export function JobbChipPanel({
   }
 
   // DESIGN.md §6: focus lost with a removed chip goes to the next chip's stop, else the previous,
-  // else the h1. Moved before the navigation, while the removed chip is still in the DOM.
-  function releaseFocus(control: HTMLElement) {
+  // else the results heading. Moved before the navigation, while `leaving` is still in the DOM;
+  // no stop inside `leaving` is a target, since it goes too.
+  function releaseFocus(control: HTMLElement, leaving: Element = control) {
     if (!control.contains(document.activeElement)) return;
     const stops = [...(panelRef.current?.querySelectorAll<HTMLElement>("[data-chip-stop]") ?? [])];
     const at = stops.indexOf(control);
-    const target = stops[at + 1] ?? stops[at - 1] ?? document.getElementById(fallbackFocusId);
+    const staying = (stop: HTMLElement) => !leaving.contains(stop);
+    const target =
+      stops.slice(at + 1).find(staying) ??
+      stops.slice(0, at).reverse().find(staying) ??
+      document.getElementById(fallbackFocusId);
     target?.focus();
   }
 
@@ -106,9 +114,14 @@ export function JobbChipPanel({
   };
   const groups = buildChipGroups(view, resolveLabel, known.parents);
 
-  function onLens(groupId: LensGroupId, target: LensTarget) {
+  function onLens(groupId: LensGroupId, target: LensTarget, control: HTMLElement) {
     const next = applyLensClick(view, groupId, target, known.parents);
-    if (next !== null) go(next, false);
+    if (next === null) return;
+    // A click that leaves the row one value, its covered values dropped, turns the row's buttons
+    // into a plain chip: none of them can keep the focus.
+    const row = buildChipGroups(next, resolveLabel, known.parents).find((g) => g.id === groupId);
+    if (row?.kind !== "lens") releaseFocus(control, control.closest(".jp-chiprow") ?? control);
+    go(next, false);
   }
 
   function onRemoveWord(chip: SearchChip, control: HTMLElement) {
@@ -254,7 +267,7 @@ function GroupChips({
   allLabel: (count: number) => string;
   remoteLabel: string;
   removeLabel: (chip: SearchChip) => string;
-  onLens: (groupId: LensGroupId, target: LensTarget) => void;
+  onLens: (groupId: LensGroupId, target: LensTarget, control: HTMLElement) => void;
   onRemoveWord: (chip: SearchChip, control: HTMLElement) => void;
 }) {
   switch (group.kind) {
@@ -264,15 +277,15 @@ function GroupChips({
           <LensButton
             pressed={group.allPressed}
             label={allLabel(group.allCount)}
-            onClick={() => onLens(group.id, { kind: "all" })}
+            onClick={(control) => onLens(group.id, { kind: "all" }, control)}
           />
           {group.chips.map((chip) => (
             <LensButton
               key={`${chip.axis}-${chip.value}`}
               pressed={chip.pressed}
               label={chip.label}
-              onClick={() =>
-                onLens(group.id, { kind: "value", axis: chip.axis, value: chip.value })
+              onClick={(control) =>
+                onLens(group.id, { kind: "value", axis: chip.axis, value: chip.value }, control)
               }
             />
           ))}
@@ -317,7 +330,7 @@ function LensButton({
 }: {
   pressed: boolean;
   label: string;
-  onClick: () => void;
+  onClick: (control: HTMLElement) => void;
 }) {
   return (
     <button
@@ -325,7 +338,7 @@ function LensButton({
       className="jp-lenschip"
       aria-pressed={pressed}
       data-chip-stop=""
-      onClick={onClick}
+      onClick={(e) => onClick(e.currentTarget)}
     >
       {pressed && <Check size={12} aria-hidden="true" />}
       {label}

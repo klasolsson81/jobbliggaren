@@ -10,12 +10,7 @@ import {
 import { excludedTermOf } from "./search-text-grammar";
 
 /**
- * Delad chip-modell + borttagnings-helpers (Fas E2h, architect F6 +
- * E2d-CTO F4-mandatet — SPOT). Konsumeras av BÅDE results-toolbarens
- * filter-chips och hero-sökfältets in-field-chips: × i fältet och × i
- * toolbaren är SAMMA state-operation, två renderingar. Label-källorna
- * skiljer (toolbar: server-resolverade labels per ADR 0043; fältet:
- * taxonomy-trädet) → injicerad resolver, inte två deriveringar.
+ * The /jobb chip panel's model (#2366) and the hero field's label resolver.
  *
  * q-orden renderas som EN chip PER ORD (architect F1): q har ingen
  * fras-semantik på wire — `websearch_to_tsquery` AND:ar ociterade ord som
@@ -56,53 +51,6 @@ export function splitQWords(q: string): string[] {
 }
 
 /**
- * Bygger chip-listan ur URL-staten (E2g-principen — chips DERIVERAS, ingen
- * egen lista). Ordning: region → municipality → occupationGroup (geografin
- * samlad, E2b-architect-dom) → occupationName (#2199, same dimension) →
- * employmentType → worktimeExtent (Klass 2) → q-ord sist.
- */
-export function buildChipModels(
-  state: JobbUrlState,
-  resolveLabel: ConceptLabelResolver,
-  opts?: { includeQ?: boolean },
-): SearchChip[] {
-  const chips: SearchChip[] = [
-    ...state.region.map<SearchChip>((id) => ({
-      axis: "region",
-      value: id,
-      label: resolveLabel("region", id),
-    })),
-    ...state.municipality.map<SearchChip>((id) => ({
-      axis: "municipality",
-      value: id,
-      label: resolveLabel("municipality", id),
-    })),
-    ...state.occupationGroup.map<SearchChip>((id) => ({
-      axis: "occupationGroup",
-      value: id,
-      label: resolveLabel("occupationGroup", id),
-    })),
-    ...state.occupationName.map<SearchChip>((id) => ({
-      axis: "occupationName",
-      value: id,
-      label: resolveLabel("occupationName", id),
-    })),
-    ...state.employmentType.map<SearchChip>((id) => ({
-      axis: "employmentType",
-      value: id,
-      label: resolveLabel("employmentType", id),
-    })),
-    ...state.worktimeExtent.map<SearchChip>((id) => ({
-      axis: "worktimeExtent",
-      value: id,
-      label: resolveLabel("worktimeExtent", id),
-    })),
-  ];
-  if (opts?.includeQ) chips.push(...buildQChips(state.q));
-  return chips;
-}
-
-/**
  * One chip per q word. Dedupe case-insensitivt (code-reviewer Minor 1 E2h): en extern URL
  * kan bära dubblett-ord ("?q=volvo Volvo") — utan dedupe blir det duplicerade React-keys.
  * removeChipFromState tar bort ALLA ci-förekomster så chip-× alltid speglar renderingen.
@@ -125,8 +73,7 @@ function buildQChips(q: string): SearchChip[] {
 }
 
 /**
- * Tar bort EN chip ur staten — samma operation oavsett rendering (fält/
- * toolbar). Dimension: filtrera bort conceptId. q: ta bort första
+ * Tar bort EN chip ur staten. Dimension: filtrera bort conceptId. q: ta bort första
  * case-insensitiva ord-förekomsten och joina om (kanonisk form — backend-
  * parsern kollapsar whitespace ändå).
  */
@@ -166,10 +113,9 @@ export interface TaxonomyLabelCopy {
 }
 
 /**
- * Label-resolver ur FE-taxonomy-trädet (fält-sidan; toolbaren injicerar
- * sina server-resolverade labels i stället). Okänt id (stale URL/snapshot)
- * → `copy.unknownCode` — samma graceful-fallback som ADR 0043 Beslut B/
- * toolbaren, aldrig throw.
+ * Label-resolver ur FE-taxonomy-trädet. Okänt id (stale URL/snapshot)
+ * → `copy.unknownCode` — samma graceful-fallback som ADR 0043 Beslut B,
+ * aldrig throw.
  */
 export function buildTaxonomyLabelResolver(
   taxonomy: TaxonomyTree | null,
@@ -184,9 +130,7 @@ export function buildTaxonomyLabelResolver(
     map.set(f.conceptId, f.label);
     for (const g of f.occupationGroups) map.set(g.conceptId, g.label);
   }
-  // Klass 2 — platta listor (anställningsform/omfattning). Fält-sidans resolver;
-  // toolbaren injicerar i stället sina server-resolverade labels
-  // (/taxonomy/labels är kind-agnostisk sedan PR-1).
+  // Klass 2 — platta listor (anställningsform/omfattning).
   //
   // Till skillnad från ort och yrke ovan är de här allmänsubstantiv, inte
   // egennamn, så de passerar `copy.coded` (#1537). Källetiketten skickas med som
@@ -246,13 +190,16 @@ export type ChipGroup =
  */
 export type ConceptParents = Readonly<Record<string, string>>;
 
+/** #2366 — no wider value known, the state before a labels read answers. */
+export const NO_PARENTS: ConceptParents = {};
+
 /**
  * #2366 — the parked values left once those an active value covers are dropped. A parked
  * municipality whose region is active, or a parked name whose group is active, is listed anyway,
  * so a chip calling it set aside would be false. The same rule as `toggleWholeRegion`.
  */
 export function pruneCoveredParked(
-  state: JobbUrlState,
+  state: Pick<JobbUrlState, LensAxis>,
   parked: JobbParkedState,
   parents: ConceptParents,
 ): JobbParkedState {
@@ -416,11 +363,17 @@ export function applyLensClick(
 
 /**
  * #2366 — whether `next` differs from `prev` only by lens moves: within each lens group the same
- * values, active and parked together, and every other part of the search unchanged. A lens click
- * is view-state over one search and is never stored (senior-cto-advisor, 2026-12-01), so the
- * hero field leaves its saved-or-not state alone for it.
+ * values, active and parked together, and every other part of the search unchanged. A value may
+ * also have gone because an active wider value in `next` covers it ({@link pruneCoveredParked}):
+ * a lens click drops it, and no popover can remove a value its active parent covers. A lens click
+ * is view-state over one search and is never stored (senior-cto-advisor, 2026-12-01), so the hero
+ * field leaves its saved-or-not state alone for it.
  */
-export function isLensMove(prev: JobbUrlState, next: JobbUrlState): boolean {
+export function isLensMove(
+  prev: JobbUrlState,
+  next: JobbUrlState,
+  parents: ConceptParents = {},
+): boolean {
   const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) => {
     const left = new Set(a);
     const right = new Set(b);
@@ -428,12 +381,18 @@ export function isLensMove(prev: JobbUrlState, next: JobbUrlState): boolean {
   };
   const prevParked = normalizeParked(prev, prev.parked);
   const nextParked = normalizeParked(next, next.parked);
-  const lensValuesKept = Object.values(LENS_GROUPS).every((axes) =>
-    sameSet(
-      axes.flatMap((axis) => [...prev[axis], ...prevParked[axis]]),
-      axes.flatMap((axis) => [...next[axis], ...nextParked[axis]]),
-    ),
-  );
+  const lensValuesKept = Object.values(LENS_GROUPS).every((axes) => {
+    const nextActive = new Set<string>(axes.flatMap((axis) => next[axis]));
+    const nextValues = new Set<string>(axes.flatMap((axis) => [...next[axis], ...nextParked[axis]]));
+    const covered = (value: string) => {
+      const parent = parents[value];
+      return parent !== undefined && nextActive.has(parent);
+    };
+    const prevKept = axes
+      .flatMap((axis) => [...prev[axis], ...prevParked[axis]])
+      .filter((value) => nextValues.has(value) || !covered(value));
+    return sameSet(prevKept, [...nextValues]);
+  });
   const activeMoved = Object.values(LENS_GROUPS).some((axes) =>
     axes.some((axis) => !sameSet(prev[axis], next[axis])),
   );

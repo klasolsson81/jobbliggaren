@@ -10,7 +10,6 @@ import { getJobAdStatusBatch } from "@/lib/api/job-ad-status";
 import { getJobAdMatchTags } from "@/lib/api/job-ad-match";
 import { getEmployerApplicationCounts } from "@/lib/api/employer-application-counts";
 import { getFollowedJobAdIds } from "@/lib/api/company-follows";
-import { getMyProfile } from "@/lib/api/me";
 import { getJobsWatermark, markJobsSeen } from "@/lib/api/me-jobs";
 import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { MatchGrade, JobAdMatchBatch } from "@/lib/dto/job-ad-match";
@@ -49,6 +48,13 @@ interface JobbResultsProps {
    * `parked` is never a filter: it rides the job-card link so closing an ad keeps the chips.
    */
   urlState: JobbUrlState;
+  /** Whether the user has stated an occupation, from the page's profile read. */
+  hasStatedDesiredOccupation: boolean;
+  /**
+   * Whether matching is active, derived once by the page: `hasStatedDesiredOccupation &&
+   * !matchningOff`. Everything below that depends on matching reads it.
+   */
+  matchActive: boolean;
   /**
    * The raw search params. Their shape lives with `buildPageHref` in
    * `lib/job-ads/search-params.ts`.
@@ -60,6 +66,8 @@ export async function JobbResults({
   page,
   pageSize,
   urlState,
+  hasStatedDesiredOccupation,
+  matchActive,
   rawParams,
 }: JobbResultsProps) {
   const {
@@ -75,8 +83,6 @@ export async function JobbResults({
     matchGrades,
     sortBy,
   } = urlState;
-  // `?matchning=off`: matching is off, and matchActive below is derived from it.
-  const matchningOff = urlState.matchningOff ?? false;
   // `?relaterade=on`: also include ads graded as a related occupation, while matching is active.
   const includeRelated = urlState.includeRelated ?? false;
   // `?doljAnsokta=on`: hide ads the user has applied to, independent of matching.
@@ -89,19 +95,6 @@ export async function JobbResults({
   // The announced count is formatted by the same helper the toolbar renders with,
   // so the number a screen reader hears and the number on screen cannot diverge.
   const format = await getFormatter();
-  // The profile is read before the list query because matchActive decides the
-  // sort and whether grades are fetched. getMyProfile is cache()-wrapped and the
-  // page has already started the same read, so this await costs no extra
-  // round-trip. An error or a guest counts as no stated occupation.
-  const profileResult = await getMyProfile();
-  const hasStatedDesiredOccupation =
-    profileResult.kind === "ok" &&
-    profileResult.data.hasStatedDesiredOccupation;
-
-  // Matching is active exactly when the user has stated an occupation and has not
-  // switched matching off. Everything below that depends on matching reads this.
-  const matchActive = hasStatedDesiredOccupation && !matchningOff;
-
   // Both toggles are matching concepts. Their controls render only while matching
   // is on, so these guards stop a stale or edited URL from widening or narrowing
   // the list when it is off.

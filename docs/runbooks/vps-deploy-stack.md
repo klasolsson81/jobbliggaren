@@ -534,6 +534,11 @@ echo 'sha-<40-hex commit>' | sudo tee /etc/jobbliggaren/release-pin >/dev/null
 sudo systemctl start jobbliggaren-reconcile.service && journalctl -u jobbliggaren-reconcile -n 40 --no-pager
 ```
 
+A pin older than the newest release that added a key to Caddy's log filter runs a caddy image
+without that deletion, while visitors still carry URLs with the key: their 5xx lines would log it
+again. Such a pin is Klas's decision (#2366: release 1721 added `parkedOccupationGroup` and
+`parkedOccupationName`).
+
 The unit verifies the pinned release like any other and re-creates only what moved: seconds, and
 the primary rollback path for the four long-running services. A pin holds until the file is
 removed (`sudo rm /etc/jobbliggaren/release-pin`, then run the unit); a malformed file is refused,

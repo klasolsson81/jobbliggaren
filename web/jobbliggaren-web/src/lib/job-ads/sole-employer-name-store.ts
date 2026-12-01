@@ -10,7 +10,7 @@ import { useSyncExternalStore } from "react";
  * The entry carries the org.nr it names, and the panel reads it only for that org.nr, so a name
  * from an earlier search never labels another employer. It lives in this module's memory only and
  * is never written to storage. Publishing happens in an effect, never during render, and the
- * server snapshot is always `undefined`: module state on the server is shared by every request.
+ * server snapshot is always `null`: module state on the server is shared by every request.
  */
 export interface SoleEmployerName {
   readonly orgNr: string;

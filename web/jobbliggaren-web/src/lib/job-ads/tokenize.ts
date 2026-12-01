@@ -649,7 +649,7 @@ function removeMatch(
       // ALDRIG i `buildLabelIndex`. Gjorde det det, skulle "Volvo" skrivet som
       // fritext i hero-fältet göra anspråk på `?employer=` som användaren
       // aldrig valde — ett I1-brott. Axeln sätts bara genom ett explicit
-      // förslags-val, och tas bort genom toolbarens egen chip.
+      // förslags-val.
       return state;
   }
 }
@@ -753,7 +753,7 @@ export function serializeSearchText(
 
 /**
  * Text-uppdatering vid EXTERN state-ändring (C′ regel 2+3): ren borttagning
- * (toolbar-× / Rensa) → kirurgisk text-edit som bevarar användarens ord-
+ * → kirurgisk text-edit som bevarar användarens ord-
  * ordning; allt annat (tillägg/navigering) → full kanonisk serialize.
  */
 export function updateTextForStateChange(

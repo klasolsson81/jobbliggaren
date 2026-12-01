@@ -70,15 +70,15 @@ type PanelOverrides = Partial<JobbUrlState> & {
 function panel({ labels = LABELS, parents = {}, matchActive = true, ...state }: PanelOverrides = {}) {
   return (
     <>
-      <h1 id="hero-title" tabIndex={-1}>
+      <h2 id="results-title" tabIndex={-1}>
         Lediga jobb
-      </h1>
+      </h2>
       <JobbChipPanel
         urlState={{ ...STATE, ...state }}
         labels={labels}
         parents={parents}
         matchActive={matchActive}
-        fallbackFocusId="hero-title"
+        fallbackFocusId="results-title"
       />
     </>
   );
@@ -104,7 +104,7 @@ describe("JobbChipPanel — rows (#2366)", () => {
       q: "java",
     });
     const panelGroup = screen.getByRole("group", { name: "Aktiva sökord och filter" });
-    for (const name of ["Ort", "Yrke", "Anställning", "Omfattning", "Sökord"]) {
+    for (const name of ["Ort", "Yrke", "Anställningsform", "Omfattning", "Sökord"]) {
       expect(within(panelGroup).getByRole("group", { name })).toBeInTheDocument();
     }
   });
@@ -319,6 +319,41 @@ describe("JobbChipPanel — a set-aside value its active parent covers (#2366)",
   });
 });
 
+// code-reviewer Major 1 (PR #2372): a click that leaves a row one value turns its buttons into a
+// plain chip, so the focus moves out of the row by DESIGN.md §6's order.
+describe("JobbChipPanel — a lens click that leaves the row one value", () => {
+  const groupAndOwnName = {
+    occupationGroup: ["g1a_aaa_aaa1"],
+    occupationName: ["n1a_aaa_aaa1"],
+    parents: { n1a_aaa_aaa1: "g1a_aaa_aaa1" },
+  };
+
+  it("moves the focus to the next row's first stop", async () => {
+    const user = userEvent.setup();
+    renderPanel({ ...groupAndOwnName, q: "java" });
+    within(row("Yrke")).getByRole("button", { name: "Systemutvecklare" }).focus();
+    await user.keyboard("{Enter}");
+    expect(lastHref()).toBe("/jobb?occupationGroup=g1a_aaa_aaa1&q=java");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Ta bort sökordet java" }));
+  });
+
+  it("moves it to the previous stop when no row follows", async () => {
+    const user = userEvent.setup();
+    renderPanel({ ...groupAndOwnName, municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"] });
+    within(row("Yrke")).getByRole("button", { name: "Systemutvecklare" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(within(row("Ort")).getByRole("button", { name: "Sundbyberg" }));
+  });
+
+  it("moves it to the results heading when no other stop exists", async () => {
+    const user = userEvent.setup();
+    renderPanel(groupAndOwnName);
+    within(row("Yrke")).getByRole("button", { name: "Systemutvecklare" }).focus();
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Lediga jobb" }));
+  });
+});
+
 describe("JobbChipPanel — Sökord (#2366, moved from the toolbar)", () => {
   it("a word chip × removes the word and stores the search (E2j)", async () => {
     const user = userEvent.setup();
@@ -390,7 +425,7 @@ describe("JobbChipPanel — Rensa (#2366, moved from the toolbar)", () => {
     expect(screen.queryByRole("button", { name: "Rensa sökord och filter" })).toBeNull();
   });
 
-  it("moves focus to the h1 when it had it, since the panel goes", async () => {
+  it("moves focus to the results heading when it had it, since the panel goes", async () => {
     const user = userEvent.setup();
     renderPanel({ q: "java" });
     screen.getByRole("button", { name: "Rensa sökord och filter" }).focus();
@@ -422,7 +457,7 @@ describe("JobbChipPanel — focus after a ×, DESIGN.md §6 (#2366)", () => {
     expect(document.activeElement).toBe(within(row("Ort")).getByRole("button", { name: "Sundbyberg" }));
   });
 
-  it("goes to the h1 when no chip is left to take it", async () => {
+  it("goes to the results heading when no chip is left to take it", async () => {
     const user = userEvent.setup();
     renderPanel({ employer: ["5560000001"] });
     screen.getByRole("button", { name: /Ta bort filter/ }).focus();

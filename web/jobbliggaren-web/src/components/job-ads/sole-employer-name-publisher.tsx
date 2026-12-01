@@ -1,5 +1,7 @@
 "use client";
 
+// "use client": it publishes to a client-side store from an effect.
+
 import { useEffect } from "react";
 import { publishSoleEmployerName } from "@/lib/job-ads/sole-employer-name-store";
 

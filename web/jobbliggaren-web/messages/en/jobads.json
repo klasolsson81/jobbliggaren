@@ -327,7 +327,7 @@
       "groups": {
         "ort": "Place",
         "yrke": "Occupation",
-        "anstallning": "Employment",
+        "anstallning": "Employment type",
         "omfattning": "Scope",
         "sokord": "Search terms",
         "arbetsgivare": "Employer",

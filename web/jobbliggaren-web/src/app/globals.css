@@ -3009,6 +3009,8 @@ a.jp-hero__quicklink:hover {
      sitter visuellt oförändrat. */
   align-self: stretch;
   align-items: center;
+  justify-content: center;
+  min-width: 32px;
   padding: 0 8px;
   margin-right: -10px;
   display: inline-flex;
@@ -3055,6 +3057,11 @@ a.jp-hero__quicklink:hover {
   min-width: 0;
 }
 .jp-chippanel__actions { display: flex; }
+.jp-chippanel__actions .jp-clearlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+}
 /* A value shown without a control: the only value of its row, Omfattning, Distans. */
 .jp-filterchip--static { padding: 0 12px; }
 /* The lens toggle: a button, so a white face and a 3:1 boundary (WCAG 1.4.11) where the static
@@ -3086,6 +3093,10 @@ a.jp-hero__quicklink:hover {
   /* DESIGN.md §5: touch targets go to 44px. The label takes its own line above its chips. */
   .jp-filterchip,
   .jp-lenschip { min-height: 44px; }
+  .jp-filterchip__rm { min-width: 44px; min-height: 44px; margin-block: -1px; }
+  .jp-chippanel__actions .jp-clearlink { min-height: 44px; }
+  .jp-chippanel { gap: 16px; }
+  .jp-chiprow { row-gap: 4px; }
   .jp-chiprow__label { flex-basis: 100%; min-height: 0; }
 }
 

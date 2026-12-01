@@ -850,6 +850,21 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
     pushMock.mockReset();
   });
 
+  // dotnet-architect (PR #2372): the popover drops a set-aside value its pick covers, as every
+  // writer does, so the URL never sets aside what the list shows.
+  it("drops one the pick covers: the whole region of a set-aside municipality", async () => {
+    const user = userEvent.setup();
+    setup({
+      initialMunicipality: ["zHxw_uJZ_NNh"],
+      parked,
+      parents: { AvNB_uwa_6n6: "CifL_Rzy_Mku", zHxw_uJZ_NNh: "CifL_Rzy_Mku" },
+    });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Stockholms län"));
+    await user.click(screen.getByText("Hela Stockholms län"));
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb?region=CifL_Rzy_Mku", { scroll: false });
+  });
+
   it("drops them when the pick leaves their group with no active value", async () => {
     const user = userEvent.setup();
     setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked });

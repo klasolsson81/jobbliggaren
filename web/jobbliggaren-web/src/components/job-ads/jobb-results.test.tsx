@@ -31,7 +31,6 @@ const getJobAdStatusBatch = vi.fn();
 const getJobAdMatchTags = vi.fn();
 const getEmployerApplicationCounts = vi.fn();
 const getFollowedJobAdIds = vi.fn();
-const getMyProfile = vi.fn();
 const getJobsWatermark = vi.fn();
 const markJobsSeen = vi.fn();
 const getSessionId = vi.fn();
@@ -72,7 +71,6 @@ vi.mock("@/lib/api/employer-application-counts", () => ({
 vi.mock("@/lib/api/company-follows", () => ({
   getFollowedJobAdIds: (...a: unknown[]) => getFollowedJobAdIds(...a),
 }));
-vi.mock("@/lib/api/me", () => ({ getMyProfile: () => getMyProfile() }));
 vi.mock("@/lib/api/me-jobs", () => ({
   getJobsWatermark: () => getJobsWatermark(),
   markJobsSeen: (...a: unknown[]) => markJobsSeen(...a),
@@ -143,13 +141,18 @@ const STATE: JobbUrlState = {
   sortBy: "PublishedAtDesc",
 };
 
-const renderHosted = async (over: Partial<JobbUrlState> = {}) =>
+const renderHosted = async (
+  over: Partial<JobbUrlState> = {},
+  { matchActive = false }: { matchActive?: boolean } = {},
+) =>
   render(
     <Announcer>
       {await JobbResults({
         page: 1,
         pageSize: 20,
         urlState: { ...STATE, ...over },
+        hasStatedDesiredOccupation: matchActive,
+        matchActive,
         rawParams: {},
       })}
     </Announcer>,
@@ -158,7 +161,6 @@ const renderHosted = async (over: Partial<JobbUrlState> = {}) =>
 describe("JobbResults — the load's completion reaches the surface region", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getMyProfile.mockResolvedValue({ kind: "error" });
     getJobsWatermark.mockResolvedValue({ kind: "error" });
     // Each stub returns the shape its REAL adapter emits on the degraded path — `EMPTY_BATCH` in
     // `job-ad-status.ts` / `employer-application-counts.ts`, `{ entries: {} }` in `job-ad-match.ts`,
@@ -251,6 +253,17 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(publishedNames).toEqual([]);
   });
 
+  it("#2366: grades are read when the page says matching is active, and not otherwise", async () => {
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+    await renderHosted({}, { matchActive: false });
+    expect(getJobAdMatchTags).not.toHaveBeenCalled();
+    await renderHosted({}, { matchActive: true });
+    expect(getJobAdMatchTags).toHaveBeenCalledTimes(1);
+  });
+
   it("a SEARCH announces the count — W3C's '18 results returned'", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",
@@ -314,7 +327,6 @@ describe("JobbResults — the load's completion reaches the surface region", () 
 describe("JobbResults — the save verdict reaches the hero's context", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    getMyProfile.mockResolvedValue({ kind: "error" });
     getJobsWatermark.mockResolvedValue({ kind: "error" });
     getJobAdStatusBatch.mockResolvedValue({ savedIds: [], appliedIds: [] });
     getJobAdMatchTags.mockResolvedValue({ entries: {} });
@@ -353,6 +365,8 @@ describe("JobbResults — the save verdict reaches the hero's context", () => {
             page: 1,
             pageSize: 20,
             urlState: { ...STATE, q: fetched },
+            hasStatedDesiredOccupation: false,
+            matchActive: false,
             rawParams: {},
           })}
         </Announcer>

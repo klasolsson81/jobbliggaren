@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   applyLensClick,
   buildChipGroups,
-  buildChipModels,
   buildTaxonomyLabelResolver,
   isLensMove,
   pruneCoveredParked,
@@ -68,57 +67,10 @@ const labelCopy = {
 
 const resolve = buildTaxonomyLabelResolver(taxonomy, labelCopy);
 
-describe("buildChipModels (E2h SPOT)", () => {
-  it("ordning: region → municipality → occupationGroup → employmentType → worktimeExtent → q-ord", () => {
-    const chips = buildChipModels(state, resolve, { includeQ: true });
-    expect(chips.map((c) => c.label)).toEqual([
-      "Stockholms län",
-      "Solna",
-      "Systemutvecklare",
-      "Vikariat",
-      "Heltid",
-      "volvo",
-      "lastbil",
-    ]);
-  });
+const sokord = (q: string) =>
+  buildChipGroups({ ...state, q }, resolve).find((g) => g.id === "sokord")?.chips;
 
-  it("includeQ utelämnad → bara dimension-chips (toolbar-fallet)", () => {
-    const chips = buildChipModels(state, resolve);
-    expect(chips.map((c) => c.axis)).toEqual([
-      "region",
-      "municipality",
-      "occupationGroup",
-      "employmentType",
-      "worktimeExtent",
-    ]);
-  });
-
-  it("Klass 2 — anställningsform/omfattning-chips bär rätt axel + label", () => {
-    const chips = buildChipModels(state, resolve);
-    const et = chips.find((c) => c.axis === "employmentType");
-    const wt = chips.find((c) => c.axis === "worktimeExtent");
-    expect(et).toEqual({
-      axis: "employmentType",
-      value: "et_vikariat",
-      label: "Vikariat",
-    });
-    expect(wt).toEqual({
-      axis: "worktimeExtent",
-      value: "wt_heltid",
-      label: "Heltid",
-    });
-  });
-
-  it("okänt conceptId → 'Okänd kod' (graceful, ADR 0043)", () => {
-    const chips = buildChipModels(
-      { ...state, region: ["STALE_id_123"] },
-      resolve,
-    );
-    expect(chips[0]!.label).toBe("Okänd kod (STALE_id_123)");
-  });
-});
-
-describe("removeChipFromState (E2h SPOT — fält-× = toolbar-×)", () => {
+describe("removeChipFromState", () => {
   it("dimension-chip: filtrerar bort conceptId ur rätt axel", () => {
     const next = removeChipFromState(state, {
       axis: "municipality",
@@ -151,27 +103,21 @@ describe("removeChipFromState (E2h SPOT — fält-× = toolbar-×)", () => {
   });
 
   it("#2143: ett uteslutet q-ord bär sitt rena ord; ett vanligt gör det inte", () => {
-    const chips = buildChipModels(
-      { ...state, q: "volvo -deltid" },
-      resolve,
-      { includeQ: true },
-    ).filter((c) => c.axis === "q");
-    expect(chips).toEqual([
+    expect(sokord("volvo -deltid")).toEqual([
       { axis: "q", value: "volvo", label: "volvo" },
       { axis: "q", value: "-deltid", label: "-deltid", excludedTerm: "deltid" },
     ]);
   });
 
   it("#2143: ett komma-limmat minus-ord i en URL-q blir en uteslutning, som servern läser det", () => {
-    const chips = buildChipModels(
-      { ...state, q: "systemutvecklare,-deltid" },
-      resolve,
-      { includeQ: true },
-    ).filter((c) => c.axis === "q");
-    expect(chips).toEqual([
+    expect(sokord("systemutvecklare,-deltid")).toEqual([
       { axis: "q", value: "systemutvecklare", label: "systemutvecklare" },
       { axis: "q", value: "-deltid", label: "-deltid", excludedTerm: "deltid" },
     ]);
+  });
+
+  it("ett ord en extern URL upprepar i annan skiftläge är en chip (E2h Minor 1)", () => {
+    expect(sokord("volvo Volvo")).toEqual([{ axis: "q", value: "volvo", label: "volvo" }]);
   });
 
   it("q-chip: tar bort ordet (case-insensitivt) och joinar om", () => {
@@ -235,29 +181,22 @@ describe("the occupation-name axis (#2199)", () => {
   const names = (_axis: string, id: string) =>
     id === "z5AM_ayf_WcL" ? "Projektledare, IT" : resolve("region", id);
 
-  it("puts the name chip right after the group chips, in the same dimension", () => {
-    const chips = buildChipModels(withName, names);
-    expect(chips.map((c) => c.axis)).toEqual([
-      "region",
-      "municipality",
-      "occupationGroup",
-      "occupationName",
-      "employmentType",
-      "worktimeExtent",
+  it("the name shares the Yrke row with the group, after it", () => {
+    const yrke = buildChipGroups(withName, names).find((g) => g.id === "yrke");
+    expect(yrke?.chips.map((c) => [c.axis, c.value])).toEqual([
+      ["occupationGroup", "MVqp_eS8_kDZ"],
+      ["occupationName", "z5AM_ayf_WcL"],
     ]);
-    expect(chips[3]).toEqual({
-      axis: "occupationName",
-      value: "z5AM_ayf_WcL",
-      label: "Projektledare, IT",
-    });
   });
 
-  it("removing the name chip touches only the name axis", () => {
-    const chip = buildChipModels(withName, names).find(
-      (c) => c.axis === "occupationName",
-    );
-    expect(chip).toBeDefined();
-    expect(removeChipFromState(withName, chip!)).toEqual(state);
+  it("removing the name touches only the name axis", () => {
+    expect(
+      removeChipFromState(withName, {
+        axis: "occupationName",
+        value: "z5AM_ayf_WcL",
+        label: "Projektledare, IT",
+      }),
+    ).toEqual(state);
   });
 });
 
@@ -709,6 +648,25 @@ describe("isLensMove (#2366)", () => {
     const next = applyLensClick(all, "ort", { kind: "value", axis: "municipality", value: "m1" })!;
     expect(isLensMove(all, { ...next, q: "kotlin" })).toBe(false);
     expect(isLensMove(all, { ...next, remote: true })).toBe(false);
+  });
+
+  // code-reviewer Major 1 (PR #2372): a lens click that drops a covered value is still one.
+  it("a lens click that drops a value its active wider value covers is one, given the parents", () => {
+    const from = lensState({ occupationGroup: ["g1"], occupationName: ["n1"] });
+    const next = applyLensClick(
+      from,
+      "yrke",
+      { kind: "value", axis: "occupationGroup", value: "g1" },
+      { n1: "g1" },
+    )!;
+    expect(isLensMove(from, next, { n1: "g1" })).toBe(true);
+    expect(isLensMove(from, next)).toBe(false);
+  });
+
+  it("a value gone with no active wider value is not, even given the parents", () => {
+    const from = lensState({ occupationGroup: ["g1", "g2"], occupationName: ["n1"] });
+    const next = lensState({ occupationGroup: ["g2"] }, { occupationGroup: ["g1"] });
+    expect(isLensMove(from, next, { n1: "g1" })).toBe(false);
   });
 
   it("no change at all, or a sort change, is not", () => {

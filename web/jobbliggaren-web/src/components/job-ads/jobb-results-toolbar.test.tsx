@@ -164,7 +164,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
   });
 
   // Param-bevarande: "Dölj ansökta"-toggle:n ägs nu av hero-raden, men toolbarens
-  // egna navigeringar (sort/Rensa) MÅSTE bära ?doljAnsokta=on vidare — annars
+  // sort MÅSTE bära ?doljAnsokta=on vidare — annars
   // återaktiveras ansökta jobb tyst (samma felklass som matchningOff, nextjs-ui-
   // engineer Major 2026-06-30).
   it("sort-byte bevarar ?doljAnsokta=on (toggle:n ägs av hero:n)", async () => {
@@ -218,9 +218,6 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     });
   });
 
-  // #454 PR-0 — toolbar-lokal arbetsgivar-chip (grad-chips-mönstret): renderas
-  // när ?employer= är aktiv, formaterad NNNNNN-NNNN, × committar som varje annan sök-chip (#1471;
-  // grad-chipsen är runtime-view-state och navigerar fortsatt utan commit).
   it("sort-byte bevarar employer (param-bevarande-basen)", async () => {
     const user = userEvent.setup();
     renderToolbar({ employer: ["5560125790"] });

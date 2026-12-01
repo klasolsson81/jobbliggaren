@@ -57,7 +57,7 @@ services:
     restart: unless-stopped
 
   redis-dev:
-    image: redis:8.10-alpine
+    image: redis:8.12-alpine
     container_name: jobbliggaren-redis-dev
     command: ["redis-server", "--aclfile", "/run/redis-policy/users.acl"]
     ports:
@@ -87,7 +87,7 @@ services:
     # mount is not. The deploy service's memory limits are left out here: they answer a hostile peer on
     # a shared host, which a developer's machine does not have.
     # `appsettings.Development.json` points the Api at the port below.
-    image: redis:8.10-alpine
+    image: redis:8.12-alpine
     container_name: jobbliggaren-redis-volatile-dev
     command:
       - redis-server
@@ -191,7 +191,7 @@ services:
     restart: unless-stopped
 
   redis-test:
-    image: redis:8.10-alpine
+    image: redis:8.12-alpine
     container_name: jobbliggaren-redis-test
     profiles: ["test", "full"]
     ports:

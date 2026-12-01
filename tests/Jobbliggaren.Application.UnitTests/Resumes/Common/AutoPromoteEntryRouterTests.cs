@@ -215,6 +215,55 @@ public class AutoPromoteEntryRouterTests
         saved.Sections.ShouldHaveSingleItem().Heading.ShouldBe("ARBETSLIVSERFARENHET");
     }
 
+    [Fact]
+    public void Gate_ARepeatedHeadingWhoseFirstOccurrenceHasAnIntro_TakesTheEntryAtItsOwnOffset_AcceptedAndKnown()
+    {
+        // senior-cto-advisor R4, addition 1: the second occurrence repeats the heading byte for byte
+        // and has no lead, so exactly one section carries the heading, the first occurrence's. The
+        // entry is inserted at its own occurrence's offset, 0, which is above the other's intro. The
+        // text stays verbatim and under the user's own heading.
+        string[] intro = ["Uppdragen nedan är ett urval av mina anställningar."];
+
+        var saved = Saved(Gate(Section(Experience, intro, EntryOne), Section(Experience, Freelance, EntryTwo)));
+
+        saved.Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines).ShouldBe([Freelance, intro]);
+    }
+
+    [Fact]
+    public void Gate_ASectionTheSaveCreates_ComesAfterEveryExistingSection_AcceptedAndKnown()
+    {
+        // senior-cto-advisor R4, addition 2: order between sections is not a contract. The moved job's
+        // occurrence ("Anställningar") stands before Utbildning in the document, but its new section is
+        // placed after the section the segmenter made for Utbildning's intro.
+        string[] educationIntro = ["Jag har studerat både teknik och ekonomi."];
+
+        var saved = Saved(Gate(Section("Anställningar", Freelance, EntryOne),
+            Section("Utbildning", educationIntro, Degree)));
+
+        saved.Sections.Select(s => s.Heading).ShouldBe(["Utbildning", "Anställningar"]);
+    }
+
+    [Fact]
+    public void Route_AnOffsetPastTheSectionsEnd_IsDeclaredUnreachable_AndTheEntryIsAppendedNotLost()
+    {
+        // Declared unreachable (AutoPromoteEntryRouter.Place): the segmenter writes the offset and the
+        // section in one pass, so the offset never passes the section's end. The only claim made here
+        // is that, were the invariant to break, the entry would be appended rather than lost.
+        var content = new ParsedResumeContent(
+            new ParsedContact(null, "testa@example.com", null, null),
+            experience:
+            [
+                new ParsedExperience("Testledare", "Kund Ett AB", "2020 – 2023", "Testledare — Kund Ett AB\n2020 – 2023",
+                    SectionHeading: Experience),
+                new ParsedExperience("Frilansande fotograf", null, null, "Frilansande fotograf\nFotograferade bröllop.",
+                    SectionHeading: Experience, RoutedEntriesBefore: 5),
+            ],
+            sections: [new ParsedSection(Experience, [new ParsedSectionEntry(null, ["Ett urval."])])]);
+
+        AutoPromoteEntryRouter.Route(content).Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines)
+            .ShouldBe([["Ett urval."], ["Frilansande fotograf", "Fotograferade bröllop."]]);
+    }
+
     // ── What the aggregate could not hold stays where it is ─────────────────────────────
 
     [Fact]

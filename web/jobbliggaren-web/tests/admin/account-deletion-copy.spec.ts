@@ -35,7 +35,7 @@ const COPY = {
     retentionJob: "Därefter rensar den dagliga raderingskörningen kontot och dess uppgifter permanent",
     securityHeading: "Säkerhet",
     securityKey: "tas din krypteringsnyckel bort ur den aktiva databasen.",
-    securityBackups: "Äldre säkerhetskopior kan innehålla uppgifter och nycklar tills kopiorna gallras enligt sina separata lagringstider.",
+    securityBackups: "Varje kopia av databasen raderas automatiskt efter 30 dagar.",
     securitySeparate: "Kontoraderingen tar inte bort säkerhetskopior omedelbart.",
   },
   en: {
@@ -58,7 +58,7 @@ const COPY = {
     retentionJob: "After that, the daily deletion job permanently removes the account and its data",
     securityHeading: "Security",
     securityKey: "your encryption key is removed from the active database.",
-    securityBackups: "Older backups may contain data and keys until those backups expire under their separate retention periods.",
+    securityBackups: "Each copy of the database is deleted automatically after 30 days.",
     securitySeparate: "Account deletion does not remove backups immediately.",
   },
 } as const;

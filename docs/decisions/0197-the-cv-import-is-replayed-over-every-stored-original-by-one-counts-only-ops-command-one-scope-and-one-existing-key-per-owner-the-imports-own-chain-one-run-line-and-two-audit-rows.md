@@ -91,7 +91,6 @@ The line is `JBL_CV_IMPORT_REPLAY ` and the record serialised as camel-case JSON
 - The mode's handler catches what escapes composition or the runner's own handling, and of an exception only its type name is printed. The runner turns its own failures into a `Failed` record. A line that cannot be written ends the mode with exit code 1.
 - The mode writes exactly one stdout line and never a log line. A test over the real CLI process asserts exactly one `JBL_CV_IMPORT_REPLAY` line, an empty stderr, the sentinel string and the synthetic personnummer nowhere, exit 0 and two audit rows. Another test makes the chain throw an exception that quotes the sentinel in its `Message`, its `InnerException` and its `Data`, and finds it nowhere in the line, the output or the audit payloads.
 - **The command is `docker compose … run --rm cv-import-replay`, and `--rm` is load-bearing:** the json-file log driver keeps a container's stdout and stderr until the container is removed.
-- One callback runs off the awaited chain: the SIGTERM handler, on the runtime's signal thread. It marks the signal as handled and starts the run's cancellation as a task (`CancellationTokenSource.CancelAsync`), so a cancellation callback that throws faults that task. `DOTNET_EnableDiagnostics` is `0` on the service.
 
 ### D8 — The audit rows: a start row that gates the run, an end row after the last scope
 
@@ -300,7 +299,6 @@ Not asked again: K1 (answered "(A) Ja, på villkoren") and K2 (answered; see 13.
 
 - **13.5 R-L8**, "an end row in `finally`": the end row is written after the try block that holds the run, in code that runs for every result once a start row exists, under its own 5 s limit; and the mode catches SIGTERM so that the row is written on `docker stop` (D8).
 - **13.5 R-L4**, "the mode's own outermost handler prints an exception type name only": the type name is the `failure` field of the one run line and not a separate line (D6, D7).
-- **13.5 R-L4**, "nothing runs off the awaited path": the SIGTERM handler does (D7).
 - **13.5 R-L1**, "the decrypted byte buffer zeroed per file": what is zeroed is the replay's own buffer. The extractor's copies of those bytes are not (*Residuals*).
 - **13.2 K5**, "measured by one `SELECT count(*)` over `resume_files`": the measurement is recorded under *Evidence* as one SELECT of totals over `resume_files` joined to `parsed_resumes` and `job_seekers`. It gives the same 116, and the adopted text describes it more narrowly.
 

@@ -56,6 +56,8 @@
     <Compile Include="..\Shared\TestFacets.cs" Link="Shared\TestFacets.cs" />
     <Compile Include="..\Shared\TestKeywordExtraction.cs" Link="Shared\TestKeywordExtraction.cs" />
     <Compile Include="..\Shared\TestIds.cs" Link="Shared\TestIds.cs" />
+    <!-- #2365 L8a - real PDF bytes, shared with the replay's integration tests in the Worker project. -->
+    <Compile Include="..\Shared\CvPdfFixtures.cs" Link="Shared\CvPdfFixtures.cs" />
     <Compile Include="..\Shared\RecordingLogger.cs" Link="Shared\RecordingLogger.cs" />
     <Compile Include="..\Shared\ScriptedGoogle.cs" Link="Shared\ScriptedGoogle.cs" />
     <Compile Include="..\Shared\GoogleUserInfoShapes.cs" Link="Shared\GoogleUserInfoShapes.cs" />

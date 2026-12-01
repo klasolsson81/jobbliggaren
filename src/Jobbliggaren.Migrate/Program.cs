@@ -13,6 +13,9 @@
 //   Jobbliggaren.Migrate ensure-extensions -> CREATE EXTENSION (master-creds)
 //   Jobbliggaren.Migrate schema   -> Phase E (EF Core Database.MigrateAsync, app-creds)
 //   Jobbliggaren.Migrate explain-search -> diagnostik (EXPLAIN ANALYZE, app-creds)
+//   Jobbliggaren.Migrate rewrap-master-key -> offline master-key rotation (ops profile, #198)
+//   Jobbliggaren.Migrate replay-cv-import -> counts-only replay of the CV import (ops profile,
+//     ADR 0197); prints one record line and no log line, see CvImportReplayMode
 //
 // Saknad arg eller okänd arg -> exit 1 med usage-text.
 //
@@ -110,6 +113,7 @@ try
         "explain-search" => await RunExplainSearchAsync(log, cts.Token),
         "schema" => await RunSchemaAsync(log, cts.Token),
         "rewrap-master-key" => await RunRewrapMasterKeyAsync(log, cts.Token),
+        CvImportReplayMode.Name => await CvImportReplayMode.RunAsync(Console.Out, cts.Token),
         _ => UsageError(log),
     };
 }
@@ -208,7 +212,7 @@ static async Task<int> RunInitAsync(ILogger log, CancellationToken ct)
 // bygger AppDbContext programmatiskt, kör Database.MigrateAsync. Idempotent.
 // #198 gate M-3 — offline master-key rotation.
 //
-// WHY IT LIVES HERE. Migrate has no DI container and builds AppDbContext through
+// WHY IT LIVES HERE. This mode builds no DI container and builds AppDbContext through
 // MigrationsOptionsFactory, i.e. WITHOUT the field-encryption interceptors. That is exactly what
 // this operation needs: raw access to user_data_keys, no audit side-effects, and no DEK-bearing
 // aggregate materialised in a system job. It also already resolves secrets through MigrateEnv,
@@ -232,7 +236,7 @@ static async Task<int> RunRewrapMasterKeyAsync(ILogger log, CancellationToken ct
 
     MigrateLog.RewrapStart(log, retiringKeyId, incomingKeyId);
 
-    // Both providers are constructed by hand — Migrate has no DI. Using the real provider rather
+    // Both providers are constructed by hand — this mode has no DI. Using the real provider rather
     // than re-implementing the crypto is the point: same AAD, same layout, same fail-closed
     // guards as production, because it is the same code.
     var rewrapper = new MasterKeyRewrapper(

@@ -70,11 +70,12 @@ readonly COMPOSE_PROJECT="jobbliggaren-prod"
 readonly CHANNEL_TAG="dev"
 readonly APPLIED_TAG="applied"
 readonly -a RELEASE_IMAGES=(api worker migrate web caddy)
-# Every compose service that runs one of our images, and the image it must run. `migrate-rewrap` is the
-# operations profile's service and runs the release's migrate image — the binding is checked here, not
-# assumed from the compose file.
-readonly -A SERVICE_IMAGE=([caddy]=caddy [web]=web [api]=api [worker]=worker [migrate]=migrate [migrate-rewrap]=migrate)
-# Services the postcondition reads after an apply (migrate-rewrap never starts with `up`).
+# Every compose service that runs one of our images, and the image it must run. `migrate-rewrap` and
+# `cv-import-replay` are the operations profile's services and run the release's migrate image — the
+# binding is checked here, not assumed from the compose file. Both are handed the master key, so an
+# image other than the release's own must refuse the apply.
+readonly -A SERVICE_IMAGE=([caddy]=caddy [web]=web [api]=api [worker]=worker [migrate]=migrate [migrate-rewrap]=migrate [cv-import-replay]=migrate)
+# Services the postcondition reads after an apply (the operations profile's never start with `up`).
 readonly -a APPLIED_SERVICES=(caddy web api worker migrate)
 
 # Upstream images we deliberately do not verify, named one by one; the trust decision for them is the

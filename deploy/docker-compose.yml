@@ -104,8 +104,9 @@ x-app-secrets-mount: &app-secrets-mount
   # without restating the path. YAML merges maps, never sequences, so `<<:` cannot do this.
   - &app-secrets-entry /run/jobbliggaren/secrets:/run/app-secrets:ro
 
-# ONE definition, two consumers: `migrate` (schema, every `up`) and `migrate-rewrap` (the
-# master-key rotation, ops profile only). Duplicating the string would let host, port, database,
+# ONE definition, three consumers: `migrate` (schema, every `up`), `migrate-rewrap` (the
+# master-key rotation, ops profile only) and `cv-import-replay` (ops profile only).
+# Duplicating the string would let host, port, database,
 # role or SSL mode drift between them — and the copy that drifts unnoticed would be the
 # rotation's, which runs once a year and is therefore discovered last. Same argument the
 # x-app-secrets anchor makes for api and worker.

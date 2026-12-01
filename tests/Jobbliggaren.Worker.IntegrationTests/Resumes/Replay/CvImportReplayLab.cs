@@ -7,6 +7,7 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Commands.ImportResume;
+using Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
@@ -102,14 +103,10 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         replay.GetRequiredService<CvImportReplayRunner>().RunAsync(
             Commit, CvImportReplayRegistration.CreateAuditTrail(fixture.ConnectionString), ct);
 
-    internal static StatedReleaseCommit Commit
-    {
-        get
-        {
-            StatedReleaseCommit.TryParse("d93236624", out var commit).ShouldBeTrue();
-            return commit!;
-        }
-    }
+    internal static StatedReleaseCommit Commit =>
+        StatedReleaseCommit.TryParse("d93236624", out var commit)
+            ? commit
+            : throw new InvalidOperationException("The test commit must parse.");
 
     /// <summary>Empties the tables the replay reads and seeds the taxonomy through the real seeder.</summary>
     internal async Task ResetAsync(CancellationToken ct)
@@ -201,6 +198,15 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         var seeker = await db.JobSeekers.SingleAsync(js => js.Id == owner, ct);
         seeker.SoftDelete(scope.ServiceProvider.GetRequiredService<IDateTimeProvider>());
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>The real retention sweep, run as if the date were <paramref name="now"/>.</summary>
+    internal async Task RunRetentionSweepAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        using var scope = fixture.Services.CreateScope();
+        await ActivatorUtilities
+            .CreateInstance<ParsedResumeRetentionJob>(scope.ServiceProvider, (IDateTimeProvider)new FixedClock(now))
+            .RunAsync(ct);
     }
 
     internal async Task ExecuteAsync(string sql, CancellationToken ct, params object[] parameters)

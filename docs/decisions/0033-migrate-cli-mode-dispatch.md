@@ -272,7 +272,7 @@ det slutgiltiga VPS-`MIGRATE_SSL_MODE`-värdet (`Disable` på privat bridge vs i
 
 1. **The arm and the usage text.** `Program.cs` dispatches `replay-cv-import` to `CvImportReplayMode`, and `MigrateLog.UsageError` names the mode.
 2. **A line contract in place of `MigrateLog`.** The mode writes exactly one stdout line, `JBL_CV_IMPORT_REPLAY <json>`, and never a log line: the container it composes has no logger provider. The exit code is 0 for a `Completed` or `BelowFloor` run and 1 for a `Failed` one.
-3. **Its own outermost handler.** The mode catches what escapes its composition or its runner, so `MigrateLog.MigrateFailed(log, ex)` never sees a replay exception. Of an exception only the type name is printed.
+3. **Its own handler.** The mode catches what escapes its composition or its runner. Of an exception only the type name is printed.
 4. **SIGTERM is handled in the mode** (`PosixSignalRegistration`), not by the dispatch. It cancels the signal and the run's token, so the run can stop and write its end audit row; without it .NET ends the process after its exit handlers.
 5. **Env contract additions** (the `_FILE` seam as for the other modes): `MIGRATE_APP_CONNECTION_STRING` (as for `schema`); `FieldEncryption__Provider`, `FieldEncryption__LocalMasterKeyBase64` and `FieldEncryption__LocalMasterKeyId`; and `CV_REPLAY_RELEASE_COMMIT`, the run's one argument (7 to 40 hexadecimal characters, not a secret, never echoed).
 6. **Started by one compose service only:** `cv-import-replay` under profile `ops`, never by `up` or the reconcile. `migrate`, the `schema` service, stays without any mount.

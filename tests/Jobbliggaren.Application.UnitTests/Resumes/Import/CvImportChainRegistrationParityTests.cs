@@ -6,13 +6,12 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 
-// The hosts and the replay register the taxonomy services of the import chain through one module. A
-// host that registered one of them a second way would let the replay measure another implementation
-// than the import runs, so the hosts' registration of each service is held to the module's.
+// The hosts and the replay register the taxonomy services of the import chain through one module, which
+// AddJobSources calls. What AddJobSources ends up registering for each of them is held to the module's.
 public class CvImportChainRegistrationParityTests
 {
     [Fact]
-    public void EveryServiceOfTheChainModule_IsWhatTheHostsResolve()
+    public void EveryServiceOfTheChainModule_IsWhatAddJobSourcesRegisters()
     {
         var chain = new ServiceCollection().AddCvImportChain();
         var hosts = new ServiceCollection().AddJobSources(new ConfigurationBuilder().Build());

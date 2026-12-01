@@ -25,7 +25,7 @@ recompute or store anything for a user: an earlier import keeps the proposals it
 5. **The host has room.** The service is limited to 1024 MiB and one CPU.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it
-stands, by Klas's decision as controller (ADR 0197).
+stands (ADR 0197).
 
 ## The command
 
@@ -88,8 +88,8 @@ Each of these, when above zero, before anything else is done with the run:
 1. **The processing register's run log** (the entry "Original-CV-filer"): the date, Klas's GO word for word, the release, and the
    run line. That entry is the durable record; the audit rows expire with the audit log's retention.
 2. The run left two rows in `audit_log`, `System.CvImportReplayStarted` and `System.CvImportReplayCompleted`, with the run id as
-   their aggregate id. A start row without its end row means the process was killed (out of memory, `SIGKILL`); say so in the run
-   log. On `docker stop` the run stops at its next file and writes its end row, if it gets there within the stop's grace period.
+   their aggregate id. A start row without its end row means the process was killed (out of memory, `SIGKILL`), or the end row could
+   not be written, in which case the run line says `Failed`; say so in the run log. On `docker stop` the run stops at its next file and writes its end row, if it gets there within the stop's grace period.
 3. Compare with the run before it. The series never extends any retention: a file its owner deleted, or the retention sweep
    removed, is simply no longer in the cohort.
 
@@ -99,7 +99,7 @@ Each of these, when above zero, before anything else is done with the run:
 |---|---|
 | `result: Failed`, `statedReleaseCommit: null`, `failure: System.FormatException` | The commit was not a commit id. Nothing was read. |
 | `result: Failed`, `statedReleaseCommit: null`, another `failure` | The run could not be composed: a missing key file, an unusable master key. Nothing was read. |
-| `result: Failed` with a commit and no start row in `audit_log` | The instrument check failed before the run started: the seeded taxonomy is not the one this release embeds. Nothing but reference data was read. |
+| `result: Failed` with a commit and no start row in `audit_log` | The run stopped before its start row: the instrument check failed (the seeded taxonomy is not the one this release embeds), or the start row could not be written. No stored original was read. |
 | `result: Failed` with a commit and both rows | The run started and stopped. No total is reported. |
 
 Only the type name of a failure is ever printed. Do not go looking for the message in a container log: there is none, by design.

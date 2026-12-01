@@ -74,7 +74,7 @@ public sealed class CvImportReplayRunner(
     private async Task<CvImportReplayRecord> ReplayCohortAsync(
         CvImportReplayRun run, CancellationToken cancellationToken)
     {
-        var snapshot = await cohort.ReadAsync(run.Cutoff, cancellationToken);
+        var snapshot = await cohort.ReadAsync(cancellationToken);
         var accounting = snapshot.Accounting;
         var items = snapshot.WorkItems;
 

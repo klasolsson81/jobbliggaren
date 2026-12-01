@@ -254,7 +254,7 @@ public class AuditingLayerTests
     {
         var consumers = Types.InAssembly(typeof(AppDbContext).Assembly)
             .That()
-            .HaveDependencyOn(SystemEventAuditorFqn)
+            .HaveDependencyOnAny(SystemEventAuditorFqn, "Jobbliggaren.Infrastructure.Auditing.SystemEventAuditor")
             .GetTypes()
             .Select(t => t.Name)
             .ToList();

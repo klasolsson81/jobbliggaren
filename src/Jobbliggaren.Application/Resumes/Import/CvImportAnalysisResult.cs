@@ -12,6 +12,7 @@ namespace Jobbliggaren.Application.Resumes.Import;
 /// </summary>
 public sealed class CvImportAnalysisResult(
     CvExtractionResult extraction,
+    bool segmented,
     IReadOnlyList<PersonnummerMatch> bodyPersonnummerMatches,
     ParsedResumeContent content,
     ResumeLanguage language,
@@ -20,6 +21,10 @@ public sealed class CvImportAnalysisResult(
     IReadOnlyList<ProposedSkill> skillProposals)
 {
     public CvExtractionResult Extraction { get; } = extraction;
+
+    /// <summary>True when the extraction gave usable text and the chain segmented it. False when it
+    /// recorded a failed confidence instead.</summary>
+    public bool Segmented { get; } = segmented;
 
     /// <summary>The personnummer the scan found in the file's own text. A file name is not part of the
     /// analysis; the import scans it separately.</summary>

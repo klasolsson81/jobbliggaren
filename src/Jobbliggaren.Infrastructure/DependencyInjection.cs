@@ -1245,7 +1245,10 @@ public static class DependencyInjection
         var fieldEncryptionProvider = configuration[
             $"{Security.FieldEncryptionOptions.SectionName}:Provider"];
         if (!string.IsNullOrWhiteSpace(fieldEncryptionProvider)
-            && !string.Equals(fieldEncryptionProvider, "Local", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(
+                fieldEncryptionProvider,
+                Security.FieldEncryptionOptions.LocalProvider,
+                StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException(
                 $"FieldEncryption:Provider='{fieldEncryptionProvider}' stöds inte. " +

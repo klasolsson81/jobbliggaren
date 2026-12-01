@@ -73,7 +73,10 @@ public static class CvImportReplayRegistration
 
     /// <summary>The writer of a run's two audit rows. Deliberately not a service: see
     /// <see cref="ICvImportReplayAuditTrail"/>.</summary>
-    public static ICvImportReplayAuditTrail CreateAuditTrail(string appConnectionString)
+    public static ICvImportReplayAuditTrail CreateAuditTrail(string appConnectionString) =>
+        new CvImportReplayAuditTrail(AuditConnectionString(appConnectionString));
+
+    internal static string AuditConnectionString(string appConnectionString)
     {
         var builder = new NpgsqlConnectionStringBuilder(appConnectionString)
         {
@@ -84,7 +87,7 @@ public static class CvImportReplayRegistration
         };
         RefuseErrorDetail(builder);
 
-        return new CvImportReplayAuditTrail(builder.ConnectionString);
+        return builder.ConnectionString;
     }
 
     internal static string ReadOnlyConnectionString(string appConnectionString)
@@ -116,7 +119,8 @@ public static class CvImportReplayRegistration
     private static void EnsureValid(FieldEncryptionOptions fieldEncryption)
     {
         if (!string.IsNullOrWhiteSpace(fieldEncryption.Provider)
-            && !string.Equals(fieldEncryption.Provider, "Local", StringComparison.OrdinalIgnoreCase))
+            && !string.Equals(
+                fieldEncryption.Provider, FieldEncryptionOptions.LocalProvider, StringComparison.OrdinalIgnoreCase))
         {
             throw new InvalidOperationException("The field-encryption provider is not the local one.");
         }

@@ -18,20 +18,16 @@ internal static class ReplayTestData
 {
     public const string SyntheticPersonnummer = "811218-9876";
 
-    public static StatedReleaseCommit Commit
-    {
-        get
-        {
-            StatedReleaseCommit.TryParse("d93236624", out var commit).ShouldBeTrue();
-            return commit!;
-        }
-    }
+    public static StatedReleaseCommit Commit =>
+        StatedReleaseCommit.TryParse("d93236624", out var commit)
+            ? commit
+            : throw new InvalidOperationException("The test commit must parse.");
 
     public static CvImportAnalysisResult Analysis(
         SectionConfidenceLevel? skillsLevel = SectionConfidenceLevel.Confident,
         int skillProposals = 0,
         int occupationCandidates = 0,
-        CvExtractionStatus status = CvExtractionStatus.Extracted,
+        bool segmented = true,
         string rawText = "Anna Andersson\nKompetenser\nC#",
         bool personnummerInText = false)
     {
@@ -40,7 +36,10 @@ internal static class ReplayTestData
             : [];
 
         return new CvImportAnalysisResult(
-            new CvExtractionResult(rawText, status, string.Empty, string.Empty),
+            segmented
+                ? new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty)
+                : new CvExtractionResult(string.Empty, CvExtractionStatus.NoTextLayer, string.Empty, string.Empty),
+            segmented,
             personnummerInText ? PersonnummerScanner.Scan(SyntheticPersonnummer) : [],
             ParsedResumeContent.Empty,
             ResumeLanguage.Sv,

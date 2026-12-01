@@ -30,7 +30,18 @@ internal sealed class CvImportOwnerSession(
     IBinaryFieldOpener opener,
     CvImportAnalysis analysis)
 {
+    private readonly TimeSpan _perFileLimit = CvImportReplayPolicy.PerFileLimit;
     private JobSeekerId? _owner;
+
+    /// <summary>A shorter limit, so a test can reach the timed-out path without waiting a minute.</summary>
+    internal CvImportOwnerSession(
+        AppDbContext db,
+        ICurrentDataOwner currentOwner,
+        ExistingDataKeyWarmer warmer,
+        IBinaryFieldOpener opener,
+        CvImportAnalysis analysis,
+        TimeSpan perFileLimit)
+        : this(db, currentOwner, warmer, opener, analysis) => _perFileLimit = perFileLimit;
 
     /// <summary>False when the owner has no key row. Throws <see cref="CryptographicException"/> when
     /// the key exists and does not open.</summary>
@@ -64,6 +75,7 @@ internal sealed class CvImportOwnerSession(
             return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedOpen);
         }
 
+        CvImportAnalysisResult result;
         try
         {
             // The stored content type is the canonical one the import derived, so a file whose bytes no
@@ -72,19 +84,20 @@ internal sealed class CvImportOwnerSession(
                 return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis);
 
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(CvImportReplayPolicy.PerFileLimit);
+            limit.CancelAfter(_perFileLimit);
             try
             {
-                var result = await analysis.AnalyseAsync(plaintext, kind, limit.Token).ConfigureAwait(false);
-                return CvImportReplayClassifier.Classify(result);
+                result = await analysis.AnalyzeAsync(plaintext, kind, limit.Token).ConfigureAwait(false);
             }
-            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            catch (OperationCanceledException)
+                when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
             {
                 return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.TimedOut);
             }
             // A file the chain cannot read is counted under its stage. The exception may quote the
-            // file, so nothing of it is read, kept or rethrown.
-            catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
+            // file, so nothing of it is read, kept or rethrown. A cancelled run is not a file's failure.
+            catch (Exception ex) when (ex is not OutOfMemoryException
+                && !(ex is OperationCanceledException && cancellationToken.IsCancellationRequested))
             {
                 return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis);
             }
@@ -93,6 +106,10 @@ internal sealed class CvImportOwnerSession(
         {
             CryptographicOperations.ZeroMemory(plaintext);
         }
+
+        // Outside the handler above: a fault in the instrument's own classification stops the run and
+        // is not counted as a file the import could not read.
+        return CvImportReplayClassifier.Classify(result);
     }
 
     private async Task<byte[]?> ReadSealedContentAsync(CvImportReplayWorkItem item, CancellationToken cancellationToken)

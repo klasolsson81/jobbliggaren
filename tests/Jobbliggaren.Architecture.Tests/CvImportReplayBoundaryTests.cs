@@ -20,6 +20,8 @@ public class CvImportReplayBoundaryTests
     private const string ApplicationReplay = "Jobbliggaren.Application.Resumes.Replay";
     private const string InfrastructureReplay = "Jobbliggaren.Infrastructure.Resumes.Replay";
 
+    private const string ConcreteAuditor = "Jobbliggaren.Infrastructure.Auditing.SystemEventAuditor";
+
     private static readonly string Opener = typeof(IBinaryFieldOpener).FullName!;
     private static readonly string Warmer = typeof(ExistingDataKeyWarmer).FullName!;
 
@@ -104,19 +106,20 @@ public class CvImportReplayBoundaryTests
     [Fact]
     public void Migrate_DoesNotUseTheSystemEventAuditorItself()
     {
+        // The audit trail builds the concrete auditor, so the sweep names the type as well as its port.
         ProductionAssemblies.Migrate.ArchTypes()
             .That()
-            .HaveDependencyOn(typeof(ISystemEventAuditor).FullName!)
+            .HaveDependencyOnAny(typeof(ISystemEventAuditor).FullName!, ConcreteAuditor)
             .GetTypes()
             .ShouldBeEmpty();
 
         // The vacuity guard for the sweep above: the same sweep finds the audit trail in Infrastructure.
         ProductionAssemblies.Infrastructure.ArchTypes()
             .That()
-            .HaveDependencyOn(typeof(ISystemEventAuditor).FullName!)
+            .HaveDependencyOnAny(typeof(ISystemEventAuditor).FullName!, ConcreteAuditor)
             .GetTypes()
             .Select(DeclaringName)
-            .ShouldContain("Jobbliggaren.Infrastructure.Auditing.SystemEventAuditor");
+            .ShouldContain("Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayAuditTrail");
     }
 
     private static List<string> DependantsOf(string typeOrNamespace) =>

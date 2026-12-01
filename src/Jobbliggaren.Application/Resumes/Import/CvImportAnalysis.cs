@@ -25,7 +25,7 @@ public sealed class CvImportAnalysis(
     // Bounds the in-memory taxonomy scan a long CV can fan out (the DoS/UX bound, CTO Decision 2).
     private const int MaxDerivationSources = 40;
 
-    public async ValueTask<CvImportAnalysisResult> AnalyseAsync(
+    public async ValueTask<CvImportAnalysisResult> AnalyzeAsync(
         ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
     {
         // Never throws on a degraded file: it returns a fallback status. It honours the token
@@ -46,8 +46,9 @@ public sealed class CvImportAnalysis(
         ResumeLanguage language;
         ParseConfidence confidence;
 
-        if (extraction.Status == CvExtractionStatus.Extracted
-            && !string.IsNullOrWhiteSpace(extraction.RawText))
+        var segmented = extraction.Status == CvExtractionStatus.Extracted
+            && !string.IsNullOrWhiteSpace(extraction.RawText);
+        if (segmented)
         {
             var segmentation = segmenter.Segment(extraction.RawText, extraction.Provenance);
             content = segmentation.Content;
@@ -84,7 +85,7 @@ public sealed class CvImportAnalysis(
             .ToList();
 
         return new CvImportAnalysisResult(
-            extraction, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals);
+            extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals);
     }
 
     // Tier 1 multi-signal sources (Klas 2026-06-21): the CV's occupation-bearing strings in priority

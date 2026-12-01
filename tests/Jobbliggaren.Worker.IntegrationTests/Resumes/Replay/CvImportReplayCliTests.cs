@@ -71,9 +71,30 @@ public sealed class CvImportReplayCliTests(WorkerTestFixture fixture) : IAsyncDi
         (await _lab.CountAsync("user_data_keys", Ct)).ShouldBe(keysBefore);
 
         // The compose service's memory limit is 1024 MiB. With the indexes loaded and these small files
-        // read, the process must sit well under half of it, so a stored original at the import's 10 MiB
-        // cap has the other half.
+        // read, the process sits under half of it.
+        run.PeakWorkingSetBytes.ShouldBeGreaterThan(0);
         (run.PeakWorkingSetBytes / (1024 * 1024)).ShouldBeLessThan(512);
+    }
+
+    [Fact]
+    public async Task ARunBelowTheFloor_ExitsZero_PrintsNoTotal_AndLeavesTwoAuditRows()
+    {
+        await _lab.ResetAsync(Ct);
+        var owner = await _lab.SeedOwnerAsync(Ct);
+        for (var i = 0; i < CvImportReplayPolicy.Floor - 1; i++)
+            await _lab.ImportAsync(owner, CvImportReplayLab.CvWithSkills, Ct);
+
+        var run = await InvokeAsync(commit: "d93236624");
+
+        run.ExitCode.ShouldBe(0);
+        run.StandardError.ShouldBeEmpty();
+        var line = run.StandardOutput.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .ShouldHaveSingleItem();
+        using var json = JsonDocument.Parse(line[CvImportReplayLine.Prefix.Length..]);
+        json.RootElement.GetProperty("result").GetString().ShouldBe("BelowFloor");
+        json.RootElement.GetProperty("totals").ValueKind.ShouldBe(JsonValueKind.Null);
+        (await _lab.ReplayAuditRowsAsync(Ct)).Select(row => row.EventType).ShouldBe(
+            [CvImportReplayStarted.EventTypeName, CvImportReplayCompleted.EventTypeName]);
     }
 
     [Fact]

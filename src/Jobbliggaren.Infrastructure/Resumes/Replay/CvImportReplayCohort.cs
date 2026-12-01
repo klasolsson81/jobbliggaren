@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes.Files;
@@ -16,15 +17,14 @@ namespace Jobbliggaren.Infrastructure.Resumes.Replay;
 /// </summary>
 internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImportReplayCohort
 {
-    public async Task<CvImportReplayCohortSnapshot> ReadAsync(
-        DateTimeOffset cutoff, CancellationToken cancellationToken)
+    public async Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         await using var command = db.Database.GetDbConnection().CreateCommand();
         command.CommandText = CvImportReplaySql.Cohort;
-        command.AddParameter(CvImportReplaySql.CutoffParameter, cutoff.ToUniversalTime());
+        command.AddParameter(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
         command.AddParameter(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
 
         int cohort = 0, pnrFlagged = 0, discardedParse = 0, ownerMissing = 0, ownerDeleting = 0;

@@ -39,7 +39,7 @@ internal sealed class CvImportReplayInputs
         var appConnectionString = Required("MIGRATE_APP_CONNECTION_STRING");
         var fieldEncryption = new FieldEncryptionOptions
         {
-            Provider = MigrateEnv.Resolve("FieldEncryption__Provider", getEnv, readFile) ?? "Local",
+            Provider = MigrateEnv.Resolve("FieldEncryption__Provider", getEnv, readFile) ?? FieldEncryptionOptions.LocalProvider,
             LocalMasterKeyBase64 = Required("FieldEncryption__LocalMasterKeyBase64"),
             LocalMasterKeyId = Required("FieldEncryption__LocalMasterKeyId"),
         };
@@ -47,7 +47,7 @@ internal sealed class CvImportReplayInputs
         if (!StatedReleaseCommit.TryParse(getEnv(ReleaseCommitVariable), out var commit))
             throw new FormatException($"'{ReleaseCommitVariable}' is not a commit id.");
 
-        return new CvImportReplayInputs(appConnectionString, fieldEncryption, commit!);
+        return new CvImportReplayInputs(appConnectionString, fieldEncryption, commit);
     }
 
     public override string ToString() => nameof(CvImportReplayInputs);

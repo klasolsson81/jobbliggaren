@@ -10,7 +10,7 @@ public sealed record CvImportReplayRun(
 /// name. A further member is a change security-auditor reviews (ADR 0197).
 ///
 /// <para><see cref="Totals"/> is present for a <see cref="CvImportReplayResult.Completed"/> run and for no
-/// other. The three factories are the only constructors, so a failed or below-floor run cannot carry a
+/// other. The factories are the only constructors, so a failed or below-floor run cannot carry a
 /// partial count that a later run could be subtracted from.</para>
 /// </summary>
 public sealed record CvImportReplayRecord

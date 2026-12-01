@@ -13,8 +13,7 @@ namespace Jobbliggaren.Migrate;
 /// (docs/runbooks/cv-import-replay.md).
 ///
 /// <para>It writes exactly one line to stdout, the run's record, and never a log line: the container it
-/// composes has no logger provider, and this handler is the outermost one, so an exception reaches
-/// neither <c>MigrateLog</c> nor the runtime. Of an exception only the type name is ever printed.</para>
+/// composes has no logger provider. Of an exception only the type name is ever printed.</para>
 /// </summary>
 internal static class CvImportReplayMode
 {
@@ -29,19 +28,21 @@ internal static class CvImportReplayMode
         Func<string, string> readFile,
         CancellationToken processToken)
     {
-        using var run = CancellationTokenSource.CreateLinkedTokenSource(processToken);
-
-        // Without this, SIGTERM ends the process after its exit handlers and the run's end row is never
-        // written. Cancelling the signal lets the run stop between two owners and write it.
-        using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
-        {
-            context.Cancel = true;
-            run.Cancel();
-        });
-
         CvImportReplayRecord record;
         try
         {
+            using var run = CancellationTokenSource.CreateLinkedTokenSource(processToken);
+
+            // Without this, SIGTERM ends the process after its exit handlers and the run's end row is
+            // never written. Cancelling the signal lets the run stop between two owners and write it.
+            using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
+            {
+                context.Cancel = true;
+                // Not awaited: the callbacks registered on the token run on the pool, so one that throws
+                // faults this task and not the signal thread.
+                _ = CancelQuietlyAsync(run);
+            });
+
             var inputs = CvImportReplayInputs.Read(getEnv, readFile);
 
             await using var services = new ServiceCollection()
@@ -60,7 +61,28 @@ internal static class CvImportReplayMode
             record = CvImportReplayRecord.Refused(new DateTimeProvider().UtcNow, ex.GetType());
         }
 
-        await stdout.WriteLineAsync(CvImportReplayLine.Format(record));
+        try
+        {
+            await stdout.WriteLineAsync(CvImportReplayLine.Format(record));
+        }
+        // The line could not be written. The exit code is what is left to say so.
+        catch (Exception)
+        {
+            return 1;
+        }
+
         return record.Result == CvImportReplayResult.Failed ? 1 : 0;
+    }
+
+    private static async Task CancelQuietlyAsync(CancellationTokenSource run)
+    {
+        try
+        {
+            await run.CancelAsync().ConfigureAwait(false);
+        }
+        // The run ended and disposed its source between the signal and this call.
+        catch (ObjectDisposedException)
+        {
+        }
     }
 }

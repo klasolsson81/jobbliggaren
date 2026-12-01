@@ -5,11 +5,11 @@ namespace Jobbliggaren.Application.Resumes.Replay.Abstractions;
 
 /// <summary>
 /// The cohort of a run, read from plain columns before anything is decrypted: how many stored originals
-/// there are at the cutoff, how many each exclusion takes, and the eligible files.
+/// there are at the series' cutoff (<see cref="CvImportReplayPolicy.Cutoff"/>), how many each exclusion takes, and the eligible files.
 /// </summary>
 public interface ICvImportReplayCohort
 {
-    Task<CvImportReplayCohortSnapshot> ReadAsync(DateTimeOffset cutoff, CancellationToken cancellationToken);
+    Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken);
 }
 
 public sealed record CvImportReplayCohortSnapshot(

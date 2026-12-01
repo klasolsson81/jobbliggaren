@@ -1,4 +1,3 @@
-using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Shouldly;
@@ -31,14 +30,10 @@ public class CvImportReplayClassifierTests
         outcome.SkillsSection.ShouldBe(CvImportReplaySkillsSection.NotFound);
     }
 
-    [Theory]
-    [InlineData(CvExtractionStatus.NoTextLayer, "")]
-    [InlineData(CvExtractionStatus.Empty, "")]
-    [InlineData(CvExtractionStatus.Extracted, "   \n ")]
-    public void Classify_NoUsableText_IsItsOwnClass(CvExtractionStatus status, string rawText)
+    [Fact]
+    public void Classify_AnAnalysisTheChainDidNotSegment_IsNoUsableText()
     {
-        var outcome = CvImportReplayClassifier.Classify(
-            ReplayTestData.Analysis(skillsLevel: null, status: status, rawText: rawText));
+        var outcome = CvImportReplayClassifier.Classify(ReplayTestData.Analysis(skillsLevel: null, segmented: false));
 
         outcome.Stage.ShouldBe(CvImportReplayFileStage.Processed);
         outcome.SkillsSection.ShouldBe(CvImportReplaySkillsSection.NoUsableText);
@@ -80,6 +75,8 @@ public class CvImportReplayClassifierTests
         CvImportReplayClassifier.Transition(hasParseRow, atImport, now).ShouldBe(expected);
     }
 
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): no caller passes Processed. Asserts only that the
+    // factory refuses it.
     [Fact]
     public void NotProcessed_RefusesTheProcessedStage()
     {

@@ -113,6 +113,8 @@ public class CvImportReplayRecordTests
         refused.Cutoff.ShouldBe(CvImportReplayPolicy.Cutoff);
     }
 
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): the runner builds the totals only after its own count
+    // check, with one entry per eligible file. Asserts only that totals that do not add up are refused.
     [Fact]
     public void Totals_ThatDoNotAddUp_AreRefused()
     {

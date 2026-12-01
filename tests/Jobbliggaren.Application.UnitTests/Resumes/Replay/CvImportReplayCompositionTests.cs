@@ -115,6 +115,19 @@ public class CvImportReplayCompositionTests
     }
 
     [Fact]
+    public void TheAuditRowsConnection_IsNotPooled_HasNoErrorDetail_AndDoesNotTryGssEncryption()
+    {
+        var connection = new NpgsqlConnectionStringBuilder(
+            CvImportReplayRegistration.AuditConnectionString(ConnectionString));
+
+        connection.Pooling.ShouldBeFalse();
+        connection.IncludeErrorDetail.ShouldBeFalse();
+        connection.GssEncryptionMode.ShouldBe(GssEncryptionMode.Disable);
+        // The rows are written, so this connection carries no read-only session.
+        connection.Options.ShouldBeNullOrEmpty();
+    }
+
+    [Fact]
     public void AConnectionStringThatAlreadyCarriesSessionOptions_IsRefused()
     {
         Should.Throw<InvalidOperationException>(() => new ServiceCollection().AddCvImportReplay(

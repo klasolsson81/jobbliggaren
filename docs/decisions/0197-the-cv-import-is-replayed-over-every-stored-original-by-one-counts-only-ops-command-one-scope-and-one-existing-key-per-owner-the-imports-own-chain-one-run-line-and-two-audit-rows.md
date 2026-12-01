@@ -64,7 +64,7 @@ A fix to the CV import is a claim about uploads, and one file is a sample of one
 
 ### D5 — One owner, one scope, one at a time
 
-The runner groups the work list by owner without interleaving two owners. Nothing runs in parallel and nothing runs off the awaited chain. For each owner:
+The runner groups the work list by owner without interleaving two owners. Nothing runs in parallel. For each owner:
 
 1. `CvImportOwnerReplayer` opens a new DI scope and resolves `CvImportOwnerSession` (scoped), the only holder of plaintext. The session binds the owner once: it sets the scope's `ICurrentDataOwner` and calls `ExistingDataKeyWarmer.TryWarmAsync`.
 2. **The warmer unwraps an owner's existing key and never creates one.** It reads the owner's key row (highest `DekVersion`) as a no-tracking projection of version and wrapped key; no row returns `false` and caches nothing. It calls `UserDataKeyStore.EnsureSupportedVersion`, which was made `internal` together with `CurrentDekVersion` so that the guard is one definition and not a copy (V12). It unwraps into the scope's cache and zeroes the clone the cache hands back. It lives in Infrastructure because the Application port `IUserDataKeyStore` is reached from the Api's prefetch behaviour and its only read also creates (security-auditor m1). Its one caller is `CvImportOwnerSession` (the registration only registers it), and that is pinned (D13).
@@ -72,7 +72,7 @@ The runner groups the work list by owner without interleaving two owners. Nothin
 4. **Per file:** read the sealed bytes (D4); open them with the unchanged `IBinaryFieldOpener` (an envelope that fails authentication is `FailedOpen`); resolve the file type from the stored content type and the bytes with `CvFileSignature.TryResolve` (the stored content type is the canonical one the import derived, so a failure is a state the import cannot have written, and is counted under `FailedAnalysis`); run `CvImportAnalysis` under a linked token with the per-file limit; classify; and zero the replay's own buffer of the decrypted bytes in `finally`.
 5. The scope is disposed, and the cache zeroes the key, before the next owner is touched.
 
-A file whose chain throws is `FailedAnalysis`. An `OperationCanceledException` while the run's own token is not cancelled is `TimedOut`. Neither exception is read, kept or rethrown. `OutOfMemoryException` is not caught here and fails the run. The per-file limit is 60 s and **cooperative**: the extractor honours the token and the segmenter takes none (`IResumeSegmenter` has no token parameter), so `cpus: 1.0` (D11) bounds what a file that ignores the limit can burn. The import's own bounds are the extractor's and are unchanged. No temp file is written and no cache lives between files.
+A file whose chain throws is `FailedAnalysis`. An `OperationCanceledException` after the per-file limit has fired, while the run's own token is not cancelled, is `TimedOut`. Neither exception is read, kept or rethrown. `OutOfMemoryException` is not caught here and fails the run. The per-file limit is 60 s and **cooperative**: the extractor honours the token and the segmenter takes none (`IResumeSegmenter` has no token parameter), so `cpus: 1.0` (D11) bounds what a file that ignores the limit can burn. The import's own bounds are the extractor's and are unchanged. No temp file is written and no cache lives between files.
 
 ### D6 — What a run prints: one record of integers, class names, timestamps, the commit and a type name
 
@@ -87,11 +87,11 @@ The line is `JBL_CV_IMPORT_REPLAY ` and the record serialised as camel-case JSON
 
 ### D7 — The output channel: no logger, one line, a type name
 
-- The replay's provider has no logger provider at all: the logger factory is `NullLoggerFactory`, and `LocalDataKeyProvider` and the audit trail's auditor are given `NullLogger`. `EnableSensitiveDataLogging` is never set, and a connection string that enables `IncludeErrorDetail` is refused for the read connection and for the audit connection alike (the setter itself is never called: `IncludeErrorDetailGuardTests` forbids it in production code). No library, EF included, can write a line on the replay's path. A consequence is that the auditor's own critical log line on a failed write is not emitted either; the failure surfaces as `failure` in the run line.
-- The mode's outermost handler catches what escapes composition or the runner's own handling, so `MigrateLog.MigrateFailed` never sees a replay exception, and of an exception only its type name is printed. The runner turns its own failures into a `Failed` record.
+- The replay's provider has no logger provider at all: the logger factory is `NullLoggerFactory`, and `LocalDataKeyProvider` and the audit trail's auditor are given `NullLogger`. `EnableSensitiveDataLogging` is never set, and a connection string that enables `IncludeErrorDetail` is refused for the read connection and for the audit connection alike (the setter itself is never called: `IncludeErrorDetailGuardTests` forbids it in production code). A consequence is that the auditor's own critical log line on a failed write is not emitted either; the failure surfaces as `failure` in the run line.
+- The mode's handler catches what escapes composition or the runner's own handling, and of an exception only its type name is printed. The runner turns its own failures into a `Failed` record. A line that cannot be written ends the mode with exit code 1.
 - The mode writes exactly one stdout line and never a log line. A test over the real CLI process asserts exactly one `JBL_CV_IMPORT_REPLAY` line, an empty stderr, the sentinel string and the synthetic personnummer nowhere, exit 0 and two audit rows. Another test makes the chain throw an exception that quotes the sentinel in its `Message`, its `InnerException` and its `Data`, and finds it nowhere in the line, the output or the audit payloads.
 - **The command is `docker compose … run --rm cv-import-replay`, and `--rm` is load-bearing:** the json-file log driver keeps a container's stdout and stderr until the container is removed.
-- Nothing runs off the awaited chain, because an exception that escaped on another thread would be printed by the .NET runtime itself, with type, message and stack, outside every logger. `DOTNET_EnableDiagnostics` is `0` on the service.
+- One callback runs off the awaited chain: the SIGTERM handler, on the runtime's signal thread. It marks the signal as handled and starts the run's cancellation as a task (`CancellationTokenSource.CancelAsync`), so a cancellation callback that throws faults that task. `DOTNET_EnableDiagnostics` is `0` on the service.
 
 ### D8 — The audit rows: a start row that gates the run, an end row after the last scope
 
@@ -135,7 +135,7 @@ The compose test pins that the service's only network is that one, that it is in
 
 The taxonomy services the import chain reads (the read model and its alias, the occupation index and deriver, the skill index and resolver) were registered inline in `AddJobSources`, and `AddTaxonomyReadModel` is private. The replay cannot call that module, which also brings the job sources and their HTTP clients, and `DependencyInjection.cs` is a hotspot another session holds (CLAUDE.md §6.5). So `AddCvImportChain` (its own file) was written for the replay, with `TryAdd`: `TaxonomyReadModel` and its `ITaxonomyReadModel` alias, `OccupationNameIndex`, `IOccupationCodeDeriver`, `SkillTaxonomyIndex` and `ISkillResolver`. As first designed (dotnet-architect V11) that was a second registration of the same implementations beside the inline lines, which two registrations of one thing can let drift, and the removal of the inline lines was a follow-up gated on PR #2372.
 
-`CvImportChainRegistrationParityTests` (in `Jobbliggaren.Application.UnitTests`) compares, for each service the module registers, the lifetime, the implementation type and whether it is a factory against what `AddJobSources` registers, and pins the module's six registrations by name, so a host that registers one of them a second way fails the test.
+`CvImportChainRegistrationParityTests` (in `Jobbliggaren.Application.UnitTests`) compares, for each service the module registers, the lifetime, the implementation type and whether it is a factory against what `AddJobSources` registers, and pins the module's six registrations by name.
 
 **Follow-up status:** PR #2372 merged on 2026-12-01 and the follow-up is done in this PR: `AddJobSources` calls `AddCvImportChain` where its inline lines were, and the inline lines are gone (`DependencyInjection.cs`, read in the working tree on 2026-12-01). The private `AddTaxonomyReadModel`, which `AddMatchingEngine` also calls, still registers the read model and its alias first, so the module's `TryAdd` of those two is then a no-op in the hosts. Because the hosts now call the module, it lives in `Infrastructure/Resumes/Import/` and not in the replay's namespace: `CvImportReplayBoundaryTests` holds that no type outside the replay and the Migrate mode depends on `Infrastructure.Resumes.Replay`, and it failed on exactly this until the module was moved.
 
@@ -300,6 +300,7 @@ Not asked again: K1 (answered "(A) Ja, på villkoren") and K2 (answered; see 13.
 
 - **13.5 R-L8**, "an end row in `finally`": the end row is written after the try block that holds the run, in code that runs for every result once a start row exists, under its own 5 s limit; and the mode catches SIGTERM so that the row is written on `docker stop` (D8).
 - **13.5 R-L4**, "the mode's own outermost handler prints an exception type name only": the type name is the `failure` field of the one run line and not a separate line (D6, D7).
+- **13.5 R-L4**, "nothing runs off the awaited path": the SIGTERM handler does (D7).
 - **13.5 R-L1**, "the decrypted byte buffer zeroed per file": what is zeroed is the replay's own buffer. The extractor's copies of those bytes are not (*Residuals*).
 - **13.2 K5**, "measured by one `SELECT count(*)` over `resume_files`": the measurement is recorded under *Evidence* as one SELECT of totals over `resume_files` joined to `parsed_resumes` and `job_seekers`. It gives the same 116, and the adopted text describes it more narrowly.
 
@@ -398,7 +399,6 @@ Each was in the design or its first version and was replaced:
 
 ### Negative and accepted
 - A decryption path across users exists. It is reachable only through one ops command, and a second reader of plaintext now exists: two clauses of the DPIA #659 basis of 2026-09-07 become false (13.3).
-- The information leg is not met, by Klas's decision. security-auditor's Blocker stands, and this document does not resolve it.
 - The residuals above.
 
 ## Open, and not this ADR's
@@ -424,7 +424,7 @@ security-auditor's conditions of 2026-11-30 (G1, G2, L8a-1 to L8a-15) and of 202
 | Condition | Lands in |
 |---|---|
 | G1, the delta screening decided by Klas before the code | *The DPIA #659 delta screening, as adopted*; adopted 2026-12-01 |
-| G2, K1 and K2 answered | *Klas's decisions* |
+| G2, K1 and K2 | Answered (*Klas's decisions*); the answer to K2 is the standing Blocker |
 | L8a-1, explicit ops command; never a job, a hosted service or reachable from the Api; `migrate` stays without a key | D1, D3, D11, D13 |
 | L8a-2, a scope per owner | D5 |
 | L8a-3, no key created, an owner without a key skipped | D3, D5 |
@@ -437,7 +437,7 @@ security-auditor's conditions of 2026-11-30 (G1, G2, L8a-1 to L8a-15) and of 202
 | L8a-10, one line from a record of integers, enums, timestamps and the commit | D6 |
 | L8a-11, pre-registered sets | Vacuous: none is built (D6) |
 | L8a-12, audit rows | D8 |
-| L8a-13, the policy and the terms | *Run gates* |
+| L8a-13, the policy and the terms | *Run gates*: parts 1 to 3 and the terms sentence; part 4 is not met (*security-auditor's standing Blocker*) |
 | L8a-14, synthetic fixtures | D13 |
 | L8a-15, the purpose | *Klas's decisions* |
 | M1, the callers of the opener pinned by IL dependency | D13 |

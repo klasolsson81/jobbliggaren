@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Jobbliggaren.Application.Resumes.Replay;
 
 /// <summary>
@@ -15,7 +17,7 @@ public sealed record StatedReleaseCommit
     /// <summary>7 to 40 lower-case hexadecimal characters.</summary>
     public string Value { get; }
 
-    public static bool TryParse(string? raw, out StatedReleaseCommit? commit)
+    public static bool TryParse(string? raw, [NotNullWhen(true)] out StatedReleaseCommit? commit)
     {
         commit = null;
         if (raw is null)

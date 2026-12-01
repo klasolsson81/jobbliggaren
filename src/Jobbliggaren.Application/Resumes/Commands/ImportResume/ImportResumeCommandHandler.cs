@@ -71,7 +71,7 @@ public sealed class ImportResumeCommandHandler(
         //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(extractor, segmenter, occupationDeriver, skillResolver)
-            .AnalyseAsync(command.FileBytes, kind, cancellationToken);
+            .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;
         var language = analysis.Language;

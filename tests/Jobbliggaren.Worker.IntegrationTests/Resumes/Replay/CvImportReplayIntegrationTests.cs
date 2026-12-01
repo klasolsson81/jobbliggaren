@@ -2,11 +2,12 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Jobbliggaren.Application.Common.Security;
 using Jobbliggaren.Application.Resumes.Abstractions;
-using Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Resumes.Replay;
 using Jobbliggaren.Infrastructure.Security;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -26,7 +27,6 @@ namespace Jobbliggaren.Worker.IntegrationTests.Resumes.Replay;
 [Trait("Category", "SmokeTest")]
 public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : IAsyncDisposable
 {
-    private readonly WorkerTestFixture _fixture = fixture;
     private readonly CvImportReplayLab _lab = new(fixture);
     private readonly OpenJournal _journal = new();
 
@@ -198,8 +198,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     }
 
     // The promoted arm of ParsedResumeRetentionJob deletes a promoted parse row after thirty days and
-    // keeps the original. The promotion and the thirty days are written by hand; the row is deleted by
-    // the real job.
+    // keeps the original. The promotion is written by hand, dated at the upload; the row is deleted by
+    // the real job, run as if thirty-one days had passed since.
     [Fact]
     public async Task Run_AnOriginalWhoseParseRowTheRetentionSweepRemoved_IsReplayedWithNothingToCompareWith()
     {
@@ -207,10 +207,9 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var owner = await SeedTenEligibleAsync();
         var parsed = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithSkills, Ct);
         await _lab.ExecuteAsync(
-            "UPDATE parsed_resumes SET status = 'Promoted', deleted_at = now() - interval '40 days' WHERE id = {0}",
-            Ct, parsed.Value);
-        using (var scope = _fixture.Services.CreateScope())
-            await scope.ServiceProvider.GetRequiredService<ParsedResumeRetentionJob>().RunAsync(Ct);
+            "UPDATE parsed_resumes SET status = 'Promoted', deleted_at = {1} WHERE id = {0}",
+            Ct, parsed.Value, CvImportReplayLab.BeforeCutoff);
+        await _lab.RunRetentionSweepAsync(CvImportReplayLab.BeforeCutoff.AddDays(31), Ct);
         (await _lab.CountAsync("parsed_resumes", Ct)).ShouldBe(10);
         (await _lab.CountAsync("resume_files", Ct)).ShouldBe(11);
 
@@ -295,6 +294,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     {
         await _lab.ResetAsync(Ct);
         await SeedTenEligibleAsync();
+        var rowsBefore = await _lab.CountAsync("audit_log", Ct);
 
         await using var replay = Replay();
         var record = await _lab.RunAsync(replay, Ct);
@@ -309,8 +309,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var stored = completed.RootElement.GetProperty("Record");
         stored.GetProperty("Result").GetString().ShouldBe("Completed");
         stored.GetProperty("Totals").GetProperty("Processed").GetInt32().ShouldBe(10);
-        // No per-user row: two rows for the run, whatever the number of owners and files.
-        audit.Count.ShouldBe(2);
+        // No per-user row under any aggregate type: the run adds two rows to the whole table.
+        (await _lab.CountAsync("audit_log", Ct)).ShouldBe(rowsBefore + 2);
         audit.ShouldAllBe(row => !row.Payload.Contains(CvImportReplayLab.Sentinel, StringComparison.Ordinal));
     }
 
@@ -319,6 +319,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     {
         await _lab.ResetAsync(Ct);
         await SeedTenEligibleAsync();
+        var segmenter = new QuotingSegmenter();
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var (originalOut, originalError) = (Console.Out, Console.Error);
@@ -328,7 +329,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            await using var replay = Replay(services => services.AddSingleton<IResumeSegmenter, QuotingSegmenter>());
+            await using var replay = Replay(services => services.AddSingleton<IResumeSegmenter>(segmenter));
             record = await _lab.RunAsync(replay, Ct);
         }
         finally
@@ -339,6 +340,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
 
         // Every file failed in the chain, so none reached an outcome.
         record.Result.ShouldBe(CvImportReplayResult.BelowFloor);
+        // The text each file gave the chain did carry the sentinel, so its absence below means something.
+        segmenter.TextsWithTheSentinel.ShouldBe(10);
         _journal.Opens.Count.ShouldBe(10);
         _journal.Plaintexts.ShouldAllBe(buffer => buffer.All(b => b == 0));
         var everything = string.Join(
@@ -365,6 +368,120 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var refused = await Should.ThrowAsync<PostgresException>(
             () => db.Database.ExecuteSqlRawAsync("UPDATE resume_files SET byte_size = byte_size", Ct));
         refused.SqlState.ShouldBe(PostgresErrorCodes.ReadOnlySqlTransaction);
+    }
+
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): UserDataKeyStore writes only its current key version
+    // and refuses to read any other, so no writer leaves this row; the version is changed by hand.
+    // Asserts only how the replay counts a key that exists and does not open.
+    [Fact]
+    public async Task Run_AnOwnerWhoseKeyExistsAndDoesNotOpen_IsCountedAsNotOpenedAndNeverAsWithoutAKey()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var locked = await _lab.SeedOwnerAsync(Ct);
+        await _lab.ImportAsync(locked, CvImportReplayLab.CvWithSkills, Ct);
+        await _lab.ExecuteAsync("UPDATE user_data_keys SET dek_version = 2 WHERE job_seeker_id = {0}", Ct, locked.Id.Value);
+
+        await using var replay = Replay();
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        record.Totals!.FailedOpen.ShouldBe(1);
+        record.Totals.SkippedNoKey.ShouldBe(0);
+        record.Totals.Processed.ShouldBe(10);
+        await OpenedNoneOfAsync(locked.Id);
+    }
+
+    // The actor is the clock: the per-file limit fires while the extractor is still reading, and the
+    // extractor surfaces that as a cancellation (ICvTextExtractor).
+    [Fact]
+    public async Task Run_AFileThatOutlastsThePerFileLimit_IsCountedAsTimedOut_AndTheRunGoesOn()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var slow = await _lab.SeedOwnerAsync(Ct);
+        await _lab.ImportAsync(slow, CvImportReplayLab.CvWithoutSkills, Ct);
+
+        await using var replay = Replay(services => services
+            .WithPerFileLimit(TimeSpan.FromSeconds(2))
+            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+                inner,
+                CvImportReplayLab.CvWithoutSkills,
+                token =>
+                {
+                    token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+                    token.ThrowIfCancellationRequested();
+                })));
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        record.Totals!.FailedTimedOut.ShouldBe(1);
+        record.Totals.FailedAnalysis.ShouldBe(0);
+        record.Totals.Processed.ShouldBe(10);
+    }
+
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): the chain cancels only on the token it is handed, so
+    // no component raises a cancellation while neither the limit nor the run has asked for one. Asserts
+    // only that such a file is counted as a failed analysis, never as timed out, and that the run goes on.
+    [Fact]
+    public async Task Run_ACancellationNeitherTheLimitNorTheRunAskedFor_IsCountedAsAFailedAnalysis()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var stray = await _lab.SeedOwnerAsync(Ct);
+        await _lab.ImportAsync(stray, CvImportReplayLab.CvWithoutSkills, Ct);
+
+        await using var replay = Replay(services => services.Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+            inner, CvImportReplayLab.CvWithoutSkills, _ => throw new OperationCanceledException())));
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        record.Totals!.FailedAnalysis.ShouldBe(1);
+        record.Totals.FailedTimedOut.ShouldBe(0);
+        record.Totals.Processed.ShouldBe(10);
+    }
+
+    // The actor is another release's seeder: the database holds the taxonomy of the release that seeded
+    // it, and this one embeds another. The version is written by hand in that seeder's place.
+    [Fact]
+    public async Task Run_WhenTheSeededTaxonomyIsAnotherReleases_FailsBeforeItsStartRow()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        await _lab.ExecuteAsync("UPDATE taxonomy_snapshot_meta SET taxonomy_version = 'another-release'", Ct);
+
+        await using var replay = Replay();
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Failed);
+        record.Failure.ShouldBe("System.InvalidOperationException");
+        record.Totals.ShouldBeNull();
+        (await _lab.ReplayAuditRowsAsync(Ct)).ShouldBeEmpty();
+        _journal.Opens.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Run_TheConnectionThatWritesTheAuditRows_IsClosedWhileTheOwnersAreReplayed()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var writers = -1;
+        // After the start row and before the first owner: the cohort has just been read.
+        await using var replay = Replay(services => services.Decorate<ICvImportReplayCohort>(
+            (inner, _) => new CohortThen(inner, async () =>
+            {
+                for (var attempt = 0; attempt < 20 && writers != 0; attempt++)
+                {
+                    writers = await _lab.CountAsync(
+                        "pg_stat_activity WHERE application_name = 'jbl-cv-import-replay-audit'", Ct);
+                    if (writers != 0)
+                        await Task.Delay(100, Ct);
+                }
+            })));
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        writers.ShouldBe(0);
     }
 
     private async Task<(Guid UserId, JobSeekerId Id)> SeedTenEligibleAsync()
@@ -394,11 +511,24 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
 
     private sealed class CohortThen(ICvImportReplayCohort inner, Func<Task> afterwards) : ICvImportReplayCohort
     {
-        public async Task<CvImportReplayCohortSnapshot> ReadAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+        public async Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken)
         {
-            var snapshot = await inner.ReadAsync(cutoff, cancellationToken);
+            var snapshot = await inner.ReadAsync(cancellationToken);
             await afterwards();
             return snapshot;
+        }
+    }
+
+    // The real extractor on every file but one. On that file the test says what happens first.
+    private sealed class ExtractorOn(ICvTextExtractor inner, byte[] file, Action<CancellationToken> first)
+        : ICvTextExtractor
+    {
+        public CvExtractionResult Extract(ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
+        {
+            if (fileBytes.Span.SequenceEqual(file))
+                first(cancellationToken);
+
+            return inner.Extract(fileBytes, kind, cancellationToken);
         }
     }
 
@@ -406,9 +536,15 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     // exception and in its data.
     private sealed class QuotingSegmenter : IResumeSegmenter
     {
+        private int _textsWithTheSentinel;
+
+        public int TextsWithTheSentinel => _textsWithTheSentinel;
+
         public ResumeSegmentationResult Segment(string rawText, CvTextProvenance provenance)
         {
-            rawText.ShouldContain(CvImportReplayLab.Sentinel);
+            if (rawText.Contains(CvImportReplayLab.Sentinel, StringComparison.Ordinal))
+                Interlocked.Increment(ref _textsWithTheSentinel);
+
             var quoted = $"{rawText} {CvImportReplayLab.SyntheticPersonnummer}";
             var failure = new InvalidDataException(quoted, new FormatException(quoted));
             failure.Data[quoted] = quoted;
@@ -478,6 +614,16 @@ internal static class CvImportReplayTestRegistration
         Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayRegistration
             .AddCvImportReplay(services, connectionString, fieldEncryption)
             .RecordOpens(journal);
+
+    /// <summary>The owner session with a shorter per-file limit, wired as the container wires it.</summary>
+    internal static IServiceCollection WithPerFileLimit(this IServiceCollection services, TimeSpan limit) =>
+        services.AddScoped(provider => new CvImportOwnerSession(
+            provider.GetRequiredService<AppDbContext>(),
+            provider.GetRequiredService<ICurrentDataOwner>(),
+            provider.GetRequiredService<ExistingDataKeyWarmer>(),
+            provider.GetRequiredService<IBinaryFieldOpener>(),
+            provider.GetRequiredService<CvImportAnalysis>(),
+            limit));
 
     /// <summary>Wraps the last registration of <typeparamref name="TService"/> in a decorator.</summary>
     internal static IServiceCollection Decorate<TService>(

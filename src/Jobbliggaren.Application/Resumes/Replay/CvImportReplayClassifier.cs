@@ -1,4 +1,3 @@
-using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
@@ -41,12 +40,8 @@ public static class CvImportReplayClassifier
     private static CvImportReplaySkillsSection SkillsSectionOf(
         CvImportAnalysisResult analysis, bool skillProposalsNonEmpty)
     {
-        // The same test the chain applies before it segments.
-        if (analysis.Extraction.Status != CvExtractionStatus.Extracted
-            || string.IsNullOrWhiteSpace(analysis.Extraction.RawText))
-        {
+        if (!analysis.Segmented)
             return CvImportReplaySkillsSection.NoUsableText;
-        }
 
         var level = SectionConfidenceLevel.NotFound;
         foreach (var section in analysis.Confidence.Sections)

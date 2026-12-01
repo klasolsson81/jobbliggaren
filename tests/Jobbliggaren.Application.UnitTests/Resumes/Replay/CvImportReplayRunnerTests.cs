@@ -135,6 +135,8 @@ public class CvImportReplayRunnerTests
             (ReplayTestData.Item(owner), ReplayTestData.Processed(CvImportReplaySkillsSection.Degraded, false, false)),
             (ReplayTestData.Item(owner), ReplayTestData.Processed(CvImportReplaySkillsSection.ReadUnresolved, false, false)),
             (ReplayTestData.Item(owner), ReplayTestData.Processed(CvImportReplaySkillsSection.NoUsableText, false, false)),
+            // Found now in a file stored as clean: the actor is a later release's extractor
+            // (CvImportReplayClassifierTests.Classify_APersonnummerInTheText_IsCountedAsFoundNow).
             (ReplayTestData.Item(owner, hasParseRow: false),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.ReadResolved, true, true, personnummerNow: true)),
             (ReplayTestData.Item(owner, hasParseRow: false),
@@ -256,6 +258,9 @@ public class CvImportReplayRunnerTests
         auditTrail.EndRowTokenCanBeCancelled.ShouldBe(true);
     }
 
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): CvImportReplayCohort counts every row under exactly
+    // one class and takes the eligible count from the work list's own length. Asserts only that a run
+    // stops if the accounting ever does not add up.
     [Theory]
     // The exclusions and the eligible files do not add up to the cohort.
     [InlineData(20, 12)]
@@ -273,6 +278,8 @@ public class CvImportReplayRunnerTests
         _journal.ShouldBe(["preflight", "started", "cohort", "completed"]);
     }
 
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): CvImportOwnerReplayer answers with one outcome per
+    // file, or with no key and no outcome at all. Asserts only that a run stops on any other answer.
     [Fact]
     public async Task Run_AnOwnersOutcomesDoNotMatchTheOwnersFiles_Fails()
     {
@@ -315,9 +322,8 @@ public class CvImportReplayRunnerTests
 
     private sealed class FakeCohort(List<string> journal, CvImportReplayCohortSnapshot snapshot) : ICvImportReplayCohort
     {
-        public Task<CvImportReplayCohortSnapshot> ReadAsync(DateTimeOffset cutoff, CancellationToken cancellationToken)
+        public Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken)
         {
-            cutoff.ShouldBe(CvImportReplayPolicy.Cutoff);
             journal.Add("cohort");
             return Task.FromResult(snapshot);
         }

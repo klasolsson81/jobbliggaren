@@ -264,7 +264,7 @@ static async Task<int> RunRewrapMasterKeyAsync(ILogger log, CancellationToken ct
         new(
             Microsoft.Extensions.Options.Options.Create(new FieldEncryptionOptions
             {
-                Provider = "Local",
+                Provider = FieldEncryptionOptions.LocalProvider,
                 LocalMasterKeyBase64 = masterKeyBase64,
                 LocalMasterKeyId = keyId,
             }),

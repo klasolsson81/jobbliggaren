@@ -688,10 +688,11 @@ services:
   # NO `container_name`: `compose run` names its container itself, and the log prune's array is held
   # equal to the `container_name` set (jobbliggaren-logprune.test.sh case 13).
   #
-  # It joins `rewrap-postgres` instead of a network of its own. A new network would have to be added
-  # to postgres's own list, which changes postgres's definition and makes the next reconcile recreate
-  # the production database container (measured 2026-12-01, `config --hash postgres`). The network
-  # is internal and its three members are pinned (DeployComposeCvImportReplayTests). Never run this
+  # ITS OWN INTERNAL NETWORK, `replay-postgres`: every internal bridge in this file joins exactly two
+  # services (deploy/redis/service-boundaries.json), and this pair is pinned there and in
+  # DeployComposeCvImportReplayTests. Adding it to postgres's list changes postgres's definition, so
+  # THE FIRST RECONCILE AFTER THIS FILE REACHES THE BOX RECREATES THE POSTGRES CONTAINER, ONCE
+  # (measured 2026-12-01, `config --hash postgres`; docs/runbooks/cv-import-replay.md). Never run this
   # during a master-key rotation.
   #
   # `read_only` with a tmpfs: no file this process writes can outlive it. `ulimits core 0`, and no
@@ -736,7 +737,7 @@ services:
       - no-new-privileges:true
     logging: *logging
     restart: "no"
-    networks: [rewrap-postgres]
+    networks: [replay-postgres]
 
   # ==============================================================
   # Data
@@ -816,7 +817,7 @@ services:
       - no-new-privileges:true
     logging: *logging
     restart: unless-stopped
-    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres]
+    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres, replay-postgres]
 
   redis:
     # BUMPING THIS TAG ALSO REQUIRES an edit to UPSTREAM_ALLOWLIST in
@@ -1021,6 +1022,11 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.name: br-jp-5
+  replay-postgres:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-jp-14
   api-redis:
     driver: bridge
     internal: true

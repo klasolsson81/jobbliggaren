@@ -16,7 +16,7 @@ recompute or store anything for a user: an earlier import keeps the proposals it
 2. **The policy and the terms are live** (security-auditor's L8a-13, parts 1 to 3, and Klas's answer of 2026-12-01 on the terms
    sentence). The GO covers an anonymous read of the live `/integritet` and `/villkor`: write down the version and the sentence that
    names this purpose. Until that change is live, no run.
-3. **No master-key rotation is under way.** The service shares its network with `migrate-rewrap`; never run the two together.
+3. **No master-key rotation is under way.**
 4. **The release is the one you mean to measure.** Read it on the box:
    ```bash
    sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status
@@ -109,3 +109,13 @@ Only the type name of a failure is ever printed. Do not go looking for the messa
 The service is declared in `deploy/docker-compose.yml`, and the reconcile script binds it to the release's `migrate` image. Both
 reach the box with the checkout advance of the release path (`vps-deploy-stack.md`). Nothing starts the service then: it is under
 the `ops` profile.
+
+**That advance recreates the Postgres container, once.** The service has an internal network of its own, and postgres joins it, so
+postgres's definition changes (measured 2026-12-01: `docker compose config --hash postgres` differs between the base file and this
+one). The first reconcile after the checkout advance therefore stops and starts the production database. Choose the moment for the
+advance with that in mind, and read `--status` afterwards.
+
+**The new bridge, `br-jp-14`, has no host forwarding rule.** `redis-service-boundaries.md` (Network integration) requires the host's
+forwarding policy to be prepared for every new bridge, and adding a rule is a write on the box under Klas's own GO. Whether the box
+needs one is read on the box before the first run, and that reading stays out of this repository, as that runbook says. A run that
+cannot reach Postgres ends as `Failed`, with no totals.

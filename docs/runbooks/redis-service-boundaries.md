@@ -31,6 +31,7 @@ Change the contract and its tests together when adding a consumer.
 | Worker | PostgreSQL | Background jobs |
 | migrate | PostgreSQL | Schema changes |
 | migrate-rewrap | PostgreSQL | Key maintenance |
+| cv-import-replay | PostgreSQL | The counts-only replay of the CV import (operations profile) |
 | API | persistent Redis | Sessions, company cache and statistics reads |
 | Worker | persistent Redis | Statistics publication |
 | API | volatile Redis | Login challenges, grants, registration claims, OAuth state, account email changes and budgets |

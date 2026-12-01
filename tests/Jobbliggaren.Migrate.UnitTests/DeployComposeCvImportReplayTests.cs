@@ -13,7 +13,7 @@ public class DeployComposeCvImportReplayTests
 {
     private const string ComposePath = "deploy/docker-compose.yml";
     private const string Service = "cv-import-replay";
-    private const string OpsNetwork = "rewrap-postgres";
+    private const string OwnNetwork = "replay-postgres";
     private const string SecretsDirectory = "/run/jobbliggaren/secrets/";
     private const string MountedDirectory = "/run/app-secrets/";
 
@@ -106,19 +106,19 @@ public class DeployComposeCvImportReplayTests
     }
 
     [Fact]
-    public void Service_ReachesOnlyTheInternalOperationsNetwork_WhoseMembersArePinned()
+    public void Service_ReachesOnlyItsOwnInternalNetwork_WhoseOtherMemberIsPostgres()
     {
-        ComposeFile.ServiceSetting(Block, "networks").ShouldBe($"[{OpsNetwork}]");
+        ComposeFile.ServiceSetting(Block, "networks").ShouldBe($"[{OwnNetwork}]");
 
-        var network = Compose.ServiceBlock(OpsNetwork);
+        var network = Compose.ServiceBlock(OwnNetwork);
         ComposeFile.Setting(network, "internal").ShouldBe("true");
-        ComposeFile.Setting(network, "com.docker.network.bridge.name").ShouldBe("br-jp-5");
+        ComposeFile.Setting(network, "com.docker.network.bridge.name").ShouldBe("br-jp-14");
 
-        // A fourth member would be able to reach, or be reached by, a process that holds the master key.
+        // A third member would be able to reach, or be reached by, a process that holds the master key.
         ComposeMounts.ServiceNames(ComposePath)
-            .Where(name => NetworksOf(name).Contains(OpsNetwork))
+            .Where(name => NetworksOf(name).Contains(OwnNetwork))
             .Order(StringComparer.Ordinal)
-            .ShouldBe([Service, "migrate-rewrap", "postgres"]);
+            .ShouldBe([Service, "postgres"]);
     }
 
     [Fact]

@@ -95,7 +95,7 @@ const SIGNED_DMARC_REPORTS: ReadonlyArray<{ key: string; sv: string; en: string 
     en: "Reports on email sent in our name. Email providers that receive emails where jobbliggaren.se appears as the sender, for example Google, send us summaries of which servers have sent such emails and whether the emails passed the check that they really came from us. The summaries contain the sending servers' IP addresses, the number of emails and the results of the checks, but not the content of the emails. An IP address can sometimes belong to an individual, for example someone who sends email from their own server. The reports are received in our mailbox dmarc@jobbliggaren.se. The service imports them automatically and stores the IP address, the number of emails, whether the emails passed the checks, the sender domain, which provider reported and which period the report covers. The data is shown only to those who administer the service. Our legitimate interest is to detect whether anyone sends email in our name without being allowed to, and to keep our own emails from being stopped as forged. The data comes from the providers that send the reports, not from the person who sent the email. The reports contain no contact details for the people concerned, so we cannot inform them directly and therefore describe the processing here. If you want to exercise your rights regarding such data, you need to state which IP address it concerns.",
   },
   {
-    key: "privacy.sections.7.paragraphs.6",
+    key: "privacy.sections.7.paragraphs.7",
     sv: "STRATO GmbH (leverantör för inkommande e-post, Tyskland) tar emot och lagrar den e-post du skickar till vår kontaktadress kontakt@jobbliggaren.se, till exempel när du vill utöva dina rättigheter. De uppgifter som lämnas är din e-postadress och det du själv skriver i meddelandet. Vi behåller sådan korrespondens i tolv månader efter att ärendet har avslutats. Om posten aldrig blir ett avslutat ärende behåller vi den i tolv månader från det att den kom in. STRATO tar också emot och lagrar de rapporter om e-post som skickas i vårt namn som andra e-postleverantörer skickar till dmarc@jobbliggaren.se, se avsnittet Säkerhet, drift och produktfunktioner.",
     en: "STRATO GmbH (provider for incoming email, Germany) receives and stores the email you send to our contact address kontakt@jobbliggaren.se, for example when you want to exercise your rights. The data disclosed is your email address and what you write in the message yourself. We keep such correspondence for twelve months after the matter has been closed. If the message never becomes a closed matter, we keep it for twelve months from the day it arrived. STRATO also receives and stores the reports on email sent in our name that other email providers send to dmarc@jobbliggaren.se, see the section Security, operations and product features.",
   },
@@ -103,6 +103,41 @@ const SIGNED_DMARC_REPORTS: ReadonlyArray<{ key: string; sv: string; en: string 
     key: "privacy.sections.9.list.13",
     sv: "Rapporter om e-post som skickas i vårt namn. Rapporterna sparas i tolv månader från det att de kom in och raderas därefter. I vår databas sker raderingen automatiskt.",
     en: "Reports on email sent in our name. The reports are kept for twelve months from the day they arrived and are then deleted. In our database they are deleted automatically.",
+  },
+];
+
+// The backup recipient and retention (#197). security-auditor made the published text a precondition for the first
+// upload (2026-11-29, 2026-11-30): the recipient entry is false the moment a backup reaches a provider it does not name.
+const BACKUP_RECIPIENT: ReadonlyArray<{ key: string; sv: string; en: string }> = [
+  {
+    key: "privacy.sections.7.paragraphs.4",
+    sv: "Scaleway SAS (leverantör för e-post och för lagring av säkerhetskopior, Frankrike) levererar all e-post från tjänsten via Scaleway Transactional Email. Det gäller både de notiser du själv slår på och e-post om ditt konto, till exempel för att bekräfta din e-postadress eller meddela att adressen har ändrats. E-posten behandlas i leverantörens region fr-par, och leverantören utfäster i personuppgiftsbiträdesavtalet att behandlingen sker inom EU.",
+    en: "Scaleway SAS (provider of email and of backup storage, France) delivers all email from the service via Scaleway Transactional Email. That covers both the notifications you turn on yourself and email about your account, for example to confirm your email address or to tell you that the address has been changed. The email is processed in the provider's fr-par region, and the provider undertakes in the data processing agreement that the processing takes place within the EU.",
+  },
+  {
+    key: "privacy.sections.7.paragraphs.5",
+    sv: "För e-posten lämnas din e-postadress och meddelandets innehåll till Scaleway SAS. Att du får notisen visar samtidigt att du har slagit på bevakningen. Byter du e-postadress går aviseringen om bytet till din tidigare adress, som därmed också lämnas till leverantören.",
+    en: "For email, the data disclosed to Scaleway SAS is your email address and the content of the message. Receiving the notification also shows that you have turned that feature on. If you change your email address, the notice about the change goes to your previous address, which is therefore also disclosed to the provider.",
+  },
+  {
+    key: "privacy.sections.7.paragraphs.6",
+    sv: "Scaleway SAS lagrar också våra säkerhetskopior, som finns för att tjänsten ska kunna återställas efter ett fel. Varje natt görs en kopia av tjänstens databas, där ditt konto, din profil, dina ansökningar, ditt cv och dina övriga uppgifter i tjänsten finns. Skärmbilder i feedback och tjänstens interna kö för bakgrundsjobb ingår inte. Kopian krypteras på vår server innan den skickas. Scaleway SAS får bara den krypterade kopian och har ingen nyckel till den. Krypteringsnycklarna för ditt cv, dina personliga brev, dina anteckningar och dina uppföljningar ingår inte i den kopian utan skickas som en egen krypterad kopia. Kopiorna lagras i leverantörens region fr-par i Frankrike, inom EU. Hur länge de sparas står i avsnittet Säkerhet.",
+    en: "Scaleway SAS also stores our backups, which exist so that the service can be restored after a failure. Every night a copy is made of the service's database, which holds your account, your profile, your applications, your CV and your other data in the service. Screenshots in feedback and the service's internal queue for background jobs are not included. The copy is encrypted on our server before it is sent. Scaleway SAS receives only the encrypted copy and holds no key to it. The encryption keys for your CV, your cover letters, your notes and your follow-ups are not part of that copy but are sent as a separate encrypted copy. The copies are stored in the provider's fr-par region in France, within the EU. How long they are kept is stated in the section Security.",
+  },
+  {
+    key: "privacy.sections.9.list.14",
+    sv: "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats. Hur länge kopiorna sparas står i avsnittet Säkerhet.",
+    en: "Backups. Data that has been deleted from the service remains in our backups until the backups have been deleted. How long the backups are kept is stated in the section Security.",
+  },
+  {
+    key: "privacy.sections.14.paragraphs.1",
+    sv: "När den permanenta raderingskörningen rensar ditt konto tas din krypteringsnyckel bort ur den aktiva databasen. Kvarvarande krypterade uppgifter där går då inte att läsa (kryptoradering). Kontoraderingen tar inte bort säkerhetskopior omedelbart. Varje säkerhetskopia raderas automatiskt efter 30 dagar. Av kopian med krypteringsnycklarna sparas bara den senaste. Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna. Dina övriga uppgifter finns kvar i kopiorna tills de har raderats.",
+    en: "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each backup is deleted automatically after 30 days. Only the latest copy of the encryption keys is kept. After the next successful nightly backup, your encrypted data can therefore no longer be read in the older backups either. Your other data remains in the backups until they have been deleted.",
+  },
+  {
+    key: "recruiterNotice.sections.2.paragraphs.2",
+    sv: "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna har raderats. Var kopiorna lagras och hur länge de sparas står i integritetspolicyn, i avsnitten Mottagare av uppgifter och Säkerhet.",
+    en: "Data that has been deleted remains in our encrypted backups until the backups have been deleted. Where the backups are stored and how long they are kept is stated in the privacy policy, in the sections Recipients of data and Security.",
   },
 ];
 
@@ -141,6 +176,13 @@ describe("content-legal company watches and Branschbevakningar (ADR 0175, securi
 
 describe("content-legal DMARC aggregate reports (#1981, security-auditor signature 5)", () => {
   it.each(SIGNED_DMARC_REPORTS)("$key stands whole in sv and en", ({ key, sv: s, en: e }) => {
+    expect(read(sv, key)).toBe(s);
+    expect(read(en, key)).toBe(e);
+  });
+});
+
+describe("content-legal backup recipient and retention (#197)", () => {
+  it.each(BACKUP_RECIPIENT)("$key stands whole in sv and en", ({ key, sv: s, en: e }) => {
     expect(read(sv, key)).toBe(s);
     expect(read(en, key)).toBe(e);
   });

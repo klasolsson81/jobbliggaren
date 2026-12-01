@@ -77,6 +77,49 @@ public static class CvGroundTruth
             }
         }
 
+        // #2357: the §2b axis traces a block with no employer by its ROLE, so a role key carries the
+        // same oracle duty a marker does. Two equal keys could not be told apart, and a key inside any
+        // other authored text (another block's role, a bullet, a heading) would let a block that was
+        // dropped read as held — or read as its own field off an employment's equal role.
+        var roleKeys = m.UnattributedExperience.Select(u => u.Role)
+            .Concat(m.UndatedRoleOnlyExperience.Select(r => r.Role))
+            .ToList();
+
+        if (roleKeys.Distinct(StringComparer.Ordinal).Count() != roleKeys.Count)
+            problems.Add("two role keys are identical, so §2b cannot tell the blocks apart");
+
+        // Built field by field rather than by removing the keys from otherText: a value-based removal
+        // would also drop an employment role EQUAL to a key, which is the collision this must see.
+        var textOutsideTheRoleKeys = new List<string>(m.ProfileLines)
+        {
+            m.Headings.Profile, m.Headings.Experience, m.Headings.Education,
+            m.Headings.Skills, m.Headings.Languages, m.Headings.KnownProjects,
+            m.Headings.UnknownProjects, m.PersonName, m.Email, m.Phone, m.City,
+        };
+        textOutsideTheRoleKeys.AddRange(m.ProjectLines);
+        textOutsideTheRoleKeys.AddRange(m.Skills);
+        textOutsideTheRoleKeys.AddRange(m.Languages);
+        textOutsideTheRoleKeys.AddRange(markers);
+        textOutsideTheRoleKeys.AddRange(m.Employments.SelectMany(e => new[] { e.Role, e.Bullet, e.Period }));
+        textOutsideTheRoleKeys.AddRange(m.Educations.SelectMany(e => new[] { e.Degree, e.Period }));
+        textOutsideTheRoleKeys.AddRange(m.UnattributedExperience.SelectMany(u => new[] { u.Bullet, u.Period }));
+        textOutsideTheRoleKeys.AddRange(m.UndatedRoleOnlyExperience.Select(r => r.Description));
+        textOutsideTheRoleKeys.AddRange(m.ExperienceIntro.SelectMany(i => i.Lines));
+        foreach (var key in roleKeys)
+        {
+            foreach (var text in textOutsideTheRoleKeys)
+            {
+                if (text.Contains(key, StringComparison.Ordinal))
+                    problems.Add($"role key '{Trim(key)}' also occurs in other authored text '{Trim(text)}'");
+            }
+
+            foreach (var other in roleKeys)
+            {
+                if (!ReferenceEquals(key, other) && key != other && other.Contains(key, StringComparison.Ordinal))
+                    problems.Add($"role key '{Trim(key)}' is a substring of role key '{Trim(other)}'");
+            }
+        }
+
         // The count-only half of the oracle needs an asymmetric seed: with equal cardinalities a
         // bug that reads the education list while reporting experience scores green.
         if (m.GroundTruthEmployments == m.GroundTruthEducations)

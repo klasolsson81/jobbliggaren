@@ -83,8 +83,14 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>bf6d7859</c> on 2026-11-29 (#2347), in the same commit as the
     /// regeneration.</para>
+    ///
+    /// <para>Bumped to <c>bdad9353</c> by #2365's PR 1 (#2371, merged as <c>d93236624</c>), in the
+    /// same commit as its regeneration; this line was not written then.</para>
+    ///
+    /// <para>Bumped to <c>d6dff3ee</c> on 2026-12-01 (#2357, commit 1), in the same commit as the
+    /// regeneration that first publishes §2b, before any router exists in the tree.</para>
     /// </summary>
-    private const string BaseCommit = "bdad9353";
+    private const string BaseCommit = "d6dff3ee";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()
@@ -221,10 +227,17 @@ public sealed class LayoutCorpusReportTests
         // loss", and a broken extractor would print a full delta as a finding. It stays an assert
         // because no plausible PR B/C/E change removes an authored employer name from the
         // EXTRACTED TEXT — a change that does is a genuine regression and red is the right answer.
+        //
+        // #2357 widened it to the §2b role keys on the same argument: a block with no employer is
+        // traced by its role, and a role the extracted text does not carry would publish a fate for
+        // text the corpus never saw.
         var invisible = observations
-            .Where(o => o.Markers.Any(m => !m.InExtractedBytes))
+            .Where(o => o.Markers.Any(m => !m.InExtractedBytes)
+                || o.BlockFates.Any(f => f.Fate == BlockFate.NotInExtractedText))
             .Select(o => $"{o.Case.Id} [{o.ExtractionStatus}]: "
-                + string.Join(",", o.Markers.Where(m => !m.InExtractedBytes).Select(m => m.Marker)))
+                + string.Join(",", o.Markers.Where(m => !m.InExtractedBytes).Select(m => m.Marker)
+                    .Concat(o.BlockFates.Where(f => f.Fate == BlockFate.NotInExtractedText).Select(f => f.Block.Key))
+                    .Distinct(StringComparer.Ordinal)))
             .ToList();
 
         invisible.ShouldBeEmpty(

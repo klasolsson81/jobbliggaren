@@ -119,6 +119,10 @@ public sealed record LayoutCaseObservation(
     bool Promoted,
     IReadOnlyList<GateCell> Gates,
     IReadOnlyList<MarkerTrace> Markers,
+
+    // #2357 — §2b: where each block the MODEL authors landed in the promoted CV, read off the model,
+    // the extracted text and the promoted CV only (BlockFateTracer).
+    IReadOnlyList<BlockFateTrace> BlockFates,
     IReadOnlyList<string> CrossSectionContamination,
     bool? SummaryContainsRenderedProjectHeading,
     bool? RenderedProjectHeadingIsOwnSection,
@@ -268,6 +272,7 @@ internal static partial class LayoutChainRunner
             Promoted: o.Promoted,
             Gates: gates,
             Markers: markers,
+            BlockFates: BlockFateTracer.Trace(c.Model, o.RawText, o.PromotedResume),
             CrossSectionContamination: Contamination(c.Model, content, c.ProjectHeadingRendered),
             // Measured against the heading this case ACTUALLY renders. Measuring every case
             // against the unknown heading made the paired control read "no" unconditionally --
@@ -430,9 +435,9 @@ internal static partial class LayoutChainRunner
     internal static LayoutCaseObservation Crashed(
         LayoutCase c, IReadOnlyList<string> fixtureProblems, string exceptionType,
         string? byteProofFailure) =>
-        // Named, not positional. The record has 41 parameters (39 before #1060 D3(β) PR 2 added
-        // DomainErrorCode and BlockDetailUnreadable) and positions 21-28 are eight consecutive
-        // int/int? — ParsedExperience, ParsedEducation, the two ground truths, the two promoted
+        // Named, not positional. The record has more parameters than a reader can count by eye
+        // (#1060 D3(β) PR 2 added DomainErrorCode and BlockDetailUnreadable, #2357 BlockFates), and
+        // positions 21-28 are eight consecutive int/int? — ParsedExperience, ParsedEducation, the two ground truths, the two promoted
         // counts, PromotedExperienceWithRawPeriod, PromotedPreambleChars — with an implicit
         // int -> int? conversion between them. Inserting one more in that run shifts every
         // following nullable-int SILENTLY and the compiler accepts it. A corpus that reports
@@ -440,7 +445,7 @@ internal static partial class LayoutChainRunner
         // loss this instrument exists to measure.
         //
         // The same hazard exists on the bool runs, and PR 2 created the THIRD of them, not the
-        // second: 17-18 (ContainsFusedPeriodRole, AnyLineCarriesBothColumns), 36-37
+        // second: 17-18 (ContainsFusedPeriodRole, AnyLineCarriesBothColumns), 37-38
         // (SummaryContainsRenderedProjectHeading, RenderedProjectHeadingIsOwnSection — both
         // pre-existing), and now 31-32 (BlockDetailUnreadable, Promoted). Both numbers in that
         // last pair were wrong when first written (32-33, "the second"), and TWO reviewers
@@ -448,7 +453,7 @@ internal static partial class LayoutChainRunner
         // reading but not a third measurement: position 33 is `Gates`. Naming arguments closes
         // the runs named above AND every other type-COMPATIBLE adjacency in the record (the
         // hazard is the implicit int -> int? conversion, not strict type equality) — 6-8 are three
-        // `int`s, 11-12 an `int` beside an `int?`, 39-40 two `string?`s, and this list is an
+        // `int`s, 11-12 an `int` beside an `int?`, 40-41 two `string?`s, and this list is an
         // EXAMPLE rather than a census, which is the point: that is why the rule is "named at
         // every construction site" rather than a note about any one block.
         new(
@@ -488,6 +493,7 @@ internal static partial class LayoutChainRunner
             Promoted: false,
             Gates: [],
             Markers: [],
+            BlockFates: [],
             CrossSectionContamination: [],
             SummaryContainsRenderedProjectHeading: null,
             RenderedProjectHeadingIsOwnSection: null,

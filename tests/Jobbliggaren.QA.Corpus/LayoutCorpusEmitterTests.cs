@@ -460,6 +460,100 @@ public sealed class LayoutCorpusEmitterTests
         Cell(header, row, "Promoted edu").ShouldBe("7");
     }
 
+    /// <summary>§2b's counts are positional cells too (#2357). Every fate count differs, so a
+    /// transposition of two columns is visible; the two `Elsewhere` fates are summed on purpose.</summary>
+    [Fact]
+    public void Report_Section2bRow_PutsEachFateCountUnderItsOwnHeading()
+    {
+        var markdown = LayoutCorpusReport.Build(Data() with
+        {
+            Cases =
+            [
+                Observation("case-alpha", blockFates:
+                [
+                    .. Fates(BlockFate.OwnField, 6),
+                    .. Fates(BlockFate.InItsSectionNotAsItsField, 1),
+                    .. Fates(BlockFate.DemotedToFreeSection, 2),
+                    .. Fates(BlockFate.InAnotherSection, 3),
+                    .. Fates(BlockFate.InPreamble, 1),
+                    .. Fates(BlockFate.NotInPromotedCv, 5),
+                ]),
+            ],
+        });
+
+        var (header, row) = TableRow(markdown, "| # | Case | Authored blocks | ");
+
+        Cell(header, row, "Authored blocks").ShouldBe("18");
+        Cell(header, row, "Own field").ShouldBe("6");
+        Cell(header, row, "In its section, not as its field").ShouldBe("1");
+        Cell(header, row, "Demoted to a free section").ShouldBe("2");
+        Cell(header, row, "Elsewhere").ShouldBe("4");
+        Cell(header, row, "Not in the promoted CV").ShouldBe("5");
+    }
+
+    /// <summary>A row that did not promote has no promoted CV to hold anything: every §2b count is an
+    /// em-dash, never a zero that would read as "held nothing".</summary>
+    [Fact]
+    public void Report_Section2bRow_OnARowThatDidNotPromote_RendersEmDashesNotZeros()
+    {
+        var markdown = LayoutCorpusReport.Build(Data() with
+        {
+            Cases =
+            [
+                Observation("case-alpha", blockReason: Application.Resumes.Common.AutoPromoteBlockReason.IncompleteContent,
+                    promoted: false, domainErrorCode: "Resume.ExperienceCompanyRequired",
+                    blockFates: Fates(BlockFate.NotAssessed, 3)),
+            ],
+        });
+
+        var (header, row) = TableRow(markdown, "| # | Case | Authored blocks | ");
+
+        Cell(header, row, "Authored blocks").ShouldBe("3");
+        foreach (var heading in new[]
+        {
+            "Own field", "In its section, not as its field", "Demoted to a free section", "Elsewhere",
+            "Not in the promoted CV",
+        })
+        {
+            Cell(header, row, heading).ShouldBe("—");
+        }
+
+        markdown.ShouldContain("No authored block is outside its own field on a promoted row.");
+    }
+
+    /// <summary>The detail row for a demoted block names the section verbatim and both facts, and a
+    /// block that is its own field gets no detail row.</summary>
+    [Fact]
+    public void Report_Section2bDetail_ForADemotedBlock_NamesTheSectionAndBothFacts()
+    {
+        var demoted = new BlockFateTrace(
+            new AuthoredEntryBlock(AuthoredBlockKind.UnattributedExperience, "Frilansande fotograf", ["Frilansande fotograf"]),
+            BlockFate.DemotedToFreeSection, "ARBETSLIVSERFARENHET", UnderDocumentHeading: true,
+            EveryCarriedTextInOneEntry: false);
+        var markdown = LayoutCorpusReport.Build(Data() with
+        {
+            Cases = [Observation("case-alpha", blockFates: [demoted, .. Fates(BlockFate.OwnField, 1)])],
+        });
+
+        var (header, row) = TableRow(markdown, "| Case | Block | Traced by | ");
+
+        Cell(header, row, "Block").ShouldBe("UnattributedExperience");
+        Cell(header, row, "Traced by").ShouldBe("Frilansande fotograf");
+        Cell(header, row, "Fate").ShouldBe("**DemotedToFreeSection**");
+        Cell(header, row, "Found in").ShouldBe("ARBETSLIVSERFARENHET");
+        Cell(header, row, "Under the document's own heading").ShouldBe("yes");
+        Cell(header, row, "Every carried text in one entry").ShouldBe("no");
+        markdown.Split('\n').Count(l => l.StartsWith("| `case-alpha` | ", StringComparison.Ordinal)
+            && l.Contains("**OwnField**", StringComparison.Ordinal)).ShouldBe(0);
+    }
+
+    private static IReadOnlyList<BlockFateTrace> Fates(BlockFate fate, int count) =>
+    [
+        .. Enumerable.Range(0, count).Select(i => new BlockFateTrace(
+            new AuthoredEntryBlock(AuthoredBlockKind.Employment, $"Arbetsgivare {fate} {i}", [$"Arbetsgivare {fate} {i}"]),
+            fate, null, null, null)),
+    ];
+
     /// <summary>A CRASHED case — the one shape whose ladder is empty by construction
     /// (<c>LayoutChainRunner</c> builds <c>Gates: []</c> for it) — must not take §5's table down
     /// with it, and must appear in §0's three instrument-health lists.
@@ -862,7 +956,8 @@ public sealed class LayoutCorpusEmitterTests
         string? domainErrorCode = null,
         bool blockDetailUnreadable = false,
         bool pnrOnParse = false,
-        bool pnrInLabel = false) =>
+        bool pnrInLabel = false,
+        IReadOnlyList<BlockFateTrace>? blockFates = null) =>
         new(
             Case: new LayoutCase(id, "a mechanic", "(b) single-column", "pdf", "cv.pdf",
                 "application/pdf", _ => [], CvModel.Swedish, _ => { }, "a byte proof", true),
@@ -917,6 +1012,7 @@ public sealed class LayoutCorpusEmitterTests
             Gates: WellFormedLadder(
                 GateLadder.From(blockReason, promoted, false, pnrOnParse, pnrInLabel), id),
             Markers: [],
+            BlockFates: blockFates ?? [],
             CrossSectionContamination: [],
             SummaryContainsRenderedProjectHeading: null,
             RenderedProjectHeadingIsOwnSection: null,

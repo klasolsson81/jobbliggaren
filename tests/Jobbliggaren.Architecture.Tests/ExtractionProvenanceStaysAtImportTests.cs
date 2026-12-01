@@ -17,7 +17,7 @@ public class ExtractionProvenanceStaysAtImportTests
     private static readonly string[] AllowedFolders =
     [
         "Jobbliggaren.Application/Resumes/Abstractions/",
-        "Jobbliggaren.Application/Resumes/Commands/ImportResume/",
+        "Jobbliggaren.Application/Resumes/Import/",
         "Jobbliggaren.Infrastructure/Resumes/Parsing/",
     ];
 
@@ -49,12 +49,12 @@ public class ExtractionProvenanceStaysAtImportTests
     ];
 
     private static readonly string[] Owners =
-        ["ImportResumeCommandHandler", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
+        ["CvImportAnalysis", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
 
     private static readonly string[] AllowedNamespaces =
     [
         "Jobbliggaren.Application.Resumes.Abstractions",
-        "Jobbliggaren.Application.Resumes.Commands.ImportResume",
+        "Jobbliggaren.Application.Resumes.Import",
         "Jobbliggaren.Infrastructure.Resumes.Parsing",
     ];
 

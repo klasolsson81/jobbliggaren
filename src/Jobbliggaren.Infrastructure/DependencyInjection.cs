@@ -387,14 +387,16 @@ public static class DependencyInjection
         services.AddHostedService<
             Jobbliggaren.Infrastructure.Taxonomy.TaxonomySnapshotSeeder>();
 
-        // The one occupation-name index the deriver reads (ADR 0180). A singleton with a lazy cache.
-        services.AddSingleton<Jobbliggaren.Infrastructure.Taxonomy.OccupationNameIndex>();
-
-        // Deterministic derivation of an SSYK level-4 occupation group from a job title: the
-        // engine proposes, the user confirms (ADR 0040 Beslut 4). A singleton with a lazy cache.
-        services.AddSingleton<
-            Jobbliggaren.Application.JobAds.Abstractions.IOccupationCodeDeriver,
-            Jobbliggaren.Infrastructure.Taxonomy.OccupationCodeDeriver>();
+        // The taxonomy services the CV import chain reads, registered through the one module the
+        // counts-only replay of the import composes too (ADR 0197), so the two cannot drift:
+        //  - the one occupation-name index the deriver reads (ADR 0180);
+        //  - the deterministic derivation of an SSYK level-4 occupation group from a job title: the
+        //    engine proposes, the user confirms (ADR 0040 Beslut 4);
+        //  - one shared skill-taxonomy index, used by both the job-ad extractor and the CV skill
+        //    resolver so the two sides cannot diverge (ADR 0076 Decision 6);
+        //  - the resolver of free-text CV skill names to JobTech concept ids through that index.
+        // All singletons with a lazy cache.
+        Resumes.Import.CvImportChainRegistration.AddCvImportChain(services);
 
         // The occupation pickers' free-text search over the same index, without the deriver's
         // spread gate: the user chooses there (ADR 0180). A singleton with a lazy cache.
@@ -410,19 +412,10 @@ public static class DependencyInjection
             Jobbliggaren.Application.Resumes.Abstractions.IOccupationExperienceDeriver,
             Jobbliggaren.Infrastructure.Resumes.Parsing.OccupationExperienceDeriver>();
 
-        // One shared skill-taxonomy index, used by both the job-ad extractor and the CV skill
-        // resolver so the two sides cannot diverge (ADR 0076 Decision 6).
-        services.AddSingleton<Jobbliggaren.Infrastructure.Taxonomy.SkillTaxonomyIndex>();
-
         // Deterministic keyword and skill extraction per job ad.
         services.AddSingleton<
             Jobbliggaren.Application.JobAds.Abstractions.IJobAdKeywordExtractor,
             Jobbliggaren.Infrastructure.Taxonomy.JobAdKeywordExtractor>();
-
-        // Resolves free-text CV skill names to JobTech concept ids through the same index.
-        services.AddSingleton<
-            Jobbliggaren.Application.Matching.Abstractions.ISkillResolver,
-            Jobbliggaren.Infrastructure.Taxonomy.SkillResolver>();
 
         // The matching engine is its own module so the Worker test fixture can register it
         // without the rest of AddInfrastructure.

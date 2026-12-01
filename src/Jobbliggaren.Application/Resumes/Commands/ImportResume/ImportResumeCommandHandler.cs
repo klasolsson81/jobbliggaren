@@ -5,6 +5,7 @@ using Jobbliggaren.Application.Common.Security;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Auditing;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.Privacy;
@@ -66,9 +67,17 @@ public sealed class ImportResumeCommandHandler(
                 "Resume.UnsupportedFileFormat",
                 "Filformatet stöds inte. Ladda upp en PDF- eller Word-fil (DOCX)."));
 
-        // 1. Extract raw text (never throws on a degraded file — returns a fallback
-        //    status; honours the request ct cooperatively, #272 SEC-2).
-        var extraction = extractor.Extract(command.FileBytes, kind, cancellationToken);
+        // 1. The chain from the bytes to what the CV proposes: extract, personnummer scan of the text,
+        //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
+        //    replay (CvImportAnalysis), so the two cannot read a file differently.
+        var analysis = await new CvImportAnalysis(extractor, segmenter, occupationDeriver, skillResolver)
+            .AnalyseAsync(command.FileBytes, kind, cancellationToken);
+        var extraction = analysis.Extraction;
+        var content = analysis.Content;
+        var language = analysis.Language;
+        var confidence = analysis.Confidence;
+        var candidates = analysis.OccupationCandidates;
+        var skillProposals = analysis.SkillProposals;
 
         // 1a. Read non-PII PDF page geometry from the SAME bytes (Fas 4b PR-6b) — the only
         //     place they exist (discarded after this handler). Fail-soft: a DOCX/corrupt/scanned
@@ -76,69 +85,23 @@ public sealed class ImportResumeCommandHandler(
         //     criteria (B2/D9/E2) verdict honestly. NEVER reads CV text (that is `extraction`).
         var layoutMetrics = layoutAnalyzer.Analyze(command.FileBytes, kind, cancellationToken);
 
-        // 2. Personnummer guard on the extracted text, a DOCX's other stories and tracked changes and a
-        //    PDF's stream-order lines included, BEFORE
-        //    persist (Invariant 1). The normalizer bridges spaced/OCR-gapped forms on a transient
-        //    scan-copy only; the persisted raw text is the original, un-normalized extraction.
-        var scanCopy = PersonnummerTextNormalizer.Normalize(extraction.ScanText, PersonnummerGapProfile.ExtractedDocumentText);
-        var personnummerMatches = PersonnummerScanner.Scan(scanCopy);
-
-        // 2a. Defense-in-depth (#426, ADR 0074 Invariant 1): the CV FILENAME is a second
-        //     surface a personnummer can ride in on (e.g. "CV_811218-9876.pdf"); a body-only
-        //     scan leaves a clean-body CV whose filename carries one unflagged (B4 falsely
-        //     clean). Run the SAME Normalize→Scan path over the filename — a filename can
-        //     carry NBSP/zero-width noise too, so this reuses the #427 guard rather than a
-        //     weaker matcher — and carry the result as the SEPARATE FoundInFileName flag. It
-        //     does NOT fold into Found/Count/Kinds (those stay body-exclusive), so a
-        //     filename-only hit does NOT block promotion (the filename never reaches the
-        //     canonical Resume); B4 surfaces it as a Warn prompting a rename. The filename is
-        //     never logged and the outcome stays PII-safe (count + kinds + a location bool).
+        // 2. Defense-in-depth (#426, ADR 0074 Invariant 1): the CV FILENAME is a second
+        //    surface a personnummer can ride in on (e.g. "CV_811218-9876.pdf"); a body-only
+        //    scan leaves a clean-body CV whose filename carries one unflagged (B4 falsely
+        //    clean). Run the SAME Normalize→Scan path over the filename — a filename can
+        //    carry NBSP/zero-width noise too, so this reuses the #427 guard rather than a
+        //    weaker matcher — and carry the result as the SEPARATE FoundInFileName flag. It
+        //    does NOT fold into Found/Count/Kinds (those stay body-exclusive), so a
+        //    filename-only hit does NOT block promotion (the filename never reaches the
+        //    canonical Resume); B4 surfaces it as a Warn prompting a rename. The filename is
+        //    never logged and the outcome stays PII-safe (count + kinds + a location bool).
         var fileNameScanCopy = PersonnummerTextNormalizer.Normalize(command.FileName, PersonnummerGapProfile.ExtractedDocumentText);
         var foundInFileName = PersonnummerScanner.Scan(fileNameScanCopy).Count > 0;
 
-        var personnummer = PersonnummerScanOutcome.FromMatches(personnummerMatches, foundInFileName);
+        var personnummer = PersonnummerScanOutcome.FromMatches(analysis.BodyPersonnummerMatches, foundInFileName);
 
-        // 3. Segment (on the original text) → content + confidence + detected language,
-        //    or a Failed confidence when extraction yielded no usable text (OQ5).
-        ParsedResumeContent content;
-        ResumeLanguage language;
-        ParseConfidence confidence;
-
-        if (extraction.Status == CvExtractionStatus.Extracted
-            && !string.IsNullOrWhiteSpace(extraction.RawText))
-        {
-            var segmentation = segmenter.Segment(extraction.RawText, extraction.Provenance);
-            content = segmentation.Content;
-            language = segmentation.DetectedLanguage;
-            confidence = segmentation.Confidence;
-        }
-        else
-        {
-            content = ParsedResumeContent.Empty;
-            language = ResumeLanguage.Sv;
-            confidence = ParseConfidence.Failed(
-                extraction.Status == CvExtractionStatus.NoTextLayer
-                    ? ParseFallbackReason.ScannedImageNoText
-                    : ParseFallbackReason.ExtractionFailed);
-        }
-
-        // 4. SSYK derivation (F4-3 call-site, Tier 1 multi-signal — Klas 2026-06-21): propose
-        //    from a UNION of the CV's occupation-bearing strings, EDUCATION FIRST (what you
-        //    study now is the likely desired occupation — the career-changer signal a
-        //    work-history-only derivation misses), then work history. Non-occupation strings
-        //    (a company, a school) self-filter to no match. The user confirms later (ADR 0040
-        //    Beslut 4 — never auto-selected/persisted as confirmed). An empty list ⇒ manual
-        //    selection. English CVs are out of scope here (Swedish-only NLP/taxonomy) — Tier 2.
-        var sourceTitles = BuildDerivationSources(content);
-        IReadOnlyList<OccupationCandidate> candidates = [];
-        if (sourceTitles.Count > 0)
-        {
-            var derivation = await occupationDeriver.DeriveManyAsync(sourceTitles, cancellationToken);
-            candidates = derivation.Candidates;
-        }
-
-        // 4a. Per-occupation experience attribution (ADR 0079-amendment, exp-per-occ PR-2): a
-        //     SEPARATE pass (DeriveManyAsync above untouched — OCP) re-derives each EXPERIENCE
+        // 3. Per-occupation experience attribution (ADR 0079-amendment, exp-per-occ PR-2): a
+        //     SEPARATE pass (the union derivation in CvImportAnalysis untouched — OCP) re-derives each EXPERIENCE
         //     entry's group(s) and parses its period, aggregating per group as the merged-interval
         //     union of contributing spans (Klas-val "lifetime in the field"). Education periods are
         //     study years, not work experience → excluded (only content.Experience is passed), so
@@ -160,19 +123,7 @@ public sealed class ImportResumeCommandHandler(
                     : null))
             .ToList();
 
-        // 4b. Skill resolution (ADR 0079 STEG 3): resolve the CV's claimed skill names to
-        //     JobTech skill concept-ids via the SAME shared SkillTaxonomyIndex the ads are
-        //     extracted against (so the overlap is meaningful) and carry them as PROPOSALS
-        //     (concept-id + canonical label, non-PII). Unresolvable names drop silently
-        //     (fail-closed, normal). The user confirms later via the full-replace
-        //     MatchPreferences save — never auto-confirmed (ADR 0040 Beslut 4). A degraded
-        //     parse has empty content.Skills → no proposals.
-        var skillProposals = skillResolver
-            .ResolveDetailed(content.Skills, cancellationToken)
-            .Select(s => new ProposedSkill(s.ConceptId, s.Label))
-            .ToList();
-
-        // 4c. Confirm-task presence flags (Fas 4b PR-8, CTO-bind Q5): denormalized HERE,
+        // 4. Confirm-task presence flags (Fas 4b PR-8, CTO-bind Q5): denormalized HERE,
         //     the one place the plaintext parse exists (ADR 0059) — the hub meter and
         //     pending-summary projection stay decrypt-free. Booleans only, never text.
         var gaps = ParsedGapSummary.FromContent(content);
@@ -304,46 +255,5 @@ public sealed class ImportResumeCommandHandler(
             confidence,
             personnummer,
             candidates);
-    }
-
-    // Tier 1 multi-signal sources (Klas 2026-06-21): the CV's occupation-bearing strings in
-    // PRIORITY order — every education Degree + Institution FIRST (current studies are the
-    // desired-occupation signal), then every experience Title + Organization. Title and
-    // Organization are BOTH fed because the layout-naive parser may put the role in either slot
-    // ("Plasman — Operatör" → the company can land in the Title slot); the deriver matches
-    // occupations and self-filters companies/schools to nothing. Trim + distinct (Ordinal
-    // ignore-case, preserving priority order), bounded to MaxDerivationSources so a long CV
-    // cannot fan out the in-memory taxonomy scan (the DoS/UX bound, CTO Decision 2).
-    private const int MaxDerivationSources = 40;
-
-    private static List<string> BuildDerivationSources(ParsedResumeContent content)
-    {
-        IEnumerable<string?> Ordered()
-        {
-            foreach (var edu in content.Education)
-            {
-                yield return edu.Degree;
-                yield return edu.Institution;
-            }
-            foreach (var exp in content.Experience)
-            {
-                yield return exp.Title;
-                yield return exp.Organization;
-            }
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var result = new List<string>();
-        foreach (var raw in Ordered())
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-                continue;
-            var trimmed = raw.Trim();
-            if (seen.Add(trimmed))
-                result.Add(trimmed);
-            if (result.Count >= MaxDerivationSources)
-                break;
-        }
-        return result;
     }
 }

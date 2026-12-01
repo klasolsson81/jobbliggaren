@@ -32,6 +32,7 @@ public class PersonnummerGapProfileCallSiteTests
         ("Jobbliggaren.Application/RecentJobSearches/Common/RecentSearchCaptureGate.cs", "SingleLineUserInput"),
         ("Jobbliggaren.Application/Resumes/Commands/ImportResume/ImportResumeCommandHandler.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Application/Resumes/Common/AutoPromoteGate.cs", "ExtractedDocumentText"),
+        ("Jobbliggaren.Application/Resumes/Import/CvImportAnalysis.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Application/Resumes/Common/ResumeContentPersonnummerGuard.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Domain/Resumes/Resume.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Infrastructure/Resumes/Parsing/PreambleResidue.cs", "ExtractedDocumentText"),
@@ -116,8 +117,8 @@ public class PersonnummerGapProfileCallSiteTests
             "PersonnummerGapProfile argument the scan can see");
         withProfile.ShouldBe(
             7,
-            "six files, seven invocations: ImportResumeCommandHandler guards the CV body and the " +
-            "file name separately, PreambleResidue lets the scan decide a hard cut the digit run " +
+            "seven files, seven invocations: CvImportAnalysis guards the CV body and " +
+            "ImportResumeCommandHandler the file name, PreambleResidue lets the scan decide a hard cut the digit run " +
             "leaves nowhere else to put, and RecentSearchCaptureGate reaches Normalize ONCE — " +
             "through the single BearsPersonnummer predicate that both ?q= and the taxonomy " +
             "axes (#1419) call. It went 7 -> 8 -> 7 across those two PRs, and the way back down " +

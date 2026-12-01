@@ -1,0 +1,223 @@
+# ADR 0196 — The automatic save keeps an entry the Domain cannot build word for word under the user's own heading: each parsed entry carries its heading and place, one router ahead of the mapper moves it, a kind is never emptied, and the review abstains where the moved text may refute it
+
+**Date:** 2026-12-01
+**Status:** Accepted 2026-12-01 (the binding ruling of `senior-cto-advisor` and Klas's answers named under *Deciders*). Klas approved the layout-corpus diff and the notice on 2026-12-01, verbatim under *Klas's answers*.
+**Deciders:** Klas Olsson (controller and product owner), by his answers of 2026-11-29 and 2026-12-01, verbatim under *Klas's answers* ·
+`senior-cto-advisor` (binding ruling R1–R10 of 2026-12-01, `docs/reviews/2026-12-01-2357-senior-cto-advisor.md`, which builds on his binds of 2026-08-02, `docs/reviews/2026-08-02-1060-d3-beta3-cto.md` (§2, §3, §4.4, §6) and `docs/reviews/2026-08-02-1060-d3-next-cto.md` (§5.1, §6), the latter two held in the main checkout only; report-only, local and gitignored; the rulings' labels are their own and are not this ADR's D1–D9) ·
+`dotnet-architect` (pre-code pass of 2026-12-01, `docs/reviews/2026-12-01-2357-dotnet-architect-precode.md`, and the scoped consult on the A4 seam, `docs/reviews/2026-12-01-2357-dotnet-architect-a4-seam.md`; report-only, local and gitignored)
+**Amends:** nothing formally; 0193 and 0194 each get a dated pointer to this ADR and no text above it changes. It builds what ADR 0193's amendment (D4, "What this leaves") and ADR 0194's amendment (D4) name as #2357's. It carries bind 1 and bind 4 of the 2026-08-02 binds in the form `senior-cto-advisor` restated them (D2, D7).
+**Related:** [#2357](https://github.com/klasolsson81/jobbliggaren/issues/2357) (β-4 of #1060; the PR closes it) · #1060 · #2358 (an education's own detail lines) · ADR 0071 (deterministic CV engines, no AI) · ADR 0093 (§D8) · ADR 0095 (D-D, expand/contract) · ADR 0109 (§1, §3) · ADR 0193 (D3, D4 and their amendment) · ADR 0194 (D4 and its amendment) · ADR 0195 (the precedent for a change-reason of its own)
+**Measured against:** branch `feat/2357-beta4-router` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/resume-router-incomplete-content-948a77`, head `02d1aa4aa`, base `d6dff3ee1` (`origin/main`), read on 2026-12-01. The readings under *Evidence* are the driving session's and are cited by the short hash of the commit message that records them.
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief (CLAUDE.md §9.2, §13); it adds no decision of its own. Klas's answers are quoted as the brief gives them. The code facts were read at the head named above. The readings, the red-first counts and the A4 probe are the driving session's, taken on synthetic CVs, and were not re-run for this ADR. The ruling files are gitignored local files, so what they decided is restated here and they are cited as local provenance. No `security-auditor` ruling is recorded here, because the brief names none. Every example is synthetic: invented people, employers and roles.
+>
+> **Numbering.** 0196 was checked free on 2026-12-01 by `adr-keeper` (`origin/main`, every worktree's `docs/decisions/`, the files of open PRs; no claim found). The ADR lies in the ignored 0071–0199 range and needs `git add -f` and a README row (precedent 0190–0195).
+
+---
+
+## Context
+
+The review is deterministic and uses no AI (ADR 0071). The segmenter reads each entry once, and the aggregate refuses an entry it cannot build through one authority, `ResumeEntryBuildability`. Until this ADR a single refused entry held back the whole CV at the automatic save.
+
+1. **A CV held back for one entry.** ADR 0193's amendment (D4) records that a job with a title and no employer ("Målare" / "Bröderna Exempels Måleri." / "2020 – 2023") is held back on `Resume.ExperienceCompanyRequired`, and that its owner can fix it only by editing the file and uploading it again, because both routes of the retired review step answer "not found" (measured 2026-11-29). An education with no school or no degree is held back the same way. The design that saves such a CV, with the entry kept word for word under the user's own heading, was named #2357, β-4 of #1060's decomposition. Klas answered option (a) on 2026-11-29.
+2. **The text is the user's own, and a free section holds it.** A free section keeps lines verbatim under a heading with no title. Routing material into one under the heading the user wrote, one section per heading occurrence, is ADR 0193 D3's form. What was missing was a carrier that takes the heading from the segmenter to the save, a per-entry question to ask the Domain, and a home for the decision.
+3. **A job description over its cap.** ADR 0194's amendment (D4, addendum 6) keeps a job's description up to `Experience.DescriptionMaxLength` and says the lines past the cap are not saved, "routing them word for word is #2357's". Klas decided on 2026-12-01 that it rides in this PR.
+4. **What the router does to the review.** A moved job's period is free text, which A4 does not read (ADR 0109 §1: free sections are outside `AllProse`). A4 could therefore assert a gap, or a single dated role, that the moved text refutes. This is a §5 CV-engine defect the PR itself would create (D8).
+5. **Why its own ADR.** Klas wrote "ADR-tillägg". `senior-cto-advisor` ruled (R7) a new ADR with dated pointers in 0193 and 0194, because which entries the automatic save keeps structured is a different change-reason from how an entry header is read (0193) and how a description is read and capped (0194). It has its own consumers (`AutoPromoteGate`, both its callers, and the review) and its own Klas decisions. As an amendment it would sit under an entry-header title, where no reader looks for save policy. The notice to Klas says so, so that an override is conscious.
+
+## Decision
+
+**The automatic save keeps an entry the Domain cannot build, word for word, in a free section under the heading the user wrote, at the place the entry stood. One router in Application (D1) does it ahead of the mapper, on two facts each parsed entry carries from the segmenter: the verbatim heading of the occurrence it was read under and its place in that occurrence's section (D2). An entry moves when the Domain cannot build it and the aggregate could hold it as free text (D3), as one title-less entry, placed by that evidence (D4), and never when moving would empty its kind (D5). The lines of a job description past its cap move the same way (D6). An artifact stored before the carrier moves nothing (D7). The review abstains where the moved text may refute a verdict (D8), and the corpus publishes where every authored block lands (D9).**
+
+### D1 — Home and call point: one router in Application, before the mapper and the guard
+
+- `AutoPromoteEntryRouter.Route(ParsedResumeContent)` lives in `Application/Resumes/Common`. It is internal and pure, and returns the same instance when nothing moves. It is named for the auto-promote path, not for "unbuildable" entries, because D6 also moves the remainder of a buildable job (dotnet-architect; senior-cto-advisor R9).
+- It runs in `AutoPromoteGate.Evaluate`, Tier 2, **before** `AutoPromoteContentMapper.ToContentDto` and **before** the DQ6 personnummer guard, so the guard scans the moved text. Both callers, `AutoPromoteParsedResumeCommandHandler` and `GetParsedResumeQueryHandler`, reach it through the gate, so the write path and its read side answer one question. The order is pinned from a premise production can produce: an artifact whose import-time scan came back clean while today's scanner flags its text, the #665 widening (`eec4c31f2`) as `AutoPromoteGateTests` names that actor (`Gate_APersonnummerOnlyInAMovedEntrysOwnLine_BlocksOnPersonnummerPresent`).
+- **A content decision, not a projection** (the 2026-08-02 β-3 bind). The mapper's policies project every entry they are offered; the router decides what it is offered. Two change-reasons, two homes.
+- **The router asks the Domain and re-types nothing.** It calls `ResumeEntryBuildability.Validate` on the entry the aggregate would see, through the mapper's own per-entry projections, `AutoPromoteContentMapper.ToExperienceDto`/`ToEducationDto` and `ResumeContentMapper.ToExperience`/`ToEducation`. They are the lambdas `ToContentDto` and `ToDomain` already applied, now named, with no assertion changed (`0f9a2b49b`). `ResumeEntryBuildability` guards null on both readers, which its own docblock required once an outer-layer caller exists.
+
+### D2 — The carrier: each parsed entry says which heading it was read under and where it stood
+
+- `ParsedExperience` and `ParsedEducation` gain two trailing optional members: `string? SectionHeading` and `int RoutedEntriesBefore`. The segmenter, the one writer, sets them in `TypedEntries` (an education's position is read after its `Above` lines are routed and before its `Below` lines) and sets 0 in `ReadPerRun`.
+- `SectionHeading` is the heading of the occurrence the entry was read under, verbatim: casing kept, a trailing colon removed. `RoutedEntriesBefore` is position evidence relative to that occurrence's own free section: how many entries it already held when the entry was reached, its lead and the lines attached to the entries above (ADR 0193 D3). It is read only with a non-null heading, and it is evidence, never a routing decision.
+- **Why per entry (bind 1 as senior-cto-advisor R1 restated it, 2026-12-01).** Bind 1 had two per-kind heading parameters on `ParsedResumeContent`. Its reason was the shape, no dictionary keyed by an enum in the DEK-encrypted JSON, which has no `JsonStringEnumConverter`; a string on a record satisfies that reason. The grain was obsolete since #2347, which reads entries per occurrence. Two per-kind parameters would carry the first occurrence's heading and file an entry written under "Uppdrag" under "Anställningar", which is the engine asserting a heading the user did not write (ADR 0071). A per-occurrence list on `ParsedResumeContent` would couple two collections by index. The β-3 §3 objection to carrying Domain facts in the artifact does not fire: the field records a document fact, never a Domain verdict.
+- **Why position evidence (R3, option A).** "Verbatim, in document order" is the contract for routed text (ADR 0071; ADR 0109 §3). Under Utbildning the segmenter has already routed `[lead][e1.Above][e1.Below…][e2.Above]…`; appending an education's own lines would put its degree line after its own detail and after the next education's detail, in a document sent to employers. One rule then serves both kinds, and it survives #2358 changing what is routed, because the producer computes it from its own list in the same pass.
+- **Form.** The same expand half as `sections`, `preamble` and `Description` (ADR 0095 D-D): an additive trailing member of the encrypted JSON shadow. No migration and no DTO change, because nothing outside the router reads it. A stored entry without the keys deserialises with no heading and position 0 (`ParsedResumeContentBackCompatTests`, on the production serializer).
+- **Pinned: the one writer never emits null.** The segmenter tests (`TypedEntryCarrierTests`) and a corpus test over every layout arm's real parse (`SectionHeadingCarrierCorpusTests`) assert a heading on every entry (R2; AGENTS.md §5 `Tests:`' form for a retired writer).
+
+### D3 — Which entries move
+
+An entry moves when **both** hold:
+
+1. **The Domain cannot build it:** any per-entry failure of `ResumeEntryBuildability`, asked about the entry the aggregate sees (D1). No code string is filtered in Application and no predicate is re-typed. A job whose description is over the cap does not move whole, because the mapper cuts the description first (D6). A fitness function pins the premise: per-entry codes are declared only in `ResumeEntryBuildability` (`PerEntryBuildabilityCodeTests`, `7b0833c32`), because a per-entry check written inline in `ValidateContent` would refuse an entry the router was told is buildable and silently narrow routing. The trigger set in β-2 for it, a second caller, is met.
+2. **The aggregate can hold it as free text:** its heading is present, not blank and at most `ResumeSection.HeadingMaxLength` (200); every line of its `RawText` is non-blank and passes `SectionEntry.LineFits`. `HeadingMaxLength` is named in this PR; the literal in `Resume.ValidateContent` now reads it. A typed heading is matched on its whitespace-collapsed form, so "Work" + 200 spaces + "experience" is read as Experience and exceeds 200 (measured 2026-12-01). `SectionEntry.LineFits` is one Domain predicate beside the cap and its measure, read by the router and by the description's cut (D6).
+
+Otherwise the entry stays where it is and the CV is held back on that entry's own code, which the user can act on (R5). Routability covers every refusal a moved entry can meet, so a moved entry never turns a CV the user could fix into one held back on a free section's code.
+
+### D4 — What a moved entry is, and where it goes
+
+- **The entry.** Its `RawText` lines, verbatim and in document order, as one entry with no title: the engine never promotes a line to a title (ADR 0071). It goes under the entry's own `SectionHeading`, never under a heading the engine writes.
+- **Placement (R4).** The `SectionHeading` is matched to `ParsedSection.Heading`, ordinal. Exactly one match: insert at `RoutedEntriesBefore` plus the entries already moved into that section. Two or more: join the first and append. None: a new section after all existing ones, jobs before educations, each kind in entry order.
+- **Why matching on text is safe.** `CvHeadingDetector` resolves a typed kind before it considers a free heading, so no free section can carry a typed heading's text, and each heading text maps to one kind.
+- An offset past the matched section's count is declared unreachable, because one producer writes both in one pass; the router appends rather than loses the entry.
+
+### D5 — The floors: moving never empties a kind
+
+When no entry of a kind would remain, none of that kind moves, and the aggregate refuses the CV with the code it refused it with before. It is read causally: a kind with no entries to begin with has no floor (`Gate_AnEducationInACvWithNoExperienceSection_IsMoved_TheFloorIsCausal`).
+
+- **Experience.** Bind 6 of 2026-08-02: a promote whose structured Experience list would be empty after routing leaves `LatestRole` null and the match profile's title dimension empty. Klas, 2026-11-29, option (a): "a CV whose only job would be moved this way is still held back".
+- **Education.** Klas, 2026-12-01: "Håll tillbaka CV:t (Rek.)". The ground: B1 (`StructureRules`) and A10 (`ContentRules`) would otherwise Fail a saved CV for a missing education the text holds.
+- **A CV with jobs moved and its only education held back now reports the education code.** A CV that failed in both kinds reported the first experience code before; the logged `blockDetail` changes value for that shape, and the pin makes it deliberate (`Gate_JobsMovedButTheOnlyEducationHeldBack_ReportsTheEducationsCode`).
+
+### D6 — The lines past a job description's cap (closes ADR 0194 D4's residual)
+
+- `AutoPromoteContentMapper.CutDescription` is the one cut, returning `Kept` and `Movable`. The mapper keeps `Kept` exactly as before: the longest leading run of whole lines whose joined text fits `Experience.DescriptionMaxLength`. `Movable` is the leading run of the lines past the cut that each pass `SectionEntry.LineFits`, stopping at the first that does not and never skipping one (addendum 6's own rule applied to the second cap; R5: a leading run, not all-or-nothing).
+- The router moves `Movable` as one title-less entry into the structured job's own section at its place (D4). It never rewrites `Description`, so the mapper's guarantee that a description never moves a job from Promoted to Blocked does not depend on the router having run. A job that moves whole carries its description in its `RawText` and is never moved a second time.
+- **The residual is the rule's consequence, not a coincidence of two equal caps.** A first description line over both caps is saved nowhere; a line after the first one too long to move is not saved. The earlier plan sentence "the WHOLE description goes to the section" is withdrawn: a first line over 2,000 characters would make the aggregate refuse it and turn a saved CV into `Blocked`.
+
+### D7 — The null heading and the artifact stored before the carrier (bind 4 as restated, R2)
+
+- A fresh parse never yields a null heading (D2's pin). An artifact written before the carrier does: both callers load a stored artifact by id. Its entries never move, are not given a heading, and the CV is held back on the per-entry code, as before. Pinned with literal legacy JSON through `EncryptedFieldRegistry.ContentJsonOptions` (`Gate_AnEntryStoredBeforeHeadingsWereCarried_IsNotMoved`).
+- **Lapse.** A CV held back before this release stays held back until it is uploaded again. An abandoned pending artifact is kept 90 days: `ParsedResumeRetentionJob.AbandonedPendingReviewRetentionDays = 90`, read in code on 2026-12-01.
+- Existing tests that hand-built entries without a heading and asserted a held-back outcome gained a `SectionHeading`, so each rests on the floor, a shape production produces, and not on the unnamed legacy arm.
+
+### D8 — The review: A4 abstains where the moved text may refute it (R6)
+
+- **The measurement.** Before the change (2026-12-01, through the real path, ATS profile): three dated jobs with the middle one moved gave A4 Warn, "Tidslucka(or) > 6 mån", where the control with that job's employer gave Pass, and every other criterion was identical. With two jobs and one moved, A4 said "En daterad roll; inga tidsluckor att bedöma." (`634e3985d`, `b2f847cdb`).
+- **The disposition.** `senior-cto-advisor` pre-ruled it: in-block, a `fix(review)`. Not a floor: the save policy would then evaluate a review threshold, the wrong home and the wrong dependency direction. Not accepted: a §5 CV-engine class is never the session's to accept, and the same day Klas chose holding back over a false verdict for B1.
+- **The rule.** A4 abstains with `NotAssessed(InsufficientData)` and the reason "En del av din erfarenhet är sparad som fritext, så tidsluckor kan inte bedömas säkert." when it finds a gap (after #493's arm, which keeps its own reason, because it names something the user can fix) and in its one-dated-role arm, if Experience is held as free text. Forbidden: a second heading list, parsing periods out of free text, and knowing which producer wrote the section.
+- **The seam** (dotnet-architect; no STOPP, because the heading vocabulary stays in Infrastructure and no free-section text enters the review context). `CvReviewContext.FreeSectionSpans` is geometry only: the linearizer's Custom spans on the canonical arm, null on the staging arm. `CvHeadingDetector.KindOfHeadingLine` is `Detect`'s own per-line classification. `CvReviewEngine` reads each free section's heading line once per review and passes the typed kinds as `CriterionEvaluationContext.FreeSectionKinds`. A rule asks that set and never reads a section's body.
+- **The asymmetry.** The staging review reads the parse before anything moves, so the same CV with a #2347 intro and a gap warns on staging and abstains on canonical. No flow compares A4 between the two arms: `SetFindingStatus`, the reconciler and Apply read canonical.
+
+### D9 — The corpus: the axis, the floor arms and the readings
+
+- **The §2b axis** (bind 8, d3-next §5.1) was authored in the first commit (`7e4ba6a7c`), before any router existed in the tree. It is keyed off the model's authored blocks, never off "the router fired", and `BlockFateTracer` measures where each block lands in the promoted CV from the model, the extracted text and the promoted `Resume` only, never from the parse or anything a router writes. A block's fate is the first that holds of `NotInExtractedText`, `NotAssessed`, `OwnField`, `InItsSectionNotAsItsField`, `DemotedToFreeSection` (with the heading, whether it is the document's own, and whether every carried text stands in one entry), `InAnotherSection`, `InPreamble`, `NotInPromotedCv`. The definitions were frozen in that commit; the tracer has a unit test per outcome; `CvGroundTruth.Validate` covers the new blocks.
+- `BaseCommit` was bumped once, to `d6dff3ee`, in that commit.
+- **Two floor arms,** rows 35 `docx-lone-unattributed-experience` and 36 `pdf-lone-degreeless-education-line`, witness D5 at document level and keep the Domain-code column measured after routing. Pre-registered Blocked on `Resume.ExperienceCompanyRequired` and `Resume.EducationDegreeRequired`, before and after.
+- **Three readings** (A at the base, B after the router and uncommitted, C the committed baseline; *Evidence*), with the floor arms' and every axis outcome pre-registered in this vocabulary before the run (R8). Rows 28 and 31 cite `PromotedFaithful` only together with their §2b row (β-3 §4.4).
+
+## Klas's answers, verbatim
+
+- **2026-11-29**, option (a), "Build it as the next PR. The CV is saved, the entry is kept word for word under the user's own heading, and a CV whose only job would be moved this way is still held back": "Ja, som nästa PR (Rek.)".
+- **2026-12-01**, the education floor (D5): "Håll tillbaka CV:t (Rek.)".
+- **2026-12-01**, the over-cap remainder (D6): "Ja, i samma PR (Rek.)".
+- On where the policy is recorded, Klas wrote "ADR-tillägg". `senior-cto-advisor` ruled a new ADR with dated pointers in 0193 and 0194 (R7; *Context* point 5).
+- **The corpus gate** (the layout-corpus row diff, every unchanged row included, and the notice below), 2026-12-01, after the session showed him reading C against reading A row by row in chat: "Ja, godkänn (Rek.)".
+
+The notice shown with the row diff (R10), verbatim; the line about gaps applies because D8's fix landed, and the bracketed labels of the ruling are left out:
+
+> This PR regenerates the layout corpus and its verdicts move. Approving the diff also approves these behaviours:
+> - A job or an education the engine cannot complete — no employer, no job title, no degree, no school, or a field over its length limit — no longer holds back the whole CV. The CV is saved, and that entry is kept word for word in a section under the heading you wrote, at the place it stood. A CV whose only job, or only education, would be moved this way is still held back with the existing message. Rows 12, 13, 28 and 31 move from held back to saved; two new rows show the two floors still holding back.
+> - A job description longer than 2 000 characters already keeps its lines up to the limit. The lines past the limit are now also saved word for word in the same section, at that job's place. A single line longer than 2 000 characters is still not saved.
+> - A job moved this way is saved as one block of text: the blank lines between its paragraphs are not kept.
+> - When the newest job is the one moved, the CV list shows the title of the newest job that was not moved, and matching uses that title.
+> - Text in such a section is not graded by the review's language and bullet criteria, just as text in your other free sections is not.
+> - If two parts of the CV carry exactly the same heading, a moved entry can land next to the text of the other part.
+> - A CV held back before this release stays held back until it is uploaded again.
+> - When part of your experience is saved as free text, the review no longer reports gaps in your timeline; it says that it cannot assess them, since the free text may cover the period.
+> - You asked for an ADR amendment. The policy is recorded in its own ADR, with dated pointers added to ADRs 0193 and 0194, because it is a different decision from how an entry is read.
+
+## Evidence
+
+Dated 2026-12-01 and the driving session's; none was re-run for this ADR. Short hashes name the commit whose message records the reading.
+
+| What | Reading |
+|---|---|
+| Reading A: the §2b axis at the base `d6dff3ee`, before any router (`7e4ba6a7c`) | every existing cell unchanged; `DemotedToFreeSection` is 0 on every promoted row; rows 12, 13, 21, 28, 31, 35 and 36 do not promote, so §2b reads —; rows 35 and 36 are Blocked on `Resume.ExperienceCompanyRequired` and `Resume.EducationDegreeRequired`; QA.Corpus 125, failed 0, skipped 1 |
+| The carrier, no reader yet (`12dd1534b`) | nine carrier tests fail against the previous segmenter; the layout corpus artifact is byte-identical to reading A |
+| Reading B: after the router, uncommitted (`2050d8a20`) | row 12 Blocked to `PromotedLossy` (4 of 5 jobs) and row 13 to `PromotedLossy` (2 of 3 educations), each block `DemotedToFreeSection` under the document's own heading, in one entry; rows 28 and 31 Blocked to `PromotedFaithful` (5 of 5) with their block `DemotedToFreeSection` under the document's own heading, in one entry; rows 35 and 36 unchanged, Blocked on their codes; no other row moved |
+| Reading C: the committed baseline (`02d1aa4aa`) | against reading A, exactly the pre-registered cells; against reading B, only §5's prose differs; QA.Corpus total 126, failed 0 |
+| The router, red-first (`2050d8a20`) | with the router bypassed in `Evaluate`, 11 of the new and re-pinned tests fail, the DQ6 order pin among them |
+| The heading cap (`2050d8a20`) | "Work" + 200 spaces + "experience" is read as Experience and is longer than 200 |
+| The fitness function (`7b0833c32`) | green at HEAD; a per-entry code literal planted in `Resume.cs` turns it red |
+| A4 before the change (`634e3985d`, `b2f847cdb`) | three jobs, middle moved: A4 Warn against control Pass, the other 34 criteria identical; two jobs, one moved: Pass "En daterad roll" against control Pass "mellan daterade roller" |
+| A4, red-first (`634e3985d`) | with the kinds emptied in the engine, the four abstention pins fail; the findings corpus reviews through `FromParsed`, whose `FreeSectionSpans` is null, so its A4 cells cannot move (derived, stated in the commit) |
+| The remainder, red-first (`b2f847cdb`) | with the router's remainder disabled, the #2357 measurement (a job's own 1,454 characters and a 675-character paragraph) fails; with the commit, the layout artifact is byte-identical to reading B |
+| Suites at `2050d8a20` | Domain 4233 and Application 25778 and Architecture 1095 and QA.Corpus 126 and Api.IntegrationTests `Resumes.*` 166, failed 0; at `b2f847cdb` Application 25808 and QA.Corpus 126, failed 0 |
+
+## Accepted and known
+
+Each item names what carries it: a test, a derivation from the code, or a decision. None is a promise.
+
+- **The blank lines between a moved job's paragraphs are not kept.** The lines are joined with a newline, so the job is one block (ADR 0194's amendment D1, the same residual). Carried over; not re-pinned here.
+- **`LatestRole` moves to the newest job that was not moved.** `Resume.ComputeDenormalizedProjection` orders jobs by `StartDate`, which is null on every auto-promoted job, so the first structured job in document order wins. Taking the role from the moved text would read free text as structure (ADR 0071). Derived from the code (senior-cto-advisor R9); not pinned.
+- **Text in such a section is not graded by the review's language and bullet criteria,** as in every other free section (ADR 0109 §1). A ratio or quality criterion that does not read the routed text is accepted on that ground (R6). A verdict that asserts an absence the text refutes gets D8's disposition. The A4 probe saw the other 34 criteria identical.
+- **Two occurrences with byte-identical heading text share one section, and an entry of one can be inserted at the other's offset** (R4, additions 1 and 2). Derived example: occurrence one has an intro, occurrence two repeats the heading with an unbuildable job and no lead, and the job lands above the intro. The text stays verbatim and under the user's own heading. `ParsedSection` carries no occurrence identity and adding one for this shape is not proportionate. Order between sections is not a contract either: a section the router creates can land after one the segmenter made for a later occurrence, as the segmenter already places routed typed sections after all free sections. Pinned: `Gate_ARepeatedHeadingWhoseFirstOccurrenceHasAnIntro_TakesTheEntryAtItsOwnOffset_AcceptedAndKnown` and `Gate_ASectionTheSaveCreates_ComesAfterEveryExistingSection_AcceptedAndKnown`. An offset past the matched section's end is declared unreachable, because one producer writes both in one pass; were it to arise the entry is appended, not lost (`Route_AnOffsetPastTheSectionsEnd_IsDeclaredUnreachable_AndTheEntryIsAppendedNotLost`).
+- **A #2347 intro under the Experience heading also makes A4 abstain on a gap,** the honest direction, and the staging review still warns there. Pinned: `A4_AGapBesideAnIntroKeptUnderTheExperienceHeading_Abstains_AcceptedAndKnown` and `A4_OnTheStagingArm_TheIntroCaseStillWarns_AcceptedAndKnown`.
+- **The improve engine reaches a moved line only when no structured field holds the cited text.** Read 2026-12-01 (senior-cto-advisor R9): the review's prose rules quote only the profile and the structured descriptions (`ReviewText.AllProse` and the spans in `ContentRules`), never a free section, and `FrameApplyComposer` searches the summary, then the descriptions, then the section lines, the first whole-line match winning. Derived from the code; not pinned.
+- **A CV on two or more jobs and no gap, where a job at the end of the timeline was moved, still passes citing "mellan daterade roller".** It stands on the ground #493 already accepted; no action (dotnet-architect).
+- **A pending CV held back before this release stays held back** until it is uploaded again, within the 90-day retention (D7).
+- **A remainder line after the first one too long to move is not saved, and a first description line over both caps is saved nowhere** (D6). Pinned: `CutDescription_StopsAtTheFirstLineTooLongToMove_NeverSkippingIt`, `CutDescription_AFirstLineOverBothCaps_IsKeptNowhereAndMovedNowhere`, `Save_AFirstDescriptionLineOverBothCaps_SavesTheJobWithoutItAndMovesNothing`.
+- **The user is not told that an entry was moved.** This is the product question of the 2026-08-02 β-3 bind (§6), answered by Klas's (a) of 2026-11-29.
+- **An unbuildable education's own detail lines are now saved, and a buildable one's are not** (the #2358 asymmetry, ADR 0194's amendment D1). #2358 gets a dated, measured comment at close-out; no issue is filed.
+
+## Residuals
+
+- **Not built:** a user-facing notice that an entry was moved; a gap-fill (the approve-step routes stay retired, ADR 0194 *Not built*); free-section geometry on the staging arm, so the staging and canonical A4 differ in the case D8 names.
+
+## Alternatives considered
+
+### Alt A — The chosen design (D1–D9)
+**For:** one home for the content decision, asking the Domain's own predicate; the heading is carried and never minted; a moved entry keeps its place; the review does not assert what the moved text refutes.
+**Against:** see *Accepted and known* and *Consequences*.
+
+### Routing in the segmenter
+Rejected (β-3 §3): it makes the parse artifact's shape depend on the aggregate's invariants, which no architecture test catches, and it demotes an entry on every path, which removes the gap-fill remedy on every path to serve the one path with no approve step.
+
+### A flag on `Resume.CreateFromParsed`
+Rejected (β-3 §2): it is a relaxation of the aggregate's own rule with a parameter in front of it.
+
+### Minting a heading
+Rejected: a heading the engine wrote would render into a document the user sends to employers, and it is the engine asserting a heading the user did not write (ADR 0071). With no heading, nothing moves (D7).
+
+### Reading the heading back off the staging artifact later
+Rejected (β-3 §2): the staging artifact drops on a retention timer.
+
+### Two per-kind heading parameters, or a per-occurrence list on `ParsedResumeContent`
+Rejected (R1): the first files an entry under a heading the user did not write over it, and the second couples two collections by index (D2).
+
+### Appending a moved education and accepting the reorder (option B)
+Rejected (R3): it accepts a known reordering of user text to save one additive int.
+
+### All-or-nothing for the description remainder
+Rejected (R5): it loses more text and serves no principle, and a first line over the cap would make the aggregate refuse the CV (D6).
+
+### A floor in the router for A4, or accepting the A4 Warn with a notice
+Rejected (R6): a floor makes the save policy evaluate a review threshold; and a §5 CV-engine class is never the session's to accept.
+
+### Filtering on code strings in Application
+Rejected (dotnet-architect Q4): it rewrites the predicate that `ResumeEntryBuildability`'s docblock says must stay in one place.
+
+### An amendment-only ADR
+Rejected (R7): it puts save policy under an entry-header title (*Context* point 5).
+
+## Consequences
+
+### Positive
+- A CV with a job or an education the engine cannot complete is saved, with the entry kept word for word under the user's own heading at its place, where it was held back and could be fixed only by uploading again (rows 12, 13, 28 and 31).
+- The Domain stays the one buildability authority: the router asks it and re-types no rule, and a fitness function stops a per-entry check from slipping out of its one home.
+- A job description past its cap is no longer lost, which closes ADR 0194 D4's residual.
+- The corpus says where every authored block lands, on both sides of the router, so a demotion can no longer read as `PromotedFaithful` with nothing disagreeing.
+- The review does not assert a gap, or a single dated role, that the moved text refutes.
+
+### Negative and accepted
+- **Each parsed entry carries two more fields** in the encrypted JSON.
+- **Moved text is free text:** it is not structured, does not feed the match profile and is not graded by the review's language and bullet criteria (*Accepted and known*).
+- **A4 abstains more often than strictly needed,** in the honest direction, and differs between the staging and canonical arms (D8).
+- **An entry under a repeated identical heading can be misplaced** (*Accepted and known*).
+- **A CV held back before this release stays held back** within the retention window (D7).
+- **A CV that fails in both kinds reports the education code** where it reported the first experience code (D5).
+- **The PR is large:** eight commits at the head named, the review engine among them, under Klas's directive of 2026-11-26 that a defect in the same area is fixed in the same PR (quoted in ADR 0195), which the ruling's accepted trade-offs name as Klas's override of 2026-11-26 in favour of fewer PRs.
+
+## Implementation
+
+Part of the PR that closes #2357, in this order: `7e4ba6a7c` (§2b axis, rows 35 and 36, `BaseCommit`, reading A), `0f9a2b49b` (per-entry projections, no assertion changed), `7b0833c32` (the fitness function), `12dd1534b` (the carrier), `2050d8a20` (the router, the floors, the null guards, reading B), `634e3985d` (A4 abstains), `b2f847cdb` (the remainder), `02d1aa4aa` (reading C, and the docblocks the router made false). This ADR and the dated pointers in 0193 and 0194 follow, then the docs-sync commits.
+
+Domain: `ParsedExperience`, `ParsedEducation`, `ResumeEntryBuildability`, `ResumeSection.HeadingMaxLength`, `SectionEntry.LineFits`. Application: `AutoPromoteEntryRouter`, `AutoPromoteGate`, `AutoPromoteContentMapper` (`CutDescription`, the per-entry projections), `ResumeContentMapper`, `CvReviewContext.FreeSectionSpans`. Infrastructure: `HeadingDrivenResumeSegmenter`, `CvHeadingDetector.KindOfHeadingLine`, `CvReviewEngine`, `CriterionEvaluationContext.FreeSectionKinds`, `ContentRules` (A4). Tests: `AutoPromoteEntryRouterTests`, `AutoPromoteDescriptionRemainderTests`, `TypedEntryCarrierTests`, `ParsedResumeContentBackCompatTests`, `A4ExperienceHeldAsFreeTextTests`, `SectionEntryLineFitsTests`, `PerEntryBuildabilityCodeTests` (Architecture.Tests), `BlockFateTracerTests` and `SectionHeadingCarrierCorpusTests` (QA.Corpus). The diff is the record of the rest.
+
+## References
+
+- **Local reports (gitignored):** `docs/reviews/2026-12-01-2357-senior-cto-advisor.md` (R1–R10) · `docs/reviews/2026-12-01-2357-dotnet-architect-precode.md` · `docs/reviews/2026-12-01-2357-dotnet-architect-a4-seam.md` · `docs/reviews/2026-08-02-1060-d3-beta3-cto.md` (§2, §3, §4.4, §6) and `docs/reviews/2026-08-02-1060-d3-next-cto.md` (§5.1, §6), in the main checkout only.
+- **Issues:** #2357, #1060, #2358, #493, #2347.
+- **ADRs:** ADR 0071 · ADR 0093 · ADR 0095 · ADR 0109 · ADR 0193 · ADR 0194 · ADR 0195.
+- **Code:** `src/Jobbliggaren.Application/Resumes/Common/AutoPromoteEntryRouter.cs` · `AutoPromoteGate.cs` · `AutoPromoteContentMapper.cs` · `src/Jobbliggaren.Domain/Resumes/Parsing/ParsedExperience.cs` · `ResumeEntryBuildability.cs` · `src/Jobbliggaren.Infrastructure/Resumes/Review/Rules/ContentRules.cs` · `tests/Jobbliggaren.QA.Corpus/Harness/BlockFateTracer.cs`.

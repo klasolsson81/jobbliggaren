@@ -95,13 +95,6 @@ const HERO_HEADING_ID = "jobb-hero-title";
 const RESULTS_HEADING_ID = "jobb-results-title";
 
 export default async function JobbPage({ searchParams }: PageProps) {
-  // Start the hero's reads before awaiting the session, so they overlap the /me
-  // round-trip instead of following it. None of them needs the session object:
-  // each fetcher reads the session id itself and returns an error Result for a
-  // guest, which the redirect below discards. The promise cannot reject, since
-  // every fetcher returns a Result. getMyProfile is cache()-wrapped, so
-  // JobbResults reuses this read within the request. The fifth read is the
-  // junior quick link's count (ADR 0188), with a timeout of its own.
   const heroDataPromise = Promise.all([
     getTaxonomyTree(),
     getRecentSearches(),
@@ -131,8 +124,6 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const matchGrades = [
     ...new Set(toStringList(params.matchGrades).filter(isListMatchGrade)),
   ];
-  // Only the flags are parsed here. JobbResults derives whether matching is
-  // active, and gates the matching-only flags on it.
   const matchningOff = params.matchning === MATCHNING_OFF_VALUE;
   const includeRelated = params.relaterade === RELATERADE_ON_VALUE;
   const hideApplied = params.doljAnsokta === STATUS_ON_VALUE;

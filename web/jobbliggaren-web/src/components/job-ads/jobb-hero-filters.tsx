@@ -375,10 +375,6 @@ export function JobbHeroFilters({
     );
   }
 
-  // Matching is active exactly when an occupation is stated and matching is not
-  // switched off, as JobbResults derives it. An empty grade list means every grade
-  // is shown; only matchningOff turns matching off. Turning it off also forgets the
-  // grade choice and the toggles that depend on matching.
   const matchActive = hasStatedDesiredOccupation && !selection.matchningOff;
   const matchActiveCount = matchActive ? selection.matchGrades.length : 0;
 

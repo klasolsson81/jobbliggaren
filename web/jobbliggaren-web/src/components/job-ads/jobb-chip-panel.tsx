@@ -46,7 +46,6 @@ interface JobbChipPanelProps {
   labels: Readonly<Record<string, string>>;
   /** concept id → the wider value covering it in its dimension, from the same read. */
   parents: ConceptParents;
-  /** Grade chips show only while matching is active (`jobb-results.tsx` derives the same flag). */
   matchActive: boolean;
   /** Takes focus when a removal leaves no chip to move to: the results heading (DESIGN.md §6). */
   fallbackFocusId: string;

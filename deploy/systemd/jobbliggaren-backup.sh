@@ -23,13 +23,10 @@
 # unwraps, which is the unwritten premise that makes ADR 0049 Beslut 2's claim, and the published
 # sentence in content-legal.json, true or false.
 #
-# MEASURED FALSE 2026-08-09, AND THE THREE CLAIMS BELOW DESCRIBE THE INTENDED PROPERTY, NOT THE
-# CURRENT ONE: the upload credential CAN delete. `delete-object` succeeded against the live
-# container. The repair is an OVH USER POLICY with an explicit `Deny` on `s3:DeleteObject` —
-# explicit deny IS honoured for a bucket owner; only IMPLICIT deny is not — and it is compatible,
-# because this script issues no delete verb at all (promotion is an overwrite, i.e. PutObject).
-# Neither that policy nor the alternative repair has been applied. Until one is,
-# D5's posture is DOCUMENTED BUT NOT IN FORCE. Owner: Klas, vps-deploy-stack.md §5 row 27d.
+# THE CREDENTIAL CANNOT DELETE, MEASURED 2026-12-01 against the Scaleway target
+# (vps-deploy-stack.md §5 row 27d′): delete, abort and every bucket-level write are refused.
+# CANNOT DELETE IS NOT CANNOT DESTROY. The bucket is unversioned, so PutObject overwrites every
+# name this script writes — security-auditor's open Major (2026-11-30), repaired by versioning.
 #
 # THE BOX APPENDS AND NEVER PRUNES (D5). Retention of main artefacts is the target's own
 # lifecycle policy — a rule a third party enforces and we can export, which is what Art. 5(2)
@@ -295,9 +292,8 @@ done
 
 # FROM HERE ON, TONIGHT'S MAIN ARTEFACT IS OFFSITE AND EVERY REMAINING FAILURE LEAVES IT THERE.
 #
-# The box is not supposed to hold DELETE on the target (see the header, and note the dated
-# correction there: it currently does). Either way this script never deletes, so a failed DEK leg
-# cannot be undone by removing what already uploaded. What it leaves is the one pairing the ordering
+# The box holds no DELETE on the target (see the header), and this script never deletes, so a
+# failed DEK leg cannot be undone by removing what already uploaded. What it leaves is the one pairing the ordering
 # invariant forbids: tonight's main artefact beside the PREVIOUS generation's DEK artefact. Every
 # job_seeker created since that generation is then in a main artefact whose key exists in nothing
 # we hold — and because both objects are present and both decrypt, the pair looks restorable.

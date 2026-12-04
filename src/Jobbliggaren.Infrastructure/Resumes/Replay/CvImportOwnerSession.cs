@@ -83,8 +83,7 @@ internal sealed class CvImportOwnerSession(
             if (!CvFileSignature.TryResolve(item.ContentType, plaintext, out var kind))
                 return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis);
 
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(_perFileLimit);
+            using var limit = new CvImportReplayTimeLimit(_perFileLimit, cancellationToken);
             try
             {
                 result = await analysis.AnalyzeAsync(plaintext, kind, limit.Token).ConfigureAwait(false);

@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Shouldly;
@@ -10,17 +11,8 @@ namespace Jobbliggaren.Architecture.Tests;
 /// which starts the cancellation as a task. <c>Cancel()</c>, <c>CancelAfter</c>, a constructor that
 /// takes a delay and a linked source all run the work's callbacks on the thread of whoever cancels: a
 /// signal or exit handler's, or a timer's.
-///
-/// <para>A behaviour test cannot hold this at the two call sites that take a time limit: with a source
-/// that cancels on a timer's thread, a callback that throws ends the test host. So the sites are pinned
-/// in IL, by exact membership, over every production assembly.</para>
-///
-/// <para>The sweep reads constructors (<c>newobj</c>), calls and method groups (<c>ldftn</c>), and folds
-/// a compiler-generated type (an async method's state machine) into the type that declares it. The
-/// expected lists are its own controls: they name a constructor with a delay, and call sites that sit
-/// in async methods.</para>
 /// </summary>
-public class CvImportReplayCancellationShapeTests
+public partial class CvImportReplayCancellationShapeTests
 {
     private const string TimeLimit = "Jobbliggaren.Application.Resumes.Replay.CvImportReplayTimeLimit";
 
@@ -30,17 +22,18 @@ public class CvImportReplayCancellationShapeTests
         [OpCodes.Newobj, OpCodes.Call, OpCodes.Callvirt, OpCodes.Ldftn, OpCodes.Ldvirtftn];
 
     [Fact]
-    public void TheReplay_CreatesACancellationSourceOnlyInTheModeAndTheTimeLimit_AndCancelsNoneOnTheCallingThread()
+    public void TheReplay_CreatesACancellationSourceOnlyInTheModeAndTheTimeLimit_AndCancelsOneOnlyInCancelQuietlyAsync()
     {
         var uses = ReplayUsesOf(member =>
             member.DeclaringType.FullName == Source
-            && member.Name is ".ctor" or "Cancel" or "CancelAfter" or "CreateLinkedTokenSource");
+            && member.Name is ".ctor" or "Cancel" or "CancelAsync" or "CancelAfter" or "CreateLinkedTokenSource");
 
         uses.ShouldBe(
         [
-            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayTimeLimit: .ctor()",
-            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayTimeLimit: .ctor(System.TimeSpan)",
-            "Jobbliggaren.Migrate.CvImportReplayMode: .ctor()",
+            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayCancellation::CancelQuietlyAsync uses CancelAsync()",
+            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayTimeLimit::.ctor uses .ctor()",
+            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayTimeLimit::.ctor uses .ctor(System.TimeSpan)",
+            "Jobbliggaren.Migrate.CvImportReplayMode::RunAsync uses .ctor()",
         ]);
     }
 
@@ -51,8 +44,8 @@ public class CvImportReplayCancellationShapeTests
 
         uses.ShouldBe(
         [
-            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayRunner: .ctor(System.TimeSpan,System.Threading.CancellationToken)",
-            "Jobbliggaren.Infrastructure.Resumes.Replay.CvImportOwnerSession: .ctor(System.TimeSpan,System.Threading.CancellationToken)",
+            "Jobbliggaren.Application.Resumes.Replay.CvImportReplayRunner::RunAsync uses .ctor(System.TimeSpan,System.Threading.CancellationToken)",
+            "Jobbliggaren.Infrastructure.Resumes.Replay.CvImportOwnerSession::ReplayFileAsync uses .ctor(System.TimeSpan,System.Threading.CancellationToken)",
         ]);
     }
 
@@ -68,15 +61,17 @@ public class CvImportReplayCancellationShapeTests
                 if (!CvImportReplayScope.Holds(user))
                     continue;
 
-                foreach (var instruction in type.Methods.Where(method => method.HasBody)
-                    .SelectMany(method => method.Body.Instructions))
+                foreach (var method in type.Methods.Where(method => method.HasBody))
                 {
-                    if (MemberReferences.Contains(instruction.OpCode)
-                        && instruction.Operand is MethodReference member
-                        && watched(member))
+                    foreach (var instruction in method.Body.Instructions)
                     {
-                        var parameters = string.Join(',', member.Parameters.Select(parameter => parameter.ParameterType.FullName));
-                        uses.Add($"{user}: {member.Name}({parameters})");
+                        if (MemberReferences.Contains(instruction.OpCode)
+                            && instruction.Operand is MethodReference member
+                            && watched(member))
+                        {
+                            var parameters = string.Join(',', member.Parameters.Select(parameter => parameter.ParameterType.FullName));
+                            uses.Add($"{user}::{WrittenIn(method)} uses {member.Name}({parameters})");
+                        }
                     }
                 }
             }
@@ -91,4 +86,21 @@ public class CvImportReplayCancellationShapeTests
             type = declaring;
         return type;
     }
+
+    private static string WrittenIn(MethodDefinition method)
+    {
+        if (SourceMethodName().Match(method.Name) is { Success: true } inMethodName)
+            return inMethodName.Groups[1].Value;
+
+        for (var type = method.DeclaringType; type.DeclaringType is not null; type = type.DeclaringType)
+        {
+            if (SourceMethodName().Match(type.Name) is { Success: true } inTypeName)
+                return inTypeName.Groups[1].Value;
+        }
+
+        return method.Name;
+    }
+
+    [GeneratedRegex("<([^>]+)>")]
+    private static partial Regex SourceMethodName();
 }

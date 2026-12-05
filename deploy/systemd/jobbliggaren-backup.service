@@ -3,9 +3,11 @@
 #
 # WHAT IT PRODUCES: two artefacts. A main dump carrying every table except the CONTENTS of
 # user_data_keys, and a DEK dump carrying exactly those contents, of which one verified
-# generation is retained. A restore pairs any main artefact inside the retention window with the
-# current DEK artefact — so a user hard-deleted since that main artefact was taken has no key
-# anywhere in what we hold. A single full dump would carry the wrapped DEK beside the ciphertext
+# generation is current; once the bucket is versioned, a replaced generation remains as a
+# noncurrent version until the target's noncurrent rule removes it. A restore pairs any main
+# artefact inside the retention window with the current DEK artefact — so a user hard-deleted
+# since that main artefact was taken has no key in it, and once the replaced generations have
+# expired, none anywhere in what we hold. A single full dump would carry the wrapped DEK beside the ciphertext
 # it unwraps, which is what makes ADR 0049 Beslut 2's crypto-erasure claim, and the sentence
 # published to users in content-legal.json, true or false (senior-cto-advisor bind 2026-08-09).
 #

@@ -3,7 +3,7 @@
 # (--check) detection that a backup has stopped happening.
 #
 # ADR 0050 `Amendment 2026-08-04` §7 sets the requirements this discharges: age encryption
-# client-side BEFORE upload regardless of target, EU jurisdiction, K4 = 30 days retention that is
+# client-side BEFORE upload regardless of target, EU jurisdiction, K4 retention that is
 # demonstrable, a target whose failure domain is independent of both this box and the operator's
 # workstation, and the age PRIVATE key never stored with the ciphertext. #197 owns the mechanism.
 #
@@ -16,10 +16,12 @@
 # TWO ARTEFACTS PER RUN, AND THE SPLIT IS THE POINT (senior-cto-advisor bind 2026-08-09, D2).
 # The main artefact carries every table EXCEPT the contents of user_data_keys; the wrapped
 # per-user DEKs travel as their own artefact of which exactly one verified generation is
-# retained. A restore pairs any main artefact within the retention window with the CURRENT DEK
-# artefact — so a user hard-deleted since that main artefact was taken has no DEK anywhere in
-# what we hold, and their field-encrypted columns are unreadable by any combination of artefacts
-# in our possession. A single full dump would carry the wrapped DEK beside the ciphertext it
+# current; once the bucket is versioned, a replaced generation remains as a noncurrent version
+# until the target's noncurrent rule removes it. A restore pairs any main artefact within the
+# retention window with the CURRENT DEK artefact — so a user hard-deleted since that main
+# artefact was taken has no DEK in it, and once the replaced generations have expired, none
+# anywhere in what we hold: their field-encrypted columns are then unreadable by any combination
+# of artefacts in our possession. A single full dump would carry the wrapped DEK beside the ciphertext it
 # unwraps, which is the unwritten premise that makes ADR 0049 Beslut 2's claim, and the published
 # sentence in content-legal.json, true or false.
 #
@@ -66,13 +68,10 @@ readonly BACKUP_REMOTE="jbl-backup:jobbliggaren-backups"
 # by overwriting the single object a restore depends on would, on a failed write, leave zero
 # readable DEK generations — and without a DEK generation every retained main artefact is
 # permanently unreadable.
-# KEEP IN SYNC WITH THE TARGET'S LIFECYCLE RULES (deploy/backup/scaleway-lifecycle.json). The
-# target carries `k4-main-artefacts-30-days` (`Filter.Prefix: main/`, 30 days) and
-# `deks-outlive-main-90-days` (`Filter.Prefix: deks/`, 90 days). Change `MAIN_PREFIX` and the
-# bucket policy refuses the upload (403). Let a DEK object land under `main/` and the KEYS expire
-# at 30 days while ciphertext survives, silently.
-# The invariant the two rules encode: deks/ expiry > main/ expiry, so a live main artefact implies
-# its key generation still exists. vps-deploy-stack.md §5 row 27c′.
+# KEEP IN SYNC WITH THE TARGET'S LIFECYCLE RULES (deploy/backup/scaleway-lifecycle.json, held by
+# BackupTargetConfigPinTests). Change `MAIN_PREFIX` and the bucket policy refuses the upload (403).
+# The invariant the rules encode: deks/ expiry > main/ expiry, so a live main artefact implies its
+# key generation still exists.
 readonly MAIN_PREFIX="main"
 readonly DEK_STAGED="deks/staged.dump.age"
 readonly DEK_VERIFIED="deks/verified.dump.age"

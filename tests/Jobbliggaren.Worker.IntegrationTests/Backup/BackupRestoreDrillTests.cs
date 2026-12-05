@@ -30,7 +30,7 @@ namespace Jobbliggaren.Worker.IntegrationTests.Backup;
 /// <summary>
 /// #197 gate M-4, the drill's CI half — <b>the split dump's central claim, executed</b>:
 /// a user hard-deleted after a main artefact was taken restores with ciphertext and
-/// <b>no key anywhere in what we hold</b>, while a user who was not deleted decrypts normally.
+/// <b>no key in the current DEK generation</b>, while a user who was not deleted decrypts normally.
 ///
 /// <para>
 /// <b>This class types the runbook's own commands, and that is the decision rather than an
@@ -186,7 +186,7 @@ public class BackupRestoreDrillTests(RestoreDrillFixture fixture)
         (await ScalarAsync(_fixture.SourceServices, "SELECT count(*) FROM feedback_screenshots", ct))
             .ShouldBe("2", "the source really contains image bytes before the dump excludes them");
 
-        // ── THE MAIN ARTEFACT (jobbliggaren-backup.sh:270) ─────────────────────────────────────
+        // ── THE MAIN ARTEFACT (jobbliggaren-backup.sh's first pg_dump) ─────────────────────────
         //
         // --exclude-table-data, NOT --exclude-table: the DEFINITION must travel so the DEK
         // artefact has somewhere to land. The polarity itself is pinned in the script's own
@@ -219,7 +219,7 @@ public class BackupRestoreDrillTests(RestoreDrillFixture fixture)
         // which produces evidence count (a).
         var late = await SeedUserWithEncryptedCoverLetterAsync(LateUserCoverLetter, softDeleted: false, ct);
 
-        // ── THE DEK ARTEFACT (jobbliggaren-backup.sh:314) ──────────────────────────────────────
+        // ── THE DEK ARTEFACT (jobbliggaren-backup.sh's second pg_dump) ─────────────────────────
         await ExecOkAsync(_fixture.Source,
             $"pg_dump -U {pgUser} -d {pgDatabase} -Fc --no-owner --no-privileges --data-only --table=user_data_keys > /tmp/deks.dump",
             "the DEK artefact", ct);

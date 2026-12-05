@@ -3,7 +3,7 @@
   "Id": "jobbliggaren-backups-197",
   "Statement": [
     {
-      "Sid": "BoxPutAndGetMainAndDeksOverTls",
+      "Sid": "BoxPutAndGetMainAndDeksOverTlsFromBoxAddresses",
       "Effect": "Allow",
       "Principal": {
         "SCW": "application_id:<box-application-id>"
@@ -19,11 +19,17 @@
       "Condition": {
         "Bool": {
           "aws:SecureTransport": "true"
+        },
+        "IpAddress": {
+          "aws:SourceIp": [
+            "159.195.203.88/32",
+            "2a0a:4cc0:c2:afe5:b404:b6ff:fef6:8fa4/128"
+          ]
         }
       }
     },
     {
-      "Sid": "BoxListDeksPrefixOnlyOverTls",
+      "Sid": "BoxListDeksPrefixOnlyOverTlsFromBoxAddresses",
       "Effect": "Allow",
       "Principal": {
         "SCW": "application_id:<box-application-id>"
@@ -33,6 +39,12 @@
       "Condition": {
         "Bool": {
           "aws:SecureTransport": "true"
+        },
+        "IpAddress": {
+          "aws:SourceIp": [
+            "159.195.203.88/32",
+            "2a0a:4cc0:c2:afe5:b404:b6ff:fef6:8fa4/128"
+          ]
         },
         "StringEquals": {
           "s3:prefix": "deks/"

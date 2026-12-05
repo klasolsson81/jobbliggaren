@@ -212,9 +212,9 @@ public partial class RestoreDrillRunbookParityTests
     /// lines removed. See the class docblock for why the removal is the point.
     ///
     /// <para>
-    /// Scoped to §5 rather than the whole file: §2's install block and §4's weekly check also
-    /// contain <c>rclone</c> and <c>psql</c> lines, and a token that drifted out of §5 into one
-    /// of those would otherwise still be "found".
+    /// Scoped to §5 rather than the whole file: §2's install block also contains <c>rclone</c>
+    /// lines, and a token that drifted out of §5 into another section would otherwise still be
+    /// "found".
     /// </para>
     /// </summary>
     private static List<string> CommandLines(string runbookText)

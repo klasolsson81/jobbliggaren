@@ -413,7 +413,8 @@ check "…and no DEK generation is promoted" [ ! -f "$(stored "jbl-backup:jobbli
 # or partial object survives under a legitimate-looking run-stamped name, and the box holds no
 # DELETE by design and cannot remove it. Two things make that acceptable, and both are asserted:
 # the run fails loudly (above), and age is an AUTHENTICATED format, so a restore from that object
-# fails at decrypt rather than yielding partial data. It expires with everything else at 30 days.
+# fails at decrypt rather than yielding partial data. It expires with everything else
+# (backup-restore.md §4 Retention).
 check "…a surviving truncated main object is not age-framed, so it cannot decrypt" bash -c \
   'f=$(ls "'"$STORE"'" | grep main || true); [ -z "$f" ] || ! head -c 20 "'"$STORE"'/$f" | grep -q "age-encrypted-frame:"'
 unset AGE_FAILS

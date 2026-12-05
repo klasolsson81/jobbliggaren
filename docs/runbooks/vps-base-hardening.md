@@ -45,7 +45,8 @@ never asserted:
    service runs on a server at netcup GmbH in **Nuremberg** — a data-subject-facing Art. 13(1)(e)
    disclosure, not an internal note. A reprovision to any other netcup location (Vienna,
    Amsterdam, Manassas, Singapore) **falsifies published copy** and must be changed in the same
-   change. Regenerate the affected set rather than working from a list — a hand-written
+   change. The new host's addresses also go into the backup bucket policy before its first upload,
+   which otherwise fails closed (`backup-restore.md` §4 Retention). Regenerate the affected set rather than working from a list — a hand-written
    enumeration rots, which is `release-checklist.md` §2.6 point 1's rule applied here:
 
    ```bash
@@ -113,8 +114,8 @@ secret injection, backups, and the log sink.
 | Item | Value / location |
 |---|---|
 | Host | `v2202608391467492778.supersrv.de` |
-| Public IPv4 | `159.195.203.88` |
-| Public IPv6 | `2a0a:4cc0:c2:afe5:b404:b6ff:fef6:8fa4/64` (measured on the box with `ip -6 addr`; the hostname has no AAAA record) |
+| Public IPv4 | `159.195.203.88` — also one of the two addresses the backup bucket policy's `aws:SourceIp` admits (`deploy/backup/scaleway-bucket-policy.json`); a changed address makes every upload fail closed with 403 until the policy is re-pointed (`backup-restore.md` §4 Retention) |
+| Public IPv6 | `2a0a:4cc0:c2:afe5:b404:b6ff:fef6:8fa4/64` (measured on the box with `ip -6 addr`; the hostname has no AAAA record). The bucket policy names this address as a `/128`, not the `/64`, deliberately: the box has no temporary addresses (`use_tempaddr` 0) and this is its only global one, so the narrower form costs nothing |
 | SSH host key (Ed25519) | `SHA256:TDVIOqy4zBkU/HYG3P0bgT9SogWXtTun86F7ahM7nGk` |
 | Admin user | `jpadmin` (sudo, NOPASSWD — see §11) |
 | Operator key | `~/.ssh/jobbpilot_vps_ed25519` on Klas's workstation, **no passphrase** (§11) |

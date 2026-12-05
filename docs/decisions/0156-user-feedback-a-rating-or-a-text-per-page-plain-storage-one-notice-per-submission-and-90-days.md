@@ -442,3 +442,7 @@ PR1 ships this ADR with its spec changes in the same PR: BUILD.md (the endpoint 
 - `docs/runbooks/recruiter-pii-erasure.md` · `docs/reviews/2026-10-07-1979-plan-cto.md` (local)
 - ADR 0150 (D2, D3, D4, D8), 0124, 0125, 0131, 0139, 0106, 0049, 0011, 0154
 - Epic #1972 · issue #1979
+
+## Amendment 2026-12-05 — the restore-exposure bound has one home (#197 versioning)
+
+Where this ADR bounds the restore exposure, or a deleted text's life in backups, by the backups' age, the bound is the one `docs/runbooks/backup-restore.md` §4 Retention states; Klas accepted the ADR 0125 Case 2 bound on 2026-12-05. This line restates no number.

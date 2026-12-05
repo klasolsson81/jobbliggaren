@@ -677,3 +677,7 @@ same `NewHits`, so such a hit now also shows as a bell row. PR 3 does not close 
 **R-a, R-b and R-c** have their read-state halves pinned in PR 3's Api integration tests, beside PR 2's pins of the same risks.
 
 **"Visa alla" is still not built** (D8; Klas, 2026-10-12). #1663 closes with PR 3.
+
+## Amendment 2026-12-05 — the restore-exposure bound has one home (#197 versioning)
+
+Where E2 bounds the hit table's restore exposure by the backups' age, the bound is the one `docs/runbooks/backup-restore.md` §4 Retention states; Klas accepted the ADR 0125 Case 2 bound on 2026-12-05. This line restates no number.

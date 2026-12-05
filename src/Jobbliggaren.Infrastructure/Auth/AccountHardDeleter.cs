@@ -308,7 +308,7 @@ public sealed partial class AccountHardDeleter(
                 .ExecuteDeleteAsync(cancellationToken);
 
             // ADR 0049: DEK erasure commits with the owner graph. Backups can retain older
-            // keys and ciphertext; the account-deletion runbook states those retention limits.
+            // keys and ciphertext; backup-restore.md §4 Retention states those limits.
             await dataKeyStore.DeleteDataKeysAsync(jsId, cancellationToken);
 
             await db.SaveChangesAsync(cancellationToken);

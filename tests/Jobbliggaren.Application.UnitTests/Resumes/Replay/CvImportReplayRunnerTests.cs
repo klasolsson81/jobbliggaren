@@ -236,6 +236,20 @@ public class CvImportReplayRunnerTests
         record.Totals.ShouldBeNull();
     }
 
+    // The actor is a database that does not answer the end row's write.
+    [Fact]
+    public async Task Run_TheEndRowWriteDoesNotReturn_FailsWhenItsOwnLimitIsUp()
+    {
+        var auditTrail = new FakeAuditTrail(_journal) { EndRowNeverReturns = true };
+
+        var record = await Runner(Items(JobSeekerId.New(), 12))
+            .RunAsync(ReplayTestData.Commit, auditTrail, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(30), CancellationToken.None);
+
+        record.Result.ShouldBe(CvImportReplayResult.Failed);
+        record.Totals.ShouldBeNull();
+    }
+
     [Fact]
     public async Task Run_StoppedBetweenTwoOwners_StillWritesTheEndRowUnderItsOwnLimit()
     {
@@ -352,6 +366,8 @@ public class CvImportReplayRunnerTests
 
         public Exception? EndFailure { get; init; }
 
+        public bool EndRowNeverReturns { get; init; }
+
         public bool? EndRowTokenWasCancelled { get; private set; }
 
         public bool? EndRowTokenCanBeCancelled { get; private set; }
@@ -373,6 +389,8 @@ public class CvImportReplayRunnerTests
             EndRowTokenCanBeCancelled = cancellationToken.CanBeCanceled;
             if (EndFailure is not null)
                 return Task.FromException(EndFailure);
+            if (EndRowNeverReturns)
+                return Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
 
             Completed.Add(completed);
             return Task.CompletedTask;

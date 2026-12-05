@@ -420,6 +420,80 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         record.Totals.Processed.ShouldBe(10);
     }
 
+    // The actor is the clock again, and the extractor has a callback on the token it was handed.
+    //
+    // DECLARED UNREACHABLE (AGENTS.md §5 Tests): no callback the chain registers on that token is known
+    // to throw. Asserts only that one that did would be run in a task, not on the timer's thread, and
+    // that the file is still counted as timed out. The callback throws only where it runs in a task: on
+    // the timer's thread nothing would catch it and the test host would die.
+    [Fact]
+    public async Task Run_ACallbackOnTheLimitsTokenThatThrows_IsRunInATask_AndTheFileIsCountedAsTimedOut()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var slow = await _lab.SeedOwnerAsync(Ct);
+        await _lab.ImportAsync(slow, CvImportReplayLab.CvWithoutSkills, Ct);
+        bool? callbackRanInATask = null;
+
+        await using var replay = Replay(services => services
+            .WithPerFileLimit(TimeSpan.FromSeconds(2))
+            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+                inner,
+                CvImportReplayLab.CvWithoutSkills,
+                token =>
+                {
+                    using var callbackRan = new ManualResetEventSlim();
+                    using var registration = token.Register(() =>
+                    {
+                        var inATask = Task.CurrentId is not null;
+                        callbackRanInATask = inATask;
+                        callbackRan.Set();
+                        if (inATask)
+                            throw new InvalidOperationException("A cancellation callback of the chain threw.");
+                    });
+
+                    token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+                    callbackRan.Wait(TimeSpan.FromSeconds(10), CancellationToken.None);
+                    token.ThrowIfCancellationRequested();
+                })));
+        var record = await _lab.RunAsync(replay, Ct);
+
+        callbackRanInATask.ShouldBe(true);
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        record.Totals!.FailedTimedOut.ShouldBe(1);
+        record.Totals.FailedAnalysis.ShouldBe(0);
+        record.Totals.Processed.ShouldBe(10);
+    }
+
+    // The actor is the run's stop: the mode cancels the run's source through CvImportReplayCancellation
+    // (Ctrl+C, exit, SIGTERM) while a file is read.
+    [Fact]
+    public async Task Run_StoppedWhileAFileIsRead_CancelsThatFilesToken_AndTheRunFails()
+    {
+        await _lab.ResetAsync(Ct);
+        await SeedTenEligibleAsync();
+        var slow = await _lab.SeedOwnerAsync(Ct);
+        await _lab.ImportAsync(slow, CvImportReplayLab.CvWithoutSkills, Ct);
+        using var stop = new CancellationTokenSource();
+        bool? fileTokenCancelled = null;
+
+        void StopTheRunAndWaitOn(CancellationToken token)
+        {
+            _ = CvImportReplayCancellation.CancelQuietlyAsync(stop);
+            fileTokenCancelled = token.WaitHandle.WaitOne(TimeSpan.FromSeconds(30));
+            token.ThrowIfCancellationRequested();
+        }
+
+        await using var replay = Replay(services => services
+            .WithPerFileLimit(TimeSpan.FromMinutes(5))
+            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+                inner, CvImportReplayLab.CvWithoutSkills, StopTheRunAndWaitOn)));
+        var record = await _lab.RunAsync(replay, stop.Token);
+
+        fileTokenCancelled.ShouldBe(true);
+        record.Result.ShouldBe(CvImportReplayResult.Failed);
+    }
+
     // DECLARED UNREACHABLE (AGENTS.md §5 Tests): the chain cancels only on the token it is handed, so
     // no component raises a cancellation while neither the limit nor the run has asked for one. Asserts
     // only that such a file is counted as a failed analysis, never as timed out, and that the run goes on.

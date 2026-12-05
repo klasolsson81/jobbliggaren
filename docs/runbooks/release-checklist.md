@@ -2477,10 +2477,11 @@ Det finns inget separat deploysteg. Efter mergen:
    stående GO (CLAUDE.md §9.2).
 3. Verifiera enligt §4 efter nästa reconcile (CLAUDE.md §9.2:s läsregel).
 
-**Utrullningsordning för policyversionen (ADR 0142 D6, #1736):** `TermsAcceptance.CurrentPrivacyPolicyVersion`
-i API-imagen och `privacy.updated` i web-imagen är samma datum — pinnat i ett träd, inte vid deploy.
-Webben ska ut **senast samtidigt** som API:t: API först stämplar en policyversion som ingen levande sida
-bär. Compose-modellen drar alla images i samma reconcile; vid en delad utrullning gäller web först.
+**Utrullningsordning för policy- och villkorsversionen (ADR 0142 D6, #1736):** `TermsAcceptance.CurrentPrivacyPolicyVersion`
+och `CurrentTermsVersion` i API-imagen bär samma datum som `privacy.updated` respektive `terms.updated` i
+web-imagen — pinnat i ett träd, inte vid deploy. Webben ska ut **senast samtidigt** som API:t: API först
+stämplar en version som ingen levande sida bär. Compose-modellen drar alla images i samma reconcile; vid
+en delad utrullning gäller web först.
 
 ---
 

@@ -398,9 +398,8 @@ chunk_size = 32M
 - The section name is the part of `BACKUP_REMOTE` before the colon.
 - `no_check_bucket`: the application holds no bucket permission.
 - `chunk_size = 32M` is the part size of a multipart upload. Scaleway caps an upload at 1 000
-  parts, and since every upload states its length (§1), rclone raises the part size when a file
-  would need more parts than that (rclone v1.60.1 `fs/chunksize`, read 2026-12-06). The
-  31.25 GiB ceiling this key once set applied to a stream, which nothing uploads any more.
+  parts, and since the backup unit states each upload's length (§1), rclone raises the part size
+  when a file would need more parts than that (rclone v1.60.1 `fs/chunksize`, read 2026-12-06).
 - No `acl` key: an ACL header needs `s3:PutObjectAcl`, which the bucket policy refuses.
 - No `session_token`, `sse_customer_*` or proxy key: `vps-deploy-stack.md` row 28a's three
   conditional CVEs turn on exactly those.

@@ -105,7 +105,9 @@ consent after their persisted `Queued` claim, immediately before transport.
 A refused claimed row stays `Queued`; a job rerun never replays it. No database
 transaction spans email transport; already handed-off mail cannot be recalled.
 
-DEK deletion makes copies encrypted under that key unreadable. It does not prove
+DEK deletion makes copies encrypted under that key unreadable once no retained DEK
+artefact still holds the key; [backup-restore.md](backup-restore.md) §4 Retention
+states that bound. It does not prove
 physical erasure of backup media or Redis AOF history. #1757 retains Redis disk
 retention scope. Audit retention follows [audit-retention.md](audit-retention.md).
 Scheduling introduces no new legal basis or audit retention policy.

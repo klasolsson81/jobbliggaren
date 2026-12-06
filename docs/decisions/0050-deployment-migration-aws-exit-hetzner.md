@@ -1765,6 +1765,10 @@ measurement of 2026-10-18 recorded in #2169. Additive: the text of `Amendment 20
 **This amendment does not touch the box.** The Caddyfile is baked into the edge image, so the change
 reaches the box only when a new image is built and reconcile recreates caddy.
 
+## Amendment 2026-12-05 — K4 and G3 on a versioned backup target (#197 versioning)
+
+Where this ADR names the backups' retention (K4), the bound that now applies is the one `docs/runbooks/backup-restore.md` §4 Retention states; Klas accepted the ADR 0125 Case 2 bound it implies on 2026-12-05. Gate G3's two `hostlogs/` rules land with a noncurrent-version expiry beside each expiry, never without (`docs/runbooks/log-sink.md`). This amendment restates no number.
+
 ## Relaterade beslut
 
 - **ADR 0005** — kostnadsskydd/launch-gating. Post-migration blir Budget

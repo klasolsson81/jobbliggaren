@@ -5,7 +5,7 @@
       "description": "How Jobbliggaren processes your personal data: purposes, legal basis, retention periods, your rights and security. No tracking and no AI."
     },
     "title": "Privacy policy",
-    "updated": "Last updated: 2026-12-05",
+    "updated": "Last updated: 2026-12-06",
     "intro": "This privacy policy describes how Jobbliggaren processes your personal data, why, on what legal basis and for how long. It also covers your rights and how to exercise them. Jobbliggaren is a free service that helps you find and keep track of your job applications, built on open data about job openings from Arbetsförmedlingen JobTech (Platsbanken).",
     "sections": [
       {
@@ -140,7 +140,7 @@
           "Industry watches. An industry watch is kept until you remove it or until your account is deleted in accordance with the points above. If you remove it, it is deleted immediately, together with its hits and the companies we worked out for it. A hit is removed automatically in the nightly run after the ad has stopped being active, and it is not shown anywhere once the ad has stopped being active.",
           "Follow-up of email delivery. Our own counts per day and type of email are deleted automatically no later than eight days after the day they concern.",
           "Reports on email sent in our name. The reports are kept for twelve months from the day they arrived and are then deleted. In our database they are deleted automatically.",
-          "Backups. Data that has been deleted from the service remains in our backups until the backups have been deleted. How long the backups are kept is stated in the section Security further down."
+          "Backups. Data that has been deleted from the service remains in our backups until the backups have been entirely deleted. How long the backups are kept is stated in the section Security further down."
         ]
       },
       {
@@ -182,7 +182,7 @@
         "heading": "Security",
         "paragraphs": [
           "We protect your data with technical and organisational measures. Your most sensitive data, that is your CV, your cover letters, your notes and your follow-ups, is encrypted field by field with strong encryption (AES-256-GCM) and with an encryption key that is unique to you.",
-          "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each copy of the database is deleted automatically after 30 days. The copy of the encryption keys is replaced at every successful nightly backup and is otherwise deleted automatically after 90 days. After the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either. Your other data remains in the copies of the database until those have been deleted."
+          "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each copy of the database is deleted automatically after 30 days. The copy of the encryption keys is replaced at every successful nightly backup and is otherwise deleted automatically after 90 days. To protect the copies against being overwritten, a deleted or replaced copy may then remain with the provider as an earlier version, for 7 more days for a copy of the database and for 1 more day for the copy of the encryption keys, before the provider's daily clean-up deletes it entirely. A copy of the database is thus entirely gone within about 40 days of being made. Within about 3 days of the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either. Your other data remains in the copies of the database until those have been entirely deleted."
         ]
       },
       {
@@ -575,7 +575,7 @@
       "description": "Information for contact persons named in job ads: what Jobbliggaren processes, where the data comes from, how long it is kept and your rights."
     },
     "title": "Are you a contact person in a job ad?",
-    "updated": "Last updated: 2026-12-01",
+    "updated": "Last updated: 2026-12-06",
     "intro": "Jobbliggaren retrieves job ads as open data from Arbetsförmedlingen's Platsbanken and shows them, both to jobseekers and on a public page that search engines can index. If you are named as a contact person in an ad, we therefore process some data about you even though you are not a user of the service. This page describes what we process, why, for how long and which rights you have.",
     "sections": [
       {
@@ -599,7 +599,7 @@
         "paragraphs": [
           "The contact details on an ad are deleted when the ad can no longer be found in the service, for example when it has been archived or has left the Platsbanken feed. The public page then answers that the ad is no longer available. A name in the ad's running text is not deleted by that: it stays in the ad text with us until you request erasure.",
           "If a user has registered an application for the ad, the ad data is frozen in that user's own application history. The frozen copy's contact details are deleted when the application is closed.",
-          "Data that has been deleted remains in our encrypted backups until the backups are deleted after 30 days."
+          "Data that has been deleted remains in our encrypted backups until the backups are entirely gone, within about 40 days of the deletion."
         ]
       },
       {

@@ -169,7 +169,7 @@ readonly FORBIDDEN_FLAGS='--links --metadata'
 # each inclusion and exclusion was measured rather than reasoned:
 #   `;` `&` `|` — `RC=/usr/bin/rclone; "$RC" rcd` ends the assignment with a separator and
 #                 slipped through a first version that accepted only quote/space/EOL.
-#   NOT `)`     — admitting it fired on honest prose: backup.sh:292 writes the die message
+#   NOT `)`     — admitting it fired on honest prose: backup.sh's main-leg die message reads
 #                 "(1=pg_dump 2=age 3=rclone)", where `=rclone` is followed by `)`.
 #   NOT `_` `.` — this is what keeps `rclone_config=…` and `…/rclone.conf` out.
 readonly BINARY_BINDING_RE='=["'"'"']?([^"'"'"'[:space:]]*/)?rclone(["'"'"']|[[:space:]]|[;&|]|$)|:-[[:space:]]*([^"'"'"'[:space:]}]*/)?rclone[}"'"'"']|=["'"'"']?[$][(](command[[:space:]]+-v|which)[[:space:]]+rclone[)]|=[(][[:space:]]*["'"'"']?rclone["'"'"']?[[:space:]]*[)]'

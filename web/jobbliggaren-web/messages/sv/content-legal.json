@@ -5,7 +5,7 @@
       "description": "Hur Jobbliggaren behandlar dina personuppgifter: ändamål, laglig grund, lagringstid, dina rättigheter och säkerhet. Ingen spårning och ingen AI."
     },
     "title": "Integritetspolicy",
-    "updated": "Senast uppdaterad: 2026-12-05",
+    "updated": "Senast uppdaterad: 2026-12-06",
     "intro": "Den här integritetspolicyn beskriver hur Jobbliggaren behandlar dina personuppgifter, varför, med vilken laglig grund och hur länge. Här finns också dina rättigheter och hur du använder dem. Jobbliggaren är en kostnadsfri tjänst som hjälper dig att hitta och hålla ordning på dina jobbansökningar, byggd på öppna data om lediga jobb från Arbetsförmedlingens JobTech (Platsbanken).",
     "sections": [
       {
@@ -140,7 +140,7 @@
           "Branschbevakningar. En branschbevakning sparas tills du tar bort den eller tills ditt konto raderas enligt punkterna ovan. Tar du bort den raderas den direkt, tillsammans med dess träffar och de företag vi har räknat fram för den. En träff rensas automatiskt vid den nattliga genomgången efter att annonsen har slutat vara aktiv, och den visas inte någonstans efter att annonsen har slutat vara aktiv.",
           "Uppföljning av e-postleverans. Våra egna antal per dag och mejltyp raderas automatiskt senast åtta dagar efter den dag de gäller.",
           "Rapporter om e-post som skickas i vårt namn. Rapporterna sparas i tolv månader från det att de kom in och raderas därefter. I vår databas sker raderingen automatiskt.",
-          "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats. Hur länge kopiorna sparas står i avsnittet Säkerhet längre ner."
+          "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats helt. Hur länge kopiorna sparas står i avsnittet Säkerhet längre ner."
         ]
       },
       {
@@ -182,7 +182,7 @@
         "heading": "Säkerhet",
         "paragraphs": [
           "Vi skyddar dina uppgifter med tekniska och organisatoriska åtgärder. Dina känsligaste uppgifter, det vill säga ditt cv, dina personliga brev, dina anteckningar och dina uppföljningar, krypteras fält för fält med stark kryptering (AES-256-GCM) och med en krypteringsnyckel som är unik för just dig.",
-          "När den permanenta raderingskörningen rensar ditt konto tas din krypteringsnyckel bort ur den aktiva databasen. Kvarvarande krypterade uppgifter där går då inte att läsa (kryptoradering). Kontoraderingen tar inte bort säkerhetskopior omedelbart. Varje kopia av databasen raderas automatiskt efter 30 dagar. Kopian av krypteringsnycklarna ersätts vid varje lyckad nattlig säkerhetskopiering och raderas annars automatiskt efter 90 dagar. Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna. Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats."
+          "När den permanenta raderingskörningen rensar ditt konto tas din krypteringsnyckel bort ur den aktiva databasen. Kvarvarande krypterade uppgifter där går då inte att läsa (kryptoradering). Kontoraderingen tar inte bort säkerhetskopior omedelbart. Varje kopia av databasen raderas automatiskt efter 30 dagar. Kopian av krypteringsnycklarna ersätts vid varje lyckad nattlig säkerhetskopiering och raderas annars automatiskt efter 90 dagar. För att skydda kopiorna mot att skrivas över kan en raderad eller ersatt kopia sedan finnas kvar hos leverantören som tidigare version, i 7 dagar till för en kopia av databasen och i 1 dygn till för kopian av krypteringsnycklarna, innan leverantörens dagliga rensning raderar den helt. En kopia av databasen är alltså helt borta inom cirka 40 dagar efter att den gjordes. Inom cirka 3 dygn efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna. Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats helt."
         ]
       },
       {
@@ -575,7 +575,7 @@
       "description": "Information till dig som står som kontaktperson i en jobbannons: vad Jobbliggaren behandlar, varifrån uppgifterna kommer, hur länge de sparas och vilka rättigheter du har."
     },
     "title": "Är du kontaktperson i en annons?",
-    "updated": "Senast uppdaterad: 2026-12-01",
+    "updated": "Senast uppdaterad: 2026-12-06",
     "intro": "Jobbliggaren hämtar jobbannonser som öppna data från Arbetsförmedlingens Platsbanken och visar dem, både för dig som söker jobb och på en publik sida som sökmotorer kan indexera. Om du står som kontaktperson i en annons behandlar vi därför vissa uppgifter om dig, trots att du inte är användare hos oss. Den här sidan beskriver vad vi behandlar, varför, hur länge och vilka rättigheter du har.",
     "sections": [
       {
@@ -599,7 +599,7 @@
         "paragraphs": [
           "Kontaktuppgifterna på en annons raderas när annonsen inte längre går att söka i tjänsten, till exempel när den har arkiverats eller försvunnit ur Platsbankens flöde. Den publika sidan svarar då att annonsen inte längre är tillgänglig. Ett namn i annonsens löpande text raderas inte av det: det finns kvar i annonstexten hos oss tills du begär radering.",
           "Om en användare har registrerat en ansökan till annonsen fryses annonsuppgifterna i användarens egen ansökningshistorik. Den frysta kopians kontaktuppgifter raderas när ansökan avslutas.",
-          "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna raderas efter 30 dagar."
+          "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna är helt borta, inom cirka 40 dagar efter raderingen."
         ]
       },
       {

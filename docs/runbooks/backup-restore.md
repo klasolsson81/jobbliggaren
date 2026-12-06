@@ -45,14 +45,15 @@ backups decrypt.** Only the drill can.
 
 **Two artefacts per night, and the split is the design.** A restore pairs **any main artefact inside the
 retention window with the current DEK artefact**. A user hard-deleted since that main artefact was
-taken therefore has no key anywhere in what we hold, and their field-encrypted columns are
-unreadable by any combination of artefacts in our possession.
+taken therefore has no key in the current generation, and once the replaced generations have
+expired, within about 3 days of the next successful run, no key anywhere in what we hold: their
+field-encrypted columns are then unreadable by any combination of artefacts in our possession.
 
 **Why that matters rather than being a nicety.** A single full dump would carry each user's
 wrapped DEK *beside* the ciphertext it unwraps, and the master key survives on the box — so
 restoring a dump taken before an erasure would make that user readable again. ADR 0049 Beslut 2
-claims the opposite, and `content-legal.json` publishes the same claim to users
-(*"…även från en eventuell säkerhetskopia"*). The claim was true only by an unwritten premise.
+claims the opposite, and `content-legal.json` publishes the same claim to users (the privacy
+policy's Security section, its backup paragraph). The claim was true only by an unwritten premise.
 The split dump is what makes it true, and ADR 0049's amendment now records the premise so a later
 refactor cannot quietly remove it (senior-cto-advisor bind 2026-08-09, D2).
 
@@ -100,7 +101,8 @@ refactor cannot quietly remove it (senior-cto-advisor bind 2026-08-09, D2).
 
 **What this does not protect against, named rather than implied.** A restore from a main artefact
 that predates a user's *deletion request* resurrects that user as live, with the request lost.
-That is inherent to backups of any shape, it is bounded to 30 days by the retention window, and
+That is inherent to backups of any shape, it is bounded by the main artefacts' retention (§4
+Retention; Klas accepted the bound on 2026-12-05), and
 neither the split dump nor any other design closes it. It is disclosed here because the
 alternative is a runbook that reads as if it did.
 
@@ -473,50 +475,76 @@ failures.** `jobbliggaren-backup.service` failing means last night's run broke.
 masked timer, a stopped unit, a clock that never reached 02:15. The second is the one no failure
 list would otherwise show, because a unit that is never triggered is not failed.
 
-**Weekly operator check** (there is still no log sink — #1175. The *cadenced reader* half of this
-parenthetical was answered by #1201: `jobbliggaren-heartbeat` reads `systemctl --failed` every
-fifteen minutes and pages, **once installed** — see [`host-detection.md`](./host-detection.md).
-The check below stays worth doing regardless, because it inspects the remote, which no predicate
-on the box does):
+**Operator check, twice a week, on Monday and Thursday** (senior-cto-advisor 2026-12-05; there is
+still no log sink — #1175. The *cadenced reader* half of this parenthetical was answered by #1201:
+`jobbliggaren-heartbeat` reads `systemctl --failed` every fifteen minutes and pages, **once
+installed** — see [`host-detection.md`](./host-detection.md). The check below stays worth doing
+regardless, because it inspects the remote, which no predicate on the box does):
 
 ```bash
 systemctl --failed
 sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-backup.sh --check
 ```
 
-The newest objects under `main/` need the owner's access, because the bucket policy refuses the
-box's key any listing outside `deks/`: read them in the Scaleway console (Object Storage →
-`jobbliggaren-backups` → Files). `deks/verified.stamp` is readable with the box's own key, the
-narrower read, from the workstation's escrow copy and never from a decoded copy on disk: `rclone --config <the escrow copy of the box's config> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp`.
+**The remote is read in the owner's console, with versions shown** (Object Storage →
+`jobbliggaren-backups` → Files, versions shown). The box's key is refused any listing outside
+`deks/`, and its grants hold from the box's own addresses only (row 27c′), so neither the key nor
+the escrow copy of its config reads the remote from anywhere else. Four readings:
 
-**Read those two together, not separately.** The DEK stamp must be at least as recent as the
-newest main artefact. If it is behind, some run's DEK leg failed after its main artefact
-uploaded, and the newest main artefact is unusable until the next successful run repairs the
-pairing — `deks/` is the half a `main`-only listing cannot see.
+1. **Pairing.** `deks/verified.stamp` must be at least as recent as the stamp in the newest
+   `main/` artefact's name. If it is behind, some run's DEK leg failed after its main artefact
+   uploaded, and the newest main artefact is unusable until the next successful run repairs the
+   pairing — `deks/` is the half a `main`-only listing cannot see.
+2. **No `main/` key has more than one data version.** The nightly run never writes a `main/` name
+   twice, so a second version is an overwrite.
+3. **A delete marker under `main/` is dated no earlier than `main/`'s expiry after the stamp in its
+   own key name** (the table in Retention below), whether or not a version is left behind it. A
+   younger one is a deletion no rule made.
+4. **No noncurrent `deks/` version is older than 4 days.** This is also the running measurement that a
+   replaced DEK generation leaves what we hold on the schedule the privacy policy states.
+
+A failure of 2, 3 or 4 is the incident below, not a question for the next check.
+
+**If you suspect the box is taken: first set every lifecycle rule on `jobbliggaren-backups` to
+Disabled, then delete the box's API key** (IAM → Applications → `jobbliggaren-backup` → API keys).
+The order is the point: an overwritten DEK copy is recoverable only for the `deks/` noncurrent
+window, and the rules are what count it down. While they are disabled, erased users' keys stay in
+the copies longer than the privacy policy states, so the stop is kept short, the rules are
+re-enabled when the incident is over, and how long they stood disabled is written down in the
+incident's issue (security-auditor 2026-12-05).
 
 ### Retention
 
-**30 days (K4, Klas 2026-08-04), enforced by the target and not by this box.** The box issues no
-delete verb at all; it appends. Two reasons, and the second is the stronger: a provider-enforced
-lifecycle policy is an artefact a third party issued and that we can export, which is what
-Art. 5(2) accountability asks for, whereas a prune journal is a document we write about ourselves,
-and its integrity depends on the very box that would be compromised in the scenario that matters.
+**Two bounds, both enforced by the target and not by this box.** A copy of the database is fully
+gone **within about 40 days of being made**: 30 days as the current version (K4, Klas 2026-08-04),
+then, once the bucket is versioned, 7 more as a noncurrent version, each step taken by the
+provider's daily lifecycle run (00:00 UTC, up to 24 hours to complete) — Klas accepted that bound,
+and with it ADR 0125 Case 2's, on 2026-12-05. A **replaced DEK generation is gone within about
+3 days of its replacement**. Before the switch both happen sooner, so neither bound is ever
+exceeded. The box issues no delete verb at all; it appends. Two reasons, and the second is the
+stronger: a provider-enforced lifecycle policy is an artefact a third party issued and that we can
+export, which is what Art. 5(2) accountability asks for, whereas a prune journal is a document we
+write about ourselves, and its integrity depends on the very box that would be compromised in the
+scenario that matters.
 The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
-**It can still overwrite every object it can name, because the bucket is unversioned**, so a
-compromised box can destroy the backup history. `security-auditor` graded that Major on
-2026-11-30; it is open, not accepted, and its repair is a follow-up PR (versioning) before #197
-closes.
+**It can still overwrite every object it can name, because the bucket is unversioned until row
+27f′'s switch**, so a compromised box can destroy the backup history.
+`security-auditor` graded that Major on 2026-11-30; it is open, not accepted, and its repair is
+versioning (row 27f′). The Major closes on row 27f′'s readings, not on the switch, and #197 does
+not close before it.
 
 **`deks/` outlives `main/`, and that ordering is the invariant.** Two of the target's rules:
-`k4-main-artefacts-30-days` (`main/`, 30 days) and `deks-outlive-main-90-days` (`deks/`, 90 days),
-applied and read back 2026-12-01 (row 27c′). **Never "no rule on `deks/`", and never an equal or
+`k4-main-artefacts-30-days` (`main/`) and `deks-outlive-main-90-days` (`deks/`), held in that
+order by `BackupTargetConfigPinTests`. **Never "no rule on `deks/`", and never an equal or
 shorter one.** Both prefixes are written in the same run, so a longer key expiry means a main artefact that
 is still alive implies its key generation still exists - by construction rather than by scheduling
 luck. Precisely: the ordering holds while the DEK leg has not failed for 60 consecutive days
-(90 - 30). Longer than that is an alarm nobody read, not a retention question. And `deks/` does need a bound: `user_data_keys` carries `JobSeekerId` and `CreatedAt`, which
+(90 - 30), about 50 for a main artefact recovered as a noncurrent version. Longer than that is an alarm nobody read, not a retention question. And `deks/` does need a bound: `user_data_keys` carries `JobSeekerId` and `CreatedAt`, which
 is pseudonymous personal data (Art. 4(1), Recital 26), so an object with no expiry at all becomes
 retention without purpose the moment the job stops running for good (Art. 5(1)(e)). While the job
-runs, the objects are overwritten nightly and approach neither number.
+runs, the current objects are overwritten nightly and approach neither number; once the bucket is
+versioned, each overwrite leaves the replaced object as a noncurrent version for the `deks/`
+noncurrent rule to remove.
 
 The one object the box replaces is the DEK generation, and it does that by **overwrite after
 verification**, never by deleting: it uploads to `deks/staged.dump.age`, reads it back, compares
@@ -529,27 +557,41 @@ artefact is unreadable.
 27b′–27e′ in `vps-deploy-stack.md` §5). Scaleway Object Storage, operated by Scaleway SAS (Paris):
 Organization `Jobbliggaren`, Project **`jobbliggaren-backup`** (never the default Project, which
 carries Transactional Email), bucket **`jobbliggaren-backups`**, region **`fr-par`**, endpoint
-`https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was never
-enabled and Object Lock is disabled. Object Lock *can* be enabled on an existing Scaleway bucket,
-and `ObjectStorageObjectsWrite` carries the retention calls, so the box's key was measured unable
-to set it (row 27d′). OVH never held a backup: its container was read at 0 objects and deleted, with
-its S3 user, on 2026-12-01.
+`https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was off at
+activation; switching it on is one-way, since a versioned bucket can only be Suspended, never
+returned to unversioned (row 27f′ dates the switch). Object Lock is disabled and is never enabled:
+it cannot be disabled again, and retention set on a copy would keep it past the published bound.
+Object Lock *can* be enabled on an existing Scaleway bucket, and `ObjectStorageObjectsWrite`
+carries the retention calls, so the box's key was measured unable to set it (row 27d′). OVH never
+held a backup: its container was read at 0 objects and deleted, with its S3 user, on 2026-12-01.
 
-**K4 is enforced by the provider.** Three lifecycle rules (tracked as
-`deploy/backup/scaleway-lifecycle.json`), applied and read back 2026-12-01, each
-filtered by **prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag
-filter would put the expiry in the uploader's hand):
+**K4 is enforced by the provider.** Three lifecycle rules, tracked as
+`deploy/backup/scaleway-lifecycle.json` and held by `BackupTargetConfigPinTests`, each filtered by
+**prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag filter
+would put the expiry in the uploader's hand). They were applied and read back
+2026-12-01 without their noncurrent clauses; the file as it stands is applied in the switch
+sitting, lifecycle first (row 27f′):
 
 | Rule | Filter | Action |
 |---|---|---|
-| `k4-main-artefacts-30-days` | `main/` | expire after 30 days |
-| `deks-outlive-main-90-days` | `deks/` | expire after 90 days |
+| `k4-main-artefacts-30-days` | `main/` | expire the current version after 30 days; a noncurrent version after 7 more |
+| `deks-outlive-main-90-days` | `deks/` | expire the current version after 90 days; a noncurrent version after 1 more |
 | `abort-incomplete-multipart-1-day` | whole bucket | abort incomplete multipart uploads after 1 day |
 
-**The `main/` rule is scoped on purpose:** a 30-day expiry over `deks/` would expire the KEYS while
+**The `main/` rule is scoped on purpose:** `main/`'s expiry over `deks/` would expire the KEYS while
 younger main artefacts survived. **The abort rule is a requirement, not hygiene:**
 `AbortMultipartUpload` sits in the Delete permission set the box does not hold, so the parts of a
 failed upload (ciphertext of personal data) would otherwise have no age bound at all.
+
+**Why the two noncurrent windows differ** (security-auditor 2026-12-05; Klas decided N = 7 on
+2026-12-01). An old DEK generation is never needed while the database lives: the next night builds
+a genuine one from it. A longer `deks/` window buys resilience with a registered right, since it
+delays crypto-erasure in the copies. So N = 7 holds for the main bytes: if `deks/` was overwritten
+too and the database is lost, the encrypted fields of a main artefact recovered as a noncurrent
+version are readable only within the `deks/` window. Versioning is bucket-wide, which is why
+ADR 0125's branch (a), a versioned `main/` beside an unversioned `deks/`, is not available.
+**Never `NewerNoncurrentVersions`:** it can only keep versions longer than `NoncurrentDays` does,
+an attacker who can write can spend that extra retention, and on `deks/` it delays crypto-erasure.
 
 **Access is the intersection of two layers, and both are deny-by-default.**
 - **IAM:** application `jobbliggaren-backup` holds exactly `ObjectStorageObjectsRead` and
@@ -558,15 +600,24 @@ failed upload (ciphertext of personal data) would otherwise have no age bound at
 - **Bucket policy** `jobbliggaren-backups-197` (tracked as `deploy/backup/scaleway-bucket-policy.json`,
   the two principal ids as placeholders), version `2023-04-17`, two principals and no
   third: the box's application gets `s3:PutObject` and `s3:GetObject` on `main/*` and `deks/*`,
-  and `s3:ListBucket` only where `s3:prefix` equals `deks/`, each under `aws:SecureTransport`;
-  the Organization owner's user gets `s3:*` on the bucket and its objects.
+  and `s3:ListBucket` only where `s3:prefix` equals `deks/`, each under `aws:SecureTransport` and
+  `aws:SourceIp` equal to the box's own IPv4 /32 and IPv6 /128 (`vps-base-hardening.md` §2), so
+  the box's key works from the box and from nowhere else (Klas 2026-12-01, "Ja, lås"; row 27c′);
+  the Organization owner's user gets `s3:*` on the bucket and its objects, with no condition.
+- **A changed box address fails closed.** A rebuilt box, a new provider address or IPv6 egress
+  from any other address gets 403 on every upload: the unit fails, `jobbliggaren-backup-fresh`
+  alarms within 26 hours, and the heartbeat pages. The owner edits both `aws:SourceIp` lists to the
+  new addresses, re-reads row 27c′, and runs one backup by hand before trusting the next night.
 - **Why `ListBucket` on `deks/`, measured 2026-12-01:** `rclone cat` of a single object lists its
   parent, so the DEK read-back was refused without it. Listing `main/`, or the whole bucket, is
   still refused to the box. That is not a mitigation of the overwrite finding above: the object
   names are in the journal anyway.
 - **Measured refusals for the box's key (row 27d′):** delete, abort multipart, any write outside
   `main/` and `deks/` (including `hostlogs/`), object ACL, object tagging, listing outside `deks/`,
-  and every bucket-level write (lifecycle, versioning, policy, Object Lock, delete bucket).
+  and every bucket-level write (lifecycle, versioning, policy, Object Lock, delete bucket). On a
+  versioned disposable bucket under the same IAM application (2026-12-06), also every call that
+  names a version (read, list, delete, and a copy from a prior version), suspending versioning, and
+  a batch delete. Only the owner reaches a noncurrent version.
 
 ---
 
@@ -574,8 +625,14 @@ failed upload (ciphertext of personal data) would otherwise have no age bound at
 
 > **Read the §0 note first: it says which half of this procedure is executed and which is not.**
 
-**What you need, and where.** The two artefacts may be fetched anywhere — they are ciphertext.
-The **decryption must happen on the machine holding the age private key, and that machine is
+**If this restore follows a suspected compromise of the box, take §4's incident step first**:
+every lifecycle rule to Disabled, then the box's API key deleted.
+
+**What you need, and where.** The two artefacts are ciphertext, and they are fetched with the
+**owner's access in the Scaleway console** (Object Storage → `jobbliggaren-backups` → Files →
+the object → Download). The box's key works from the box's own addresses only (§4 Retention), so
+neither it nor the escrow copy of its config fetches anything elsewhere, and after host loss
+nothing else is left. The **decryption must happen on the machine holding the age private key, and that machine is
 never this box.** For a drill before real data exists, that machine is the operator workstation.
 ⚠ **Real data arrived 2026-08-17** (`release-checklist.md` §2.6 point 3.5), so that choice is
 **now open** and is security-auditor's to settle (§8).
@@ -588,18 +645,14 @@ never this box.** For a drill before real data exists, that machine is the opera
 > and the pair looks fine. Every user created since that generation would restore with no key.
 >
 > The mechanism publishes the DEK generation's own run stamp for exactly this comparison, in
-> plaintext so it can be read without the private key:
->
-> ```bash
-> rclone --config <cfg> cat jbl-backup:jobbliggaren-backups/deks/verified.stamp
-> # -> e.g. 20260809T021500Z
-> ```
+> plaintext so it can be read without the private key: download `deks/verified.stamp` in the
+> console. It holds one line, e.g. `20260809T021500Z`.
 >
 > **The value it prints must be greater than or equal to the `<STAMP>` in the main artefact's own
 > file name.** If it is not, do not use that main artefact: pick an older one whose stamp the DEK
 > generation covers, or run `systemctl start jobbliggaren-backup.service` and use tonight's pair.
 >
-> **If the command prints NOTHING, the stamp does not exist — and that is a REFUSAL, not an
+> **If the object is missing or empty, the stamp does not exist — and that is a REFUSAL, not an
 > unknown state.** No run has ever published a pairing stamp, or the one run that promoted a
 > generation failed on the stamp upload afterwards. Either way the pairing cannot be checked, so
 > it must not be assumed: run `systemctl start jobbliggaren-backup.service` and use the pair that
@@ -614,10 +667,12 @@ never this box.** For a drill before real data exists, that machine is the opera
 > but do not read a plaintext, credential-writable object as an authority.
 
 ```bash
-# 1. Fetch. Any main artefact whose stamp is <= the DEK generation's stamp (step 0), and the
-#    CURRENT DEK artefact.
-rclone --config <cfg> copy jbl-backup:jobbliggaren-backups/main/jobbliggaren-<STAMP>.dump.age .
-rclone --config <cfg> copy jbl-backup:jobbliggaren-backups/deks/verified.dump.age .
+# 1. Fetch, with the owner's access in the console. Any main artefact whose stamp is <= the DEK
+#    generation's stamp (step 0), and the CURRENT DEK artefact:
+#      main/jobbliggaren-<STAMP>.dump.age
+#      deks/verified.dump.age
+#    Download only. A copy is never uploaded back: an uploaded copy is a new object whose
+#    retention starts again.
 
 # 2. Decrypt, on the key-holding machine.
 age -d -i <identity-file> jobbliggaren-<STAMP>.dump.age > main.dump
@@ -631,6 +686,19 @@ age -d -i <identity-file> verified.dump.age            > deks.dump
 > artefact for this reason. If `deks/verified.dump.age` fails to decrypt, use
 > `deks/staged.dump.age`: it is the last upload that passed its round trip, and the two differ
 > only when a promotion was interrupted.
+
+> **A NONCURRENT VERSION IS THE OWNER'S BRANCH, AND ONLY AFTER AN OVERWRITE.** Once the bucket is
+> versioned, an object the box overwrote survives as a noncurrent version for its prefix's
+> noncurrent window (§4 Retention), and only the owner can reach it: the box's key is refused
+> every call that names a version (row 27d′). Show versions in the console and download the
+> version itself. **The console lists at most the 1 000 newest versions of a key** and never asks
+> for the next page (measured 2026-12-06). A key showing 1 000 may hide the version wanted: create
+> a temporary owner API key on a clean machine, page through `aws s3api list-object-versions`,
+> fetch with `get-object --version-id`, and delete the key the same day. **Pair by versions, not
+> by names:** a DEK version pairs with the `deks/verified.stamp` version written first after it
+> and before the next DEK version, and that stamp is step 0's input. If no such stamp version
+> exists, the answer is no. A noncurrent DEK version is never used for an ordinary restore: it
+> holds the keys of users erased since it was replaced (step 8).
 
 ```bash
 # 3. Restore the main artefact into a FRESH database. Never into the live one.
@@ -788,7 +856,7 @@ psql -U postgres -d jobbliggaren_restore -c 'ANALYZE;'
 ### 8. Reconciliation after a restore — mandatory, not optional
 
 A restored generation is a snapshot of a moment, and deletions that happened after that moment
-are not in it. Two different states, and only one of them self-heals:
+are not in it. Three different states, and only one of them self-heals:
 
 - **Users soft-deleted before the artefact was taken** carry `deleted_at` into the restore, and
   `HardDeleteAccountsJob` erases them again on its next 04:00 UTC run. Nothing to do but let it
@@ -799,7 +867,11 @@ are not in it. Two different states, and only one of them self-heals:
   reconstructed from outside the database and re-applied — and if they cannot be, that is a
   personal-data incident to be assessed, not a footnote.
 
-Do not promote a restored database to live until both have been addressed.
+- **A noncurrent DEK generation makes users erased since it was replaced readable again**, until
+  their erasure has been applied again (security-auditor 2026-12-05). The same reconstruction as
+  the previous point applies to them.
+
+Do not promote a restored database to live until all three have been addressed.
 
 ---
 
@@ -819,8 +891,8 @@ two halves that prove different things:
   `role "jobbliggaren_migrations" does not exist`, while dropping the same flags from the
   mechanism's `pg_dump` changes nothing, because step 3 strips ownership either way.
 - **The ops half** is this runbook's §5, executed end to end against a **real artefact from the
-  real target**, on the real schema. It is what proves the units, the credential, the recipient,
-  the retention layout and the decryption path — none of which CI can see.
+  real target**, on the real schema. It is what proves the units, the owner's fetch path, the
+  recipient, the retention layout and the decryption path — none of which CI can see.
 
 **The ops half was owed before first real data, and that arrived 2026-08-17**
 (`release-checklist.md` §2.6 point 3.5) — so it is overdue, and §5's decryption-machine
@@ -838,7 +910,7 @@ a date is a claim that cannot be told from one that has decayed.
   rotation is unreadable the moment the retiring key is destroyed.** The rotation procedure
   therefore takes a fresh backup and verifies it offsite *before* that step. Main artefacts are
   unaffected — they carry no keys — which is why this design loses nothing at a rotation while a
-  single-full-dump design would lose its entire 30-day window once a year.
+  single-full-dump design would lose its entire retention window (§4 Retention) once a year.
 - **The choice of target and the Art. 28 DPA with its operator** — Klas, per ADR 0050
   `Amendment 2026-08-04` §7. The requirement profile is bound (EU, S3-compatible with server-side
   lifecycle, a credential that can exclude `DELETE`, a provider and account distinct from
@@ -871,7 +943,8 @@ a date is a claim that cannot be told from one that has decayed.
    closed entry rather than deleted, so a reader who came for this question finds the answer
    instead of its absence.)* **That measurement was OVH's, and the target changed 2026-12-01.**
    On Scaleway, Object Lock can be enabled on an existing bucket, so the closure no longer holds;
-   what holds instead is that the box's key is refused `PutObjectLockConfiguration` (row 27d′).
+   what holds instead is that the box's key is refused `PutObjectLockConfiguration`, on an
+   unversioned bucket (2026-12-01) and on a versioned one (2026-12-06; row 27d′).
 3. **Whether `rclone` can report a usable checksum for a streamed object on the chosen target.**
    The DEK promotion compares a full read-back rather than a remote hash precisely because this
    is unmeasured; if the read-back proves expensive at scale, that is when to measure it.
@@ -879,18 +952,20 @@ a date is a claim that cannot be told from one that has decayed.
    and the peak recorded in `vps-deploy-stack.md` §5 row 3 reflects idle operation because this
    job did not exist. That row is unblocked by this change and is #1235's to close.
 5. **Whether the target's lifecycle rules take EFFECT, not merely exist.** The *rule* half is
-   measured (row 27c′): versioning is off, so an overwrite genuinely replaces, and both prefixes
-   carry a rule with `deks/` outliving `main/`. **The effect half is not**: nothing has yet
-   confirmed that objects actually disappear on schedule. Row 27b′ owns it, and **only the `main/`
-   half is measurable**: a plain `main/` listing after 31 days showing the older artefacts gone.
-   Main objects carry a per-run stamp in their names, so they accumulate and only the 30-day rule
-   removes them — that listing can fail. **Not `list-object-versions`:** with versioning off
-   (item 6) it returns one `null`-id version per key whatever the lifecycle does. **And not a
-   `deks/` listing either** ([#1292](https://github.com/klasolsson81/jobbliggaren/issues/1292)):
-   three constant names overwritten nightly hold one generation by construction, and the nightly
-   overwrite resets `LastModified`, so the 90-day rule never fires while the job runs. That rule
-   is dormant by design — row 27c′ wants it for the state after the job stops for good — but no
-   instrument observes it on a running system.
+   measured (row 27c′): both prefixes carry a rule with `deks/` outliving `main/`. **The effect
+   half is not yet**: nothing has confirmed that objects actually disappear on schedule. Rows 27b′
+   and 27f′ own it. **Before the switch** the instrument is a plain `main/` listing after 31 days
+   showing the older artefacts gone, and not `list-object-versions`, which on an unversioned
+   bucket returns one `null`-id version per key whatever the lifecycle does. **After the switch the
+   instrument is the versions view** (the owner's console with versions shown, or
+   `list-object-versions` under the owner's access): an expiry first leaves a delete marker over
+   the old bytes, so a plain listing passes while the bytes remain. Main objects carry a per-run
+   stamp in their names, so they accumulate and only `main/`'s rules remove them — that reading
+   can fail. The `deks/` noncurrent rule becomes observable on a running system too, since each
+   night leaves the replaced generation behind. The 90-day rule on the current `deks/` objects
+   stays dormant while the job runs ([#1292](https://github.com/klasolsson81/jobbliggaren/issues/1292)):
+   the nightly overwrite resets `LastModified`, so it never fires, and row 27c′ wants it for the
+   state after the job stops for good.
    *(Split from a single premise that read as wholly unmeasured once its first half was closed;
    a discharged premise loitering in an unmeasured list makes the whole list less credible.)*
 6. **CLOSED 2026-08-09 — whether the target versions the `deks/` prefix.** It does not:
@@ -900,6 +975,9 @@ a date is a claim that cannot be told from one that has decayed.
    reason: a reader who came for this question should meet the answer, not its absence. The
    "is a stopped job ever noticed" question that briefly occupied this slot is not an unmeasured
    premise at all — it is measured and owned by #1175, and §7 already says so.)*
+   **Reopened by design 2026-12-05 (#197 versioning):** the bucket is switched to versioning,
+   bucket-wide (row 27f′). From then the
+   noncurrent class arises for `deks/` too, bounded by its noncurrent rule (§4 Retention).
 7. **A failed run can leave a truncated object offsite, and the box cannot remove it.** If `age`
    or `pg_dump` dies mid-stream, `rclone` has already opened the destination and writes what it
    received. The run fails loudly, and age is an authenticated format so a restore from that

@@ -124,7 +124,7 @@ stage "$d"
 run_case "inline comment naming rclone is not a call" 0 "$d"
 
 # FALSE POSITIVE CAUGHT DURING DEVELOPMENT (2/3): rule D's closing character class briefly
-# admitted `)`, which fired on backup.sh:292's real die message.
+# admitted `)`, which fired on backup.sh's real main-leg die message.
 d=$(mkproj green-die-message)
 cat >"$d/deploy/systemd/x.sh" <<'EOF'
 #!/usr/bin/env bash

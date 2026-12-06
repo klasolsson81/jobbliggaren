@@ -1427,7 +1427,8 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   [#197](https://github.com/klasolsson81/jobbliggaren/issues/197) (Hetzner-EU Storage Box föll med
   värdbytet). **Det här är kravens enda hem.** Kraven består oförändrade: klient-side
   age-kryptering före upload oavsett mål · EU-jurisdiktion · retention/rotation **30 dagar**
-  (Klas-beslut K4) · testad restore-drill · ett mål vars **feldomän är oberoende av både lådan och
+  (Klas-beslut K4; gränserna för ersatta kopior, som Klas godtog 2026-12-05, står i
+  `docs/runbooks/backup-restore.md` §4 Retention) · testad restore-drill · ett mål vars **feldomän är oberoende av både lådan och
   operatörens arbetsstation** · och age-**privatnyckeln** aldrig lagrad tillsammans med
   ciphertexten (de två sista: `security-auditor` 2026-08-09, ur ADR 0050 `Amendment 2026-08-04`
   §7). **ADR 0125 (2026-08-09) urladdar dem** med en nattlig splittad dump — huvudartefakt utan
@@ -1435,23 +1436,24 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   (S3-kompatibelt, server-side lifecycle, credential utan `DELETE`, EU, **annan leverantör OCH
   annat konto än Netcup**). **MÅLET ÄR VALT OCH MÄTT 2026-12-01** (Klas: "Ja, kör Scaleway"):
   Scaleway Object Storage (Scaleway SAS, Paris) i ett eget Project `jobbliggaren-backup`, bucket
-  `jobbliggaren-backups`, region `fr-par`, med **provider-verkställda** livscykelregler — `main/`
-  30 dagar, `deks/` 90 dagar (en lika kort eller kortare regel över `deks/` hade kunnat radera
-  nycklarna före ciphertexten) och avbrott av ofullständiga multipart-uppladdningar efter 1 dag.
-  Versionering och Object Lock **av**. Lådans nyckel **kan inte radera**, mätt som effekt
+  `jobbliggaren-backups`, region `fr-par`, med **provider-verkställda** livscykelregler, spårade i
+  `deploy/backup/scaleway-lifecycle.json` och förklarade i `backup-restore.md` §4 Retention (en
+  lika kort eller kortare regel över `deks/` än över `main/` hade kunnat radera nycklarna före
+  ciphertexten). Object Lock **av**, och slås aldrig på. Versioneringen slås på vid bytet på
+  `vps-deploy-stack.md` §5 rad 27f′. Lådans nyckel **kan inte radera**, mätt som effekt
   2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har bara
   `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
-  `deks/`. OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
+  `deks/` och bara från lådans egna adresser (Klas 2026-12-01, rad 27c′). OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
   Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
-  kan inte förstöra:** bucketen är oversionerad, så lådan kan skriva över varje objekt den kan
-  namnge. Det är `security-auditor`s öppna Major (2026-11-30); lagningen är versionering i en egen
-  PR, och #197 stängs inte före den.
+  kan inte förstöra:** bucketen är oversionerad till bytet på rad 27f′, så lådan kan skriva över
+  varje objekt den kan namnge. Det är `security-auditor`s öppna Major (2026-11-30); lagningen är
+  versionering, och Majorn stängs på rad 27f′:s avläsningar och inte tidigare.
   **Klas accepterade 2026-08-09 restexponeringen där en återställning från en artefakt äldre än
   en raderingsbegäran återuppväcker användaren** — daterat, och registrerat här därför att båda
   dess andra hemvister är gitignorerade och ett accepterande som bara finns i osynliga filer är
   inget accepterande.
   `docs/runbooks/backup-restore.md`. **Kvar:** återställningsövningen (`vps-deploy-stack.md` §5
-  rad 31, grind M-4) och versioneringslagningen ovan. Biträdets belägg står i registret, och
+  rad 31, grind M-4), rad 27f′:s avläsningar och en bevakare utanför lådan i en egen PR. Biträdets belägg står i registret, och
   escrow av age-privatnyckeln är stängd sedan 2026-08-12 (rad 32): en backup vars nyckel inte är
   escrowad är ingen backup.
 - DNS / CDN / proxy: **utgår helt** (Klas-beslut K3 2026-08-04, ADR 0050 `Amendment 2026-08-04` §3).

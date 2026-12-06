@@ -126,13 +126,13 @@ const BACKUP_RECIPIENT: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
   {
     key: "privacy.sections.9.list.14",
-    sv: "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats. Hur länge kopiorna sparas står i avsnittet Säkerhet längre ner.",
-    en: "Backups. Data that has been deleted from the service remains in our backups until the backups have been deleted. How long the backups are kept is stated in the section Security further down.",
+    sv: "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats helt. Hur länge kopiorna sparas står i avsnittet Säkerhet längre ner.",
+    en: "Backups. Data that has been deleted from the service remains in our backups until the backups have been entirely deleted. How long the backups are kept is stated in the section Security further down.",
   },
   {
     key: "privacy.sections.14.paragraphs.1",
-    sv: "När den permanenta raderingskörningen rensar ditt konto tas din krypteringsnyckel bort ur den aktiva databasen. Kvarvarande krypterade uppgifter där går då inte att läsa (kryptoradering). Kontoraderingen tar inte bort säkerhetskopior omedelbart. Varje kopia av databasen raderas automatiskt efter 30 dagar. Kopian av krypteringsnycklarna ersätts vid varje lyckad nattlig säkerhetskopiering och raderas annars automatiskt efter 90 dagar. Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna. Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats.",
-    en: "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each copy of the database is deleted automatically after 30 days. The copy of the encryption keys is replaced at every successful nightly backup and is otherwise deleted automatically after 90 days. After the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either. Your other data remains in the copies of the database until those have been deleted.",
+    sv: "När den permanenta raderingskörningen rensar ditt konto tas din krypteringsnyckel bort ur den aktiva databasen. Kvarvarande krypterade uppgifter där går då inte att läsa (kryptoradering). Kontoraderingen tar inte bort säkerhetskopior omedelbart. Varje kopia av databasen raderas automatiskt efter 30 dagar. Kopian av krypteringsnycklarna ersätts vid varje lyckad nattlig säkerhetskopiering och raderas annars automatiskt efter 90 dagar. För att skydda kopiorna mot att skrivas över kan en raderad eller ersatt kopia sedan finnas kvar hos leverantören som tidigare version, i 7 dagar till för en kopia av databasen och i 1 dygn till för kopian av krypteringsnycklarna, innan leverantörens dagliga rensning raderar den helt. En kopia av databasen är alltså helt borta inom cirka 40 dagar efter att den gjordes. Inom cirka 3 dygn efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna. Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats helt.",
+    en: "When the permanent deletion job cleans up your account, your encryption key is removed from the active database. Remaining encrypted data there can no longer be read (crypto-erasure). Account deletion does not remove backups immediately. Each copy of the database is deleted automatically after 30 days. The copy of the encryption keys is replaced at every successful nightly backup and is otherwise deleted automatically after 90 days. To protect the copies against being overwritten, a deleted or replaced copy may then remain with the provider as an earlier version, for 7 more days for a copy of the database and for 1 more day for the copy of the encryption keys, before the provider's daily clean-up deletes it entirely. A copy of the database is thus entirely gone within about 40 days of being made. Within about 3 days of the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either. Your other data remains in the copies of the database until those have been entirely deleted.",
   },
   {
     key: "recruiterNotice.sections.0.paragraphs.3",
@@ -141,8 +141,8 @@ const BACKUP_RECIPIENT: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
   {
     key: "recruiterNotice.sections.2.paragraphs.2",
-    sv: "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna raderas efter 30 dagar.",
-    en: "Data that has been deleted remains in our encrypted backups until the backups are deleted after 30 days.",
+    sv: "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna är helt borta, inom cirka 40 dagar efter raderingen.",
+    en: "Data that has been deleted remains in our encrypted backups until the backups are entirely gone, within about 40 days of the deletion.",
   },
 ];
 
@@ -169,6 +169,17 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
     sv: "Det innehåll du själv lägger upp, till exempel ditt cv och dina ansökningstexter, är och förblir ditt. Du behåller alla rättigheter till det. Du ger oss en begränsad rätt att behandla innehållet för två ändamål: dels för att driva tjänsten åt dig, till exempel lagra, visa och matcha det mot annonser, dels, för en cv-fil du har laddat upp, för att hitta och rätta fel i cv-importen på det sätt som beskrivs i integritetspolicyn. Den rätten gäller bara så länge det behövs för att leverera tjänsten till dig och upphör när du raderar innehållet eller ditt konto. Vi använder inte ditt innehåll för något annat än de två ändamålen, och vi säljer det inte vidare.",
     en: "The content you upload yourself, for example your CV and your application texts, is and remains yours. You retain all rights to it. You grant us a limited right to process the content for two purposes: first, to run the service for you, for example to store, display and match it against ads, and second, for a CV file you have uploaded, to find and correct faults in the CV import in the way described in the privacy policy. That right applies only for as long as it is needed to deliver the service to you and ends when you delete the content or your account. We do not use your content for anything other than those two purposes, and we do not sell it on.",
   },
+];
+
+const WITHDRAWN_BY_BACKUP_VERSIONING: ReadonlyArray<{ catalogue: unknown; locale: string; claim: string }> = [
+  { catalogue: sv, locale: "sv", claim: "Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna." },
+  { catalogue: sv, locale: "sv", claim: "Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats." },
+  { catalogue: sv, locale: "sv", claim: "Uppgifter som har raderats finns kvar i våra krypterade säkerhetskopior tills kopiorna raderas efter 30 dagar." },
+  { catalogue: sv, locale: "sv", claim: "Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats." },
+  { catalogue: en, locale: "en", claim: "After the next successful nightly backup, your encrypted data can therefore no longer be read in the older copies either." },
+  { catalogue: en, locale: "en", claim: "Your other data remains in the copies of the database until those have been deleted." },
+  { catalogue: en, locale: "en", claim: "Data that has been deleted remains in our encrypted backups until the backups are deleted after 30 days." },
+  { catalogue: en, locale: "en", claim: "Data that has been deleted from the service remains in our backups until the backups have been deleted." },
 ];
 
 // What the passages above said before, and the replay makes false.
@@ -231,6 +242,10 @@ describe("content-legal backup recipient and retention (#197)", () => {
   it.each(BACKUP_RECIPIENT)("$key stands whole in sv and en", ({ key, sv: s, en: e }) => {
     expect(read(sv, key)).toBe(s);
     expect(read(en, key)).toBe(e);
+  });
+
+  it.each(WITHDRAWN_BY_BACKUP_VERSIONING)("$locale no longer says \"$claim\"", ({ catalogue, claim }) => {
+    expect(JSON.stringify(catalogue)).not.toContain(claim);
   });
 });
 

@@ -92,6 +92,8 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
             .Where(JobAdPublication.IsListed(clock.UtcNow))
             .Where(JuniorMembership.InFields(groups))
             .CountAsync(ct);
+        var inFieldAnyStatus = await db.JobAds.AsNoTracking().Where(JuniorMembership.InFields(groups)).CountAsync(ct);
+        var assessments = await db.JuniorAssessments.AsNoTracking().CountAsync(ct);
 
         var timed = new List<(JuniorItView View, double P50, double P95)>();
         foreach (var view in await JuniorLatencyCorpus.CandidateViewsAsync(handler, ct))
@@ -124,7 +126,8 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
         var bucket = new Jobbliggaren.Api.RateLimiting.RateLimitingOptions().PublicJobAdJuniorIt;
         var perMinute = bucket.PermitLimit * 60.0 / bucket.WindowSeconds;
 
-        _output.WriteLine($"corpus: {inField} listed ads in the field, {page.Rows.TotalCount} listed juniors");
+        _output.WriteLine($"corpus: {inFieldAnyStatus} ads in the field of any status, {assessments} assessment rows, "
+            + $"{inField} listed ads in the field, {page.Rows.TotalCount} listed juniors");
         _output.WriteLine($"{"default view, seven statements",-52} p50 {defaultP50,6:F1} ms  p95 {defaultP95,6:F1} ms");
         foreach (var (view, p50, p95) in timed)
             _output.WriteLine($"{view.Label + $" ({view.Total} ads)",-52} p50 {p50,6:F1} ms  p95 {p95,6:F1} ms");

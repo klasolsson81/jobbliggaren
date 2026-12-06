@@ -36,8 +36,11 @@ ADR 0050 `Amendment 2026-08-04` §7 is the binding requirement set).
 ## 1. The model, in one paragraph
 
 Every night at 02:15 local time (the box's zone is Europe/Berlin, so 00:15 or 01:15 UTC) a systemd timer runs `pg_dump` inside the running Postgres container,
-pipes it through `age` on the host, and streams the ciphertext to an offsite target. **Plaintext
-never touches a disk** — it exists only inside a pipe. **The box holds no private key**, only the
+pipes it through `age` on the host into a ciphertext spool file on the box's root disk, and then
+uploads that file to an offsite target with its length stated up front — the one upload form the
+box's rclone completes against a versioned bucket (`vps-deploy-stack.md` §5 row 27d′). **Plaintext
+never touches a disk** — it exists only inside the pipe; what the root disk holds for the length
+of a run is age ciphertext, in a `0700` directory of its own (§2). **The box holds no private key**, only the
 public recipient, so there is nothing here to steal that would read a backup; that is how ADR
 0050 `Amendment 2026-08-04` §7 requirement (b) is satisfied structurally rather than by a rule
 someone has to remember. The cost of that, stated plainly: **this box cannot verify that its own
@@ -118,6 +121,11 @@ alternative is a runbook that reads as if it did.
 | `/run/jobbliggaren/host-secrets/Backup__RcloneConfigBase64` | upload credential, tmpfs, `0400 root:root` |
 | `/opt/jobbliggaren/deploy/backup/age.recipient` | the **public** recipient, `0444 root:root` |
 | `/var/lib/jobbliggaren/last-successful-backup` | the stamp the freshness probe reads |
+| `/var/lib/jobbliggaren/backup-spool/` | the main artefact's **ciphertext** between dump and upload: directory `0700 root:root`, file `0600`. Removed once its upload succeeds and by the script's trap on every exit it sees; what no trap survives (SIGKILL, a power cut) the next run removes once it holds the lock. The script creates the directory itself |
+
+**The spool refuses to start on a nearly full disk.** The root disk is also Postgres's, so a run
+refuses before it dumps anything unless `SPOOL_MIN_FREE_BYTES` are free to a non-root writer on
+it (the script's constant says what the floor must stay above).
 
 **`/run/jobbliggaren/host-secrets` is not `/run/jobbliggaren/secrets`, and the difference is the
 control.** The second is bind-mounted read-only into `api` and `worker`; the first is mounted
@@ -389,8 +397,10 @@ chunk_size = 32M
 
 - The section name is the part of `BACKUP_REMOTE` before the colon.
 - `no_check_bucket`: the application holds no bucket permission.
-- `chunk_size` of at least 32M: Scaleway caps a multipart upload at 1 000 parts, so 32 MiB
-  allows a 31.25 GiB stream.
+- `chunk_size = 32M` is the part size of a multipart upload. Scaleway caps an upload at 1 000
+  parts, and since every upload states its length (§1), rclone raises the part size when a file
+  would need more parts than that (rclone v1.60.1 `fs/chunksize`, read 2026-12-06). The
+  31.25 GiB ceiling this key once set applied to a stream, which nothing uploads any more.
 - No `acl` key: an ACL header needs `s3:PutObjectAcl`, which the bucket policy refuses.
 - No `session_token`, `sse_customer_*` or proxy key: `vps-deploy-stack.md` row 28a's three
   conditional CVEs turn on exactly those.
@@ -945,7 +955,7 @@ a date is a claim that cannot be told from one that has decayed.
    On Scaleway, Object Lock can be enabled on an existing bucket, so the closure no longer holds;
    what holds instead is that the box's key is refused `PutObjectLockConfiguration`, on an
    unversioned bucket (2026-12-01) and on a versioned one (2026-12-06; row 27d′).
-3. **Whether `rclone` can report a usable checksum for a streamed object on the chosen target.**
+3. **Whether `rclone` can report a usable checksum for an uploaded object on the chosen target.**
    The DEK promotion compares a full read-back rather than a remote hash precisely because this
    is unmeasured; if the read-back proves expensive at scale, that is when to measure it.
 4. **The dump's cost on this box.** `pg_dump` runs inside the Postgres container's 2 560 MiB cap,
@@ -978,12 +988,14 @@ a date is a claim that cannot be told from one that has decayed.
    **Reopened by design 2026-12-05 (#197 versioning):** the bucket is switched to versioning,
    bucket-wide (row 27f′). From then the
    noncurrent class arises for `deks/` too, bounded by its noncurrent rule (§4 Retention).
-7. **A failed run can leave a truncated object offsite, and the box cannot remove it.** If `age`
-   or `pg_dump` dies mid-stream, `rclone` has already opened the destination and writes what it
-   received. The run fails loudly, and age is an authenticated format so a restore from that
-   object fails at decrypt rather than yielding partial data — but the object sits under a
-   legitimate-looking run-stamped name until the lifecycle expires it. **Do not read a main
-   artefact's existence as evidence it is complete;** the journal for that run is the evidence.
+7. **CLOSED 2026-12-06 for its dump-side cause — a dying `pg_dump` or `age` no longer leaves a
+   truncated object offsite.** The main artefact is spooled and both pipe stages are checked
+   before its upload starts, so either one dying uploads nothing (the fixture suite's mid-stream
+   cases). **What still holds:** nothing checks the main artefact after it lands — the upload
+   skips that request by design (§1) and there is no read-back — and a multipart upload can fail
+   after the target has completed the object. age is an authenticated format, so an incomplete
+   artefact fails at decrypt rather than yielding partial data. **Do not read a main artefact's
+   existence as evidence it is complete;** the journal for that run is the evidence.
 8. **Where decryption happens once real data exists — and it does, since 2026-08-17**
    (`release-checklist.md` §2.6 point 3.5). The workstation is inside the trust boundary
    (ADR 0123). That was acceptable for a drill on an empty box; this box is no longer empty, so

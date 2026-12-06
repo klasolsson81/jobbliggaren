@@ -89,8 +89,11 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>d6dff3ee</c> on 2026-12-01 (#2357, commit 1), in the same commit as the
     /// regeneration that first publishes §2b, before any router exists in the tree.</para>
+    ///
+    /// <para>Bumped to <c>dcfc7f80</c> on 2026-12-06 (#2365 PR 2), in the same commit as the
+    /// regeneration that adds the seven skills-heading arms.</para>
     /// </summary>
-    private const string BaseCommit = "d6dff3ee";
+    private const string BaseCommit = "dcfc7f80";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

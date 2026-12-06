@@ -497,8 +497,9 @@ the escrow copy of its config reads the remote from anywhere else. Four readings
    pairing — `deks/` is the half a `main`-only listing cannot see.
 2. **Every `main/` key has exactly one data version.** The nightly run never writes a `main/` name
    twice, so a second version is an overwrite.
-3. **A delete marker under `main/` sits only over a version as old as `main/`'s expiry** (the table
-   in Retention below). A younger one is a deletion no rule made.
+3. **A delete marker under `main/` is dated no earlier than `main/`'s expiry after the stamp in its
+   own key name** (the table in Retention below), whether or not a version is left behind it. A
+   younger one is a deletion no rule made.
 4. **No `deks/` version is older than 4 days.** This is also the running measurement that a
    replaced DEK generation leaves what we hold on the schedule the privacy policy states.
 
@@ -563,10 +564,10 @@ Object Lock *can* be enabled on an existing Scaleway bucket, and `ObjectStorageO
 carries the retention calls, so the box's key was measured unable to set it (row 27d′). OVH never
 held a backup: its container was read at 0 objects and deleted, with its S3 user, on 2026-12-01.
 
-**K4 is enforced by the provider.** Four lifecycle rules, tracked as
+**K4 is enforced by the provider.** Three lifecycle rules, tracked as
 `deploy/backup/scaleway-lifecycle.json` and held by `BackupTargetConfigPinTests`, each filtered by
 **prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag filter
-would put the expiry in the uploader's hand). The first three were applied and read back
+would put the expiry in the uploader's hand). They were applied and read back
 2026-12-01 without their noncurrent clauses; the file as it stands is applied in the switch
 sitting, lifecycle first (row 27f′):
 
@@ -575,7 +576,6 @@ sitting, lifecycle first (row 27f′):
 | `k4-main-artefacts-30-days` | `main/` | expire the current version after 30 days; a noncurrent version after 7 more |
 | `deks-outlive-main-90-days` | `deks/` | expire the current version after 90 days; a noncurrent version after 1 more |
 | `abort-incomplete-multipart-1-day` | whole bucket | abort incomplete multipart uploads after 1 day |
-| `remove-expired-delete-markers` | whole bucket | remove a delete marker once no version is left behind it |
 
 **The `main/` rule is scoped on purpose:** `main/`'s expiry over `deks/` would expire the KEYS while
 younger main artefacts survived. **The abort rule is a requirement, not hygiene:**
@@ -690,11 +690,14 @@ age -d -i <identity-file> verified.dump.age            > deks.dump
 > versioned, an object the box overwrote survives as a noncurrent version for its prefix's
 > noncurrent window (§4 Retention), and only the owner can reach it: the box's key is refused
 > every call that names a version (row 27d′). Show versions in the console and download the
-> version itself. **Pair by versions, not by names:** a DEK version pairs with the
-> `deks/verified.stamp` version written first after it and before the next DEK version, and that
-> stamp is step 0's input. If no such stamp version exists, the answer is no. A noncurrent DEK
-> version is never used for an ordinary restore: it holds the keys of users erased since it was
-> replaced (step 8).
+> version itself. **The console lists at most the 1 000 newest versions of a key** and never asks
+> for the next page (measured 2026-12-06). A key showing 1 000 may hide the version wanted: create
+> a temporary owner API key on a clean machine, page through `aws s3api list-object-versions`,
+> fetch with `get-object --version-id`, and delete the key the same day. **Pair by versions, not
+> by names:** a DEK version pairs with the `deks/verified.stamp` version written first after it
+> and before the next DEK version, and that stamp is step 0's input. If no such stamp version
+> exists, the answer is no. A noncurrent DEK version is never used for an ordinary restore: it
+> holds the keys of users erased since it was replaced (step 8).
 
 ```bash
 # 3. Restore the main artefact into a FRESH database. Never into the live one.

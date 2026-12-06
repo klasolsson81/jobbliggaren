@@ -71,7 +71,7 @@ public class BackupTargetConfigPinTests
     [InlineData("main-gains-transitions", "L2")]
     [InlineData("main-filter-gains-a-tag", "L2")]
     [InlineData("main-noncurrent-days-zero", "L2")]
-    [InlineData("marker-rule-also-carries-days", "L2")]
+    [InlineData("main-expiration-gains-a-date", "L2")]
     [InlineData("deks-rule-disabled", "L3")]
     [InlineData("deks-reuses-the-main-id", "L4")]
     [InlineData("a-second-main-rule", "L5")]
@@ -80,8 +80,8 @@ public class BackupTargetConfigPinTests
     [InlineData("box-gains-a-prefix-with-no-rule", "L6")]
     [InlineData("whole-bucket-rule-expires-current-versions", "L7")]
     [InlineData("whole-bucket-rule-expires-noncurrent-versions", "L7")]
-    [InlineData("no-delete-marker-rule", "L8")]
-    [InlineData("delete-marker-rule-scoped-to-a-prefix", "L8")]
+    [InlineData("whole-bucket-delete-marker-rule-added", "L8")]
+    [InlineData("prefix-delete-marker-rule-added", "L8")]
     [InlineData("no-multipart-abort-rule", "L9")]
     [InlineData("deks-expire-with-main", "L10")]
     // Policy
@@ -388,7 +388,6 @@ public class BackupTargetConfigPinTests
 
         var ids = new HashSet<string>(StringComparer.Ordinal);
         var byPrefix = new Dictionary<string, ParsedRule>(StringComparer.Ordinal);
-        var markerRules = 0;
         var abortRules = 0;
 
         foreach (var node in rules)
@@ -435,12 +434,10 @@ public class BackupTargetConfigPinTests
                 if (parsed.Days is not null || rule["NoncurrentVersionExpiration"] is not null)
                 {
                     violations.Add(
-                        $"L7 {name}: a whole-bucket rule carries only the multipart abort or the " +
-                        "delete-marker cleanup. An expiry with no prefix reaches every prefix, " +
-                        "including ones the box does not write.");
+                        $"L7 {name}: a whole-bucket rule carries only the multipart abort. An " +
+                        "expiry with no prefix reaches every prefix, including ones the box does not write.");
                 }
 
-                markerRules += parsed.RemovesDeleteMarkers ? 1 : 0;
                 abortRules += parsed.AbortsMultipart ? 1 : 0;
                 continue;
             }
@@ -449,18 +446,6 @@ public class BackupTargetConfigPinTests
             {
                 violations.Add($"L5 two rules filter on '{prefix}'; which one applies is not documented");
             }
-
-            if (parsed.RemovesDeleteMarkers)
-            {
-                violations.Add($"L8 {name}: the delete-marker cleanup is one whole-bucket rule, not a prefix's");
-            }
-        }
-
-        if (markerRules != 1)
-        {
-            violations.Add(
-                "L8 exactly one whole-bucket rule carries Expiration { ExpiredObjectDeleteMarker: true }. " +
-                "Without it every expired artefact leaves a marker behind.");
         }
 
         if (abortRules != 1)
@@ -497,27 +482,24 @@ public class BackupTargetConfigPinTests
     private static ParsedRule ParseRule(string name, JsonObject rule, List<string> violations)
     {
         int? days = null;
-        var removesDeleteMarkers = false;
         if (rule["Expiration"] is { } expiration)
         {
-            if (expiration is JsonObject expirationObject && KeysOf(expirationObject).SequenceEqual(["Days"]))
-            {
-                days = PositiveInt(expirationObject["Days"]);
-            }
-            else if (expiration is JsonObject markerObject
-                     && KeysOf(markerObject).SequenceEqual(["ExpiredObjectDeleteMarker"])
-                     && markerObject["ExpiredObjectDeleteMarker"] is JsonValue markerValue
-                     && markerValue.TryGetValue<bool>(out var removes)
-                     && removes)
-            {
-                removesDeleteMarkers = true;
-            }
-
-            if (days is null && !removesDeleteMarkers)
+            if (expiration is JsonObject markerObject && markerObject.ContainsKey("ExpiredObjectDeleteMarker"))
             {
                 violations.Add(
-                    $"L2 {name}: Expiration is exactly {{ \"Days\": n > 0 }} or exactly " +
-                    "{ \"ExpiredObjectDeleteMarker\": true }; the provider does not accept both in one rule.");
+                    $"L8 {name}: no rule carries ExpiredObjectDeleteMarker. On this provider such a rule " +
+                    "was read on 2026-12-06 to declare a 0-day expiry of current objects " +
+                    "(docs/runbooks/vps-deploy-stack.md row 27f′).");
+            }
+            else
+            {
+                days = expiration is JsonObject expirationObject && KeysOf(expirationObject).SequenceEqual(["Days"])
+                    ? PositiveInt(expirationObject["Days"])
+                    : null;
+                if (days is null)
+                {
+                    violations.Add($"L2 {name}: Expiration is exactly {{ \"Days\": n > 0 }}");
+                }
             }
         }
 
@@ -548,10 +530,10 @@ public class BackupTargetConfigPinTests
             }
         }
 
-        return new ParsedRule(days, noncurrentDays, removesDeleteMarkers, abortsMultipart);
+        return new ParsedRule(days, noncurrentDays, abortsMultipart);
     }
 
-    private sealed record ParsedRule(int? Days, int? NoncurrentDays, bool RemovesDeleteMarkers, bool AbortsMultipart);
+    private sealed record ParsedRule(int? Days, int? NoncurrentDays, bool AbortsMultipart);
 
     private static void Mutate(string mutation, JsonNode lifecycle, JsonNode policy)
     {
@@ -576,8 +558,8 @@ public class BackupTargetConfigPinTests
             case "main-noncurrent-days-zero":
                 RuleFor(rules, MainPrefix)["NoncurrentVersionExpiration"]!.AsObject()["NoncurrentDays"] = 0;
                 break;
-            case "marker-rule-also-carries-days":
-                MarkerRule(rules)["Expiration"]!.AsObject()["Days"] = 30;
+            case "main-expiration-gains-a-date":
+                RuleFor(rules, MainPrefix)["Expiration"]!.AsObject()["Date"] = "2027-01-01T00:00:00Z";
                 break;
             case "deks-rule-disabled":
                 RuleFor(rules, DeksPrefix)["Status"] = "Disabled";
@@ -605,11 +587,11 @@ public class BackupTargetConfigPinTests
             case "whole-bucket-rule-expires-noncurrent-versions":
                 AbortRule(rules)["NoncurrentVersionExpiration"] = new JsonObject { ["NoncurrentDays"] = 1 };
                 break;
-            case "no-delete-marker-rule":
-                rules.Remove(MarkerRule(rules));
+            case "whole-bucket-delete-marker-rule-added":
+                rules.Add(MarkerRule(""));
                 break;
-            case "delete-marker-rule-scoped-to-a-prefix":
-                MarkerRule(rules)["Filter"]!.AsObject()["Prefix"] = "markers/";
+            case "prefix-delete-marker-rule-added":
+                rules.Add(MarkerRule("markers/"));
                 break;
             case "no-multipart-abort-rule":
                 rules.Remove(AbortRule(rules));
@@ -702,10 +684,13 @@ public class BackupTargetConfigPinTests
         rules.Select(rule => rule!.AsObject())
             .Single(rule => Text(rule["Filter"]?["Prefix"]) == prefix);
 
-    private static JsonObject MarkerRule(JsonArray rules) =>
-        rules.Select(rule => rule!.AsObject())
-            .Single(rule => rule["Expiration"] is JsonObject expiration
-                            && expiration.ContainsKey("ExpiredObjectDeleteMarker"));
+    private static JsonObject MarkerRule(string prefix) => new()
+    {
+        ["ID"] = "remove-expired-delete-markers",
+        ["Status"] = "Enabled",
+        ["Filter"] = new JsonObject { ["Prefix"] = prefix },
+        ["Expiration"] = new JsonObject { ["ExpiredObjectDeleteMarker"] = true },
+    };
 
     private static JsonObject AbortRule(JsonArray rules) =>
         rules.Select(rule => rule!.AsObject())

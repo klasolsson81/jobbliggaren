@@ -35,16 +35,6 @@
       "AbortIncompleteMultipartUpload": {
         "DaysAfterInitiation": 1
       }
-    },
-    {
-      "ID": "remove-expired-delete-markers",
-      "Status": "Enabled",
-      "Filter": {
-        "Prefix": ""
-      },
-      "Expiration": {
-        "ExpiredObjectDeleteMarker": true
-      }
     }
   ]
 }

@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -39,6 +39,7 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-catalogue.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-list.tsx"),
+  resolve(SRC, "components/job-ads/public-junior-it-filters.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-job-ad-list.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-list.tsx"),
   resolve(SRC, "components/job-ads/strip-bounce-marker.tsx"),
@@ -51,6 +52,7 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "lib/auth/junior-it-signed-in-route.ts"),
   resolve(SRC, "lib/job-ads/job-posting-json-ld.ts"),
   resolve(SRC, "lib/job-ads/catalogue-page-param.ts"),
+  resolve(SRC, "lib/job-ads/job-ad-url-contract.ts"),
   resolve(SRC, "lib/job-ads/public-catalogue-url.ts"),
   resolve(SRC, "lib/job-ads/junior-it-params.ts"),
   resolve(SRC, "lib/job-ads/junior-it-handover.ts"),
@@ -141,6 +143,7 @@ describe("(public-job) route group", () => {
       list,
       page,
       rows,
+      read(resolve(SRC, "components/job-ads/public-junior-it-filters.tsx")),
       read(resolve(GROUP, "junior/not-found.tsx")),
       read(resolve(SRC, "lib/api/public-junior-it-job-ads.ts")),
     ]) {
@@ -159,6 +162,119 @@ describe("(public-job) route group", () => {
   it("gives the 410 page no way to know which ad it answers for", () => {
     const gone = read(resolve(GROUP, "publik/borttagen/page.tsx"));
     expect(gone).not.toMatch(/params|getPublicJobAd|searchParams|headers\(|cookies\(/);
+  });
+});
+
+/**
+ * The route group's import graph, walked from its own modules through every runtime import into `src/` (#2297, D12;
+ * security-auditor's m1 on the plan). A public list that reaches a session, a Server Action, a cookie read or the
+ * recent-search capture can start reading or writing per visitor without any of the group's own files changing, so
+ * the walk follows what the group runs, not only what it names. A type-only import runs nothing and is not followed.
+ *
+ * One Server Action is reached on purpose: the locale switcher's, which writes the locale cookie and nothing else. It
+ * is allowed by its exact path, and its content is pinned below.
+ */
+const LOCALE_ACTION = resolve(SRC, "i18n/set-locale-action.ts");
+const FORWARDED_HEADERS = resolve(SRC, "lib/http/forwarded-headers.ts");
+const IMPORT =
+  /\b(?:import|export)\s+(type\s+)?((?:[^;'"])*?)\s*from\s*["']([^"']+)["']|\bimport\s*\(?\s*["']([^"']+)["']/g;
+const withoutComments = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+
+interface ImportEdge {
+  readonly specifier: string;
+  readonly clause: string;
+  readonly typeOnly: boolean;
+}
+
+function importsOf(source: string): ImportEdge[] {
+  return [...withoutComments(source).matchAll(IMPORT)].map((match) => ({
+    specifier: match[3] ?? match[4]!,
+    clause: match[2] ?? "",
+    typeOnly: match[1] !== undefined,
+  }));
+}
+
+function resolveModule(from: string, specifier: string): string | null {
+  const base = specifier.startsWith("@/")
+    ? resolve(SRC, specifier.slice(2))
+    : specifier.startsWith(".")
+      ? resolve(dirname(from), specifier)
+      : null;
+  if (base === null) return null;
+  const found = [base, `${base}.ts`, `${base}.tsx`, join(base, "index.ts"), join(base, "index.tsx")].find(
+    (candidate) => existsSync(candidate) && statSync(candidate).isFile()
+  );
+  return found !== undefined && /\.(ts|tsx)$/.test(found) && !isTestFile(found) ? found : null;
+}
+
+function walk(entries: readonly string[]): Map<string, ImportEdge[]> {
+  const reached = new Map<string, ImportEdge[]>();
+  const queue = [...entries];
+  while (queue.length > 0) {
+    const file = queue.pop()!;
+    if (reached.has(file)) continue;
+    const edges = importsOf(read(file));
+    reached.set(file, edges);
+    for (const edge of edges) {
+      if (edge.typeOnly) continue;
+      const target = resolveModule(file, edge.specifier);
+      if (target !== null) queue.push(target);
+    }
+  }
+  return reached;
+}
+
+const namesFrom = (edges: readonly ImportEdge[], specifier: string) =>
+  edges
+    .filter((edge) => edge.specifier === specifier && !edge.typeOnly)
+    .flatMap((edge) => edge.clause.replace(/[{}]/g, " ").split(/[\s,]+/))
+    .filter((name) => name !== "" && name !== "type");
+
+describe("(public-job) import graph", () => {
+  const entries = groupSources;
+  const graph = walk(entries);
+  const reached = [...graph.keys()];
+  const named = (files: readonly string[]) => files.map((f) => toPosix(relative(SRC, f))).sort();
+
+  it("starts from the group's own modules and reaches the public lists' modules (the walk is not vacuous)", () => {
+    expect(entries.length).toBeGreaterThan(0);
+    expect(named(entries)).toEqual(named(groupSources));
+    for (const entry of [
+      "components/job-ads/public-junior-it-filters.tsx",
+      "lib/job-ads/junior-it-params.ts",
+      "lib/job-ads/job-ad-url-contract.ts",
+      "lib/api/public-junior-it-job-ads.ts",
+      "lib/api/public-job-ad-catalogue.ts",
+    ]) {
+      expect(named(reached), entry).toContain(entry);
+    }
+  });
+
+  it("reaches no Server Action but the locale switcher's", () => {
+    const actions = reached.filter((f) => /["']use server["']/.test(withoutComments(read(f))));
+    expect(named(actions)).toEqual(named([LOCALE_ACTION]));
+  });
+
+  it("reaches no session, no authenticated fetch and no recent-search capture", () => {
+    expect(named(reached.filter((f) => /\b(authedFetch|getSession)\b/.test(withoutComments(read(f)))))).toEqual([]);
+    expect(named(reached.filter((f) => /[\\/]lib[\\/]auth[\\/]session/.test(f)))).toEqual([]);
+    expect(named(reached.filter((f) => /recent-search/.test(f)))).toEqual([]);
+  });
+
+  it("reads no cookie, and the request's headers only through the forwarding relay", () => {
+    const cookieReaders = reached.filter((f) => namesFrom(graph.get(f)!, "next/headers").includes("cookies"));
+    expect(named(cookieReaders)).toEqual(named([LOCALE_ACTION]));
+    const headerReaders = reached.filter((f) => namesFrom(graph.get(f)!, "next/headers").includes("headers"));
+    expect(named(headerReaders)).toEqual(named([FORWARDED_HEADERS]));
+  });
+
+  it("pins the locale action to writing the locale cookie and nothing else", () => {
+    const action = withoutComments(read(LOCALE_ACTION));
+    expect([...action.matchAll(/export\s+(?:async\s+)?(?:function|const)\s+(\w+)/g)].map((m) => m[1])).toEqual([
+      "setLocaleAction",
+    ]);
+    expect(action).toMatch(/cookieStore\.set\(LOCALE_COOKIE, next,/);
+    expect(action).not.toMatch(/\.get\(|\.getAll\(|\.delete\(|fetch\(|authedFetch|getSession|headers\(/);
   });
 });
 

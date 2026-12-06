@@ -323,8 +323,6 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
     }
 
-    // The guards are counted from the nearest line above that registers whatever follows it, so a
-    // label inside Experience says nothing about a heading after the education.
     [Fact]
     public void Detect_InlineSkillsHeadingAfterTheEducationOfACvWithTheLabelUnderAJob_IsAHeading()
     {
@@ -334,7 +332,6 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
     }
 
-    // An inline heading of an entry kind after a blank line is such a line inside its own kind.
     [Fact]
     public void Detect_InlineSkillsHeadingUnderAnInlineEducationHeadingOfACvWithTheLabelUnderAJob_IsAHeading()
     {

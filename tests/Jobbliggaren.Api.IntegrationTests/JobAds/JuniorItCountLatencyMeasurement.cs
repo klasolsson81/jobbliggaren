@@ -67,8 +67,9 @@ public class JuniorItCountLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
 
         var seeding = Stopwatch.StartNew();
         var verdicts = await JuniorLatencyCorpus.SeedAsync(
-            db, new JuniorFieldClassifier(fields), itGroups, otherGroups, places, withOrganisationNumbers: false, ct);
-        _output.WriteLine($"Seeded {JuniorLatencyCorpus.TotalRows:N0} ads in {seeding.Elapsed.TotalSeconds:F0} s; "
+            db, new JuniorFieldClassifier(fields), itGroups, otherGroups, places, withOrganisationNumbers: false,
+            JuniorCorpusShape.AdrR1, ct);
+        _output.WriteLine($"Seeded {JuniorCorpusShape.AdrR1.TotalRows:N0} ads in {seeding.Elapsed.TotalSeconds:F0} s; "
             + $"{itGroups.Count} Data/IT groups; {places.Count} kommuner; assessments: "
             + $"{string.Join(", ", verdicts.Select(v => $"{v.Value} {v.Key}"))}.");
 

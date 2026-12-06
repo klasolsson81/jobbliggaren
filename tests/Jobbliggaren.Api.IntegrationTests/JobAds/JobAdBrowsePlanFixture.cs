@@ -37,9 +37,20 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// needs a migrated schema and a raw connection to EXPLAIN — nothing more.
 /// </para>
 /// </summary>
-public sealed class JobAdBrowsePlanFixture : IAsyncLifetime
+public class JobAdBrowsePlanFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _postgres = new PostgreSqlBuilder("postgres:18").Build();
+    private readonly PostgreSqlContainer _postgres;
+
+    public JobAdBrowsePlanFixture()
+        : this(new PostgreSqlBuilder("postgres:18"))
+    {
+    }
+
+    /// <summary>The same slice on a server started otherwise (#2297: <see cref="JuniorItBurstFixture"/>).</summary>
+    protected JobAdBrowsePlanFixture(PostgreSqlBuilder postgres) => _postgres = postgres.Build();
+
+    /// <summary>The container's superuser, for a subclass that reads the server's own views.</summary>
+    protected string SuperuserConnectionString => _postgres.GetConnectionString();
 
     public ServiceProvider Services { get; private set; } = null!;
 
@@ -132,5 +143,6 @@ public sealed class JobAdBrowsePlanFixture : IAsyncLifetime
         }
 
         await _postgres.StopAsync();
+        GC.SuppressFinalize(this);
     }
 }

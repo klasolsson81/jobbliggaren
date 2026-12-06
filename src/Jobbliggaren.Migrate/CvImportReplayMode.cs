@@ -22,37 +22,39 @@ internal static class CvImportReplayMode
     internal static Task<int> RunAsync(TextWriter stdout, CancellationToken processToken) =>
         RunAsync(stdout, Environment.GetEnvironmentVariable, File.ReadAllText, processToken);
 
+    internal static Task<int> RunAsync(
+        TextWriter stdout,
+        Func<string, string?> getEnv,
+        Func<string, string> readFile,
+        CancellationToken processToken) =>
+        RunAsync(stdout, getEnv, readFile, ReplayAsync, processToken);
+
+    /// <summary>The run itself is a parameter, so a test can stand in the run's place under the run's token.</summary>
     internal static async Task<int> RunAsync(
         TextWriter stdout,
         Func<string, string?> getEnv,
         Func<string, string> readFile,
+        Func<CvImportReplayInputs, CancellationToken, Task<CvImportReplayRecord>> replay,
         CancellationToken processToken)
     {
         CvImportReplayRecord record;
         try
         {
-            using var run = CancellationTokenSource.CreateLinkedTokenSource(processToken);
+            // Program.cs cancels the process token on the thread of its Ctrl+C or exit handler. The run's
+            // source is not linked to it, so that thread runs none of the run's callbacks.
+            using var run = new CancellationTokenSource();
+            using var onProcessToken = CvImportReplayCancellation.CancelQuietlyOn(run, processToken);
 
             // Without this, SIGTERM ends the process after its exit handlers and the run's end row is
             // never written. Cancelling the signal lets the run stop between two owners and write it.
             using var sigterm = PosixSignalRegistration.Create(PosixSignal.SIGTERM, context =>
             {
                 context.Cancel = true;
-                // Not awaited: the callbacks registered on the token run on the pool, so one that throws
-                // faults this task and not the signal thread.
-                _ = CancelQuietlyAsync(run);
+                _ = CvImportReplayCancellation.CancelQuietlyAsync(run);
             });
 
             var inputs = CvImportReplayInputs.Read(getEnv, readFile);
-
-            await using var services = new ServiceCollection()
-                .AddCvImportReplay(inputs.AppConnectionString, inputs.FieldEncryption)
-                .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
-
-            record = await services.GetRequiredService<CvImportReplayRunner>().RunAsync(
-                inputs.Commit,
-                CvImportReplayRegistration.CreateAuditTrail(inputs.AppConnectionString),
-                run.Token);
+            record = await replay(inputs, run.Token);
         }
         // Reached only before a run has an identity: an input was refused, or the services could not be
         // composed. The runner turns its own failures into a record.
@@ -74,15 +76,15 @@ internal static class CvImportReplayMode
         return record.Result == CvImportReplayResult.Failed ? 1 : 0;
     }
 
-    private static async Task CancelQuietlyAsync(CancellationTokenSource run)
+    private static async Task<CvImportReplayRecord> ReplayAsync(CvImportReplayInputs inputs, CancellationToken runToken)
     {
-        try
-        {
-            await run.CancelAsync().ConfigureAwait(false);
-        }
-        // The run ended and disposed its source between the signal and this call.
-        catch (ObjectDisposedException)
-        {
-        }
+        await using var services = new ServiceCollection()
+            .AddCvImportReplay(inputs.AppConnectionString, inputs.FieldEncryption)
+            .BuildServiceProvider(new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
+
+        return await services.GetRequiredService<CvImportReplayRunner>().RunAsync(
+            inputs.Commit,
+            CvImportReplayRegistration.CreateAuditTrail(inputs.AppConnectionString),
+            runToken);
     }
 }

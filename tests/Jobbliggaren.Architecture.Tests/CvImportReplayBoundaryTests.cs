@@ -17,8 +17,8 @@ namespace Jobbliggaren.Architecture.Tests;
 /// </summary>
 public class CvImportReplayBoundaryTests
 {
-    private const string ApplicationReplay = "Jobbliggaren.Application.Resumes.Replay";
-    private const string InfrastructureReplay = "Jobbliggaren.Infrastructure.Resumes.Replay";
+    private const string ApplicationReplay = CvImportReplayScope.Application;
+    private const string InfrastructureReplay = CvImportReplayScope.Infrastructure;
 
     private const string ConcreteAuditor = "Jobbliggaren.Infrastructure.Auditing.SystemEventAuditor";
 
@@ -64,7 +64,7 @@ public class CvImportReplayBoundaryTests
 
         // No type of the Api, of the Worker, or of any other part of Application and Infrastructure:
         // the replay is not a job, not a hosted service, and has no endpoint.
-        outside.ShouldAllBe(type => type.StartsWith("Jobbliggaren.Migrate.CvImportReplay", StringComparison.Ordinal));
+        outside.ShouldAllBe(type => type.StartsWith(CvImportReplayScope.MigrateTypePrefix, StringComparison.Ordinal));
 
         // The vacuity guard: the mode does reach it, so the sweep sees a dependency when there is one.
         outside.ShouldContain("Jobbliggaren.Migrate.CvImportReplayMode");

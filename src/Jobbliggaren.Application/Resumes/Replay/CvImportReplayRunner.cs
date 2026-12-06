@@ -57,7 +57,7 @@ public sealed class CvImportReplayRunner(
 
         try
         {
-            using var endRowLimit = new CancellationTokenSource(CvImportReplayPolicy.EndRowWriteLimit);
+            using var endRowLimit = new CvImportReplayTimeLimit(CvImportReplayPolicy.EndRowWriteLimit);
             await auditTrail.RecordCompletedAsync(
                 new CvImportReplayCompleted(run.RunId, record.CompletedAt, record), endRowLimit.Token);
         }

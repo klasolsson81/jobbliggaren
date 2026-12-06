@@ -7,6 +7,7 @@
 conditions set by `security-auditor` (her pre-code sitting on L3 and L8a of 2026-11-30 with its Tillägg 1: G1, G2 and L8a-1 to L8a-15, `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md`; her pre-code sitting on this design of 2026-12-01: M1 to M7 and m1 to m9, and her answers to five follow-up questions, `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md`; both local and gitignored). **She has not approved this PR, and she does not sign the information leg** (*security-auditor's standing Blocker*) ·
 `dotnet-architect` (pre-code sitting of 2026-12-01: V1 to V12 and N1 to N5, `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md`; local and gitignored)
 **Amends:** nothing in substance. Four ADRs get a dated amendment section for what this one adds to them: ADR 0033 (a mode that runs application logic and holds a key), ADR 0035 (the audit port consumed outside Hangfire, as a pair of rows, with a fail-closed start row), ADR 0049 (a second operations service that mounts the master key, and an unwrap-only path) and, as a local file, ADR 0100 (the opener's second class of caller).
+**Amended:** 2026-12-06 (#2365 PR K, K3 (A)): what D2, D3 and D12 say about the chain's ports, the handler's constructor and the module's registrations, by the dated section at the end.
 **Related:** [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) (L8a is its measurement leg) · the base commit `d93236624` (#2371) · PR #2372 (merged 2026-12-01; the follow-up in D12 was gated on it) · #659 (the DPIA of the original-file store) · ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 (the DPIA #659 ruling) · ADR 0071 (deterministic engines, no AI) · ADR 0074 (Invariant 1, the personnummer guard) · ADR 0079 · ADR 0040 · ADR 0009 (not burdened, D3) · ADR 0154 (the merge is the deploy) · CLAUDE.md §9.2, §9.6, §12
 **Measured against:** branch `feat/2365-cv-import-replay` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/nifty-jennings-da25fb`, begun on `d93236624` and brought up to `b91debddc` (`origin/main`) before its first commit; the working tree (staged and modified files) read on 2026-12-01 before any commit of this PR existed, so no head is named. The numbers under *Evidence* are dated, and are the driving session's unless a row says otherwise.
 
@@ -455,6 +456,53 @@ security-auditor's conditions of 2026-11-30 (G1, G2, L8a-1 to L8a-15) and of 202
 | m7, a skipped count or a missing-owner count above zero is escalated | *Run gates* |
 | m8, the commit is stated and normalised | D1 |
 | m9, an auditor pin for the registration class and Migrate; the series extends no retention | D13; *Run gates* |
+
+## Amendment 2026-12-06 — the chain takes the skill concepts that are never proposed from a CV (#2365 PR K, K3 (A))
+
+Additive. D2, D3 and D12 are not rewritten: they record what PR #2381 built. This section says which of their sentences no longer describe the code, and what holds instead. It was written by `adr-keeper` for the driving session from its brief and adds no decision of its own. The code facts were read in the working tree on 2026-12-06 before any commit of PR K existed, so no commit is named. The review files it cites are local and gitignored.
+
+### Why
+
+Klas decided K3 on 2026-11-30. The question, as `security-auditor` put it: "Får motorn FÖRESLÅ ett kompetensbegrepp som kan avslöja religion, fackligt medlemskap, politisk åsikt, hälsa, sexuell läggning eller etniskt ursprung, när det lyfts ur erfarenhet, utbildning, projekt, uppdrag, kurser, certifikat, legitimation eller körkort?" Option (A) read "Nej, aldrig föreslaget, för både reserven och den deklarerade vägen. Användaren kan fortfarande lägga till det själv. Det rekommenderar jag." His answer: **"(A) Nej, aldrig"**.
+
+`senior-cto-advisor` routed the filter to its own PR, PR K, merged before PR 2 of #2365 (Decision B of 2026-12-06, `docs/reviews/2026-12-06-2365-pr2-review-senior-cto-advisor.md`), and placed it at the proposal boundary in `CvImportAnalysis`, never inside `SkillTaxonomyIndex` or `SkillResolver`, which also serve the user's own additions. The rule itself is recorded in the ADR 0079 STEG 3 amendment of 2026-12-06, a local, gitignored file.
+
+### D2 now
+
+D2 says `CvImportAnalysis` is "over four ports". It is over five: the four D2 names and `INeverProposedSkillConcepts` (`Jobbliggaren.Application.Resumes.Abstractions`; one member, `bool Contains(string conceptId)`; a predicate only, the set is not handed out). After `ISkillResolver.ResolveDetailed(content.Skills, …)` a concept the port contains is dropped before the `ProposedSkill` projection.
+
+D2 says "The handler's constructor is unchanged", and that no caller that constructs the handler by hand and no existing test of the handler is edited. That described PR #2381. `ImportResumeCommandHandler` now takes `INeverProposedSkillConcepts` as one more constructor parameter, directly after `ISkillResolver`, and passes it to the `CvImportAnalysis` it still builds inside `Handle` (dotnet-architect's pre-code ruling of 2026-12-06, `docs/reviews/2026-12-06-2365-prk-precode-dotnet-architect.md`). The callers that construct the handler or the analysis by hand were edited for the new parameter: `ImportResumeCommandHandlerTests` and `CvImportAnalysisTests` (`Jobbliggaren.Application.UnitTests`), `CvChainProbe` (`Jobbliggaren.QA.Corpus`), and `CvImportReplayLab` and `PnrConsentCaptureEncryptionTests` (`Jobbliggaren.Worker.IntegrationTests`). Each passes the real loaded set, never a substitute: the loader's own instance, or, in `CvImportReplayLab`, the one the chain module registers. `ImportResumeCommandHandlerTests` also gains `Handle_AResolvedConceptThatIsNeverProposed_IsNotPersistedAsASkillProposal`.
+
+The reading in D2 and in *Evidence* that the handler's 58 existing tests pass unedited, and the *Evidence* row that the QA.Corpus harness constructs the handler "unedited", are dated readings of 2026-12-01 about PR #2381. They stay as the record of that PR and do not describe those files now.
+
+### D3 now
+
+D3's list of what the replay's container holds gains one entry. Through `AddCvImportChain` the container also holds `INeverProposedSkillConcepts` (`CvImportReplayCompositionTests.TheContainer_HoldsTheLoadedNeverProposedConcepts`), so a replay measures the import with the filter. Nothing else in D3's two lists changes.
+
+### D12 now
+
+D12 says the parity test "pins the module's six registrations by name". The module registers seven services: the six D12 names and `INeverProposedSkillConcepts`. The seventh is registered as an instance, loaded when the module is called (`services.TryAddSingleton<INeverProposedSkillConcepts>(NeverProposedSkillConceptsLoader.Load())`), so a missing or malformed artefact stops a host and the replay at composition and not at the first import. `CvImportChainRegistrationParityTests` now also compares the type of a registered instance, pins seven registrations by name, and has a test that the seventh is the loaded artefact registered as an instance.
+
+### The data
+
+The members are data, not C#: the embedded artefact `src/Jobbliggaren.Infrastructure/Taxonomy/never-proposed-skill-concepts.v30.json` (`listVersion`, `taxonomyVersion` "30", and per concept its `conceptId`, the taxonomy's `preferredLabel` and its Art. 9(1) `category`). `NeverProposedSkillConceptsLoader` (internal, `Infrastructure/Taxonomy/`) reads it as strict JSON and refuses a null document, a missing `listVersion` or `taxonomyVersion`, an empty list, an invalid concept id and a repeated concept id; its message names the rule and the entry's position, never the id or the label. `NeverProposedSkillConcepts` (internal sealed) holds the ids in a frozen set with ordinal comparison.
+
+### Who decides the membership
+
+`security-auditor` signs it (`senior-cto-advisor`'s Decision B, on her condition L3-4 of 2026-11-30 that every change of the artefact is reviewed by her, `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md`); the session proposes and does not decide. Her signature, with its date, the reviewed head and the membership digest, is recorded in the ADR 0079 STEG 3 amendment of 2026-12-06, a local, gitignored file; the PR that carries this amendment carries her verdict in its body. The digest the signed membership must hash to is pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` (SHA-256 over the member concept ids, sorted ordinally and joined by a line feed), so a change to the membership fails until the reading is redone and her signature moves with it. `TheMembership_WasReadAgainstTaxonomyVersion30` fails on a taxonomy refresh until the new version has been read.
+
+### The pins added
+
+- `NeverProposedSkillConceptsArtefactTests` and `NeverProposedSkillConceptsLoaderTests` (`Jobbliggaren.Application.UnitTests`, `Taxonomy/`).
+- `CvImportAnalysisNeverProposedSkillsTests` (`Jobbliggaren.Application.UnitTests`): the real extractor, segmenter, resolver and loaded set over synthetic DOCX files. An exact Art. 9 label as the only Skills item gives no proposal; `security-auditor`'s control D, an interests line under an inline skills heading, proposes no filtered concept; a skill beside a filtered one is still proposed; no member's label or synonym proposes a member.
+- `ImportNeverProposedSkillsTests` (`Jobbliggaren.Api.IntegrationTests`): through the import endpoint to the stored `skill_proposals` column and the read the guide calls (`GET /api/v1/resumes/parsed/{id}/skills`).
+- `SkillProposalBoundaryTests` (`Jobbliggaren.Architecture.Tests`): only `CvImportAnalysis` constructs a `ProposedSkill`, and only `CvImportAnalysis` and `ImportResumeCommandHandler` take the port.
+
+Every CV in these tests is invented.
+
+### Outside this change
+
+Decision B leaves these out, unless `security-auditor`'s review requires them: rows written before the filter; `occupation_proposals`; and the reserve path (PR 3 of #2365). The replay-comparison change and every replay run are separate and are not part of PR K. Nothing here is a GO to run the replay.
 
 ## References
 

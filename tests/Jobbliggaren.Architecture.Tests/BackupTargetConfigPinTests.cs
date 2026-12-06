@@ -122,7 +122,7 @@ public class BackupTargetConfigPinTests
     [InlineData("box-v6-widened-to-a-64", "P8")]
     [InlineData("box-v4-address-missing", "P8")]
     [InlineData("box-v6-address-not-canonical", "P8")]
-    [InlineData("box-v4-address-not-a-cidr", "P8")]
+    [InlineData("box-address-not-a-cidr", "P8")]
     [InlineData("owner-statement-gains-a-condition", "P9")]
     [InlineData("owner-statement-removed", "P9")]
     [InlineData("owner-action-narrowed-to-get", "P9")]
@@ -736,8 +736,11 @@ public class BackupTargetConfigPinTests
             case "box-statement-loses-its-condition":
                 BoxStatementWith(statements, "s3:PutObject").Remove("Condition");
                 break;
-            case "box-v4-address-not-a-cidr":
-                ReplaceInEveryBoxStatement(statements, AddressFamily.InterNetwork, _ => "box-v4");
+            case "box-address-not-a-cidr":
+                foreach (var action in new[] { "s3:PutObject", "s3:ListBucket" })
+                {
+                    SourceIps(BoxStatementWith(statements, action)).Add("box-v4");
+                }
                 break;
             case "owner-statement-removed":
                 statements.Remove(OwnerStatement(statements));

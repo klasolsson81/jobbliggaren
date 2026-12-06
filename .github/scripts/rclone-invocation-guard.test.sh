@@ -98,6 +98,20 @@ EOF
 stage "$d"
 run_case "delivered rcat + cat, with rclone_config nearby" 0 "$d"
 
+# The backup's single upload helper (#197): flags after the verb, its length stated, a file
+# redirect rather than a pipe.
+d=$(mkproj green-upload-helper)
+cat >"$d/deploy/systemd/x.sh" <<'EOF'
+#!/usr/bin/env bash
+upload_file() {
+  local src="$1" object="$2" size
+  size=$(stat -c '%s' -- "$src") || return 1
+  rclone rcat "${RCLONE_FLAGS[@]}" --size "$size" --s3-no-head "$object" < "$src"
+}
+EOF
+stage "$d"
+run_case "the upload helper: rcat with --size and --s3-no-head from a file" 0 "$d"
+
 d=$(mkproj green-prose)
 cat >"$d/deploy/systemd/x.sh" <<'EOF'
 #!/usr/bin/env bash
@@ -124,7 +138,7 @@ stage "$d"
 run_case "inline comment naming rclone is not a call" 0 "$d"
 
 # FALSE POSITIVE CAUGHT DURING DEVELOPMENT (2/3): rule D's closing character class briefly
-# admitted `)`, which fired on backup.sh's real main-leg die message.
+# admitted `)`, which fired on backup.sh's main-leg die message as it then read.
 d=$(mkproj green-die-message)
 cat >"$d/deploy/systemd/x.sh" <<'EOF'
 #!/usr/bin/env bash

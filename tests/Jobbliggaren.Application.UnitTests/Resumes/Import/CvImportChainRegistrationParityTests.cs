@@ -53,6 +53,7 @@ public class CvImportChainRegistrationParityTests
         var descriptor = new ServiceCollection().AddCvImportChain()
             .Single(d => d.ServiceType == typeof(INeverProposedSkillConcepts));
 
-        descriptor.ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>();
+        descriptor.ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>()
+            .Contains("43Qr_j5v_RHo").ShouldBeTrue();
     }
 }

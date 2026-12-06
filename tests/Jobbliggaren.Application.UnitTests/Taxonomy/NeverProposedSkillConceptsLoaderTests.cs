@@ -8,7 +8,7 @@ namespace Jobbliggaren.Application.UnitTests.Taxonomy;
 /// <summary>
 /// #2365, K3 (A) — declared unreachable: the committed artefact is well-formed, which
 /// <see cref="NeverProposedSkillConceptsArtefactTests"/> pins through the real <c>Load()</c>. The streams
-/// below assert only how the loader degrades if that broke: a malformed artefact stops the load, and the
+/// below assert how the loader degrades if that broke: a malformed artefact stops the load, and the
 /// error names no concept id and no label.
 /// </summary>
 public sealed class NeverProposedSkillConceptsLoaderTests
@@ -51,6 +51,8 @@ public sealed class NeverProposedSkillConceptsLoaderTests
     [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[null]}""", "invalid concept id at entry 0")]
     [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[{"preferredLabel":"en etikett"}]}""", "invalid concept id at entry 0")]
     [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[{"conceptId":"aaa_1"},{"conceptId":"b.b"}]}""", "invalid concept id at entry 1")]
+    [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[{"conceptId":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""", "invalid concept id at entry 0")]
+    [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[{"conceptId":"aaa_1\n"}]}""", "invalid concept id at entry 0")]
     [InlineData("""{"listVersion":"1","taxonomyVersion":"30","concepts":[{"conceptId":"aaa_1"},{"conceptId":"bbb_2"},{"conceptId":"aaa_1"}]}""", "repeat a concept id at entry 2")]
     public void LoadFrom_AMalformedArtefact_ThrowsNamingTheRule(string json, string named) =>
         Should.Throw<InvalidOperationException>(() => NeverProposedSkillConceptsLoader.LoadFrom(Stream(json)))

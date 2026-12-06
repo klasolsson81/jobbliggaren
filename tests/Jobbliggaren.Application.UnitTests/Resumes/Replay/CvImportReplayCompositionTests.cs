@@ -56,7 +56,8 @@ public class CvImportReplayCompositionTests
     public void TheContainer_HoldsTheLoadedNeverProposedConcepts()
     {
         Compose().Single(descriptor => descriptor.ServiceType == typeof(INeverProposedSkillConcepts))
-            .ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>();
+            .ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>()
+            .Contains("43Qr_j5v_RHo").ShouldBeTrue();
     }
 
     [Theory]

@@ -866,8 +866,7 @@ public class ImportResumeCommandHandlerTests
         db.ParsedResumes.Local.ShouldHaveSingleItem().SkillProposals.ShouldBeEmpty();
     }
 
-    // #2365, K3 (A) — the handler hands its never-proposed concepts on to the chain. The two ids are
-    // what the real resolver returns for "politik" and "C#"; "politik" is in the committed artefact.
+    // #2365, K3 (A) — the handler hands its never-proposed concepts on to the chain.
     [Fact]
     public async Task Handle_AResolvedConceptThatIsNeverProposed_IsNotPersistedAsASkillProposal()
     {
@@ -886,14 +885,15 @@ public class ImportResumeCommandHandlerTests
         StubDeriver();
         StubSkillResolver(
             new ResolvedSkill("43Qr_j5v_RHo", "politik"),
+            new ResolvedSkill("jBKc_5Yx_Y6T", "C#, programmeringsspråk"),
             new ResolvedSkill("rPUY_2rX_2yN", "C#"));
 
         var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        var proposal = db.ParsedResumes.Local.ShouldHaveSingleItem().SkillProposals.ShouldHaveSingleItem();
-        proposal.ConceptId.ShouldBe("rPUY_2rX_2yN");
-        proposal.Label.ShouldBe("C#");
+        db.ParsedResumes.Local.ShouldHaveSingleItem().SkillProposals
+            .Select(p => (p.ConceptId, p.Label))
+            .ShouldBe([("jBKc_5Yx_Y6T", "C#, programmeringsspråk"), ("rPUY_2rX_2yN", "C#")]);
     }
 
     // ===============================================================

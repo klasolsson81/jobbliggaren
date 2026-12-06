@@ -22,6 +22,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 public class CvImportAnalysisNeverProposedSkillsTests
 {
     private const string Politik = "43Qr_j5v_RHo";
+    private const string FackligOrganisation = "AVfY_mxB_iyd";
 
     private static readonly Lazy<SkillResolver> Resolver =
         new(() => new SkillResolver(new SkillTaxonomyIndex(new LocalTextAnalyzer(new SnowballStemmer()))));
@@ -71,6 +72,19 @@ public class CvImportAnalysisNeverProposedSkillsTests
         result.SkillProposals.Select(p => p.Label).ShouldContain("SQL");
     }
 
+    // The lines ImportNeverProposedSkillsTests imports through the API.
+    [Fact]
+    public async Task FilteredConceptsUnderTheSkillsHeading_ResolveAndAreNotProposed()
+    {
+        var result = await AnalyzeAsync(
+            "Anna Andersson", "anna.andersson@example.com", "Kompetenser", "C#, SQL, politik", "Facklig organisation");
+
+        Unfiltered(result).ShouldContain(Politik);
+        Unfiltered(result).ShouldContain(FackligOrganisation);
+        Proposed(result).ShouldNotBeEmpty();
+        Proposed(result).ShouldBe(Unfiltered(result).Where(id => !NeverProposed.Value.Contains(id)));
+    }
+
     [Fact]
     public async Task ASkillBesideAFilteredOne_IsStillProposed()
     {
@@ -89,18 +103,22 @@ public class CvImportAnalysisNeverProposedSkillsTests
         surfaces.Count.ShouldBeGreaterThan(0);
 
         var proposedMembers = new List<string>();
-        var resolvedToAMember = 0;
+        var resolvedToNoMember = new List<string>();
         foreach (var surface in surfaces)
         {
             var result = await AnalyzeAsync("Anna Andersson", "anna@example.com", "", "Kompetenser", surface);
 
-            if (Unfiltered(result).Any(NeverProposed.Value.Contains))
-                resolvedToAMember++;
+            if (!Unfiltered(result).Any(NeverProposed.Value.Contains)
+                && (!surface.Contains(',') || result.Content.Skills.SequenceEqual([surface])))
+            {
+                resolvedToNoMember.Add(surface);
+            }
+
             proposedMembers.AddRange(Proposed(result).Where(NeverProposed.Value.Contains));
         }
 
         // Without this the loop could pass over text that never reached the resolver.
-        resolvedToAMember.ShouldBeGreaterThan(surfaces.Count / 2);
+        resolvedToNoMember.ShouldBeEmpty();
         proposedMembers.ShouldBeEmpty();
     }
 

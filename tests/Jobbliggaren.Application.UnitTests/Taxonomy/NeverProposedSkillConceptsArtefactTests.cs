@@ -25,7 +25,9 @@ public sealed class NeverProposedSkillConceptsArtefactTests
 
     // SHA-256 over the member concept ids, sorted ordinally and joined by a line feed. The signature
     // recorded in the ADR 0079 STEG 3 amendment names this value.
-    private const string SignedMembership = "F10DBBEFEE5D8884AD8090C7D9D33265F363155C020CFF8B6E583D0485002EC0";
+    private const string SignedMembership = "99103C3FCEB51AFD47C01833B5B210012E3A5BB982FF6D8412C577684B2F6CF6";
+
+    private const string SignedCategories = "854C0D0AE24DE60F10B194E34A2BDBAD0300E937E93C30B95F20409BDBC2C892";
 
     // GDPR Art. 9(1), one key per category.
     private static readonly string[] SpecialCategories =
@@ -53,6 +55,14 @@ public sealed class NeverProposedSkillConceptsArtefactTests
         artefact.RootElement.GetProperty("taxonomyVersion").GetString().ShouldBe("30");
         taxonomy.RootElement.GetProperty("taxonomyVersion").GetString().ShouldBe("30");
         selection.RootElement.GetProperty("taxonomyVersion").GetString().ShouldBe("30");
+
+        var loaded = JobAdSkillTaxonomyLoader.Load()
+            .Select(c => new Concept(
+                c.ConceptId, c.PreferredLabel, [.. c.Synonyms.Prepend(c.PreferredLabel).Select(s => s.Trim())]))
+            .ToList();
+
+        loaded.ShouldNotBeEmpty();
+        loaded.Select(Fingerprint).ShouldBe(Taxonomy.Value.Select(Fingerprint));
     }
 
     [Fact]
@@ -62,6 +72,15 @@ public sealed class NeverProposedSkillConceptsArtefactTests
 
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', ids))))
             .ShouldBe(SignedMembership);
+    }
+
+    [Fact]
+    public void EveryMembersCategory_IsTheSignedOne()
+    {
+        var pairs = Members.Value.Select(m => $"{m.ConceptId} {m.Category}").Order(StringComparer.Ordinal);
+
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', pairs))))
+            .ShouldBe(SignedCategories);
     }
 
     [Fact]
@@ -217,6 +236,9 @@ public sealed class NeverProposedSkillConceptsArtefactTests
             }),
         ];
     }
+
+    private static string Fingerprint(Concept concept) =>
+        string.Join('\u001f', concept.Surfaces.Prepend(concept.PreferredLabel).Prepend(concept.ConceptId));
 
     private static Stream Infrastructure(string name) =>
         typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly.GetManifestResourceStream(name)

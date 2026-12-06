@@ -120,7 +120,7 @@ describe("self-canonicals on the indexable public pages (#2092)", () => {
 describe("the junior list's answers beyond its indexable view (ADR 0166, the Amendment 2026-11-22)", () => {
   const view = (searchParams: Record<string, string>) => juniorMetadata!({ searchParams: Promise.resolve(searchParams) });
 
-  it.each([[{ municipality: "PVZL_BQT_XtL" }], [{ sortBy: "ExpiresAtAsc" }], [{ page: "2" }]])(
+  it.each([[{ municipality: "PVZL_BQT_XtL" }], [{ sortBy: "ExpiresAtAsc" }], [{ sida: "2" }]])(
     "keeps %j noindex with no canonical while the floor holds",
     async (searchParams) => {
       const metadata = await view(searchParams);

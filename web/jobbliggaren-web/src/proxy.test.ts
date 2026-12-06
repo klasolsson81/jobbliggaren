@@ -1159,7 +1159,7 @@ describe("proxy — a signed-in visitor of /junior (#2284)", () => {
 
   it("leaves a query the page refuses to the page's own 404, signed in or not", async () => {
     for (const cookies of [undefined, SIGNED_IN]) {
-      const res = await proxy(makeRequest("/junior?page=0", { cookies, headers: CROSS_SITE }));
+      const res = await proxy(makeRequest("/junior?sida=0", { cookies, headers: CROSS_SITE }));
       expect(res.headers.get("x-middleware-next")).toBe("1");
     }
     expect(fetchMock).not.toHaveBeenCalled();

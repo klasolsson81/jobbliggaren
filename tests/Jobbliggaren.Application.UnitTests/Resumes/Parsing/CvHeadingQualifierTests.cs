@@ -37,6 +37,7 @@ public class CvHeadingQualifierTests
     [Theory]
     [InlineData("""["i urval"]""", "can never match")]
     [InlineData("""["(urval)"]""", "can never match")]
+    [InlineData("""["urval)"]""", "can never match")]
     [InlineData("""["urval", " Urval "]""", "listed twice")]
     public void Load_RefusesAQualifierThatCouldNeverMatch(string headingQualifiers, string reason) =>
         Should.Throw<InvalidOperationException>(() => CvParsingLexiconLoader.LoadFrom(Json(headingQualifiers)))

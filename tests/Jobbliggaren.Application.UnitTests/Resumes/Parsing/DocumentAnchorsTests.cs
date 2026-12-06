@@ -108,8 +108,8 @@ public class DocumentAnchorsTests
     [Theory]
     [InlineData("Kompetenser: C#", false)]
     [InlineData("Kompetenser: C#", true)]
-    [InlineData("K O M P E T E N S E R", false)]
-    [InlineData("K O M P E T E N S E R", true)]
+    [InlineData("K O M P E T E N S E R|2019", false)]
+    [InlineData("K O M P E T E N S E R|2019", true)]
     public void Detect_StackedListCandidatesOverALongLine_HandTheLongLineOverAFixedNumberOfTimes(string candidate, bool yearFiller)
     {
         var (atK, longAtK) = HandOffs(ListStackedOverALongLine(candidate, 500, 4_000, yearFiller));
@@ -140,9 +140,11 @@ public class DocumentAnchorsTests
         ["Erfarenhet", .. Enumerable.Repeat("Projekt:", candidates), Filler(length, yearFiller),
             "Testare — Exempel AB", "2020 – 2023", "Ledde testarbetet."];
 
-    // The dated job above the stack is what lets D8 read past its first row.
+    // The dated job above the stack is what lets D8 read past its first row. A bar parts a candidate
+    // from the line stacked with it.
     private static string[] ListStackedOverALongLine(string candidate, int candidates, int length, bool yearFiller) =>
-        ["Erfarenhet", "Testledare — Kund Ett AB 2019 – 2020", .. Enumerable.Repeat(candidate, candidates),
+        ["Erfarenhet", "Testledare — Kund Ett AB 2019 – 2020",
+            .. Enumerable.Repeat(candidate.Split('|'), candidates).SelectMany(stacked => stacked),
             Filler(length, yearFiller), "Testare — Exempel AB", "2020 – 2023", "Ledde testarbetet."];
 
     private static string[] InlineStackedOverALongLine(int candidates, int length, bool yearFiller) =>

@@ -76,7 +76,19 @@ public class ListHeadingCandidateTests
     // The heading above is an inline one at a boundary, and its own line is the dated line row 1 reads.
     [Fact]
     public void Detect_InlineSkillsHeadingUnderAnInlineExperienceHeading_IsAHeading() =>
-        Headings("Erfarenhet: " + JobOne, JobTwo, "Kompetenser: C#, SQL").ShouldBe([(0, Experience), (2, Skills)]);
+        Headings("Erfarenhet: " + JobOne, "Kompetenser: C#, SQL").ShouldBe([(0, Experience), (1, Skills)]);
+
+    // The same off the document's first line: the range starts at the opener and not at a line above it.
+    [Fact]
+    public void Detect_ListCandidateUnderAnInlineOpenerAtABoundary_IsReadFromTheOpenersOwnLine()
+    {
+        string[] undated = ["Profil", "Certifierad testare 2019 – 2020", "", "Erfarenhet: se nedan", "Kompetenser: C#, SQL", JobOne];
+        string[] dated = ["Profil", "Certifierad testare 2019 – 2020", "", "Erfarenhet: " + JobOne, "Kompetenser: C#, SQL"];
+
+        Headings(undated).ShouldBe([(0, ParsedSectionKind.Profile), (3, Experience)]);
+        Detect(undated).Labels.ShouldBeEmpty();
+        Headings(dated).ShouldBe([(0, ParsedSectionKind.Profile), (3, Experience), (4, Skills)]);
+    }
 
     // ── Row 4: an entry starts further down, so the candidate is a label of the entry it sits in ──
 
@@ -153,6 +165,16 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBeEmpty();
     }
 
+    // Row 4 reads its block from the line below the candidate, never from the candidate's remainder.
+    [Fact]
+    public void Detect_InlineSkillsHeadingWhoseRemainderIsAnUndatedHeaderOverAPeriod_IsContent()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Kompetenser: Testare — Kund Två AB", "2017 – 2020", "Ledde testarbetet");
+
+        reading.Headings.ShouldHaveSingleItem().Kind.ShouldBe(Experience);
+        reading.Labels.ShouldBeEmpty();
+    }
+
     // ── Row 3's guards (senior-cto-advisor 2026-12-06, point 2) ─────────────────────────────
 
     // A sentence in the block is a description, not a list.
@@ -196,6 +218,75 @@ public class ListHeadingCandidateTests
         content.Skills.ShouldBeEmpty();
     }
 
+    // A colon label or a decorated list line between the jobs starts no section, so it does not hide
+    // the same field under the job above.
+    [Theory]
+    [InlineData("Kompetenser: C#", "Projekt:", "Ett urval av mina projekt.", "Kompetenser: Selenium", 5)]
+    [InlineData("Kompetenser: C#", "● SPRÅK", "Svenska", "Kompetenser: Selenium", 5)]
+    [InlineData("3. Kompetenser", "Projekt:", "Ett urval av mina projekt.", "3. Kompetenser", 5)]
+    public void Detect_ListCandidateRepeatedUnderEachJobWithALabelBetweenTheJobs_IsNoHeadingUnderTheLastJob(
+        string underJobOne, string label, string below, string underJobTwo, int labelEnd)
+    {
+        var reading = Detect("Erfarenhet", JobOne, underJobOne, label, below, JobTwo, underJobTwo);
+
+        reading.Headings.ShouldHaveSingleItem().Kind.ShouldBe(Experience);
+        reading.Labels.ShouldBe([new DetectedLabel(2, labelEnd)]);
+    }
+
+    [Fact]
+    public void Segment_InlineSkillsHeadingRepeatedUnderJobsWithAColonLabelBetweenThem_StaysInEachJob()
+    {
+        var content = _sut.Segment(Cv(
+            "Erfarenhet", JobOne, "Kompetenser: C#, SQL", JobTwo, "Uppdrag:", "Byggde en testrigg",
+            "Utvecklare — Kund Tre AB 2014 – 2017", "Kompetenser: Selenium", "Utbildning", Degree)).Content;
+
+        content.Experience.Select(e => e.Description).ShouldBe(
+            ["Kompetenser: C#, SQL", "Uppdrag:\nByggde en testrigg", "Kompetenser: Selenium"]);
+        content.Skills.ShouldBeEmpty();
+        content.Education.ShouldHaveSingleItem();
+    }
+
+    // The same field written as a whole-line heading with a colon under the job above.
+    [Theory]
+    [InlineData("Kompetenser:", "C#", "Kompetenser: Selenium")]
+    [InlineData("Språk:", "Engelska", "Språk: Tyska")]
+    [InlineData("Kompetenser:", "C#", "3. Kompetenser")]
+    public void Detect_ListCandidateUnderTheLastJobWithItsHeadingOnAColonLineUnderTheJobAbove_IsNoHeading(
+        string colonLine, string item, string underJobTwo)
+    {
+        var reading = Detect("Erfarenhet", JobOne, colonLine, item, JobTwo, underJobTwo);
+
+        reading.Headings.ShouldHaveSingleItem().Kind.ShouldBe(Experience);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 4)]);
+    }
+
+    [Fact]
+    public void Segment_SkillsHeadingOnAColonLineUnderOneJobAndInlineUnderTheNext_StaysInEachJob()
+    {
+        var content = _sut.Segment(Cv("Erfarenhet", JobOne, "Kompetenser:", "C#", JobTwo, "Kompetenser: Selenium")).Content;
+
+        content.Experience.Select(e => e.Description).ShouldBe(["Kompetenser:\nC#", "Kompetenser: Selenium"]);
+        content.Skills.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Detect_InlineSkillsHeadingBelowALanguagesHeadingOnAColonLine_IsAHeading()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Språk:", "Engelska", JobTwo, "Kompetenser: Selenium");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Experience), (5, Skills)]);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 4)]);
+    }
+
+    // A whole-line heading without a colon registers and is not counted.
+    [Fact]
+    public void Detect_InlineSkillsHeadingAfterTheLastJobOfACvThatOpensWithAPlainSkillsHeading_IsAHeading()
+    {
+        var reading = Detect("Kompetenser", "C#", "Erfarenhet: " + JobOne, JobTwo, "Kompetenser: Selenium");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Skills), (2, Experience), (4, Skills)]);
+    }
+
     [Fact]
     public void Detect_DecoratedSkillsHeadingRepeatedUnderEachJob_IsNoHeadingUnderTheLastJob()
     {
@@ -206,6 +297,24 @@ public class ListHeadingCandidateTests
 
     // A label of the other list kind above is no evidence about this one.
     [Fact]
+    public void Detect_InlineLanguagesHeadingRepeatedUnderEachJob_IsNoHeadingUnderTheLastJob()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Språk: Engelska", JobTwo, "Språk: Tyska");
+
+        reading.Headings.ShouldHaveSingleItem().Kind.ShouldBe(Experience);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
+    }
+
+    [Fact]
+    public void Detect_InlineLanguagesHeadingBelowAnInlineSkillsLabel_IsAHeading()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Kompetenser: C#", JobTwo, "Språk: Engelska");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Experience), (4, Languages)]);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
+    }
+
+    [Fact]
     public void Detect_InlineSkillsHeadingBelowAnInlineLanguagesLabel_IsAHeading()
     {
         var reading = Detect("Erfarenhet", JobOne, "Språk: Engelska", JobTwo, "Kompetenser: Selenium");
@@ -214,14 +323,35 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
     }
 
-    // The guards are counted from the nearest heading above, so a label inside Experience says nothing
-    // about a heading after the education.
+    // The guards are counted from the nearest line above that registers whatever follows it, so a
+    // label inside Experience says nothing about a heading after the education.
     [Fact]
     public void Detect_InlineSkillsHeadingAfterTheEducationOfACvWithTheLabelUnderAJob_IsAHeading()
     {
         var reading = Detect("Erfarenhet", JobOne, "Kompetenser: C#, SQL", JobTwo, "Utbildning", Degree, "Kompetenser: C#, SQL, Git");
 
         reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Experience), (4, Education), (6, Skills)]);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
+    }
+
+    // An inline heading of an entry kind after a blank line is such a line inside its own kind.
+    [Fact]
+    public void Detect_InlineSkillsHeadingUnderAnInlineEducationHeadingOfACvWithTheLabelUnderAJob_IsAHeading()
+    {
+        var reading = Detect("Erfarenhet", JobOne, "Kompetenser: C#", JobTwo, "", "Utbildning: " + Degree, "Kompetenser: C#, SQL");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Experience), (5, Education), (6, Skills)]);
+        reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
+    }
+
+    [Fact]
+    public void Detect_InlineSkillsHeadingUnderAnInlineExperienceHeadingOfACvWithTheLabelUnderADegree_IsAHeading()
+    {
+        var reading = Detect(
+            "Utbildning", Degree, "Kompetenser: C#", "Kandidatexamen — Exempelhögskolan 2009 – 2012", "",
+            "Erfarenhet: " + JobOne, "Kompetenser: C#, SQL");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Education), (5, Experience), (6, Skills)]);
         reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
     }
 

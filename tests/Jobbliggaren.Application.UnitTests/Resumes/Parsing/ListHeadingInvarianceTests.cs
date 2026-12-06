@@ -4,16 +4,16 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
-// #2365 PR 2 (dotnet-architect V4, senior-cto-advisor 2026-12-06, "PR 2 — what must not change"): a
-// list candidate changes no other line's reading, and a line D8 keeps as content reads as it did
-// before. The same line with an "x" for the last letter of its heading word is as dated and as much
-// an entry header as the line it stands for, and holds no heading word. Every fixture is synthetic.
+// #2365 PR 2 (dotnet-architect V4, senior-cto-advisor 2026-12-06, "PR 2 — what must not change").
+// The same line with an "x" for the last letter of its heading word is as dated and as much an
+// entry header as the line it stands for, and holds no heading word. Every fixture is synthetic.
 public class ListHeadingInvarianceTests
 {
     private static readonly CvParsingLexiconData Lexicon = CvParsingLexiconFixture.Load();
 
     private const string JobOne = "Testledare — Kund Ett AB 2020 – 2023";
     private const string JobTwo = "Testare — Kund Två AB 2017 – 2020";
+    private const string JobThree = "Utvecklare — Kund Tre AB 2014 – 2017";
 
     private static readonly Dictionary<string, string> WithoutItsHeadingWord = new(StringComparer.Ordinal)
     {
@@ -105,6 +105,14 @@ public class ListHeadingInvarianceTests
     [InlineData("Erfarenhet|" + JobOne + "|" + JobTwo + "|K O M P E T E N S E R|C#|Trivs i team!")]
     [InlineData("Erfarenhet|" + JobOne + "|Kompetenser: C#|" + JobTwo + "|Kompetenser: C#, SQL")]
     [InlineData("Erfarenhet|" + JobOne + "|Kompetenser: C#|" + JobTwo + "|3. Kompetenser|SQL")]
+    // The same kind above it, with a label of another field between the two.
+    [InlineData("Erfarenhet|" + JobOne + "|Kompetenser: C#|" + JobTwo + "|Uppdrag:|Byggde en testrigg|" + JobThree + "|Kompetenser: C#, SQL")]
+    [InlineData("Erfarenhet|" + JobOne + "|Kompetenser: C#|" + JobTwo + "|● SPRÅK|Svenska|" + JobThree + "|Kompetenser: C#, SQL")]
+    [InlineData("Erfarenhet|" + JobOne + "|3. Kompetenser|C#|" + JobTwo + "|Projekt:|Ett urval av mina projekt.|" + JobThree + "|3. Kompetenser|SQL")]
+    [InlineData("Erfarenhet|" + JobOne + "|3. Kompetenser|C#|" + JobTwo + "|Uppdrag:|Byggde en testrigg|" + JobThree + "|3. Kompetenser|SQL")]
+    [InlineData("Erfarenhet|" + JobOne + "|Språk: Engelska|" + JobTwo + "|Uppdrag:|Byggde en testrigg|" + JobThree + "|Språk: Svenska, Engelska")]
+    // The same kind above it as a whole-line heading written with a colon.
+    [InlineData("Erfarenhet|" + JobOne + "|Kompetenser:|C#|" + JobTwo + "|Kompetenser: C#, SQL")]
     // Row 5: a dated line below it and no entry to read.
     [InlineData("Erfarenhet|" + JobOne + "|Kompetenser: C#, SQL|2019 – 2020")]
     [InlineData("Erfarenhet|" + JobOne + "|Kompetenser (urval)|C#|2019 – 2020")]

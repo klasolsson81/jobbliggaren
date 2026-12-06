@@ -22,10 +22,10 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// drift was never in the normaliser, it was in the <b>detection rule</b>. One knowledge piece, one
 /// home (ADR 0108 doctrine, applied to the layer that actually carries it).</para>
 ///
-/// <para><b>Whether entries follow (#2345, ADR 0195).</b> Two readings ask whether dated entries
-/// follow a line, through <see cref="EntryBoundaries.DocumentAnchors"/>, from the lines and the
-/// organisation forms only, so every caller still gets one answer. An entry anchored only by a place
-/// is not counted.</para>
+/// <para><b>Whether entries follow (#2345, ADR 0195).</b> Whether dated entries follow a line is
+/// asked through <see cref="EntryBoundaries.DocumentAnchors"/>, from the lines and the organisation
+/// forms only, so every caller still gets one answer. An entry anchored only by a place is not
+/// counted.</para>
 ///
 /// <para><b>List headings (#2365, ADR 0195 D8 and D9).</b> A Skills or Languages heading written with
 /// a decoration is a whole-line heading (<see cref="HeadingDecorations"/>). Inside Experience and
@@ -356,8 +356,7 @@ internal static class CvHeadingDetector
             var shape = shapes[i];
             if (IsListCandidate(shape))
             {
-                // A list candidate that is no heading ends no block: the line is content, as before.
-                readings[i] = ReadListCandidate(shape, i, nextContent, blockEnd, anchors, lists);
+                readings[i] = ReadListCandidate(shape, kind, i, nextContent, blockEnd, anchors, lists);
                 if (Registers(shape, readings[i]))
                     blockEnd = i;
             }
@@ -412,22 +411,22 @@ internal static class CvHeadingDetector
     //   1. no dated line stands between the nearest heading form above the candidate and it: content;
     //   2. the candidate's own line is dated: content;
     //   3. its block holds no dated line and no line ending in a sentence mark, and no list candidate
-    //      of its kind stands between the heading form above and it: a heading;
+    //      and no whole-line heading of its kind written with a colon stands between it and the
+    //      nearest line above it that registers whatever follows it: a heading;
     //   4. an entry is read in the block: a label up to that entry;
     //   5. otherwise content.
     // A list is not a dated entry, so the heading reading is D3's turned around. Rows 1, 2 and 5 and
     // the two conditions row 3 adds leave the line where it is today.
     private static CandidateReading ReadListCandidate(
-        HeadingShape shape, int line, int nextContent, int blockEnd, EntryBoundaries.DocumentAnchors anchors,
-        ListCounts lists)
+        HeadingShape shape, ParsedSectionKind kind, int line, int nextContent, int blockEnd,
+        EntryBoundaries.DocumentAnchors anchors, ListCounts lists)
     {
-        var above = lists.HeadingAbove(line);
-        if (!anchors.HoldsDatedLine(above, line) || anchors.HoldsDatedLine(line, line + 1))
+        if (!anchors.HoldsDatedLine(lists.HeadingAbove(line), line) || anchors.HoldsDatedLine(line, line + 1))
             return default;
 
         if (!anchors.HoldsDatedLine(line, blockEnd)
             && !lists.HoldsSentenceEnd(line, blockEnd)
-            && !lists.HoldsCandidateOf(shape.Kind, above, line))
+            && !lists.HoldsListFormOf(shape.Kind, lists.RegisteringLineAbove(kind, line), line))
         {
             return new CandidateReading(ReadingKind.Heading);
         }
@@ -441,11 +440,14 @@ internal static class CvHeadingDetector
 
     // What D8 counts around a list candidate, once per document and before the sweeps: the nearest
     // whole-line or at-boundary heading form above each line (the document's first line when there is
-    // none), and how many lines above each line end in a sentence mark or are a list candidate of each
-    // kind.
+    // none), the nearest such form that is no candidate under each entry kind and so registers
+    // whatever follows it, and how many lines above each line end in a sentence mark, or are a list
+    // candidate or a whole-line heading written with a colon of each list kind.
     private sealed class ListCounts
     {
         private readonly int[] _headingAbove;
+        private readonly int[] _registeringAboveInExperience;
+        private readonly int[] _registeringAboveInEducation;
         private readonly int[] _sentenceEndsAbove;
         private readonly int[] _skillsAbove;
         private readonly int[] _languagesAbove;
@@ -453,29 +455,47 @@ internal static class CvHeadingDetector
         internal ListCounts(string[] lines, HeadingShape[] shapes)
         {
             _headingAbove = new int[lines.Length];
+            _registeringAboveInExperience = new int[lines.Length];
+            _registeringAboveInEducation = new int[lines.Length];
             _sentenceEndsAbove = new int[lines.Length + 1];
             _skillsAbove = new int[lines.Length + 1];
             _languagesAbove = new int[lines.Length + 1];
 
             var heading = 0;
+            var inExperience = 0;
+            var inEducation = 0;
             for (var i = 0; i < lines.Length; i++)
             {
                 _headingAbove[i] = heading;
-                if (EndsBlock(shapes[i]))
-                    heading = i;
+                _registeringAboveInExperience[i] = inExperience;
+                _registeringAboveInEducation[i] = inEducation;
 
                 var candidate = IsListCandidate(shapes[i]);
+                if (EndsBlock(shapes[i]))
+                {
+                    heading = i;
+                    if (!candidate && !IsLabelCandidate(shapes[i], ParsedSectionKind.Experience))
+                        inExperience = i;
+
+                    if (!candidate && !IsLabelCandidate(shapes[i], ParsedSectionKind.Education))
+                        inEducation = i;
+                }
+
                 _sentenceEndsAbove[i + 1] = _sentenceEndsAbove[i] + (CvLineShapes.EndsInSentenceMark(lines[i].TrimEnd()) ? 1 : 0);
-                _skillsAbove[i + 1] = _skillsAbove[i] + (candidate && shapes[i].Kind == ParsedSectionKind.Skills ? 1 : 0);
-                _languagesAbove[i + 1] = _languagesAbove[i] + (candidate && shapes[i].Kind == ParsedSectionKind.Languages ? 1 : 0);
+                var listForm = candidate || (shapes[i].Whole && shapes[i].Colon);
+                _skillsAbove[i + 1] = _skillsAbove[i] + (listForm && shapes[i].Kind == ParsedSectionKind.Skills ? 1 : 0);
+                _languagesAbove[i + 1] = _languagesAbove[i] + (listForm && shapes[i].Kind == ParsedSectionKind.Languages ? 1 : 0);
             }
         }
 
         internal int HeadingAbove(int line) => _headingAbove[line];
 
+        internal int RegisteringLineAbove(ParsedSectionKind kind, int line) =>
+            (kind == ParsedSectionKind.Experience ? _registeringAboveInExperience : _registeringAboveInEducation)[line];
+
         internal bool HoldsSentenceEnd(int from, int to) => _sentenceEndsAbove[to] > _sentenceEndsAbove[from];
 
-        internal bool HoldsCandidateOf(ParsedSectionKind? kind, int from, int to)
+        internal bool HoldsListFormOf(ParsedSectionKind? kind, int from, int to)
         {
             var above = kind == ParsedSectionKind.Skills ? _skillsAbove : _languagesAbove;
             return above[to] > above[from];

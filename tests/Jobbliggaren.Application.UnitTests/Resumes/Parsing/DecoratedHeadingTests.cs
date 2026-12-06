@@ -64,6 +64,48 @@ public class DecoratedHeadingTests
         reading.Headings[1].Matched.ShouldBe(matched);
     }
 
+    // Two decorations at once, a number of two digits, a heading of two words under a decoration, and
+    // a word gap of exactly two spaces.
+    [Theory]
+    [InlineData("3. K O M P E T E N S E R", "kompetenser")]
+    [InlineData("● K O M P E T E N S E R", "kompetenser")]
+    [InlineData("K O M P E T E N S E R (urval)", "kompetenser")]
+    [InlineData("KOMPETENSER / SKILLS (urval)", "kompetenser")]
+    [InlineData("10. Kompetenser", "kompetenser")]
+    [InlineData("1) Kompetenser", "kompetenser")]
+    [InlineData("● Tekniska kompetenser", "tekniska kompetenser")]
+    [InlineData("Tekniska kompetenser (urval)", "tekniska kompetenser")]
+    [InlineData("T E K N I S K A  K O M P E T E N S E R", "tekniska kompetenser")]
+    [InlineData("K O M P E T E N S E R", "kompetenser")]
+    [InlineData("K\tO\tM\tP\tE\tT\tE\tN\tS\tE\tR", "kompetenser")]
+    public void Detect_DecoratedSkillsHeadingAtTheEdgeOfItsForm_IsTheSkillsHeading(string line, string matched)
+    {
+        var reading = Detect("Profil", "Trivs i team", line, "C#", "SQL");
+
+        reading.Headings.Select(h => h.Kind).ShouldBe([Profile, Skills]);
+        reading.Headings[1].Matched.ShouldBe(matched);
+    }
+
+    [Fact]
+    public void EveryListSynonym_WithAMarkANumberOrTheQualifier_IsReadAsItsKind()
+    {
+        foreach (var (synonym, kind) in Lexicon.HeadingMap.Where(pair => pair.Value is Skills or Languages))
+        {
+            foreach (var form in new[] { $"● {synonym}", $"- {synonym}", $"3. {synonym}", $"12) {synonym}", $"{synonym} (urval)" })
+                CvHeadingDetector.KindOfHeadingLine(form, Lexicon).ShouldBe(kind, form);
+        }
+    }
+
+    // A decorated heading on the document's first or last line has a neighbour on one side only.
+    [Fact]
+    public void Detect_DecoratedHeadingOnTheFirstLine_IsTheHeading() =>
+        Detect("● KOMPETENSER", "C#", "SQL").Headings.Select(h => (h.Line, h.Kind)).ShouldBe([(0, Skills)]);
+
+    [Fact]
+    public void Detect_DecoratedHeadingOnTheLastLine_IsTheHeading() =>
+        Detect("Profil", "Trivs i team", "● KOMPETENSER").Headings.Select(h => (h.Line, h.Kind))
+            .ShouldBe([(0, Profile), (2, Skills)]);
+
     [Fact]
     public void Segment_DecoratedSkillsHeading_ReadsTheSkillsAndKeepsTheLineOutOfTheEvidence()
     {
@@ -105,6 +147,22 @@ public class DecoratedHeadingTests
     [InlineData("Kompetenser (urval) (urval)")]
     // A number is one or two digits.
     [InlineData("2019. Kompetenser")]
+    [InlineData("123. Kompetenser")]
+    // A number holds a digit and is followed by white space.
+    [InlineData(". Kompetenser")]
+    [InlineData(") Kompetenser")]
+    [InlineData("3.Kompetenser")]
+    [InlineData("3)Kompetenser")]
+    // A number or a mark alone on its line.
+    [InlineData("3)")]
+    [InlineData("12)")]
+    [InlineData("●")]
+    // A parenthesis that is not closed, and one that is not last on the line.
+    [InlineData("Kompetenser (urval]")]
+    [InlineData("Kompetenser (urval) / Skills")]
+    // Letter spacing and a slash together.
+    [InlineData("K O M P E T E N S E R / S K I L L S")]
+    [InlineData("K O M P E T E N S E R / Skills")]
     public void Detect_LineThatOnlyLooksLikeADecoratedListHeading_IsNoHeading(string line) =>
         Detect("Profil", "Trivs i team", line, "C#", "SQL").Headings.ShouldHaveSingleItem().Kind.ShouldBe(Profile);
 
@@ -137,6 +195,10 @@ public class DecoratedHeadingTests
     public void Detect_DecoratedHeadingWordWithABlankLineBeforeTheItemWrittenTheSameWay_IsAnItem() =>
         Detect("KOMPETENSER", "• Kommunikation", "", "• Språk").Headings.ShouldHaveSingleItem().Kind.ShouldBe(Skills);
 
+    [Fact]
+    public void Detect_DecoratedHeadingWordWithABlankLineAfterItBeforeTheItemWrittenTheSameWay_IsAnItem() =>
+        Detect("KOMPETENSER", "• Språk", "", "• Kommunikation").Headings.ShouldHaveSingleItem().Kind.ShouldBe(Skills);
+
     [Theory]
     [InlineData("C#", "SQL")]
     [InlineData("• C#", "• SQL")]
@@ -150,6 +212,14 @@ public class DecoratedHeadingTests
     public void Detect_QualifiedHeadingAboveItemsWithAParenthesisOfTheirOwn_IsTheHeading() =>
         Detect("Profil", "Trivs i team", "Kompetenser (urval)", "C# (5 år)", "SQL (3 år)")
             .Headings.Select(h => h.Kind).ShouldBe([Profile, Skills]);
+
+    // A neighbour's parenthesis is written the same way only when its one word is a listed qualifier.
+    [Theory]
+    [InlineData("Kompetenser (urval)", "C# (avancerad)", "SQL (grundläggande)", ParsedSectionKind.Skills)]
+    [InlineData("Språk (urval)", "Engelska (flytande)", "Svenska (modersmål)", ParsedSectionKind.Languages)]
+    public void Detect_QualifiedHeadingAboveItemsWithAOneWordParenthesis_IsTheHeading(
+        string line, string first, string second, ParsedSectionKind kind) =>
+        Detect("Profil", "Trivs i team", line, first, second).Headings.Select(h => h.Kind).ShouldBe([Profile, kind]);
 
     // Accepted and known (senior-cto-advisor 2026-12-06): the guard reads the line above as well, so a
     // marked heading directly under a job's last bullet with the same mark stays in the job.

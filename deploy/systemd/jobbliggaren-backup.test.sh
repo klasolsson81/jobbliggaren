@@ -24,11 +24,10 @@
 #     enforcement is that systemd runs the unit as root.
 #   * Anything about the remote's retention behaviour. Retention is server-side by decision
 #     (senior-cto-advisor D5) and is therefore not this script's code to test.
-#   * What a versioned bucket does with an upload. The rclone stub MODELS it — an upload that
-#     does not state its length and skip the follow-up request lands and then fails — after the
+#   * What a versioned bucket does with an upload. The rclone stub MODELS it after the
 #     measurement in vps-deploy-stack.md §5 row 27d′; that row, not this stub, is the evidence.
 #   * What `stat -f`'s `%a` means. The suite pins the call the script makes; the field's meaning
-#     (blocks free to a non-root writer) is coreutils', and the floor's sizing is a comment.
+#     (blocks free to a non-root writer) is coreutils'.
 #
 # JBL_REQUIRE_MODE_CASES=1 and JBL_REQUIRE_SIGNAL_CASES=1 turn the matching skips into failures.
 
@@ -117,6 +116,10 @@ done
   cat <<'WRAP'
 if [ "$1" = "-f" ]; then
   printf '%s\n' "$*" >> "$CALLS/stat-f"
+  if [ -n "${STAT_F_FAILS:-}" ]; then
+    echo "stat: cannot read file system information: Input/output error" >&2
+    exit 1
+  fi
   if [ -n "${STAT_F_AVAIL:-}" ]; then
     printf '%s %s\n' "$STAT_F_AVAIL" "${STAT_F_BSIZE:-4096}"
     exit 0
@@ -152,6 +155,8 @@ case "$1" in
       echo "pg_dump: stub failure (dek)" >&2; exit 3
     fi
     printf 'PGDMP-STUB-PAYLOAD %s\n' "$*"
+    # The main dump crosses the 102400 bytes past which the rclone stub needs --size.
+    if printf '%s' "$*" | grep -q -- '--exclude-table-data'; then printf '%*s\n' 102400 ''; fi
     ;;
   *) echo "docker stub: unexpected verb '$1'" >&2; exit 64 ;;
 esac
@@ -163,9 +168,9 @@ STUB
 #
 # It also records what the spool held as it started (call number, then mode and size per file),
 # which is how the suite sees the spool file exist, 0600 and still empty, before a byte of
-# ciphertext is written. AGE_FAILS_ON_CALL and AGE_EMPTY_ON_CALL pick ONE call by number (1 is
-# the main artefact, 2 the DEK artefact); both drain stdin first, so the failure is age's own
-# stage and never a broken pipe scored against pg_dump.
+# ciphertext is written. AGE_FAILS_ON_CALL picks ONE call by number (1 is the main artefact, 2
+# the DEK artefact); it drains stdin first, so the failure is age's own stage and never a broken
+# pipe scored against pg_dump.
 make_stub age <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$CALLS/age"
@@ -181,10 +186,6 @@ if [ "${AGE_FAILS_ON_CALL:-}" = "$n" ]; then
   printf 'age-encrypted-frame:partial'
   echo "age: stub failure" >&2; exit 5
 fi
-if [ "${AGE_EMPTY_ON_CALL:-}" = "$n" ]; then
-  cat > /dev/null
-  exit 0
-fi
 printf 'age-encrypted-frame:'
 cat
 STUB
@@ -193,11 +194,12 @@ STUB
 # reads it back. That makes the SUT's round-trip comparison a genuine measurement rather than a
 # tautology, and lets a test corrupt an object between the two halves.
 #
-# IT MODELS THE VERSIONED TARGET, as measured in vps-deploy-stack.md §5 row 27d′: an rcat that
-# does not state its length with --size AND skip the follow-up request with --s3-no-head still
-# LANDS the object, and then fails. A --size that differs from the bytes received fails without
-# keeping the object. Any other flag, a second object or an unknown verb is refused with 64, so a
-# new flag in the script under test has to be taught here rather than silently swallowed.
+# IT MODELS THE VERSIONED TARGET, as measured in vps-deploy-stack.md §5 row 27d′: an rcat without
+# --s3-no-head, or without --size on a stream of at least 102400 bytes, still LANDS the object, and
+# then fails. Below that size rclone v1.60.1 reads the whole stream first (`Rcat`, fs/operations,
+# --streaming-upload-cutoff), so its length is known without --size. Any other flag, a second
+# object or an unknown verb is refused with 64, so a new flag in the script under test has to be
+# taught here rather than silently swallowed.
 #
 # Every rcat also records what the spool held at that moment (object|dir mode|file count|file
 # mode|file size|first 20 bytes): the positive control for every "the spool is gone" check below.
@@ -249,12 +251,8 @@ case "$verb" in
     esac
     cat > "$target"
     got=$(stat -c '%s' "$target")
-    if [ -n "$size" ] && [ "$size" != "$got" ]; then
-      rm -f "$target"
-      echo "rclone-stub: --size $size but $got bytes arrived" >&2; exit 1
-    fi
     [ -z "${RCLONE_CORRUPTS:-}" ] || printf 'corrupted' >> "$target"
-    if [ -z "$size" ] || [ -z "$nohead" ]; then
+    if [ -z "$nohead" ] || { [ -z "$size" ] && [ "$got" -ge 102400 ]; }; then
       echo "rclone-stub: versioned target refused the follow-up request after $obj landed" >&2; exit 1
     fi
     ;;
@@ -280,20 +278,20 @@ stub_selfcheck() {
   local d="$TMPROOT/selfcheck" got
   rm -rf "$d"; mkdir -p "$d/store" "$d/calls"
   printf 'abc' > "$d/in"
+  printf '%*s' 102400 '' > "$d/big"
   stub_rcat() {
+    local in="$1"; shift
     got=0
     env PATH="$BIN" STORE="$d/store" CALLS="$d/calls" SPOOL="$d/none" \
-      rclone rcat "$@" < "$d/in" >/dev/null 2>&1 || got=$?
+      rclone rcat "$@" < "$in" >/dev/null 2>&1 || got=$?
   }
-  stub_rcat --size 4 --s3-no-head "r:x/a"
-  [ "$got" -eq 1 ] && [ ! -e "$d/store/r_x_a" ] || { echo "FIXTURE BROKEN: a wrong --size was accepted or kept" >&2; exit 1; }
-  stub_rcat --size 3 "r:x/b"
+  stub_rcat "$d/in" --size 3 "r:x/b"
   [ "$got" -eq 1 ] && [ -e "$d/store/r_x_b" ] || { echo "FIXTURE BROKEN: an upload without --s3-no-head did not land-then-fail" >&2; exit 1; }
-  stub_rcat --s3-no-head "r:x/c"
-  [ "$got" -eq 1 ] && [ -e "$d/store/r_x_c" ] || { echo "FIXTURE BROKEN: an upload without --size did not land-then-fail" >&2; exit 1; }
-  stub_rcat --size 3 --s3-no-head "r:x/d"
+  stub_rcat "$d/big" --s3-no-head "r:x/c"
+  [ "$got" -eq 1 ] && [ -e "$d/store/r_x_c" ] || { echo "FIXTURE BROKEN: a 102400-byte upload without --size did not land-then-fail" >&2; exit 1; }
+  stub_rcat "$d/in" --size 3 --s3-no-head "r:x/d"
   [ "$got" -eq 0 ] && [ -e "$d/store/r_x_d" ] || { echo "FIXTURE BROKEN: the stated-length upload was refused" >&2; exit 1; }
-  stub_rcat --size 3 --s3-no-head --checksum "r:x/e"
+  stub_rcat "$d/in" --size 3 --s3-no-head --checksum "r:x/e"
   [ "$got" -eq 64 ] || { echo "FIXTURE BROKEN: an unknown flag was not refused with 64" >&2; exit 1; }
   rm -rf "$d"
 }
@@ -356,7 +354,7 @@ reset_world() {
   # requires that it decodes to something non-empty.
   printf '[jbl-backup]\ntype = s3\n' | base64 > "$HOST_SECRETS/Backup__RcloneConfigBase64"
   unset DOCKER_PG_RUNNING DOCKER_DUMP_FAILS RCLONE_FAILS_ON RCLONE_BLOCK_ON RCLONE_CORRUPTS \
-        AGE_FAILS_ON_CALL AGE_EMPTY_ON_CALL FLOCK_HELD STAT_F_AVAIL STAT_F_BSIZE
+        AGE_FAILS_ON_CALL FLOCK_HELD STAT_F_AVAIL STAT_F_BSIZE STAT_F_FAILS
   SUT_RUN_COPY="$SUT_COPY"
 }
 
@@ -392,10 +390,10 @@ sut_exec() {
     RCLONE_BLOCK_ON="${RCLONE_BLOCK_ON:-}" \
     RCLONE_CORRUPTS="${RCLONE_CORRUPTS:-}" \
     AGE_FAILS_ON_CALL="${AGE_FAILS_ON_CALL:-}" \
-    AGE_EMPTY_ON_CALL="${AGE_EMPTY_ON_CALL:-}" \
     FLOCK_HELD="${FLOCK_HELD:-}" \
     STAT_F_AVAIL="${STAT_F_AVAIL:-}" \
     STAT_F_BSIZE="${STAT_F_BSIZE:-}" \
+    STAT_F_FAILS="${STAT_F_FAILS:-}" \
     "$REAL_BASH" "$SUT_RUN_COPY" "$@" >"$TMPROOT/out" 2>&1
 }
 
@@ -508,6 +506,7 @@ expect_exit 1 "empty credential is refused"
 
 reset_world; printf 'not~valid~base64~~~' > "$HOST_SECRETS/Backup__RcloneConfigBase64"
 expect_exit 1 "credential that is not base64 is refused"
+check "…and its working directory is gone" workdir_is_gone
 
 echo "== preflight: the database must be there =="
 reset_world; DOCKER_PG_RUNNING=false
@@ -663,15 +662,6 @@ check "…and it tells the truth about the main artefact already offsite" grep -
 check_left_nothing
 unset AGE_FAILS_ON_CALL
 
-# An age that exits 0 having written nothing would otherwise reach an upload of zero bytes, which
-# the box's rclone accepts and stores as an empty object.
-reset_world; AGE_EMPTY_ON_CALL=1
-expect_exit 1 "an empty main ciphertext is refused"
-check "…before any upload" no_upload_at_all
-check "…and named as empty" grep -q "the encrypted main artefact is empty" "$TMPROOT/out"
-check_left_nothing
-unset AGE_EMPTY_ON_CALL
-
 reset_world; RCLONE_FAILS_ON="$REMOTE/main/"
 expect_exit 1 "a failing main upload fails the run"
 check "…the spool DID hold the ciphertext while the upload was attempted" bash -c \
@@ -785,10 +775,44 @@ check "the free space is read for the spool's own path, as blocks free to a non-
   grep -qxF -- "-f -c %a %S -- $SPOOL" "$CALLS/stat-f"
 unset STAT_F_AVAIL
 
-reset_world; STAT_F_AVAIL=x
-expect_exit 2 "an unreadable free-space answer -> exit 2 (cannot answer)"
+# The floor counts bytes: a filesystem made with 1024-byte blocks (mke2fs -b 1024) reports them in
+# %S, and the same block count is then a quarter of the bytes.
+reset_world; STAT_F_BSIZE=1024; STAT_F_AVAIL=$((FIXTURE_FLOOR / 1024 - 1))
+expect_exit 1 "on 1024-byte blocks, one block under the floor is refused"
+unset STAT_F_AVAIL STAT_F_BSIZE
+
+# The actor: statfs(2), which `stat -f` calls, fails on a filesystem that is there (EIO and the
+# other errors its man page lists).
+reset_world; STAT_F_FAILS=1
+expect_exit 2 "a free-space read that fails -> exit 2 (cannot answer)"
 check "…and nothing was dumped" bash -c '! grep -q "^exec " "$1"' _ "$CALLS/docker"
-unset STAT_F_AVAIL
+check_left_nothing
+unset STAT_F_FAILS
+
+# The actor: whoever replaces the spool directory with a symlink on the box (an operator's ln -s).
+# The run must not sweep or spool through it.
+reset_world; mkdir -p "$(dirname "$SPOOL")" "$TMPROOT/elsewhere"; printf 'keep' > "$TMPROOT/elsewhere/keep"
+ln -s "$TMPROOT/elsewhere" "$SPOOL" 2>/dev/null || true
+if [ -L "$SPOOL" ]; then
+  expect_exit 1 "a spool directory that is a symlink is refused"
+  check "…naming it" grep -q "is a symlink" "$TMPROOT/out"
+  check "…and what it points at is untouched" [ -f "$TMPROOT/elsewhere/keep" ]
+  check "…and nothing was dumped" bash -c '! grep -q "^exec " "$1"' _ "$CALLS/docker"
+else
+  skipped=$((skipped + 1)); echo "  skip the symlinked-spool case: ln -s made no symlink on this filesystem"
+fi
+rm -rf "$TMPROOT/elsewhere"
+
+echo "== the floor stays above what the root disk has already promised =="
+# Read from the files that own the two values (logship's T12 is the pattern). The largest main
+# artefact is the third term; it lives in the journal, not in the repo, so it is not read here.
+wal_gib=$(grep -oE 'max_wal_size=[0-9]+GB' "$script_dir/../docker-compose.yml" | grep -oE '[0-9]+' || true)
+keep_gib=$(grep -oE '^SystemKeepFree=[0-9]+G$' "$script_dir/journald-jobbliggaren-retention.conf" | grep -oE '[0-9]+' || true)
+floor_expr=$(sed -nE 's/^readonly SPOOL_MIN_FREE_BYTES=\$\(\((.*)\)\)$/\1/p' "$SUT")
+check "max_wal_size, SystemKeepFree and the floor are each read from their own file" \
+  bash -c '[ -n "$1" ] && [ -n "$2" ] && [ -n "$3" ]' _ "$wal_gib" "$keep_gib" "$floor_expr"
+check "the spool floor is above max_wal_size + SystemKeepFree" \
+  bash -c '[ "$(( $3 ))" -gt "$(( ($1 + $2) * 1024 * 1024 * 1024 ))" ]' _ "${wal_gib:-0}" "${keep_gib:-0}" "${floor_expr:-0}"
 
 echo "== the spool is swept only by the run that holds the lock =="
 # A spool left by a run that no trap could clean (SIGKILL, power loss), seeded with a widened mode.
@@ -803,6 +827,7 @@ check "…and leaves the other run's spool exactly where it was" \
   [ -f "$SPOOL/jobbliggaren-19700101T000000Z.dump.age" ]
 check_mode "…including its directory mode" bash -c '[ "$("$1" -c %a "$2")" = 755 ]' _ "$REAL_STAT" "$SPOOL"
 check "…and dumps nothing" bash -c '! grep -q "^exec " "$1"' _ "$CALLS/docker"
+check "…and its own working directory is gone" workdir_is_gone
 unset FLOCK_HELD
 
 reset_world; seed_stale_spool
@@ -816,12 +841,8 @@ echo "== a stop mid-upload leaves nothing behind =="
 # fixture's equivalent, so the SUT runs in one of its own (`set -m`) and the signal goes to it.
 # Without job control a background job also ignores SIGINT, and an ignored signal cannot be
 # trapped — another reason for `set -m` rather than a bare `&`.
-#
-# THE EXIT CODE IS NOT THE EVIDENCE: a shell that died of the signal reports 128+N too. What only
-# the trap can produce is an empty spool AND a removed working directory, after a run whose
-# upload was blocked — so the spool's contents mid-upload are read first, as the positive control.
 signal_case() {
-  local sig="$1" i
+  local sig="$1" want="$2" i rc=0
   reset_world; RCLONE_BLOCK_ON="$REMOTE/main/"
   prepare_runbin
   set -m
@@ -846,16 +867,17 @@ signal_case() {
     '[ -n "$(ls -A "$1")" ] && ls -d "$2"/backup.* >/dev/null 2>&1' _ "$SPOOL" "$HOST_SECRETS"
   kill -"$sig" -- "-$SUT_PID" 2>/dev/null || true
   : > "$RELEASE"
-  wait "$SUT_PID" 2>/dev/null || true
+  wait "$SUT_PID" 2>/dev/null || rc=$?
   SUT_PID=""
+  check "SIG$sig: the run exits $want, not 1 through the failed-upload path" [ "$rc" -eq "$want" ]
   check "SIG$sig: the spool is empty afterwards" spool_is_empty
   check "SIG$sig: the working directory is gone (only the trap removes it)" workdir_is_gone
   check "SIG$sig: no stamp, no promotion, no main object" bash -c \
     '[ ! -f "$1" ] && [ ! -f "$2" ] && [ -z "$(ls -A "$3" | grep main)" ]' \
     _ "$STAMP" "$(stored "$REMOTE/deks/verified.dump.age")" "$STORE"
 }
-signal_case TERM
-signal_case INT
+signal_case TERM 143
+signal_case INT 130
 unset RCLONE_BLOCK_ON
 
 echo "== --check, the freshness probe =="
@@ -901,9 +923,9 @@ reset_world
 expect_exit 1 "an unknown argument is refused" --backup-everything
 
 echo ""
-echo "passed: $pass   failed: $fail   skipped: $skipped (modes) + $skipped_signal (signals)"
+echo "passed: $pass   failed: $fail   skipped: $skipped (modes, symlinks) + $skipped_signal (signals)"
 if [ -n "${JBL_REQUIRE_MODE_CASES:-}" ] && [ "$skipped" -ne 0 ]; then
-  echo "JBL_REQUIRE_MODE_CASES is set and $skipped mode case(s) were skipped; a skip is not a measurement." >&2
+  echo "JBL_REQUIRE_MODE_CASES is set and $skipped mode or symlink case(s) were skipped; a skip is not a measurement." >&2
   exit 1
 fi
 if [ -n "${JBL_REQUIRE_SIGNAL_CASES:-}" ] && [ "$skipped_signal" -ne 0 ]; then

@@ -614,4 +614,31 @@ public class InlineHeadingTests
     public void Detect_InlineEducationWordInAProfileOverNoEntry_IsNoHeading() =>
         Detect("Profil", "Utbildning: civilingenjör inom data.", "Trivs i team.")
             .Headings.ShouldHaveSingleItem().Kind.ShouldBe(ParsedSectionKind.Profile);
+
+    // ── #2365 PR 2, L1 (lexicon v9) ──────────────────────────────────────────────────────────
+
+    [Theory]
+    [InlineData("Tekniker")]
+    [InlineData("Verktyg")]
+    [InlineData("Tools")]
+    [InlineData("Technologies")]
+    [InlineData("Tech stack")]
+    public void Detect_FieldLabelWordLeftOutOfLexiconV9_IsNoHeading(string word) =>
+        Detect("Erfarenhet", JobOne, word, "C#, SQL", JobTwo)
+            .Headings.ShouldHaveSingleItem().Kind.ShouldBe(ParsedSectionKind.Experience);
+
+    // The colon heading after the jobs (ADR 0195, Accepted and known): its block now ends at a
+    // heading v9 lists, so the entry below that heading no longer makes it a label of the last job.
+    [Fact]
+    public void Detect_ColonSkillsHeadingAboveASkillsHeadingAddedInLexiconV9_IsAHeading()
+    {
+        var reading = Detect(
+            "Erfarenhet", JobOne, "Kompetenser:", "C#", "Övriga kunskaper", "Truckkort A — Exempelskolan 2019 – 2020");
+
+        reading.Headings.Select(h => (h.Line, h.Kind)).ShouldBe(
+        [
+            (0, ParsedSectionKind.Experience), (2, ParsedSectionKind.Skills), (4, ParsedSectionKind.Skills),
+        ]);
+        reading.Labels.ShouldBeEmpty();
+    }
 }

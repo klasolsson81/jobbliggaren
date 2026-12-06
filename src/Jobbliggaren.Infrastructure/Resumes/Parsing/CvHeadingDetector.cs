@@ -26,6 +26,10 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// follow a line, through <see cref="EntryBoundaries.DocumentAnchors"/>, from the lines and the
 /// organisation forms only, so every caller still gets one answer. An entry anchored only by a place
 /// is not counted.</para>
+///
+/// <para><b>List headings (#2365, ADR 0195 D8 and D9).</b> A Skills or Languages heading written with
+/// a decoration is a whole-line heading (<see cref="HeadingDecorations"/>). Inside Experience and
+/// Education, it and an inline one with no blank line above it are read by what follows them.</para>
 /// </summary>
 internal static class CvHeadingDetector
 {
@@ -54,11 +58,19 @@ internal static class CvHeadingDetector
         anchorReading = null;
 
         var shapes = new HeadingShape[lines.Length];
+        for (var i = 0; i < lines.Length; i++)
+            shapes[i] = Classify(lines, i, lexicon);
+
         var readsEntries = false;
         for (var i = 0; i < lines.Length; i++)
         {
-            shapes[i] = Classify(lines, i, lexicon);
-            readsEntries |= IsLabelCandidate(shapes[i], ParsedSectionKind.Experience)
+            // D9's list-item guard reads the lines around a decorated heading. It is a rule of the
+            // document and not of the line, so it is asked here and KindOfHeadingLine does not ask it.
+            if (shapes[i].Decorated && IsListItem(lines, shapes, i, lexicon))
+                shapes[i] = HeadingShape.Content;
+
+            readsEntries |= IsListCandidate(shapes[i])
+                || IsLabelCandidate(shapes[i], ParsedSectionKind.Experience)
                 || IsLabelCandidate(shapes[i], ParsedSectionKind.Education);
         }
 
@@ -67,8 +79,9 @@ internal static class CvHeadingDetector
         if (readsEntries)
         {
             var anchors = new EntryBoundaries.DocumentAnchors(lines, lexicon);
-            underExperience = Sweep(shapes, ParsedSectionKind.Experience, anchors);
-            underEducation = Sweep(shapes, ParsedSectionKind.Education, anchors);
+            var lists = new ListCounts(lines, shapes);
+            underExperience = Sweep(shapes, ParsedSectionKind.Experience, anchors, lists);
+            underEducation = Sweep(shapes, ParsedSectionKind.Education, anchors, lists);
             anchorReading = anchors;
         }
 
@@ -90,9 +103,9 @@ internal static class CvHeadingDetector
             // written with a colon, an inline heading of the other entry kind and an inline heading of
             // their own kind with no blank line above it register when their first line starts an
             // entry, and are a label of the entry they sit in when one starts further down (R1, R4,
-            // senior-cto-advisor 2026-11-30).
+            // senior-cto-advisor 2026-11-30). Inside them a list candidate is read by D8 (#2365).
             bool registers;
-            if (section is { } kind && IsEntryKind(kind) && IsLabelCandidate(shape, kind))
+            if (section is { } kind && IsEntryKind(kind) && (IsListCandidate(shape) || IsLabelCandidate(shape, kind)))
             {
                 var reading = ReadingUnder(kind, i, underExperience, underEducation);
                 if (reading.Kind == ReadingKind.Label)
@@ -131,9 +144,9 @@ internal static class CvHeadingDetector
     /// <summary>
     /// The typed kind of a line already known to be a section heading, or null for a free heading or
     /// a line that is no heading (#2357). <see cref="Detect"/>'s own per-line classification, the
-    /// whole-line and the typed inline form alike, so a reader of a saved CV's free-section headings
-    /// cannot read a heading differently from the segmenter that wrote it; the block rules are not
-    /// asked again, because the line is a heading by construction.
+    /// whole-line, the decorated and the typed inline form alike, so a reader of a saved CV's
+    /// free-section headings cannot read a heading differently from the segmenter that wrote it; the
+    /// block rules and D9's list-item guard are not asked, because the line is a heading by construction.
     /// </summary>
     internal static ParsedSectionKind? KindOfHeadingLine(string line, CvParsingLexiconData lexicon) =>
         Classify([line], 0, lexicon).Kind;
@@ -158,7 +171,7 @@ internal static class CvHeadingDetector
         // prose) is left untouched.
         var colon = line.IndexOf(':', StringComparison.Ordinal);
         if (colon <= 0)
-            return HeadingShape.Content;
+            return Decorated(line, lexicon);
 
         var inlineContent = line[(colon + 1)..].Trim();
 
@@ -184,8 +197,61 @@ internal static class CvHeadingDetector
             return HeadingShape.InlineHeading(typed, inlineMatched, HeadingTextOf(line[..colon]), inlineContent, atBoundary);
         }
 
-        return HeadingShape.Content;
+        return Decorated(line, lexicon);
     }
+
+    // D9 (#2365): a Skills or Languages heading written with a decoration. Asked after the plain forms
+    // and of the two list kinds only: a decorated Experience or Education heading is not read, and a
+    // free heading is read as a plain whole line only (#815). Matched is the lexicon key of the heading
+    // (the first one of two joined by a slash), never the line.
+    private static HeadingShape Decorated(string line, CvParsingLexiconData lexicon)
+    {
+        if (!HeadingDecorations.TryRead(HeadingTextOf(line), out var decoration)
+            || (decoration.Qualifier is { } qualifier && !lexicon.IsHeadingQualifier(qualifier))
+            || !TryMatch(decoration.First, lexicon, out var firstKind, out _, out var matched)
+            || firstKind is not { } kind
+            || !IsListKind(kind))
+        {
+            return HeadingShape.Content;
+        }
+
+        if (decoration.Second is { } second
+            && (!TryMatch(second, lexicon, out var secondKind, out _, out _) || secondKind != kind))
+        {
+            return HeadingShape.Content;
+        }
+
+        return HeadingShape.DecoratedLine(kind, matched, HeadingTextOf(line));
+    }
+
+    // D9's list-item guard: the nearest line with text above or below the decorated line is written
+    // the same way, so the line is one item of a list and no heading.
+    private static bool IsListItem(string[] lines, HeadingShape[] shapes, int line, CvParsingLexiconData lexicon)
+    {
+        if (!HeadingDecorations.TryRead(HeadingTextOf(lines[line]), out var decoration))
+            return false;
+
+        var above = line - 1;
+        while (above >= 0 && shapes[above].Blank)
+            above--;
+
+        var below = line + 1;
+        while (below < lines.Length && shapes[below].Blank)
+            below++;
+
+        return (above >= 0 && SharesDecoration(decoration, lines[above], lexicon))
+            || (below < lines.Length && SharesDecoration(decoration, lines[below], lexicon));
+    }
+
+    // The same mark, a number, or a qualifier in a parenthesis. Letter spacing and a slash are not
+    // how a list writes its items.
+    private static bool SharesDecoration(
+        HeadingDecorations.Reading decoration, string neighbour, CvParsingLexiconData lexicon) =>
+        (decoration.Marker is { } mark && CvLineShapes.TryLeadMarker(neighbour, out var other) && other == mark)
+        || (decoration.Numbered && CvLineShapes.TryLeadEnumerator(neighbour, out _))
+        || (decoration.Qualifier is not null
+            && HeadingDecorations.TryTrailingWord(HeadingTextOf(neighbour), out _, out var word)
+            && lexicon.IsHeadingQualifier(word));
 
     /// <summary>
     /// True when the line normalises to a known section heading, out-ing the typed kind OR the free
@@ -233,6 +299,15 @@ internal static class CvHeadingDetector
     private static ParsedSectionKind OtherEntryKind(ParsedSectionKind kind) =>
         kind == ParsedSectionKind.Experience ? ParsedSectionKind.Education : ParsedSectionKind.Experience;
 
+    private static bool IsListKind(ParsedSectionKind? kind) =>
+        kind is ParsedSectionKind.Skills or ParsedSectionKind.Languages;
+
+    // D8 (#2365): inside Experience and Education, the lines read as a list heading by what follows
+    // them. They are a decorated Skills or Languages heading, and an inline one with no blank line
+    // above it.
+    private static bool IsListCandidate(HeadingShape shape) =>
+        shape.Decorated || (shape.Inline && !shape.AtBoundary && IsListKind(shape.Kind));
+
     // R1, R4 and senior-cto-advisor 2026-11-30 (Decisions 1 and 5): inside `kind`, the lines whose
     // reading depends on what follows them. They are a whole-line heading of a kind other than
     // Experience and Education written with a colon, an inline heading of the other entry kind, and an
@@ -267,10 +342,11 @@ internal static class CvHeadingDetector
 
     // Every candidate's reading under `kind`, right to left (senior-cto-advisor 2026-11-29, C-1). A
     // candidate's block runs from its first content line to the nearest later line that registers a
-    // heading under `kind`. That line is decided by the lines after it alone, so each reading is final
-    // when it is made, and the sweep reads the document once.
+    // heading under `kind`. That line is decided by the lines after it and, for a list candidate, by
+    // counts made before the sweep, so each reading is final when it is made, and the sweep reads the
+    // document once.
     private static CandidateReading[] Sweep(
-        HeadingShape[] shapes, ParsedSectionKind kind, EntryBoundaries.DocumentAnchors anchors)
+        HeadingShape[] shapes, ParsedSectionKind kind, EntryBoundaries.DocumentAnchors anchors, ListCounts lists)
     {
         var readings = new CandidateReading[shapes.Length];
         var blockEnd = shapes.Length;
@@ -278,7 +354,14 @@ internal static class CvHeadingDetector
         for (var i = shapes.Length - 1; i >= 0; i--)
         {
             var shape = shapes[i];
-            if (IsLabelCandidate(shape, kind))
+            if (IsListCandidate(shape))
+            {
+                // A list candidate that is no heading ends no block: the line is content, as before.
+                readings[i] = ReadListCandidate(shape, i, nextContent, blockEnd, anchors, lists);
+                if (Registers(shape, readings[i]))
+                    blockEnd = i;
+            }
+            else if (IsLabelCandidate(shape, kind))
             {
                 readings[i] = ReadLabelCandidate(shape, i, nextContent, blockEnd, anchors);
 
@@ -325,6 +408,80 @@ internal static class CvHeadingDetector
             : new CandidateReading(ReadingKind.Label, start);
     }
 
+    // D8 (#2365, senior-cto-advisor 2026-12-06). The first row that matches decides:
+    //   1. no dated line stands between the nearest heading form above the candidate and it: content;
+    //   2. the candidate's own line is dated: content;
+    //   3. its block holds no dated line and no line ending in a sentence mark, and no list candidate
+    //      of its kind stands between the heading form above and it: a heading;
+    //   4. an entry is read in the block: a label up to that entry;
+    //   5. otherwise content.
+    // A list is not a dated entry, so the heading reading is D3's turned around. Rows 1, 2 and 5 and
+    // the two conditions row 3 adds leave the line where it is today.
+    private static CandidateReading ReadListCandidate(
+        HeadingShape shape, int line, int nextContent, int blockEnd, EntryBoundaries.DocumentAnchors anchors,
+        ListCounts lists)
+    {
+        var above = lists.HeadingAbove(line);
+        if (!anchors.HoldsDatedLine(above, line) || anchors.HoldsDatedLine(line, line + 1))
+            return default;
+
+        if (!anchors.HoldsDatedLine(line, blockEnd)
+            && !lists.HoldsSentenceEnd(line, blockEnd)
+            && !lists.HoldsCandidateOf(shape.Kind, above, line))
+        {
+            return new CandidateReading(ReadingKind.Heading);
+        }
+
+        // The remainder of an inline candidate is list text and never an entry's header, so the block
+        // is read from the line below it.
+        return anchors.FirstEntryStart(new EntryBoundaries.AnchorBlock(nextContent, blockEnd, Head: null)) is { } start
+            ? new CandidateReading(ReadingKind.Label, start)
+            : default;
+    }
+
+    // What D8 counts around a list candidate, once per document and before the sweeps: the nearest
+    // whole-line or at-boundary heading form above each line (the document's first line when there is
+    // none), and how many lines above each line end in a sentence mark or are a list candidate of each
+    // kind.
+    private sealed class ListCounts
+    {
+        private readonly int[] _headingAbove;
+        private readonly int[] _sentenceEndsAbove;
+        private readonly int[] _skillsAbove;
+        private readonly int[] _languagesAbove;
+
+        internal ListCounts(string[] lines, HeadingShape[] shapes)
+        {
+            _headingAbove = new int[lines.Length];
+            _sentenceEndsAbove = new int[lines.Length + 1];
+            _skillsAbove = new int[lines.Length + 1];
+            _languagesAbove = new int[lines.Length + 1];
+
+            var heading = 0;
+            for (var i = 0; i < lines.Length; i++)
+            {
+                _headingAbove[i] = heading;
+                if (EndsBlock(shapes[i]))
+                    heading = i;
+
+                var candidate = IsListCandidate(shapes[i]);
+                _sentenceEndsAbove[i + 1] = _sentenceEndsAbove[i] + (CvLineShapes.EndsInSentenceMark(lines[i].TrimEnd()) ? 1 : 0);
+                _skillsAbove[i + 1] = _skillsAbove[i] + (candidate && shapes[i].Kind == ParsedSectionKind.Skills ? 1 : 0);
+                _languagesAbove[i + 1] = _languagesAbove[i] + (candidate && shapes[i].Kind == ParsedSectionKind.Languages ? 1 : 0);
+            }
+        }
+
+        internal int HeadingAbove(int line) => _headingAbove[line];
+
+        internal bool HoldsSentenceEnd(int from, int to) => _sentenceEndsAbove[to] > _sentenceEndsAbove[from];
+
+        internal bool HoldsCandidateOf(ParsedSectionKind? kind, int from, int to)
+        {
+            var above = kind == ParsedSectionKind.Skills ? _skillsAbove : _languagesAbove;
+            return above[to] > above[from];
+        }
+    }
+
     // Stacked labels share the entry below them, so their scopes are one.
     private static void AddLabel(List<DetectedLabel> labels, int line, int end)
     {
@@ -346,7 +503,9 @@ internal static class CvHeadingDetector
     private readonly record struct CandidateReading(ReadingKind Kind, int LabelEnd = 0, bool Confirmed = false);
 
     // What one line could be: blank, a whole-line heading, a typed heading with its first content line
-    // after a colon, or content. Kind, FreeId, Matched and Heading are DetectedHeading's.
+    // after a colon, or content. A whole-line list heading written with a decoration is Decorated, and
+    // carries no Colon: it is read by D8 and never as a colon heading. Kind, FreeId, Matched and Heading
+    // are DetectedHeading's.
     private readonly record struct HeadingShape(
         bool Blank,
         bool Whole,
@@ -356,11 +515,12 @@ internal static class CvHeadingDetector
         string Matched,
         string Heading,
         string? InlineContent,
-        bool AtBoundary)
+        bool AtBoundary,
+        bool Decorated)
     {
-        public static HeadingShape BlankLine => new(true, false, false, null, null, string.Empty, string.Empty, null, false);
+        public static HeadingShape BlankLine => new(true, false, false, null, null, string.Empty, string.Empty, null, false, false);
 
-        public static HeadingShape Content => new(false, false, false, null, null, string.Empty, string.Empty, null, false);
+        public static HeadingShape Content => new(false, false, false, null, null, string.Empty, string.Empty, null, false, false);
 
         public bool Inline => InlineContent is not null;
 
@@ -368,11 +528,14 @@ internal static class CvHeadingDetector
 
         public static HeadingShape WholeLine(
             ParsedSectionKind? kind, string? freeId, string matched, string heading, bool colon) =>
-            new(false, true, colon, kind, freeId, matched, heading, null, false);
+            new(false, true, colon, kind, freeId, matched, heading, null, false, false);
+
+        public static HeadingShape DecoratedLine(ParsedSectionKind kind, string matched, string heading) =>
+            new(false, true, false, kind, null, matched, heading, null, false, true);
 
         public static HeadingShape InlineHeading(
             ParsedSectionKind kind, string matched, string heading, string inlineContent, bool atBoundary) =>
-            new(false, false, false, kind, null, matched, heading, inlineContent, atBoundary);
+            new(false, false, false, kind, null, matched, heading, inlineContent, atBoundary, false);
 
         public DetectedHeading At(int line) => new(line, Kind, FreeId, Matched, Heading, InlineContent);
     }

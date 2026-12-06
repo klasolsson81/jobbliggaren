@@ -1,14 +1,18 @@
 using System.Net;
 using System.Text.Json;
+using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
+using Jobbliggaren.Application.RecentJobSearches.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.JobAds;
@@ -27,9 +31,19 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     private const string BlekingeLan = "DQZd_uYs_oKb";
 
     private const string NotDataIt = "2kLc_pto_DpV";
+    private const string VanligAnstallning = "PFZr_Syz_cUq";
+    private const string Heltid = "6YE1_gAC_R2G";
+
+    // ADR 0166, Amendment 2026-10-11: Personliga assistenter, Elevassistenter, Behandlingsassistenter och socialpedagoger m.fl.
+    private const string PersonalAssistants = "sq3e_WVv_Fjd";
+    private const string StudentAssistants = "XW9L_tA9_WaX";
+    private const string TreatmentAssistants = "BWwk_fYX_S5B";
 
     // Shaped like a concept id, and in no taxonomy snapshot.
     private const string NoSuchConcept = "Zz00_zzz_zzz";
+
+    // A value no taxonomy, row or message holds, so finding it in a log record can only mean the request put it there.
+    private const string Marker = "Qm2297_markor_x";
 
     private readonly MutableFakeDateTimeProvider _clock = new() { UtcNow = DateTimeOffset.UtcNow };
 
@@ -138,7 +152,28 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
     }
 
-    // The taxonomy's road, before any SQL: a value the grammar admits and the taxonomy does not know on that axis.
+    // A key sent twice binds as one comma-joined value, which no axis, distans or page admits.
+    [Theory]
+    [InlineData("municipality", Olofstrom)]
+    [InlineData("region", BlekingeLan)]
+    [InlineData("occupationGroup", DataIt)]
+    [InlineData("employmentType", VanligAnstallning)]
+    [InlineData("worktimeExtent", Heltid)]
+    [InlineData("remote", "true")]
+    [InlineData("page", "1")]
+    public async Task An_axis_distans_or_the_page_sent_twice_is_a_400_and_is_not_stored(string key, string value)
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"{Route}?{key}={value}&{key}={value}", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+    }
+
+    // The taxonomy's road, before any SQL: a value the grammar admits and the taxonomy does not know on that axis. The
+    // occupation groups outside the enabled Data/IT field include the four religious offices and the three groups of ADR
+    // 0166's Amendment 2026-10-11 (Art. 9), which the list never reads.
     [Theory]
     [InlineData("municipality", NoSuchConcept)]
     [InlineData("municipality", "AvNB-uwa-6n6")]
@@ -147,8 +182,17 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     [InlineData("region", Olofstrom)]
     [InlineData("occupationGroup", NoSuchConcept)]
     [InlineData("occupationGroup", NotDataIt)]
+    [InlineData("occupationGroup", ReligiousOccupationGroups.Priests)]
+    [InlineData("occupationGroup", ReligiousOccupationGroups.Pastors)]
+    [InlineData("occupationGroup", ReligiousOccupationGroups.Deacons)]
+    [InlineData("occupationGroup", ReligiousOccupationGroups.LeadersOfReligiousCommunities)]
+    [InlineData("occupationGroup", PersonalAssistants)]
+    [InlineData("occupationGroup", StudentAssistants)]
+    [InlineData("occupationGroup", TreatmentAssistants)]
     [InlineData("employmentType", NoSuchConcept)]
+    [InlineData("employmentType", Heltid)]
     [InlineData("worktimeExtent", NoSuchConcept)]
+    [InlineData("worktimeExtent", VanligAnstallning)]
     public async Task A_value_the_taxonomy_does_not_know_on_its_axis_is_a_404_that_names_nothing_and_is_not_stored(
         string axis, string value)
     {
@@ -159,6 +203,39 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
         (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(value);
+    }
+
+    // A chosen value can name an occupation group, and a group can name a faith or a health condition, so what a visitor
+    // chose reaches no log record on the 404 or the 400 road, nor any body.
+    [Fact]
+    public async Task A_chosen_value_reaches_no_log_record_on_the_404_and_the_400_roads()
+    {
+        var logs = new CapturingLoggerProvider();
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<ILoggerProvider>(logs)));
+        using var client = host.CreateClient();
+        string[] axes = ["municipality", "region", "occupationGroup", "employmentType", "worktimeExtent"];
+
+        foreach (var axis in axes)
+        {
+            using var unknown = await client.GetAsync($"{Route}?{axis}={Marker}", Ct);
+            using var malformed = await client.GetAsync($"{Route}?{axis}={Marker}.", Ct);
+            using var twice = await client.GetAsync($"{Route}?{axis}={Marker}&{axis}={Marker}", Ct);
+
+            unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound, axis);
+            malformed.StatusCode.ShouldBe(HttpStatusCode.BadRequest, axis);
+            twice.StatusCode.ShouldBe(HttpStatusCode.BadRequest, axis);
+            foreach (var response in new[] { unknown, malformed, twice })
+                (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(Marker, Case.Insensitive);
+        }
+
+        var records = logs.Logs.ToList();
+        records.ShouldContain(
+            log => log.AllText.Contains(nameof(GetPublicJuniorItJobAdsQuery), StringComparison.Ordinal),
+            "the pipeline must have logged the query type, or the absence below proves nothing");
+        records.Where(log => log.AllText.Contains(Marker, StringComparison.OrdinalIgnoreCase))
+            .Select(log => $"{log.Category}: {log.Message}")
+            .ShouldBeEmpty();
     }
 
     // A kommun the taxonomy names that no listed junior ad in the shared database carries, read off the list's own options.

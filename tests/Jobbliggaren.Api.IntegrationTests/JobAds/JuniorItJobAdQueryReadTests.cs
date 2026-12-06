@@ -1,6 +1,7 @@
 using System.Data.Common;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.RegularExpressions;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.Common.Abstractions;
@@ -44,7 +45,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// on Postgres is the ordinal order of its lower-case <c>"D"</c> string.
 /// </remarks>
 [Collection(SharedPostgresFixtureGroup.Name)]
-public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) : IAsyncLifetime
+public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Now = new(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
 
@@ -57,6 +58,10 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
     private const string Goteborg = "PVZL_BQT_XtL";
     private const string StockholmsLan = "CifL_Rzy_Mku";
     private const string VastraGotalandsLan = "zdoY_6u5_Krt";
+    private const string VanligAnstallning = "PFZr_Syz_cUq";
+    private const string Tillsvidare = "kpPX_CNN_gDU";
+    private const string Heltid = "6YE1_gAC_R2G";
+    private const string Deltid = "947z_JGS_Uk2";
 
     // Synthetic Platsbanken-shaped ids, outside the shipped reading's range.
     private const string CuratedInField = "90000001";
@@ -387,18 +392,43 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         (await VerdictOfAsync(ad.Id.Value)).ShouldBe((JuniorVerdict.NotJunior, "no-signal"));
     }
 
-    [Fact]
-    public async Task Read_EveryQuery_ReadsTheStoredClassification_UnderTheListedGate_AndReadsANarrowRow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Read_EveryQuery_ReadsTheStoredClassification_UnderTheListedGate_AndReadsANarrowRow(bool everyAxis)
     {
-        await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
+        await AddAsync(Imported(ListedSeat, "Junior utvecklare", Now.AddDays(-1)));
         await ClassifyAsync();
         _commands.Clear();
 
-        await HandleWithoutSweepAsync();
+        var page = (await HandleWithoutSweepAsync(everyAxis ? ListedSeat.Everywhere : PublicJobAdFilter.None))
+            .ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
+        page.Rows.TotalCount.ShouldBe(1, "a view that matches no ad reads no page, so it would send six statements");
         _commands.Commands.Count.ShouldBe(7, "the grouped count, the page, the four option counts and the floor");
+        _commands.Instants.ShouldAllBe(instants => instants.Count == 1 && instants[0] == Now,
+            "every statement of one request reads at that request's one now");
         foreach (var (text, _) in _commands.Commands)
         {
+            // Every read of job_ads, the floor's four included, carries the listed gate and the membership on its own alias.
+            var reads = JobAdsRead().Matches(text);
+            reads.ShouldNotBeEmpty();
+            foreach (Match read in reads)
+            {
+                var ad = read.Groups["ad"].Value;
+                text.ShouldContain(
+                    $"{ad}.external_id IS NOT NULL AND {ad}.external_source IS NOT NULL AND {ad}.external_source = 'Platsbanken' "
+                    + $"AND {ad}.status = 'Active' AND ({ad}.expires_at IS NULL OR {ad}.expires_at >= @now)");
+                Regex.IsMatch(text,
+                        $@"{ad}\.occupation_group_concept_id = ANY \(@groups\) AND EXISTS \(\s+SELECT 1\s+FROM job_ad_junior_assessments AS (?<a>\w+)\s+"
+                        + $@"WHERE \(\k<a>\.decision = 'Junior' OR \(\k<a>\.decision IS NULL AND \k<a>\.verdict = 'Junior'\)\) AND \k<a>\.job_ad_id = {ad}\.id\)",
+                        RegexOptions.CultureInvariant)
+                    .ShouldBeTrue($"the read as {ad} must carry the junior membership");
+            }
+
+            Regex.Count(text, @"\bstatus\b").ShouldBe(reads.Count, "the listed gate's status test, and no other");
+            Regex.Count(text, @"\bjob_ads\b").ShouldBe(reads.Count, "job_ads is read only through a gated FROM");
+
             text.ShouldNotContain("~*", Case.Sensitive, "no regex runs on the request path");
             text.ShouldContain("job_ad_junior_assessments");
             text.ShouldContain("verdict");
@@ -419,6 +449,104 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         _commands.Commands[6].Text.ShouldStartWith("SELECT EXISTS");
         _commands.Commands[6].Text.ShouldContain("organization_number");
         _commands.Results[6].ShouldBe((1, typeof(bool)), "only the floor's outcome leaves the database, never a count per employer");
+    }
+
+    // ---- The listed gate's witnesses (security-auditor, #2297 plan, M1 and m2). A witness is a member in every other
+    // respect, a Data/IT group and the junior verdict the sweep wrote while it was listed, and it carries a value on every
+    // axis that the listed ad does not, so its absence from a view is the gate's doing and not the membership's.
+    //
+    // Each is removed by its producer. Past its deadline: the clock, after the sweep classified it. Archived: the stream's
+    // removal event, or ExpireJobAdsJob. Erased: the aggregate's erasure with the verdict left standing, the state a sweep
+    // tick leaves when its save lands after the erasure committed, which the next tick's purge removes
+    // (ClassifyJuniorJobAdsJob); so no sweep runs between the erasure and the reads, and the test then runs that purge.
+
+    [Theory]
+    [MemberData(nameof(Removals))]
+    public async Task Witness_AMemberThatLeftTheList_ReachesNoRowTotalOrOption_OnAnyView(string removal)
+    {
+        WitnessSeat.Values.Zip(ListedSeat.Values).ShouldAllBe(pair => pair.First != pair.Second,
+            "the witness carries a value on every axis that no listed ad has");
+        var listed = await AddAsync(Imported(ListedSeat, "Junior utvecklare", Now.AddDays(-2)));
+        var deadline = removal is "past its deadline" or "archived by ExpireJobAdsJob" ? Now.AddMinutes(1) : (DateTimeOffset?)null;
+        var witness = Imported(WitnessSeat, "Trainee inom IT", Now.AddDays(-1), deadline);
+        await AddAsync(witness);
+        // No path in src/ gives an ad that was never imported a junior verdict: the sweep reads listed ads only, and such
+        // an ad is never listed. Declared unreachable as a member, so only its absence is asserted.
+        var manual = await AddAsync(NeverImported("Junior utvecklare"));
+        await ClassifyAsync();
+
+        await ShouldAnswerEveryViewAsync([(listed, ListedSeat), (witness.Id.Value, WitnessSeat)], manual);
+
+        switch (removal)
+        {
+            case "archived by the stream's removal event":
+                await ArchiveThroughTheStreamAsync(witness.External!.ExternalId);
+                break;
+            case "past its deadline":
+                _clock.UtcNow = Now.AddMinutes(2);
+                break;
+            case "archived by ExpireJobAdsJob":
+                _clock.UtcNow = Now.AddMinutes(2);
+                await RunExpireJobAdsJobAsync();
+                (await StatusOfAsync(witness.Id.Value)).ShouldBe(JobAdStatus.Archived);
+                break;
+            default:
+                await EraseAsync(witness.Id.Value);
+                break;
+        }
+
+        await ShouldAnswerEveryViewAsync([(listed, ListedSeat)], manual);
+        var plain = await ViewAsync(PublicJobAdFilter.None);
+        plain.Rows.Items.Select(r => r.Id).ShouldBe([listed]);
+        plain.Rows.TotalCount.ShouldBe(1);
+        plain.Options.Municipalities.ShouldContain(o => o.ConceptId == ListedSeat.Kommun && o.Count == 1);
+        plain.Options.Regions.ShouldContain(o => o.ConceptId == ListedSeat.Lan && o.Count == 1);
+        plain.Options.OccupationGroups.ShouldContain(o => o.ConceptId == ListedSeat.Group && o.Count == 1);
+        plain.Options.EmploymentTypes.ShouldContain(o => o.ConceptId == ListedSeat.Employment && o.Count == 1);
+        plain.Options.WorktimeExtents.ShouldContain(o => o.ConceptId == ListedSeat.Worktime && o.Count == 1);
+        (await VerdictOfAsync(witness.Id.Value)).ShouldBe((JuniorVerdict.Junior, "title-junior"),
+            "the witness is still a junior member when it is read; only the gate keeps it out");
+
+        if (removal == "erased")
+        {
+            await ClassifyAsync();
+            (await AssessmentExistsAsync(witness.Id.Value)).ShouldBeFalse("the purge's own predicate takes the erased ad's verdict");
+        }
+    }
+
+    [Fact]
+    public async Task Floor_TheWitnessesThatLeftTheList_NeverLiftIt_OnAnyView()
+    {
+        var seed = AtTheThresholds();
+        seed.RemoveAt(seed.Count - 1);
+        await SeedAsync(seed);
+        var archived = Witness("Trainee A");
+        var expired = Witness("Trainee B", Now.AddMinutes(1));
+        var pastDeadline = Witness("Trainee C", Now.AddMinutes(3));
+        var erased = Witness("Trainee D");
+        JobAd[] witnesses = [archived, expired, pastDeadline, erased];
+        foreach (var ad in witnesses)
+            await AddAsync(ad);
+        await ClassifyAsync();
+        (await ViewAsync(PublicJobAdFilter.None)).FloorHolds.ShouldBeTrue("while they are listed, the witnesses lift it");
+
+        await ArchiveThroughTheStreamAsync(archived.External!.ExternalId);
+        _clock.UtcNow = Now.AddMinutes(2);
+        await RunExpireJobAdsJobAsync();
+        (await StatusOfAsync(expired.Id.Value)).ShouldBe(JobAdStatus.Archived);
+        _clock.UtcNow = Now.AddMinutes(4);
+        (await StatusOfAsync(pastDeadline.Id.Value)).ShouldBe(JobAdStatus.Active);
+        await EraseAsync(erased.Id.Value);
+
+        foreach (var (name, filter) in Views())
+            (await ViewAsync(filter)).FloorHolds.ShouldBeFalse(name);
+        (await FloorReadingAsync())[3].Value.ShouldBe("false", "the merge-day reading leaves them out as well");
+        foreach (var ad in witnesses)
+            (await VerdictOfAsync(ad.Id.Value)).Verdict.ShouldBe(JuniorVerdict.Junior);
+
+        // The twenty-fifth employer's ad, one of the hundred the floor needs.
+        JobAd Witness(string title, DateTimeOffset? expiresAt = null) => Imported(WitnessSeat, title, Now.AddDays(-1), expiresAt,
+            company: EmployerNo(25).Name, organizationNumber: EmployerNo(25).Number);
     }
 
     [Fact]
@@ -791,14 +919,110 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         return await HandleWithoutSweepAsync(kommun, sortBy, page);
     }
 
+    private Task<PublicJuniorItJobAdsPage> HandleWithoutSweepAsync(
+        string? kommun = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1) =>
+        HandleWithoutSweepAsync(PublicJobAdFilter.None with { Municipality = kommun }, sortBy, page);
+
     private async Task<PublicJuniorItJobAdsPage> HandleWithoutSweepAsync(
-        string? kommun = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1)
+        PublicJobAdFilter filter, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1)
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         return await new GetPublicJuniorItJobAdsQueryHandler(Port(db), _taxonomy, Catalog(), _clock)
-            .Handle(new GetPublicJuniorItJobAdsQuery(PublicJobAdFilter.None with { Municipality = kommun }, sortBy, page), Ct);
+            .Handle(new GetPublicJuniorItJobAdsQuery(filter, sortBy, page), Ct);
     }
+
+    /// <summary>The first page of one view, read without a sweep, so a verdict the sweep would purge is still there.</summary>
+    private async Task<PublicJuniorItJobAdsPage.Available> ViewAsync(PublicJobAdFilter filter) =>
+        (await HandleWithoutSweepAsync(filter)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
+
+    /// <summary>
+    /// Every view answers what the <paramref name="live"/> ads alone would give: the rows and the total of the ads that match
+    /// it, and on each axis the ads that match it with that axis left out (kommun, län and distans leave the place out
+    /// together), a chosen value they do not hold offered at 0.
+    /// </summary>
+    private async Task ShouldAnswerEveryViewAsync(IReadOnlyList<(Guid Id, Seat Seat)> live, Guid manual)
+    {
+        foreach (var (name, filter) in Views())
+        {
+            var page = await ViewAsync(filter);
+            var rows = live.Where(ad => ad.Seat.Matches(filter)).Select(ad => ad.Id).ToList();
+
+            page.Rows.Items.Select(r => r.Id).ShouldBe(rows, ignoreOrder: true, customMessage: name);
+            page.Rows.TotalCount.ShouldBe(rows.Count, name);
+            page.Rows.Items.ShouldNotContain(r => r.Id == manual, name);
+            Pairs(page.Options.Municipalities).ShouldBe(Offered(live, filter, Axis.Place, s => s.Kommun, filter.Municipality), name);
+            Pairs(page.Options.Regions).ShouldBe(Offered(live, filter, Axis.Place, s => s.Lan, filter.Region), name);
+            Pairs(page.Options.OccupationGroups)
+                .ShouldBe(Offered(live, filter, Axis.Group, s => s.Group, filter.OccupationGroup), name);
+            Pairs(page.Options.EmploymentTypes)
+                .ShouldBe(Offered(live, filter, Axis.Employment, s => s.Employment, filter.EmploymentType), name);
+            Pairs(page.Options.WorktimeExtents)
+                .ShouldBe(Offered(live, filter, Axis.Worktime, s => s.Worktime, filter.WorktimeExtent), name);
+            page.Options.Remote.ShouldBe(live.Count(ad => ad.Seat.Remote && ad.Seat.Matches(filter, except: Axis.Place)), name);
+        }
+    }
+
+    private static List<(string ConceptId, int Count)> Pairs(IReadOnlyList<PublicJuniorItOptionDto> options) =>
+        [.. options.Select(o => (o.ConceptId, o.Count)).OrderBy(o => o.ConceptId, StringComparer.Ordinal)];
+
+    private static List<(string ConceptId, int Count)> Offered(
+        IReadOnlyList<(Guid Id, Seat Seat)> live, PublicJobAdFilter filter, Axis axis, Func<Seat, string> value, string? chosen)
+    {
+        var counted = live.Where(ad => ad.Seat.Matches(filter, except: axis))
+            .GroupBy(ad => value(ad.Seat))
+            .Select(g => (ConceptId: g.Key, Count: g.Count()))
+            .ToList();
+        if (chosen is not null && counted.All(c => c.ConceptId != chosen))
+            counted.Add((chosen, 0));
+        return [.. counted.OrderBy(c => c.ConceptId, StringComparer.Ordinal)];
+    }
+
+    /// <summary>No axis; distans; and each axis alone, then every axis, at the listed ad's values and at the witness's.</summary>
+    private static IEnumerable<(string Name, PublicJobAdFilter Filter)> Views()
+    {
+        yield return ("no axis", PublicJobAdFilter.None);
+        yield return ("distans", PublicJobAdFilter.None with { Remote = true });
+        foreach (var (whose, seat) in new[] { ("the listed ad's", ListedSeat), ("the witness's", WitnessSeat) })
+        {
+            yield return ($"{whose} kommun", PublicJobAdFilter.None with { Municipality = seat.Kommun });
+            yield return ($"{whose} län", PublicJobAdFilter.None with { Region = seat.Lan });
+            yield return ($"{whose} group", PublicJobAdFilter.None with { OccupationGroup = seat.Group });
+            yield return ($"{whose} employment type", PublicJobAdFilter.None with { EmploymentType = seat.Employment });
+            yield return ($"{whose} worktime extent", PublicJobAdFilter.None with { WorktimeExtent = seat.Worktime });
+            yield return ($"every axis at {whose} values", seat.Everywhere);
+        }
+    }
+
+    private enum Axis
+    {
+        Place,
+        Group,
+        Employment,
+        Worktime,
+    }
+
+    /// <summary>An ad's value on each of the six public axes.</summary>
+    private sealed record Seat(string Kommun, string Lan, bool Remote, string Group, string Employment, string Worktime)
+    {
+        public PublicJobAdFilter Everywhere => new(
+            Municipality: Kommun, Region: Lan, Remote: Remote, OccupationGroup: Group, EmploymentType: Employment,
+            WorktimeExtent: Worktime);
+
+        public IEnumerable<string> Values => [Kommun, Lan, Remote ? "distans" : "på plats", Group, Employment, Worktime];
+
+        /// <summary>The shared filter's reading: the place axes are one union, each other axis must hold.</summary>
+        public bool Matches(PublicJobAdFilter filter, Axis? except = null) =>
+            (except == Axis.Place
+             || filter is { Municipality: null, Region: null, Remote: false }
+             || filter.Municipality == Kommun || filter.Region == Lan || (filter.Remote && Remote))
+            && (except == Axis.Group || filter.OccupationGroup is null || filter.OccupationGroup == Group)
+            && (except == Axis.Employment || filter.EmploymentType is null || filter.EmploymentType == Employment)
+            && (except == Axis.Worktime || filter.WorktimeExtent is null || filter.WorktimeExtent == Worktime);
+    }
+
+    private static readonly Seat ListedSeat = new(Stockholm, StockholmsLan, false, DataIt, VanligAnstallning, Heltid);
+    private static readonly Seat WitnessSeat = new(Goteborg, VastraGotalandsLan, true, OtherDataIt, Tillsvidare, Deltid);
 
     private JuniorFieldResolver Catalog() => new([_rules], _taxonomy);
 
@@ -894,6 +1118,13 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         await db.SaveChangesAsync(Ct);
     }
 
+    private async Task<bool> AssessmentExistsAsync(Guid id)
+    {
+        using var scope = _provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.JuniorAssessments.AsNoTracking().AnyAsync(a => a.Id == new JobAdId(id), Ct);
+    }
+
     private async Task<JobAdStatus> StatusOfAsync(Guid id)
     {
         using var scope = _provider.CreateScope();
@@ -901,10 +1132,19 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         return await db.JobAds.AsNoTracking().Where(j => j.Id == new JobAdId(id)).Select(j => j.Status).SingleAsync(Ct);
     }
 
+    /// <summary>An imported ad holding <paramref name="seat"/>'s value on every axis.</summary>
+    private JobAd Imported(
+        Seat seat, string title, DateTimeOffset publishedAt, DateTimeOffset? expiresAt = null,
+        string company = "Exempelbolaget AB", string? organizationNumber = null) =>
+        Imported(title, seat.Group, seat.Kommun, seat.Lan, publishedAt, expiresAt, company: company,
+            organizationNumber: organizationNumber, employmentType: seat.Employment, worktimeExtent: seat.Worktime,
+            remote: seat.Remote);
+
     private JobAd Imported(
         string title, string? group, string? kommun, string? lan, DateTimeOffset publishedAt,
         DateTimeOffset? expiresAt = null, string? externalId = null, string description = "Vi söker en utvecklare.",
-        string company = "Exempelbolaget AB", string? organizationNumber = null)
+        string company = "Exempelbolaget AB", string? organizationNumber = null, string? employmentType = null,
+        string? worktimeExtent = null, bool? remote = null)
     {
         externalId ??= $"8{Interlocked.Increment(ref _externalIds):D7}";
         return JobAd.Import(
@@ -915,7 +1155,8 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
             external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
             rawPayload: $"{{\"id\":\"{externalId}\"}}",
             facets: TestFacets.From(
-                occupationGroup: group, municipality: kommun, region: lan, organizationNumber: organizationNumber),
+                occupationGroup: group, municipality: kommun, region: lan, employmentType: employmentType,
+                worktimeExtent: worktimeExtent, organizationNumber: organizationNumber, remote: remote),
             declaredContacts: [],
             publishedAt: publishedAt,
             expiresAt: expiresAt,
@@ -929,18 +1170,27 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
             title, Company.Create("Exempelbolaget AB").Value, "Text som någon skrev själv.",
             "https://example.com/jobb/1", JobSource.Platsbanken, Now.AddHours(-1), null, _clock).Value;
 
+    [GeneratedRegex(@"FROM job_ads AS (?<ad>\w+)", RegexOptions.CultureInvariant)]
+    private static partial Regex JobAdsRead();
+
     /// <summary>
-    /// The text and the string parameter values of every command that reads <c>job_ads</c>, in order, and the shape of
-    /// each one's result: its number of columns and the type of the first.
+    /// The text and the string parameter values of every command that reads <c>job_ads</c>, in order, its instant
+    /// parameters, and the shape of each one's result: its number of columns and the type of the first.
     /// </summary>
     private sealed class CommandCapture : DbCommandInterceptor
     {
         private readonly List<(string Text, IReadOnlyList<string> Parameters)> _commands = [];
+        private readonly List<IReadOnlyList<DateTimeOffset>> _instants = [];
         private readonly List<(int Columns, Type? FirstColumn)> _results = [];
 
         public IReadOnlyList<(string Text, IReadOnlyList<string> Parameters)> Commands
         {
             get { lock (_commands) return [.. _commands]; }
+        }
+
+        public IReadOnlyList<IReadOnlyList<DateTimeOffset>> Instants
+        {
+            get { lock (_commands) return [.. _instants]; }
         }
 
         public IReadOnlyList<(int Columns, Type? FirstColumn)> Results
@@ -953,6 +1203,7 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
             lock (_commands)
             {
                 _commands.Clear();
+                _instants.Clear();
                 _results.Clear();
             }
         }
@@ -982,7 +1233,18 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
                         IEnumerable<string> values => values,
                         _ => Array.Empty<string>(),
                     })];
-                lock (_commands) _commands.Add((command.CommandText, parameters));
+                IReadOnlyList<DateTimeOffset> instants =
+                    [.. command.Parameters.Cast<DbParameter>().SelectMany(p => p.Value switch
+                    {
+                        DateTimeOffset instant => new[] { instant },
+                        DateTime instant => new[] { new DateTimeOffset(DateTime.SpecifyKind(instant, DateTimeKind.Utc)) },
+                        _ => Array.Empty<DateTimeOffset>(),
+                    })];
+                lock (_commands)
+                {
+                    _commands.Add((command.CommandText, parameters));
+                    _instants.Add(instants);
+                }
             }
 
             return ValueTask.FromResult(result);

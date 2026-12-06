@@ -457,6 +457,66 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
             Page(Now, Stockholm, JobAdSortBy.ExpiresAtAsc, 0, PublicJuniorItJobAdLimits.PageSize).ToQueryString()));
     }
 
+    [Fact]
+    public async Task TheDefaultView_AndTheHeroCount_SendPrOnesStatements()
+    {
+        await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
+        await ClassifyAsync();
+        _commands.Clear();
+
+        await HandleWithoutSweepAsync();
+        var sent = _commands.Commands;
+        _commands.Clear();
+
+        using (var heroScope = _provider.CreateScope())
+        {
+            var heroDb = heroScope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await new Jobbliggaren.Application.JobAds.Queries.GetJuniorItJobAdCount.GetJuniorItJobAdCountQueryHandler(
+                    new JuniorItJobAdQuery(heroDb, Catalog()), _clock)
+                .Handle(new Jobbliggaren.Application.JobAds.Queries.GetJuniorItJobAdCount.GetJuniorItJobAdCountQuery(), Ct);
+        }
+
+        var hero = _commands.Commands;
+        _commands.Clear();
+
+        // #2293 PR 1's three chains, written out by hand and sent through the same interceptor.
+        using var scope = _provider.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var groups = JuniorMembership.GroupsOf(await Catalog().ResolveEnabledAsync(Ct));
+        IQueryable<JobAd> Listed(DateTimeOffset now) => db.JobAds
+            .AsNoTracking()
+            .Where(Jobbliggaren.Application.JobAds.Publication.JobAdPublication.IsListed(now))
+            .Where(JuniorMembership.Of(db.JuniorAssessments, groups));
+        IQueryable<Jobbliggaren.Application.JobAds.Abstractions.JuniorItJobAdRow> Page(
+            DateTimeOffset now, JobAdSortBy sortBy, int skip, int take) => JobAdSearchComposition
+            .ApplySort(Listed(now), sortBy,
+                new ResolvedSearchText(null, [], Jobbliggaren.Application.JobAds.Abstractions.TaxonomyLabelMatchDto.Empty))
+            .Skip(skip)
+            .Take(take)
+            .Select(j => new Jobbliggaren.Application.JobAds.Abstractions.JuniorItJobAdRow(
+                j.Id.Value, j.Title, j.Company.Name, j.MunicipalityConceptId, j.RegionConceptId, j.PublishedAt, j.ExpiresAt));
+
+        await Listed(Now)
+            .GroupBy(j => j.MunicipalityConceptId)
+            .Select(g => new Jobbliggaren.Application.JobAds.Abstractions.JuniorItMunicipalityCount(g.Key, g.Count()))
+            .ToListAsync(Ct);
+        await Page(Now, JobAdSortBy.PublishedAtDesc, 0, PublicJuniorItJobAdLimits.PageSize).ToListAsync(Ct);
+        await Jobbliggaren.Application.JobAds.Publication.PublicListFloor.Outcome(Listed(Now)).AnyAsync(Ct);
+        var expected = _commands.Commands;
+
+        expected.Count.ShouldBe(3);
+        sent.Count.ShouldBe(3, "the grouped count, the page and the floor");
+        for (var i = 0; i < 3; i++)
+        {
+            sent[i].Text.ShouldBe(expected[i].Text);
+            sent[i].Parameters.ShouldBe(expected[i].Parameters);
+        }
+
+        hero.Count.ShouldBe(1, "the hero count is the list's grouped count, one statement");
+        hero[0].Text.ShouldBe(expected[0].Text);
+        hero[0].Parameters.ShouldBe(expected[0].Parameters);
+    }
+
     // ToQueryString leads with one comment line per parameter, which the command as sent does not carry; the line breaks
     // are the platform's in one and not the other.
     private static string StatementOf(string sql) =>

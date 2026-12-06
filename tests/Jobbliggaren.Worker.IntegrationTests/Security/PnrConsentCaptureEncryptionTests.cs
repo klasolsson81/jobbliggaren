@@ -13,6 +13,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,6 +132,7 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
             deriver,
             experienceDeriver,
             skillResolver,
+            NeverProposedSkillConceptsLoader.Load(),
             scope.ServiceProvider.GetRequiredService<IBinaryFieldSealer>(),
             correlation,
             requestContext);

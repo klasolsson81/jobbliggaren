@@ -1,5 +1,7 @@
+using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Infrastructure;
 using Jobbliggaren.Infrastructure.Resumes.Import;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -25,19 +27,32 @@ public class CvImportChainRegistrationParityTests
             hosted.Lifetime.ShouldBe(replayed.Lifetime, replayed.ServiceType.Name);
             hosted.ImplementationType.ShouldBe(replayed.ImplementationType, replayed.ServiceType.Name);
             (hosted.ImplementationFactory is null).ShouldBe(replayed.ImplementationFactory is null, replayed.ServiceType.Name);
+            hosted.ImplementationInstance?.GetType()
+                .ShouldBe(replayed.ImplementationInstance?.GetType(), replayed.ServiceType.Name);
         }
     }
 
     [Fact]
-    public void TheChainModule_RegistersTheReadModelTheIndexesTheDeriverAndTheResolver()
+    public void TheChainModule_RegistersTheReadModelTheIndexesTheDeriverTheResolverAndTheNeverProposedConcepts()
     {
         new ServiceCollection().AddCvImportChain()
             .Select(descriptor => descriptor.ServiceType.Name)
             .Order(StringComparer.Ordinal)
             .ShouldBe(
             [
-                "IOccupationCodeDeriver", "ISkillResolver", "ITaxonomyReadModel", "OccupationNameIndex",
-                "SkillTaxonomyIndex", "TaxonomyReadModel",
+                "INeverProposedSkillConcepts", "IOccupationCodeDeriver", "ISkillResolver", "ITaxonomyReadModel",
+                "OccupationNameIndex", "SkillTaxonomyIndex", "TaxonomyReadModel",
             ]);
+    }
+
+    // An instance, built from the committed artefact when the module is called: a malformed artefact
+    // stops the host at registration, and no substitute can stand in for the list (#2365, K3 (A)).
+    [Fact]
+    public void TheNeverProposedConcepts_AreTheLoadedArtefact_RegisteredAsAnInstance()
+    {
+        var descriptor = new ServiceCollection().AddCvImportChain()
+            .Single(d => d.ServiceType == typeof(INeverProposedSkillConcepts));
+
+        descriptor.ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>();
     }
 }

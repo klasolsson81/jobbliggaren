@@ -1,11 +1,13 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Application.Common.Security;
+using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Resumes.Replay;
 using Jobbliggaren.Infrastructure.Security;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,6 +48,15 @@ public class CvImportReplayCompositionTests
             new ServiceProviderOptions { ValidateOnBuild = true, ValidateScopes = true });
 
         provider.GetRequiredService<CvImportReplayRunner>().ShouldNotBeNull();
+    }
+
+    // The replay's chain drops the same concepts as the import: it holds the loaded artefact, as the
+    // hosts' module does (#2365, K3 (A)).
+    [Fact]
+    public void TheContainer_HoldsTheLoadedNeverProposedConcepts()
+    {
+        Compose().Single(descriptor => descriptor.ServiceType == typeof(INeverProposedSkillConcepts))
+            .ImplementationInstance.ShouldBeOfType<NeverProposedSkillConcepts>();
     }
 
     [Theory]

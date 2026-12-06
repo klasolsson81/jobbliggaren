@@ -1110,6 +1110,16 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
+    /// The open junior IT list's bulkhead (#2297): the calls <c>GET /api/v1/public/job-ads/junior</c> may have in
+    /// flight at once, across every address, in the global limiter beside the per-address bucket above. A call that
+    /// finds every permit taken is refused at once with a 429 and spends no address's token.
+    /// </summary>
+    public ConcurrencyPolicyOptions PublicJobAdJuniorItBulkhead { get; init; } = new()
+    {
+        PermitLimit = 8,
+    };
+
+    /// <summary>
     /// GET /api/v1/job-ads/junior-it-count (ADR 0188, #2265) — the count behind the junior quick link in the /jobb
     /// hero, for a signed-in user. Its own bucket: <see cref="FacetCounts"/> is priced on the popovers' bursts, and a
     /// read that fires once per render must not share it (senior-cto-advisor B4); <see cref="ListRead"/> is the list's
@@ -1152,6 +1162,15 @@ public sealed class RateLimitingOptions
         PermitLimit = 60,
         WindowSeconds = 60,
     };
+
+    /// <summary>
+    /// A route's concurrency limit: the calls it may have in flight at once. It has no queue, and the queue's length
+    /// is fixed in code rather than bound, so configuration can never turn shedding into queueing.
+    /// </summary>
+    public sealed class ConcurrencyPolicyOptions
+    {
+        public int PermitLimit { get; init; }
+    }
 
     public sealed class PolicyOptions
     {

@@ -60,6 +60,8 @@ public static partial class RateLimitingExtensions
     public const string JobAdJuniorItCountPolicy = "job-ad-junior-it-count";
     public const string NotificationFeedMarkThroughPolicy = "notification-feed-mark-through";
 
+    private const string PublicJobAdJuniorItBulkheadPartition = "public-job-ad-junior-it-bulkhead";
+
     [LoggerMessage(2001, LogLevel.Warning,
         "Rate limit exceeded. Path={Path} Method={Method}")]
     private static partial void LogRateLimitExceeded(
@@ -76,13 +78,19 @@ public static partial class RateLimitingExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName == FeedbackSubmitPolicy
-                    ? RateLimitPartition.GetConcurrencyLimiter("feedback-ingress", _ => new ConcurrencyLimiterOptions
-                    {
-                        PermitLimit = 2,
-                        QueueLimit = 0,
-                    })
-                    : RateLimitPartition.GetNoLimiter("other-endpoints"));
+                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName switch
+                {
+                    FeedbackSubmitPolicy => RateLimitPartition.GetConcurrencyLimiter("feedback-ingress", _ =>
+                        new ConcurrencyLimiterOptions
+                        {
+                            PermitLimit = 2,
+                            QueueLimit = 0,
+                        }),
+                    PublicJobAdJuniorItPolicy => RateLimitPartition.GetConcurrencyLimiter(
+                        PublicJobAdJuniorItBulkheadPartition,
+                        _ => RouteBulkheadOptions(rateLimitOpts.PublicJobAdJuniorItBulkhead)),
+                    _ => RateLimitPartition.GetNoLimiter("other-endpoints"),
+                });
 
             // OnRejected — strukturerad warning + Retry-After-header (Sec-Major-3).
             // Loggar inte PII (klient-IP är personuppgift per GDPR Recital 30; email/
@@ -903,6 +911,13 @@ public static partial class RateLimitingExtensions
 
         return RateLimitPartition.GetTokenBucketLimiter(userId, _ => PerUserTokenBucketOptions(policy));
     }
+
+    internal static ConcurrencyLimiterOptions RouteBulkheadOptions(RateLimitingOptions.ConcurrencyPolicyOptions policy) =>
+        new()
+        {
+            PermitLimit = policy.PermitLimit,
+            QueueLimit = 0,
+        };
 
     internal static TokenBucketRateLimiterOptions PerUserTokenBucketOptions(RateLimitingOptions.PolicyOptions policy) =>
         new()

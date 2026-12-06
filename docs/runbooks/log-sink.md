@@ -25,8 +25,7 @@ The target moved to Scaleway on 2026-12-01, and two measurements replace the OVH
 **Cannot delete is not survives.** The bucket is unversioned, so a key that may write a name may
 overwrite it. Once #2359 lets the box write `hostlogs/`, an attacker holding the box's key can
 replace every archive object it can name. That is `security-auditor`'s open Major against the
-backup (2026-11-30), and its repair is versioning, switched on once the privacy text that states
-its bounds is live (`vps-deploy-stack.md` row 27f′). Until row 27f′ is read the archive is a durable corpus
+backup (2026-11-30), and its repair is versioning (`vps-deploy-stack.md` row 27f′). Until row 27f′ is read the archive is a durable corpus
 against **accident and a lower-privilege attacker**, and not against the ADR 0123 root attacker. `jobbliggaren-logship.sh`'s
 header carries the same warning, deliberately, so the two cannot drift apart.
 

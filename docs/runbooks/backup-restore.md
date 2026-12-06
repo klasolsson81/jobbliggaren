@@ -528,8 +528,7 @@ scenario that matters.
 The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
 **It can still overwrite every object it can name, because the bucket is unversioned**, so a
 compromised box can destroy the backup history. `security-auditor` graded that Major on
-2026-11-30; it is open, not accepted, and its repair is versioning, switched on once the privacy
-text stating these bounds is live (row 27f′). The Major closes on row 27f′'s readings, not on the
+2026-11-30; it is open, not accepted, and its repair is versioning (row 27f′). The Major closes on row 27f′'s readings, not on the
 switch, and #197 does not close before it.
 
 **`deks/` outlives `main/`, and that ordering is the invariant.** Two of the target's rules:
@@ -615,7 +614,7 @@ an attacker who can write can spend that extra retention, and on `deks/` it dela
 - **Measured refusals for the box's key (row 27d′):** delete, abort multipart, any write outside
   `main/` and `deks/` (including `hostlogs/`), object ACL, object tagging, listing outside `deks/`,
   and every bucket-level write (lifecycle, versioning, policy, Object Lock, delete bucket). On a
-  versioned disposable bucket under the same IAM application (TBD-27D-DATE), also every call that
+  versioned disposable bucket under the same IAM application (2026-12-06), also every call that
   names a version (read, list, delete, and a copy from a prior version), suspending versioning, and
   a batch delete. Only the owner reaches a noncurrent version.
 
@@ -941,7 +940,7 @@ a date is a claim that cannot be told from one that has decayed.
    instead of its absence.)* **That measurement was OVH's, and the target changed 2026-12-01.**
    On Scaleway, Object Lock can be enabled on an existing bucket, so the closure no longer holds;
    what holds instead is that the box's key is refused `PutObjectLockConfiguration`, on an
-   unversioned bucket (2026-12-01) and on a versioned one (TBD-27D-DATE; row 27d′).
+   unversioned bucket (2026-12-01) and on a versioned one (2026-12-06; row 27d′).
 3. **Whether `rclone` can report a usable checksum for a streamed object on the chosen target.**
    The DEK promotion compares a full read-back rather than a remote hash precisely because this
    is unmeasured; if the read-back proves expensive at scale, that is when to measure it.
@@ -973,7 +972,7 @@ a date is a claim that cannot be told from one that has decayed.
    "is a stopped job ever noticed" question that briefly occupied this slot is not an unmeasured
    premise at all — it is measured and owned by #1175, and §7 already says so.)*
    **Reopened by design 2026-12-05 (#197 versioning):** the bucket is switched to versioning,
-   bucket-wide, once the privacy text stating its bounds is live (row 27f′). From then the
+   bucket-wide (row 27f′). From then the
    noncurrent class arises for `deks/` too, bounded by its noncurrent rule (§4 Retention).
 7. **A failed run can leave a truncated object offsite, and the box cannot remove it.** If `age`
    or `pg_dump` dies mid-stream, `rclone` has already opened the destination and writes what it

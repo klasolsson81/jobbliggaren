@@ -1439,8 +1439,8 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   `jobbliggaren-backups`, region `fr-par`, med **provider-verkställda** livscykelregler, spårade i
   `deploy/backup/scaleway-lifecycle.json` och förklarade i `backup-restore.md` §4 Retention (en
   lika kort eller kortare regel över `deks/` än över `main/` hade kunnat radera nycklarna före
-  ciphertexten). Object Lock **av**, och slås aldrig på. Versioneringen slås på först när
-  integritetstexten som anger dess gränser är live (`vps-deploy-stack.md` §5 rad 27f′). Lådans nyckel **kan inte radera**, mätt som effekt
+  ciphertexten). Object Lock **av**, och slås aldrig på. Versioneringen slås på vid bytet på
+  `vps-deploy-stack.md` §5 rad 27f′. Lådans nyckel **kan inte radera**, mätt som effekt
   2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har bara
   `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
   `deks/` och bara från lådans egna adresser (Klas 2026-12-01, rad 27c′). OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.

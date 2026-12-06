@@ -495,12 +495,12 @@ the escrow copy of its config reads the remote from anywhere else. Four readings
    `main/` artefact's name. If it is behind, some run's DEK leg failed after its main artefact
    uploaded, and the newest main artefact is unusable until the next successful run repairs the
    pairing — `deks/` is the half a `main`-only listing cannot see.
-2. **Every `main/` key has exactly one data version.** The nightly run never writes a `main/` name
+2. **No `main/` key has more than one data version.** The nightly run never writes a `main/` name
    twice, so a second version is an overwrite.
 3. **A delete marker under `main/` is dated no earlier than `main/`'s expiry after the stamp in its
    own key name** (the table in Retention below), whether or not a version is left behind it. A
    younger one is a deletion no rule made.
-4. **No `deks/` version is older than 4 days.** This is also the running measurement that a
+4. **No noncurrent `deks/` version is older than 4 days.** This is also the running measurement that a
    replaced DEK generation leaves what we hold on the schedule the privacy policy states.
 
 A failure of 2, 3 or 4 is the incident below, not a question for the next check.
@@ -527,10 +527,11 @@ export, which is what Art. 5(2) accountability asks for, whereas a prune journal
 write about ourselves, and its integrity depends on the very box that would be compromised in the
 scenario that matters.
 The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
-**It can still overwrite every object it can name, because the bucket is unversioned**, so a
-compromised box can destroy the backup history. `security-auditor` graded that Major on
-2026-11-30; it is open, not accepted, and its repair is versioning (row 27f′). The Major closes on row 27f′'s readings, not on the
-switch, and #197 does not close before it.
+**It can still overwrite every object it can name, because the bucket is unversioned until row
+27f′'s switch**, so a compromised box can destroy the backup history.
+`security-auditor` graded that Major on 2026-11-30; it is open, not accepted, and its repair is
+versioning (row 27f′). The Major closes on row 27f′'s readings, not on the switch, and #197 does
+not close before it.
 
 **`deks/` outlives `main/`, and that ordering is the invariant.** Two of the target's rules:
 `k4-main-artefacts-30-days` (`main/`) and `deks-outlive-main-90-days` (`deks/`), held in that

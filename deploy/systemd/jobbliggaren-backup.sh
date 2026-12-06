@@ -27,7 +27,7 @@
 #
 # THE CREDENTIAL CANNOT DELETE, MEASURED 2026-12-01 against the Scaleway target
 # (vps-deploy-stack.md §5 row 27d′): delete, abort and every bucket-level write are refused.
-# CANNOT DELETE IS NOT CANNOT DESTROY. The bucket is unversioned, so PutObject overwrites every
+# CANNOT DELETE IS NOT CANNOT DESTROY. PutObject overwrites every
 # name this script writes — security-auditor's open Major (2026-11-30), repaired by versioning.
 #
 # THE BOX APPENDS AND NEVER PRUNES (D5). Retention of main artefacts is the target's own

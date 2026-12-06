@@ -17,7 +17,7 @@
 # THE ROOT-SURVIVAL PROPERTY IS NOT IN FORCE, AND THIS SCRIPT MUST NOT BE READ AS DELIVERING IT.
 # On the Scaleway target (2026-12-01, vps-deploy-stack.md §5 row 27d′) the credential cannot
 # delete, and the bucket policy refuses it any write under `hostlogs/` until #2359 widens it.
-# Once it may write there it may also overwrite, because the bucket is unversioned, so an attacker
+# Once it may write there it may also overwrite, so an attacker
 # holding this box's credential can still replace the off-box copy. The archive is therefore a
 # durable corpus against ACCIDENT and against a lower-privilege attacker, and not against the
 # ADR 0123 root attacker. Same discipline the backup script applies to the same credential.

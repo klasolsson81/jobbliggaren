@@ -43,6 +43,12 @@ public class BackupTargetConfigPinTests
     private const string MainPrefix = "main/";
     private const string DeksPrefix = "deks/";
 
+    // The four retention numbers content-legal.json publishes (privacy.sections[14].paragraphs[1], sv and en).
+    private const int PublishedMainDays = 30;
+    private const int PublishedMainNoncurrentDays = 7;
+    private const int PublishedDeksDays = 90;
+    private const int PublishedDeksNoncurrentDays = 1;
+
     private static readonly string[] RuleKeys =
         ["ID", "Status", "Filter", "Expiration", "NoncurrentVersionExpiration", "AbortIncompleteMultipartUpload"];
 
@@ -67,25 +73,37 @@ public class BackupTargetConfigPinTests
     [Theory]
     // Lifecycle
     [InlineData("lifecycle-not-a-rule-list", "L1")]
+    [InlineData("lifecycle-gains-a-non-object-rule", "L1")]
     [InlineData("main-gains-newer-noncurrent-versions", "L2")]
     [InlineData("main-gains-transitions", "L2")]
     [InlineData("main-filter-gains-a-tag", "L2")]
     [InlineData("main-noncurrent-days-zero", "L2")]
     [InlineData("main-expiration-gains-a-date", "L2")]
+    [InlineData("abort-days-zero", "L2")]
     [InlineData("deks-rule-disabled", "L3")]
     [InlineData("deks-reuses-the-main-id", "L4")]
+    [InlineData("deks-rule-loses-its-id", "L4")]
     [InlineData("a-second-main-rule", "L5")]
+    [InlineData("deks-shadowed-by-a-shorter-prefix", "L5")]
     [InlineData("main-loses-noncurrent", "L6")]
     [InlineData("deks-loses-expiration", "L6")]
     [InlineData("box-gains-a-prefix-with-no-rule", "L6")]
+    [InlineData("box-gains-a-nested-prefix-with-no-rule", "L6")]
     [InlineData("whole-bucket-rule-expires-current-versions", "L7")]
     [InlineData("whole-bucket-rule-expires-noncurrent-versions", "L7")]
     [InlineData("whole-bucket-delete-marker-rule-added", "L8")]
     [InlineData("prefix-delete-marker-rule-added", "L8")]
     [InlineData("no-multipart-abort-rule", "L9")]
+    [InlineData("a-second-multipart-abort-rule", "L9")]
     [InlineData("deks-expire-with-main", "L10")]
+    [InlineData("deks-keeps-replaced-versions-longer-than-main", "L11")]
+    [InlineData("main-days-changed", "L12")]
+    [InlineData("main-noncurrent-days-changed", "L12")]
+    [InlineData("deks-days-changed", "L12")]
+    [InlineData("deks-noncurrent-days-changed", "L12")]
     // Policy
     [InlineData("policy-version-changed", "P1")]
+    [InlineData("policy-statement-not-an-array", "P1")]
     [InlineData("owner-statement-denies", "P2")]
     [InlineData("box-statement-gains-not-action", "P3")]
     [InlineData("policy-gains-an-unknown-element", "P3")]
@@ -98,15 +116,22 @@ public class BackupTargetConfigPinTests
     [InlineData("list-statement-gains-an-object-action", "P6")]
     [InlineData("box-object-statement-loses-source-ip", "P7")]
     [InlineData("box-list-statement-loses-secure-transport", "P7")]
+    [InlineData("box-statement-loses-its-condition", "P7")]
     [InlineData("box-statements-carry-different-addresses", "P7")]
     [InlineData("box-statement-gains-not-ip-address", "P7")]
     [InlineData("box-v6-widened-to-a-64", "P8")]
     [InlineData("box-v4-address-missing", "P8")]
     [InlineData("box-v6-address-not-canonical", "P8")]
+    [InlineData("box-v4-address-not-a-cidr", "P8")]
     [InlineData("owner-statement-gains-a-condition", "P9")]
+    [InlineData("owner-statement-removed", "P9")]
+    [InlineData("owner-action-narrowed-to-get", "P9")]
+    [InlineData("owner-loses-the-object-resource", "P9")]
+    [InlineData("a-second-owner-statement", "P9")]
     [InlineData("box-writes-the-whole-bucket", "P10")]
     [InlineData("owner-resource-names-another-bucket", "P10")]
     [InlineData("box-action-in-an-unknown-form", "P11")]
+    [InlineData("policy-gains-a-non-object-statement", "P11")]
     [InlineData("box-loses-its-deks-write", "P12")]
     public void EachRule_FiresOnItsOwnCounterfactual(string mutation, string expectedCode)
     {
@@ -158,6 +183,7 @@ public class BackupTargetConfigPinTests
         }
 
         var boxAddressSets = new List<string>();
+        var ownerStatements = 0;
 
         foreach (var node in statements)
         {
@@ -214,6 +240,17 @@ public class BackupTargetConfigPinTests
 
             if (isOwner)
             {
+                ownerStatements++;
+                if (!actions.SequenceEqual(["s3:*"])
+                    || !resources.Contains(Bucket)
+                    || !resources.Contains(Bucket + "/*"))
+                {
+                    violations.Add(
+                        $"P9 {sid}: the owner holds s3:* on {Bucket} and {Bucket}/*. The policy is " +
+                        "deny-by-default, so a narrower grant takes away the owner's noncurrent " +
+                        "restore and incident stop.");
+                }
+
                 if (statement["Condition"] is not null)
                 {
                     violations.Add(
@@ -226,6 +263,14 @@ public class BackupTargetConfigPinTests
             }
 
             CheckBoxStatement(sid, statement, actions, resources, boxWritePrefixes, boxAddressSets, violations);
+        }
+
+        if (ownerStatements != 1)
+        {
+            violations.Add(
+                $"P9 the policy carries exactly one owner statement, but has {ownerStatements}. The " +
+                "owner is the only reader of a noncurrent version and the only one who can stop " +
+                "the lifecycle in an incident.");
         }
 
         if (boxAddressSets.Distinct(StringComparer.Ordinal).Count() > 1)
@@ -320,7 +365,7 @@ public class BackupTargetConfigPinTests
 
         foreach (var resource in resources)
         {
-            var match = Regex.Match(resource, "^" + Regex.Escape(Bucket) + "/([a-z0-9-]+)/\\*$");
+            var match = Regex.Match(resource, "^" + Regex.Escape(Bucket) + "/([a-z0-9-]+(?:/[a-z0-9-]+)*)/\\*$");
             if (!match.Success)
             {
                 violations.Add(
@@ -466,16 +511,53 @@ public class BackupTargetConfigPinTests
             }
         }
 
-        if (byPrefix.TryGetValue(MainPrefix, out var main)
-            && byPrefix.TryGetValue(DeksPrefix, out var deks)
-            && main.Days is not null
-            && deks.Days is not null
-            && deks.Days <= main.Days)
+        var prefixes = byPrefix.Keys.Order(StringComparer.Ordinal).ToList();
+        foreach (var shorter in prefixes)
+        {
+            foreach (var longer in prefixes.Where(other =>
+                         other != shorter && other.StartsWith(shorter, StringComparison.Ordinal)))
+            {
+                violations.Add(
+                    $"L5 '{shorter}' and '{longer}' overlap; which rule applies to an object under " +
+                    "both is not documented");
+            }
+        }
+
+        byPrefix.TryGetValue(MainPrefix, out var main);
+        byPrefix.TryGetValue(DeksPrefix, out var deks);
+
+        if (main?.Days is { } mainDays && deks?.Days is { } deksDays && deksDays <= mainDays)
         {
             violations.Add(
-                $"L10 '{DeksPrefix}' expires after {deks.Days} days and '{MainPrefix}' after " +
-                $"{main.Days}. The key copy must outlive the artefacts it opens, or a surviving " +
+                $"L10 '{DeksPrefix}' expires after {deksDays} days and '{MainPrefix}' after " +
+                $"{mainDays}. The key copy must outlive the artefacts it opens, or a surviving " +
                 "artefact has nothing to open it with (docs/runbooks/backup-restore.md §Retention).");
+        }
+
+        if (main?.NoncurrentDays is { } mainNoncurrent
+            && deks?.NoncurrentDays is { } deksNoncurrent
+            && deksNoncurrent > mainNoncurrent)
+        {
+            violations.Add(
+                $"L11 '{DeksPrefix}' keeps a replaced version {deksNoncurrent} days and '{MainPrefix}' " +
+                $"{mainNoncurrent}. An old DEK generation is never needed while the database lives, and " +
+                "each day it is kept delays crypto-erasure in the copies (backup-restore.md §Retention).");
+        }
+
+        foreach (var (prefix, field, actual, published) in new (string, string, int?, int)[]
+                 {
+                     (MainPrefix, "Expiration.Days", main?.Days, PublishedMainDays),
+                     (MainPrefix, "NoncurrentDays", main?.NoncurrentDays, PublishedMainNoncurrentDays),
+                     (DeksPrefix, "Expiration.Days", deks?.Days, PublishedDeksDays),
+                     (DeksPrefix, "NoncurrentDays", deks?.NoncurrentDays, PublishedDeksNoncurrentDays),
+                 })
+        {
+            if (actual is not null && actual != published)
+            {
+                violations.Add(
+                    $"L12 '{prefix}' {field} is {actual}, but the privacy policy publishes {published} " +
+                    "(content-legal.json privacy.sections[14].paragraphs[1]). Change both in one PR.");
+            }
         }
     }
 
@@ -545,6 +627,47 @@ public class BackupTargetConfigPinTests
             case "lifecycle-not-a-rule-list":
                 lifecycle.AsObject()["Rule"] = new JsonArray();
                 break;
+            case "lifecycle-gains-a-non-object-rule":
+                rules.Add("not-a-rule");
+                break;
+            case "abort-days-zero":
+                AbortRule(rules)["AbortIncompleteMultipartUpload"]!.AsObject()["DaysAfterInitiation"] = 0;
+                break;
+            case "deks-rule-loses-its-id":
+                RuleFor(rules, DeksPrefix).Remove("ID");
+                break;
+            case "deks-shadowed-by-a-shorter-prefix":
+                rules.Add(new JsonObject
+                {
+                    ["ID"] = "deks-shadow",
+                    ["Status"] = "Enabled",
+                    ["Filter"] = new JsonObject { ["Prefix"] = "deks" },
+                    ["Expiration"] = new JsonObject { ["Days"] = 1 },
+                });
+                break;
+            case "box-gains-a-nested-prefix-with-no-rule":
+                BoxStatementWith(statements, "s3:PutObject")["Resource"]!.AsArray().Add(Bucket + "/hostlogs/app/*");
+                break;
+            case "a-second-multipart-abort-rule":
+                var secondAbort = AbortRule(rules).DeepClone().AsObject();
+                secondAbort["ID"] = "a-second-multipart-abort-rule";
+                rules.Add(secondAbort);
+                break;
+            case "deks-keeps-replaced-versions-longer-than-main":
+                RuleFor(rules, DeksPrefix)["NoncurrentVersionExpiration"]!.AsObject()["NoncurrentDays"] = 14;
+                break;
+            case "main-days-changed":
+                RuleFor(rules, MainPrefix)["Expiration"]!.AsObject()["Days"] = 60;
+                break;
+            case "main-noncurrent-days-changed":
+                RuleFor(rules, MainPrefix)["NoncurrentVersionExpiration"]!.AsObject()["NoncurrentDays"] = 14;
+                break;
+            case "deks-days-changed":
+                RuleFor(rules, DeksPrefix)["Expiration"]!.AsObject()["Days"] = 120;
+                break;
+            case "deks-noncurrent-days-changed":
+                RuleFor(rules, DeksPrefix)["NoncurrentVersionExpiration"]!.AsObject()["NoncurrentDays"] = 2;
+                break;
             case "main-gains-newer-noncurrent-versions":
                 RuleFor(rules, MainPrefix)["NoncurrentVersionExpiration"]!.AsObject()["NewerNoncurrentVersions"] = 3;
                 break;
@@ -603,6 +726,32 @@ public class BackupTargetConfigPinTests
 
             case "policy-version-changed":
                 policy.AsObject()["Version"] = "2012-10-17";
+                break;
+            case "policy-statement-not-an-array":
+                policy.AsObject()["Statement"] = new JsonObject();
+                break;
+            case "policy-gains-a-non-object-statement":
+                statements.Add("not-a-statement");
+                break;
+            case "box-statement-loses-its-condition":
+                BoxStatementWith(statements, "s3:PutObject").Remove("Condition");
+                break;
+            case "box-v4-address-not-a-cidr":
+                ReplaceInEveryBoxStatement(statements, AddressFamily.InterNetwork, _ => "box-v4");
+                break;
+            case "owner-statement-removed":
+                statements.Remove(OwnerStatement(statements));
+                break;
+            case "owner-action-narrowed-to-get":
+                OwnerStatement(statements)["Action"] = "s3:GetObject";
+                break;
+            case "owner-loses-the-object-resource":
+                OwnerStatement(statements)["Resource"] = Bucket;
+                break;
+            case "a-second-owner-statement":
+                var secondOwner = OwnerStatement(statements).DeepClone().AsObject();
+                secondOwner["Sid"] = "OwnerFullAccessAgain";
+                statements.Add(secondOwner);
                 break;
             case "owner-statement-denies":
                 OwnerStatement(statements)["Effect"] = "Deny";

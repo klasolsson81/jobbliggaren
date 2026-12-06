@@ -171,8 +171,6 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
 ];
 
-// What the backup passages above said before the target versioned its objects (#197). Whole sentences, matched
-// case-sensitively: the new sv and en sentences contain the first of each with a lower-case first letter.
 const WITHDRAWN_BY_BACKUP_VERSIONING: ReadonlyArray<{ catalogue: unknown; locale: string; claim: string }> = [
   { catalogue: sv, locale: "sv", claim: "Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna." },
   { catalogue: sv, locale: "sv", claim: "Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats." },

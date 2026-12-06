@@ -233,6 +233,14 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBe([new DetectedLabel(2, labelEnd)]);
     }
 
+    [Theory]
+    [InlineData("Kurser:", "Ett urval av mina kurser.")]
+    [InlineData("● SPRÅK", "Svenska")]
+    public void Detect_ListCandidateRepeatedUnderEachDegreeWithALabelBetweenTheDegrees_IsNoHeadingUnderTheLastDegree(
+        string label, string below) =>
+        Detect("Utbildning", Degree, "Kompetenser: C#", label, below, "Kandidatexamen — Exempelhögskolan 2009 – 2012", "Kompetenser: SQL")
+            .Headings.ShouldHaveSingleItem().Kind.ShouldBe(Education);
+
     [Fact]
     public void Segment_InlineSkillsHeadingRepeatedUnderJobsWithAColonLabelBetweenThem_StaysInEachJob()
     {
@@ -295,7 +303,6 @@ public class ListHeadingCandidateTests
         reading.Headings.ShouldHaveSingleItem().Kind.ShouldBe(Experience);
     }
 
-    // A label of the other list kind above is no evidence about this one.
     [Fact]
     public void Detect_InlineLanguagesHeadingRepeatedUnderEachJob_IsNoHeadingUnderTheLastJob()
     {
@@ -305,6 +312,7 @@ public class ListHeadingCandidateTests
         reading.Labels.ShouldBe([new DetectedLabel(2, 3)]);
     }
 
+    // A label of the other list kind above is no evidence about this one.
     [Fact]
     public void Detect_InlineLanguagesHeadingBelowAnInlineSkillsLabel_IsAHeading()
     {

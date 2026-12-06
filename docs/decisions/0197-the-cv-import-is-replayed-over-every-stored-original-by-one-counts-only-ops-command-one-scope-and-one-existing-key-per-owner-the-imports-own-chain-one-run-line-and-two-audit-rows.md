@@ -483,26 +483,30 @@ D3's list of what the replay's container holds gains one entry. Through `AddCvIm
 
 D12 says the parity test "pins the module's six registrations by name". The module registers seven services: the six D12 names and `INeverProposedSkillConcepts`. The seventh is registered as an instance, loaded when the module is called (`services.TryAddSingleton<INeverProposedSkillConcepts>(NeverProposedSkillConceptsLoader.Load())`), so a missing or malformed artefact stops a host and the replay at composition and not at the first import. `CvImportChainRegistrationParityTests` now also compares the type of a registered instance, pins seven registrations by name, and has a test that the seventh is the loaded artefact registered as an instance.
 
+### The read of stored proposals
+
+`GetParsedResumeSkillsQueryHandler` (`GET /api/v1/resumes/parsed/{id}/skills`) takes the port as well and drops a stored proposal the port contains before it groups the rest (`security-auditor`'s review of PR K, Minor 1). The stored row is not rewritten. `GetParsedResumeSkillsQueryHandlerTests.Handle_ShouldNotReturnAStoredProposal_ThatIsNeverProposed` pins it.
+
 ### The data
 
 The members are data, not C#: the embedded artefact `src/Jobbliggaren.Infrastructure/Taxonomy/never-proposed-skill-concepts.v30.json` (`listVersion`, `taxonomyVersion` "30", and per concept its `conceptId`, the taxonomy's `preferredLabel` and its Art. 9(1) `category`). `NeverProposedSkillConceptsLoader` (internal, `Infrastructure/Taxonomy/`) reads it as strict JSON and refuses a null document, a missing `listVersion` or `taxonomyVersion`, an empty list, an invalid concept id and a repeated concept id; its message names the rule and the entry's position, never the id or the label. `NeverProposedSkillConcepts` (internal sealed) holds the ids in a frozen set with ordinal comparison.
 
 ### Who decides the membership
 
-`security-auditor` signs it (`senior-cto-advisor`'s Decision B, on her condition L3-4 of 2026-11-30 that every change of the artefact is reviewed by her, `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md`); the session proposes and does not decide. Her signature, with its date, the reviewed head and the membership digest, is recorded in the ADR 0079 STEG 3 amendment of 2026-12-06, a local, gitignored file; the PR that carries this amendment carries her verdict in its body. The digest the signed membership must hash to is pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` (SHA-256 over the member concept ids, sorted ordinally and joined by a line feed), so a change to the membership fails until the reading is redone and her signature moves with it. `TheMembership_WasReadAgainstTaxonomyVersion30` fails on a taxonomy refresh until the new version has been read.
+`security-auditor` signs it (`senior-cto-advisor`'s Decision B, on her condition L3-4 of 2026-11-30 that every change of the artefact is reviewed by her, `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md`); the session proposes and does not decide. Her signature, with its date, the reviewed head and the membership digest, is recorded in the ADR 0079 STEG 3 amendment of 2026-12-06, a local, gitignored file. The digest the signed membership must hash to is pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` (SHA-256 over the member concept ids, sorted ordinally and joined by a line feed), so a change to the membership fails until the reading is redone and her signature moves with it. `TheMembership_WasReadAgainstTaxonomyVersion30` fails on a taxonomy refresh until the new version has been read.
 
 ### The pins added
 
 - `NeverProposedSkillConceptsArtefactTests` and `NeverProposedSkillConceptsLoaderTests` (`Jobbliggaren.Application.UnitTests`, `Taxonomy/`).
 - `CvImportAnalysisNeverProposedSkillsTests` (`Jobbliggaren.Application.UnitTests`): the real extractor, segmenter, resolver and loaded set over synthetic DOCX files. An exact Art. 9 label as the only Skills item gives no proposal; `security-auditor`'s control D, an interests line under an inline skills heading, proposes no filtered concept; a skill beside a filtered one is still proposed; no member's label or synonym proposes a member.
 - `ImportNeverProposedSkillsTests` (`Jobbliggaren.Api.IntegrationTests`): through the import endpoint to the stored `skill_proposals` column and the read the guide calls (`GET /api/v1/resumes/parsed/{id}/skills`).
-- `SkillProposalBoundaryTests` (`Jobbliggaren.Architecture.Tests`): only `CvImportAnalysis` constructs a `ProposedSkill`, and only `CvImportAnalysis` and `ImportResumeCommandHandler` take the port.
+- `SkillProposalBoundaryTests` (`Jobbliggaren.Architecture.Tests`): only `CvImportAnalysis` constructs a `ProposedSkill`, and only `CvImportAnalysis`, `ImportResumeCommandHandler` and `GetParsedResumeSkillsQueryHandler` take the port.
 
 Every CV in these tests is invented.
 
 ### Outside this change
 
-Decision B leaves these out, unless `security-auditor`'s review requires them: rows written before the filter; `occupation_proposals`; and the reserve path (PR 3 of #2365). The replay-comparison change and every replay run are separate and are not part of PR K. Nothing here is a GO to run the replay.
+Decision B leaves these out, unless `security-auditor`'s review requires them: rows written before the filter, of which her review required the read above and no rewrite; `occupation_proposals`; and the reserve path (PR 3 of #2365). The replay-comparison change and every replay run are separate and are not part of PR K. Nothing here is a GO to run the replay.
 
 ## References
 

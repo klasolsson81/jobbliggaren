@@ -1,6 +1,7 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
@@ -30,6 +31,8 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
     private const string Employment = "PFZr_Syz_cUq";
     private const string Worktime = "6YE1_gAC_R2G";
     private const string OrganizationNumber = "5560000000";
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 6, 12, 0, 0, TimeSpan.Zero);
 
     private readonly ApiFactory _factory = factory;
 
@@ -173,6 +176,174 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
             .Where(junior)
             .ToQueryString());
     }
+
+    // ---- The listed gate, over the shape the public list sends: the six axes, one value each, and the junior membership.
+
+    [Fact]
+    public async Task Listed_NoAxis_ComposesTheGateAndTheMembership()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria());
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_AKommun_ComposesOneInOnTheKommunColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> municipalityValues = [Stockholm];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(municipality: municipalityValues));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => municipalityValues.Contains(j.MunicipalityConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_ALan_ComposesOneInOnTheLanColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> regionValues = [StockholmsLan];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(region: regionValues));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => regionValues.Contains(j.RegionConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_Distans_ComposesTheRemoteColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(remote: true));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => j.Remote)
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_AYrkesgrupp_ComposesOneInOnTheGroupColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> groupValues = [DataIt];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(occupationGroup: groupValues));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => groupValues.Contains(j.OccupationGroupConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_AnAnstallningsform_ComposesOneInOnItsColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> employmentTypeValues = [Employment];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(employmentType: employmentTypeValues));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => employmentTypeValues.Contains(j.EmploymentTypeConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_AnOmfattning_ComposesOneInOnItsColumn()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> worktimeExtentValues = [Worktime];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(worktimeExtent: worktimeExtentValues));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => worktimeExtentValues.Contains(j.WorktimeExtentConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    [Fact]
+    public async Task Listed_EverySixAxes_ComposeInTheirOrder()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        IReadOnlyList<string> groupValues = [DataIt];
+        IReadOnlyList<string> municipalityValues = [Stockholm];
+        IReadOnlyList<string> regionValues = [StockholmsLan];
+        IReadOnlyList<string> employmentTypeValues = [Employment];
+        IReadOnlyList<string> worktimeExtentValues = [Worktime];
+        var junior = await MembershipAsync(scope, db);
+
+        var actual = await ListedAsync(scope, PublicCriteria(
+            occupationGroup: groupValues,
+            municipality: municipalityValues,
+            region: regionValues,
+            employmentType: employmentTypeValues,
+            worktimeExtent: worktimeExtentValues,
+            remote: true));
+
+        actual.ShouldBe(db.JobAds.AsNoTracking()
+            .Where(JobAdPublication.IsListed(Now))
+            .Where(j => groupValues.Contains(j.OccupationGroupConceptId))
+            .Where(j => j.Remote
+                || municipalityValues.Contains(j.MunicipalityConceptId)
+                || regionValues.Contains(j.RegionConceptId))
+            .Where(j => employmentTypeValues.Contains(j.EmploymentTypeConceptId))
+            .Where(j => worktimeExtentValues.Contains(j.WorktimeExtentConceptId))
+            .Where(junior)
+            .ToQueryString());
+    }
+
+    private static async Task<string> ListedAsync(IServiceScope scope, JobAdFilterCriteria criteria)
+    {
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var resolver = SearchTextResolvers.For(scope, Substitute.For<IOccupationSynonymExpander>());
+        var resolved = await resolver.ResolveAsync(criteria, Ct);
+        return JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), resolved, Now).ToQueryString();
+    }
+
+    // The criteria the public list's one mapper emits: no text, no employer, no occupation name, the membership on.
+    private static JobAdFilterCriteria PublicCriteria(
+        IReadOnlyList<string>? occupationGroup = null,
+        IReadOnlyList<string>? municipality = null,
+        IReadOnlyList<string>? region = null,
+        IReadOnlyList<string>? employmentType = null,
+        IReadOnlyList<string>? worktimeExtent = null,
+        bool remote = false) =>
+        Criteria(occupationGroup, municipality, region, employmentType, worktimeExtent, employer: null, remote, juniorIt: true);
 
     private static async Task<string> ActiveAsync(IServiceScope scope, JobAdFilterCriteria criteria)
     {

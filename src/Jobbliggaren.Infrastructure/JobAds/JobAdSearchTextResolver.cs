@@ -67,8 +67,8 @@ internal sealed class JobAdSearchTextResolver(
 
 /// <summary>
 /// A filter whose search text and occupation-name picks have been resolved.
-/// <see cref="JobAdSearchComposition.ApplyFilter"/> takes only this, so it cannot compose a resolution
-/// taken from another criteria.
+/// <see cref="JobAdSearchComposition.ApplyFilter"/> and <see cref="JobAdSearchComposition.ApplyListedFilter"/> take
+/// only this, so neither can compose a resolution taken from another criteria.
 /// </summary>
 internal sealed class ResolvedJobAdFilter(
     JobAdFilterCriteria criteria,

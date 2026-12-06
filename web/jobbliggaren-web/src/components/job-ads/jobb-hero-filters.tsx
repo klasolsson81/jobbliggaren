@@ -157,6 +157,7 @@ export function JobbHeroFilters({
 }: JobbHeroFiltersProps) {
   const router = useRouter();
   const t = useTranslations("jobads.ui");
+  const tDimension = useTranslations("jobads.dimensions");
   // Separate namespaces, since next-intl types `t()` against each namespace's keys.
   const tGrade = useTranslations("jobads.ui.gradeFilter");
   const tStatus = useTranslations("jobads.ui.statusFilter");
@@ -513,7 +514,7 @@ export function JobbHeroFilters({
         {ortCount > 0 && (
           <span className="jp-hero-pill__dot" aria-hidden="true" />
         )}
-        {t("heroFilters.ort")}
+        {tDimension("ort")}
         {ortCount > 0 && (
           <span className="jp-hero-pill__count">{ortCount}</span>
         )}
@@ -599,8 +600,8 @@ export function JobbHeroFilters({
       <JobbFilterPopover
         key={openPop === "ort" ? "ort-open" : "ort-closed"}
         open={openPop === "ort"}
-        leftTitle={t("heroFilters.ortLeftTitle")}
-        dialogLabel={t("heroFilters.ort")}
+        leftTitle={tDimension("lan")}
+        dialogLabel={tDimension("ort")}
         rightTitle={t("heroFilters.ortRightTitle")}
         selectAllLabel={(g) => t("heroFilters.ortSelectAll", { label: g.label })}
         emptyText={t("heroFilters.ortEmpty")}
@@ -615,7 +616,7 @@ export function JobbHeroFilters({
           onToggleItem: toggleMunicipality,
         }}
         booleanAxis={{
-          label: t("heroFilters.ortDistans"),
+          label: tDimension("distans"),
           hint: t("heroFilters.ortDistansHint"),
           checked: selection.remote,
           onToggle: toggleRemote,

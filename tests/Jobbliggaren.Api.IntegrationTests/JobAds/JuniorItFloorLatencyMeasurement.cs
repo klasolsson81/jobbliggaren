@@ -31,9 +31,9 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// by the enabled field's ads rather than by the corpus (ADR 0064, the amendment for #2293, b2).
 /// </para>
 /// <para>
-/// <b>The observation</b> is observe-only (ADR 0045): the handler's three statements on the default view and on the most
-/// expensive path a caller can choose, the floor's statement alone, the database time one address can spend at the list's
-/// bucket, the corpus's listed ads in the field, and the three plans, all written to the test output for ADR 0190's
+/// <b>The observation</b> is observe-only (ADR 0045): the handler's seven statements on the default view and on the
+/// deepest page in the deadline order, the floor's statement alone, the database time one address can spend at the list's
+/// bucket, the corpus's listed ads in the field, and the seven plans, all written to the test output for ADR 0190's
 /// Measurements. The figures are a developer machine's.
 /// </para>
 /// </remarks>
@@ -52,12 +52,13 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
         var ct = TestContext.Current.CancellationToken;
         await using var scope = _fixture.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var (catalog, _) = await SeedAsync(db, ct);
+        var (catalog, taxonomy, _) = await SeedAsync(db, ct);
 
         CapturedCommand floor;
         using (var capture = new CommandCapture(db))
         {
-            await new JuniorItJobAdQuery(db, catalog).MeetsFloorAsync(DateTimeOffset.UtcNow, ct);
+            await new JuniorItJobAdQuery(db, SearchTextResolvers.ForJuniorList(db, catalog, taxonomy))
+                .MeetsFloorAsync(DateTimeOffset.UtcNow, ct);
             floor = capture.Commands.ShouldHaveSingleItem();
         }
 
@@ -75,14 +76,13 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
         await using var scope = _fixture.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var seeding = Stopwatch.StartNew();
-        var (catalog, groups) = await SeedAsync(db, ct);
+        var (catalog, taxonomy, groups) = await SeedAsync(db, ct);
         _output.WriteLine($"Seeded {JuniorLatencyCorpus.TotalRows:N0} ads in {seeding.Elapsed.TotalSeconds:F0} s.");
 
         var clock = new MutableFakeDateTimeProvider { UtcNow = DateTimeOffset.UtcNow };
-        var port = new JuniorItJobAdQuery(db, catalog);
-        var handler = new GetPublicJuniorItJobAdsQueryHandler(port, new TaxonomyReadModel(
-            _fixture.Services.GetRequiredService<IServiceScopeFactory>()), clock);
-        var defaultView = new GetPublicJuniorItJobAdsQuery(null, JobAdSortBy.PublishedAtDesc, 1);
+        var port = new JuniorItJobAdQuery(db, SearchTextResolvers.ForJuniorList(db, catalog, taxonomy));
+        var handler = new GetPublicJuniorItJobAdsQueryHandler(port, taxonomy, catalog, clock);
+        var defaultView = new GetPublicJuniorItJobAdsQuery(PublicJobAdFilter.None, JobAdSortBy.PublishedAtDesc, 1);
 
         var page = (await handler.Handle(defaultView, ct)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
         page.Rows.TotalCount.ShouldBeGreaterThan(0, "a floor over nothing times nothing");
@@ -92,10 +92,10 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
             .Where(JuniorMembership.InFields(groups))
             .CountAsync(ct);
 
-        // The most expensive path a caller can choose: every kommun, the deadline order, the deepest page the list allows.
+        // No axis chosen, the deadline order, the deepest page the list allows.
         var lastPage = Math.Max(1, (page.Rows.TotalCount + PublicJuniorItJobAdLimits.PageSize - 1) / PublicJuniorItJobAdLimits.PageSize);
         var costliest = new GetPublicJuniorItJobAdsQuery(
-            null, JobAdSortBy.ExpiresAtAsc, Math.Min(lastPage, PublicJuniorItJobAdLimits.MaxPage));
+            PublicJobAdFilter.None, JobAdSortBy.ExpiresAtAsc, Math.Min(lastPage, PublicJuniorItJobAdLimits.MaxPage));
 
         var (defaultP50, defaultP95) = await JuniorLatencyCorpus.MeasureAsync(() => handler.Handle(defaultView, ct).AsTask(), ct);
         var (costliestP50, costliestP95) = await JuniorLatencyCorpus.MeasureAsync(() => handler.Handle(costliest, ct).AsTask(), ct);
@@ -105,8 +105,8 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
         var perMinute = bucket.PermitLimit * 60.0 / bucket.WindowSeconds;
 
         _output.WriteLine($"corpus: {inField} listed ads in the field, {page.Rows.TotalCount} listed juniors");
-        _output.WriteLine($"default view, three statements           p50 {defaultP50,6:F1} ms  p95 {defaultP95,6:F1} ms");
-        _output.WriteLine($"page {costliest.Page}, deadline order, three statements  p50 {costliestP50,6:F1} ms  p95 {costliestP95,6:F1} ms");
+        _output.WriteLine($"default view, seven statements           p50 {defaultP50,6:F1} ms  p95 {defaultP95,6:F1} ms");
+        _output.WriteLine($"page {costliest.Page}, deadline order, seven statements  p50 {costliestP50,6:F1} ms  p95 {costliestP95,6:F1} ms");
         _output.WriteLine($"the floor alone                           p50 {floorP50,6:F1} ms  p95 {floorP95,6:F1} ms");
         _output.WriteLine($"one address at {perMinute:F0} a minute: {costliestP95 * perMinute:F0} ms of database time a minute at the "
             + $"costliest path's p95, {defaultP95 * perMinute:F0} ms at the default view's, of which the floor is "
@@ -119,8 +119,12 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
             sent = capture.Commands;
         }
 
-        sent.Count.ShouldBe(3, "the count, the page and the floor");
-        string[] labels = ["the count", $"the page, page {costliest.Page} in the deadline order", "the floor"];
+        sent.Count.ShouldBe(7, "the count, the page, the four option counts and the floor");
+        string[] labels =
+        [
+            "the count", $"the page, page {costliest.Page} in the deadline order", "the places", "the occupation groups",
+            "the employment types", "the worktime extents", "the floor",
+        ];
         foreach (var (label, statement) in labels.Zip(sent))
         {
             _output.WriteLine($"EXPLAIN (ANALYZE, BUFFERS), {label}, as sent:");
@@ -129,7 +133,7 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
         }
     }
 
-    private async Task<(JuniorFieldResolver Catalog, IReadOnlyCollection<string> Groups)> SeedAsync(
+    private async Task<(JuniorFieldResolver Catalog, TaxonomyReadModel Taxonomy, IReadOnlyCollection<string> Groups)> SeedAsync(
         AppDbContext db, CancellationToken ct)
     {
         var scopeFactory = _fixture.Services.GetRequiredService<IServiceScopeFactory>();
@@ -152,7 +156,7 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
 
         await JuniorLatencyCorpus.SeedAsync(
             db, new JuniorFieldClassifier(fields), itGroups, otherGroups, places, withOrganisationNumbers: true, ct);
-        return (catalog, JuniorMembership.GroupsOf(fields));
+        return (catalog, taxonomy, JuniorMembership.GroupsOf(fields));
     }
 
     // Every node of the plan that reads job_ads, named by the index it reads through, or by its node type when it reads none.

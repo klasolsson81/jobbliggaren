@@ -27,9 +27,10 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
   const t = useTranslations("publicjob.junior");
   const tToolbar = useTranslations("jobads.ui.toolbar");
   const format = useFormatter();
-  const { rows, places } = page;
+  const { rows } = page;
+  const places = page.options.municipalities;
 
-  const chosen = query.municipality === null ? null : (places.find((p) => p.municipalityConceptId === query.municipality) ?? null);
+  const chosen = query.municipality === null ? null : (places.find((p) => p.conceptId === query.municipality) ?? null);
   const hasList = rows.totalCount > 0;
 
   return (
@@ -72,10 +73,10 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
                   <label htmlFor={PLACE_ID} className="jp-sortfield__label">
                     {t("filters.place")}
                   </label>
-                  <select id={PLACE_ID} name="municipality" className="jp-sortfield__select" defaultValue={chosen?.municipalityConceptId ?? ""}>
+                  <select id={PLACE_ID} name="municipality" className="jp-sortfield__select" defaultValue={chosen?.conceptId ?? ""}>
                     <option value="">{t("filters.allPlaces")}</option>
                     {places.map((p) => (
-                      <option key={p.municipalityConceptId} value={p.municipalityConceptId}>
+                      <option key={p.conceptId} value={p.conceptId}>
                         {t("filters.placeOption", { name: p.name, count: p.count })}
                       </option>
                     ))}

@@ -58,8 +58,9 @@ namespace Jobbliggaren.Application.JobAds.Abstractions;
 /// <b>#2261 (ADR 0186 D2's second consumer):</b> <see cref="JuniorIt"/> narrows the search to the junior IT
 /// list's membership, the same rule the open <c>/junior</c> page reads. It is an orthogonal dimension, AND-ed
 /// with everything else, and it is required for the same reason as <see cref="Remote"/>. <c>false</c> emits no
-/// condition and reads no taxonomy. Only the /jobb list and its facet counts carry it; every persisted path
-/// passes <c>false</c>.
+/// condition and reads no taxonomy. The /jobb list and its facet counts carry it, and since #2297 so does every
+/// read of <c>/junior</c>, through <c>PublicJobAdFilter.ToJuniorItCriteria</c>; every persisted path passes
+/// <c>false</c>.
 /// </para>
 /// </summary>
 public sealed record JobAdFilterCriteria(

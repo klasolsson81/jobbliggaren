@@ -50,15 +50,24 @@ const row = (n: number, overrides: Partial<Record<string, string | null>> = {}) 
 });
 
 const places = [
-  { municipalityConceptId: GBG, name: "Göteborg", count: 20 },
-  { municipalityConceptId: STHLM, name: "Stockholm", count: 39 },
+  { conceptId: GBG, name: "Göteborg", count: 20 },
+  { conceptId: STHLM, name: "Stockholm", count: 39 },
 ];
 
 // A floor that holds needs a whole list of at least 100 ads, so the answers that carry it carry these places.
 const placesAtFloor = [
-  { municipalityConceptId: GBG, name: "Göteborg", count: 41 },
-  { municipalityConceptId: STHLM, name: "Stockholm", count: 60 },
+  { conceptId: GBG, name: "Göteborg", count: 41 },
+  { conceptId: STHLM, name: "Stockholm", count: 60 },
 ];
+
+const optionsOf = (municipalities: typeof places) => ({
+  municipalities,
+  regions: [],
+  occupationGroups: [],
+  employmentTypes: [],
+  worktimeExtents: [],
+  remote: 0,
+});
 
 const pageOf = (
   items: ReturnType<typeof row>[],
@@ -70,7 +79,7 @@ const pageOf = (
   kind: "ok" as const,
   page: {
     rows: { items, totalCount, page, pageSize: 20, totalPages: Math.ceil(totalCount / 20) },
-    places: placeList,
+    options: optionsOf(placeList),
     floorHolds,
   },
 });

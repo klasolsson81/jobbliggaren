@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Api.IntegrationTests.Sessions;
+using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
@@ -25,8 +26,10 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     private const string Olofstrom = "1gEC_kvM_TXK";
     private const string BlekingeLan = "DQZd_uYs_oKb";
 
+    private const string NotDataIt = "2kLc_pto_DpV";
+
     // Shaped like a concept id, and in no taxonomy snapshot.
-    private const string NoSuchKommun = "Zz00_zzz_zzz";
+    private const string NoSuchConcept = "Zz00_zzz_zzz";
 
     private readonly MutableFakeDateTimeProvider _clock = new() { UtcNow = DateTimeOffset.UtcNow };
 
@@ -35,7 +38,7 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     [Theory]
     [InlineData("PublishedAtDesc")]
     [InlineData("ExpiresAtAsc")]
-    public async Task A_page_is_three_keys_rows_places_and_the_floors_outcome_of_seven_member_rows_and_is_not_stored(string sortBy)
+    public async Task A_page_is_three_keys_rows_options_and_the_floors_outcome_of_seven_member_rows_and_is_not_stored(string sortBy)
     {
         var ad = await ImportJuniorAsync();
         using var client = factory.CreateClient();
@@ -45,7 +48,7 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        body.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["rows", "places", "floorHolds"], ignoreOrder: true);
+        body.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["rows", "options", "floorHolds"], ignoreOrder: true);
         // The kind, never the value: the shared database's size is not this class's to know.
         body.RootElement.GetProperty("floorHolds").ValueKind.ShouldBeOneOf(JsonValueKind.True, JsonValueKind.False);
 
@@ -66,20 +69,29 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
         row.GetProperty("municipalityName").GetString().ShouldBe("Olofström");
         row.GetProperty("regionName").GetString().ShouldBe("Blekinge län");
 
-        var places = body.RootElement.GetProperty("places").EnumerateArray().ToList();
-        foreach (var place in places)
-            place.EnumerateObject().Select(p => p.Name).ShouldBe(["municipalityConceptId", "name", "count"], ignoreOrder: true);
-        var olofstrom = places.Single(p => p.GetProperty("municipalityConceptId").GetString() == Olofstrom);
+        var options = body.RootElement.GetProperty("options");
+        options.EnumerateObject().Select(p => p.Name).ShouldBe(
+            ["municipalities", "regions", "occupationGroups", "employmentTypes", "worktimeExtents", "remote"], ignoreOrder: true);
+        options.GetProperty("remote").ValueKind.ShouldBe(JsonValueKind.Number);
+        foreach (var axis in options.EnumerateObject().Where(p => p.Name != "remote"))
+        {
+            foreach (var option in axis.Value.EnumerateArray())
+                option.EnumerateObject().Select(p => p.Name).ShouldBe(["conceptId", "name", "count"], ignoreOrder: true);
+        }
+
+        var olofstrom = options.GetProperty("municipalities").EnumerateArray()
+            .Single(p => p.GetProperty("conceptId").GetString() == Olofstrom);
         olofstrom.GetProperty("name").GetString().ShouldBe("Olofström");
         olofstrom.GetProperty("count").GetInt32().ShouldBe(items.Count);
     }
 
     [Fact]
-    public async Task A_kommun_without_a_listed_junior_ad_is_an_empty_first_page()
+    public async Task A_kommun_without_a_listed_junior_ad_is_an_empty_first_page_that_offers_it_at_zero()
     {
         using var client = factory.CreateClient();
+        var kommun = await KommunWithoutAListedJuniorAdAsync(client);
 
-        var response = await client.GetAsync($"{Route}?municipality={NoSuchKommun}", Ct);
+        var response = await client.GetAsync($"{Route}?municipality={kommun}", Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
@@ -87,14 +99,18 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
         rows.GetProperty("items").GetArrayLength().ShouldBe(0);
         rows.GetProperty("totalCount").GetInt32().ShouldBe(0);
         rows.GetProperty("page").GetInt32().ShouldBe(1);
+        body.RootElement.GetProperty("options").GetProperty("municipalities").EnumerateArray()
+            .Single(o => o.GetProperty("conceptId").GetString() == kommun)
+            .GetProperty("count").GetInt32().ShouldBe(0);
     }
 
     [Fact]
     public async Task A_page_past_the_last_is_a_404_and_is_not_stored()
     {
         using var client = factory.CreateClient();
+        var kommun = await KommunWithoutAListedJuniorAdAsync(client);
 
-        var response = await client.GetAsync($"{Route}?municipality={NoSuchKommun}&page=2", Ct);
+        var response = await client.GetAsync($"{Route}?municipality={kommun}&page=2", Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
@@ -106,7 +122,6 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     [InlineData("?sortBy=PublishedAtAsc")]
     [InlineData("?sortBy=ExpiresAtDesc")]
     [InlineData("?sortBy=bogus")]
-    [InlineData("?municipality=AvNB-uwa-6n6")]
     [InlineData("?municipality=G%C3%B6teborg")]
     [InlineData("?municipality=x%27%20OR%20%271%27%3D%271")]
     [InlineData("?municipality=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")]
@@ -121,6 +136,44 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+    }
+
+    // The taxonomy's road, before any SQL: a value the grammar admits and the taxonomy does not know on that axis.
+    [Theory]
+    [InlineData("municipality", NoSuchConcept)]
+    [InlineData("municipality", "AvNB-uwa-6n6")]
+    [InlineData("municipality", BlekingeLan)]
+    [InlineData("region", NoSuchConcept)]
+    [InlineData("region", Olofstrom)]
+    [InlineData("occupationGroup", NoSuchConcept)]
+    [InlineData("occupationGroup", NotDataIt)]
+    [InlineData("employmentType", NoSuchConcept)]
+    [InlineData("worktimeExtent", NoSuchConcept)]
+    public async Task A_value_the_taxonomy_does_not_know_on_its_axis_is_a_404_that_names_nothing_and_is_not_stored(
+        string axis, string value)
+    {
+        using var client = factory.CreateClient();
+
+        var response = await client.GetAsync($"{Route}?{axis}={value}", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(value);
+    }
+
+    // A kommun the taxonomy names that no listed junior ad in the shared database carries, read off the list's own options.
+    private async Task<string> KommunWithoutAListedJuniorAdAsync(HttpClient client)
+    {
+        using var response = await client.GetAsync(Route, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var offered = body.RootElement.GetProperty("options").GetProperty("municipalities").EnumerateArray()
+            .Select(o => o.GetProperty("conceptId").GetString())
+            .ToHashSet(StringComparer.Ordinal);
+        var tree = await factory.Services.GetRequiredService<ITaxonomyReadModel>().GetTreeAsync(Ct);
+        return tree.Regions.SelectMany(r => r.Municipalities).Select(m => m.ConceptId)
+            .Order(StringComparer.Ordinal)
+            .First(id => !offered.Contains(id));
     }
 
     private async Task<Guid> ImportJuniorAsync()

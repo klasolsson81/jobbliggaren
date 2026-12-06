@@ -255,19 +255,33 @@ public static class JobAdLifecycleReadRegistry
                     + "employer with only archived ads would be a chip with no target and an ad count the chip then "
                     + "contradicts.")),
             ["Jobbliggaren.Infrastructure.JobAds.JuniorItJobAdQuery.CountByMunicipalityAsync"] =
-                One(Active(".Where(JobAdPublication.IsListed(now)).Where(JuniorMembership.Of(assessments, groups)).GroupBy(kommun id)"
-                    + ".Select(id, count) — the open junior IT list's total and kommun options (ADR 0186, ADR 0187), read "
-                    + "per request over the stored assessments. Only the kommun id and a count leave the query.")),
+                One(Active("JobAdSearchComposition.ApplyListedFilter(JobAds, resolved, now).GroupBy(kommun id).Select(id, count) "
+                    + "- the open junior IT list's total under the visitor's filter (ADR 0186, ADR 0187; #2297). "
+                    + "ApplyListedFilter gates on JobAdPublication.IsListed(now), and the resolved criteria come from "
+                    + "PublicJobAdFilter.ToJuniorItCriteria, so the junior membership is always in it. Only the kommun id and a "
+                    + "count leave the query.")),
             ["Jobbliggaren.Infrastructure.JobAds.JuniorItJobAdQuery.ReadPageAsync"] =
-                One(Active(".Where(JobAdPublication.IsListed(now)).Where(JuniorMembership.Of(assessments, groups))"
-                    + "[.Where(kommun == chosen)].ApplySort(PublishedAtDesc | ExpiresAtAsc).Skip().Take() — one page of the open "
-                    + "junior IT list (ADR 0186, ADR 0187), read per request. A narrow row: id, title, company name, kommun and "
-                    + "län ids, publication date, last publication day.")),
+                One(Active("JobAdSearchComposition.ApplyListedFilter(JobAds, resolved, now).ApplySort(PublishedAtDesc | "
+                    + "ExpiresAtAsc).Skip().Take() - one page of the open junior IT list under the visitor's filter (ADR 0186, "
+                    + "ADR 0187; #2297), read per request. A narrow row: id, title, company name, kommun and län ids, "
+                    + "publication date, last publication day.")),
+            ["Jobbliggaren.Infrastructure.JobAds.JuniorItJobAdQuery.CountOptionsAsync"] =
+            [
+                Active("ApplyListedFilter(JobAds, filter without its place axis, now).GroupBy(kommun id, län id, remote) - the "
+                    + "list's kommun, län and distans options (#2297). Only the ids, the remote flag and a count leave the "
+                    + "query."),
+                Active("ApplyListedFilter(JobAds, filter without its occupation group, now).GroupBy(group id) - the list's "
+                    + "occupation-group options (#2297). Only the id and a count leave the query."),
+                Active("ApplyListedFilter(JobAds, filter without its employment type, now).GroupBy(employment-type id) - the "
+                    + "list's employment-type options (#2297). Only the id and a count leave the query."),
+                Active("ApplyListedFilter(JobAds, filter without its worktime extent, now).GroupBy(worktime-extent id) - the "
+                    + "list's worktime-extent options (#2297). Only the id and a count leave the query."),
+            ],
             ["Jobbliggaren.Infrastructure.JobAds.JuniorItJobAdQuery.MeetsFloorAsync"] =
-                One(Active(".Where(JobAdPublication.IsListed(now)).Where(JuniorMembership.Of(assessments, groups)), then "
-                    + "PublicListFloor.Outcome(...).Any() — whether the whole open junior IT list meets "
-                    + "the floor for indexing (ADR 0166, the Amendment 2026-11-22), read per request over the list's own base. The "
-                    + "organisation number and the company name stay inside the statement; only a boolean leaves the query.")),
+                One(Active("PublicListFloor.Outcome(ApplyListedFilter(JobAds, the criteria of no axis, now)).Any() - whether "
+                    + "the whole open junior IT list meets the floor for indexing (ADR 0166, the Amendment 2026-11-22), read "
+                    + "per request over the unfiltered list whatever the visitor chose. The organisation number and the "
+                    + "company name stay inside the statement; only a boolean leaves the query.")),
             ["Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds.ClassifyJuniorJobAdsJob.RunAsync"] =
                 One(Active(".Where(JobAdPublication.IsListed(now)).Where(group in enabled fields).Where(no current assessment)"
                     + ".Select(narrow projection) — the junior classification sweep's selection (ADR 0187): only listed ads are "

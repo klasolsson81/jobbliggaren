@@ -177,16 +177,25 @@ function answerRelated(id, res, send) {
  * for the floor, so this list answers `floorHolds: false`.
  */
 export const JUNIOR_PLACES = [
-  { municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 9 },
-  { municipalityConceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 12 },
-  { municipalityConceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 9 },
+  { conceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 12 },
+  { conceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
 ];
 /** The same kommuner at the floor's size: 103 listed ads, enough for a floor that holds (ADR 0166, the Amendment 2026-11-22). */
 export const JUNIOR_PLACES_AT_FLOOR = [
-  { municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 },
-  { municipalityConceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 60 },
-  { municipalityConceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 },
+  { conceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 60 },
+  { conceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
 ];
+/** The answer's options: the kommuner as given, and no other axis offered. */
+export const juniorOptions = (municipalities) => ({
+  municipalities,
+  regions: [],
+  occupationGroups: [],
+  employmentTypes: [],
+  worktimeExtents: [],
+  remote: 0,
+});
 export const juniorRow = (n, place = JUNIOR_PLACES[n % 3]) => ({
   id: `cccccccc-0000-4000-8000-${String(n).padStart(12, "0")}`,
   title: `Junior utvecklare ${n}`,
@@ -210,7 +219,7 @@ function answerJunior(url, send) {
     case "atFloor": {
       if (!Number.isInteger(page) || page < 1) return send(400, "{}");
       const places = junior.mode === "atFloor" ? JUNIOR_PLACES_AT_FLOOR : JUNIOR_PLACES;
-      const place = kommun === null ? null : places.find((p) => p.municipalityConceptId === kommun);
+      const place = kommun === null ? null : places.find((p) => p.conceptId === kommun);
       const total = kommun === null ? places.reduce((sum, p) => sum + p.count, 0) : (place?.count ?? 0);
       const pages = Math.max(1, Math.ceil(total / 20));
       if (page > pages) return send(404, "");
@@ -222,7 +231,7 @@ function answerJunior(url, send) {
         200,
         JSON.stringify({
           rows: { items, totalCount: total, page, pageSize: 20, totalPages: Math.ceil(total / 20) },
-          places,
+          options: juniorOptions(places),
           floorHolds: junior.mode === "atFloor",
         })
       );
@@ -230,7 +239,7 @@ function answerJunior(url, send) {
     case "empty":
       return send(
         200,
-        JSON.stringify({ rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }, places: [], floorHolds: false })
+        JSON.stringify({ rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }, options: juniorOptions([]), floorHolds: false })
       );
     case "budget":
       return send(429, "{}", { "retry-after": "9" });

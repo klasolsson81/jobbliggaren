@@ -9,6 +9,7 @@ using Jobbliggaren.Application.JobAds.Commands.ArchiveExternalJobAd;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Jobs.ExpireJobAds;
 using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds;
@@ -165,9 +166,9 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
 
         page.Rows.Items.Select(r => r.Id).ShouldBe([titled, curated]);
         page.Rows.TotalCount.ShouldBe(2);
-        page.Places.ShouldBe([
-            new PublicJuniorItPlaceDto(Goteborg, "Göteborg", 1),
-            new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 1),
+        page.Options.Municipalities.ShouldBe([
+            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 1),
+            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1),
         ]);
     }
 
@@ -203,7 +204,7 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         var before = await PageAsync();
         before.Rows.Items.Select(r => r.Id).ShouldBe([leaving.Id.Value, kept]);
         before.Rows.TotalCount.ShouldBe(2);
-        before.Places.Select(p => p.MunicipalityConceptId).ShouldBe([Goteborg, Stockholm]);
+        before.Options.Municipalities.Select(p => p.ConceptId).ShouldBe([Goteborg, Stockholm]);
 
         switch (removal)
         {
@@ -226,11 +227,11 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         var after = await PageAsync();
         after.Rows.Items.Select(r => r.Id).ShouldBe([kept]);
         after.Rows.TotalCount.ShouldBe(1);
-        after.Places.ShouldBe([new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 1)]);
+        after.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
     }
 
     [Fact]
-    public async Task Places_AKommunWithNoListedJuniorItAd_IsNoOption_AndChoosingItIsAnEmptyList()
+    public async Task Options_AKommunWithNoListedJuniorItAd_IsNoOption_AndChoosingItIsAnEmptyListThatOffersItAtZero()
     {
         var listed = await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
         await AddAsync(Imported("Senior utvecklare", DataIt, Solna, StockholmsLan, Now.AddDays(-1)));
@@ -244,10 +245,13 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         var solnaTwo = await HandleAsync(Solna, page: 2);
 
         all.Rows.Items.Select(r => r.Id).ShouldBe([listed]);
-        all.Places.ShouldBe([new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 1)]);
+        all.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
         solna.Rows.Items.ShouldBeEmpty();
         solna.Rows.TotalCount.ShouldBe(0);
-        solna.Places.ShouldBe(all.Places);
+        solna.Options.Municipalities.ShouldBe([
+            new PublicJuniorItOptionDto(Solna, "Solna", 0),
+            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1),
+        ]);
         solnaTwo.ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
     }
 
@@ -263,7 +267,7 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
 
         page.Rows.Items.Select(r => r.Id).ShouldBe([placed, unplaced]);
         page.Rows.TotalCount.ShouldBe(2);
-        page.Places.ShouldBe([new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 1)]);
+        page.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
     }
 
     [Fact]
@@ -320,9 +324,9 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
 
         page.Rows.Items.Select(r => r.Id).ShouldBe([newer, older]);
         page.Rows.TotalCount.ShouldBe(2);
-        page.Places.ShouldBe([
-            new PublicJuniorItPlaceDto(Goteborg, "Göteborg", 1),
-            new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 2),
+        page.Options.Municipalities.ShouldBe([
+            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 1),
+            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2),
         ]);
     }
 
@@ -392,7 +396,7 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
 
         await HandleWithoutSweepAsync();
 
-        _commands.Commands.Count.ShouldBe(3, "the grouped count, the page and the floor");
+        _commands.Commands.Count.ShouldBe(7, "the grouped count, the page, the four option counts and the floor");
         foreach (var (text, _) in _commands.Commands)
         {
             text.ShouldNotContain("~*", Case.Sensitive, "no regex runs on the request path");
@@ -408,53 +412,13 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
 
         _commands.Commands[0].Text.ShouldContain("GROUP BY");
         _commands.Commands[1].Text.ShouldContain("LIMIT");
-        _commands.Commands[2].Text.ShouldStartWith("SELECT EXISTS");
-        _commands.Commands[2].Text.ShouldContain("organization_number");
-        _commands.Results[2].ShouldBe((1, typeof(bool)), "only the floor's outcome leaves the database, never a count per employer");
-    }
-
-    [Fact]
-    public async Task TheCountAndThePage_SendTheStatementsOfTheirOwnInlineBase_SoTheSharedBaseChangesNoSql()
-    {
-        await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
-        await ClassifyAsync();
-        _commands.Clear();
-
-        await HandleWithoutSweepAsync(Stockholm, JobAdSortBy.ExpiresAtAsc);
-
-        // The chains the two members composed inline before the floor shared their base (#2293), as they were written.
-        using var scope = _provider.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var groups = JuniorMembership.GroupsOf(await Catalog().ResolveEnabledAsync(Ct));
-        var count = db.JobAds
-            .AsNoTracking()
-            .Where(Jobbliggaren.Application.JobAds.Publication.JobAdPublication.IsListed(Now))
-            .Where(JuniorMembership.Of(db.JuniorAssessments, groups))
-            .GroupBy(j => j.MunicipalityConceptId)
-            .Select(g => new Jobbliggaren.Application.JobAds.Abstractions.JuniorItMunicipalityCount(g.Key, g.Count()));
-        IQueryable<Jobbliggaren.Application.JobAds.Abstractions.JuniorItJobAdRow> Page(
-            DateTimeOffset now, string? municipalityConceptId, JobAdSortBy sortBy, int skip, int take)
-        {
-            var source = db.JobAds
-                .AsNoTracking()
-                .Where(Jobbliggaren.Application.JobAds.Publication.JobAdPublication.IsListed(now))
-                .Where(JuniorMembership.Of(db.JuniorAssessments, groups));
-
-            if (municipalityConceptId is { } kommun)
-                source = source.Where(j => j.MunicipalityConceptId == kommun);
-
-            return JobAdSearchComposition
-                .ApplySort(source, sortBy,
-                    new ResolvedSearchText(null, [], Jobbliggaren.Application.JobAds.Abstractions.TaxonomyLabelMatchDto.Empty))
-                .Skip(skip)
-                .Take(take)
-                .Select(j => new Jobbliggaren.Application.JobAds.Abstractions.JuniorItJobAdRow(
-                    j.Id.Value, j.Title, j.Company.Name, j.MunicipalityConceptId, j.RegionConceptId, j.PublishedAt, j.ExpiresAt));
-        }
-
-        StatementOf(_commands.Commands[0].Text).ShouldBe(StatementOf(count.ToQueryString()));
-        StatementOf(_commands.Commands[1].Text).ShouldBe(StatementOf(
-            Page(Now, Stockholm, JobAdSortBy.ExpiresAtAsc, 0, PublicJuniorItJobAdLimits.PageSize).ToQueryString()));
+        foreach (var option in _commands.Commands.Skip(2).Take(4))
+            option.Text.ShouldContain("GROUP BY");
+        foreach (var notTheFloor in _commands.Commands.Take(6))
+            notTheFloor.Text.ShouldNotContain("organization_number", Case.Insensitive, "only the floor reads the employer's number");
+        _commands.Commands[6].Text.ShouldStartWith("SELECT EXISTS");
+        _commands.Commands[6].Text.ShouldContain("organization_number");
+        _commands.Results[6].ShouldBe((1, typeof(bool)), "only the floor's outcome leaves the database, never a count per employer");
     }
 
     [Fact]
@@ -472,7 +436,7 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         {
             var heroDb = heroScope.ServiceProvider.GetRequiredService<AppDbContext>();
             await new Jobbliggaren.Application.JobAds.Queries.GetJuniorItJobAdCount.GetJuniorItJobAdCountQueryHandler(
-                    new JuniorItJobAdQuery(heroDb, Catalog()), _clock)
+                    Port(heroDb), _clock)
                 .Handle(new Jobbliggaren.Application.JobAds.Queries.GetJuniorItJobAdCount.GetJuniorItJobAdCountQuery(), Ct);
         }
 
@@ -504,24 +468,19 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
         await Jobbliggaren.Application.JobAds.Publication.PublicListFloor.Outcome(Listed(Now)).AnyAsync(Ct);
         var expected = _commands.Commands;
 
+        // The view also sends its four option counts, [2] to [5]; PR 1's three statements are [0], [1] and [6].
         expected.Count.ShouldBe(3);
-        sent.Count.ShouldBe(3, "the grouped count, the page and the floor");
-        for (var i = 0; i < 3; i++)
+        sent.Count.ShouldBe(7, "the grouped count, the page, the four option counts and the floor");
+        foreach (var (at, pr1) in new[] { (0, 0), (1, 1), (6, 2) })
         {
-            sent[i].Text.ShouldBe(expected[i].Text);
-            sent[i].Parameters.ShouldBe(expected[i].Parameters);
+            sent[at].Text.ShouldBe(expected[pr1].Text);
+            sent[at].Parameters.ShouldBe(expected[pr1].Parameters);
         }
 
         hero.Count.ShouldBe(1, "the hero count is the list's grouped count, one statement");
         hero[0].Text.ShouldBe(expected[0].Text);
         hero[0].Parameters.ShouldBe(expected[0].Parameters);
     }
-
-    // ToQueryString leads with one comment line per parameter, which the command as sent does not carry; the line breaks
-    // are the platform's in one and not the other.
-    private static string StatementOf(string sql) =>
-        string.Join("\n", sql.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n')
-            .SkipWhile(line => line.StartsWith("--", StringComparison.Ordinal)));
 
     // ---- The floor for indexing (ADR 0166, the Amendment 2026-11-22). Each list is seeded at the real thresholds through
     // the importer in one save, never through a hook on the thresholds: a configurable floor is trigger 20.
@@ -837,12 +796,14 @@ public sealed class JuniorItJobAdQueryReadTests(SharedPostgresFixture postgres) 
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var port = new JuniorItJobAdQuery(db, Catalog());
-        return await new GetPublicJuniorItJobAdsQueryHandler(port, _taxonomy, _clock)
-            .Handle(new GetPublicJuniorItJobAdsQuery(kommun, sortBy, page), Ct);
+        return await new GetPublicJuniorItJobAdsQueryHandler(Port(db), _taxonomy, Catalog(), _clock)
+            .Handle(new GetPublicJuniorItJobAdsQuery(PublicJobAdFilter.None with { Municipality = kommun }, sortBy, page), Ct);
     }
 
     private JuniorFieldResolver Catalog() => new([_rules], _taxonomy);
+
+    /// <summary>The real port over <paramref name="db"/>, its junior membership read with <see cref="Catalog"/>.</summary>
+    private JuniorItJobAdQuery Port(AppDbContext db) => new(db, SearchTextResolvers.ForJuniorList(db, Catalog(), _taxonomy));
 
     /// <summary>One run of the real sweep, as the Worker's two-minute tick makes it.</summary>
     private async Task ClassifyAsync()

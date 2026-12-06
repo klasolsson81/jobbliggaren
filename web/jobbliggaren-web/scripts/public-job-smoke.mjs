@@ -675,7 +675,7 @@ try {
   await check("the junior list at the floor keeps every other view noindex and follow, with no canonical", async () => {
     junior.mode = "atFloor";
     try {
-      for (const query of [`?municipality=${JUNIOR_PLACES[1].municipalityConceptId}`, "?sortBy=ExpiresAtAsc", "?page=2"]) {
+      for (const query of [`?municipality=${JUNIOR_PLACES[1].conceptId}`, "?sortBy=ExpiresAtAsc", "?page=2"]) {
         const res = await get(origin, `/junior${query}`);
         assert.equal(res.status, 200, query);
         assert.match(res.body, /<meta name="robots" content="noindex, follow"/, query);
@@ -741,17 +741,17 @@ try {
     const form = /<form[^>]*>/.exec(res.body)?.[0] ?? "";
     assert.match(form, /action="\/junior"/);
     assert.match(form, /method="get"/);
-    for (const place of JUNIOR_PLACES) assert.match(res.body, new RegExp(`value="${place.municipalityConceptId}"`));
+    for (const place of JUNIOR_PLACES) assert.match(res.body, new RegExp(`value="${place.conceptId}"`));
   });
 
   await check("the junior list passes the chosen kommun, order and page to the API and nothing else", async () => {
     junior.mode = "ok";
     seen.length = 0;
-    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[1].municipalityConceptId}&sortBy=ExpiresAtAsc&q=x`);
+    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[1].conceptId}&sortBy=ExpiresAtAsc&q=x`);
     assert.equal(res.status, 200);
     assert.deepEqual(
       juniorCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()),
-      [`sortBy=ExpiresAtAsc&page=1&municipality=${JUNIOR_PLACES[1].municipalityConceptId}`]
+      [`sortBy=ExpiresAtAsc&page=1&municipality=${JUNIOR_PLACES[1].conceptId}`]
     );
   });
 
@@ -800,7 +800,7 @@ try {
 
   await check("the junior list's title, description and preview carry no row value and no count", async () => {
     junior.mode = "ok";
-    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[0].municipalityConceptId}`);
+    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[0].conceptId}`);
     const head = /<head>([\s\S]*?)<\/head>/.exec(res.body)?.[1] ?? "";
     for (const tag of head.match(/<(title|meta)[^>]*>/g) ?? []) {
       assert.doesNotMatch(tag, /IT-bolag|Junior utvecklare \d|Göteborg/, tag);

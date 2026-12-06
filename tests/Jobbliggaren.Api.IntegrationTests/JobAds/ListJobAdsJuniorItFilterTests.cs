@@ -9,6 +9,7 @@ using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds;
@@ -242,7 +243,8 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
         using var scope = factory.Services.CreateScope();
         var now = scope.ServiceProvider.GetRequiredService<IDateTimeProvider>().UtcNow;
         var rows = await scope.ServiceProvider.GetRequiredService<IJuniorItJobAdQuery>()
-            .ReadPageAsync(now, municipality, JobAdSortBy.PublishedAtDesc, skip: 0, take: 10_000, Ct);
+            .ReadPageAsync(now, PublicJobAdFilter.None with { Municipality = municipality }, JobAdSortBy.PublishedAtDesc,
+                skip: 0, take: 10_000, Ct);
         return rows.Select(r => r.Id).ToHashSet();
     }
 

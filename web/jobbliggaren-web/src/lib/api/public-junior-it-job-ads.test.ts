@@ -25,9 +25,17 @@ const ROW = {
   publishedAt: "2026-11-10T08:00:00+00:00",
   expiresAt: "2026-12-10T22:59:59+00:00",
 };
+const OPTION = { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 };
 const ANSWER = {
   rows: { items: [ROW], totalCount: 41, page: 2, pageSize: 20, totalPages: 3 },
-  places: [{ municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 }],
+  options: {
+    municipalities: [OPTION],
+    regions: [{ conceptId: "zdoY_6u5_Krt", name: "Västra Götalands län", count: 41 }],
+    occupationGroups: [{ conceptId: "DJh5_yyF_hEM", name: "Mjukvaru- och systemutvecklare m.fl.", count: 41 }],
+    employmentTypes: [{ conceptId: "PFZr_Syz_cUq", name: "Vanlig anställning", count: 41 }],
+    worktimeExtents: [{ conceptId: "6YE1_gAC_R2G", name: "Heltid", count: 41 }],
+    remote: 3,
+  },
   floorHolds: false,
 };
 
@@ -46,7 +54,7 @@ afterEach(() => {
 });
 
 describe("getPublicJuniorItJobAds", () => {
-  it("returns the page and the kommun options", async () => {
+  it("returns the page and the options", async () => {
     fetchMock.mockResolvedValue(json(ANSWER));
 
     expect(await getPublicJuniorItJobAds("PVZL_BQT_XtL", "ExpiresAtAsc", 2)).toEqual({ kind: "ok", page: ANSWER });
@@ -119,7 +127,16 @@ describe("getPublicJuniorItJobAds", () => {
   it.each([
     ["an envelope key", { ...ANSWER, asOf: "2026-11-19T12:00:00Z" }],
     ["a page key", { ...ANSWER, rows: { ...ANSWER.rows, asOf: "x" } }],
-    ["an option key keyed by employer", { ...ANSWER, places: [{ ...ANSWER.places[0], employer: SENTINEL_NAME }] }],
+    [
+      "an option key keyed by employer",
+      { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, employer: SENTINEL_NAME }] } },
+    ],
+    ["an axis of options keyed by employer", { ...ANSWER, options: { ...ANSWER.options, employers: [OPTION] } }],
+    [
+      "an option whose concept id is no concept id",
+      { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, conceptId: "<b>x</b>" }] } },
+    ],
+    ["an option with a negative count", { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, count: -1 }] } }],
   ])("reads %s beyond the delivered set as unavailable", async (_label, answer) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     fetchMock.mockResolvedValue(json(answer));

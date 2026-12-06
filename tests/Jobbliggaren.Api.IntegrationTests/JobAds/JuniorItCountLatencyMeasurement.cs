@@ -73,7 +73,8 @@ public class JuniorItCountLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
             + $"{string.Join(", ", verdicts.Select(v => $"{v.Value} {v.Key}"))}.");
 
         var clock = new MutableFakeDateTimeProvider { UtcNow = DateTimeOffset.UtcNow };
-        var handler = new GetJuniorItJobAdCountQueryHandler(new JuniorItJobAdQuery(db, catalog), clock);
+        var handler = new GetJuniorItJobAdCountQueryHandler(
+            new JuniorItJobAdQuery(db, SearchTextResolvers.ForJuniorList(db, catalog, taxonomy)), clock);
         var count = (await handler.Handle(new GetJuniorItJobAdCountQuery(), ct)).Count;
         var listed = await db.JobAds.AsNoTracking().CountAsync(JobAdPublication.IsListed(clock.UtcNow), ct);
         count.ShouldBeGreaterThan(0, "a count of nothing times nothing");

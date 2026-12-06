@@ -29,7 +29,7 @@ vi.mock("@/lib/api/public-junior-it-job-ads", () => ({
     kind: "ok",
     page: {
       rows: { items: [], totalCount: juniorFloor.holds ? 101 : 23, page: 1, pageSize: 20, totalPages: juniorFloor.holds ? 6 : 2 },
-      places: [],
+      options: { municipalities: [], regions: [], occupationGroups: [], employmentTypes: [], worktimeExtents: [], remote: 0 },
       floorHolds: juniorFloor.holds,
     },
   }),

@@ -394,8 +394,9 @@ public static class DependencyInjection
         //    engine proposes, the user confirms (ADR 0040 Beslut 4);
         //  - one shared skill-taxonomy index, used by both the job-ad extractor and the CV skill
         //    resolver so the two sides cannot diverge (ADR 0076 Decision 6);
-        //  - the resolver of free-text CV skill names to JobTech concept ids through that index.
-        // All singletons with a lazy cache.
+        //  - the resolver of free-text CV skill names to JobTech concept ids through that index;
+        //  - the skill concepts that are never proposed from a CV (#2365, K3 (A)).
+        // Singletons with a lazy cache, except the never-proposed concepts, which are loaded here.
         Resumes.Import.CvImportChainRegistration.AddCvImportChain(services);
 
         // The occupation pickers' free-text search over the same index, without the deriver's

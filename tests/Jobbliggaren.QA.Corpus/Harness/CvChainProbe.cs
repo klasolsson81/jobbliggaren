@@ -14,6 +14,7 @@ using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.QA.Corpus.Generation;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -85,6 +86,7 @@ internal static class CvChainProbe
 
     private static readonly PdfPigOpenXmlCvTextExtractor RealExtractor = new();
     private static readonly PdfPigCvLayoutAnalyzer RealLayoutAnalyzer = new();
+    private static readonly INeverProposedSkillConcepts RealNeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
 
     /// <summary>The ports this probe substitutes, for the report's divergence disclosure.</summary>
     internal static IReadOnlyList<string> SubstitutedPorts { get; } =
@@ -219,7 +221,7 @@ internal static class CvChainProbe
 
         var handler = new ImportResumeCommandHandler(
             db, currentUser, clock, RealExtractor, RealLayoutAnalyzer, RealSegmenter,
-            occupationDeriver, experienceDeriver, skillResolver, sealer,
+            occupationDeriver, experienceDeriver, skillResolver, RealNeverProposedSkills, sealer,
             Substitute.For<ICorrelationIdProvider>(), Substitute.For<IRequestContextProvider>());
 
         return await handler.Handle(new ImportResumeCommand(fileName, contentType, bytes), ct);

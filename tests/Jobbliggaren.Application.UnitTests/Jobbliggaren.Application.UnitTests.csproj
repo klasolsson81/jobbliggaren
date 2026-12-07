@@ -36,6 +36,12 @@
     <EmbeddedResource Include="KnowledgeBank\Fixtures\rubric.v1.1.0-no-thresholds-synthetic.json">
       <LogicalName>Jobbliggaren.Application.UnitTests.KnowledgeBank.Fixtures.rubric.v1.1.0-no-thresholds-synthetic.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2365, K3 (A) — the selection the never-proposed skill concepts were read from: the terms that
+         find the candidates in taxonomy v30, and the candidates that were read and left out. Test data,
+         never shipped: NeverProposedSkillConceptsArtefactTests re-runs it against the artefact. -->
+    <EmbeddedResource Include="Taxonomy\never-proposed-skill-concepts.selection.v30.json">
+      <LogicalName>Jobbliggaren.Application.UnitTests.Taxonomy.never-proposed-skill-concepts.selection.v30.json</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <!-- #1982 — the golden files the host sampler publishes (deploy/systemd/fixtures/observations). The

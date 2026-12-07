@@ -178,6 +178,7 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
             deriver,
             new OccupationExperienceDeriver(deriver, clock),
             chain.GetRequiredService<ISkillResolver>(),
+            chain.GetRequiredService<INeverProposedSkillConcepts>(),
             services.GetRequiredService<IBinaryFieldSealer>(),
             correlation,
             Substitute.For<IRequestContextProvider>());

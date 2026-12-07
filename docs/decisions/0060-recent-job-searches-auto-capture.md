@@ -412,3 +412,5 @@ The list handler's code is unchanged. A list request no longer runs a capture af
 **The hero's offer to save.** A change that comes from the URL has counted as already saved, since navigating to a recent search means it is. A lens click is no such change, so the hero leaves its saved-or-not state alone for one: `isLensMove` in `chip-models.ts` recognises it as the same values per group with only their active/parked split moved, and nothing else in the search changed.
 
 `recent-search-capture-callers.test.ts` lists the panel beside the hero and the toolbar.
+
+**Note 2026-12-07 (#2395, ADR 0042 Amendment 2026-12-07).** Distans is a value of the Ort group, so `isLensMove` counts it among Ort's values. A click that moves only Distans between active and set aside is a lens move: it stores nothing and leaves the hero's offer to save as it was.

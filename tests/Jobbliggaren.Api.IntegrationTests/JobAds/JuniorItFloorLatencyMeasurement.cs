@@ -22,7 +22,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 
 /// <summary>
 /// #2293 (ADR 0166, the Amendment 2026-11-22; ADR 0064, rule (d)) — the junior list's floor for indexing on
-/// <see cref="JuniorLatencyCorpus"/>, with an organisation number on its employers. One pin and one observation.
+/// <see cref="JuniorLatencyCorpus"/>, with an organisation number on its employers.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -31,7 +31,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// by the enabled field's ads rather than by the corpus (ADR 0064, the amendment for #2293, b2).
 /// </para>
 /// <para>
-/// <b>The observation</b> is observe-only (ADR 0045), on #2297's r2 corpus (<see cref="JuniorCorpusShape.R2"/>): the
+/// <b>The observation</b> on #2297's r2 corpus (<see cref="JuniorCorpusShape.R2"/>): the
 /// handler's seven statements on the default view and on each of <see cref="JuniorLatencyCorpus.CandidateViewsAsync"/>'s
 /// views, the option counts alone, the floor's statement alone, the database time one address can spend at the list's
 /// bucket on the costliest of them, the corpus's listed ads in the field, and the costliest view's seven plans, all

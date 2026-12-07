@@ -408,7 +408,8 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         CountsAre((Stockholm, 2), (Goteborg, 5), (Solna, 2), (null, 4), ("mun_drifted", 7));
         PageIs([
             .. RowsIn(Stockholm, StockholmsLan, 2), .. RowsIn(Goteborg, VastraGotalandsLan, 5),
-            .. RowsIn(Solna, StockholmsLan, 2), .. RowsIn(null, null, 4), .. RowsIn("mun_drifted", null, 7),
+            .. RowsIn(Solna, StockholmsLan, 2), .. RowsIn(null, null, 3), .. RowsIn(null, "reg_drifted", 1),
+            .. RowsIn("mun_drifted", null, 7),
         ]);
         OptionsAre(new JuniorItOptionCounts(
             Municipalities: Counted((Stockholm, 2), (Goteborg, 5), (Solna, 2), ("mun_drifted", 7)),
@@ -416,7 +417,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
             Remote: 3,
             OccupationGroups: Counted((Testers, 4), (Developers, 16)),
             EmploymentTypes: Counted((Temporary, 6), (Permanent, 14)),
-            WorktimeExtents: Counted((PartTime, 1), (FullTime, 19), ("wt_drifted", 2))));
+            WorktimeExtents: Counted((PartTime, 1), (FullTime, 17), ("wt_drifted", 2))));
 
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
@@ -440,7 +441,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         ]);
         page.Options.WorktimeExtents.ShouldBe([
             new PublicJuniorItOptionDto(PartTime, "Deltid", 1),
-            new PublicJuniorItOptionDto(FullTime, "Heltid", 19),
+            new PublicJuniorItOptionDto(FullTime, "Heltid", 17),
         ]);
         page.Options.Remote.ShouldBe(3);
     }

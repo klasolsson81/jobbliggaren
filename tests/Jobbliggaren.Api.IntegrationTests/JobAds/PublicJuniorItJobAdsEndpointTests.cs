@@ -30,6 +30,7 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
     private const string Olofstrom = "1gEC_kvM_TXK";
     private const string BlekingeLan = "DQZd_uYs_oKb";
 
+    private const string OtherDataIt = "hmaC_cfi_UKg";
     private const string NotDataIt = "2kLc_pto_DpV";
     private const string VanligAnstallning = "PFZr_Syz_cUq";
     private const string Heltid = "6YE1_gAC_R2G";
@@ -97,6 +98,45 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
             .Single(p => p.GetProperty("conceptId").GetString() == Olofstrom);
         olofstrom.GetProperty("name").GetString().ShouldBe("Olofström");
         olofstrom.GetProperty("count").GetInt32().ShouldBe(items.Count);
+    }
+
+    // test-writer, #2297: each parameter binds to its own axis. A swap of two axes answers 404, since no axis's value is
+    // known on another's, and a dropped parameter lets an ad without the value through.
+    [Theory]
+    [InlineData("municipality", Olofstrom)]
+    [InlineData("region", BlekingeLan)]
+    [InlineData("occupationGroup", DataIt)]
+    [InlineData("employmentType", VanligAnstallning)]
+    [InlineData("worktimeExtent", Heltid)]
+    public async Task Each_axis_answers_200_with_an_ad_that_carries_its_value_and_without_one_that_does_not(
+        string axis, string value)
+    {
+        var carries = await ImportJuniorAsync(employmentType: VanligAnstallning, worktimeExtent: Heltid);
+        var lacks = await ImportJuniorAsync(
+            occupationGroup: axis == "occupationGroup" ? OtherDataIt : DataIt,
+            municipality: axis is "municipality" or "region" ? null : Olofstrom,
+            region: axis is "municipality" or "region" ? null : BlekingeLan,
+            employmentType: axis == "employmentType" ? null : VanligAnstallning,
+            worktimeExtent: axis == "worktimeExtent" ? null : Heltid);
+        using var client = factory.CreateClient();
+
+        var ids = await IdsOnEveryPageAsync(client, $"{axis}={value}");
+
+        ids.ShouldContain(carries);
+        ids.ShouldNotContain(lacks);
+    }
+
+    [Fact]
+    public async Task Distans_answers_200_with_a_remote_ad_and_without_one_that_is_not()
+    {
+        var remote = await ImportJuniorAsync(remote: true);
+        var onSite = await ImportJuniorAsync();
+        using var client = factory.CreateClient();
+
+        var ids = await IdsOnEveryPageAsync(client, "remote=true");
+
+        ids.ShouldContain(remote);
+        ids.ShouldNotContain(onSite);
     }
 
     [Fact]
@@ -253,7 +293,28 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
             .First(id => !offered.Contains(id));
     }
 
-    private async Task<Guid> ImportJuniorAsync()
+    // Every row of the view, page by page: the shared database holds other classes' rows, so the first page proves nothing.
+    private static async Task<IReadOnlyList<Guid>> IdsOnEveryPageAsync(HttpClient client, string query)
+    {
+        var ids = new List<Guid>();
+        for (var page = 1; ; page++)
+        {
+            using var response = await client.GetAsync($"{Route}?{query}&page={page}", Ct);
+            response.StatusCode.ShouldBe(HttpStatusCode.OK, query);
+            using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+            var rows = body.RootElement.GetProperty("rows");
+            ids.AddRange(rows.GetProperty("items").EnumerateArray().Select(i => i.GetProperty("id").GetGuid()));
+            if (page >= rows.GetProperty("totalPages").GetInt32()) return ids;
+        }
+    }
+
+    private async Task<Guid> ImportJuniorAsync(
+        string? occupationGroup = DataIt,
+        string? municipality = Olofstrom,
+        string? region = BlekingeLan,
+        string? employmentType = null,
+        string? worktimeExtent = null,
+        bool remote = false)
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -265,7 +326,13 @@ public sealed class PublicJuniorItJobAdsEndpointTests(ApiFactory factory)
             url: $"https://arbetsformedlingen.se/platsbanken/annonser/{externalId}",
             external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
             rawPayload: $"{{\"id\":\"{externalId}\"}}",
-            facets: TestFacets.From(occupationGroup: DataIt, municipality: Olofstrom, region: BlekingeLan),
+            facets: TestFacets.From(
+                occupationGroup: occupationGroup,
+                municipality: municipality,
+                region: region,
+                employmentType: employmentType,
+                worktimeExtent: worktimeExtent,
+                remote: remote),
             declaredContacts: [],
             publishedAt: _clock.UtcNow.AddMinutes(-5),
             expiresAt: _clock.UtcNow.AddDays(14),

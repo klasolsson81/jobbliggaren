@@ -23,7 +23,7 @@ public sealed class PublicJobAdJuniorItBulkheadTests(StrictRateLimitApiFactory f
     private const string CatalogueRoute = "/api/v1/public/job-ads/catalogue";
 
     [Fact]
-    public void The_junior_route_admits_its_permits_across_addresses_refuses_the_next_and_admits_again_on_release()
+    public async Task The_junior_route_admits_its_permits_across_addresses_refuses_the_next_and_admits_again_on_release()
     {
         var permits = new RateLimitingOptions().PublicJobAdJuniorItBulkhead.PermitLimit;
         var limiter = factory.Services.GetRequiredService<IOptions<RateLimiterOptions>>().Value.GlobalLimiter
@@ -42,6 +42,12 @@ public sealed class PublicJobAdJuniorItBulkheadTests(StrictRateLimitApiFactory f
             }
 
             using (var refused = limiter.AttemptAcquire(Junior()))
+                refused.IsAcquired.ShouldBeFalse();
+
+            // The middleware acquires asynchronously, where a queue would wait for a permit.
+            var waited = limiter.AcquireAsync(Junior(), cancellationToken: TestContext.Current.CancellationToken);
+            waited.IsCompleted.ShouldBeTrue();
+            using (var refused = await waited)
                 refused.IsAcquired.ShouldBeFalse();
 
             for (var call = 0; call <= permits; call++)

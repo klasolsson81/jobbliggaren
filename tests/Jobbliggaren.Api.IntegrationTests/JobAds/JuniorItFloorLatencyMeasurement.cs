@@ -160,6 +160,15 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
             foreach (var line in await LatencyMeasurementTools.ExplainAsync(db, statement, ct))
                 _output.WriteLine(line);
         }
+
+        foreach (var (label, statement) in labels.Zip(sent))
+        {
+            var scans = await JobAdsScansAsync(db, statement, ct);
+            scans.ShouldNotBeEmpty($"{label} reads no job_ads.");
+            scans.Where(scan => scan != IndexName).ShouldBeEmpty(
+                $"A scan of job_ads in {label} does not go through {IndexName}." + Environment.NewLine
+                + string.Join(Environment.NewLine, scans));
+        }
     }
 
     private async Task<(JuniorFieldResolver Catalog, TaxonomyReadModel Taxonomy, IReadOnlyCollection<string> Groups)> SeedAsync(

@@ -335,7 +335,7 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
         return JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), resolved, Now).ToQueryString();
     }
 
-    // The criteria the public list's one mapper emits: no text, no employer, no occupation name, the membership on.
+    // Built by the public list's one mapper, one value per axis.
     private static JobAdFilterCriteria PublicCriteria(
         IReadOnlyList<string>? occupationGroup = null,
         IReadOnlyList<string>? municipality = null,
@@ -343,7 +343,13 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
         IReadOnlyList<string>? employmentType = null,
         IReadOnlyList<string>? worktimeExtent = null,
         bool remote = false) =>
-        Criteria(occupationGroup, municipality, region, employmentType, worktimeExtent, employer: null, remote, juniorIt: true);
+        new PublicJobAdFilter(
+            Municipality: municipality?.Single(),
+            Region: region?.Single(),
+            Remote: remote,
+            OccupationGroup: occupationGroup?.Single(),
+            EmploymentType: employmentType?.Single(),
+            WorktimeExtent: worktimeExtent?.Single()).ToJuniorItCriteria();
 
     private static async Task<string> ActiveAsync(IServiceScope scope, JobAdFilterCriteria criteria)
     {

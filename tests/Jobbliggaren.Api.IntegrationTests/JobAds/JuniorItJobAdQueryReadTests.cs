@@ -276,6 +276,32 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
     }
 
     [Fact]
+    public async Task Options_AnAdWithALanAndNoKommun_AndARemoteAdWithNoPlace_CountOnTheirOwnAxesAndAsNoKommun()
+    {
+        // PlatsbankenJobSource.MapFacets reads the kommun and the län from the address block one by one, and distans from
+        // the separate remote harvest, so an address with a län alone, and a remote ad with no address, are both imported.
+        var placed = await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
+        var lanOnly = await AddAsync(Imported("Trainee inom IT", DataIt, null, StockholmsLan, Now.AddDays(-2)));
+        var remoteUnplaced = await AddAsync(Imported("Praktikant inom IT", DataIt, null, null, Now.AddDays(-3), remote: true));
+
+        var all = await PageAsync();
+        var stockholm = await ViewAsync(PublicJobAdFilter.None with { Municipality = Stockholm });
+        var lan = await ViewAsync(PublicJobAdFilter.None with { Region = StockholmsLan });
+        var distans = await ViewAsync(PublicJobAdFilter.None with { Remote = true });
+
+        all.Rows.TotalCount.ShouldBe(3);
+        all.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
+        all.Options.Regions.ShouldBe([new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 2)]);
+        all.Options.Remote.ShouldBe(1);
+        stockholm.Rows.Items.Select(r => r.Id).ShouldBe([placed]);
+        lan.Rows.Items.Select(r => r.Id).ShouldBe([placed, lanOnly]);
+        distans.Rows.Items.Select(r => r.Id).ShouldBe([remoteUnplaced]);
+        all.Options.Municipalities.Single().Count.ShouldBe(stockholm.Rows.TotalCount);
+        all.Options.Regions.Single().Count.ShouldBe(lan.Rows.TotalCount);
+        all.Options.Remote.ShouldBe(distans.Rows.TotalCount);
+    }
+
+    [Fact]
     public async Task Page_NewestFirst_WithTiesInTheReadsIdOrder()
     {
         var newest = await AddAsync(Imported("Junior utvecklare", DataIt, Stockholm, StockholmsLan, Now.AddDays(-1)));
@@ -983,6 +1009,9 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
     {
         yield return ("no axis", PublicJobAdFilter.None);
         yield return ("distans", PublicJobAdFilter.None with { Remote = true });
+        // Two seats, so the place axes' union cannot be told apart from their intersection by one seat's kommun and län.
+        yield return ("the listed ad's kommun or the witness's län",
+            PublicJobAdFilter.None with { Municipality = ListedSeat.Kommun, Region = WitnessSeat.Lan });
         foreach (var (whose, seat) in new[] { ("the listed ad's", ListedSeat), ("the witness's", WitnessSeat) })
         {
             yield return ($"{whose} kommun", PublicJobAdFilter.None with { Municipality = seat.Kommun });

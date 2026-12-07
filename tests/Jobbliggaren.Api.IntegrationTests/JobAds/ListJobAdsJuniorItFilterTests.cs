@@ -296,7 +296,13 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
         await db.SaveChangesAsync(Ct);
 
         // The Worker's sweep classifies it, as its two-minute tick would (ADR 0187).
-        await scope.ServiceProvider.GetRequiredService<ClassifyJuniorJobAdsJob>().RunAsync(Ct);
+        var counts = await scope.ServiceProvider.GetRequiredService<ClassifyJuniorJobAdsJob>().RunAsync(Ct);
+        // An ad the sweep left unassessed and an ad a filter dropped read alike in a list assertion (test-writer, #2297).
+        if (occupationGroup != NotDataIt)
+        {
+            (await db.JuniorAssessments.AsNoTracking().AnyAsync(a => a.Id == jobAd.Id, Ct))
+                .ShouldBeTrue($"the sweep left {title} unassessed: {counts}");
+        }
         return jobAd.Id.Value;
     }
 }

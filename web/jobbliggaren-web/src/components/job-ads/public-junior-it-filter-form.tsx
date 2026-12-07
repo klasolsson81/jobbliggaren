@@ -73,13 +73,17 @@ export function PublicJuniorItFilterForm({
   const [toSpeak, setToSpeak] = useState<string | null>(null);
   const latest = useRef(0);
   const keyed = useRef<EventTarget | null>(null);
-  const pushedFor = useRef<EventTarget | null>(null);
+  const pushed = useRef<{ control: EventTarget; href: string; landed: boolean } | null>(null);
 
   if (view !== shownView) {
     setShownView(view);
     setMessage("");
     setToSpeak(status);
   }
+
+  useEffect(() => {
+    if (pushed.current !== null && pushed.current.href === view) pushed.current.landed = true;
+  }, [view]);
 
   useEffect(() => {
     if (toSpeak === null) return;
@@ -94,7 +98,7 @@ export function PublicJuniorItFilterForm({
   useEffect(() => {
     const drop = () => {
       latest.current += 1;
-      pushedFor.current = null;
+      pushed.current = null;
     };
     window.addEventListener("popstate", drop);
     return () => {
@@ -105,8 +109,8 @@ export function PublicJuniorItFilterForm({
 
   function navigate(next: JuniorItQuery, control: EventTarget) {
     const href = juniorItHref({ ...next, page: 1 });
-    const again = pushedFor.current === control;
-    pushedFor.current = control;
+    const again = pushed.current !== null && pushed.current.control === control && pushed.current.landed;
+    if (!again) pushed.current = { control, href, landed: false };
     startTransition(() => {
       if (again) router.replace(href, { scroll: false });
       else router.push(href, { scroll: false });
@@ -157,7 +161,7 @@ export function PublicJuniorItFilterForm({
             keyed.current = null;
           }}
           onFocus={() => {
-            pushedFor.current = null;
+            pushed.current = null;
           }}
           onSubmit={(event) => {
             event.preventDefault();

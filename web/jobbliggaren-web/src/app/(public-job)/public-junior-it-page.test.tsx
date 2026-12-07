@@ -414,6 +414,24 @@ describe("the junior IT list page", () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it("adds one history entry for a change made before the previous one has landed", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+    kommun.focus();
+
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    fireEvent.change(kommun, { target: { value: GBG } });
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${GBG}`, { scroll: false });
+    expect(replace).not.toHaveBeenCalled();
+
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    expect(replace).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}`, { scroll: false });
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+
   it("adds a history entry for the first change after Back or Forward, while the control keeps the focus", async () => {
     getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
     const { rerender } = render(await PublicJuniorItPage(props()));

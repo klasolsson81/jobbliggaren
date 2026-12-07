@@ -1,5 +1,6 @@
 using System.Linq.Expressions;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Domain.JobAds;
 using Microsoft.EntityFrameworkCore;
@@ -11,7 +12,8 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 /// <summary>
 /// ADR 0039 Beslut 1 (SPOT) — den delade sök-kompositionen som flera
 /// Infrastructure-queries återanvänder utan att divergera: filter-predikatet
-/// (<see cref="ApplyFilter"/>) och DTO-projektionen (<see cref="ToDto"/>).
+/// (<see cref="ApplyFilter"/>, and under the public lists' gate <see cref="ApplyListedFilter"/>), the facet
+/// exclusion (<see cref="ExcludeDimension"/>) och DTO-projektionen (<see cref="ToDto"/>).
 /// <para>
 /// <b>F4-14 (ADR 0076 Decision 5):</b> <see cref="PerUserJobAdSearchQuery"/>
 /// (per-användar-match-sort) återanvänder EXAKT samma filter + projektion som
@@ -62,18 +64,24 @@ internal static class JobAdSearchComposition
     // #2143 (ADR 0167) — `root` must be the unfiltered job_ads set: each minus-word is a correlated
     // NOT EXISTS over it, kept free of the Active filter so the planner serves the inner side from the
     // GIN indexes rather than from the status index.
-    internal static IQueryable<JobAd> ApplyFilter(IQueryable<JobAd> root, ResolvedJobAdFilter filter)
+    internal static IQueryable<JobAd> ApplyFilter(IQueryable<JobAd> root, ResolvedJobAdFilter filter) =>
+        Compose(root, filter, LifecycleGate.Active);
+
+    /// <summary>
+    /// #2297 (ADR 0190 D1 item 3) — the same composition under the public lists' gate,
+    /// <see cref="JobAdPublication.IsListed"/> at <paramref name="now"/>, so a public list filters exactly as
+    /// <c>/jobb</c> does and shows only what may be published.
+    /// </summary>
+    internal static IQueryable<JobAd> ApplyListedFilter(
+        IQueryable<JobAd> root, ResolvedJobAdFilter filter, DateTimeOffset now) =>
+        Compose(root, filter, LifecycleGate.Listed(now));
+
+    private static IQueryable<JobAd> Compose(IQueryable<JobAd> root, ResolvedJobAdFilter filter, LifecycleGate gate)
     {
         var criteria = filter.Criteria;
         var text = filter.Text;
 
-        // ADR 0032-amendment 2026-05-23 — slutanvändar-vyer ser bara Active.
-        // ALLOW-LIST (`== Active`), never `!= Archived` (#864 D4): a deny-list silently admits
-        // every status added later — the `Erased` Art. 17 tombstone (#842) first, whose empty
-        // title and "[raderad]" company name would render in the public /jobb list. Every carrier
-        // of this SPOT inherits that choice. Pinned by JobAdSearchLifecycleOracleTests (a real
-        // Erased seed — the row where the two forms disagree, reachable since #886).
-        var source = root.Where(j => j.Status == JobAdStatus.Active);
+        var source = root.Where(gate.Predicate);
 
         // #2199 — Yrke is one dimension in two granularities, as Ort is below: an occupation-name
         // pick widens the group selection and never narrows it. Without a name pick the group step
@@ -204,6 +212,64 @@ internal static class JobAdSearchComposition
         }
 
         return ExcludeNamedConcepts(source, text.ExcludedLabels);
+    }
+
+    // Klonar filter-SPOT:en med den facetterade DIMENSIONENS listor tömda (record
+    // with-expression; tom lista = inget filter). Detta är exkluderings-mekaniken
+    // (ADR 0067 Beslut 4) — counten för X ska inte filtreras av X.
+    //
+    // CTO VAL 4 (E2b 2026-06-11, ADR 0067 impl-notat E2b): ort är EN dimension
+    // i två granulariteter (län ⊃ kommun, geo-union i ApplyFilter) —
+    // ort-facetterna (Municipality/Region) exkluderar därför HELA
+    // ort-dimensionen (båda listorna) ur WHERE. Att exkludera bara den egna
+    // listan vore att behandla region som främmande dimension i facetten men
+    // samma dimension i WHERE (Evans kap. 2 — samma begrepp, två sanningar).
+    internal static JobAdFilterCriteria ExcludeDimension(
+        JobAdFilterCriteria criteria, FacetDimension dimension) => dimension switch
+        {
+            // #2199 — Yrke is one dimension in two granularities (group and occupation-name, OR-ed in
+            // ApplyFilter), so its facet clears both, as Ort's does.
+            FacetDimension.OccupationGroup or FacetDimension.OccupationName =>
+                criteria with { OccupationGroup = [], OccupationName = [] },
+            // #551 PR-B D7 — remote är location-dimensionens BOOLESKA sub-axel (unionas
+            // med kommun/län i ApplyFilter). Ort-facetten exkluderar därför HELA
+            // location-dimensionen INKLUSIVE remote: annars, med Distans aktivt (remote=true),
+            // ger Kommun-/Län-popovern nära-noll (WHERE remote ⇒ GROUP BY kommun exkluderar
+            // NULL-ort ⇒ tomt), vilket ljuger vs Platsbanken. Icke-location-facetterna nedan
+            // BEHÅLLER remote (ett aktivt Distans-filter ska begränsa deras count) — gratis
+            // via with-klonen. Beslut 4:s ort-regel, utsträckt till remote.
+            FacetDimension.Municipality or FacetDimension.Region =>
+                criteria with { Municipality = [], Region = [], Remote = false },
+            // ADR 0067 Beslut 6 (Fas B2) — Klass 2 är ORTOGONALA dimensioner:
+            // varje facett exkluderar ENDAST sin egen lista ur WHERE (till
+            // skillnad mot ort, där län ⊃ kommun = en dimension i två
+            // granulariteter). När man facetterar anställningsform gäller alltså
+            // ett aktivt omfattnings-filter fortfarande, och tvärtom.
+            FacetDimension.EmploymentType => criteria with { EmploymentType = [] },
+            FacetDimension.WorktimeExtent => criteria with { WorktimeExtent = [] },
+            _ => throw new ArgumentOutOfRangeException(
+                nameof(dimension), dimension, "Unknown FacetDimension — enum out of sync with ApplyFilter."),
+        };
+
+    /// <summary>
+    /// The lifecycle gate a composition starts from. Closed: the two instances below are the only ones, so no caller
+    /// can pass a predicate of its own.
+    /// </summary>
+    private sealed class LifecycleGate
+    {
+        // ADR 0032-amendment 2026-05-23 — slutanvändar-vyer ser bara Active.
+        // ALLOW-LIST (`== Active`), never `!= Archived` (#864 D4): a deny-list silently admits
+        // every status added later — the `Erased` Art. 17 tombstone (#842) first, whose empty
+        // title and "[raderad]" company name would render in the public /jobb list. Every carrier
+        // of this SPOT inherits that choice. Pinned by JobAdSearchLifecycleOracleTests (a real
+        // Erased seed — the row where the two forms disagree, reachable since #886).
+        public static readonly LifecycleGate Active = new(j => j.Status == JobAdStatus.Active);
+
+        private LifecycleGate(Expression<Func<JobAd, bool>> predicate) => Predicate = predicate;
+
+        public Expression<Func<JobAd, bool>> Predicate { get; }
+
+        public static LifecycleGate Listed(DateTimeOffset now) => new(JobAdPublication.IsListed(now));
     }
 
     // The q match, one term at a time, shared by the positive residual and every minus-word.

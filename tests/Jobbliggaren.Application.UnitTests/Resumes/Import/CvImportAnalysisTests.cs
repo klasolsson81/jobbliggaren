@@ -4,6 +4,7 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using NSubstitute;
 using Shouldly;
 
@@ -48,6 +49,7 @@ public class CvImportAnalysisTests
 
     private ValueTask<CvImportAnalysisResult> AnalyzeAsync() =>
         new CvImportAnalysis(
-                _extractor, _segmenter, Substitute.For<IOccupationCodeDeriver>(), Substitute.For<ISkillResolver>())
+                _extractor, _segmenter, Substitute.For<IOccupationCodeDeriver>(), Substitute.For<ISkillResolver>(),
+                NeverProposedSkillConceptsLoader.Load())
             .AnalyzeAsync(new byte[] { 1 }, CvFileKind.Pdf, CancellationToken.None);
 }

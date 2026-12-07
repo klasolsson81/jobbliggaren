@@ -71,22 +71,21 @@
     "lede": "Juniortjänster, traineeprogram och IT-jobb utan krav på erfarenhet.",
     "metaDescription": "Lediga juniora IT-jobb just nu, till exempel som junior systemutvecklare, utvecklare eller testare, traineeprogram och jobb utan krav på tidigare erfarenhet. Annonserna kommer från Platsbanken och listan uppdateras löpande.",
     "filters": {
-      "heading": "Välj ort och sortering",
-      "place": "Ort",
-      "allPlaces": "Alla orter",
-      "placeOption": "{name} ({count, number})",
-      "submit": "Visa"
+      "summary": "Filtrera och sortera",
+      "placeHint": "Länet, kommunen och distansjobben du väljer läggs ihop i listan.",
+      "chooseRegion": "Välj län",
+      "chooseMunicipality": "Välj kommun",
+      "option": "{name} ({count, number})",
+      "clear": "Rensa filtren"
     },
     "count": "{count, plural, one {ledigt jobb} other {lediga jobb}}",
-    "countInPlace": "{count, plural, one {ledigt jobb} other {lediga jobb}} i {place}",
     "lastApplication": "Sista ansökningsdag",
     "empty": {
       "title": "Inga juniora IT-jobb just nu",
       "body": "Titta in igen om några dagar."
     },
-    "emptyPlace": {
-      "title": "Inga juniora IT-jobb på den orten just nu",
-      "allPlaces": "Visa alla orter"
+    "emptyFiltered": {
+      "title": "Inga juniora IT-jobb med de valda filtren just nu"
     },
     "notFound": {
       "title": "Sidan finns inte",

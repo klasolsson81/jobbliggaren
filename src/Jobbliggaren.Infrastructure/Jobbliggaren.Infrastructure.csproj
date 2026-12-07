@@ -96,6 +96,14 @@
     <EmbeddedResource Include="Taxonomy\jobad-skill-taxonomy.v30.json">
       <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.jobad-skill-taxonomy.v30.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2365, K3 (A) of 2026-11-30 (ADR 0079 STEG 3 amendment) — the skill concepts of taxonomy v30
+         that are never proposed from a CV, because the label can reveal a special category of personal
+         data (GDPR Art. 9(1)). Read once by NeverProposedSkillConceptsLoader when the import chain is
+         registered. security-auditor signs the membership: no entry is added or removed without her
+         review. -->
+    <EmbeddedResource Include="Taxonomy\never-proposed-skill-concepts.v30.json">
+      <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.never-proposed-skill-concepts.v30.json</LogicalName>
+    </EmbeddedResource>
     <!-- #560 PR-3 (CTO Fork G2, 2026-07-16) — versioned SCB reference data for the criterion
          picker + Application existence-validator: the SNI 2025 hierarchy (22 sections A–V — V is
          new in SNI 2025 / 87 divisions / 835 five-digit leaves, dot stripped: "01.110" → "01110"

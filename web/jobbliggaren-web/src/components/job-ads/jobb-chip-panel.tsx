@@ -60,6 +60,7 @@ export function JobbChipPanel({
 }: JobbChipPanelProps) {
   const t = useTranslations("jobads.ui");
   const tPanel = useTranslations("jobads.ui.chipPanel");
+  const tDimension = useTranslations("jobads.dimensions");
   const tEnum = useTranslations("jobads.enums");
   const tGrade = useTranslations("jobads.ui.gradeFilter");
   const router = useRouter();
@@ -176,7 +177,7 @@ export function JobbChipPanel({
           <GroupChips
             group={group}
             allLabel={(count) => tPanel("all", { count })}
-            remoteLabel={tPanel("remote")}
+            remoteLabel={tDimension("distans")}
             removeLabel={(chip) =>
               chip.excludedTerm !== undefined
                 ? t("toolbar.removeExcludedTerm", { label: chip.excludedTerm })

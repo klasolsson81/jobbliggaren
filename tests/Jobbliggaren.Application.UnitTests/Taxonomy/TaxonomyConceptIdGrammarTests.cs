@@ -91,8 +91,8 @@ public sealed class TaxonomyConceptIdGrammarTests
         // changed, every theory below would simply not run, and the suite would
         // stay green while measuring nothing.
         ResourceNames().Length.ShouldBeGreaterThanOrEqualTo(
-            5,
-            "the five known taxonomy assets must be discovered as embedded resources — " +
+            6,
+            "the six known taxonomy assets must be discovered as embedded resources — " +
             "if this drops, the grammar guard below runs on fewer files than it claims");
     }
 

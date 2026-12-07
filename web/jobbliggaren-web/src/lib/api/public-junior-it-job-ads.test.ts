@@ -12,6 +12,10 @@ vi.mock("react", async (importOriginal) => ({
 
 import { getPublicJuniorItJobAds } from "./public-junior-it-job-ads";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
+import { DEFAULT_JUNIOR_IT_QUERY, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+
+const query = (changes: Partial<JuniorItQuery> = {}): JuniorItQuery => ({ ...DEFAULT_JUNIOR_IT_QUERY, ...changes });
+const GOTEBORG_PAGE_2 = query({ municipality: "PVZL_BQT_XtL", sortBy: "ExpiresAtAsc", page: 2 });
 
 const SENTINEL_NAME = "Sentinel Namnsson";
 const fetchMock = vi.fn<typeof fetch>();
@@ -25,9 +29,17 @@ const ROW = {
   publishedAt: "2026-11-10T08:00:00+00:00",
   expiresAt: "2026-12-10T22:59:59+00:00",
 };
+const OPTION = { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 };
 const ANSWER = {
   rows: { items: [ROW], totalCount: 41, page: 2, pageSize: 20, totalPages: 3 },
-  places: [{ municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 }],
+  options: {
+    municipalities: [OPTION],
+    regions: [{ conceptId: "zdoY_6u5_Krt", name: "Västra Götalands län", count: 41 }],
+    occupationGroups: [{ conceptId: "DJh5_yyF_hEM", name: "Mjukvaru- och systemutvecklare m.fl.", count: 41 }],
+    employmentTypes: [{ conceptId: "PFZr_Syz_cUq", name: "Vanlig anställning", count: 41 }],
+    worktimeExtents: [{ conceptId: "6YE1_gAC_R2G", name: "Heltid", count: 41 }],
+    remote: 3,
+  },
   floorHolds: false,
 };
 
@@ -46,10 +58,10 @@ afterEach(() => {
 });
 
 describe("getPublicJuniorItJobAds", () => {
-  it("returns the page and the kommun options", async () => {
+  it("returns the page and the options", async () => {
     fetchMock.mockResolvedValue(json(ANSWER));
 
-    expect(await getPublicJuniorItJobAds("PVZL_BQT_XtL", "ExpiresAtAsc", 2)).toEqual({ kind: "ok", page: ANSWER });
+    expect(await getPublicJuniorItJobAds(GOTEBORG_PAGE_2)).toEqual({ kind: "ok", page: ANSWER });
   });
 
   it("parses a row without a last publication day, a kommun or a län", async () => {
@@ -59,12 +71,12 @@ describe("getPublicJuniorItJobAds", () => {
     };
     fetchMock.mockResolvedValue(json(answer));
 
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "ok", page: answer });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "ok", page: answer });
   });
 
   it("reads once, per request, uncached, relaying only the forwarded headers and following no redirect", async () => {
     fetchMock.mockResolvedValue(json(ANSWER));
-    await getPublicJuniorItJobAds("PVZL_BQT_XtL", "ExpiresAtAsc", 2);
+    await getPublicJuniorItJobAds(GOTEBORG_PAGE_2);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
@@ -81,30 +93,65 @@ describe("getPublicJuniorItJobAds", () => {
 
   it("sends no kommun when every kommun is asked for", async () => {
     fetchMock.mockResolvedValue(json(ANSWER));
-    await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1);
+    await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("http://backend.test/api/v1/public/job-ads/junior?sortBy=PublishedAtDesc&page=1");
   });
 
+  it("sends every axis under its own name and distans as remote=true, after the order and the page, and never sida", async () => {
+    fetchMock.mockResolvedValue(json(ANSWER));
+    await getPublicJuniorItJobAds(
+      query({
+        occupationGroup: "DJh5_yyF_hEM",
+        region: "zdoY_6u5_Krt",
+        municipality: "PVZL_BQT_XtL",
+        employmentType: "PFZr_Syz_cUq",
+        worktimeExtent: "6YE1_gAC_R2G",
+        remote: true,
+        page: 3,
+      })
+    );
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(
+      "http://backend.test/api/v1/public/job-ads/junior?sortBy=PublishedAtDesc&page=3&occupationGroup=DJh5_yyF_hEM" +
+        "&region=zdoY_6u5_Krt&municipality=PVZL_BQT_XtL&employmentType=PFZr_Syz_cUq&worktimeExtent=6YE1_gAC_R2G" +
+        "&remote=true"
+    );
+  });
+
   it.each([404, 400])("reads a %i as a page that does not exist", async (status) => {
     fetchMock.mockResolvedValue(new Response(null, { status }));
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 9)).toEqual({ kind: "notFound" });
+    expect(await getPublicJuniorItJobAds(query({ page: 9 }))).toEqual({ kind: "notFound" });
+  });
+
+  it.each([404, 400])("writes nothing to the console on a %i, so a chosen value reaches no log line", async (status) => {
+    const written = [
+      vi.spyOn(console, "log"),
+      vi.spyOn(console, "info"),
+      vi.spyOn(console, "warn"),
+      vi.spyOn(console, "error"),
+      vi.spyOn(console, "debug"),
+    ];
+    fetchMock.mockResolvedValue(new Response(null, { status }));
+    await getPublicJuniorItJobAds(query({ municipality: "Qm2297_markor_x" }));
+
+    for (const spy of written) expect(spy).not.toHaveBeenCalled();
   });
 
   it.each([429, 500, 502, 503, 504, 301, 401, 403, 410])(
     "reads a %i as unavailable, never as a page that does not exist",
     async (status) => {
       fetchMock.mockResolvedValue(new Response(null, { status, headers: { "Retry-After": "9" } }));
-      expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+      expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
     }
   );
 
   it("reads a network error and a timeout as unavailable", async () => {
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
 
     fetchMock.mockRejectedValueOnce(new DOMException("timed out", "TimeoutError"));
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
   });
 
   it("reads a row with a member beyond the seven as unavailable, and logs no value from it", async () => {
@@ -112,19 +159,28 @@ describe("getPublicJuniorItJobAds", () => {
     const answer = { ...ANSWER, rows: { ...ANSWER.rows, items: [{ ...ROW, description: SENTINEL_NAME }] } };
     fetchMock.mockResolvedValue(json(answer));
 
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
     expect(JSON.stringify(log.mock.calls)).not.toContain(SENTINEL_NAME);
   });
 
   it.each([
     ["an envelope key", { ...ANSWER, asOf: "2026-11-19T12:00:00Z" }],
     ["a page key", { ...ANSWER, rows: { ...ANSWER.rows, asOf: "x" } }],
-    ["an option key keyed by employer", { ...ANSWER, places: [{ ...ANSWER.places[0], employer: SENTINEL_NAME }] }],
+    [
+      "an option key keyed by employer",
+      { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, employer: SENTINEL_NAME }] } },
+    ],
+    ["an axis of options keyed by employer", { ...ANSWER, options: { ...ANSWER.options, employers: [OPTION] } }],
+    [
+      "an option whose concept id is no concept id",
+      { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, conceptId: "<b>x</b>" }] } },
+    ],
+    ["an option with a negative count", { ...ANSWER, options: { ...ANSWER.options, municipalities: [{ ...OPTION, count: -1 }] } }],
   ])("reads %s beyond the delivered set as unavailable", async (_label, answer) => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     fetchMock.mockResolvedValue(json(answer));
 
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
   });
 
   it.each([
@@ -135,12 +191,12 @@ describe("getPublicJuniorItJobAds", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     fetchMock.mockResolvedValue(json(answer));
 
-    expect(await getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).toEqual({ kind: "unavailable" });
+    expect(await getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).toEqual({ kind: "unavailable" });
   });
 
   it("lets Next's own control flow through instead of reading it as an outage", async () => {
     const bailout = Object.assign(new Error("Dynamic server usage"), { digest: "DYNAMIC_SERVER_USAGE" });
     fetchMock.mockRejectedValue(bailout);
-    await expect(getPublicJuniorItJobAds(null, "PublishedAtDesc", 1)).rejects.toBe(bailout);
+    await expect(getPublicJuniorItJobAds(DEFAULT_JUNIOR_IT_QUERY)).rejects.toBe(bailout);
   });
 });

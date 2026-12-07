@@ -441,17 +441,6 @@ jobs:
         env:
           JBL_REQUIRE_MODE_CASES: "1"
 
-      # Nattliga krypterade offsite-backupen (#197, grind M-4). Sviten stubbar `docker`, `age`,
-      # `rclone` och `flock` på en PATH den bygger FRÅN GRUNDEN — det är enda sättet att mäta
-      # "ett saknat verktyg producerar INGEN backup", eftersom en påklistrad stub-katalog låter
-      # `command -v flock` hitta /usr/bin/flock under sig. rclone-stubben håller ett riktigt
-      # litet objektlager på disk, så skriptets upload → läs-tillbaka → jämför-runda EXEKVERAS
-      # i stället för att påstås; ett fall korrumperar objektet mellan halvorna och bevisar att
-      # jämförelsen kan gå röd. Ingen daemon, ingen root, inget nätverk, ingen Postgres.
-      #
-      # Vad sviten INTE mäter, och det står i dess huvud: att artefakten går att DEKRYPTERA.
-      # Lådan har medvetet ingen privat nyckel, så varken den eller den här sviten kan avgöra
-      # det — det är restore-drillens påstående (#197 PR-2 + runbooken).
       - name: Resolved Redis Compose contracts
         run: python3 .github/scripts/redis-compose-contract.test.py
 
@@ -466,8 +455,28 @@ jobs:
               'apk add --no-cache bash python3 coreutils util-linux >/dev/null && python3 /repo/deploy/systemd/jobbliggaren-redis-account.test.py'
           done
 
+      # Nattliga krypterade offsite-backupen (#197, grind M-4). Sviten stubbar `docker`, `age`,
+      # `rclone` och `flock` på en PATH den bygger FRÅN GRUNDEN — det är enda sättet att mäta
+      # "ett saknat verktyg producerar INGEN backup", eftersom en påklistrad stub-katalog låter
+      # `command -v flock` hitta /usr/bin/flock under sig. rclone-stubben håller ett riktigt
+      # litet objektlager på disk, så skriptets upload → läs-tillbaka → jämför-runda EXEKVERAS
+      # i stället för att påstås; ett fall korrumperar objektet mellan halvorna och bevisar att
+      # jämförelsen kan gå röd. Ingen daemon, ingen root, inget nätverk, ingen Postgres.
+      #
+      # Vad sviten INTE mäter, och det står i dess huvud: att artefakten går att DEKRYPTERA.
+      # Lådan har medvetet ingen privat nyckel, så varken den eller den här sviten kan avgöra
+      # det — det är restore-drillens påstående (#197 PR-2 + runbooken).
+      #
+      # The rclone stub models the versioned target as measured in vps-deploy-stack.md row 27d′:
+      # an upload without a stated length lands and then fails. The spool's mode cases and the
+      # signal cases (a stop mid-upload, sent to a process group of the run's own) skip themselves
+      # where the host cannot carry them; nothing may skip on ubuntu, so both variables turn a
+      # skip into a failure here.
       - name: jobbliggaren-backup (fixturer)
         run: bash deploy/systemd/jobbliggaren-backup.test.sh
+        env:
+          JBL_REQUIRE_MODE_CASES: "1"
+          JBL_REQUIRE_SIGNAL_CASES: "1"
 
       # Värdsamplern för adminöversiktens Backup-kort (#1982, ADR 0157). Sviten jämför samplerns utdata
       # byte för byte med de guldfiler som API:ts parsertester också läser. Läs-/skrivrättighetsfallen

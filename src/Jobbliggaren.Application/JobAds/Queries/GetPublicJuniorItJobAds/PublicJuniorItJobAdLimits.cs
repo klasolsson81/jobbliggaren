@@ -10,9 +10,6 @@ public static class PublicJuniorItJobAdLimits
     /// <summary>Bounds the URL space, not the list: a page past the list's end is a 404 before this is reached.</summary>
     public const int MaxPage = 100;
 
-    /// <summary>The longest JobTech concept id accepted as a kommun; real ids are twelve characters.</summary>
-    public const int MaxMunicipalityLength = 32;
-
     /// <summary>Newest first, or the soonest last publication day first, as on <c>/jobb</c>.</summary>
     public static readonly IReadOnlyList<JobAdSortBy> Orders = [JobAdSortBy.PublishedAtDesc, JobAdSortBy.ExpiresAtAsc];
 }

@@ -27,6 +27,8 @@ import {
   catalogue,
   catalogueRow,
   freePort,
+  JUNIOR_AXIS_VALUES,
+  JUNIOR_EMPTY_PLACE,
   JUNIOR_PLACES,
   junior,
   juniorRow,
@@ -76,6 +78,11 @@ const listedIdsCalls = () => seen.filter((r) => r.path?.startsWith("/api/v1/publ
 const catalogueCalls = () => seen.filter((r) => r.path?.startsWith("/api/v1/public/job-ads/catalogue"));
 const juniorCalls = () => seen.filter((r) => r.path?.startsWith("/api/v1/public/job-ads/junior"));
 const relatedCalls = () => seen.filter((r) => r.path?.startsWith("/api/v1/public/job-ads/") && r.path.endsWith("/related"));
+/** One value on every /junior axis, in the URL contract's key order (#2297). */
+const JUNIOR_EVERY_AXIS =
+  `occupationGroup=${JUNIOR_AXIS_VALUES.occupationGroup}&region=${JUNIOR_AXIS_VALUES.region}` +
+  `&municipality=${JUNIOR_PLACES[1].conceptId}&employmentType=${JUNIOR_AXIS_VALUES.employmentType}` +
+  `&worktimeExtent=${JUNIOR_AXIS_VALUES.worktimeExtent}`;
 const RELATED = [1, 2, 3, 4, 5].map(relatedRow);
 
 /** The `<head>` of a page and what follows it, so a tag can be placed: metadata must sit in the head (M5). */
@@ -659,7 +666,11 @@ try {
   await check("the junior list at the floor is index and follow on its default view, with its own canonical and preview address", async () => {
     junior.mode = "atFloor";
     try {
-      for (const path of ["/junior", "/junior?page=1&utm_source=linkedin", "/junior?sortBy=PublishedAtDesc&municipality="]) {
+      for (const path of [
+        "/junior",
+        "/junior?page=3&utm_source=linkedin",
+        "/junior?sortBy=PublishedAtDesc&municipality=&region=&distans=",
+      ]) {
         const res = await get(origin, path);
         assert.equal(res.status, 200, path);
         assert.match(res.body, /<meta name="robots" content="index, follow"/, path);
@@ -675,7 +686,14 @@ try {
   await check("the junior list at the floor keeps every other view noindex and follow, with no canonical", async () => {
     junior.mode = "atFloor";
     try {
-      for (const query of [`?municipality=${JUNIOR_PLACES[1].municipalityConceptId}`, "?sortBy=ExpiresAtAsc", "?page=2"]) {
+      for (const query of [
+        `?municipality=${JUNIOR_PLACES[1].conceptId}`,
+        ...Object.entries(JUNIOR_AXIS_VALUES).map(([axis, value]) => `?${axis}=${value}`),
+        "?distans=on",
+        "?sortBy=ExpiresAtAsc",
+        "?sida=2",
+        `?${JUNIOR_EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=2`,
+      ]) {
         const res = await get(origin, `/junior${query}`);
         assert.equal(res.status, 200, query);
         assert.match(res.body, /<meta name="robots" content="noindex, follow"/, query);
@@ -705,7 +723,7 @@ try {
     junior.mode = "ok";
     seen.length = 0;
     const notDue = Math.floor(Date.now() / 1000) + 600;
-    const res = await get(origin, "/junior?sortBy=ExpiresAtAsc&page=2&utm_source=linkedin", {
+    const res = await get(origin, "/junior?sortBy=ExpiresAtAsc&sida=2&utm_source=linkedin", {
       headers: { cookie: `${SESSION_COOKIE}=s; ${REFRESH_AFTER_COOKIE}=${notDue}` },
     });
     assert.equal(res.status, 307);
@@ -713,6 +731,22 @@ try {
     assert.match(res.headers.get("cache-control") ?? "", /no-store/);
     assert.equal(res.headers.get("set-cookie"), null, "a refresh that is not due writes no cookie");
     assert.equal(seen.length, 0, "no backend call: the refresh is not due, and the list is not read");
+  });
+
+  await check("the junior list sends a signed-in request on to /jobb with every axis, and never a search, an employer, an occupation name or a page (#2297)", async () => {
+    junior.mode = "ok";
+    seen.length = 0;
+    const notDue = Math.floor(Date.now() / 1000) + 600;
+    const res = await get(
+      origin,
+      `/junior?${JUNIOR_EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=2&q=x&employer=5560125790&occupationName=y&page=4`,
+      { headers: { cookie: `${SESSION_COOKIE}=s; ${REFRESH_AFTER_COOKIE}=${notDue}` } }
+    );
+    assert.equal(res.status, 307);
+    const location = new URL(res.headers.get("location") ?? "", origin);
+    assert.equal(location.pathname, "/jobb");
+    assert.equal(location.search, `?${JUNIOR_EVERY_AXIS}&distans=on&junior=on&sortBy=ExpiresAtAsc`);
+    assert.equal(seen.length, 0, "no backend call");
   });
 
   await check("the junior list answers a session the server no longer knows as no session: the list, both cookies cleared (#2284)", async () => {
@@ -741,21 +775,54 @@ try {
     const form = /<form[^>]*>/.exec(res.body)?.[0] ?? "";
     assert.match(form, /action="\/junior"/);
     assert.match(form, /method="get"/);
-    for (const place of JUNIOR_PLACES) assert.match(res.body, new RegExp(`value="${place.municipalityConceptId}"`));
+    for (const place of JUNIOR_PLACES) assert.match(res.body, new RegExp(`value="${place.conceptId}"`));
+    // Klas, K7 (2026-12-07): with JavaScript a choice applies without a button, so the one submit button is the no-JS path's.
+    const formBody = /<form[^>]*action="\/junior"[^>]*>([\s\S]*?)<\/form>/.exec(res.body)?.[1] ?? "";
+    assert.equal((formBody.match(/<button/g) ?? []).length, 1, "one button in the form");
+    assert.match(formBody, /<noscript>(?:(?!<\/noscript>)[\s\S])*<button type="submit"/, "the button sits in <noscript>");
   });
 
-  await check("the junior list passes the chosen kommun, order and page to the API and nothing else", async () => {
+  await check("the junior list passes the chosen axes, distans, order and page to the API and nothing else", async () => {
     junior.mode = "ok";
     seen.length = 0;
-    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[1].municipalityConceptId}&sortBy=ExpiresAtAsc&q=x`);
-    assert.equal(res.status, 200);
+    const res = await get(
+      origin,
+      `/junior?${JUNIOR_EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=1&q=x&employer=5560125790&occupationName=y&page=3`
+    );
+    assert.equal(res.status, 308, "sida=1 answers first");
+    seen.length = 0;
+    const kept = await get(origin, `/junior?${JUNIOR_EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&q=x&employer=5560125790&occupationName=y&page=3`);
+    assert.equal(kept.status, 200);
     assert.deepEqual(
       juniorCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()),
-      [`sortBy=ExpiresAtAsc&page=1&municipality=${JUNIOR_PLACES[1].municipalityConceptId}`]
+      [`sortBy=ExpiresAtAsc&page=1&${JUNIOR_EVERY_AXIS}&remote=true`]
     );
   });
 
-  for (const query of ["?page=0", "?sortBy=Relevance", "?municipality=G%C3%B6teborg", "?page=1&page=2"]) {
+  for (const [query, location] of [
+    ["?sida=1", "/junior"],
+    [`?municipality=${JUNIOR_PLACES[1].conceptId}&sortBy=ExpiresAtAsc&sida=1`, `/junior?municipality=${JUNIOR_PLACES[1].conceptId}&sortBy=ExpiresAtAsc`],
+  ]) {
+    await check(`a junior list address with ${query} is a 308 to the same view without it, with no read`, async () => {
+      seen.length = 0;
+      const res = await get(origin, `/junior${query}`);
+      assert.equal(res.status, 308);
+      const target = new URL(res.headers.get("location") ?? "", origin);
+      assert.equal(target.pathname + target.search, location);
+      assert.equal(juniorCalls().length, 0);
+    });
+  }
+
+  for (const query of [
+    "?sida=0",
+    "?sida=",
+    "?sida=1&sida=2",
+    "?sortBy=Relevance",
+    "?distans=true",
+    "?municipality=G%C3%B6teborg",
+    "?occupationGroup=a.b",
+    "?municipality=G%C3%B6teborg&sida=1",
+  ]) {
     await check(`a junior list address with ${query} is a real 404, noindexed, with no read`, async () => {
       seen.length = 0;
       const res = await get(origin, `/junior${query}`);
@@ -768,9 +835,29 @@ try {
 
   await check("a junior list page past the end is a real 404", async () => {
     junior.mode = "ok";
-    const res = await get(origin, "/junior?page=9");
+    const res = await get(origin, "/junior?sida=9");
     assert.equal(res.status, 404);
     assert.match(res.body, /<meta name="robots" content="noindex"/);
+  });
+
+  await check("a junior list value the API does not know is a real 404, after one read", async () => {
+    junior.mode = "ok";
+    seen.length = 0;
+    const res = await get(origin, "/junior?occupationGroup=stub_grupp_okand");
+    assert.equal(res.status, 404);
+    assert.match(res.body, /<meta name="robots" content="noindex"/);
+    assert.equal(juniorCalls().length, 1);
+  });
+
+  await check("a known junior list value with no ad is a 200 with the filters, their (0) and one way to clear them, noindex", async () => {
+    junior.mode = "ok";
+    const res = await get(origin, `/junior?municipality=${JUNIOR_EMPTY_PLACE.conceptId}&sortBy=ExpiresAtAsc`);
+    assert.equal(res.status, 200);
+    assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
+    assert.match(res.body, new RegExp(`<option value="${JUNIOR_EMPTY_PLACE.conceptId}"[^>]*>${JUNIOR_EMPTY_PLACE.name} \\(0\\)</option>`));
+    assert.match(res.body, /<form[^>]*action="\/junior"/);
+    assert.equal(res.body.match(/href="\/junior\?sortBy=ExpiresAtAsc"/g)?.length, 1, "one clear link, to the chosen order");
+    assert.doesNotMatch(res.body, /class="jp-job__rowlink"/);
   });
 
   await check("an empty junior list is a 200 with the empty state and still noindex", async () => {
@@ -800,7 +887,7 @@ try {
 
   await check("the junior list's title, description and preview carry no row value and no count", async () => {
     junior.mode = "ok";
-    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[0].municipalityConceptId}`);
+    const res = await get(origin, `/junior?municipality=${JUNIOR_PLACES[0].conceptId}`);
     const head = /<head>([\s\S]*?)<\/head>/.exec(res.body)?.[1] ?? "";
     for (const tag of head.match(/<(title|meta)[^>]*>/g) ?? []) {
       assert.doesNotMatch(tag, /IT-bolag|Junior utvecklare \d|Göteborg/, tag);

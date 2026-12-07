@@ -9,8 +9,9 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// The open junior IT list's wire (ADR 0186). The web parses each answer with strict schemas, so a member the API adds or
 /// drops would answer every <c>/junior</c> view with a 500, and only in production. These hold the web's keys equal to
-/// the API's: the row to <see cref="PublicJuniorItJobAdDto"/>, the kommun option to <see cref="PublicJuniorItPlaceDto"/>,
-/// the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>, and the page to <see cref="PagedResult{T}"/>.
+/// the API's: the row to <see cref="PublicJuniorItJobAdDto"/>, an option to <see cref="PublicJuniorItOptionDto"/>, the
+/// options to <see cref="PublicJuniorItOptionsDto"/> (#2297), the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>,
+/// and the page to <see cref="PagedResult{T}"/>.
 /// </summary>
 public class PublicJuniorItJobAdsBoundaryTests
 {
@@ -24,10 +25,20 @@ public class PublicJuniorItJobAdsBoundaryTests
     }
 
     [Fact]
-    public void TheWebPlaceSchemaHasExactlyTheKeysOfTheOption()
+    public void TheWebOptionSchemaHasExactlyTheKeysOfTheOption()
     {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItPlaceSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItPlaceDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJuniorItOptionDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+    }
+
+    [Fact]
+    public void TheWebOptionsSchemaHasExactlyTheKeysOfTheOptions()
+    {
+        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionsSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJuniorItOptionsDto).GetProperties()
+                .Where(p => p.Name != "EqualityContract")
+                .Select(p => p.Name)),
+            ignoreOrder: true);
     }
 
     [Fact]

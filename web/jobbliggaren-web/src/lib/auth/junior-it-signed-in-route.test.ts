@@ -33,7 +33,7 @@ const refreshTarget = (html: string) =>
 
 describe("juniorItSignedInRoute — without the session cookie", () => {
   it("answers a cross-site navigation with the continuation document, its hop the list's validated address", async () => {
-    const res = await route(request(`/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&page=2`, { headers: CROSS_SITE }), null);
+    const res = await route(request(`/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&sida=2`, { headers: CROSS_SITE }), null);
 
     expect(res?.status).toBe(200);
     expect(res?.headers.get("cache-control")).toBe("no-store");
@@ -42,19 +42,21 @@ describe("juniorItSignedInRoute — without the session cookie", () => {
     expect(res?.headers.get("cross-origin-opener-policy")).toBe("same-origin");
     expect(res?.headers.get("set-cookie")).toBeNull();
     expect(refreshTarget((await res?.text()) ?? "")).toBe(
-      `/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&page=2&vidare=1`
+      `/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&sida=2&vidare=1`
     );
   });
 
-  it("serves no value the page does not read: a search, a commit flag, an employer or a click id stay behind", async () => {
+  it("serves no value the page does not read: a search, a commit flag, an employer, a click id or a stale page stay behind", async () => {
     const res = await route(
-      request("/junior?q=5560000000&commit=true&employer=5560000000&fbclid=IwAR0abc&sortBy=ExpiresAtAsc", { headers: CROSS_SITE }),
+      request("/junior?q=5560000000&commit=true&employer=5560000000&fbclid=IwAR0abc&page=4&sortBy=ExpiresAtAsc", {
+        headers: CROSS_SITE,
+      }),
       null
     );
     const html = (await res?.text()) ?? "";
 
     expect(refreshTarget(html)).toBe("/junior?sortBy=ExpiresAtAsc&vidare=1");
-    for (const value of ["5560000000", "commit", "employer", "IwAR0abc", "q="]) expect(html).not.toContain(value);
+    for (const value of ["5560000000", "commit", "employer", "IwAR0abc", "q=", "page="]) expect(html).not.toContain(value);
   });
 
   it.each([
@@ -96,7 +98,7 @@ describe("juniorItSignedInRoute — without the session cookie", () => {
 
 describe("juniorItSignedInRoute — with the session cookie", () => {
   const JOBB = `https://app.test/jobb?municipality=${GOTEBORG}&junior=on&sortBy=ExpiresAtAsc`;
-  const JUNIOR = `/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&page=3`;
+  const JUNIOR = `/junior?municipality=${GOTEBORG}&sortBy=ExpiresAtAsc&sida=3`;
 
   it.each<[string, string, Record<string, string>]>([
     ["a same-origin navigation", JUNIOR, SAME_ORIGIN],
@@ -193,7 +195,8 @@ describe("juniorItSignedInRoute — with the session cookie", () => {
 describe("juniorItSignedInRoute — what it leaves alone", () => {
   it.each([
     "/junior?municipality=a&municipality=b",
-    "/junior?page=0",
+    "/junior?sida=0",
+    "/junior?sida=1&municipality=G%C3%B6teborg",
     "/junior?sortBy=PublishedAtAsc",
     "/junior/x",
     "/juniorjobb",

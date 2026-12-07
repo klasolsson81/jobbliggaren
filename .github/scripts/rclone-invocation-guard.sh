@@ -169,8 +169,9 @@ readonly FORBIDDEN_FLAGS='--links --metadata'
 # each inclusion and exclusion was measured rather than reasoned:
 #   `;` `&` `|` — `RC=/usr/bin/rclone; "$RC" rcd` ends the assignment with a separator and
 #                 slipped through a first version that accepted only quote/space/EOL.
-#   NOT `)`     — admitting it fired on honest prose: backup.sh's main-leg die message reads
-#                 "(1=pg_dump 2=age 3=rclone)", where `=rclone` is followed by `)`.
+#   NOT `)`     — admitting it fired on honest prose: backup.sh's main-leg die message read
+#                 "(1=pg_dump 2=age 3=rclone)", where `=rclone` is followed by `)`, until the
+#                 #197 spool change took rclone out of that pipe. The test suite keeps the shape.
 #   NOT `_` `.` — this is what keeps `rclone_config=…` and `…/rclone.conf` out.
 readonly BINARY_BINDING_RE='=["'"'"']?([^"'"'"'[:space:]]*/)?rclone(["'"'"']|[[:space:]]|[;&|]|$)|:-[[:space:]]*([^"'"'"'[:space:]}]*/)?rclone[}"'"'"']|=["'"'"']?[$][(](command[[:space:]]+-v|which)[[:space:]]+rclone[)]|=[(][[:space:]]*["'"'"']?rclone["'"'"']?[[:space:]]*[)]'
 
@@ -230,7 +231,8 @@ for f in "${SCOPED[@]}"; do
         # Rule A reads the line with any INLINE comment removed; rules B, C and D read the whole
         # line. The split is deliberate and each half is load-bearing. Without it, an honest
         # `foo   # (rclone stub is restored below)` parses as a command segment naming the verb
-        # "stub" and fails — measured on jobbliggaren-backup.test.sh:504 while writing this. But
+        # "stub" and fails — measured on a line of jobbliggaren-backup.test.sh (since removed)
+        # while writing this. But
         # stripping for the others would let a forbidden verb hide behind a `#`, so they keep the
         # raw line.
         #
@@ -302,7 +304,7 @@ for f in "${SCOPED[@]}"; do
 
           # THE VERB MUST FOLLOW `rclone` IMMEDIATELY. rclone accepts global flags before the
           # subcommand, and parsing those would mean knowing which of its several hundred flags
-          # take a separate value — a table that rots. All six delivered invocations put the verb
+          # take a separate value — a table that rots. Every delivered invocation puts the verb
           # first, so the guard requires that shape, and reports the flag form as its own error
           # rather than mis-reporting the VALUE of that flag as an unknown subcommand.
           # (No apostrophes below this line inside the awk program: it is single-quoted, and one

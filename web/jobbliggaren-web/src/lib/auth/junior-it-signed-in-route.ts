@@ -13,9 +13,10 @@ export type BoundSessionRefresh = (nowSeconds: number) => Promise<SessionRefresh
  * sent on to the search page with the junior filter, also when another site opened the link. The page itself is
  * unchanged and reads no session (ADR 0186); this branch decides which requests reach it.
  *
- * It acts only on a query the page accepts (`juniorItHandover`), and sends on only validated values:
- * - **With the session cookie,** a GET or HEAD gets a `307` to `/jobb` with the junior filter, the kommun and the
- *   order. The shared refresh driver runs first when it is due, and its cookies ride the redirect. On an exact 401 the
+ * It acts only on a query whose form the page accepts (`juniorItHandover`), and sends on only the values that parse
+ * read (#2297):
+ * - **With the session cookie,** a GET or HEAD gets a `307` to `/jobb` with the junior filter, the list's axes,
+ *   `distans` and the order. The shared refresh driver runs first when it is due, and its cookies ride the redirect. On an exact 401 the
  *   session is gone: both cookies are cleared and the request is answered as one without them.
  * - **Without it,** a cross-site document navigation gets the continuation document, since the browser withholds the
  *   `SameSite=Strict` cookie there. Its hop carries the marker. The hop that comes back without the cookie is sent to

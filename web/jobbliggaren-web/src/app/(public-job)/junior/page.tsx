@@ -1,9 +1,14 @@
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { Metadata } from "next";
 import { PublicJuniorItList } from "@/components/job-ads/public-junior-it-list";
 import { getPublicJuniorItJobAds } from "@/lib/api/public-junior-it-job-ads";
-import { isIndexableJuniorItView, parseJuniorItParams, publicJuniorUrl } from "@/lib/job-ads/junior-it-params";
+import {
+  isIndexableJuniorItView,
+  juniorItHref,
+  parseJuniorItParams,
+  publicJuniorUrl,
+} from "@/lib/job-ads/junior-it-params";
 import { notFoundMetadata } from "@/lib/metadata/not-found-title";
 
 interface PageProps {
@@ -12,8 +17,9 @@ interface PageProps {
 
 /**
  * The open junior IT list, `/junior` (ADR 0186): listed Data/IT ads the junior assessment admits (ADR 0187), the same
- * answer for every request that reaches it. It reads no cookie and no session, and only `municipality`, `sortBy` and
- * `page`; a value that cannot be one of those is a 404 without asking the API.
+ * answer for every request that reaches it. It reads no cookie and no session, and only the keys
+ * `parseJuniorItParams` names (#2297): a value that cannot be one of them is a 404 without asking the API, a value the
+ * API does not know is its 404, and `sida=1` is a 308 to the same view without it.
  *
  * Only the whole list, newest first, page 1, is `index, follow`, with its canonical, and only
  * while the API says the floor holds (ADR 0166, the Amendment 2026-11-22). Every other answer is `noindex, follow` with
@@ -25,8 +31,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const params = parseJuniorItParams(await searchParams);
   if (params.kind !== "query") return notFoundMetadata();
 
-  const { municipality, sortBy, page } = params.query;
-  const result = await getPublicJuniorItJobAds(municipality, sortBy, page);
+  const result = await getPublicJuniorItJobAds(params.query);
   if (result.kind === "notFound") return notFoundMetadata();
   if (result.kind === "unavailable") {
     // The page throws and the group's error boundary answers; the tab says what that page says, never "not found".
@@ -63,9 +68,9 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function PublicJuniorItPage({ searchParams }: PageProps) {
   const params = parseJuniorItParams(await searchParams);
   if (params.kind === "noSuchPage") notFound();
+  if (params.kind === "firstPage") permanentRedirect(juniorItHref(params.query));
 
-  const { municipality, sortBy, page } = params.query;
-  const result = await getPublicJuniorItJobAds(municipality, sortBy, page);
+  const result = await getPublicJuniorItJobAds(params.query);
   switch (result.kind) {
     case "ok":
       return <PublicJuniorItList page={result.page} query={params.query} />;

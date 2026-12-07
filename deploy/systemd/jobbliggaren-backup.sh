@@ -43,6 +43,19 @@ readonly CREDENTIAL_FILE="${HOST_SECRETS_DIR}/Backup__RcloneConfigBase64"
 readonly RECIPIENT_FILE=/opt/jobbliggaren/deploy/backup/age.recipient
 readonly STAMP_FILE=/var/lib/jobbliggaren/last-successful-backup
 readonly LOCK_FILE=/var/lock/jobbliggaren-backup.lock
+# The main artefact's CIPHERTEXT waits here between the dump and its upload (see "Working state"
+# below for why it is on disk at all). A directory of its own, because the run removes and
+# recreates it whole: /var/lib/jobbliggaren itself holds the release, reconcile and backup stamps
+# and logship's cursors, and nothing here may ever sweep those.
+readonly SPOOL_DIR=/var/lib/jobbliggaren/backup-spool
+# The run refuses to start a spool unless at least this much of SPOOL_DIR's filesystem is free to
+# a NON-root writer. That filesystem is also Postgres's (docker's data root and /var/lib share the
+# box's root disk), and Postgres writes as a non-root uid, so the root-only ext4 reserve this
+# script could still write into is space Postgres cannot use. KEEP ABOVE the sum of what is already
+# promised on that disk — `max_wal_size` on the postgres service (deploy/docker-compose.yml) and
+# `SystemKeepFree` (journald-jobbliggaren-retention.conf) — plus the largest main artefact, whose
+# size each run logs: journalctl -u jobbliggaren-backup.service | grep 'upload .*/main/'
+readonly SPOOL_MIN_FREE_BYTES=$((10 * 1024 * 1024 * 1024))
 # KEEP IN SYNC WITH `deploy/docker-compose.yml` — container_name, POSTGRES_DB and POSTGRES_USER
 # on the postgres service. Same coupling, and the same house precedent, as
 # jobbliggaren-reconcile.sh's UPSTREAM_ALLOWLIST. All three fail loudly at run time rather than
@@ -197,10 +210,16 @@ docker inspect -f '{{.State.Running}}' "$PG_CONTAINER" 2>/dev/null | grep -qx tr
 # injected secret already lives on and never on persistent disk. The trap removes it on every
 # exit path including failure.
 #
-# The DEK ciphertext is staged here too — deliberately, and only the DEK artefact. It is the one
-# whose bytes must be re-read after upload to check the round trip, and at one row per user it is
-# small. The main artefact is never staged: it streams, so its PLAINTEXT exists only inside a
-# pipe and its ciphertext only in flight.
+# The DEK ciphertext and the pairing stamp are staged on this tmpfs too: the DEK artefact's bytes
+# must be re-read after upload to check the round trip, and at one row per user it is small.
+#
+# THE MAIN ARTEFACT IS NOT STREAMED TO THE TARGET, and the reason is the versioned bucket. After
+# an upload of unstated length the box's rclone asks the target for the exact object VERSION it
+# just wrote, which the box's key is refused by design, so the run fails after the object has
+# landed (vps-deploy-stack.md §5 row 27d′). Stating the length up front with --s3-no-head is the
+# one form that skips that request, and a stream has no length to state. So the main artefact's
+# CIPHERTEXT is spooled under SPOOL_DIR, on the root disk and never on this tmpfs, then uploaded
+# from the file. Its PLAINTEXT still exists only inside the pipe between pg_dump and age.
 # ---------------------------------------------------------------------------------------------
 WORKDIR=$(mktemp -d "${HOST_SECRETS_DIR}/backup.XXXXXX") \
   || die_unavailable "could not create a working directory under ${HOST_SECRETS_DIR} (is the
@@ -208,16 +227,25 @@ tmpfs mounted? has the injection script run since the last boot?)"
 readonly WORKDIR
 chmod 0700 "$WORKDIR"
 
-# THE EXIT TRAP ALONE DOES NOT SURVIVE A SIGNAL, AND THREE DOCUMENTS VOUCHED THAT IT DID.
-# Bash runs an EXIT trap on normal termination and on `exit`, but NOT when a signal with its
-# default disposition kills the shell. This unit carries TimeoutStartSec=3600, and `systemctl
-# stop` sends SIGTERM — either would have left the DECODED upload credential and the DEK
-# ciphertext in the working directory until the next reboot. The exposure is small (tmpfs, 0700
-# root:root, and the base64 form of the same secret already lives permanently one directory up),
-# but `vps-deploy-stack.md` row 29 is written as an INSTRUMENT that says a survivor here is a
-# real defect — so an operator finding one after a timeout kill would have reported correct
-# behaviour as a fault. The explicit `exit` is what makes the EXIT trap run.
-trap 'rm -rf "$WORKDIR"' EXIT
+# THE SIGNAL PATHS ARE SPELLED OUT RATHER THAN LEFT TO THE SHELL. This unit carries
+# TimeoutStartSec=3600, and `systemctl stop` sends SIGTERM; either must still remove the DECODED
+# upload credential and the DEK ciphertext, because `vps-deploy-stack.md` row 29 is written as an
+# INSTRUMENT that says a survivor here is a real defect. The INT and TERM traps turn the signal
+# into an `exit`, and an `exit` runs the EXIT trap in every bash. Whether a signal left at its
+# default disposition does too is the shell's own behaviour — the box's bash does (measured
+# 2026-12-06, bash 5.2: the EXIT trap ran on TERM, INT and HUP) — and the cleanup does not rest on
+# it.
+#
+# The same trap removes tonight's spool file, which is on PERSISTENT disk, so a reboot would not
+# clear it. It names that one file and only once the lock is held (spool_file stays empty until
+# then): a run refused at the lock must never touch the spool of the run that holds it. What no
+# trap survives — SIGKILL, a power cut — the next run sweeps once it holds the lock.
+spool_file=""
+cleanup() {
+  rm -rf -- "$WORKDIR"
+  [[ -z "$spool_file" ]] || rm -f -- "$spool_file"
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -237,14 +265,51 @@ config file; see docs/runbooks/backup-restore.md §2."
 # config out of the log, which is simply that rclone does not print it.
 readonly RCLONE_FLAGS=(--config "$rclone_config" --log-level NOTICE --retries 3)
 
+# EVERY UPLOAD GOES THROUGH HERE, FROM A FILE, WITH ITS LENGTH STATED (see "Working state" for the
+# versioned-bucket reason). The two flags stay out of RCLONE_FLAGS: --size belongs to rcat alone,
+# and that array is shared with the read-back below. Nothing on this path checks the object after
+# it lands — --s3-no-head is exactly the skipping of that request — so an upload's evidence is its
+# exit status, and the DEK artefact's is the round trip further down.
+# The explicit returns matter: errexit is off inside a function called as `upload_file … || die`.
+upload_file() {
+  local src="$1" object="$2" size
+  size=$(stat -c '%s' -- "$src") || return 1
+  [[ "$size" =~ ^[1-9][0-9]*$ ]] || {
+    log "refusing to upload an empty or unreadable file to ${object}"
+    return 1
+  }
+  log "upload ${object}: ${size} bytes"
+  rclone rcat "${RCLONE_FLAGS[@]}" --size "$size" --s3-no-head "$object" < "$src"
+}
+
 # One run at a time. A second run overlapping the first would interleave two DEK generations
-# through the staged/verified promotion below and could promote the older of the two.
+# through the staged/verified promotion below and could promote the older of the two — and would
+# remove the first run's spool from under its upload, which is why the spool is swept only below.
 exec 9>"$LOCK_FILE"
 flock -n 9 || die "another jobbliggaren-backup run holds ${LOCK_FILE}"
 
 run_stamp=$(date -u +%Y%m%dT%H%M%SZ)
 readonly run_stamp
 started_at=$(date +%s)
+
+# THE SPOOL IS SWEPT AND RE-MADE ONLY HERE, UNDER THE LOCK. Removing the whole directory clears
+# whatever a SIGKILLed or power-cut run left behind, and re-making it resets a mode someone has
+# widened. The free-space check comes after the sweep, so a leftover does not count against it.
+[[ ! -L "$SPOOL_DIR" ]] || die "${SPOOL_DIR} is a symlink; refusing to spool through it"
+rm -rf -- "${SPOOL_DIR:?}"
+install -d -m 0700 "$SPOOL_DIR"
+
+free=$(stat -f -c '%a %S' -- "$SPOOL_DIR") \
+  || die_unavailable "could not read the free space of the filesystem holding ${SPOOL_DIR}"
+free_blocks=${free% *}
+block_size=${free#* }
+[[ "$free_blocks" =~ ^[0-9]+$ && "$block_size" =~ ^[0-9]+$ ]] \
+  || die_unavailable "unreadable free-space answer for ${SPOOL_DIR}: '${free}'"
+free_bytes=$((free_blocks * block_size))
+[[ "$free_bytes" -ge "$SPOOL_MIN_FREE_BYTES" ]] || die "only ${free_bytes} bytes are free to a
+non-root writer on the filesystem holding ${SPOOL_DIR}; the floor is ${SPOOL_MIN_FREE_BYTES}.
+Postgres writes to the same filesystem, so this run will not spool into it. Nothing was dumped or
+uploaded. Free space on the box's root disk and re-run this unit."
 
 # ---------------------------------------------------------------------------------------------
 # THE ORDER OF THE TWO DUMPS IS LOAD-BEARING AND IT IS NOT A STYLE CHOICE.
@@ -257,6 +322,9 @@ started_at=$(date +%s)
 # ---------------------------------------------------------------------------------------------
 main_object="${BACKUP_REMOTE}/${MAIN_PREFIX}/jobbliggaren-${run_stamp}.dump.age"
 log "main artefact -> ${main_object}"
+
+spool_file="${SPOOL_DIR}/jobbliggaren-${run_stamp}.dump.age"
+install -m 0600 /dev/null "$spool_file"
 
 # `docker exec` without -t: a TTY would translate line endings and corrupt a binary dump.
 # --exclude-table-data, NOT --exclude-table: the table's DEFINITION must be restored (empty) so
@@ -275,19 +343,31 @@ docker exec "$PG_CONTAINER" \
     --exclude-schema=hangfire \
     --exclude-table-data="$DEK_TABLE" \
     --exclude-table-data=public.feedback_screenshots \
-  | age -r "$recipient" \
-  | rclone rcat "${RCLONE_FLAGS[@]}" "$main_object"
+  | age -r "$recipient" > "$spool_file"
 main_status=("${PIPESTATUS[@]}")
 set -e
 
-# EVERY STAGE OF THE PIPE IS CHECKED, not just the last. `set -o pipefail` alone would tell us
-# that something failed and not what; worse, a pg_dump that dies partway still feeds age a
-# truncated but perfectly well-formed stream, which encrypts and uploads happily. A silently
-# truncated backup that reports success is the single failure this whole issue exists to prevent.
+# EVERY STAGE OF THE PIPE IS CHECKED, not just the last, and all of them BEFORE anything is
+# uploaded. `set -o pipefail` alone would tell us that something failed and not what; worse, a
+# pg_dump that dies partway still feeds age a truncated but perfectly well-formed stream, which
+# encrypts happily. A silently truncated backup that reports success is the single failure this
+# whole issue exists to prevent. A spool write that runs out of disk fails age's stage.
 for i in "${!main_status[@]}"; do
-  [[ "${main_status[$i]}" -eq 0 ]] || die "main artefact stage $((i + 1)) of 3 exited ${main_status[$i]}
-(1=pg_dump 2=age 3=rclone). No stamp is written and no DEK artefact is promoted."
+  [[ "${main_status[$i]}" -eq 0 ]] || die "main artefact stage $((i + 1)) of 2 exited ${main_status[$i]}
+(1=pg_dump 2=age). Nothing was uploaded: the upload starts only after both stages succeed.
+No stamp is written and no DEK artefact is promoted."
 done
+
+[[ -s "$spool_file" ]] || die "the encrypted main artefact is empty. Nothing was uploaded."
+
+# No claim here about what a failed upload leaves offsite: a multipart upload can fail after the
+# target has already completed the object.
+upload_file "$spool_file" "$main_object" \
+  || die "upload of the main artefact failed. No stamp is written and no DEK artefact is promoted."
+
+# The ciphertext has no further use on this box once it is offsite; removing it now rather than in
+# the trap shortens the time it sits on persistent disk.
+rm -f -- "$spool_file"
 
 # FROM HERE ON, TONIGHT'S MAIN ARTEFACT IS OFFSITE AND EVERY REMAINING FAILURE LEAVES IT THERE.
 #
@@ -332,13 +412,17 @@ done
 local_sha=$(sha256sum < "$dek_local" | cut -d' ' -f1)
 log "DEK artefact: $(stat -c '%s' "$dek_local") bytes, sha256 ${local_sha}"
 
-rclone rcat "${RCLONE_FLAGS[@]}" "${BACKUP_REMOTE}/${DEK_STAGED}" < "$dek_local" \
+upload_file "$dek_local" "${BACKUP_REMOTE}/${DEK_STAGED}" \
   || die "upload of the staged DEK artefact failed. ${UNPAIRED_MAIN_WARNING}"
 
 # THE ROUND TRIP IS THE VERIFICATION, and it is compared against the bytes we sent rather than
 # against a size or a remote-reported hash. It proves the object is retrievable and intact; it
 # does NOT prove it decrypts, because this box holds no private key by design. Decryptability is
 # the drill's claim to make, and the runbook says so in those words.
+#
+# The compare, not the read's exit status, is what catches an EMPTY read-back: the box's rclone
+# treats a refused metadata request on the object as absence and can exit 0 having printed
+# nothing, and the hash of nothing never equals the hash of the artefact.
 remote_sha=$(rclone cat "${RCLONE_FLAGS[@]}" "${BACKUP_REMOTE}/${DEK_STAGED}" | sha256sum | cut -d' ' -f1) \
   || die "could not read back the staged DEK artefact"
 
@@ -348,7 +432,7 @@ uploaded (local ${local_sha}, remote ${remote_sha}). NOT promoted. ${UNPAIRED_MA
 # Promotion writes the SAME LOCAL BYTES that were just verified, never a server-side copy of the
 # staged object: a copy would be a second thing to go wrong between two objects we have already
 # established agree with what we hold.
-rclone rcat "${RCLONE_FLAGS[@]}" "${BACKUP_REMOTE}/${DEK_VERIFIED}" < "$dek_local" \
+upload_file "$dek_local" "${BACKUP_REMOTE}/${DEK_VERIFIED}" \
   || die "promotion of the DEK artefact failed. ${DEK_STAGED} carries the same verified bytes and
 a restore may use it instead (docs/runbooks/backup-restore.md §5). ${UNPAIRED_MAIN_WARNING}"
 
@@ -366,8 +450,10 @@ a restore may use it instead (docs/runbooks/backup-restore.md §5). ${UNPAIRED_M
 # promotion it describes. The write order is what makes leading unreachable — an earlier version
 # of this line credited the absent DELETE instead, which was measured false on 2026-08-09 and was
 # the weaker argument anyway: ordering holds whatever the credential can do.
-printf '%s\n' "$run_stamp" \
-  | rclone rcat "${RCLONE_FLAGS[@]}" "${BACKUP_REMOTE}/${DEK_VERIFIED_STAMP}" \
+stamp_local="${WORKDIR}/verified.stamp"
+install -m 0600 /dev/null "$stamp_local"
+printf '%s\n' "$run_stamp" > "$stamp_local"
+upload_file "$stamp_local" "${BACKUP_REMOTE}/${DEK_VERIFIED_STAMP}" \
   || die "the DEK generation was promoted but its stamp did not upload. A restore cannot check the
 pairing without it, and an ABSENT stamp is a REFUSAL rather than an unknown state (see
 docs/runbooks/backup-restore.md §5 step 0). Re-run this unit before relying on tonight's artefacts."

@@ -4,7 +4,10 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetPublicJuniorItJobAds;
 
-/// <summary>The junior IT list's page size, depth cap, kommun-id cap and its two orders (ADR 0186).</summary>
+/// <summary>
+/// The junior IT list's page size, depth cap and its two orders (ADR 0186). A concept id's length is the validator's
+/// grammar since #2297 (<c>GetPublicJuniorItJobAdsQueryValidatorTests</c>).
+/// </summary>
 public class PublicJuniorItJobAdLimitsTests
 {
     [Fact]
@@ -12,13 +15,6 @@ public class PublicJuniorItJobAdLimitsTests
 
     [Fact]
     public void MaxPage_Is100() => PublicJuniorItJobAdLimits.MaxPage.ShouldBe(100);
-
-    [Fact]
-    public void MaxMunicipalityLength_HoldsAJobTechConceptId()
-    {
-        PublicJuniorItJobAdLimits.MaxMunicipalityLength.ShouldBe(32);
-        "AvNB_uwa_6n6".Length.ShouldBeLessThanOrEqualTo(PublicJuniorItJobAdLimits.MaxMunicipalityLength);
-    }
 
     [Fact]
     public void Orders_AreNewestFirstAndSoonestDeadlineFirst_AndNothingElse() =>

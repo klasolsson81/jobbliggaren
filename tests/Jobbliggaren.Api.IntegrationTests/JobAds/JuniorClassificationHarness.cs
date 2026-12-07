@@ -13,6 +13,7 @@ using Jobbliggaren.Application.JobAds.Commands.EraseRecruiterAds;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Jobs.ExpireJobAds;
 using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetJuniorItJobAdCount;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.Common;
@@ -226,8 +227,8 @@ internal sealed partial class JuniorClassificationHarness
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var page = await new GetPublicJuniorItJobAdsQueryHandler(new JuniorItJobAdQuery(db, Catalog()), _taxonomy, Clock)
-            .Handle(new GetPublicJuniorItJobAdsQuery(null, JobAdSortBy.PublishedAtDesc, 1), Ct);
+        var page = await new GetPublicJuniorItJobAdsQueryHandler(Port(db), _taxonomy, Catalog(), Clock)
+            .Handle(new GetPublicJuniorItJobAdsQuery(PublicJobAdFilter.None, JobAdSortBy.PublishedAtDesc, 1), Ct);
         return page.ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
     }
 
@@ -239,9 +240,12 @@ internal sealed partial class JuniorClassificationHarness
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await new GetJuniorItJobAdCountQueryHandler(new JuniorItJobAdQuery(db, Catalog()), Clock)
+        return await new GetJuniorItJobAdCountQueryHandler(Port(db), Clock)
             .Handle(new GetJuniorItJobAdCountQuery(), Ct);
     }
+
+    /// <summary>The real port over the scope's context, its junior membership read with <see cref="Catalog"/>.</summary>
+    private JuniorItJobAdQuery Port(AppDbContext db) => new(db, SearchTextResolvers.ForJuniorList(db, Catalog(), _taxonomy));
 
     /// <summary>The admin command's handler, then <c>UnitOfWorkBehavior</c>'s save.</summary>
     public async Task<Result> DecideAsync(Guid id, JuniorDecision? decision)

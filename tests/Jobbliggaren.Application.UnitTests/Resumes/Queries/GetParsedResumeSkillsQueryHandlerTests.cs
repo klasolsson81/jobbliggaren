@@ -1,12 +1,14 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Application.Matching.Abstractions;
+using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using NSubstitute;
 using Shouldly;
 
@@ -33,6 +35,9 @@ public class GetParsedResumeSkillsQueryHandlerTests
     // CA1861 — hoisted matcher arrays (Arg.Is is evaluated repeatedly).
     private static readonly string[] TwoSingletonIds = ["k1A2_b3C4_d5E", "m6N7_o8P9_q0R"];
     private static readonly string[] CSharpTwinIds = ["esco_csharp", "af_csharp"];
+    private static readonly string[] CSharpStoredIds = ["jBKc_5Yx_Y6T", "rPUY_2rX_2yN"];
+
+    private static readonly INeverProposedSkillConcepts NeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
 
     public GetParsedResumeSkillsQueryHandlerTests()
     {
@@ -51,7 +56,7 @@ public class GetParsedResumeSkillsQueryHandlerTests
     }
 
     private GetParsedResumeSkillsQueryHandler CreateSut(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, _failedAccess, _skillResolver);
+        new(db, _currentUser, _failedAccess, _skillResolver, NeverProposedSkills);
 
     private static ParsedResume BuildParsedResume(
         JobSeekerId owner, IReadOnlyList<ProposedSkill> skillProposals)
@@ -100,7 +105,7 @@ public class GetParsedResumeSkillsQueryHandlerTests
         var parsed = await SeedOwnedAsync(db, _userId, [Proposal()]);
         var anon = Substitute.For<ICurrentUser>();
         anon.UserId.Returns((Guid?)null);
-        var sut = new GetParsedResumeSkillsQueryHandler(db, anon, _failedAccess, _skillResolver);
+        var sut = new GetParsedResumeSkillsQueryHandler(db, anon, _failedAccess, _skillResolver, NeverProposedSkills);
 
         var result = await sut.Handle(
             new GetParsedResumeSkillsQuery(parsed.Id.Value), TestContext.Current.CancellationToken);
@@ -286,6 +291,30 @@ public class GetParsedResumeSkillsQueryHandlerTests
         result[0].ConceptId.ShouldBe("esco_csharp");
         result[0].Label.ShouldBe("C#");
         result[0].MemberConceptIds.ShouldBe(["esco_csharp", "af_csharp"]);
+    }
+
+    // #2365, K3 (A) — the stored row is the import's own, written before it withheld these concepts
+    // for the Skills items "C#" and "politik". The import no longer writes one
+    // (CvImportAnalysisNeverProposedSkillsTests).
+    [Fact]
+    public async Task Handle_ShouldNotReturnAStoredProposal_ThatIsNeverProposed()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var parsed = await SeedOwnedAsync(db, _userId,
+        [
+            new ProposedSkill("43Qr_j5v_RHo", "politik"),
+            new ProposedSkill("jBKc_5Yx_Y6T", "C#, programmeringsspråk"),
+            new ProposedSkill("rPUY_2rX_2yN", "C#"),
+        ]);
+
+        var result = await CreateSut(db).Handle(
+            new GetParsedResumeSkillsQuery(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull();
+        result.SelectMany(r => r.MemberConceptIds).ShouldBe(CSharpStoredIds);
+        _skillResolver.Received(1).GroupConceptIds(
+            Arg.Is<IEnumerable<string>>(ids => ids != null && ids.SequenceEqual(CSharpStoredIds)),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

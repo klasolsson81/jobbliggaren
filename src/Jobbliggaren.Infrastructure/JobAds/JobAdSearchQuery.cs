@@ -15,7 +15,7 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 /// <c>ts_rank</c>) ligger i Npgsql-assemblyn som arch-testet förbjuder i
 /// Application.
 /// <para>
-/// ADR 0039 Beslut 1 (SPOT) — <see cref="ApplyCriteria"/> är den ENDA
+/// ADR 0039 Beslut 1 (SPOT) — <see cref="JobAdSearchComposition.ApplyFilter"/> är den ENDA
 /// filter-vägen; <c>ListJobAds</c> + <c>RunSavedSearch</c> (via
 /// <see cref="SearchAsync"/>) och <c>ListRecentSearches</c> (via
 /// <see cref="CountAsync"/>) delar den och kan aldrig divergera.
@@ -66,7 +66,7 @@ internal sealed class JobAdSearchQuery(
         JobAdFilterCriteria criteria, CancellationToken cancellationToken)
     {
         // Ren count — ingen sortering, paginering eller projektion. Samma
-        // ApplyCriteria-väg som SearchAsync (SPOT). ADR 0060 Beslut 4 N+1
+        // ApplyFilter-väg som SearchAsync (SPOT). ADR 0060 Beslut 4 N+1
         // capped vid 20.
         var filter = await textResolver.ResolveAsync(criteria, cancellationToken);
         var query = JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), filter);
@@ -77,7 +77,7 @@ internal sealed class JobAdSearchQuery(
 
     // #312 (ADR 0115) — antal AKTIVA annonser som matchar `criteria` OCH ingesterats
     // efter `since` (en sparad söknings ResultsSeenAt-watermark). Återanvänder
-    // ApplyCriteria-SPOT:en (ADR 0039 Beslut 1 — Status=Active-allow-list +
+    // ApplyFilter-SPOT:en (ADR 0039 Beslut 1 — Status=Active-allow-list +
     // synonym-expansion + filter-paritet; en rå db.JobAds-fönsterfråga skulle tappa
     // både synonymerna → falska negativ OCH #864-Active-livscykelgrinden) och lägger
     // CreatedAt > since-fönstret ovanpå. Fönstret smalnar mängden hårt, men ett
@@ -104,10 +104,11 @@ internal sealed class JobAdSearchQuery(
         // Facett-exkludering: töm den facetterade dimensionens egen lista (tom =
         // inget filter, befintlig JobAdFilterCriteria-semantik) så counten
         // reflekterar alla ANDRA aktiva filter men inte X självt — annars fel
-        // siffror vs Platsbanken. SPOT bevarad: ApplyCriteria är fortsatt enda
-        // filter-vägen (ingen ApplyCriteriaExcept-duplikat, ADR 0039 Beslut 1 /
+        // siffror vs Platsbanken. SPOT bevarad: ApplyFilter är fortsatt enda
+        // filter-vägen (ingen ApplyFilterExcept-duplikat, ADR 0039 Beslut 1 /
         // ADR 0067 Beslut 4).
-        var faceted = await textResolver.ResolveAsync(ExcludeDimension(criteria, dimension), cancellationToken);
+        var faceted = await textResolver.ResolveAsync(
+            JobAdSearchComposition.ExcludeDimension(criteria, dimension), cancellationToken);
         var baseQuery = JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), faceted);
 
         // #2199 — an occupation-name's count is not one column's: an ad coded with a replaced name
@@ -140,7 +141,7 @@ internal sealed class JobAdSearchQuery(
             .Select(g => new { ConceptId = g.Key!, Count = g.Count() });
 
         // TD-94 (CTO-utvidgning 2026-06-13) — facet-counten kör samma
-        // ApplyCriteria-q-väg och lider av samma TOAST-detoast-seqscan vid
+        // ApplyFilter-q-väg och lider av samma TOAST-detoast-seqscan vid
         // fritext. Samma bitmap-plan-tvång som CountAsync. #744 — gatad på q
         // (faceted bevarar Q; ExcludeDimension tömmer bara dimensions-listor).
         var grouped = await BitmapPlanCount.CountWithBitmapPlanAsync(
@@ -152,7 +153,7 @@ internal sealed class JobAdSearchQuery(
 
     // FacetDimension → facett-kolumn (kolumnnamn är Infrastructure-hemlighet;
     // läcker aldrig till Application). Äger GroupBy-nyckelns kolumn, INTE filter-
-    // predikatet (det äger ApplyCriteria) — olika ansvar, samma kolumn-konstant.
+    // predikatet (det äger ApplyFilter) — olika ansvar, samma kolumn-konstant.
     private static string ShadowColumn(FacetDimension dimension) => dimension switch
     {
         FacetDimension.OccupationGroup => "OccupationGroupConceptId",
@@ -164,44 +165,6 @@ internal sealed class JobAdSearchQuery(
         FacetDimension.OccupationName => throw new ArgumentOutOfRangeException(
             nameof(dimension), dimension, "OccupationName counts are folded from (name, group) pairs, never one column."),
         _ => throw new ArgumentOutOfRangeException(
-            nameof(dimension), dimension, "Unknown FacetDimension — enum out of sync with ApplyCriteria."),
+            nameof(dimension), dimension, "Unknown FacetDimension — enum out of sync with ApplyFilter."),
     };
-
-    // Klonar filter-SPOT:en med den facetterade DIMENSIONENS listor tömda (record
-    // with-expression; tom lista = inget filter). Detta är exkluderings-mekaniken
-    // (ADR 0067 Beslut 4) — counten för X ska inte filtreras av X.
-    //
-    // CTO VAL 4 (E2b 2026-06-11, ADR 0067 impl-notat E2b): ort är EN dimension
-    // i två granulariteter (län ⊃ kommun, geo-union i ApplyCriteria) —
-    // ort-facetterna (Municipality/Region) exkluderar därför HELA
-    // ort-dimensionen (båda listorna) ur WHERE. Att exkludera bara den egna
-    // listan vore att behandla region som främmande dimension i facetten men
-    // samma dimension i WHERE (Evans kap. 2 — samma begrepp, två sanningar).
-    private static JobAdFilterCriteria ExcludeDimension(
-        JobAdFilterCriteria criteria, FacetDimension dimension) => dimension switch
-        {
-            // #2199 — Yrke is one dimension in two granularities (group and occupation-name, OR-ed in
-            // ApplyFilter), so its facet clears both, as Ort's does.
-            FacetDimension.OccupationGroup or FacetDimension.OccupationName =>
-                criteria with { OccupationGroup = [], OccupationName = [] },
-            // #551 PR-B D7 — remote är location-dimensionens BOOLESKA sub-axel (unionas
-            // med kommun/län i ApplyFilter). Ort-facetten exkluderar därför HELA
-            // location-dimensionen INKLUSIVE remote: annars, med Distans aktivt (remote=true),
-            // ger Kommun-/Län-popovern nära-noll (WHERE remote ⇒ GROUP BY kommun exkluderar
-            // NULL-ort ⇒ tomt), vilket ljuger vs Platsbanken. Icke-location-facetterna nedan
-            // BEHÅLLER remote (ett aktivt Distans-filter ska begränsa deras count) — gratis
-            // via with-klonen. Beslut 4:s ort-regel, utsträckt till remote.
-            FacetDimension.Municipality or FacetDimension.Region =>
-                criteria with { Municipality = [], Region = [], Remote = false },
-            // ADR 0067 Beslut 6 (Fas B2) — Klass 2 är ORTOGONALA dimensioner:
-            // varje facett exkluderar ENDAST sin egen lista ur WHERE (till
-            // skillnad mot ort, där län ⊃ kommun = en dimension i två
-            // granulariteter). När man facetterar anställningsform gäller alltså
-            // ett aktivt omfattnings-filter fortfarande, och tvärtom.
-            FacetDimension.EmploymentType => criteria with { EmploymentType = [] },
-            FacetDimension.WorktimeExtent => criteria with { WorktimeExtent = [] },
-            _ => throw new ArgumentOutOfRangeException(
-                nameof(dimension), dimension, "Unknown FacetDimension — enum out of sync with ApplyCriteria."),
-        };
-
 }

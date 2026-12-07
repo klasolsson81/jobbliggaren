@@ -120,6 +120,20 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_PublicJobAdJuniorItBulkhead_Is8InFlight_WithNoQueue()
+    {
+        // #2297 — the open junior IT list's route bulkhead, senior-cto-advisor's size; the member carries the derivation.
+        var sut = new RateLimitingOptions();
+
+        sut.PublicJobAdJuniorItBulkhead.PermitLimit.ShouldBe(8);
+
+        var limiter = RateLimitingExtensions.RouteBulkheadOptions(sut.PublicJobAdJuniorItBulkhead);
+
+        limiter.PermitLimit.ShouldBe(8);
+        limiter.QueueLimit.ShouldBe(0);
+    }
+
+    [Fact]
     public void Defaults_JobAdJuniorItCount_Is60Per60sIn6Segments_APerUserTokenBucket()
     {
         // ADR 0188 (#2265) — the /jobb hero's junior count, one call per /jobb render, so the list read's numbers.

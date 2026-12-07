@@ -67,13 +67,15 @@ public class JuniorItCountLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
 
         var seeding = Stopwatch.StartNew();
         var verdicts = await JuniorLatencyCorpus.SeedAsync(
-            db, new JuniorFieldClassifier(fields), itGroups, otherGroups, places, withOrganisationNumbers: false, ct);
-        _output.WriteLine($"Seeded {JuniorLatencyCorpus.TotalRows:N0} ads in {seeding.Elapsed.TotalSeconds:F0} s; "
+            db, new JuniorFieldClassifier(fields), itGroups, otherGroups, places, withOrganisationNumbers: false,
+            JuniorCorpusShape.AdrR1, ct);
+        _output.WriteLine($"Seeded {JuniorCorpusShape.AdrR1.TotalRows:N0} ads in {seeding.Elapsed.TotalSeconds:F0} s; "
             + $"{itGroups.Count} Data/IT groups; {places.Count} kommuner; assessments: "
             + $"{string.Join(", ", verdicts.Select(v => $"{v.Value} {v.Key}"))}.");
 
         var clock = new MutableFakeDateTimeProvider { UtcNow = DateTimeOffset.UtcNow };
-        var handler = new GetJuniorItJobAdCountQueryHandler(new JuniorItJobAdQuery(db, catalog), clock);
+        var handler = new GetJuniorItJobAdCountQueryHandler(
+            new JuniorItJobAdQuery(db, SearchTextResolvers.ForJuniorList(db, catalog, taxonomy)), clock);
         var count = (await handler.Handle(new GetJuniorItJobAdCountQuery(), ct)).Count;
         var listed = await db.JobAds.AsNoTracking().CountAsync(JobAdPublication.IsListed(clock.UtcNow), ct);
         count.ShouldBeGreaterThan(0, "a count of nothing times nothing");

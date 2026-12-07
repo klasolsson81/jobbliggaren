@@ -4,6 +4,7 @@ import {
   Q_MIN_LENGTH,
   type JobAdSortBy,
 } from "@/lib/dto/job-ads";
+import { DEFAULT_ORDER, DISTANS_ON_VALUE, DISTANS_PARAM } from "./job-ad-url-contract";
 
 /**
  * Centraliserad searchParams-builder för /jobb (F4). Hero-filter-popovers
@@ -307,9 +308,10 @@ export const BARA_MATCHADE_PARAM = "baraMatchade";
  * så wire-formen är `?remote=true`. ASP.NET binder INTE "on" till en bool — hade vi
  * skickat vidare sentinel-ordet rakt av hade facetten tystnat i stället för att
  * filtrera. Två namn OCH två värden, en översättning: `?distans=on` → `?remote=true`.
+ *
+ * #2297 — the names live in the contract `/junior` shares.
  */
-export const DISTANS_PARAM = "distans";
-export const DISTANS_ON_VALUE = "on";
+export { DISTANS_PARAM, DISTANS_ON_VALUE } from "./job-ad-url-contract";
 
 /**
  * #2261 — the junior IT filter's URL param. The route value is the sentinel `on`, like `distans`; the
@@ -319,7 +321,7 @@ export const DISTANS_ON_VALUE = "on";
 export const JUNIOR_PARAM = "junior";
 export const JUNIOR_ON_VALUE = "on";
 
-export const DEFAULT_SORT_BY: JobAdSortBy = "PublishedAtDesc";
+export const DEFAULT_SORT_BY: JobAdSortBy = DEFAULT_ORDER;
 
 /**
  * The separator that joins the values of ONE axis into ONE query value.

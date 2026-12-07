@@ -12,6 +12,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using Shouldly;
@@ -44,6 +45,8 @@ public class ImportResumeCommandHandlerTests
     private readonly IOccupationExperienceDeriver _experienceDeriver =
         Substitute.For<IOccupationExperienceDeriver>();
     private readonly ISkillResolver _skillResolver = Substitute.For<ISkillResolver>();
+    // The committed never-proposed concepts through the real loader, never a substitute (#2365, K3 (A)).
+    private static readonly INeverProposedSkillConcepts NeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
     // Fas 4b PR-9a — the handler gained IBinaryFieldSealer (explicit Form C seal of the
     // original bytes, CTO Q2). Faked: the real sealer needs a warmed scoped DEK cache
     // (Infrastructure); the handler contract under test is the capture GATE + wiring.
@@ -90,7 +93,7 @@ public class ImportResumeCommandHandlerTests
 
     private ImportResumeCommandHandler CreateSut(Infrastructure.Persistence.AppDbContext db) =>
         new(db, _currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
-            _deriver, _experienceDeriver, _skillResolver, _sealer, _correlationId, _requestContext);
+            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId, _requestContext);
 
     private static ImportResumeCommand PdfCommand(
         string fileName = "cv.pdf", bool personnummerAcknowledged = false) =>
@@ -863,6 +866,36 @@ public class ImportResumeCommandHandlerTests
         db.ParsedResumes.Local.ShouldHaveSingleItem().SkillProposals.ShouldBeEmpty();
     }
 
+    // #2365, K3 (A) — the handler hands its never-proposed concepts on to the chain.
+    [Fact]
+    public async Task Handle_AResolvedConceptThatIsNeverProposed_IsNotPersistedAsASkillProposal()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubExtractor("Anna Andersson", CvExtractionStatus.Extracted);
+        StubSegmenter(new ResumeSegmentationResult(
+            new ParsedResumeContent(
+                new ParsedContact("Anna", "anna@example.com", null, null),
+                skills: ["C#", "politik"]),
+            ResumeLanguage.Sv,
+            ParseConfidence.FromSections(
+            [
+                new SectionConfidence(ParsedSectionKind.Skills, SectionConfidenceLevel.Confident, []),
+            ])));
+        StubDeriver();
+        StubSkillResolver(
+            new ResolvedSkill("43Qr_j5v_RHo", "politik"),
+            new ResolvedSkill("jBKc_5Yx_Y6T", "C#, programmeringsspråk"),
+            new ResolvedSkill("rPUY_2rX_2yN", "C#"));
+
+        var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        db.ParsedResumes.Local.ShouldHaveSingleItem().SkillProposals
+            .Select(p => (p.ConceptId, p.Label))
+            .ShouldBe([("jBKc_5Yx_Y6T", "C#, programmeringsspråk"), ("rPUY_2rX_2yN", "C#")]);
+    }
+
     // ===============================================================
     // Extraction fallbacks (OQ5) — still persists with Failed confidence
     // ===============================================================
@@ -929,7 +962,7 @@ public class ImportResumeCommandHandlerTests
         currentUser.UserId.Returns((Guid?)null);
         var sut = new ImportResumeCommandHandler(
             db, currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
-            _deriver, _experienceDeriver, _skillResolver, _sealer, _correlationId, _requestContext);
+            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId, _requestContext);
 
         await Should.ThrowAsync<UnauthorizedException>(
             () => sut.Handle(PdfCommand(), CancellationToken.None).AsTask());
@@ -953,7 +986,8 @@ public class ImportResumeCommandHandlerTests
 
     private ImportResumeCommandHandler CreateSutWithTheRealExtractor(Infrastructure.Persistence.AppDbContext db) =>
         new(db, _currentUser, FakeDateTimeProvider.Default, new PdfPigOpenXmlCvTextExtractor(), _layoutAnalyzer,
-            _segmenter, _deriver, _experienceDeriver, _skillResolver, _sealer, _correlationId, _requestContext);
+            _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId,
+            _requestContext);
 
     private static ImportResumeCommand DocxCommand(byte[] docx) =>
         new("cv.docx", CvFileSignature.DocxContentType, docx);

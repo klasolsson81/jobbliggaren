@@ -474,6 +474,26 @@ describe("applyLensClick (#2366)", () => {
       target: value("employmentType", "e2"),
       to: lensState({ employmentType: ["e2"] }, { employmentType: ["e1"] }),
     },
+    {
+      name: "a Yrke click leaves an active Distans active",
+      from: lensState({ municipality: ["m1"], remote: true, occupationGroup: ["g1", "g2"] }),
+      group: "yrke",
+      target: value("occupationGroup", "g1"),
+      to: lensState(
+        { municipality: ["m1"], remote: true, occupationGroup: ["g1"] },
+        { occupationGroup: ["g2"] },
+      ),
+    },
+    {
+      name: "a Yrke click leaves a set-aside Distans set aside",
+      from: lensState({ municipality: ["m1"], occupationGroup: ["g1", "g2"] }, { remote: true }),
+      group: "yrke",
+      target: value("occupationGroup", "g1"),
+      to: lensState(
+        { municipality: ["m1"], occupationGroup: ["g1"] },
+        { remote: true, occupationGroup: ["g2"] },
+      ),
+    },
   ];
 
   it.each(rows)("$name", ({ from, group, target, to }) => {

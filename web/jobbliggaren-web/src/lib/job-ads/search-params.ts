@@ -142,8 +142,8 @@ export interface JobbUrlState {
 }
 
 /**
- * #2366 — the axes whose values the /jobb chip panel can park. Omfattning is radio-single and q is
- * free text, so neither is one.
+ * #2366 — the concept-id axes whose values the /jobb chip panel can park. Omfattning is
+ * radio-single and q is free text, so neither is one.
  */
 export const LENS_AXES = [
   "region",
@@ -174,9 +174,8 @@ export type LensGroupId = keyof typeof LENS_GROUPS;
 export type LensValueAxis = LensAxis | "remote";
 
 export const LENS_VALUE_AXES = {
-  ort: ["region", "municipality", "remote"],
-  yrke: ["occupationGroup", "occupationName"],
-  anstallning: ["employmentType"],
+  ...LENS_GROUPS,
+  ort: [...LENS_GROUPS.ort, "remote"],
 } as const satisfies Record<LensGroupId, ReadonlyArray<LensValueAxis>>;
 
 /** #2395 — the URL param of a set-aside Distans; its value is `on`, as `distans`'s is. */
@@ -246,15 +245,14 @@ export function normalizeParked(
 ): JobbParkedState {
   if (parked === undefined) return EMPTY_PARKED;
   const out: Record<LensAxis, ReadonlyArray<string>> & { remote: boolean } = { ...EMPTY_PARKED };
-  for (const [groupId, axes] of Object.entries(LENS_GROUPS) as [
-    LensGroupId,
-    ReadonlyArray<LensAxis>,
-  ][]) {
-    const groupActive = LENS_VALUE_AXES[groupId].some(
-      (axis) => activeLensValues(active, axis).length > 0
-    );
+  for (const axes of Object.values(LENS_VALUE_AXES) as ReadonlyArray<LensValueAxis>[]) {
+    const groupActive = axes.some((axis) => activeLensValues(active, axis).length > 0);
     if (!groupActive) continue;
     for (const axis of axes) {
+      if (axis === "remote") {
+        out.remote = parked.remote === true && !active.remote;
+        continue;
+      }
       const activeValues = new Set(active[axis]);
       const room = MAX_CONCEPT_IDS - active[axis].length;
       const kept = new Set<string>();
@@ -264,7 +262,6 @@ export function normalizeParked(
       }
       out[axis] = [...kept];
     }
-    if (groupId === "ort") out.remote = parked.remote === true && !active.remote;
   }
   return out;
 }

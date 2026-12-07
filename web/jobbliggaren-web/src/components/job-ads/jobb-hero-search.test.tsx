@@ -965,6 +965,42 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
   });
 
+  it("a lens click that moves only Distans leaves the text as typed", async () => {
+    const parkedOf = (remote: boolean) => ({
+      region: [],
+      municipality: ["zHxw_uJZ_NNh"],
+      occupationGroup: [],
+      occupationName: [],
+      employmentType: [],
+      remote,
+    });
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: [],
+      occupationName: [],
+      region: [],
+      municipality: ["PVZL_BQT_XtL"],
+      remote: true,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+      parked: parkedOf(false),
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, " jav");
+    const typed = (input as HTMLInputElement).value;
+    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(true)} />);
+    expect(input).toHaveValue(typed);
+    rerender(<JobbHeroSearch {...props} />);
+    expect(input).toHaveValue(typed);
+  });
+
   it("offers no save when the backend's verdict for the search is no", () => {
     isStorableMock.mockImplementation(() => false);
     setup({ q: "utvecklare" });

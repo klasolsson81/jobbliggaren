@@ -438,7 +438,8 @@ params (the list query, the facet counts, the capture, the replay, the edge log 
 before reading, and a reader that did not would filter wrongly. The chosen form leaves every existing reader
 correct unchanged.
 
-**The groups.** A lens group is the unit the backend ORs inside one dimension: Ort spans region and municipality,
+**The groups.** A lens group is the unit the backend ORs inside one dimension: Ort spans region and municipality
+(and Distans, Amendment 2026-12-07),
 Yrke spans occupation group and occupation name, Anställning is employment type. Omfattning is radio-single and q
 is free text, so neither is a lens group.
 

@@ -105,6 +105,7 @@ export function JobbKlass2Panel({
   emptyText,
 }: JobbKlass2PanelProps) {
   const t = useTranslations("jobads.ui");
+  const tDimension = useTranslations("jobads.dimensions");
   const juniorHintId = `jp-panel-junior-hint-${useId()}`;
   const tEnum = useTranslations("jobads.enums");
   const collator = new Intl.Collator(useLocale());
@@ -118,7 +119,7 @@ export function JobbKlass2Panel({
   // Mätt no-op i `sv` — se `codedTaxonomyOptions`.
   const worktimeRadioOptions: ReadonlyArray<{ value: string; label: string }> =
     [
-      { value: WORKTIME_ALL, label: t("klass2.worktimeAll") },
+      { value: WORKTIME_ALL, label: tDimension("all") },
       ...codedTaxonomyOptions(tEnum, collator, worktimeExtentOptions).map((o) => ({
         value: o.conceptId,
         label: o.label,
@@ -179,7 +180,7 @@ export function JobbKlass2Panel({
             {/* ── Omfattning (radio single-select) ── */}
             <div className="jp-panel__section">
               <div className="jp-panel__sectionhead">
-                <span className="jp-popover__title">{t("klass2.worktimeHeading")}</span>
+                <span className="jp-popover__title">{tDimension("omfattning")}</span>
                 {worktimeExtent.length > 0 && (
                   <button
                     type="button"
@@ -192,7 +193,7 @@ export function JobbKlass2Panel({
               </div>
               <div
                 role="radiogroup"
-                aria-label={t("klass2.worktimeHeading")}
+                aria-label={tDimension("omfattning")}
                 className="jp-panel__group"
               >
                 {worktimeRadioOptions.map((opt, index) => {
@@ -264,7 +265,7 @@ export function JobbKlass2Panel({
             {/* ── Anställningsform (checkbox multi-select) ── */}
             <div className="jp-panel__section">
               <div className="jp-panel__sectionhead">
-                <span className="jp-popover__title">{t("klass2.employmentHeading")}</span>
+                <span className="jp-popover__title">{tDimension("anstallningsform")}</span>
                 {employmentType.length > 0 && (
                   <button
                     type="button"
@@ -275,7 +276,7 @@ export function JobbKlass2Panel({
                   </button>
                 )}
               </div>
-              <div role="group" aria-label={t("klass2.employmentHeading")}>
+              <div role="group" aria-label={tDimension("anstallningsform")}>
                 {employmentCheckOptions.map((opt) => {
                   const checked = employmentType.includes(opt.conceptId);
                   return (

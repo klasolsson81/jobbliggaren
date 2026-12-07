@@ -14,8 +14,9 @@
  * past the end, the budget, its own 503, an outage, or an answer held past the web's timeout. It answers the related ads
  * in a mode too: five rows under the listed ad and none under the one without a kommun, the budget, an outage, a row
  * with a member beyond the six, or an answer held past the web's 2-second timeout. It answers the open junior IT list
- * (ADR 0186) in a mode too: two pages of rows over three kommuner, filtered by kommun, an empty list, the budget or an
- * outage. Any other path is a 401.
+ * (ADR 0186, #2297) in a mode too: three pages of rows with the box's number of options on each axis, filtered by
+ * kommun, a known kommun with no ad, an unknown value (the API's 404), an empty list, the budget or an outage. Any other
+ * path is a 401.
  */
 import { createServer } from "node:http";
 
@@ -173,20 +174,60 @@ function answerRelated(id, res, send) {
 }
 
 /**
- * The junior IT list's kommuner and rows: 23 listed ads over three kommuner, so two pages for all of them. That is too few
- * for the floor, so this list answers `floorHolds: false`.
+ * The junior IT list's kommuner and rows. Its rows are in the three named kommuner; the options carry the box's number of
+ * values on each axis (its counts-only reading of 2026-12-06: 28 kommuner, 16 län, 2 distans ads, and the field's 12
+ * groups, 5 employment types and 2 worktime extents), so a measured page renders the form at production size. 48 listed
+ * ads in all, three pages: too few for the floor, so this list answers `floorHolds: false`.
  */
+const OTHER_KOMMUNER = [
+  "Malmö", "Uppsala", "Linköping", "Örebro", "Västerås", "Helsingborg", "Norrköping", "Jönköping", "Umeå", "Lund",
+  "Borås", "Sundsvall", "Gävle", "Eskilstuna", "Södertälje", "Karlstad", "Täby", "Växjö", "Halmstad", "Luleå",
+  "Trollhättan", "Kalmar", "Kristianstad", "Skövde", "Falun",
+].map((name, i) => ({ conceptId: `stub_kommun_${String(i + 1).padStart(2, "0")}`, name, count: 1 }));
 export const JUNIOR_PLACES = [
-  { municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 9 },
-  { municipalityConceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 12 },
-  { municipalityConceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 9 },
+  { conceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 12 },
+  { conceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  ...OTHER_KOMMUNER,
 ];
-/** The same kommuner at the floor's size: 103 listed ads, enough for a floor that holds (ADR 0166, the Amendment 2026-11-22). */
+/** The same kommuner at the floor's size: 128 listed ads, enough for a floor that holds (ADR 0166, the Amendment 2026-11-22). */
 export const JUNIOR_PLACES_AT_FLOOR = [
-  { municipalityConceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 },
-  { municipalityConceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 60 },
-  { municipalityConceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  { conceptId: "PVZL_BQT_XtL", name: "Göteborg", count: 41 },
+  { conceptId: "AvNB_uwa_6n6", name: "Stockholm", count: 60 },
+  { conceptId: "oYPt_yRA_Smm", name: "Östersund", count: 2 },
+  ...OTHER_KOMMUNER,
 ];
+/** A kommun the taxonomy knows and no listed junior ad names: the API answers it with its options, counted 0. */
+export const JUNIOR_EMPTY_PLACE = { conceptId: "stub_kommun_tom", name: "Ödeshög", count: 0 };
+const option = (prefix) => (name, i) => ({ conceptId: `${prefix}_${String(i + 1).padStart(2, "0")}`, name, count: 3 + i });
+/** One value on each other axis, as the stub's ids; the smoke chooses these. */
+export const JUNIOR_AXIS_VALUES = {
+  region: "stub_lan_01",
+  occupationGroup: "stub_grupp_01",
+  employmentType: "stub_form_01",
+  worktimeExtent: "stub_omf_01",
+};
+/** The answer's options: the kommuner as given, and the box's number of values on every other axis. */
+export const juniorOptions = (municipalities) => ({
+  municipalities,
+  regions: [
+    "Stockholms län", "Västra Götalands län", "Skåne län", "Uppsala län", "Östergötlands län", "Jönköpings län",
+    "Kronobergs län", "Kalmar län", "Hallands län", "Värmlands län", "Örebro län", "Västmanlands län", "Dalarnas län",
+    "Gävleborgs län", "Västernorrlands län", "Västerbottens län",
+  ].map(option("stub_lan")),
+  occupationGroups: [
+    "Mjukvaru- och systemutvecklare m.fl.", "Systemanalytiker och IT-arkitekter m.fl.",
+    "Utvecklare inom spel och digitala media", "Systemtestare och testledare", "Supporttekniker, IT",
+    "Drifttekniker, IT", "Nätverks- och systemtekniker m.fl.", "Systemadministratörer",
+    "Informations- och IT-säkerhetsspecialister", "Databas- och nätverksadministratörer", "Webbutvecklare",
+    "IT-konsulter inom affärssystem",
+  ].map(option("stub_grupp")),
+  employmentTypes: ["Vanlig anställning", "Behovsanställning", "Sommarjobb / feriejobb", "Säsongsanställning", "Provanställning"].map(
+    option("stub_form")
+  ),
+  worktimeExtents: ["Heltid", "Deltid"].map(option("stub_omf")),
+  remote: 2,
+});
 export const juniorRow = (n, place = JUNIOR_PLACES[n % 3]) => ({
   id: `cccccccc-0000-4000-8000-${String(n).padStart(12, "0")}`,
   title: `Junior utvecklare ${n}`,
@@ -209,9 +250,22 @@ function answerJunior(url, send) {
     case "ok":
     case "atFloor": {
       if (!Number.isInteger(page) || page < 1) return send(400, "{}");
-      const places = junior.mode === "atFloor" ? JUNIOR_PLACES_AT_FLOOR : JUNIOR_PLACES;
-      const place = kommun === null ? null : places.find((p) => p.municipalityConceptId === kommun);
-      const total = kommun === null ? places.reduce((sum, p) => sum + p.count, 0) : (place?.count ?? 0);
+      const known = junior.mode === "atFloor" ? JUNIOR_PLACES_AT_FLOOR : JUNIOR_PLACES;
+      const places = kommun === JUNIOR_EMPTY_PLACE.conceptId ? [...known, JUNIOR_EMPTY_PLACE] : known;
+      const options = juniorOptions(places);
+      // The API's NoSuchValue: a value its taxonomy does not know is a 404, before any read.
+      for (const [axis, values] of [
+        ["municipality", options.municipalities],
+        ["region", options.regions],
+        ["occupationGroup", options.occupationGroups],
+        ["employmentType", options.employmentTypes],
+        ["worktimeExtent", options.worktimeExtents],
+      ]) {
+        const chosen = url.searchParams.get(axis);
+        if (chosen !== null && !values.some((v) => v.conceptId === chosen)) return send(404, "");
+      }
+      const place = kommun === null ? null : places.find((p) => p.conceptId === kommun);
+      const total = kommun === null ? places.reduce((sum, p) => sum + p.count, 0) : place.count;
       const pages = Math.max(1, Math.ceil(total / 20));
       if (page > pages) return send(404, "");
       const from = (page - 1) * 20 + 1;
@@ -222,7 +276,7 @@ function answerJunior(url, send) {
         200,
         JSON.stringify({
           rows: { items, totalCount: total, page, pageSize: 20, totalPages: Math.ceil(total / 20) },
-          places,
+          options,
           floorHolds: junior.mode === "atFloor",
         })
       );
@@ -230,7 +284,7 @@ function answerJunior(url, send) {
     case "empty":
       return send(
         200,
-        JSON.stringify({ rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }, places: [], floorHolds: false })
+        JSON.stringify({ rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }, options: juniorOptions([]), floorHolds: false })
       );
     case "budget":
       return send(429, "{}", { "retry-after": "9" });

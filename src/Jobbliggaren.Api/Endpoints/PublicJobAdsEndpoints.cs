@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Jobbliggaren.Api.RateLimiting;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetListedJobAdIds;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
@@ -80,17 +81,27 @@ public static class PublicJobAdsEndpoints
             })
             .RequireRateLimiting(RateLimitingExtensions.PublicJobAdCataloguePolicy);
 
-        // A page past the end is a 404, as in the catalogue. There is no 503: the list is read per request, never from
-        // the snapshot. A kommun, sort or page the validator refuses is the pipeline's 400.
+        // A page past the end is a 404, as in the catalogue, and so is a value the list offers no option for (#2297); neither
+        // body names what was sent. There is no 503: the list is read per request, never from the snapshot. A value, sort
+        // or page the validator refuses is the pipeline's 400.
         group.MapGet("/junior", async (
-                string? municipality, IMediator mediator, CancellationToken ct,
+                string? municipality, string? region, string? occupationGroup, string? employmentType,
+                string? worktimeExtent, IMediator mediator, CancellationToken ct, bool remote = false,
                 JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1) =>
             {
-                var answer = await mediator.Send(new GetPublicJuniorItJobAdsQuery(municipality, sortBy, page), ct);
+                var filter = new PublicJobAdFilter(
+                    Municipality: municipality,
+                    Region: region,
+                    Remote: remote,
+                    OccupationGroup: occupationGroup,
+                    EmploymentType: employmentType,
+                    WorktimeExtent: worktimeExtent);
+                var answer = await mediator.Send(new GetPublicJuniorItJobAdsQuery(filter, sortBy, page), ct);
                 return answer switch
                 {
                     PublicJuniorItJobAdsPage.Available available => Results.Ok(available),
                     PublicJuniorItJobAdsPage.NoSuchPage => Results.NotFound(),
+                    PublicJuniorItJobAdsPage.NoSuchValue => Results.NotFound(),
                     _ => throw new UnreachableException($"Unmapped junior IT answer {answer.GetType().Name}."),
                 };
             })

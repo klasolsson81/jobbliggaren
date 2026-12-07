@@ -3,7 +3,9 @@ import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { Metadata } from "next";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { FILTER_AXES } from "@/lib/job-ads/job-ad-url-contract";
 import { SITE_URL } from "@/lib/site-url";
+import { notFoundMetadata } from "@/lib/metadata/not-found-title";
 import { marketingSitemapLocs } from "@/lib/seo/marketing-sitemap";
 import { metadataBlock } from "@/test/metadata-source";
 import robots from "./robots";
@@ -23,16 +25,21 @@ vi.mock("next-intl/server", () => ({
 }));
 
 // The junior list's default view is indexable only while the floor holds, which takes a whole list of at least 100 ads.
-const juniorFloor = vi.hoisted(() => ({ holds: true }));
+// A filtered view can hold no row while the floor holds, and the API answers a value or a page it does not have with 404.
+const juniorAnswer = vi.hoisted(() => ({ holds: true, filteredToNothing: false, notFound: false }));
 vi.mock("@/lib/api/public-junior-it-job-ads", () => ({
-  getPublicJuniorItJobAds: async () => ({
-    kind: "ok",
-    page: {
-      rows: { items: [], totalCount: juniorFloor.holds ? 101 : 23, page: 1, pageSize: 20, totalPages: juniorFloor.holds ? 6 : 2 },
-      places: [],
-      floorHolds: juniorFloor.holds,
-    },
-  }),
+  getPublicJuniorItJobAds: async () => {
+    if (juniorAnswer.notFound) return { kind: "notFound" };
+    const totalCount = juniorAnswer.filteredToNothing ? 0 : juniorAnswer.holds ? 101 : 23;
+    return {
+      kind: "ok",
+      page: {
+        rows: { items: [], totalCount, page: 1, pageSize: 20, totalPages: Math.ceil(totalCount / 20) },
+        options: { municipalities: [], regions: [], occupationGroups: [], employmentTypes: [], worktimeExtents: [], remote: 0 },
+        floorHolds: juniorAnswer.holds,
+      },
+    };
+  },
 }));
 
 // The catalogue's metadata reads its page through the cached reader; an empty page 1 is a real answer (a measured zero).
@@ -120,24 +127,79 @@ describe("self-canonicals on the indexable public pages (#2092)", () => {
 describe("the junior list's answers beyond its indexable view (ADR 0166, the Amendment 2026-11-22)", () => {
   const view = (searchParams: Record<string, string>) => juniorMetadata!({ searchParams: Promise.resolve(searchParams) });
 
-  it.each([[{ municipality: "PVZL_BQT_XtL" }], [{ sortBy: "ExpiresAtAsc" }], [{ page: "2" }]])(
-    "keeps %j noindex with no canonical while the floor holds",
+  const CONCEPT = "PVZL_BQT_XtL";
+  const EVERY_AXIS: Record<string, string> = {
+    ...Object.fromEntries(FILTER_AXES.map((axis) => [axis, CONCEPT])),
+    distans: "on",
+    sortBy: "ExpiresAtAsc",
+    sida: "2",
+  };
+  const answering = async (state: Partial<typeof juniorAnswer>, read: () => Promise<Metadata>) => {
+    Object.assign(juniorAnswer, state);
+    try {
+      return await read();
+    } finally {
+      Object.assign(juniorAnswer, { holds: true, filteredToNothing: false, notFound: false });
+    }
+  };
+
+  it("indexes the default view while the floor holds (the cases below are not vacuous)", async () => {
+    const metadata = await view({});
+    expect(metadata.robots).toEqual({ index: true, follow: true });
+    expect(metadata.alternates?.canonical).toBe(`${SITE_URL}/junior`);
+  });
+
+  const filtered: Record<string, string>[] = [
+    ...FILTER_AXES.map((axis) => ({ [axis]: CONCEPT })),
+    { distans: "on" },
+    { sortBy: "ExpiresAtAsc" },
+    { sida: "2" },
+    EVERY_AXIS,
+  ];
+  it.each(filtered.map((params) => [params]))(
+    "keeps %j noindex, follow with no canonical while the floor holds",
     async (searchParams) => {
       const metadata = await view(searchParams);
-      expect(metadata.robots).toMatchObject({ index: false });
+      expect(metadata.robots).toEqual({ index: false, follow: true });
       expect(metadata.alternates?.canonical).toBeUndefined();
     }
   );
 
-  it("keeps the default view noindex with no canonical while the floor fails", async () => {
-    juniorFloor.holds = false;
-    try {
-      const metadata = await view({});
-      expect(metadata.robots).toMatchObject({ index: false });
-      expect(metadata.alternates?.canonical).toBeUndefined();
-    } finally {
-      juniorFloor.holds = true;
+  it("keeps a filtered view with no row noindex, follow with no canonical while the floor holds", async () => {
+    const metadata = await answering({ filteredToNothing: true }, () => view({ municipality: CONCEPT }));
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.alternates?.canonical).toBeUndefined();
+  });
+
+  const refused: Record<string, string>[] = [
+    ...FILTER_AXES.map((axis) => ({ [axis]: "Göteborg" })),
+    { distans: "true" },
+    { sortBy: "Relevance" },
+    { sida: "0" },
+    { sida: "" },
+  ];
+  it.each(refused.map((params) => [params]))(
+    "titles %j as not found, with no canonical: the page refuses it with a real 404, which no crawler indexes",
+    async (searchParams) => {
+      const metadata = await view(searchParams);
+      expect(metadata).toEqual(await notFoundMetadata());
+      expect(metadata.alternates).toBeUndefined();
     }
+  );
+
+  it.each([[{ occupationGroup: "zzzz_zzz_zzz" }], [{ sida: "99" }]])(
+    "titles %j as not found, with no canonical: the API answers it with a 404, which the page passes on",
+    async (searchParams) => {
+      const metadata = await answering({ notFound: true }, () => view(searchParams));
+      expect(metadata).toEqual(await notFoundMetadata());
+      expect(metadata.alternates).toBeUndefined();
+    }
+  );
+
+  it("keeps the default view noindex with no canonical while the floor fails", async () => {
+    const metadata = await answering({ holds: false }, () => view({}));
+    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(metadata.alternates?.canonical).toBeUndefined();
   });
 });
 

@@ -19,7 +19,8 @@ import { EDGE_LOG_VERDICT } from "./strict-cookie-bounce-edge-log-verdicts";
  *
  * The producer is `hopTarget` over `returnPathFor`, read on the return paths that carry the most: the one admin
  * page that keeps a key, and a protected page. Since #2284 it is also `hopTarget` over `juniorItHandover`, read with
- * every key the junior list reads set off its default. On the premise (CLAUDE.md §5 `Tests:`): the URLs are
+ * every key the junior list reads set off its default (#2297: the six axes, the order and `sida`), and with keys it
+ * does not read beside them. On the premise (CLAUDE.md §5 `Tests:`): the URLs are
  * hand-built, and what is asserted is the set of key names the builders write.
  */
 
@@ -29,12 +30,28 @@ const juniorHop = (path: string) => hopTarget(juniorItHandover(new URL(path, "ht
 const EMITTED = new Set([
   ...emittedKeys(hop("/admin/feedback?id=3f2504e0-4f89-41d3-9a0c-0305e82c3301&status=ny")),
   ...emittedKeys(hop("/jobb/3f2504e0-4f89-41d3-9a0c-0305e82c3301?q=utvecklare")),
-  ...emittedKeys(juniorHop("/junior?municipality=PVZL_BQT_XtL&sortBy=ExpiresAtAsc&page=2&q=utvecklare")),
+  ...emittedKeys(
+    juniorHop(
+      "/junior?occupationGroup=Q5DF_juj_8do&region=CifL_Rzy_Mku&municipality=AvNB_uwa_6n6&employmentType=PFZr_Syz_cUq" +
+        "&worktimeExtent=6YE1_gAC_R2G&distans=on&sortBy=ExpiresAtAsc&sida=2&page=3&q=utvecklare&employer=5560125790"
+    )
+  ),
 ]);
 
+const JUNIOR_KEYS = [
+  "occupationGroup",
+  "region",
+  "municipality",
+  "employmentType",
+  "worktimeExtent",
+  "distans",
+  "sortBy",
+  "sida",
+];
+
 describe("Strict-cookie bounce inventory — an edge-log verdict per emitted query key", () => {
-  it("emits the marker, id only where the admin return path keeps it, and the junior list's three keys", () => {
-    expect([...EMITTED].sort()).toEqual(["id", "municipality", "page", "sortBy", BOUNCE_MARKER].sort());
+  it("emits the marker, id only where the admin return path keeps it, and the junior list's keys", () => {
+    expect([...EMITTED].sort()).toEqual(["id", ...JUNIOR_KEYS, BOUNCE_MARKER].sort());
   });
 
   it("judges every key the hop emits, and nothing it does not", () => {

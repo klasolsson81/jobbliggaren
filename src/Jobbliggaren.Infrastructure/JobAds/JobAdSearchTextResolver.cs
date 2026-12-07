@@ -9,9 +9,9 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 /// <summary>
 /// #2143 (ADR 0167) — turns the raw search text of a <see cref="JobAdFilterCriteria"/> into what the
 /// shared filter composes: the positive residual and each minus-word as a <see cref="TextTerm"/>, and
-/// the taxonomy concepts the minus-words name exactly. Every method of the two search ports calls it
-/// first, so list, count, facets, the per-user paths and every replay of a stored search parse the
-/// same text the same way.
+/// the taxonomy concepts the minus-words name exactly. Every composition of the shared filter starts from
+/// it, so list, count, facets, the per-user paths, every replay of a stored search and the junior IT list
+/// parse the same text the same way.
 /// <para>
 /// #2199 — it also expands the occupation-name picks through the lineage, and folds the
 /// occupation-name counts with the same lineage, so the filter and the counts have one reader.
@@ -67,8 +67,8 @@ internal sealed class JobAdSearchTextResolver(
 
 /// <summary>
 /// A filter whose search text and occupation-name picks have been resolved.
-/// <see cref="JobAdSearchComposition.ApplyFilter"/> takes only this, so it cannot compose a resolution
-/// taken from another criteria.
+/// <see cref="JobAdSearchComposition.ApplyFilter"/> and <see cref="JobAdSearchComposition.ApplyListedFilter"/> take
+/// only this, so neither can compose a resolution taken from another criteria.
 /// </summary>
 internal sealed class ResolvedJobAdFilter(
     JobAdFilterCriteria criteria,

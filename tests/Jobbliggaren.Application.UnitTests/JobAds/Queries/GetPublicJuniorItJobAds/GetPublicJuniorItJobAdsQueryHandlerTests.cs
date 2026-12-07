@@ -1,9 +1,12 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Infrastructure.JobAds.Junior;
 using NSubstitute;
 using Shouldly;
 
@@ -14,12 +17,14 @@ namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetPublicJuniorItJob
 #pragma warning disable CA2012
 
 /// <summary>
-/// One page of the open junior IT list (ADR 0186): the total, the range, the names, the kommun options and the floor's
-/// outcome, over the port. The port is a substitute that keeps the real adapter's contract: one count row per kommun id,
-/// each at least one, the ads without a kommun as one null row, a page of at most <c>take</c> rows of the chosen kommun,
-/// and a floor that holds only over a whole list of at least the floor's number of ads. The taxonomy
-/// port keeps the real adapter's: one row per asked id, a null label for an id the snapshot does not know. Membership,
-/// order and SQL are measured on Postgres in <c>JuniorItJobAdQueryReadTests</c>.
+/// One page of the open junior IT list (ADR 0186), filtered (#2297): the value check, the total, the range, the names, the
+/// options and the floor's outcome, over the port. The port is a substitute that keeps the real adapter's contract: one
+/// count row per kommun id of the filtered list, each at least one, the ads without a kommun as one null row; a page of at
+/// most <c>take</c> rows; option counts of at least one per concept, never a null concept; and a floor that holds only over
+/// a whole list of at least the floor's number of ads. The taxonomy port keeps the real adapter's: one row per asked id, a
+/// null label for an id the snapshot does not know. The junior field is what <c>JuniorFieldResolver</c> builds: the
+/// tree's groups of the shipped rules' field. Membership, the filter, order and SQL are measured on Postgres in
+/// <c>JuniorItJobAdQueryReadTests</c>.
 /// </summary>
 public class GetPublicJuniorItJobAdsQueryHandlerTests
 {
@@ -32,40 +37,80 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     private const string Ostersund = "mun_ostersund";
     private const string StockholmsLan = "reg_ab";
     private const string VastraGotalandsLan = "reg_o";
+    private const string NorrlandsLan = "reg_z";
+    private const string Developers = "grp_dev";
+    private const string Testers = "grp_test";
+    private const string PersonalAssistants = "grp_assist";
+    private const string Permanent = "emp_perm";
+    private const string Temporary = "emp_temp";
+    private const string FullTime = "wt_full";
+    private const string PartTime = "wt_part";
     private const int PageSize = PublicJuniorItJobAdLimits.PageSize;
 
     private static readonly DateTimeOffset Now = FakeDateTimeProvider.Default.UtcNow;
+    private static readonly JuniorRuleSet DataItRules = JuniorRuleSetLoader.LoadDataIt();
 
-    private static readonly Dictionary<string, string> SnapshotNames = new(StringComparer.Ordinal)
-    {
-        [Stockholm] = "Stockholm",
-        [Solna] = "Solna",
-        [Goteborg] = "Göteborg",
-        [Ystad] = "Ystad",
-        [Are] = "Åre",
-        [Angelholm] = "Ängelholm",
-        [Ostersund] = "Östersund",
-        [StockholmsLan] = "Stockholms län",
-        [VastraGotalandsLan] = "Västra Götalands län",
-    };
+    private static readonly TaxonomyTreeDto Tree = new(
+        Regions:
+        [
+            new TaxonomyRegionDto(StockholmsLan, "Stockholms län", [new(Stockholm, "Stockholm"), new(Solna, "Solna")]),
+            new TaxonomyRegionDto(VastraGotalandsLan, "Västra Götalands län", [new(Goteborg, "Göteborg")]),
+            new TaxonomyRegionDto(
+                NorrlandsLan, "Jämtlands län",
+                [new(Ystad, "Ystad"), new(Are, "Åre"), new(Angelholm, "Ängelholm"), new(Ostersund, "Östersund")]),
+        ],
+        OccupationFields:
+        [
+            new TaxonomyOccupationFieldDto(
+                DataItRules.OccupationFieldConceptId, "Data/IT", [],
+                [new(Developers, "Mjukvaru- och systemutvecklare m.fl."), new(Testers, "Testare och testledare")]),
+            new TaxonomyOccupationFieldDto("field_social", "Socialt arbete", [], [new(PersonalAssistants, "Personliga assistenter")]),
+        ],
+        EmploymentTypes: [new(Permanent, "Tillsvidareanställning"), new(Temporary, "Tidsbegränsad anställning")],
+        WorktimeExtents: [new(FullTime, "Heltid"), new(PartTime, "Deltid")]);
+
+    private static readonly PublicJobAdFilter InStockholm = PublicJobAdFilter.None with { Municipality = Stockholm };
+    private static readonly PublicJobAdFilter InGoteborg = PublicJobAdFilter.None with { Municipality = Goteborg };
 
     private readonly IJuniorItJobAdQuery _port = Substitute.For<IJuniorItJobAdQuery>();
     private readonly ITaxonomyReadModel _taxonomy = Substitute.For<ITaxonomyReadModel>();
+    private readonly IJuniorFieldCatalog _juniorFields = Substitute.For<IJuniorFieldCatalog>();
     private IDateTimeProvider _clock = FakeDateTimeProvider.Default;
 
     public GetPublicJuniorItJobAdsQueryHandlerTests()
     {
+        var names = Tree.Regions.SelectMany(r => r.Municipalities.Select(m => (m.ConceptId, m.Label)))
+            .Concat(Tree.Regions.Select(r => (r.ConceptId, r.Label)))
+            .ToDictionary(p => p.ConceptId, p => p.Label, StringComparer.Ordinal);
+
+        _taxonomy.GetTreeAsync(Arg.Any<CancellationToken>()).Returns(_ => new ValueTask<TaxonomyTreeDto>(Tree));
         _taxonomy.ResolveLabelsAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>())
             .Returns(call => new ValueTask<IReadOnlyList<TaxonomyLabelDto>>(
                 call.Arg<IReadOnlyList<string>>()
-                    .Select(id => new TaxonomyLabelDto(id, SnapshotNames.GetValueOrDefault(id)))
+                    .Select(id => new TaxonomyLabelDto(id, names.GetValueOrDefault(id)))
                     .ToList()));
+
+        var dataIt = Tree.OccupationFields.Single(f => f.ConceptId == DataItRules.OccupationFieldConceptId);
+        _juniorFields.ResolveEnabledAsync(Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<IReadOnlyList<JuniorField>>(
+            [
+                new JuniorField(
+                    dataIt.ConceptId,
+                    dataIt.OccupationGroups.Select(g => g.ConceptId).ToHashSet(StringComparer.Ordinal),
+                    DataItRules),
+            ]));
+
+        OptionsAre(new JuniorItOptionCounts([], [], 0, [], [], []));
     }
 
     private void CountsAre(params (string? Kommun, int Count)[] counts) =>
-        _port.CountByMunicipalityAsync(Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+        _port.CountByMunicipalityAsync(Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<IReadOnlyList<JuniorItMunicipalityCount>>(
                 counts.Select(c => new JuniorItMunicipalityCount(c.Kommun, c.Count)).ToList()));
+
+    private void OptionsAre(JuniorItOptionCounts counts) =>
+        _port.CountOptionsAsync(Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<JuniorItOptionCounts>(counts));
 
     // The real adapter can only answer true over a whole list of at least the floor's number of ads, so every test that
     // stubs true also stubs counts that sum to at least that.
@@ -75,8 +120,8 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
 
     private void PageIs(IReadOnlyList<JuniorItJobAdRow> rows) =>
         _port.ReadPageAsync(
-                Arg.Any<DateTimeOffset>(), Arg.Any<string?>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(), Arg.Any<int>(),
-                Arg.Any<CancellationToken>())
+                Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(),
+                Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns(_ => new ValueTask<IReadOnlyList<JuniorItJobAdRow>>(rows));
 
     private static JuniorItJobAdRow Row(string title, string? kommun, string? lan, int hoursAgo, DateTimeOffset? expiresAt = null) =>
@@ -85,14 +130,17 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     private static List<JuniorItJobAdRow> RowsIn(string? kommun, string? lan, int count) =>
         [.. Enumerable.Range(1, count).Select(i => Row($"Junior utvecklare {i}", kommun, lan, i))];
 
+    private static List<JuniorItOptionCount> Counted(params (string ConceptId, int Count)[] counts) =>
+        [.. counts.Select(c => new JuniorItOptionCount(c.ConceptId, c.Count))];
+
     private ValueTask<PublicJuniorItJobAdsPage> HandleAsync(
-        string? kommun = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1) =>
-        new GetPublicJuniorItJobAdsQueryHandler(_port, _taxonomy, _clock)
-            .Handle(new GetPublicJuniorItJobAdsQuery(kommun, sortBy, page), CancellationToken.None);
+        PublicJobAdFilter? filter = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1) =>
+        new GetPublicJuniorItJobAdsQueryHandler(_port, _taxonomy, _juniorFields, _clock)
+            .Handle(new GetPublicJuniorItJobAdsQuery(filter ?? PublicJobAdFilter.None, sortBy, page), CancellationToken.None);
 
     private ValueTask<IReadOnlyList<JuniorItJobAdRow>> ThePageWasNotReadAsync() =>
         _port.DidNotReceive().ReadPageAsync(
-            Arg.Any<DateTimeOffset>(), Arg.Any<string?>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(), Arg.Any<int>(),
+            Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(), Arg.Any<int>(),
             Arg.Any<CancellationToken>());
 
     private ValueTask<IReadOnlyList<TaxonomyLabelDto>> ThePortWasNotAskedAsync() =>
@@ -110,7 +158,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         page.Rows.Page.ShouldBe(1);
         page.Rows.PageSize.ShouldBe(PageSize);
         page.Rows.TotalPages.ShouldBe(0);
-        page.Places.ShouldBeEmpty();
+        page.Options.Municipalities.ShouldBeEmpty();
         await ThePageWasNotReadAsync();
         await ThePortWasNotAskedAsync();
     }
@@ -138,34 +186,93 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AChosenKommun_CountsThatKommunAlone_WhileThePlacesStillOfferEveryKommun()
+    public async Task Handle_PassesTheFilter_ToTheCountThePageAndTheOptions_AndNotToTheFloor()
     {
-        CountsAre((Stockholm, 3), (Goteborg, 2), (null, 1));
+        var filter = new PublicJobAdFilter(
+            Municipality: Goteborg, Region: StockholmsLan, Remote: true, OccupationGroup: Testers,
+            EmploymentType: Temporary, WorktimeExtent: PartTime);
+        CountsAre((Goteborg, 2));
         PageIs(RowsIn(Goteborg, VastraGotalandsLan, 2));
 
-        var page = (await HandleAsync(Goteborg)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
+        await HandleAsync(filter);
 
-        page.Rows.TotalCount.ShouldBe(2);
-        page.Places.ShouldBe([
-            new PublicJuniorItPlaceDto(Goteborg, "Göteborg", 2),
-            new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 3),
-        ]);
-        await _port.Received(1).ReadPageAsync(Now, Goteborg, JobAdSortBy.PublishedAtDesc, 0, PageSize, Arg.Any<CancellationToken>());
+        await _port.Received(1).CountByMunicipalityAsync(Now, filter, Arg.Any<CancellationToken>());
+        await _port.Received(1).ReadPageAsync(Now, filter, JobAdSortBy.PublishedAtDesc, 0, PageSize, Arg.Any<CancellationToken>());
+        await _port.Received(1).CountOptionsAsync(Now, filter, Arg.Any<CancellationToken>());
+        await _port.Received(1).MeetsFloorAsync(Now, Arg.Any<CancellationToken>());
     }
 
-    [Fact]
-    public async Task Handle_AKommunWithNoListedAd_IsAnEmptyFirstPage_AndHasNoSecond()
+    // Unknown ids, an id of another axis, a group outside the junior field, and one unknown value beside known ones.
+    public static TheoryData<PublicJobAdFilter> ValuesTheListDoesNotOffer =>
+    [
+        PublicJobAdFilter.None with { Municipality = "mun_unknown" },
+        PublicJobAdFilter.None with { Municipality = StockholmsLan },
+        PublicJobAdFilter.None with { Region = "reg_unknown" },
+        PublicJobAdFilter.None with { Region = Stockholm },
+        PublicJobAdFilter.None with { OccupationGroup = PersonalAssistants },
+        PublicJobAdFilter.None with { OccupationGroup = "grp_unknown" },
+        PublicJobAdFilter.None with { EmploymentType = "emp_unknown" },
+        PublicJobAdFilter.None with { EmploymentType = FullTime },
+        PublicJobAdFilter.None with { WorktimeExtent = "wt_unknown" },
+        InStockholm with { OccupationGroup = Developers, WorktimeExtent = "wt_unknown" },
+    ];
+
+    [Theory]
+    [MemberData(nameof(ValuesTheListDoesNotOffer))]
+    public async Task Handle_AValueTheListDoesNotOffer_IsNoSuchValue_BeforeAnyAdIsRead(PublicJobAdFilter filter)
     {
         CountsAre((Stockholm, 3));
 
-        var one = (await HandleAsync("mun_no_ads")).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
-        var two = await HandleAsync("mun_no_ads", page: 2);
+        (await HandleAsync(filter)).ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchValue>();
+
+        _port.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_EveryOfferedValue_IsAnswered()
+    {
+        var filter = new PublicJobAdFilter(
+            Municipality: Solna, Region: VastraGotalandsLan, Remote: true, OccupationGroup: Developers,
+            EmploymentType: Permanent, WorktimeExtent: FullTime);
+        CountsAre();
+
+        (await HandleAsync(filter)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
+    }
+
+    [Fact]
+    public async Task Handle_AChosenValueWithNoAd_IsAnEmptyFirstPage_WhoseOptionIsStillOffered_AndHasNoSecond()
+    {
+        CountsAre();
+        OptionsAre(new JuniorItOptionCounts(Counted((Stockholm, 3)), Counted((StockholmsLan, 3)), 0, [], [], []));
+
+        var one = (await HandleAsync(InGoteborg)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
+        var two = await HandleAsync(InGoteborg, page: 2);
 
         one.Rows.Items.ShouldBeEmpty();
         one.Rows.TotalCount.ShouldBe(0);
-        one.Places.ShouldBe([new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 3)]);
+        one.Options.Municipalities.ShouldBe([
+            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 0),
+            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 3),
+        ]);
         two.ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
         await ThePageWasNotReadAsync();
+    }
+
+    [Fact]
+    public async Task Handle_EachChosenValueWithNoAd_IsOfferedOnItsOwnAxis_AtZero()
+    {
+        var filter = new PublicJobAdFilter(
+            Municipality: null, Region: StockholmsLan, Remote: false, OccupationGroup: Testers,
+            EmploymentType: Temporary, WorktimeExtent: PartTime);
+        CountsAre();
+
+        var options = (await HandleAsync(filter)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>().Options;
+
+        options.Municipalities.ShouldBeEmpty();
+        options.Regions.ShouldBe([new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 0)]);
+        options.OccupationGroups.ShouldBe([new PublicJuniorItOptionDto(Testers, "Testare och testledare", 0)]);
+        options.EmploymentTypes.ShouldBe([new PublicJuniorItOptionDto(Temporary, "Tidsbegränsad anställning", 0)]);
+        options.WorktimeExtents.ShouldBe([new PublicJuniorItOptionDto(PartTime, "Deltid", 0)]);
     }
 
     [Fact]
@@ -183,24 +290,24 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         two.Rows.TotalPages.ShouldBe(2);
         three.ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
         await _port.Received(1).ReadPageAsync(
-            Arg.Any<DateTimeOffset>(), Arg.Any<string?>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(), Arg.Any<int>(),
+            Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<JobAdSortBy>(), Arg.Any<int>(), Arg.Any<int>(),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task Handle_ReadsThePage_InTheChosenKommunAndOrder_AtThePagesSlice()
+    public async Task Handle_ReadsThePage_InTheChosenFilterAndOrder_AtThePagesSlice()
     {
-        CountsAre((Stockholm, 2 * PageSize + 5), (Goteborg, 1));
+        CountsAre((Stockholm, 2 * PageSize + 5));
         PageIs(RowsIn(Stockholm, StockholmsLan, 5));
 
-        await HandleAsync(Stockholm, JobAdSortBy.ExpiresAtAsc, 3);
+        await HandleAsync(InStockholm, JobAdSortBy.ExpiresAtAsc, 3);
 
         await _port.Received(1).ReadPageAsync(
-            Now, Stockholm, JobAdSortBy.ExpiresAtAsc, 2 * PageSize, PageSize, Arg.Any<CancellationToken>());
+            Now, InStockholm, JobAdSortBy.ExpiresAtAsc, 2 * PageSize, PageSize, Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task Handle_ReadsTheClockOnce_SoTheCountThePageAndTheFloorDescribeOneInstant()
+    public async Task Handle_ReadsTheClockOnce_SoTheCountThePageTheOptionsAndTheFloorDescribeOneInstant()
     {
         var clock = Substitute.For<IDateTimeProvider>();
         clock.UtcNow.Returns(Now, Now.AddMinutes(1));
@@ -211,9 +318,10 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         await HandleAsync();
 
         _ = clock.Received(1).UtcNow;
-        await _port.Received(1).CountByMunicipalityAsync(Now, Arg.Any<CancellationToken>());
+        await _port.Received(1).CountByMunicipalityAsync(Now, PublicJobAdFilter.None, Arg.Any<CancellationToken>());
         await _port.Received(1).ReadPageAsync(
-            Now, null, JobAdSortBy.PublishedAtDesc, 0, PageSize, Arg.Any<CancellationToken>());
+            Now, PublicJobAdFilter.None, JobAdSortBy.PublishedAtDesc, 0, PageSize, Arg.Any<CancellationToken>());
+        await _port.Received(1).CountOptionsAsync(Now, PublicJobAdFilter.None, Arg.Any<CancellationToken>());
         await _port.Received(1).MeetsFloorAsync(Now, Arg.Any<CancellationToken>());
     }
 
@@ -232,13 +340,13 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_TheFloor_IsTheWholeListsOutcome_ForAKommunTheDeadlineOrderAndALaterPage()
+    public async Task Handle_TheFloor_IsTheWholeListsOutcome_ForAFilterTheDeadlineOrderAndALaterPage()
     {
-        CountsAre((Stockholm, 60), (Goteborg, 50));
+        CountsAre((Goteborg, 50));
         PageIs(RowsIn(Goteborg, VastraGotalandsLan, PageSize));
         FloorIs(true);
 
-        var page = (await HandleAsync(Goteborg, JobAdSortBy.ExpiresAtAsc, 2))
+        var page = (await HandleAsync(InGoteborg, JobAdSortBy.ExpiresAtAsc, 2))
             .ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
         page.Rows.TotalCount.ShouldBe(50);
@@ -247,12 +355,14 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_APagePastTheEnd_NeverReadsTheFloor()
+    public async Task Handle_APagePastTheEnd_NeverReadsTheOptionsOrTheFloor()
     {
         CountsAre((Stockholm, 3));
 
         (await HandleAsync(page: 2)).ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
 
+        await _port.DidNotReceive().CountOptionsAsync(
+            Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<CancellationToken>());
         await _port.DidNotReceive().MeetsFloorAsync(Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
     }
 
@@ -292,38 +402,65 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ThePlaces_AreTheNamedKommuner_InSwedishAlphabeticalOrder()
+    public async Task Handle_TheOptions_AreTheNamedConcepts_InSwedishAlphabeticalOrder_WithTheRemoteCount()
     {
-        // A kommun the taxonomy cannot name is no option, but its ads still count; so do the ads without a kommun.
+        // A concept the taxonomy cannot name is no option, but its ads still count in the total.
         CountsAre((Stockholm, 2), (Goteborg, 5), (Solna, 2), (null, 4), ("mun_drifted", 7));
         PageIs([
             .. RowsIn(Stockholm, StockholmsLan, 2), .. RowsIn(Goteborg, VastraGotalandsLan, 5),
-            .. RowsIn(Solna, StockholmsLan, 2), .. RowsIn(null, null, 4), .. RowsIn("mun_drifted", null, 7),
+            .. RowsIn(Solna, StockholmsLan, 2), .. RowsIn(null, null, 3), .. RowsIn(null, "reg_drifted", 1),
+            .. RowsIn("mun_drifted", null, 7),
         ]);
+        OptionsAre(new JuniorItOptionCounts(
+            Municipalities: Counted((Stockholm, 2), (Goteborg, 5), (Solna, 2), ("mun_drifted", 7)),
+            Regions: Counted((VastraGotalandsLan, 5), (StockholmsLan, 4), ("reg_drifted", 1)),
+            Remote: 3,
+            OccupationGroups: Counted((Testers, 4), (Developers, 16)),
+            EmploymentTypes: Counted((Temporary, 6), (Permanent, 14)),
+            WorktimeExtents: Counted((PartTime, 1), (FullTime, 17), ("wt_drifted", 2))));
 
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
-        page.Places.ShouldBe([
-            new PublicJuniorItPlaceDto(Goteborg, "Göteborg", 5),
-            new PublicJuniorItPlaceDto(Solna, "Solna", 2),
-            new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 2),
-        ]);
         page.Rows.TotalCount.ShouldBe(20);
+        page.Options.Municipalities.ShouldBe([
+            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 5),
+            new PublicJuniorItOptionDto(Solna, "Solna", 2),
+            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2),
+        ]);
+        page.Options.Regions.ShouldBe([
+            new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 4),
+            new PublicJuniorItOptionDto(VastraGotalandsLan, "Västra Götalands län", 5),
+        ]);
+        page.Options.OccupationGroups.ShouldBe([
+            new PublicJuniorItOptionDto(Developers, "Mjukvaru- och systemutvecklare m.fl.", 16),
+            new PublicJuniorItOptionDto(Testers, "Testare och testledare", 4),
+        ]);
+        page.Options.EmploymentTypes.ShouldBe([
+            new PublicJuniorItOptionDto(Temporary, "Tidsbegränsad anställning", 6),
+            new PublicJuniorItOptionDto(Permanent, "Tillsvidareanställning", 14),
+        ]);
+        page.Options.WorktimeExtents.ShouldBe([
+            new PublicJuniorItOptionDto(PartTime, "Deltid", 1),
+            new PublicJuniorItOptionDto(FullTime, "Heltid", 17),
+        ]);
+        page.Options.Remote.ShouldBe(3);
     }
 
     [Fact]
-    public async Task Handle_ThePlaces_PutÅÄÖAfterZ_InThatOrder()
+    public async Task Handle_TheOptions_PutÅÄÖAfterZ_InThatOrder()
     {
         CountsAre((Ostersund, 1), (Angelholm, 1), (Are, 1), (Ystad, 1));
         PageIs([.. RowsIn(Ostersund, null, 1), .. RowsIn(Angelholm, null, 1), .. RowsIn(Are, null, 1), .. RowsIn(Ystad, null, 1)]);
+        OptionsAre(new JuniorItOptionCounts(
+            Counted((Ostersund, 1), (Angelholm, 1), (Are, 1), (Ystad, 1)), [], 0, [], [], []));
 
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
-        page.Places.Select(p => p.Name).ShouldBe(["Ystad", "Åre", "Ängelholm", "Östersund"]);
+        page.Options.Municipalities.Select(p => p.Name).ShouldBe(["Ystad", "Åre", "Ängelholm", "Östersund"]);
     }
 
     [Fact]
-    public async Task Handle_AsksTheTaxonomyOnce_WithEachPlaceIdOnce_AndNeverANullId()
+    public async Task Handle_AsksTheTaxonomyOnce_WithEachRowsPlaceIdOnce_AndNeverANullId()
     {
         CountsAre((Stockholm, 2), (Goteborg, 1), (null, 1));
         PageIs([
@@ -342,7 +479,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AListWhoseAdsHaveNoPlace_NeverAsksTheTaxonomy()
+    public async Task Handle_AListWhoseAdsHaveNoPlace_NeverAsksTheTaxonomyForNames()
     {
         // An absent address block gives both ids null (PlatsbankenJobSource.MapFacets,
         // PlatsbankenJobSourceFacetMappingTests.RefetchByExternalIdAsync_YieldsEmptyFacets_WhenTheSourceCarriesNone).
@@ -352,7 +489,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
         page.Rows.TotalCount.ShouldBe(1);
-        page.Places.ShouldBeEmpty();
+        page.Options.Municipalities.ShouldBeEmpty();
         page.Rows.Items.Single().MunicipalityName.ShouldBeNull();
         await ThePortWasNotAskedAsync();
     }

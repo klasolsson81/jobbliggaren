@@ -162,6 +162,16 @@
       "947z_JGS_Uk2": "Deltid"
     }
   },
+  "dimensions": {
+    "ort": "Ort",
+    "lan": "Län",
+    "kommun": "Kommun",
+    "distans": "Distans",
+    "yrkesgrupp": "Yrkesgrupp",
+    "anstallningsform": "Anställningsform",
+    "omfattning": "Omfattning",
+    "all": "Alla"
+  },
   "ui": {
     "card": {
       "published": "Publicerad",
@@ -333,8 +343,7 @@
         "arbetsgivare": "Arbetsgivare",
         "matchning": "Matchning"
       },
-      "all": "Alla {count, number}",
-      "remote": "Distans"
+      "all": "Alla {count, number}"
     },
     "results": {
       "rateLimitedTitle": "För många förfrågningar",
@@ -359,15 +368,12 @@
       "saveFailed": "Sökningen kunde inte sparas. Försök igen."
     },
     "heroFilters": {
-      "ort": "Ort",
       "yrke": "Yrke",
       "filter": "Filter",
       "showResults": "Visa {count, plural, one {{count, number} annons} other {{count, number} annonser}}",
       "showResultsEmpty": "Visa annonser",
-      "ortLeftTitle": "Län",
       "ortRightTitle": "Kommuner",
       "ortSelectAll": "Hela {label}",
-      "ortDistans": "Distans",
       "ortDistansHint": "Distansjobb tas med oavsett vilka län eller kommuner du valt.",
       "ortEmpty": "Län kunde inte laddas just nu. Du kan söka på sökord ändå.",
       "ortRightEmpty": "Välj ett län till vänster.",
@@ -393,9 +399,6 @@
     },
     "klass2": {
       "dialogLabel": "Filter",
-      "worktimeAll": "Alla",
-      "worktimeHeading": "Omfattning",
-      "employmentHeading": "Anställningsform",
       "clear": "Rensa",
       "junior": "Juniora IT-jobb",
       "juniorHint": "För dig som är ny i yrket."

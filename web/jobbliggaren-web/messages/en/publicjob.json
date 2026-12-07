@@ -71,22 +71,21 @@
     "lede": "Junior roles, trainee programmes and IT jobs that need no experience.",
     "metaDescription": "Open junior IT jobs right now, for example as a junior systems developer, developer or tester, trainee programmes and jobs that ask for no previous experience. The ads come from Platsbanken and the list is updated continuously.",
     "filters": {
-      "heading": "Choose a place and an order",
-      "place": "Place",
-      "allPlaces": "All places",
-      "placeOption": "{name} ({count, number})",
-      "submit": "Show"
+      "summary": "Filter and sort",
+      "placeHint": "The region, the municipality and the remote jobs you choose are added together in the list.",
+      "chooseRegion": "Choose a region",
+      "chooseMunicipality": "Choose a municipality",
+      "option": "{name} ({count, number})",
+      "clear": "Clear the filters"
     },
     "count": "{count, plural, one {open job} other {open jobs}}",
-    "countInPlace": "{count, plural, one {open job} other {open jobs}} in {place}",
     "lastApplication": "Last day to apply",
     "empty": {
       "title": "No junior IT jobs right now",
       "body": "Check again in a few days."
     },
-    "emptyPlace": {
-      "title": "No junior IT jobs in that place right now",
-      "allPlaces": "Show all places"
+    "emptyFiltered": {
+      "title": "No junior IT jobs with the chosen filters right now"
     },
     "notFound": {
       "title": "Page not found",

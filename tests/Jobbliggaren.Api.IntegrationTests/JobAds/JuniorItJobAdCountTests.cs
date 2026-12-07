@@ -17,13 +17,13 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// The ad in a kommun the taxonomy cannot name carries a concept id the snapshot lacks. Its actor is the ACL:
 /// <c>PlatsbankenJobSource.MapFacets</c> copies the wire's kommun id without reading the taxonomy, pinned by
 /// <c>PlatsbankenJobSourceFacetMappingTests.RefetchByExternalIdAsync_PassesAKommunTheSnapshotCannotNameThroughAsTheWireStatesIt</c>.
-/// That ad and the one without a kommun are the two the page's <c>Places</c> cannot offer, so a count summed from
-/// <c>Places</c> is smaller than the total, and this class would catch it.
+/// That ad and the one without a kommun are the two the page's kommun options cannot offer, so a count summed from
+/// those options is smaller than the total, and this class would catch it.
 /// </remarks>
 [Collection(SharedPostgresFixtureGroup.Name)]
 public sealed class JuniorItJobAdCountTests(SharedPostgresFixture postgres) : IAsyncLifetime
 {
-    // Shaped like a concept id, and in no taxonomy snapshot (PublicJuniorItJobAdsEndpointTests.NoSuchKommun).
+    // Shaped like a concept id, and in no taxonomy snapshot (PublicJuniorItJobAdsEndpointTests.NoSuchConcept).
     private const string UnnamedKommun = "Zz00_zzz_zzz";
 
     private readonly JuniorClassificationHarness _h = new();
@@ -58,7 +58,7 @@ public sealed class JuniorItJobAdCountTests(SharedPostgresFixture postgres) : IA
 
         var list = await ShouldAgreeAsync(expected: 4, placesSum: 2);
         list.Rows.Items.Select(r => r.Id).ShouldBe([placed, unplaced, unnamed, decidedJunior], ignoreOrder: true);
-        list.Places.ShouldBe([new PublicJuniorItPlaceDto(Stockholm, "Stockholm", 2)]);
+        list.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2)]);
     }
 
     [Fact]
@@ -85,7 +85,7 @@ public sealed class JuniorItJobAdCountTests(SharedPostgresFixture postgres) : IA
 
         count.ShouldBe(list.Rows.TotalCount, "the hero's count is /junior's own total");
         count.ShouldBe(expected);
-        list.Places.Sum(p => p.Count).ShouldBe(placesSum);
+        list.Options.Municipalities.Sum(p => p.Count).ShouldBe(placesSum);
         placesSum.ShouldBeLessThan(count, "a count summed from the kommun options would miss the unplaced ads");
         return list;
     }

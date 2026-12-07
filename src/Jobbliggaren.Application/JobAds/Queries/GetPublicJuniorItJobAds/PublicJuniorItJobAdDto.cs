@@ -14,5 +14,20 @@ public sealed record PublicJuniorItJobAdDto(
     DateTimeOffset PublishedAt,
     DateTimeOffset? ExpiresAt);
 
-/// <summary>A kommun the visitor can narrow the list to, with the number of listed junior IT ads in it.</summary>
-public sealed record PublicJuniorItPlaceDto(string MunicipalityConceptId, string Name, int Count);
+/// <summary>
+/// #2297 — the options of the list's six axes. Kommun, län and distans are one place axis, so each of the three is counted
+/// without any place chosen; <see cref="Remote"/> is the number of distans ads.
+/// </summary>
+public sealed record PublicJuniorItOptionsDto(
+    IReadOnlyList<PublicJuniorItOptionDto> Municipalities,
+    IReadOnlyList<PublicJuniorItOptionDto> Regions,
+    IReadOnlyList<PublicJuniorItOptionDto> OccupationGroups,
+    IReadOnlyList<PublicJuniorItOptionDto> EmploymentTypes,
+    IReadOnlyList<PublicJuniorItOptionDto> WorktimeExtents,
+    int Remote);
+
+/// <summary>
+/// One option: a taxonomy concept, its name, and the listed junior IT ads behind it. A chosen value that no ad carries
+/// is still an option, with a count of 0.
+/// </summary>
+public sealed record PublicJuniorItOptionDto(string ConceptId, string Name, int Count);

@@ -370,7 +370,7 @@ towards those who hold the address. After 2.3, for **every** confirmed ad:
    the related section on other ads' job pages (ADR 0182): it reads and classifies each
    row per request, so an erased ad leaves every section at once
    (`RelatedPublicJobAdsReadTests`). Nor does the open junior IT list (`/junior`, ADRs 0186,
-   0187 and 0190): it reads each row's liveness, the total, the kommun options and the floor
+   0187 and 0190): it reads each row's liveness, the total, every axis's options and their counts and the floor
    for indexing per request through `JobAdPublication.IsListed`, so an erased ad is absent
    from every view at once (`JuniorItJobAdQueryReadTests`). Its stored junior assessment goes with the ad: the erase
    command deletes it, and the classification sweep removes any assessment left on an erased

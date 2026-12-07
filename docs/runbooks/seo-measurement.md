@@ -16,7 +16,7 @@
 - **No URL that carries ad data goes into a third-party tool**, such as PageSpeed Insights, an SEO crawler or a commissioned site audit. Those URLs are:
   - `/jobb/<uuid>`;
   - `/lediga-jobb` with every `?sida`, and any place page under it;
-  - `/junior` with every parameter (`municipality`, `sortBy`, `page`) and any value of them;
+  - `/junior` with every parameter (`occupationGroup`, `region`, `municipality`, `employmentType`, `worktimeExtent`, `distans`, `sortBy`, `sida`) and any value of them, and with a stale `page`, which the page ignores;
   - the job sitemap parts;
   - `/sitemap-sidor.xml`, which lists `/lediga-jobb` and `/junior`.
 

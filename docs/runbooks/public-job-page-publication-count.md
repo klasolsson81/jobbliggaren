@@ -141,6 +141,7 @@ At the same minute, three totals more and one anonymous read:
 | Date and time (UTC) | Release | N | E | `s_ok` | Floor holds | Kommuner meeting the floor | In the field: listed / any status | Assessment rows | `/junior`: total, robots | Taken by |
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-22 11:47 | Release sequence 1687 (source `455500ab9`), `--status` consistent before and after; query blob `520b458` | 148 | 71 | true | true | 0 | 2 870 / 12 284 | 2 978 | 148; `noindex, follow`, because release 1687 predates the floor | Claude Code |
+| 2026-11-22 13:53:50–13:53:53 | Release 1688 (source `a42dadc1a`), PR 1's reading after the deploy; the `--status` check and the query blob are not recorded here | 145 | 70 | true | true | 0 | not recorded | not recorded | 145; `index, follow` | not recorded |
 
 ## After the merge — what is read, and what is not
 

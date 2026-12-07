@@ -161,7 +161,17 @@ public class JuniorItFloorLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITe
                 _output.WriteLine(line);
         }
 
-        foreach (var (label, statement) in labels.Zip(sent))
+        var noAxis = timed.Select(t => t.View).Single(v => v.Label.StartsWith("no axis,", StringComparison.Ordinal));
+        IReadOnlyList<CapturedCommand> pinned;
+        using (var capture = new CommandCapture(db))
+        {
+            await handler.Handle(noAxis.Query, ct);
+            pinned = capture.Commands;
+        }
+
+        pinned.Count.ShouldBe(7, "the count, the page, the four option counts and the floor");
+        labels[1] = $"the page ({noAxis.Label})";
+        foreach (var (label, statement) in labels.Zip(pinned))
         {
             var scans = await JobAdsScansAsync(db, statement, ct);
             scans.ShouldNotBeEmpty($"{label} reads no job_ads.");

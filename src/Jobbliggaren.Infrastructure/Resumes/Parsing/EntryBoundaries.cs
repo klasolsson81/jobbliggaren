@@ -398,6 +398,9 @@ internal static class EntryBoundaries
         /// handed to the anchor reading: the count that pins the linear bound.</summary>
         internal int HandOffs(int line) => _handOffs[line];
 
+        /// <summary>A dated line stands in [<paramref name="from"/>, <paramref name="to"/>) (#2365).</summary>
+        internal bool HoldsDatedLine(int from, int to) => _datedAbove[to] > _datedAbove[from];
+
         /// <summary>The document line where the block's first readable anchor starts, or null: what
         /// <see cref="EntryBoundaries.FirstEntryStart"/> answers on the block's lines.</summary>
         internal int? FirstEntryStart(AnchorBlock block) => ReadableFirst(block)?.Start;

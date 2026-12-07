@@ -57,6 +57,40 @@ public class ImportProposalsFromPdfTests(ApiFactory factory)
         occupations.ShouldBe(ExpectedOccupations);
     }
 
+    // #2365 PR 2: the skills headings lexicon v9 adds, and a skills heading written with a decoration
+    // (ADR 0195 D9). The same CV, so the same proposals.
+    [Theory]
+    [InlineData("IT-KUNSKAPER")]
+    [InlineData("Programmeringsspråk")]
+    [InlineData("KOMPETENSER / SKILLS")]
+    [InlineData("Kompetenser (urval)")]
+    [InlineData("3. Kompetenser")]
+    [InlineData("K O M P E T E N S E R")]
+    [InlineData("• KOMPETENSER")]
+    public async Task A_pdf_whose_skills_heading_is_written_another_way_proposes_the_same(string heading)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pdf = CvPdfFixtures.HeadingsInPlace(CvPdfFixtures.WithSkillsHeading(heading), alsoHeading: heading);
+
+        var (skills, occupations) = await ImportAndReadProposalsAsync(pdf, ct);
+
+        skills.ShouldBe(ExpectedSkills);
+        occupations.ShouldBe(ExpectedOccupations);
+    }
+
+    // #2365 PR 2 (ADR 0195 D8): the skills on the line of their heading, directly below the education.
+    [Fact]
+    public async Task A_pdf_with_its_skills_on_the_line_of_their_heading_below_the_education_proposes_the_same()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pdf = CvPdfFixtures.HeadingsInPlace(CvPdfFixtures.SkillsOnTheLineOfTheirHeading);
+
+        var (skills, occupations) = await ImportAndReadProposalsAsync(pdf, ct);
+
+        skills.ShouldBe(ExpectedSkills);
+        occupations.ShouldBe(ExpectedOccupations);
+    }
+
     // The fixture is what the test above says it is: each heading stands above the line it heads,
     // and enters the content stream after it.
     [Fact]

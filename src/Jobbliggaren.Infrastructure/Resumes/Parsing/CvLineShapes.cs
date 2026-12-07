@@ -77,6 +77,30 @@ internal static class CvLineShapes
         return false;
     }
 
+    /// <summary>
+    /// The line opens with a list number, one or two digits and a '.' or a ')', followed by whitespace
+    /// and text (#2365). <paramref name="rest"/> is that text.
+    /// </summary>
+    internal static bool TryLeadEnumerator(string line, out string rest)
+    {
+        var trimmed = line.TrimStart();
+        var digits = 0;
+        while (digits < 2 && digits < trimmed.Length && char.IsAsciiDigit(trimmed[digits]))
+            digits++;
+
+        if (digits > 0
+            && digits + 1 < trimmed.Length
+            && (trimmed[digits] is '.' or ')')
+            && char.IsWhiteSpace(trimmed[digits + 1]))
+        {
+            rest = trimmed[(digits + 1)..].TrimStart();
+            return rest.Length > 0;
+        }
+
+        rest = string.Empty;
+        return false;
+    }
+
     /// <summary>A header that starts in lower case is read only on a separator that never joins prose.</summary>
     internal static bool ReadsLowercaseHeader(string separator) =>
         TitleOrgSeparators.Any(s => !s.JoinsProse && s.Token == separator);

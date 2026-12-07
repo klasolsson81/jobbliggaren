@@ -1987,6 +1987,28 @@ public class HeadingDrivenResumeSegmenterTests
         result.Content.Skills.ShouldBeEmpty();
     }
 
+    // ── #2365 PR 2, L1 (lexicon v9): the compound skills headings the issue measured as unread ──
+
+    [Theory]
+    [InlineData("IT-kunskaper")]
+    [InlineData("IT-KOMPETENS")]
+    [InlineData("Datorkunskaper")]
+    [InlineData("Programmeringsspråk")]
+    [InlineData("PROGRAMMERINGSSPRAK")]
+    [InlineData("Kompetenser och verktyg")]
+    [InlineData("Kompetenser & verktyg")]
+    [InlineData("Kunskaper och färdigheter")]
+    [InlineData("KUNSKAPER OCH FARDIGHETER")]
+    [InlineData("Övriga kunskaper")]
+    [InlineData("OVRIGA KUNSKAPER")]
+    public void Segment_SkillsHeadingAddedInLexiconV9_IsTheSkillsSection(string heading)
+    {
+        var result = _sut.Segment($"Erik Eriksson\nerik@example.com\n\n{heading}\nC#, PostgreSQL, Docker");
+
+        result.Content.Skills.ShouldBe(["C#", "PostgreSQL", "Docker"]);
+        LevelOf(result, ParsedSectionKind.Skills).ShouldBe(SectionConfidenceLevel.Confident);
+    }
+
     // ── #856 (CV-lane STEG 3) — route over-long skill/language tokens OUT of the scored-atom ──
     //    lists into a free ParsedSection (CTO bind C1; dotnet-architect mechanics).
     //

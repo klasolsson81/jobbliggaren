@@ -92,6 +92,38 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>#2365 PR 2: <see cref="SingleColumn"/> with the skills heading written as
+    /// <paramref name="skillsHeading"/> and nothing else moved. The heading stands directly below the
+    /// last education, in PDF text, which carries no blank line.</summary>
+    internal static byte[] SkillsHeadingWrittenAs(CvModel m, string skillsHeading) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m);
+            Education(col, m);
+            Section(col, skillsHeading, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
+    /// <summary>#2365 PR 2: <see cref="SingleColumn"/> with the skills on the line of their heading,
+    /// after a colon ("TEKNISKA KOMPETENSER: C#, .NET"), directly below the last education.</summary>
+    internal static byte[] InlineSkillsAfterEducation(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m);
+            Education(col, m);
+            col.Item().Text(InlineSkillsLine(m));
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
+    /// <summary>The one line <see cref="InlineSkillsAfterEducation"/> writes the skills on.</summary>
+    internal static string InlineSkillsLine(CvModel m) => $"{m.Headings.Skills}: {string.Join(", ", m.Skills)}";
+
     /// <summary>
     /// The same chronological CV as <see cref="SingleColumn"/>, authored the way a word processor
     /// actually lays one out: as BLOCKS with paragraph spacing between them, not as a flat run of

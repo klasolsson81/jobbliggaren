@@ -18,6 +18,7 @@ internal sealed record CvParsingLexiconData(
     FrozenDictionary<string, string> FreeSectionIdByHeading,
     FrozenDictionary<string, string> DisplayFormByHeading,
     FrozenSet<string> FreeSectionIds,
+    FrozenSet<string> HeadingQualifiers,
     FrozenSet<string> SwedishHints,
     FrozenSet<string> EnglishHints,
     FrozenSet<string> NameBanners,
@@ -47,6 +48,13 @@ internal sealed record CvParsingLexiconData(
     /// </summary>
     internal bool IsNameBanner(string line) =>
         NameBanners.Contains(CvParsingLexiconLoader.NormalizeBanner(line));
+
+    /// <summary>
+    /// Is this the word a list heading may carry in a trailing parenthesis ("Kompetenser (urval)")?
+    /// (#2365, ADR 0195 D9.) The store side and this ask side read the word through the same function.
+    /// </summary>
+    internal bool IsHeadingQualifier(string word) =>
+        HeadingQualifiers.Contains(CvParsingLexiconLoader.NormalizeQualifier(word));
 
     /// <summary>
     /// Does this entry-header field name an organisation (#2353, senior-cto-advisor D8)? It does when
@@ -246,6 +254,7 @@ internal static partial class CvParsingLexiconLoader
             freeById.ToFrozenDictionary(StringComparer.Ordinal),
             displayForms.ToFrozenDictionary(StringComparer.Ordinal),
             file.FreeSections.Keys.ToFrozenSet(StringComparer.Ordinal),
+            LoadHeadingQualifiers(file),
             ToHintSet(file.LanguageHints, "sv"),
             ToHintSet(file.LanguageHints, "en"),
             // The STORE side calls the SAME function the ASK side does (#898) — not a second spelling
@@ -300,6 +309,47 @@ internal static partial class CvParsingLexiconLoader
 
         return stored.ToFrozenSet(StringComparer.Ordinal);
     }
+
+    /// <summary>
+    /// v9 (#2365, ADR 0195 D9): the words a list heading may carry in a trailing parenthesis, stored
+    /// through <see cref="NormalizeQualifier"/>, the function
+    /// <see cref="CvParsingLexiconData.IsHeadingQualifier"/> reads a word through.
+    ///
+    /// <para>The dead-entry rule of <see cref="LoadNameBanners"/> applies. The detector hands over the
+    /// text between the parentheses only when it holds no white space and no parenthesis, so a word
+    /// holding either can never match and fails loud, as does a word listed twice. An absent block is
+    /// not an error: no parenthesis is then read as decoration.</para>
+    /// </summary>
+    private static FrozenSet<string> LoadHeadingQualifiers(LexiconFile file)
+    {
+        var stored = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var raw in file.HeadingQualifiers ?? [])
+        {
+            var qualifier = NormalizeQualifier(raw);
+            if (qualifier.Length == 0)
+                continue;
+
+            if (qualifier.Any(c => char.IsWhiteSpace(c) || c is '(' or ')'))
+            {
+                throw new InvalidOperationException(
+                    $"CV-parsing lexicon v{file.Version}: the heading qualifier '{raw}' can never match. " +
+                    "A qualifier is one word with no white space and no parenthesis. Fail loud, not " +
+                    "silently dead.");
+            }
+
+            if (!stored.Add(qualifier))
+            {
+                throw new InvalidOperationException(
+                    $"CV-parsing lexicon v{file.Version}: the heading qualifier '{raw}' is listed twice.");
+            }
+        }
+
+        return stored.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    /// <summary>THE qualifier normaliser (#2365): trimmed and lower-invariant, for the store side and the ask side.</summary>
+    internal static string NormalizeQualifier(string word) => word.Trim().ToLowerInvariant();
 
     private enum OrganisationFormKind
     {
@@ -491,7 +541,8 @@ internal static partial class CvParsingLexiconLoader
         ContactLabelsFile? ContactLabels,
         Dictionary<string, string[]>? FreeSections,
         Dictionary<string, string>? DisplayForms,
-        OrganisationFormsFile? OrganisationForms);
+        OrganisationFormsFile? OrganisationForms,
+        string[]? HeadingQualifiers);
 
     /// <summary>Contact-field label vocabulary — versioned data, never inline C# strings (§5).</summary>
     private sealed record ContactLabelsFile(string[]? Location);

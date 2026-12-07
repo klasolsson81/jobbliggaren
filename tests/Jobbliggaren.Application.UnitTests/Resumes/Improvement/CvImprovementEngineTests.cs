@@ -1292,6 +1292,31 @@ public class CvImprovementEngineTests
         change.Replacement.After.ShouldBe("IT-kompetenser");
     }
 
+    // Lexicon v9 (#2365): the two hyphenated skills headings it adds carry their display form too.
+    [Theory]
+    [InlineData("IT-KUNSKAPER", "IT-kunskaper", "it-kunskaper")]
+    [InlineData("It-kompetens", "IT-kompetens", "it-kompetens")]
+    public async Task SuggestAsync_ShouldProposeCanonicalDisplayForm_ForTheAcronymHeadingsAddedInLexiconV9(
+        string written, string expected, string key)
+    {
+        var change = Single(
+            await SuggestAsync(Resume(rawText: $"{written}\nC#, PostgreSQL, Kubernetes")),
+            ProposedChangeKind.HeadingNormalization);
+
+        change.Replacement.ShouldNotBeNull();
+        change.Replacement!.Before.ShouldBe(written);
+        change.Replacement.After.ShouldBe(expected);
+        change.Provenance.ShouldBeOfType<KnowledgeBankProvenance>().Key.ShouldBe(key);
+    }
+
+    [Theory]
+    [InlineData("IT-kunskaper")]
+    [InlineData("IT-kompetens")]
+    public async Task SuggestAsync_ShouldNotProposeHeadingNormalization_WhenAV9AcronymHeadingIsAlreadyInItsDisplayForm(
+        string written) =>
+        Of(await SuggestAsync(Resume(rawText: $"{written}\nC#, PostgreSQL, Kubernetes")),
+            ProposedChangeKind.HeadingNormalization).ShouldBeEmpty();
+
     [Fact]
     public void HeadingNormalization_StillDeclines_ForAHyphenatedSynonymThatCarriesNoDisplayForm()
     {
@@ -1299,7 +1324,7 @@ public class CvImprovementEngineTests
         // as the honest-decline fallback for a FUTURE hyphenated synonym that has no display form yet —
         // otherwise the engine would silently degrade "PL-SQL" → "Pl-sql", a fresh instance of the very
         // bug #893 fixes. Driven over a SYNTHETIC lexicon (parity the loader's fail-loud tests), because
-        // the real asset's only hyphenated synonym (it-kompetenser) now carries a display form, so
+        // every hyphenated synonym in the real asset carries a display form, so
         // nothing in production reaches this arm.
         var lexicon = CvParsingLexiconLoader.LoadFrom(Json(
             """

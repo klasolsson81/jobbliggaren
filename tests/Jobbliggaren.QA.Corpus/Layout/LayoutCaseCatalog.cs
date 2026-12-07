@@ -849,7 +849,55 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-degreeless-education-line",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2365 PR 2 (ADR 0195 D8 and D9): the skills heading written another way, one variable from
+        // pdf-single-column-sv. Appended last, so every earlier row keeps its number.
+        SkillsHeadingCase("pdf-skills-heading-lexicon-v9", "IT-KUNSKAPER", "a heading lexicon v9 adds"),
+        SkillsHeadingCase("pdf-skills-heading-slash", "KOMPETENSER / SKILLS", "two headings joined by a slash"),
+        SkillsHeadingCase("pdf-skills-heading-marked", "● KOMPETENSER", "a list mark in front of it"),
+        SkillsHeadingCase("pdf-skills-heading-qualified", "Kompetenser (urval)", "a qualifier in a parenthesis after it"),
+        SkillsHeadingCase("pdf-skills-heading-numbered", "3. Kompetenser", "a number in front of it"),
+        SkillsHeadingCase("pdf-skills-heading-letter-spaced", "K O M P E T E N S E R", "letter spacing"),
+
+        new("pdf-inline-skills-after-education",
+            "single-column chronological with the skills on the line of their heading, after a colon, "
+            + "directly below the last education",
+            "(b) single-column chronological — #2365: an inline skills heading with no blank line above it",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.InlineSkillsAfterEducation, CvModel.Swedish,
+            p =>
+            {
+                var m = CvModel.Swedish;
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                p.RequireLine(QuestPdfCvRenderer.InlineSkillsLine(m));
+                p.Require(p.PdfLines().All(l => l.Text != m.Headings.Skills),
+                    "found the skills heading on a line of its own");
+            },
+            "one column with uniform leading; the skills stand on the line of their heading and the "
+            + "heading has no line of its own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
+
+    private static LayoutCase SkillsHeadingCase(string id, string heading, string written) =>
+        new(id,
+            $"single-column chronological with the skills heading written with {written} (\"{heading}\")",
+            "(b) single-column chronological — #2365: a skills heading written another way",
+            "pdf", "cv.pdf", Pdf, m => QuestPdfCvRenderer.SkillsHeadingWrittenAs(m, heading), CvModel.Swedish,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                p.RequireLine(heading);
+                p.Require(p.PdfLines().All(l => l.Text != CvModel.Swedish.Headings.Skills),
+                    "found the model's own skills heading");
+            },
+            $"one column with uniform leading; the skills heading reads \"{heading}\" and the model's "
+            + "own skills heading is absent",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading);
 
     /// <summary>
     /// Pin P5 rests on the English model being structurally comparable to the Swedish one. This

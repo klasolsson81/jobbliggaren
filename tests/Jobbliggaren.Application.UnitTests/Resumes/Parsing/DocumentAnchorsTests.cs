@@ -103,6 +103,25 @@ public class DocumentAnchorsTests
         new[] { atK, at2K }.ShouldAllBe(most => most <= 16);
     }
 
+    // #2365 (ADR 0195 D8): a list candidate asks for the first entry below it, so stacked ones share
+    // the window as stacked colon candidates do.
+    [Theory]
+    [InlineData("Kompetenser: C#", false)]
+    [InlineData("Kompetenser: C#", true)]
+    [InlineData("K O M P E T E N S E R|2019", false)]
+    [InlineData("K O M P E T E N S E R|2019", true)]
+    public void Detect_StackedListCandidatesOverALongLine_HandTheLongLineOverAFixedNumberOfTimes(string candidate, bool yearFiller)
+    {
+        var (atK, longAtK) = HandOffs(ListStackedOverALongLine(candidate, 500, 4_000, yearFiller));
+        var (at2K, longAt2K) = HandOffs(ListStackedOverALongLine(candidate, 1_000, 4_000, yearFiller));
+        var (at2L, longAt2L) = HandOffs(ListStackedOverALongLine(candidate, 500, 8_000, yearFiller));
+
+        longAtK.ShouldBeGreaterThan(0);
+        longAt2K.ShouldBe(longAtK);
+        longAt2L.ShouldBe(longAtK);
+        new[] { atK, at2K, at2L }.ShouldAllBe(most => most <= 16);
+    }
+
     // The most any line was handed over, and how often the long line (the last but three) was.
     private static (int Most, int LongLine) HandOffs(string[] lines)
     {
@@ -120,6 +139,13 @@ public class DocumentAnchorsTests
     private static string[] StackedOverALongLine(int candidates, int length, bool yearFiller) =>
         ["Erfarenhet", .. Enumerable.Repeat("Projekt:", candidates), Filler(length, yearFiller),
             "Testare — Exempel AB", "2020 – 2023", "Ledde testarbetet."];
+
+    // The dated job above the stack is what lets D8 read past its first row. A bar parts a candidate
+    // from the line stacked with it.
+    private static string[] ListStackedOverALongLine(string candidate, int candidates, int length, bool yearFiller) =>
+        ["Erfarenhet", "Testledare — Kund Ett AB 2019 – 2020",
+            .. Enumerable.Repeat(candidate.Split('|'), candidates).SelectMany(stacked => stacked),
+            Filler(length, yearFiller), "Testare — Exempel AB", "2020 – 2023", "Ledde testarbetet."];
 
     private static string[] InlineStackedOverALongLine(int candidates, int length, bool yearFiller) =>
         ["Testa Testsson", .. Enumerable.Repeat("Erfarenhet: Testledare", candidates), Filler(length, yearFiller),

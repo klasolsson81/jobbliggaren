@@ -62,12 +62,37 @@ public static class CvPdfFixtures
         "Engelska - flytande",
     ];
 
-    /// <summary>Every line in its slot, emitted top to bottom: the stream order is the page order.</summary>
-    public static byte[] HeadingsInPlace(IReadOnlyList<string> lines) =>
+    private const string SkillsHeading = "KOMPETENSER";
+
+    private static readonly string[] SkillLines = ["C#", "PostgreSQL", "TypeScript", "SQL", "Git", "Docker", "Scrum"];
+
+    /// <summary>
+    /// <see cref="DeveloperThenWarehouseCv"/> with its skills heading written as
+    /// <paramref name="heading"/> (#2365).
+    /// </summary>
+    public static IReadOnlyList<string> WithSkillsHeading(string heading) =>
+        [.. DeveloperThenWarehouseCv.Select(line => line == SkillsHeading ? heading : line)];
+
+    /// <summary>
+    /// <see cref="DeveloperThenWarehouseCv"/> with its skills on the line of their heading, after a
+    /// colon, directly below the education (#2365).
+    /// </summary>
+    public static IReadOnlyList<string> SkillsOnTheLineOfTheirHeading { get; } =
+    [
+        .. DeveloperThenWarehouseCv
+            .Where(line => !SkillLines.Contains(line))
+            .Select(line => line == SkillsHeading ? "Kompetenser: " + string.Join(", ", SkillLines) : line),
+    ];
+
+    /// <summary>
+    /// Every line in its slot, emitted top to bottom: the stream order is the page order.
+    /// <paramref name="alsoHeading"/> is set in the headings' size as well.
+    /// </summary>
+    public static byte[] HeadingsInPlace(IReadOnlyList<string> lines, string? alsoHeading = null) =>
         Render(layers => layers.PrimaryLayer().Column(col =>
         {
             foreach (var line in lines)
-                Slot(col, line, Headings.Contains(line));
+                Slot(col, line, Headings.Contains(line) || line == alsoHeading);
         }));
 
     /// <summary>

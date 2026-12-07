@@ -1,4 +1,6 @@
+using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
@@ -57,7 +59,76 @@ public class CvParsingLexiconIntegrityTests
     /// </summary>
     [Fact]
     public void ShippedLexicon_CarriesTheExpectedVersion() =>
-        CvParsingLexiconFixture.ReadFile().Version.ShouldBe(8);
+        CvParsingLexiconFixture.ReadFile().Version.ShouldBe(9);
+
+    // v9 (#2365): the compound skills headings the issue measured as unread.
+    [Theory]
+    [InlineData("it-kunskaper")]
+    [InlineData("it-kompetens")]
+    [InlineData("datorkunskaper")]
+    [InlineData("programmeringsspråk")]
+    [InlineData("programmeringssprak")]
+    [InlineData("kompetenser och verktyg")]
+    [InlineData("kompetenser & verktyg")]
+    [InlineData("kunskaper och färdigheter")]
+    [InlineData("kunskaper och fardigheter")]
+    [InlineData("övriga kunskaper")]
+    [InlineData("ovriga kunskaper")]
+    public void ShippedLexicon_ReadsTheSkillsHeadingsAddedInV9(string synonym) =>
+        CvParsingLexiconFixture.Load().HeadingMap
+            .ShouldContainKeyAndValue(synonym, ParsedSectionKind.Skills);
+
+    // senior-cto-advisor 2026-11-30 and 2026-12-06 (#2365): a word a job entry uses as a field label
+    // for itself is no heading, because a whole line without a colon ends Experience.
+    [Theory]
+    [InlineData("tekniker")]
+    [InlineData("verktyg")]
+    [InlineData("tools")]
+    [InlineData("technologies")]
+    [InlineData("tech stack")]
+    public void ShippedLexicon_ReadsNoFieldLabelWordAsAHeading(string word)
+    {
+        var lexicon = CvParsingLexiconFixture.Load();
+
+        lexicon.HeadingMap.ShouldNotContainKey(word);
+        lexicon.FreeSectionIdByHeading.ShouldNotContainKey(word);
+    }
+
+    [Fact]
+    public void ShippedSkillsSynonyms_AreNoOccupationName()
+    {
+        var skills = (CvParsingLexiconFixture.ReadFile().Headings ?? [])["skills"];
+        var occupationNames = TaxonomySnapshotLoader.Load().OccupationFields
+            .SelectMany(field => field.Occupations.Select(o => o.Label)
+                .Concat((field.OccupationGroups ?? []).Select(g => g.Label)))
+            .Select(Normalize)
+            .ToHashSet(StringComparer.Ordinal);
+
+        skills.ShouldNotBeEmpty();
+        occupationNames.Count.ShouldBeGreaterThan(2000, "The taxonomy snapshot holds no occupation names to compare with.");
+
+        skills.Where(occupationNames.Contains).ShouldBeEmpty(
+            "A skills heading that is also an occupation name would read a job's title line as a section heading.");
+    }
+
+    // #2365 (senior-cto-advisor 2026-12-06, point 6): a saved skill is read as a line of its own by
+    // the order analyzer, where a skill named like a list heading would be one. No skill concept is.
+    [Fact]
+    public void ShippedSkillsAndLanguagesSynonyms_AreNoSkillConceptSurfaceForm()
+    {
+        var headings = CvParsingLexiconFixture.ReadFile().Headings ?? [];
+        string[] listSynonyms = [.. headings["skills"], .. headings["languages"]];
+        var surfaceForms = JobAdSkillTaxonomyLoader.Load()
+            .SelectMany(concept => concept.Synonyms.Prepend(concept.PreferredLabel))
+            .Select(CvParsingLexiconLoader.NormalizeHeading)
+            .ToHashSet(StringComparer.Ordinal);
+
+        listSynonyms.ShouldNotBeEmpty();
+        surfaceForms.Count.ShouldBeGreaterThan(20_000, "The skill taxonomy snapshot holds no surface forms to compare with.");
+
+        listSynonyms.Where(surfaceForms.Contains).ShouldBeEmpty(
+            "A skills or languages heading that is also a skill's name would read a saved skill as a section heading.");
+    }
 
     /// <summary>
     /// The shipped organisation forms (v8, #2353) load whole: the loader refuses a form that can never
@@ -231,6 +302,8 @@ public class CvParsingLexiconIntegrityTests
         // The v6 override that exists to exist — the acronym NormalizeCase could only degrade. An
         // explicit pin so an accidental deletion goes red here, not silently (parity V3Vocabulary).
         displayForms.ShouldContainKeyAndValue("it-kompetenser", "IT-kompetenser");
+        displayForms.ShouldContainKeyAndValue("it-kunskaper", "IT-kunskaper");
+        displayForms.ShouldContainKeyAndValue("it-kompetens", "IT-kompetens");
 
         var knownSynonyms = (file.Headings ?? []).Values.SelectMany(v => v).Select(Normalize)
             .Concat(RawFreeSynonyms().Select(Normalize))

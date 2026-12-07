@@ -198,6 +198,22 @@ public class SectionOrderAnalyzerTests
         crlf.Deviates.ShouldBeTrue();
     }
 
+    // #2365 (ADR 0195 D8 and D9): the analyzer splits on '\n' only, so a CRLF text hands the list
+    // readings lines that end in '\r'.
+    [Fact]
+    public void Analyze_ShouldObserveTheListHeadingsOfCrLfText_AsItDoesOfLfText()
+    {
+        const string body = "Erfarenhet\nTestledare — Kund Ett AB 2020 – 2023\nTestare — Kund Två AB 2017 – 2020\n"
+            + "Kompetenser: C#, .NET\nLedde teamets testarbete.\n"
+            + "Utbildning\nCivilingenjör — Exempeluniversitetet 2012 – 2017\n● SPRÅK\nSvenska";
+
+        var lf = Analyze(body);
+        var crlf = Analyze(body.Replace("\n", "\r\n", StringComparison.Ordinal));
+
+        crlf.ObservedHeadings.ShouldBe(lf.ObservedHeadings);
+        lf.ObservedHeadings.ShouldBe("Erfarenhet, Utbildning, ● SPRÅK");
+    }
+
     [Fact]
     public void Analyze_ShouldQuoteTheHeadingWithoutItsTrailingColon()
     {

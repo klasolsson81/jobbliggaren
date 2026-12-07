@@ -414,6 +414,27 @@ describe("the junior IT list page", () => {
     expect(replace).toHaveBeenCalledTimes(1);
   });
 
+  it("adds a history entry for the first change after Back or Forward, while the control keeps the focus", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+    kommun.focus();
+
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
+    act(() => {
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    rerender(await PublicJuniorItPage(props()));
+    expect(kommun.value).toBe("");
+    expect(document.activeElement).toBe(kommun);
+
+    fireEvent.change(kommun, { target: { value: GBG } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${GBG}`, { scroll: false });
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it("drops a resting change on Back or Forward, and the control shows the view it lands on", async () => {
     getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
     render(await PublicJuniorItPage(props()));

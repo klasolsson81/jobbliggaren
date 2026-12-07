@@ -41,8 +41,7 @@ const FilterChoiceContext = createContext<FilterChoice | null>(null);
  * The controls show `query`, the view of the address, with an optimistic overlay while a navigation is pending, as
  * `/jobb`'s toolbar does; so after Back and Forward they show the view the list shows. A change made from the keyboard on
  * a closed select waits until the value has rested, since the arrow keys pass through the options one change at a
- * time; a pick with the pointer, and the box, navigate at once. The first navigation after a control takes the focus
- * adds a history entry, and the next ones until a control takes it again replace that entry.
+ * time; a pick with the pointer, and the box, navigate at once.
  *
  * The disclosure's open state belongs to the visitor once this is mounted. Clearing the last filter must not fold the
  * form shut under the control in use. The status region exists before its first message (ARIA22). After each change
@@ -95,6 +94,7 @@ export function PublicJuniorItFilterForm({
   useEffect(() => {
     const drop = () => {
       latest.current += 1;
+      pushedFor.current = null;
     };
     window.addEventListener("popstate", drop);
     return () => {

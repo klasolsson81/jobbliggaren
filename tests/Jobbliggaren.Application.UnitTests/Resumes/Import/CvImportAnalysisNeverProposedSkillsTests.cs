@@ -24,6 +24,9 @@ public class CvImportAnalysisNeverProposedSkillsTests
     private const string Politik = "43Qr_j5v_RHo";
     private const string FackligOrganisation = "AVfY_mxB_iyd";
 
+    private const string Job = "Testledare — Kund Ett AB 2020 – 2023";
+    private const string Degree = "Civilingenjör — Exempeluniversitetet 2012 – 2017";
+
     private static readonly Lazy<SkillResolver> Resolver =
         new(() => new SkillResolver(new SkillTaxonomyIndex(new LocalTextAnalyzer(new SnowballStemmer()))));
 
@@ -70,6 +73,49 @@ public class CvImportAnalysisNeverProposedSkillsTests
         Proposed(result).ShouldBe(Unfiltered(result).Where(id => !NeverProposed.Value.Contains(id)));
         result.SkillProposals.Select(p => p.Label).ShouldContain("C#");
         result.SkillProposals.Select(p => p.Label).ShouldContain("SQL");
+    }
+
+    // security-auditor's forms A, B, E and F (2026-12-06, PR #2389), no blank line in any of them: a line
+    // that is no skill, read as a Skills item under an inline heading inside an entry section (ADR 0195
+    // D8), a lexicon v9 synonym, and a decorated heading (D9).
+    public static TheoryData<string[], string[], string> LinesThatAreNoSkillUnderASkillsHeading => new()
+    {
+        {
+            ["Erfarenhet", Job, "Utbildning", Degree, "Kompetenser: C#, SQL", "Intressen: politik, schack"],
+            ["C#", "SQL", "Intressen: politik", "schack"],
+            Politik
+        },
+        {
+            ["Erfarenhet", Job, "Kompetenser: C#, SQL", "Förtroendevald — Facklig organisation Exempelfacket"],
+            ["C#", "SQL", "Förtroendevald — Facklig organisation Exempelfacket"],
+            FackligOrganisation
+        },
+        {
+            [
+                "Erfarenhet", Job, "Programmeringsspråk", "C#, Java",
+                "Ombudsman — Facklig organisation Exempelfacket 2018 – 2021", "Utbildning", Degree,
+            ],
+            ["C#", "Java", "Ombudsman — Facklig organisation Exempelfacket 2018 – 2021"],
+            FackligOrganisation
+        },
+        {
+            ["Erfarenhet", Job, "● KOMPETENSER", "C#, SQL", "Ideellt engagemang i politik"],
+            ["C#", "SQL", "Ideellt engagemang i politik"],
+            Politik
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(LinesThatAreNoSkillUnderASkillsHeading))]
+    public async Task ALineThatIsNoSkill_ReadAsASkillsItem_ProposesNoFilteredConcept(
+        string[] lines, string[] skills, string filtered)
+    {
+        var result = await AnalyzeAsync(["Anna Andersson", "anna@example.com", .. lines]);
+
+        result.Content.Skills.ShouldBe(skills);
+        Unfiltered(result).ShouldContain(filtered);
+        Proposed(result).ShouldNotBeEmpty();
+        Proposed(result).ShouldBe(Unfiltered(result).Where(id => !NeverProposed.Value.Contains(id)));
     }
 
     // The lines ImportNeverProposedSkillsTests imports through the API.

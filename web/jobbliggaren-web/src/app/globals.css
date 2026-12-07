@@ -2930,8 +2930,8 @@ a.jp-hero__quicklink:hover {
 /* #2297 — /junior's filters (design-reviewer 2026-12-06): one native <details> around one GET
    form, no new token. Each select is a .jp-sortfield; the hint is .jp-hint. The fieldset drops the
    browser's min-content inline size, which would scroll the page sideways at 320 px (WCAG 1.4.10).
-   At 768 px and below every control takes the full width, one per row, and the distans row and the
-   clear link reach the 44 px touch floor (DESIGN.md §5). */
+   At 768 px and below every control takes the form's width, at most 640 px, one per row, and the
+   distans row and the clear link reach the 44 px touch floor (DESIGN.md §5). */
 .jp-junior-filters {
   margin-bottom: 24px;
 }
@@ -2961,6 +2961,11 @@ a.jp-hero__quicklink:hover {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.jp-junior-filters__legend {
+  font-size: var(--jp-control-fs);
+  font-weight: var(--jp-fw-semibold);
+  color: var(--jp-ink-1);
 }
 .jp-junior-filters__row {
   display: flex;
@@ -3003,6 +3008,9 @@ a.jp-hero__quicklink:hover {
   text-decoration: underline;
 }
 @media (max-width: 768px) {
+  .jp-junior-filters__form {
+    max-width: 640px;
+  }
   .jp-junior-filters__row {
     flex-direction: column;
     align-items: stretch;

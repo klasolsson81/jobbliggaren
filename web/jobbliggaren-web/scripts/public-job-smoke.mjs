@@ -776,7 +776,7 @@ try {
     assert.match(form, /action="\/junior"/);
     assert.match(form, /method="get"/);
     for (const place of JUNIOR_PLACES) assert.match(res.body, new RegExp(`value="${place.conceptId}"`));
-    // Klas, K7 (2026-12-07): with JavaScript a choice applies at once, so the one submit button is the no-JS path's.
+    // Klas, K7 (2026-12-07): with JavaScript a choice applies without a button, so the one submit button is the no-JS path's.
     const formBody = /<form[^>]*action="\/junior"[^>]*>([\s\S]*?)<\/form>/.exec(res.body)?.[1] ?? "";
     assert.equal((formBody.match(/<button/g) ?? []).length, 1, "one button in the form");
     assert.match(formBody, /<noscript>(?:(?!<\/noscript>)[\s\S])*<button type="submit"/, "the button sits in <noscript>");

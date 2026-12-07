@@ -1,49 +1,119 @@
 "use client";
 
-// "use client": it navigates when a control changes and holds the disclosure's open state across those navigations.
+// "use client": it navigates when a control changes, shows the visitor's choice until the view catches up, and holds
+// the disclosure's open state across those navigations.
 
-import { useState, useTransition, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useOptimistic,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useRouter } from "next/navigation";
-import { JUNIOR_IT_PATH, juniorItHref, parseJuniorItParams } from "@/lib/job-ads/junior-it-params";
+import { JUNIOR_IT_PATH, juniorItHref, parseJuniorItParams, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+
+/** How long a run of keyboard changes on a closed select rests before it navigates, once. */
+export const SETTLE_MS = 400;
+
+/** The gap between emptying the status region and writing the next view's line, so the same line is spoken again. */
+export const ANNOUNCE_GAP_MS = 100;
+
+type FilterControl = HTMLSelectElement | HTMLInputElement;
+
+interface FilterChoice {
+  /** The view, with the visitor's choices over it until the navigation they started lands. */
+  chosen: JuniorItQuery;
+  choose: (control: FilterControl) => void;
+}
+
+const FilterChoiceContext = createContext<FilterChoice | null>(null);
 
 /**
- * The client half of `/junior`'s filters (#2297). A choice applies as soon as it is made, as on `/jobb` (Klas, K7,
+ * The client half of `/junior`'s filters (#2297). A choice applies without a button, as on `/jobb` (Klas, K7,
  * 2026-12-07). The form is read as the browser would submit it, parsed by the page's own parser and written as the
  * view's one address, first page. The page then moves there without a reload, so the control in use keeps the focus.
  * Without JavaScript the form is a plain GET form, and the server renders its button inside `<noscript>`.
  *
+ * The controls show `query`, the view of the address, with an optimistic overlay while a navigation is pending, as
+ * `/jobb`'s toolbar does; so after Back and Forward they show the view the list shows. A change made from the keyboard on
+ * a closed select waits until the value has rested, since the arrow keys pass through the options one change at a
+ * time; a pick with the pointer, and the box, navigate at once. The first navigation after a control takes the focus
+ * adds a history entry, and the next ones until a control takes it again replace that entry.
+ *
  * The disclosure's open state belongs to the visitor once this is mounted. Clearing the last filter must not fold the
- * form shut under the control in use. The status region exists before its first message (ARIA22). It speaks the
- * result's count line after each change of view, since no page load announces it.
+ * form shut under the control in use. The status region exists before its first message (ARIA22). After each change
+ * of view it is emptied and given the result's count line, since no page load announces it.
  */
 export function PublicJuniorItFilterForm({
   summary,
   open,
-  view,
+  query,
   status,
   children,
 }: {
   summary: string;
   /** The server's state for a fresh load: open when a filter or a non-default order is chosen. */
   open: boolean;
-  /** The view's address without its page; a change of it is a change the visitor made here. */
-  view: string;
+  /** The validated view of the address. */
+  query: JuniorItQuery;
   /** The result's count line, or the empty state's heading. */
   status: string;
   children: ReactNode;
 }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const [chosen, setChosen] = useOptimistic(query, (_current, next: JuniorItQuery) => next);
   const [isOpen, setOpen] = useState(open);
+  const view = juniorItHref({ ...query, page: 1 });
   const [shownView, setShownView] = useState(view);
   const [message, setMessage] = useState("");
+  const [toSpeak, setToSpeak] = useState<string | null>(null);
+  const latest = useRef(0);
+  const keyed = useRef<EventTarget | null>(null);
+  const pushedFor = useRef<EventTarget | null>(null);
 
   if (view !== shownView) {
     setShownView(view);
-    setMessage(status);
+    setMessage("");
+    setToSpeak(status);
   }
 
-  function apply(form: HTMLFormElement) {
+  useEffect(() => {
+    if (toSpeak === null) return;
+    const timer = setTimeout(() => {
+      setMessage(toSpeak);
+      setToSpeak(null);
+    }, ANNOUNCE_GAP_MS);
+    return () => clearTimeout(timer);
+  }, [toSpeak]);
+
+  // Back, Forward and leaving the page end a resting change without its navigation.
+  useEffect(() => {
+    const drop = () => {
+      latest.current += 1;
+    };
+    window.addEventListener("popstate", drop);
+    return () => {
+      window.removeEventListener("popstate", drop);
+      drop();
+    };
+  }, []);
+
+  function navigate(next: JuniorItQuery, control: EventTarget) {
+    const href = juniorItHref({ ...next, page: 1 });
+    const again = pushedFor.current === control;
+    pushedFor.current = control;
+    startTransition(() => {
+      if (again) router.replace(href, { scroll: false });
+      else router.push(href, { scroll: false });
+    });
+  }
+
+  function apply(form: HTMLFormElement, control: EventTarget, rests: boolean) {
     const fields: Record<string, string> = {};
     for (const [name, value] of new FormData(form)) {
       if (typeof value === "string") fields[name] = value;
@@ -55,23 +125,43 @@ export function PublicJuniorItFilterForm({
       form.submit();
       return;
     }
-    startTransition(() => {
-      router.push(juniorItHref({ ...parsed.query, page: 1 }), { scroll: false });
+    const change = ++latest.current;
+    startTransition(async () => {
+      setChosen(parsed.query);
+      if (rests) {
+        await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));
+        if (change !== latest.current) return;
+      }
+      navigate(parsed.query, control);
     });
   }
 
+  function choose(control: FilterControl) {
+    if (control.form !== null) {
+      apply(control.form, control, control === keyed.current && control instanceof HTMLSelectElement);
+    }
+  }
+
   return (
-    <>
+    <FilterChoiceContext.Provider value={{ chosen, choose }}>
       <details className="jp-junior-filters" open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)}>
         <summary className="jp-junior-filters__summary">{summary}</summary>
         <form
           method="get"
           action={JUNIOR_IT_PATH}
           className="jp-junior-filters__form"
-          onChange={(event) => apply(event.currentTarget)}
+          onKeyDown={(event) => {
+            keyed.current = event.target;
+          }}
+          onPointerDown={() => {
+            keyed.current = null;
+          }}
+          onFocus={() => {
+            pushedFor.current = null;
+          }}
           onSubmit={(event) => {
             event.preventDefault();
-            apply(event.currentTarget);
+            apply(event.currentTarget, event.currentTarget, false);
           }}
         >
           {children}
@@ -80,6 +170,13 @@ export function PublicJuniorItFilterForm({
       <p role="status" className="sr-only">
         {message}
       </p>
-    </>
+    </FilterChoiceContext.Provider>
   );
+}
+
+/** The value a control shows and the call it makes on a change; only inside `PublicJuniorItFilterForm`. */
+export function useJuniorItFilterChoice(): FilterChoice {
+  const choice = useContext(FilterChoiceContext);
+  if (choice === null) throw new Error("A /junior filter control is rendered outside PublicJuniorItFilterForm.");
+  return choice;
 }

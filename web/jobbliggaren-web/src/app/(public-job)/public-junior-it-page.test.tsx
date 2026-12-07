@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createFormatter, createTranslator } from "next-intl";
 import sv from "../../../messages/sv";
+import { ANNOUNCE_GAP_MS, SETTLE_MS } from "@/components/job-ads/public-junior-it-filter-form";
 import type { PublicJuniorItJobAdsResult } from "@/lib/api/public-junior-it-job-ads";
 import type { PublicJuniorItOptions } from "@/lib/dto/public-junior-it-job-ads";
 import { FILTER_AXES } from "@/lib/job-ads/job-ad-url-contract";
@@ -25,10 +26,10 @@ vi.mock("next/link", () => ({
 }));
 
 // The form's island navigates with the router; the page's own notFound and permanentRedirect stay real.
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
 vi.mock("next/navigation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/navigation")>()),
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
 }));
 
 const getPublicJuniorItJobAds = vi.fn<(query: JuniorItQuery) => Promise<PublicJuniorItJobAdsResult>>();
@@ -117,12 +118,18 @@ const pageOf = (
 
 const props = (params: Record<string, string | string[]> = {}) => ({ searchParams: Promise.resolve(params) });
 
+// The router is a mock, so the test lands each navigation itself: the page renders again with the address's view.
+const landed = (href: string) => props(Object.fromEntries(new URL(href, "https://example.test").searchParams));
+
+const selectIn = (label: string) => screen.getByLabelText<HTMLSelectElement>(label);
+
 const optionsIn = (label: string) =>
   [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((o) => [o.value, o.textContent]);
 
 beforeEach(() => {
   getPublicJuniorItJobAds.mockReset();
   push.mockReset();
+  replace.mockReset();
 });
 
 describe("the junior IT list page", () => {
@@ -265,25 +272,167 @@ describe("the junior IT list page", () => {
     );
   });
 
-  // Klas, K7 (2026-12-07): a choice applies at once, as on /jobb, with no button to press after it.
-  it("applies a choice at once, on the first page of the new view, and keeps the button only for a browser without JS", async () => {
+  // Klas, K7 (2026-12-07): a choice applies by itself, as on /jobb, with no button to press after it.
+  it("applies a choice by itself, on the first page of the new view, and keeps the button only for a browser without JS", async () => {
     getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 3, placesAtFloor, false, EVERY_AXIS));
-    const { container } = render(await PublicJuniorItPage(props({ sida: "3", sortBy: "ExpiresAtAsc" })));
+    const { container, rerender } = render(await PublicJuniorItPage(props({ sida: "3", sortBy: "ExpiresAtAsc" })));
 
-    fireEvent.change(screen.getByLabelText("Kommun"), { target: { value: STHLM } });
+    fireEvent.change(selectIn("Kommun"), { target: { value: STHLM } });
     expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&sortBy=ExpiresAtAsc`, { scroll: false });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
 
     fireEvent.click(screen.getByRole("checkbox"));
     expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&distans=on&sortBy=ExpiresAtAsc`, {
       scroll: false,
     });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
 
-    fireEvent.change(screen.getByLabelText(sv.jobads.ui.toolbar.sortLabel), { target: { value: "PublishedAtDesc" } });
+    fireEvent.change(selectIn(sv.jobads.ui.toolbar.sortLabel), { target: { value: "PublishedAtDesc" } });
     expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&distans=on`, { scroll: false });
+    expect(push).toHaveBeenCalledTimes(3);
+    expect(replace).not.toHaveBeenCalled();
 
     const noscript = container.querySelector("form noscript");
     expect(noscript).not.toBeNull();
     expect(container.querySelectorAll("form button")).toHaveLength(container.querySelectorAll("form noscript button").length);
+  });
+
+  // design-reviewer and code-reviewer, #2297: Back and Forward change the view without the form.
+  it("shows the view of the address in every control after a change of view the form did not make, on the same controls", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 20, 1, places, false, EVERY_AXIS));
+    const chosen = {
+      occupationGroup: SYSTEMUTVECKLARE,
+      region: VG,
+      municipality: GBG,
+      employmentType: TILLSVIDARE,
+      worktimeExtent: HELTID,
+      distans: "on",
+      sortBy: "ExpiresAtAsc",
+    };
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const controls = () => [
+      ...["Län", "Kommun", "Yrkesgrupp", "Anställningsform", "Omfattning", sv.jobads.ui.toolbar.sortLabel].map(selectIn),
+      screen.getByRole<HTMLInputElement>("checkbox"),
+    ];
+    const before = controls();
+    const kommun = selectIn("Kommun");
+    kommun.focus();
+
+    rerender(await PublicJuniorItPage(props(chosen)));
+    expect(controls().map((control) => (control instanceof HTMLInputElement ? control.checked : control.value))).toEqual([
+      VG,
+      GBG,
+      SYSTEMUTVECKLARE,
+      TILLSVIDARE,
+      HELTID,
+      "ExpiresAtAsc",
+      true,
+    ]);
+
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
+    expect(kommun.value).toBe(STHLM);
+
+    rerender(await PublicJuniorItPage(props()));
+    expect(controls().map((control) => (control instanceof HTMLInputElement ? control.checked : control.value))).toEqual([
+      "",
+      "",
+      "",
+      "",
+      "",
+      "PublishedAtDesc",
+      false,
+    ]);
+    expect(controls()).toEqual(before);
+    expect(document.activeElement).toBe(kommun);
+  });
+
+  // design-reviewer and security-auditor, #2297: the arrow keys on a closed select fire a change per option they pass.
+  it("navigates once for a run of keyboard changes on a select, to the run's last value, when the run rests", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+    const offered = [...kommun.options].map((o) => o.value).filter((v) => v !== "");
+    expect(offered.length).toBeGreaterThan(1);
+    vi.useFakeTimers();
+    try {
+      for (let sweep = 0; sweep < 10; sweep++) {
+        const value = offered[sweep % offered.length]!;
+        fireEvent.keyDown(kommun, { key: "ArrowDown" });
+        fireEvent.change(kommun, { target: { value } });
+        expect(kommun.value).toBe(value);
+        await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS - 1));
+      }
+      expect(push).not.toHaveBeenCalled();
+
+      await act(() => vi.advanceTimersByTimeAsync(1));
+      expect(push).toHaveBeenCalledTimes(1);
+      expect(push).toHaveBeenCalledWith(`/junior?municipality=${offered[9 % offered.length]}`, { scroll: false });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("navigates at once for a pick with the pointer, and for the box from the keyboard", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+
+    fireEvent.keyDown(kommun, { key: "ArrowDown" });
+    fireEvent.pointerDown(kommun);
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}`, { scroll: false });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
+
+    const distans = screen.getByRole("checkbox");
+    fireEvent.keyDown(distans, { key: " " });
+    fireEvent.click(distans);
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&distans=on`, { scroll: false });
+    expect(push).toHaveBeenCalledTimes(2);
+  });
+
+  it("adds one history entry while a control keeps the focus, and a new one once a control takes it again", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+    kommun.focus();
+
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}`, { scroll: false });
+    rerender(await PublicJuniorItPage(landed(push.mock.lastCall![0])));
+
+    fireEvent.change(kommun, { target: { value: GBG } });
+    expect(replace).toHaveBeenLastCalledWith(`/junior?municipality=${GBG}`, { scroll: false });
+    rerender(await PublicJuniorItPage(landed(replace.mock.lastCall![0])));
+    expect(push).toHaveBeenCalledTimes(1);
+
+    selectIn("Län").focus();
+    kommun.focus();
+    fireEvent.change(kommun, { target: { value: STHLM } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}`, { scroll: false });
+    expect(push).toHaveBeenCalledTimes(2);
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("drops a resting change on Back or Forward, and the control shows the view it lands on", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor, false, EVERY_AXIS));
+    render(await PublicJuniorItPage(props()));
+    const kommun = selectIn("Kommun");
+    vi.useFakeTimers();
+    try {
+      fireEvent.keyDown(kommun, { key: "ArrowDown" });
+      fireEvent.change(kommun, { target: { value: STHLM } });
+      act(() => {
+        window.dispatchEvent(new PopStateEvent("popstate"));
+      });
+      await act(() => vi.advanceTimersByTimeAsync(SETTLE_MS));
+
+      expect(push).not.toHaveBeenCalled();
+      expect(replace).not.toHaveBeenCalled();
+      expect(kommun.value).toBe("");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("speaks the count line after a change of view, never on a fresh load or a page turn, and keeps focus on the control", async () => {
@@ -291,23 +440,37 @@ describe("the junior IT list page", () => {
     const { rerender } = render(await PublicJuniorItPage(props()));
     const status = screen.getByRole("status");
     expect(status).toBeEmptyDOMElement();
+    vi.useFakeTimers();
+    try {
+      getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 2, placesAtFloor));
+      rerender(await PublicJuniorItPage(props({ sida: "2" })));
+      act(() => vi.advanceTimersByTime(ANNOUNCE_GAP_MS));
+      expect(status).toBeEmptyDOMElement();
 
-    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 2, placesAtFloor));
-    rerender(await PublicJuniorItPage(props({ sida: "2" })));
-    expect(status).toBeEmptyDOMElement();
+      const kommun = selectIn("Kommun");
+      kommun.focus();
+      getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 41, 1, placesAtFloor));
+      rerender(await PublicJuniorItPage(props({ municipality: GBG })));
+      expect(status).toBeEmptyDOMElement();
+      act(() => vi.advanceTimersByTime(ANNOUNCE_GAP_MS));
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent("41 lediga jobb");
+      expect(document.activeElement).toBe(kommun);
 
-    const kommun = screen.getByLabelText("Kommun");
-    kommun.focus();
-    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 41, 1, placesAtFloor));
-    rerender(await PublicJuniorItPage(props({ municipality: GBG })));
-    expect(screen.getByRole("status")).toBe(status);
-    expect(status).toHaveTextContent("41 lediga jobb");
-    expect(document.activeElement).toBe(kommun);
+      // The same line for the next view is emptied and written again, so it is spoken again.
+      rerender(await PublicJuniorItPage(props({ municipality: GBG, sortBy: "ExpiresAtAsc" })));
+      expect(status).toBeEmptyDOMElement();
+      act(() => vi.advanceTimersByTime(ANNOUNCE_GAP_MS));
+      expect(status).toHaveTextContent("41 lediga jobb");
 
-    getPublicJuniorItJobAds.mockResolvedValue(pageOf([], 0, 1, placesAtFloor));
-    rerender(await PublicJuniorItPage(props({ municipality: GBG, distans: "on" })));
-    expect(screen.getByRole("status")).toBe(status);
-    expect(status).toHaveTextContent(sv.publicjob.junior.emptyFiltered.title);
+      getPublicJuniorItJobAds.mockResolvedValue(pageOf([], 0, 1, placesAtFloor));
+      rerender(await PublicJuniorItPage(props({ municipality: GBG, distans: "on" })));
+      act(() => vi.advanceTimersByTime(ANNOUNCE_GAP_MS));
+      expect(screen.getByRole("status")).toBe(status);
+      expect(status).toHaveTextContent(sv.publicjob.junior.emptyFiltered.title);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("keeps the form open when the visitor clears the last filter in it", async () => {

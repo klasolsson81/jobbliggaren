@@ -39,6 +39,9 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-catalogue.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-list.tsx"),
+  resolve(SRC, "components/job-ads/public-junior-it-filter-check.tsx"),
+  resolve(SRC, "components/job-ads/public-junior-it-filter-form.tsx"),
+  resolve(SRC, "components/job-ads/public-junior-it-filter-select.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-filters.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-job-ad-list.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-list.tsx"),
@@ -273,7 +276,11 @@ describe("(public-job) import graph", () => {
     expect([...action.matchAll(/export\s+(?:async\s+)?(?:function|const)\s+(\w+)/g)].map((m) => m[1])).toEqual([
       "setLocaleAction",
     ]);
+    expect(action).toMatch(/if \(!isLocale\(next\)\) \{\s*return;\s*\}\s*const cookieStore = await cookies\(\);/);
     expect(action).toMatch(/cookieStore\.set\(LOCALE_COOKIE, next,/);
+    expect(action).toMatch(/httpOnly: true,/);
+    expect(action).toMatch(/secure: true,/);
+    expect(action).toMatch(/sameSite: "lax",/);
     expect(action).not.toMatch(/\.get\(|\.getAll\(|\.delete\(|fetch\(|authedFetch|getSession|headers\(/);
   });
 });

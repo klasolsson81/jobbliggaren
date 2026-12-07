@@ -1,7 +1,9 @@
 import { useTranslations } from "next-intl";
+import { PublicJuniorItFilterCheck } from "@/components/job-ads/public-junior-it-filter-check";
 import { PublicJuniorItFilterForm } from "@/components/job-ads/public-junior-it-filter-form";
+import { PublicJuniorItFilterSelect } from "@/components/job-ads/public-junior-it-filter-select";
 import type { PublicJuniorItOption, PublicJuniorItOptions } from "@/lib/dto/public-junior-it-job-ads";
-import { DISTANS_ON_VALUE, DISTANS_PARAM, type FilterAxis } from "@/lib/job-ads/job-ad-url-contract";
+import type { FilterAxis } from "@/lib/job-ads/job-ad-url-contract";
 import {
   DEFAULT_JUNIOR_IT_ORDER,
   DEFAULT_JUNIOR_IT_QUERY,
@@ -15,7 +17,7 @@ const SWEDISH = new Intl.Collator("sv");
 
 /**
  * The open junior list's filters (#2297, ADR 0190 D1 item 3): one GET form inside a native `<details>`, which stays out
- * of the way on a small screen until it is wanted. A choice applies at once (`PublicJuniorItFilterForm`). Without
+ * of the way on a small screen until it is wanted. A choice applies without a button (`PublicJuniorItFilterForm`). Without
  * JavaScript the form submits with the button inside `<noscript>`. Ort groups län, kommun and distans, which the list
  * adds together, as `/jobb` does; yrkesgrupp, anställningsform and omfattning narrow it. Every change starts again from
  * the first page, since the form carries no page.
@@ -47,20 +49,19 @@ export function PublicJuniorItFilters({
 
   const select = (axis: FilterAxis, label: string, none: string, axisOptions: readonly PublicJuniorItOption[]) => {
     const id = `junior-${axis}`;
-    const chosen = query[axis];
     return (
       <div className="jp-sortfield">
         <label htmlFor={id} className="jp-sortfield__label">
           {label}
         </label>
-        <select id={id} name={axis} className="jp-sortfield__select" defaultValue={chosen ?? ""}>
+        <PublicJuniorItFilterSelect id={id} name={axis}>
           <option value="">{none}</option>
-          {shown(axisOptions, chosen).map((option) => (
+          {shown(axisOptions, query[axis]).map((option) => (
             <option key={option.conceptId} value={option.conceptId}>
               {t("option", { name: option.name, count: option.count })}
             </option>
           ))}
-        </select>
+        </PublicJuniorItFilterSelect>
       </div>
     );
   };
@@ -69,11 +70,11 @@ export function PublicJuniorItFilters({
     <PublicJuniorItFilterForm
       summary={t("summary")}
       open={open}
-      view={juniorItHref({ ...query, page: 1 })}
+      query={query}
       status={status}
     >
       <fieldset className="jp-junior-filters__place" aria-describedby={PLACE_HINT_ID}>
-        <legend className="jp-sortfield__label">{tDimension("ort")}</legend>
+        <legend className="jp-junior-filters__legend">{tDimension("ort")}</legend>
         <p id={PLACE_HINT_ID} className="jp-hint">
           {t("placeHint")}
         </p>
@@ -81,7 +82,7 @@ export function PublicJuniorItFilters({
           {select("region", tDimension("lan"), t("chooseRegion"), options.regions)}
           {select("municipality", tDimension("kommun"), t("chooseMunicipality"), options.municipalities)}
           <label className="jp-junior-filters__check">
-            <input type="checkbox" name={DISTANS_PARAM} value={DISTANS_ON_VALUE} defaultChecked={query.remote} />
+            <PublicJuniorItFilterCheck />
             {t("option", { name: tDimension("distans"), count: options.remote })}
           </label>
         </div>
@@ -94,10 +95,10 @@ export function PublicJuniorItFilters({
           <label htmlFor="junior-sort" className="jp-sortfield__label">
             {tToolbar("sortLabel")}
           </label>
-          <select id="junior-sort" name="sortBy" className="jp-sortfield__select" defaultValue={query.sortBy}>
+          <PublicJuniorItFilterSelect id="junior-sort" name="sortBy">
             <option value={DEFAULT_JUNIOR_IT_ORDER}>{tToolbar("sortPublishedDesc")}</option>
             <option value="ExpiresAtAsc">{tToolbar("sortExpiresAsc")}</option>
-          </select>
+          </PublicJuniorItFilterSelect>
         </div>
       </div>
       <noscript>

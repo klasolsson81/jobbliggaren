@@ -1071,7 +1071,7 @@ public sealed class RateLimitingOptions
     ///
     /// <para>
     /// <b>Half 1 — legitimate demand.</b> One call per render of <c>/junior</c>: <c>cache()</c> shares it between the
-    /// page and its metadata, the filters are a plain GET form, the pager does not prefetch, and the sitemap names the
+    /// page and its metadata, the pager does not prefetch, and the sitemap names the
     /// page without calling the route. One address can carry many readers, such as a school's NAT or a mobile
     /// operator's shared IPv4, and a crawler's first pass. A 429 here is a 5xx on the page, so the burst stays at 60.
     /// </para>

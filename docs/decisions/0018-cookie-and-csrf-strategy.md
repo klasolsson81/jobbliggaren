@@ -383,7 +383,7 @@ and its lines 299–306, the test that a public path never touches the backend, 
 
 **The condition, and the hop.** The branch acts only on exactly `/junior` with a query the page accepts. That is one parse,
 `parseJuniorItParams` (the page's own, over Next's array shape for a repeated key), so the proxy never sends on a request
-the page would answer with its 404, and only validated values travel. Without the session cookie, a request with **all** of
+the page would answer with its 404, and only validated values travel. (Amended 2026-12-06, #2297: the parse checks the grammar only, so the sentence holds for the form of a request and no longer for its values. See the Amendment 2026-12-06 below, item 1.) Without the session cookie, a request with **all** of
 the following gets `200` and the continuation document, the one the bounce serves (`no-store`, `noindex`, COOP
 `same-origin`, no `Set-Cookie`, no subresource):
 
@@ -394,7 +394,7 @@ the following gets `200` and the continuation document, the one the bounce serve
 5. the request does not carry the marker `vidare=1`.
 
 Its refresh goes to `hopTarget(juniorItHref(parsed))`: the list's canonical address for the validated `municipality`,
-`sortBy` and `page` (a default left out), plus the marker. "The target drops the query" (Amendment 2026-10-10) still holds
+`sortBy` and `page` (a default left out), plus the marker. (Amended 2026-12-06, #2297: the validated query now has the five axes, `distans`, `sortBy` and `sida`. See the Amendment 2026-12-06 below, item 3.) "The target drops the query" (Amendment 2026-10-10) still holds
 for the gated pages; the hop carries three validated keys because the page it leads to is the public list, which reads no
 session and takes no free text. A request without Fetch Metadata, and a link previewer that sends none, is served the page as
 before.
@@ -402,10 +402,10 @@ before.
 The marker's edge-log verdict stays `kept`. The hop's three added keys carry the values `/jobb` carries under the same
 names, so they take `/jobb`'s verdicts (`strict-cookie-bounce-edge-log-verdicts.ts`, ADR 0050 N-1). The inventory test now
 reads the hop from its real producer, `hopTarget` over `juniorItHandover`, with all three keys off their default, and its
-first assertion's expected set grows, declared, to `id`, `municipality`, `page`, `sortBy` and `vidare`.
+first assertion's expected set grows, declared, to `id`, `municipality`, `page`, `sortBy` and `vidare`. (Amended 2026-12-06, #2297: the expected set is now `id`, the list's keys and the marker. See the Amendment 2026-12-06 below, item 3.)
 
 **The signed-in 307.** With the session cookie, a `GET` or `HEAD` is answered `307`, `Cache-Control: no-store`, to
-`buildJobbHref`: `/jobb?[municipality=…&]junior=on[&sortBy=…]`, exactly those three keys. `page` is dropped, because the two
+`buildJobbHref`: `/jobb?[municipality=…&]junior=on[&sortBy=…]`, exactly those three keys. (Amended 2026-12-06, #2297: the keys are the six axes, `sortBy` and `junior=on`. See the Amendment 2026-12-06 below, item 2.) `page` is dropped, because the two
 lists are different sets (ADR 0186 A4), and so is every other key, the marker included. HEAD is answered as GET because
 RFC 9110 §9.3.2 has HEAD identical to GET except that no content is sent; a GET that answers `307` beside a HEAD that
 answers `200` would break that (CTO D-C). The continuation document and the strip stay GET-only: they answer navigations, and
@@ -464,7 +464,7 @@ the conditions explain the split, aligning them is not owed because there is no 
 
 **Two stated rules each gain one named, pinned exception.**
 1. *"The target drops the query"* (Writes at render, above). For `/junior`, two validated keys, `municipality` (a kommun
-   concept id) and `sortBy` (one of two orders), travel on the 307 to a signed-in `/jobb`, with the constant `junior=on`.
+   concept id) and `sortBy` (one of two orders), travel on the 307 to a signed-in `/jobb`, with the constant `junior=on`. (Amended 2026-12-06, #2297: the validated keys are the six axes and `sortBy`. See the Amendment 2026-12-06 below, item 2.)
    `q`, `commit`, `employer` and every other key never reach a Location; a test names them. The rule holds for every key with
    free text.
 2. *"Public paths never touch the backend"* (the proxy's own comment, pinned by `proxy.test.ts` lines 299–306). `/junior`
@@ -481,7 +481,7 @@ protection that layer 1 carried, as for the protected pages.
 - **R-a, a stale cookie.** A session revoked on the server is still met with the 307 for at most 15 minutes, until the next
   refresh falls due, and `/jobb`'s layout then re-verifies and sends the visitor to login (`(app)/layout.tsx:50`). Every
   protected link has the same window. After that the driver's 401 clears both cookies and the public list is served.
-- **R-b, a kommun and an order chosen by another site.** Another site can choose the kommun and the order of a signed-in
+- **R-b, a kommun and an order chosen by another site.** (Amended 2026-12-06, #2297: the axes and the order, in `security-auditor`'s wording. See the Amendment 2026-12-06 below, item 4.) Another site can choose the kommun and the order of a signed-in
   `/jobb`. A well-formed kommun id that no ad has gives an empty page, whose watermark write sends `undefined`, which the
   backend reads as now (`jobb-results.tsx:276-291`), so the user's own "new" markers move. That is an integrity effect on the
   user's own notices, not a disclosure, in the class "Writes at render" above; the bounce to an unfiltered `/jobb` already
@@ -549,3 +549,27 @@ The list endpoint has no `commit` parameter, and `/jobb` reads none.
 **Residual, accepted.** A link can still fill in a search. It is stored only by the user's own action, on a page that
 shows every axis of it (an unknown id shows as a chip). A `none` link still moves `/jobb`'s watermark, the write at render
 the Amendment 2026-10-10 already lists.
+
+## Amendment 2026-12-06 (#2297) — the signed-in 307 and the hop carry the list's six axes: R-b widened
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. It records `security-auditor`'s plan read of 2026-12-06, her Major 4 (`docs/reviews/2026-12-06-2297-plan-security-auditor.md`, local, transcribed by the driving session). Additive: nothing above this heading is rewritten except sentences marked in place in the Amendment 2026-11-21, each cited by the sentence it concerns: "so the proxy never sends on a request the page would answer with its 404, and only validated values travel", "`sortBy` and `page` (a default left out), plus the marker", "grows, declared, to `id`, `municipality`, `page`, `sortBy` and `vidare`", "exactly those three keys", named exception 1's "two validated keys", and R-b. The page, its parameters and the 404 for a value the list does not offer are ADR 0186's Amendment 2026-12-06; the legal outcome is ADR 0166's Amendment 2026-12-06. This amendment points there and restates none of it.
+
+**Why.** `/junior` reads six axes since #2297, and the Amendment 2026-11-21's key set was three, `municipality`, `sortBy` and `page`. `security-auditor` approved the wider hand-over, narrowed (her Major 4), and named the key set, what never travels, how the Location is built and what R-b says. Her words, verbatim:
+
+> - Keys: the six axes, `sortBy` and `junior=on`, one value each.
+> - Never: `q`, `employer`, `occupationName`, `parked*`, `matchGrades`, `commit`, `page`, `sida`, or any unknown key. The existing named-exception test is extended with each of these names.
+> - The Location is built from the validated parse only (`buildJobbHref({...NO_FILTER, …})`), never from the raw `search`.
+> - A grammar-invalid value gets no 307.
+> - Rewrite the docblocks, and R-b (A4): *"Another site can choose the axes and the order of a signed-in /jobb. Nothing can be planted: no `q`, no employer key and no `commit` travel; no GET stores a recent search (#2285), and a junior search is never stored (ADR 0186 A1)."*
+
+**1. The condition.** The branch still acts only on exactly `/junior` with a query the page's own parse, `parseJuniorItParams`, accepts. The parse checks the grammar of each value and no more: a repeated key, an id with other characters, an empty or malformed `sida`, an unknown order and a `distans` with a value other than `on` are no such page and get neither the 307 nor the hop. Whether an id names a real kommun, län, group or code is the API's to say, so a well-formed id that the list does not offer is sent on, and the signed-in `/jobb` offers every one of them. The Amendment 2026-11-21's sentence that the proxy never sends on a request the page would answer with its 404 therefore holds for the page's form and no longer for its values.
+
+**2. The key set.** The signed-in 307 carries at most one value on each of `occupationGroup`, `region`, `municipality`, `employmentType` and `worktimeExtent`, `distans=on`, `sortBy`, and the constant `junior=on`. `page` is still dropped, because the two lists are different sets (ADR 0186 A4), and so is every other key. The Location is built by `buildJobbHref` over a filter that starts from no filter and takes the validated parse's values only (`junior-it-handover.ts`). The existing theory in `junior-it-handover.test.ts`, "never carries %s to /jobb", names `q`, `employer`, `occupationName`, the five `parked*` keys, `matchGrades`, `commit`, `page`, `pageSize`, `junior=off` and an unknown key; a further case carries every axis with `sida=9`, `q` and `employer` and reads the Location.
+
+**3. The hop.** The continuation document's refresh goes to `hopTarget(juniorItHref(parsed))`: the list's canonical address for the validated query, which now has the five axes, `distans`, `sortBy` and `sida`, each left out at its default, plus the marker. The axes' names and values are `/jobb`'s, so they take `/jobb`'s edge-log verdicts. The hop's inventory test, `strict-cookie-bounce-edge-log-inventory.test.ts`, reads the hop from its real producer with every key off its default, and expects `id`, the list's keys and the marker. Its pins are named in ADR 0166's Amendment 2026-12-06, D5 (g).
+
+**4. R-b, widened.** R-b of the Amendment 2026-11-21 reads "a kommun and an order chosen by another site". It becomes the axes and the order, in her wording above. R-b's other sentences stand as written. The effect they name, an empty `/jobb` page whose watermark write moves the user's own "new" markers, is not measured for each of the axes this amendment adds.
+
+**5. What does not change.** The cookie stays `SameSite=Strict`; the bounce's five conditions; `GET` and `HEAD` for the 307; the shared refresh driver and the cookies the 307 carries; the constant `junior=on`; and `strictCookieBounce`'s decisions, `returnPathFor` and `PROTECTED_PREFIXES`. R-a and R-c to R-f stand as written.
+
+ADR 0018 remains **Accepted**.

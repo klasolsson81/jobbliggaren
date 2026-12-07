@@ -1446,3 +1446,17 @@ ADR 0190 adds a third method that reads `JobAd` fields for the open junior IT li
 - The definition of an employer the statement computes is ADR 0166's Amendment 2026-11-22, which is its single home.
 
 No supersession: ADR 0106 remains **Accepted**.
+
+## Amendment 2026-12-06 (#2297, ADR 0190) — D9 read-path table: the junior list's options read
+
+ADR 0190's Amendment 2026-12-06 adds a fourth method that reads `JobAd` fields for the open junior IT list: the options the visitor can choose on each axis, with their counts (ADR 0186's Amendment 2026-12-06). The D9 table gains one row. It is recorded here, as the amendments above recorded theirs, and the table is not restated.
+
+| Site | Surface | Projects | Gated on `Status != Erased`? | Issue |
+|---|---|---|---|---|
+| `JuniorItJobAdQuery.CountOptionsAsync` (the junior list's options, four statements) | Anonymous open junior IT list (through `junior`, as the envelope's `options`) | Per statement, ids and a number of ads: kommun id, län id and the remote flag; occupation-group id; employment-type id; worktime-extent id. Only the ids, the remote flag and counts leave the query | ✅ Yes — `JobAdPublication.IsListed(now)` at request time on all four, through `ApplyListedFilter`, so an Erased row is never read or counted | — |
+
+- The method is registered in `JobAdLifecycleReadRegistry` (ADR 0113) with four Active rows, one per statement. The entries of `CountByMunicipalityAsync`, `ReadPageAsync` and `MeetsFloorAsync` are reworded there to read through `ApplyListedFilter`; their rows above are unchanged.
+- **The options read no organisation number and no company name,** and no option or count is keyed by employer (ADR 0186, Amendment 2026-12-06).
+- **Tier B is how an erasure is honoured in the options.** The options are read per request under the same gate and at the same `now` as the rows, the total and the floor, so an erased ad leaves every option and every count at once. No check step and no removal request is owed beyond those the amendments above state (`docs/runbooks/recruiter-pii-erasure.md` §2.4a). `JuniorItJobAdQueryReadTests.Witness_AMemberThatLeftTheList_ReachesNoRowTotalOrOption_OnAnyView` pins that a member that left the list reaches no row, total or option on any view.
+
+No supersession: ADR 0106 remains **Accepted**.

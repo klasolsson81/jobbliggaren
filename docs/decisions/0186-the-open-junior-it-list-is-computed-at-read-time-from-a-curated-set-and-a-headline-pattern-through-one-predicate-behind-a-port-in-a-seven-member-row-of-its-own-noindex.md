@@ -133,17 +133,17 @@ The pattern is a port of the reading's `HEAD_JUNIOR`. The change is that `\b` is
 ### D5 — The read: direct, per request, from one `now`; `GET /api/v1/public/job-ads/junior` (architect V2; security-auditor 1(c))
 
 - **The endpoint.** `GET /api/v1/public/job-ads/junior?municipality=&sortBy=&page=` in the anonymous `PublicJobAdsEndpoints` group (ADR 0160 D1), anonymous by omitting `RequireAuthorization`. The
-  query, `GetPublicJuniorItJobAdsQuery(string? Municipality, JobAdSortBy SortBy, int Page)`, is neither `IAuthenticatedRequest` nor `ICapturesRecentSearch`: an anonymous read never records a search.
+  query, `GetPublicJuniorItJobAdsQuery(string? Municipality, JobAdSortBy SortBy, int Page)`, is neither `IAuthenticatedRequest` nor `ICapturesRecentSearch`: an anonymous read never records a search. (Amended 2026-12-06, #2297: the endpoint takes the six axes and the query carries a `PublicJobAdFilter`. See the Amendment 2026-12-06 below.)
 - **Not the snapshot.** The list reads `job_ads` itself through `IsListed(now)` and does not use the listed-ad snapshot (ADR 0174, ADR 0176 D3), which holds ids and the publication date and no title
   or occupation group (security-auditor 1(c)). So there is no `unavailable` arm and no 503: the answer is a page or a page past the end.
 - **One `now` for both reads.** The handler takes `clock.UtcNow` once and passes it to `CountByMunicipalityAsync` and `ReadPageAsync`. The total is the count's sum, for the chosen kommun or for all
   of them. A page past the last page (`lastPage = max(1, ceil(total / 20))`) answers `NoSuchPage`, which the endpoint maps to **404**, as the catalogue does. A kommun with no listed junior ad
-  answers 200 with an empty page and the options. The registry (ADR 0113) holds two `Active` entries, `JuniorItJobAdQuery.CountByMunicipalityAsync` and `.ReadPageAsync`. (Three since the Amendment 2026-11-22, #2293: `.MeetsFloorAsync` is the third, and the handler passes it the same `now`.)
+  answers 200 with an empty page and the options. The registry (ADR 0113) holds two `Active` entries, `JuniorItJobAdQuery.CountByMunicipalityAsync` and `.ReadPageAsync`. (Three since the Amendment 2026-11-22, #2293: `.MeetsFloorAsync` is the third, and the handler passes it the same `now`.) (Amended 2026-12-06, #2297: `.CountOptionsAsync` is a fourth entry, with four `Active` rows. See the Amendment 2026-12-06 below.)
 - **The options.** `places` is every kommun that has a listed junior IT ad, counted over the **whole** list whatever kommun was chosen, so the visitor can move between them. A kommun without a name in the taxonomy cannot be offered by name, so it is left out of the options and still counts in the total. Ads without a kommun count in the unfiltered
-  total and appear in no option. Counts and rows come from the same composed base, so they cannot disagree about membership. No option and no count is keyed by employer.
+  total and appear in no option. Counts and rows come from the same composed base, so they cannot disagree about membership. No option and no count is keyed by employer. (Amended 2026-12-06, #2297: `places` is now `options`, five lists and a remote count, each axis counted with its own choice left out. See the Amendment 2026-12-06 below.)
 - **The parameters.** `municipality` is a JobTech concept id (at most 32 characters); `sortBy` is `PublishedAtDesc` (the default) or `ExpiresAtAsc`; `page` is 1 to 100
   (`MaxPage`, which bounds the URL space and not the list). The validator refuses anything else with the pipeline's 400. The page size is a constant, 20. `JobAdSortBy` is reused and restricted in the
-  validator to those two (architect Nice-to-have 1), and `ApplySort` puts a null deadline last under `ExpiresAtAsc`.
+  validator to those two (architect Nice-to-have 1), and `ApplySort` puts a null deadline last under `ExpiresAtAsc`. (Amended 2026-12-06, #2297: the axes, their grammar and the 404 for a value the list does not offer are in the amendment. See the Amendment 2026-12-06 below.)
 - **`no-store`** comes from the `/api/v1/public` prefix block in `Program.cs`, which covers every answer under the prefix (security-auditor S9; the tests read the 200, 400, 404 and 429).
 - **Nothing logs a value.** The handler logs nothing; no log line carries a title, an employer or an id.
 
@@ -152,7 +152,7 @@ The pattern is a port of the reading's `HEAD_JUNIOR`. The change is that `\b` is
 - **The row.** `PublicJuniorItJobAdDto(Guid Id, string Title, string CompanyName, string? MunicipalityName, string? RegionName, DateTimeOffset PublishedAt, DateTimeOffset? ExpiresAt)`: the
   catalogue's six and the deadline. On the wire it is `{id, title, companyName, municipalityName, regionName, publishedAt, expiresAt}` with a lower-case GUID `id`.
 - **The envelope.** `PublicJuniorItJobAdsPage.Available(Rows, Places)`, a closed union with `NoSuchPage`: on the wire `{ rows: PagedResult<row>, places: [{municipalityConceptId, name, count}] }`.
-  `PagedResultContractTests` gains a declared pin for the page arm, the same form as the catalogue's: a union whose page arm carries `PagedResult<T>`.
+  `PagedResultContractTests` gains a declared pin for the page arm, the same form as the catalogue's: a union whose page arm carries `PagedResult<T>`. (Amended 2026-12-06, #2297: the envelope is `Available(Rows, Options, FloorHolds)`, and its wire is `{ rows, options, floorHolds }`. See the Amendment 2026-12-06 below.)
 - **`PublicJobAdSummaryDto` and `PublicJobAdList` are unchanged.** A seventh member in either would re-open the catalogue's and the related section's row decisions (ADR 0176 D5, ADR 0182 D3). The junior
   row has a component of its own, `PublicJuniorItJobAdList`, typed to the seven members, so it can render nothing else (security-auditor m2: prefer `PublicJobAdList` byte-unchanged).
 - **What amends ADR 0176, for `/junior` only.**
@@ -162,7 +162,7 @@ The pattern is a port of the reading's `HEAD_JUNIOR`. The change is that `\b` is
     sorts last.
 - **Pinned three ways,** as the catalogue's row is: `PublicJuniorItJobAdDtoContractTests` pins the member set, a wire test pins the keys, and `PublicJuniorItJobAdsBoundaryTests` (Architecture)
   holds the web's strict row, option and envelope schemas equal to the DTO, the option and the union's page arm, and the web's strict page to `PagedResult<T>`'s five serialised members, so that a
-  member added on one side does not turn every `/junior` view into a 500 that only production would show.
+  member added on one side does not turn every `/junior` view into a 500 that only production would show. (Amended 2026-12-06, #2297: the option and the options each have a strict web schema held equal to their DTO. See the Amendment 2026-12-06 below.)
 
 ### D7 — The budget: a policy of its own (architect V5)
 
@@ -177,12 +177,12 @@ policies' tests are to stay byte-unchanged (security-auditor S10).
 **The page.** `web/jobbliggaren-web/src/app/(public-job)/junior/page.tsx`, a Server Component in the public group, outside `PROTECTED_PREFIXES`.
 - **It reads three parameters and nothing else.** `municipality`, `sortBy` and `page`, named and valued as on `/jobb`, so PR 2's hand-over is a pure passthrough. A repeated key, an id with other
   characters, `page=0` or an unknown order is a 404 decided in `parseJuniorItParams` without asking the API; every other query key is ignored. It reads no cookie and no session: a signed-in and an
-  anonymous visitor get the same answer. (Superseded for `/junior` by the Amendment 2026-11-21, #2284.)
+  anonymous visitor get the same answer. (Superseded for `/junior` by the Amendment 2026-11-21, #2284.) (Amended 2026-12-06, #2297: the page reads the five axes, `distans`, `sortBy` and `sida`, and `page` is an ignored key. See the Amendment 2026-12-06 below.)
 - **`noindex, follow` on every 200,** `robots: { index: false, follow: true }`; in no sitemap; and `robots.ts` is unchanged, because a disallow would hide the `noindex` from a crawler. The title,
   description and link preview are fixed text from `messages/{sv,en}/publicjob.json`, never a row or a count. There is no JSON-LD. (Superseded for the default view by the Amendment 2026-11-22, #2293: it is `index, follow` while the floor holds and is the pages part's 16th URL, and every other answer stays `noindex, follow`. The legal outcome is ADR 0166's Amendment 2026-11-22.)
 - **The form.** A plain GET `<form>`, so it works without JavaScript: `<select name="municipality">` ("Alla orter" and each kommun with its count), `<select name="sortBy">` (newest first, or the
   last day to apply, in `/jobb`'s own copy) and a "Visa" button. Changing either starts again from page 1. A count line, the rows and the pager sit in one `data-nosnippet` block, as the catalogue's
-  do. The pager is the catalogue's model, with no prefetch.
+  do. The pager is the catalogue's model, with no prefetch. (Amended 2026-12-06, #2297: the form is one GET form over the five axes, `distans` and the order, and a choice applies at once. See the Amendment 2026-12-06 below.)
 - **Rows** are plain `<a href="/jobb/<id>">`, never `next/link`: a prefetched row would spend the visitor's job-page budget before a click. A full document load is same-site, so a signed-in
   visitor's session cookie goes along and the private page, with Spara and Har ansökt, opens.
 - **The reader** `lib/api/public-junior-it-job-ads.ts` follows `public-job-ad-catalogue.ts`: `forwardedHeaders()` only, `cache: "no-store"`, `redirect: "manual"`, a 5-second timeout, a strict Zod
@@ -413,7 +413,7 @@ No later CTO session raises A2 again.
 > **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten except four pointers marked in place (D5's two `Active` entries, D8's "`noindex, follow` on every 200", and the sentences of *What is not measured* and *Consequences* about the cost). It points to ADR 0190, which holds Klas's answers and the rulings. The legal outcome is ADR 0166's Amendment 2026-11-22: this amendment points there and restates none of it (D8, one decision, one home).
 
 **1. D8: "`noindex, follow` on every 200" becomes "every answer except the default view while the floor holds".**
-- The default view (no kommun, newest first, page 1) is `index, follow` with its own canonical, built by `publicJuniorUrl()`, only while the floor holds; it is the 16th URL of the sitemap's pages part whether or not the floor holds (ADR 0174's amendment of the same date). Every other 200, the empty kommun included, and the 404 and the 5xx stay `noindex`, and a `noindex` answer names no canonical. The rule is ADR 0190 D4, and the single home of its legal outcome is ADR 0166's Amendment 2026-11-22.
+- The default view (no kommun, newest first, page 1) is `index, follow` with its own canonical, built by `publicJuniorUrl()`, only while the floor holds; it is the 16th URL of the sitemap's pages part whether or not the floor holds (ADR 0174's amendment of the same date). Every other 200, the empty kommun included, and the 404 and the 5xx stay `noindex`, and a `noindex` answer names no canonical. The rule is ADR 0190 D4, and the single home of its legal outcome is ADR 0166's Amendment 2026-11-22. (Amended 2026-12-06, #2297: the default view is now the validated parse with no value on any of the six axes and `sida` 1; the rule is ADR 0190's Amendment 2026-12-06, item 5, D4.)
 - D8's "in no sitemap" is amended in the same way, and "`robots.ts` is unchanged" holds. The title, description and link preview stay fixed text with no row and no count, and there is no JSON-LD; the title is new text (`publicjob.junior.metaTitle`) and the `h1` is unchanged (ADR 0190 D5).
 - D8's "A count line, the rows and the pager sit in one `data-nosnippet` block" now includes the form: the kommun options carry counts.
 - D8's parameters, "named and valued as on `/jobb`", are unchanged by this change; renaming the page parameter to `sida` is PR 2's (ADR 0190 D1).
@@ -421,13 +421,50 @@ No later CTO session raises A2 again.
 **2. D5: the registry holds three `Active` entries, the read passes one `now` to three members, and the envelope has three.**
 - `JobAdLifecycleReadRegistry` (ADR 0113) gains `JuniorItJobAdQuery.MeetsFloorAsync`, whose note says that the organisation number and the company name stay inside the statement and **only a boolean leaves the query**. The handler passes its one `now` to `CountByMunicipalityAsync`, `ReadPageAsync` and `MeetsFloorAsync`.
 - The three members compose one private base, `ListedJuniors` (`JobAdPublication.IsListed(now)` and `JuniorMembership.Of`), and each passes it its own read of `db.JobAds`. The count's and the page's statements are pinned equal to the chains they composed inline before it, so the shared base changes no SQL and ADR 0188's R1 and the count's bucket stay valid.
-- The envelope is `rows`, `places` and `floorHolds`: one boolean, whether the whole list meets the floor at `now`. It is the same for every kommun, order and page. Which view may be indexed is the web's rule.
+- The envelope is `rows`, `places` and `floorHolds`: one boolean, whether the whole list meets the floor at `now`. It is the same for every kommun, order and page. Which view may be indexed is the web's rule. (Amended 2026-12-06, #2297: the envelope is now `rows`, `options` and `floorHolds`. See the Amendment 2026-12-06 below.)
 - ADR 0166's Amendment 2026-11-19 recorded the envelope as exactly two members; its Amendment 2026-11-22 records the third.
 
 **3. The cost is measured, and the bucket bounds one address.**
 - *What is not measured*, first bullet (the cost of the statements on the box's table): the cost is now measured on a 40 000-ad corpus, on a developer machine, in ADR 0190's *Measurements*, with the three statements and their plans. ADR 0064's Amendment 2026-11-22 places the read in a third class, with a bound and return conditions. The box's own plan is still not measured.
 - *Consequences*, "the 60-per-60 bucket is the bound": the bucket bounds one address's rate and not the cost. The cost is what ADR 0190 measures and the class's bound holds. D7's number and its basis are read in ADR 0190, *The junior bucket*.
 
-**4. What does not change.** The seven-member row, the validator's three parameters and their bounds, the policy `public-job-ad-junior-it` itself (its number is read in ADR 0190, *The junior bucket*), `no-store` on every answer, the reader and the signed-in hop (the Amendment 2026-11-21). The registry's other entries, `JuniorMembership` and the rules file are untouched.
+**4. What does not change.** The seven-member row, the validator's three parameters and their bounds, the policy `public-job-ad-junior-it` itself (its number is read in ADR 0190, *The junior bucket*), `no-store` on every answer, the reader and the signed-in hop (the Amendment 2026-11-21). The registry's other entries, `JuniorMembership` and the rules file are untouched. (Amended 2026-12-06, #2297: the validator's parameters are now the five axes, `remote`, `sortBy` and `page`. See the Amendment 2026-12-06 below.)
+
+ADR 0186 remains **Accepted**.
+
+## Amendment 2026-12-06 (#2297, ADR 0190) — `/junior` reads six public axes: the endpoint's parameters, 404 versus 200, the envelope's `options`, the registry and `sida`
+
+> **Provenance.** Written by `adr-keeper` for the driving session from its brief; it adds no decision of its own. Additive: nothing above this heading is rewritten except pointers marked in place, each cited by the sentence it concerns: D5's "The endpoint.", "One `now` for both reads.", "The options." and "The parameters."; D6's "The envelope." and "Pinned three ways,"; D8's "It reads three parameters and nothing else." and "The form."; and, in the Amendment 2026-11-22, its item 1's default view, item 2's "The envelope is `rows`, `places` and `floorHolds`" and item 4's "the validator's three parameters and their bounds". It points to ADR 0190's Amendment 2026-12-06, which holds the composition, the measurements, the bulkhead and Klas's answers of the same day. The legal outcome is ADR 0166's Amendment 2026-12-06: this amendment points there and restates none of it (D8, one decision, one home). Facts about the code were read on 2026-12-07 at head `e0ddda37f` of `feat/2297-public-filters`.
+
+**1. D5: the endpoint's parameters and the query.**
+- `GET /api/v1/public/job-ads/junior?municipality=&region=&remote=&occupationGroup=&employmentType=&worktimeExtent=&sortBy=&page=`, still in the anonymous `PublicJobAdsEndpoints` group. `remote` is a `bool` and defaults to false; the web writes `distans=on` and the API binds `remote=true`. The API keeps `page`; `sida` is the web's key (item 6).
+- The query is `GetPublicJuniorItJobAdsQuery(PublicJobAdFilter Filter, JobAdSortBy SortBy, int Page)`. `PublicJobAdFilter` holds the six axes, kommun, län, distans, yrkesgrupp, anställningsform and omfattning, one value each. It is still not an `IAuthenticatedRequest` and does not capture a search, and it still has no free text and no employer key (ADR 0190 D1 item 5).
+- The validator reads the shape of a request and never its values: each of the five concept-id axes must match `^[A-Za-z0-9_-]{1,32}\z`, and a repeated key binds as one comma-joined value, which that grammar refuses. `MaxMunicipalityLength` is gone. `sortBy` is still one of the two orders, `page` is still 1 to 100 and the page size is still 20. No message echoes what was sent.
+
+**2. D5: 404 versus 200.**
+- **A value the list does not offer is a 404** (`NoSuchValue`), decided in memory against the taxonomy's kommuner, län, employment types and worktime extents and the enabled field's occupation groups, before any ad is read. The body names nothing. A group outside the field never reaches a statement (ADR 0190's Amendment 2026-12-06, item 1).
+- **A page past the last is still a 404** (`NoSuchPage`).
+- **A value the list offers and no ad carries is a 200,** with an empty page and the value offered at 0.
+- Two outcomes moved: a well-formed kommun id that the taxonomy does not hold was a 200 with an empty page and is now a 404, and an id with a hyphen, which the old grammar refused with a 400, is now valid.
+
+**3. D5: `options` replace `places`.**
+- The options are five lists, kommun, län, yrkesgrupp, anställningsform and omfattning, each entry a concept id, a name and a count in Swedish order, and one integer, `Remote`, for distans.
+- Each axis is counted with its own choice left out and every other choice kept, under the listed gate, so the visitor can move on every axis. Kommun, län and distans are one axis and are counted by one statement.
+- A value without a name in the taxonomy cannot be offered by name, so it is left out of the options and still counts in the total. An ad without a kommun or a län still counts for the other and for distans. A value the visitor chose that no ad carries is offered at 0. No option and no count is keyed by employer.
+
+**4. D5: the read and the registry.**
+- The handler takes `clock.UtcNow` once and passes it to four members of the port, `CountByMunicipalityAsync`, `ReadPageAsync`, `CountOptionsAsync` and `MeetsFloorAsync`. It checks the values against the taxonomy first, counts, answers `NoSuchPage` for a page past the last, reads the page only when the total is above 0, then the options, then the floor.
+- `JobAdLifecycleReadRegistry` (ADR 0113) rewords the rows of the count, the page and the floor, which now read through `ApplyListedFilter`, and gains `JuniorItJobAdQuery.CountOptionsAsync` with four `Active` rows: the place axis, the groups, the employment types and the worktime extents. Every row is `Active`.
+
+**5. D6: the envelope.**
+- `PublicJuniorItJobAdsPage` is a closed union of `Available(Rows, Options, FloorHolds)`, `NoSuchPage` and `NoSuchValue`. On the wire the page is `{ rows, options, floorHolds }`, and each option is `{ conceptId, name, count }`. The row keeps its seven members, and `PublicJobAdSummaryDto` and `PublicJobAdList` are unchanged.
+- The option and the options each have a strict web schema held equal to their DTO by `PublicJuniorItJobAdsBoundaryTests.TheWebOptionSchemaHasExactlyTheKeysOfTheOption` and `PublicJuniorItJobAdsBoundaryTests.TheWebOptionsSchemaHasExactlyTheKeysOfTheOptions`.
+
+**6. D8: the page's parameters, `sida` and the form.**
+- The page reads the five axes, `occupationGroup`, `region`, `municipality`, `employmentType` and `worktimeExtent`, then `distans`, `sortBy` and `sida`, named and valued as on `/jobb` from one URL-contract module, so the hand-over to `/jobb` stays a passthrough of validated keys (ADR 0018's Amendment 2026-12-06).
+- A repeated key, an id with other characters, an empty or malformed `sida`, an unknown order and a `distans` with any value but `on` are a 404 decided in `parseJuniorItParams` without asking the API. Every other key is ignored, a stale `page` included. `sida=1` answers a 308 to the same view without it. A well-formed value that the API does not offer is the API's 404.
+- The form is one GET form of native controls in a Server Component, inside a native `<details>` that is closed on the default view (Klas's K7 answer, ADR 0190, D6 row 16). Its copy is Klas's K2 answer (ADR 0190, D6 row 13). A choice applies at once: a client island, `PublicJuniorItFilterForm`, reads the form with `parseJuniorItParams`, writes the view's first page with `juniorItHref` and moves there without a reload. Without JavaScript the form submits with its button "Visa annonser", which is rendered inside `<noscript>`. The link "Rensa filtren" clears the filters and keeps the order. The count line, the rows, the pager and the form sit in the one `data-nosnippet` block.
+
+**7. What does not change.** The seven-member row; the policy `public-job-ad-junior-it` and its bucket, which bounds one address's rate, now with a route bulkhead beside it (ADR 0190's Amendment 2026-12-06, item 3); the signed-in hop's mechanism (the Amendment 2026-11-21), whose key set item 6 and ADR 0018's Amendment 2026-12-06 record; and the registry's other entries.
 
 ADR 0186 remains **Accepted**.

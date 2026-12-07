@@ -98,6 +98,7 @@ validated; the null link and the three unlisted ads were not counted.
 | 2026-11-20 15:00-15:01 | Release sequence 1679 (source `2565c0275`), `--status` consistent before (15:00:32Z) and after (15:01:03Z); the #2264 junior list's merge day (ADR 0166, the amendment of 2026-11-20, D11); query blob `ea21c16` | 45 007 | 828 | **0** | shaped 222 in the description; validated: no row printed (0) | shaped 652 / 652; validated: no row printed (0) | 0 | Claude Code |
 | 2026-11-21 21:42-21:43 | Release sequence 1684 (source `51f1409a3`), `--status` consistent before (21:42:34Z) and after (21:43:43Z); the #2284 merge day (ADR 0166, the amendment of 2026-11-21, item 6); query blob `ea21c16` | 44 097 | 804 | **0** | shaped 209 in the description; validated: no row printed (0) | shaped 639 / 639; validated: no row printed (0) | 0 | Claude Code |
 | 2026-11-22 11:46-11:47 | Release sequence 1687 (source `455500ab9`), `--status` consistent before (11:46:44Z) and after (11:47:07Z); the #2293 PR 1 merge day (ADR 0166, the Amendment 2026-11-22, D11); query blob `ea21c16` | 43 697 | 796 | **0** | shaped 205 in the description; validated 0 | shaped 635 / 635; validated 0 | 0 | Claude Code |
+| 2026-12-07 07:15 | Release sequence 1732 (source `784234ada`), `--status` consistent before (07:15:14Z) and after (07:16:02Z); the #2297 merge day (ADR 0166, the Amendment 2026-12-06, D11); query blob `ea21c16` | 39 304 | 648 | **0** | shaped 154 in the description; validated 0 | shaped 518 / 518; validated 0 | 0 | Claude Code |
 
 The record is also posted on [#2090](https://github.com/klasolsson81/jobbliggaren/issues/2090) with the same date.
 
@@ -142,6 +143,7 @@ At the same minute, three totals more and one anonymous read:
 |---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-22 11:47 | Release sequence 1687 (source `455500ab9`), `--status` consistent before and after; query blob `520b458` | 148 | 71 | true | true | 0 | 2 870 / 12 284 | 2 978 | 148; `noindex, follow`, because release 1687 predates the floor | Claude Code |
 | 2026-11-22 13:53:50–13:53:53 | Release 1688 (source `a42dadc1a`), PR 1's reading after the deploy; the `--status` check and the query blob are not recorded here | 145 | 70 | true | true | 0 | not recorded | not recorded | 145; `index, follow` | not recorded |
+| 2026-12-07 07:15:50–07:15:52 | Release sequence 1732 (source `784234ada`), `--status` consistent before and after; the #2297 merge day; query blob `520b458` | 101 | 57 | true | true | 0 | 2 452 / 13 791 | 4 488 | 101; `index, follow` | Claude Code |
 
 ## After the merge — what is read, and what is not
 

@@ -22,7 +22,9 @@ const COUNT_ID = "junior-count";
  *
  * The count reads the same in every view: the chosen values are in the form above it. The filters, the count line, the
  * list and the pager sit in one `data-nosnippet` block, as in the catalogue: a quoted count or row goes stale, and a
- * row can carry a sole trader's name.
+ * row can carry a sole trader's name. The filters stand at one place in both states that carry them, so a choice that
+ * empties the list keeps the form, its open state and its status region mounted. Focus moves to the page on a page
+ * turn, never on a change of filter.
  *
  * Nothing here reads a session.
  */
@@ -32,10 +34,12 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
   const { rows } = page;
   const hasList = rows.totalCount > 0;
   const filtered = hasJuniorItFilter(query);
+  const view = juniorItHref({ ...query, page: 1 });
+  const countLine = `${formatNumber(format, rows.totalCount)} ${t("count", { count: rows.totalCount })}`;
 
   return (
     <main id="main" tabIndex={-1} className="focus:outline-none">
-      <PublicCataloguePageFocus page={rows.page} />
+      <PublicCataloguePageFocus page={rows.page} view={view} />
       <section className="jp-pagehero">
         <div className="jp-pagehero__inner">
           <div className="jp-pagehero__main">
@@ -53,42 +57,42 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
           </div>
         )}
 
-        {!hasList && filtered && (
-          <div data-nosnippet="">
-            <PublicJuniorItFilters options={page.options} query={query} open showClear={false} />
-            <div className="jp-empty">
-              <h2 className="jp-empty__title">{t("emptyFiltered.title")}</h2>
-              <p className="mt-4">
-                <a href={clearedHref(query)} className="jp-btn jp-btn--secondary">
-                  {t("filters.clear")}
-                </a>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {hasList && (
+        {(hasList || filtered) && (
           <div data-nosnippet="">
             <PublicJuniorItFilters
               options={page.options}
               query={query}
               open={filtered || query.sortBy !== DEFAULT_JUNIOR_IT_ORDER}
-              showClear
+              showClear={hasList}
+              status={hasList ? countLine : t("emptyFiltered.title")}
             />
-            <p id={COUNT_ID} className="jp-results-count">
-              <b>{formatNumber(format, rows.totalCount)}</b> {t("count", { count: rows.totalCount })}
-            </p>
-            <PublicJuniorItJobAdList rows={rows.items} labelledBy={COUNT_ID} />
-            <div className="mt-6">
-              <JobAdPagination
-                page={rows.page}
-                pageSize={rows.pageSize}
-                totalCount={rows.totalCount}
-                buildHref={(target) => juniorItHref({ ...query, page: target })}
-                showTotalCount={false}
-                prefetch={false}
-              />
-            </div>
+            {hasList ? (
+              <>
+                <p id={COUNT_ID} className="jp-results-count">
+                  <b>{formatNumber(format, rows.totalCount)}</b> {t("count", { count: rows.totalCount })}
+                </p>
+                <PublicJuniorItJobAdList rows={rows.items} labelledBy={COUNT_ID} />
+                <div className="mt-6">
+                  <JobAdPagination
+                    page={rows.page}
+                    pageSize={rows.pageSize}
+                    totalCount={rows.totalCount}
+                    buildHref={(target) => juniorItHref({ ...query, page: target })}
+                    showTotalCount={false}
+                    prefetch={false}
+                  />
+                </div>
+              </>
+            ) : (
+              <div className="jp-empty">
+                <h2 className="jp-empty__title">{t("emptyFiltered.title")}</h2>
+                <p className="mt-4">
+                  <a href={clearedHref(query)} className="jp-btn jp-btn--secondary">
+                    {t("filters.clear")}
+                  </a>
+                </p>
+              </div>
+            )}
           </div>
         )}
       </div>

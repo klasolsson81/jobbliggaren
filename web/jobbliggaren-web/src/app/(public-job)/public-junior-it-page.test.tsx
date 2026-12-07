@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { createFormatter, createTranslator } from "next-intl";
 import sv from "../../../messages/sv";
 import type { PublicJuniorItJobAdsResult } from "@/lib/api/public-junior-it-job-ads";
@@ -22,6 +22,13 @@ vi.mock("next/link", () => ({
       {children}
     </a>
   ),
+}));
+
+// The form's island navigates with the router; the page's own notFound and permanentRedirect stay real.
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/navigation")>()),
+  useRouter: () => ({ push }),
 }));
 
 const getPublicJuniorItJobAds = vi.fn<(query: JuniorItQuery) => Promise<PublicJuniorItJobAdsResult>>();
@@ -115,6 +122,7 @@ const optionsIn = (label: string) =>
 
 beforeEach(() => {
   getPublicJuniorItJobAds.mockReset();
+  push.mockReset();
 });
 
 describe("the junior IT list page", () => {
@@ -255,6 +263,62 @@ describe("the junior IT list page", () => {
       "href",
       "/junior?sortBy=ExpiresAtAsc"
     );
+  });
+
+  // Klas, K7 (2026-12-07): a choice applies at once, as on /jobb, with no button to press after it.
+  it("applies a choice at once, on the first page of the new view, and keeps the button only for a browser without JS", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 3, placesAtFloor, false, EVERY_AXIS));
+    const { container } = render(await PublicJuniorItPage(props({ sida: "3", sortBy: "ExpiresAtAsc" })));
+
+    fireEvent.change(screen.getByLabelText("Kommun"), { target: { value: STHLM } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&sortBy=ExpiresAtAsc`, { scroll: false });
+
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&distans=on&sortBy=ExpiresAtAsc`, {
+      scroll: false,
+    });
+
+    fireEvent.change(screen.getByLabelText(sv.jobads.ui.toolbar.sortLabel), { target: { value: "PublishedAtDesc" } });
+    expect(push).toHaveBeenLastCalledWith(`/junior?municipality=${STHLM}&distans=on`, { scroll: false });
+
+    const noscript = container.querySelector("form noscript");
+    expect(noscript).not.toBeNull();
+    expect(container.querySelectorAll("form button")).toHaveLength(container.querySelectorAll("form noscript button").length);
+  });
+
+  it("speaks the count line after a change of view, never on a fresh load or a page turn, and keeps focus on the control", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 1, placesAtFloor));
+    const { rerender } = render(await PublicJuniorItPage(props()));
+    const status = screen.getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 59, 2, placesAtFloor));
+    rerender(await PublicJuniorItPage(props({ sida: "2" })));
+    expect(status).toBeEmptyDOMElement();
+
+    const kommun = screen.getByLabelText("Kommun");
+    kommun.focus();
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 41, 1, placesAtFloor));
+    rerender(await PublicJuniorItPage(props({ municipality: GBG })));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent("41 lediga jobb");
+    expect(document.activeElement).toBe(kommun);
+
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([], 0, 1, placesAtFloor));
+    rerender(await PublicJuniorItPage(props({ municipality: GBG, distans: "on" })));
+    expect(screen.getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(sv.publicjob.junior.emptyFiltered.title);
+  });
+
+  it("keeps the form open when the visitor clears the last filter in it", async () => {
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 41, 1, placesAtFloor));
+    const { container, rerender } = render(await PublicJuniorItPage(props({ municipality: GBG })));
+    expect(container.querySelector("details")).toHaveAttribute("open");
+
+    getPublicJuniorItJobAds.mockResolvedValue(pageOf([row(1)], 101, 1, placesAtFloor));
+    rerender(await PublicJuniorItPage(props()));
+
+    expect(container.querySelector("details")).toHaveAttribute("open");
   });
 
   it("keeps a chosen value no ad carries selectable, read as 0, so the next submission keeps it", async () => {

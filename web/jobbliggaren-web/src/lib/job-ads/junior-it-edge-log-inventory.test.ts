@@ -1,5 +1,5 @@
 import { createElement } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
 import { PublicJuniorItFilters } from "@/components/job-ads/public-junior-it-filters";
 import type { PublicJuniorItOptions } from "@/lib/dto/public-junior-it-job-ads";
@@ -26,6 +26,8 @@ import { DEFAULT_JUNIOR_IT_QUERY, juniorItHref, type JuniorItQuery } from "./jun
  * and the form; the values only clear the writer's emission gates (a value on every axis, distans on, a non-default
  * order, a page past the first), which is the state the form produces with every field set.
  */
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 const MAXIMAL: JuniorItQuery = {
   ...DEFAULT_JUNIOR_IT_QUERY,
   ...Object.fromEntries(FILTER_AXES.map((axis) => [axis, `${axis.slice(0, 4)}_aaa_bbb`])),
@@ -46,7 +48,7 @@ const OPTIONS: PublicJuniorItOptions = {
 const HREF_KEYS = emittedKeys(juniorItHref(MAXIMAL));
 const FORM_KEYS: ReadonlySet<string> = new Set(
   [
-    ...render(createElement(PublicJuniorItFilters, { options: OPTIONS, query: MAXIMAL, open: true, showClear: true }))
+    ...render(createElement(PublicJuniorItFilters, { options: OPTIONS, query: MAXIMAL, open: true, showClear: true, status: "" }))
       .container.querySelectorAll("form [name]"),
   ].map((field) => field.getAttribute("name")!)
 );

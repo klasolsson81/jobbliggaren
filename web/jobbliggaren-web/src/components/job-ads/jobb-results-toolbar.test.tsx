@@ -263,6 +263,7 @@ describe("JobbResultsToolbar — set-aside chips (#2366)", () => {
     occupationGroup: [],
     occupationName: [],
     employmentType: [],
+    remote: false,
   };
   const lastHref = () =>
     new URL(String(pushMock.mock.calls.at(-1)?.[0]), "http://localhost");

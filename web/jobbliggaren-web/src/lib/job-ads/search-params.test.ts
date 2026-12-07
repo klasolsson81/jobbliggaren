@@ -741,6 +741,7 @@ describe("#2366 — set-aside chip values (parked) in the URL", () => {
         occupationGroup: [],
         occupationName: [],
         employmentType: ["et1"],
+        remote: false,
       }),
     ).toEqual(state.parked);
   });
@@ -810,5 +811,65 @@ describe("#2366 — set-aside chip values (parked) in the URL", () => {
     expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r1"] }))).toBe(true);
     expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r2"] }))).toBe(false);
     expect(sameParked(parked({ region: ["r1"] }), undefined)).toBe(false);
+    expect(sameParked(parked({ remote: true }), parked({}))).toBe(false);
+  });
+
+  describe("#2395 — a set-aside Distans", () => {
+    it("is written as parkedDistans=on, last", () => {
+      expect(
+        buildJobbHref({
+          ...empty,
+          municipality: ["m1"],
+          q: "java",
+          parked: parked({ municipality: ["m2"], remote: true }),
+        }),
+      ).toBe("/jobb?municipality=m1&q=java&parkedMunicipality=m2&parkedDistans=on");
+    });
+
+    it("round-trips through the page parser", () => {
+      const state: JobbUrlState = {
+        ...empty,
+        municipality: ["m1"],
+        parked: parked({ remote: true }),
+      };
+      const raw: JobbRawSearchParams = Object.fromEntries(
+        new URLSearchParams(buildJobbHref(state).split("?")[1]),
+      );
+      expect(raw).toEqual({ municipality: "m1", parkedDistans: "on" });
+      expect(parseParkedParams(raw, state)).toEqual(state.parked);
+    });
+
+    it("is read only as `on`", () => {
+      expect(parseParkedParams({ parkedDistans: "true" }, { ...empty, municipality: ["m1"] }).remote).toBe(
+        false,
+      );
+    });
+
+    it("is dropped while Distans is active", () => {
+      expect(
+        buildJobbHref({ ...empty, municipality: ["m1"], remote: true, parked: parked({ remote: true }) }),
+      ).toBe("/jobb?municipality=m1&distans=on");
+    });
+
+    it("is dropped once Ort has no active value", () => {
+      expect(
+        buildJobbHref({ ...empty, occupationGroup: ["og1"], parked: parked({ remote: true }) }),
+      ).toBe("/jobb?occupationGroup=og1");
+    });
+
+    it("an active Distans keeps Ort's set-aside places", () => {
+      expect(
+        buildJobbHref({ ...empty, remote: true, parked: parked({ municipality: ["m1", "m2"] }) }),
+      ).toBe("/jobb?distans=on&parkedMunicipality=m1.m2");
+    });
+
+    it("is carried into a page link, and dropped beside an active Distans", () => {
+      expect(buildPageHref({ municipality: "m1", parkedDistans: "on" }, 2, 20)).toBe(
+        "/jobb?page=2&municipality=m1&parkedDistans=on",
+      );
+      expect(
+        buildPageHref({ distans: "on", parkedDistans: "on", parkedMunicipality: "m1" }, 2, 20),
+      ).toBe("/jobb?page=2&distans=on&parkedMunicipality=m1");
+    });
   });
 });

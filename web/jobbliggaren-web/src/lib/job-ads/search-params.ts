@@ -5,6 +5,7 @@ import {
   type JobAdSortBy,
 } from "@/lib/dto/job-ads";
 import { DEFAULT_ORDER, DISTANS_ON_VALUE, DISTANS_PARAM } from "./job-ad-url-contract";
+import { DISTANS_CHIP_ID } from "./ort-selection";
 
 /**
  * Centraliserad searchParams-builder för /jobb (F4). Hero-filter-popovers
@@ -132,9 +133,9 @@ export interface JobbUrlState {
   employer?: ReadonlyArray<string>;
   sortBy: JobAdSortBy;
   pageSize?: string;
-  // #2366 — values of a lens axis the user has set aside in the chip panel: shown as a chip,
-  // not filtered by. The axis fields above always hold the ACTIVE values, so no result consumer
-  // reads this. Optional like the view toggles above: a builder that does not carry it loses
+  // #2366 — values of a lens axis, and since #2395 Distans, that the user has set aside in the
+  // chip panel: shown as a chip, not filtered by. The fields above always hold the ACTIVE values,
+  // so no result consumer reads this. Optional like the view toggles above: a builder that does not carry it loses
   // only the set-aside chips, never filters wrongly. Every writer normalises it against the
   // active values ({@link normalizeParked}).
   parked?: JobbParkedState;
@@ -155,9 +156,8 @@ export type LensAxis = (typeof LENS_AXES)[number];
 
 /**
  * The unit the chip panel narrows. Ort spans region and municipality and Yrke spans group and
- * name, because the backend ORs each pair inside one dimension. Distans (`remote`) is shown in the
- * Ort row, since the backend unions it into the place predicate, but is no lens axis: it is never
- * parked and never counted in "Alla" (ADR 0042 Amendment 2026-12-01).
+ * name, because the backend ORs each pair inside one dimension. These are the concept-id axes;
+ * {@link LENS_VALUE_AXES} adds Distans to Ort.
  */
 export const LENS_GROUPS = {
   ort: ["region", "municipality"],
@@ -166,7 +166,26 @@ export const LENS_GROUPS = {
 } as const satisfies Record<string, ReadonlyArray<LensAxis>>;
 export type LensGroupId = keyof typeof LENS_GROUPS;
 
-export type JobbParkedState = Readonly<Record<LensAxis, ReadonlyArray<string>>>;
+/**
+ * #2395 — every kind of value a lens group holds: a concept id on a lens axis, or Distans. The
+ * backend unions Distans into the place predicate, so it is an Ort value like a place: counted in
+ * "Alla", toggled and parked (ADR 0042 Amendment 2026-12-07).
+ */
+export type LensValueAxis = LensAxis | "remote";
+
+export const LENS_VALUE_AXES = {
+  ort: ["region", "municipality", "remote"],
+  yrke: ["occupationGroup", "occupationName"],
+  anstallning: ["employmentType"],
+} as const satisfies Record<LensGroupId, ReadonlyArray<LensValueAxis>>;
+
+/** #2395 — the URL param of a set-aside Distans; its value is `on`, as `distans`'s is. */
+export const PARKED_DISTANS_PARAM = "parkedDistans";
+
+export type JobbParkedState = Readonly<Record<LensAxis, ReadonlyArray<string>>> & {
+  /** #2395 — Distans set aside in the chip panel. */
+  readonly remote: boolean;
+};
 
 export const EMPTY_PARKED: JobbParkedState = {
   region: [],
@@ -174,7 +193,29 @@ export const EMPTY_PARKED: JobbParkedState = {
   occupationGroup: [],
   occupationName: [],
   employmentType: [],
+  remote: false,
 };
+
+/**
+ * #2395 — the active values of one lens value-axis. Distans reads as one value or none, the
+ * Distans chip id, which is outside the concept-id grammar and never reaches a URL.
+ */
+export function activeLensValues(
+  state: Pick<JobbUrlState, LensAxis | "remote">,
+  axis: LensValueAxis
+): ReadonlyArray<string> {
+  if (axis === "remote") return state.remote ? [DISTANS_CHIP_ID] : [];
+  return state[axis];
+}
+
+/** #2395 — the parked values of one lens value-axis, read like {@link activeLensValues}. */
+export function parkedLensValues(
+  parked: JobbParkedState,
+  axis: LensValueAxis
+): ReadonlyArray<string> {
+  if (axis === "remote") return parked.remote ? [DISTANS_CHIP_ID] : [];
+  return parked[axis];
+}
 
 /**
  * One query param per parked axis, in the axis params' own joined form. The two occupation keys
@@ -193,20 +234,26 @@ export const PARKED_PARAM = {
  * #2366 — the one rule for parked values, applied by every writer and by the page parser:
  * - a value that is active is not parked;
  * - a group with no active value keeps no parked value, since an empty group filters nothing and
- *   a chip that claims otherwise would be false;
+ *   a chip that claims otherwise would be false; an active Distans makes Ort active (#2395);
  * - a value outside the concept-id grammar is dropped, so a hand-edited link cannot reach the
  *   labels call or the backend validator;
  * - an axis holds at most `MAX_CONCEPT_IDS` values active and parked together, so "Alla" can
  *   always restore them into a list query the backend accepts.
  */
 export function normalizeParked(
-  active: Pick<JobbUrlState, LensAxis>,
-  parked: Partial<Record<LensAxis, ReadonlyArray<string>>> | undefined
+  active: Pick<JobbUrlState, LensAxis | "remote">,
+  parked: (Partial<Record<LensAxis, ReadonlyArray<string>>> & { remote?: boolean }) | undefined
 ): JobbParkedState {
   if (parked === undefined) return EMPTY_PARKED;
-  const out: Record<LensAxis, ReadonlyArray<string>> = { ...EMPTY_PARKED };
-  for (const axes of Object.values(LENS_GROUPS)) {
-    if (!axes.some((axis) => active[axis].length > 0)) continue;
+  const out: Record<LensAxis, ReadonlyArray<string>> & { remote: boolean } = { ...EMPTY_PARKED };
+  for (const [groupId, axes] of Object.entries(LENS_GROUPS) as [
+    LensGroupId,
+    ReadonlyArray<LensAxis>,
+  ][]) {
+    const groupActive = LENS_VALUE_AXES[groupId].some(
+      (axis) => activeLensValues(active, axis).length > 0
+    );
+    if (!groupActive) continue;
     for (const axis of axes) {
       const activeValues = new Set(active[axis]);
       const room = MAX_CONCEPT_IDS - active[axis].length;
@@ -217,6 +264,7 @@ export function normalizeParked(
       }
       out[axis] = [...kept];
     }
+    if (groupId === "ort") out.remote = parked.remote === true && !active.remote;
   }
   return out;
 }
@@ -228,32 +276,39 @@ export function sameParked(
 ): boolean {
   const left = a ?? EMPTY_PARKED;
   const right = b ?? EMPTY_PARKED;
-  return LENS_AXES.every(
-    (axis) =>
-      left[axis].length === right[axis].length &&
-      left[axis].every((value, i) => value === right[axis][i])
+  return (
+    left.remote === right.remote &&
+    LENS_AXES.every(
+      (axis) =>
+        left[axis].length === right[axis].length &&
+        left[axis].every((value, i) => value === right[axis][i])
+    )
   );
 }
 
 /** #2366 — the parked params of a raw URL, normalised against its active values. */
 export function parseParkedParams(
   raw: JobbRawSearchParams,
-  active: Pick<JobbUrlState, LensAxis>
+  active: Pick<JobbUrlState, LensAxis | "remote">
 ): JobbParkedState {
   const lists: Partial<Record<LensAxis, ReadonlyArray<string>>> = {};
   // Indexed by the param's literal name, so a raw field missing for a parked param fails to compile.
   for (const axis of LENS_AXES) lists[axis] = toStringList(raw[PARKED_PARAM[axis]]);
-  return normalizeParked(active, lists);
+  return normalizeParked(active, {
+    ...lists,
+    remote: raw[PARKED_DISTANS_PARAM] === DISTANS_ON_VALUE,
+  });
 }
 
 /** Writes the parked params, last, after normalising them against `active`. */
 function setParked(
   params: URLSearchParams,
-  active: Pick<JobbUrlState, LensAxis>,
+  active: Pick<JobbUrlState, LensAxis | "remote">,
   parked: JobbParkedState | undefined
 ): void {
   const normalized = normalizeParked(active, parked);
   for (const axis of LENS_AXES) setAxis(params, PARKED_PARAM[axis], normalized[axis]);
+  if (normalized.remote) params.set(PARKED_DISTANS_PARAM, DISTANS_ON_VALUE);
 }
 
 /**
@@ -624,6 +679,8 @@ export interface JobbRawSearchParams {
   parkedOccupationGroup?: string | string[];
   parkedOccupationName?: string | string[];
   parkedEmploymentType?: string | string[];
+  // #2395 — Distans set aside; read only as `on`, as `distans` is.
+  parkedDistans?: string;
 }
 
 // Normaliserar string | string[] | undefined → string[] (tomma värden bort).
@@ -694,12 +751,13 @@ export function buildPageHref(
   // the two builders cannot drift on the URL contract. Parsing with
   // `toStringList` first is also what makes a legacy repeated-form arrival heal:
   // a page-2 link built from one comes out in the joined form.
-  const active: Pick<JobbUrlState, LensAxis> = {
+  const active: Pick<JobbUrlState, LensAxis | "remote"> = {
     region: toStringList(params.region),
     municipality: toStringList(params.municipality),
     occupationGroup: toStringList(params.occupationGroup),
     occupationName: toStringList(params.occupationName),
     employmentType: toStringList(params.employmentType),
+    remote: params.distans === DISTANS_ON_VALUE,
   };
   setAxis(url, "occupationGroup", active.occupationGroup);
   setAxis(url, "occupationName", active.occupationName);

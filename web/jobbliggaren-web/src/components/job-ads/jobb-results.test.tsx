@@ -213,6 +213,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
       occupationGroup: [],
       occupationName: [],
       employmentType: [],
+      remote: false,
     };
 
     await renderHosted({ municipality: ["m1"], parked });

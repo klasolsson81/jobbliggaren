@@ -112,14 +112,17 @@ export function JobbChipPanel({
     // Anställningsform och omfattning byter språk med locale:n; ort och yrke är egennamn (#1537).
     return codedTaxonomyName(tEnum, conceptId, resolved);
   };
-  const groups = buildChipGroups(view, resolveLabel, known.parents);
+  const remoteLabel = tDimension("distans");
+  const groups = buildChipGroups(view, resolveLabel, remoteLabel, known.parents);
 
   function onLens(groupId: LensGroupId, target: LensTarget, control: HTMLElement) {
     const next = applyLensClick(view, groupId, target, known.parents);
     if (next === null) return;
     // A click that leaves the row one value, its covered values dropped, turns the row's buttons
     // into a plain chip: none of them can keep the focus.
-    const row = buildChipGroups(next, resolveLabel, known.parents).find((g) => g.id === groupId);
+    const row = buildChipGroups(next, resolveLabel, remoteLabel, known.parents).find(
+      (g) => g.id === groupId,
+    );
     if (row?.kind !== "lens") releaseFocus(control, control.closest("[data-chip-row]") ?? control);
     go(next, false);
   }
@@ -177,7 +180,6 @@ export function JobbChipPanel({
           <GroupChips
             group={group}
             allLabel={(count) => tPanel("all", { count })}
-            remoteLabel={tDimension("distans")}
             removeLabel={(chip) =>
               chip.excludedTerm !== undefined
                 ? t("toolbar.removeExcludedTerm", { label: chip.excludedTerm })
@@ -258,14 +260,12 @@ function ChipRow({ id, label, children }: { id: string; label: string; children:
 function GroupChips({
   group,
   allLabel,
-  remoteLabel,
   removeLabel,
   onLens,
   onRemoveWord,
 }: {
   group: ChipGroup;
   allLabel: (count: number) => string;
-  remoteLabel: string;
   removeLabel: (chip: SearchChip) => string;
   onLens: (groupId: LensGroupId, target: LensTarget, control: HTMLElement) => void;
   onRemoveWord: (chip: SearchChip, control: HTMLElement) => void;
@@ -289,7 +289,6 @@ function GroupChips({
               }
             />
           ))}
-          {group.remote && <StaticChip label={remoteLabel} />}
         </>
       );
     case "static":
@@ -298,7 +297,6 @@ function GroupChips({
           {group.chips.map((chip) => (
             <StaticChip key={`${chip.axis}-${chip.value}`} label={chip.label} />
           ))}
-          {group.remote && <StaticChip label={remoteLabel} />}
         </>
       );
     case "removable":

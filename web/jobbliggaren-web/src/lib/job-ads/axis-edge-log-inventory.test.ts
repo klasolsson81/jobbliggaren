@@ -12,7 +12,8 @@ import { EDGE_LOG_VERDICT } from "./edge-log-verdicts";
 import {
   buildJobbHref,
   buildPageHref,
-  LENS_AXES,
+  DISTANS_PARAM,
+  PARKED_DISTANS_PARAM,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "./search-params";
@@ -43,9 +44,12 @@ import {
  * is the set of query KEY NAMES, and those are string
  * literals inside the builders: no input can change a name, input decides only whether a name
  * gets written. The values must merely clear the builders' own emission gates. The maximal
- * state is arguably not reachable through the UI, but no branch in either builder reads two
- * fields, so the union-at-once equals the union of the single-axis cases by construction of the
- * builder — and the field-to-key facts below are what keep that checkable rather than assumed.
+ * state is arguably not reachable through the UI, and one branch in each builder reads two
+ * fields: a set-aside Distans is written only while Distans is off (#2395). So every fixture
+ * comes twice, once with Distans active and once with it set aside, and the inventory is the
+ * union of the builds. Outside that pair the union-at-once equals the union of the single-axis
+ * cases by construction of the builder — and the field-to-key facts below are what keep that
+ * checkable rather than assumed.
  *
  * Residual producer, named rather than covered: `components/job-ads/jobb-hero-search.tsx`
  * renders raw hidden inputs on the no-JS form and never constructs a `JobbUrlState`, so it is a
@@ -84,8 +88,13 @@ const FULL_STATE: Required<JobbUrlState> = {
     occupationGroup: ["og2"],
     occupationName: ["on2"],
     employmentType: ["et2"],
+    // Written only by the Distans-set-aside twin below; here Distans is active.
+    remote: true,
   },
 };
+
+/** #2395 — the same state with Distans set aside instead of active. */
+const FULL_STATE_DISTANS_SET_ASIDE: Required<JobbUrlState> = { ...FULL_STATE, remote: false };
 
 const FULL_RAW_PARAMS: Required<JobbRawSearchParams> = {
   page: "9",
@@ -110,6 +119,14 @@ const FULL_RAW_PARAMS: Required<JobbRawSearchParams> = {
   parkedOccupationGroup: ["og2"],
   parkedOccupationName: ["on2"],
   parkedEmploymentType: ["et2"],
+  // Carried only by the Distans-set-aside twin below; here Distans is active.
+  parkedDistans: "on",
+};
+
+/** #2395 — the same params with Distans set aside instead of active. */
+const FULL_RAW_PARAMS_DISTANS_SET_ASIDE: Required<JobbRawSearchParams> = {
+  ...FULL_RAW_PARAMS,
+  distans: "",
 };
 
 const TARGET_PAGE = 3;
@@ -118,10 +135,13 @@ const DEFAULT_PAGE_SIZE = 20;
 /** The one raw field `buildPageHref` does not read; `targetPage` supplies the key instead. */
 const PAGE_FIELD = "page";
 
-const JOBB_HREF_KEYS = emittedKeys(buildJobbHref(FULL_STATE));
-const PAGE_HREF_KEYS = emittedKeys(
-  buildPageHref(FULL_RAW_PARAMS, TARGET_PAGE, DEFAULT_PAGE_SIZE)
-);
+const JOBB_HREFS = [buildJobbHref(FULL_STATE), buildJobbHref(FULL_STATE_DISTANS_SET_ASIDE)];
+const PAGE_HREFS = [
+  buildPageHref(FULL_RAW_PARAMS, TARGET_PAGE, DEFAULT_PAGE_SIZE),
+  buildPageHref(FULL_RAW_PARAMS_DISTANS_SET_ASIDE, TARGET_PAGE, DEFAULT_PAGE_SIZE),
+];
+const JOBB_HREF_KEYS: ReadonlySet<string> = new Set(JOBB_HREFS.flatMap((h) => [...emittedKeys(h)]));
+const PAGE_HREF_KEYS: ReadonlySet<string> = new Set(PAGE_HREFS.flatMap((h) => [...emittedKeys(h)]));
 const EMITTED: ReadonlySet<string> = new Set([...JOBB_HREF_KEYS, ...PAGE_HREF_KEYS]);
 
 // What the kept reasons below do and do not claim (security-auditor, 2026-08-30). They describe
@@ -201,20 +221,21 @@ describe("/jobb axis inventory — an edge-log verdict per emitted query key", (
     // verdict map are emptied together. The numbers are meant to change when an axis is added:
     // re-derive the union, then give the new key a verdict.
     expect(EMITTED.size).toBeGreaterThan(0);
-    expect(JOBB_HREF_KEYS.size).toBe(22);
-    expect(PAGE_HREF_KEYS.size).toBe(22);
-    expect(EMITTED.size).toBe(23);
+    expect(JOBB_HREF_KEYS.size).toBe(23);
+    expect(PAGE_HREF_KEYS.size).toBe(23);
+    expect(EMITTED.size).toBe(24);
     expect(keysJudged("must-not-reach-a-stored-log-post").length).toBeGreaterThan(0);
   });
 
   it("writes one key per state field, so a filled field cannot go unemitted", () => {
     // `Required<…>` forces a new field to be PRESENT, never to be emitted: a new list field set
     // to [] compiles and writes nothing. This is the half that catches that.
-    // #2366 — `parked` is the one field that is a record, written as one key per lens axis.
-    const keysPerField = Object.keys(FULL_STATE).length - 1 + LENS_AXES.length;
+    // #2366 — `parked` is the one field that is a record, written as one key per field of it.
+    const keysPerField =
+      Object.keys(FULL_STATE).length - 1 + Object.keys(FULL_STATE.parked).length;
     expect(
       JOBB_HREF_KEYS.size,
-      "buildJobbHref writes one key per JobbUrlState field, and one per lens axis for `parked`. " +
+      "buildJobbHref writes one key per JobbUrlState field, and one per field of `parked`. " +
         "If a field stopped being emitted, re-derive the union per axis — do not loosen this."
     ).toBe(keysPerField);
 
@@ -222,6 +243,16 @@ describe("/jobb axis inventory — an edge-log verdict per emitted query key", (
     const carried = [...PAGE_HREF_KEYS].filter((k) => k !== PAGE_FIELD);
     expect(carried.length).toBe(readFields.length);
     expect(PAGE_HREF_KEYS.has(PAGE_FIELD)).toBe(true);
+  });
+
+  it("writes Distans active or set aside, never both, in each build (#2395)", () => {
+    for (const href of [...JOBB_HREFS, ...PAGE_HREFS]) {
+      const keys = emittedKeys(href);
+      expect(
+        [keys.has(DISTANS_PARAM), keys.has(PARKED_DISTANS_PARAM)].filter(Boolean),
+        href
+      ).toEqual([true]);
+    }
   });
 
   it("partitions the inventory across both verdicts, so nothing is decided by absence", () => {

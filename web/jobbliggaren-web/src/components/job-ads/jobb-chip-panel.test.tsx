@@ -177,6 +177,7 @@ describe("JobbChipPanel — the lens (#2366)", () => {
         occupationGroup: [],
         occupationName: [],
         employmentType: [],
+        remote: false,
       },
     });
     const alla = within(row("Ort")).getByRole("button", { name: "Alla 2" });
@@ -209,6 +210,7 @@ describe("JobbChipPanel — the lens (#2366)", () => {
           occupationGroup: [],
           occupationName: [],
           employmentType: [],
+          remote: false,
         },
       }),
     );
@@ -267,25 +269,81 @@ describe("JobbChipPanel — the lens (#2366)", () => {
   });
 });
 
-describe("JobbChipPanel — Distans in the Ort row (#2366)", () => {
-  it("is a plain element beside the places, outside Alla's count", () => {
-    renderPanel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], remote: true });
+describe("JobbChipPanel — Distans is an Ort value (#2395)", () => {
+  const placesAndDistans = { municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], remote: true };
+  const parkedOf = (municipality: string[], remote: boolean) => ({
+    region: [],
+    municipality,
+    occupationGroup: [],
+    occupationName: [],
+    employmentType: [],
+    remote,
+  });
+
+  it("is a toggle after the places, counted in Alla", () => {
+    renderPanel(placesAndDistans);
+    const ort = row("Ort");
+    expect(within(ort).getAllByRole("button").map((b) => b.textContent)).toEqual([
+      "Alla 3",
+      "Solna",
+      "Sundbyberg",
+      "Distans",
+    ]);
+    expect(within(ort).getByRole("button", { name: "Distans" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+  });
+
+  it("a click on a place sets Distans aside, so the list holds that place only", async () => {
+    const user = userEvent.setup();
+    renderPanel(placesAndDistans);
+    await user.click(within(row("Ort")).getByRole("button", { name: "Solna" }));
+    expect(lastHref()).toBe(
+      "/jobb?municipality=zHxw_uJZ_NNh&parkedMunicipality=AvNB_uwa_6n6&parkedDistans=on",
+    );
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("a click on Distans keeps only Distans and sets the places aside", async () => {
+    const user = userEvent.setup();
+    renderPanel(placesAndDistans);
+    await user.click(within(row("Ort")).getByRole("button", { name: "Distans" }));
+    expect(lastHref()).toBe("/jobb?distans=on&parkedMunicipality=zHxw_uJZ_NNh.AvNB_uwa_6n6");
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("a set-aside Distans comes back beside the place, keeping its node and the focus", async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderPanel({
+      municipality: ["zHxw_uJZ_NNh"],
+      parked: parkedOf(["AvNB_uwa_6n6"], true),
+    });
+    const distans = within(row("Ort")).getByRole("button", { name: "Distans" });
+    expect(distans).toHaveAttribute("aria-pressed", "false");
+    distans.focus();
+    await user.keyboard("{Enter}");
+    expect(lastHref()).toBe(
+      "/jobb?municipality=zHxw_uJZ_NNh&distans=on&parkedMunicipality=AvNB_uwa_6n6",
+    );
+    rerender(
+      panel({
+        municipality: ["zHxw_uJZ_NNh"],
+        remote: true,
+        parked: parkedOf(["AvNB_uwa_6n6"], false),
+      }),
+    );
+    const after = within(row("Ort")).getByRole("button", { name: "Distans" });
+    expect(after).toBe(distans);
+    expect(document.activeElement).toBe(distans);
+    expect(after).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a Distans-only search shows a plain Distans and Rensa", () => {
+    renderPanel({ remote: true });
     const ort = row("Ort");
     expect(within(ort).getByText("Distans")).toBeInTheDocument();
-    expect(within(ort).queryByRole("button", { name: "Distans" })).toBeNull();
-    expect(within(ort).getByRole("button", { name: "Alla 2" })).toBeInTheDocument();
-  });
-
-  it("a lens click keeps Distans on", async () => {
-    const user = userEvent.setup();
-    renderPanel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], remote: true });
-    await user.click(within(row("Ort")).getByRole("button", { name: "Solna" }));
-    expect(lastHref()).toContain("distans=on");
-  });
-
-  it("a Distans-only search shows the Ort row and Rensa", () => {
-    renderPanel({ remote: true });
-    expect(within(row("Ort")).getByText("Distans")).toBeInTheDocument();
+    expect(within(ort).queryByRole("button")).toBeNull();
     expect(screen.getByRole("button", { name: "Rensa sökord och filter" })).toBeInTheDocument();
   });
 });
@@ -313,6 +371,7 @@ describe("JobbChipPanel — a set-aside value its active parent covers (#2366)",
         occupationGroup: [],
         occupationName: [],
         employmentType: [],
+        remote: false,
       },
     });
     expect(within(row("Ort")).queryByText("Solna")).toBeNull();
@@ -382,6 +441,7 @@ describe("JobbChipPanel — Sökord (#2366, moved from the toolbar)", () => {
         occupationGroup: [],
         occupationName: [],
         employmentType: [],
+        remote: false,
       },
     });
     await user.click(screen.getByRole("button", { name: "Ta bort sökordet java" }));
@@ -406,6 +466,7 @@ describe("JobbChipPanel — Rensa (#2366, moved from the toolbar)", () => {
         occupationGroup: [],
         occupationName: [],
         employmentType: [],
+        remote: true,
       },
     });
     await user.click(screen.getByRole("button", { name: "Rensa sökord och filter" }));

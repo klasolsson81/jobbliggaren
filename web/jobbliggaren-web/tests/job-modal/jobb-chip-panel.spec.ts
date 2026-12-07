@@ -116,6 +116,34 @@ test("page 2 keeps the set-aside chips", async ({ page }) => {
   await expect(ortRow(page).getByRole("button", { name: molndal.label })).toHaveAttribute("aria-pressed", "true");
 });
 
+test("Distans is an Ort value: a place click sets it aside, and its own click brings it back", async ({ page }) => {
+  await page.goto(`/jobb?municipality=${goteborg.conceptId}.${molndal.conceptId}&distans=on`);
+  await loaded(page);
+  await expect(ortRow(page).getByRole("button", { name: "Alla 3" })).toHaveAttribute("aria-pressed", "true");
+  const distans = ortRow(page).getByRole("button", { name: "Distans" });
+  const node = await distans.elementHandle();
+
+  await ortRow(page).getByRole("button", { name: goteborg.label }).click();
+  await page.waitForURL(/parkedDistans=on/);
+  await loaded(page);
+  const narrowed = new URL(page.url()).searchParams;
+  expect(narrowed.get("municipality")).toBe(goteborg.conceptId);
+  expect(narrowed.get("distans")).toBeNull();
+  expect(narrowed.get("parkedMunicipality")).toBe(molndal.conceptId);
+  await expect(distans).toHaveAttribute("aria-pressed", "false");
+  await shot(page, "chip-panel-distans-set-aside");
+
+  await distans.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL((url) => url.searchParams.get("distans") === "on");
+  await loaded(page);
+  const withDistans = new URL(page.url()).searchParams;
+  expect(withDistans.get("municipality")).toBe(goteborg.conceptId);
+  expect(withDistans.get("parkedDistans")).toBeNull();
+  await expect(distans).toHaveAttribute("aria-pressed", "true");
+  expect(await node!.evaluate((el) => el.isConnected && el === document.activeElement)).toBe(true);
+});
+
 test("every row the panel can show, for the design verdict", async ({ page }) => {
   test.skip(!process.env.VISUAL_SHOTS_DIR, "screenshots only");
   const every =

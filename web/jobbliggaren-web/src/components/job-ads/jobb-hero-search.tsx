@@ -28,6 +28,7 @@ import {
   JUNIOR_PARAM,
   LENS_AXES,
   normalizeParked,
+  PARKED_DISTANS_PARAM,
   PARKED_PARAM,
   sameParked,
   serializeJobbAxis,
@@ -803,6 +804,10 @@ export function JobbHeroSearch({
           axisInputs. Without it a native GET before hydration would drop `?distans=on`. */}
       {lastCommitted.remote && (
         <input type="hidden" name={DISTANS_PARAM} value={DISTANS_ON_VALUE} />
+      )}
+      {/* #2395 — a set-aside Distans, a flag like Distans itself. */}
+      {committedParked.remote && (
+        <input type="hidden" name={PARKED_DISTANS_PARAM} value={DISTANS_ON_VALUE} />
       )}
       {/* #2261 — the junior flag, for the same reason: a native GET would drop `?junior=on`. */}
       {lastCommitted.junior && (

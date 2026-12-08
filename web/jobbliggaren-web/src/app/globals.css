@@ -3166,7 +3166,7 @@ a.jp-hero__quicklink:hover {
   align-items: center;
   min-height: 32px;
 }
-/* A value shown without a control: the only value of its row, Omfattning, Distans. */
+/* A value shown without a control: the only value of its row, Omfattning. */
 .jp-filterchip--static { padding: 0 12px; }
 /* The lens toggle: a button, so a white face and a 3:1 boundary (WCAG 1.4.11) where the static
    chip is grey and borderless in weight. Pressed is the selection pair of DESIGN.md §3 — the

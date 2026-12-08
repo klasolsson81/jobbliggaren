@@ -676,8 +676,8 @@ describe("Distans i ort-popovern (#551 punkt 4)", () => {
   });
 
   // Ort-pillens räknare är ort-dimensionens statusvisning. Utan distans i den
-  // blir ett aktivt Distans-filter helt osynligt i stängt läge — och eftersom
-  // Distans medvetet saknar chip finns då INGEN affordans alls.
+  // blir ett aktivt Distans-filter osynligt i stängt läge, och Distans är ett
+  // ort-värde som en kommun (#2395).
   it("Ort-pillen räknar distans, så filtret syns utan att popovern öppnas", () => {
     setup({ initialRemote: true });
     expect(
@@ -773,6 +773,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
     occupationGroup: [],
     occupationName: [],
     employmentType: [],
+    remote: false,
   };
 
   it("carries them through a pick in the same group", async () => {
@@ -782,6 +783,49 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
     await user.click(screen.getByText("Västra Götalands län"));
     await user.click(screen.getByText("Göteborg"));
     const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  // #2395 — Distans is an Ort value: set aside, it reads as off here, like a set-aside place.
+  it("a set-aside Distans shows unticked and is not counted in the pill", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    const pill = screen.getByRole("button", { name: /^Ort/ });
+    expect(pill).toHaveTextContent("1");
+    await user.click(pill);
+    expect(screen.getByRole("checkbox", { name: "Distans" })).not.toBeChecked();
+  });
+
+  it("ticking a set-aside Distans makes it active and drops the set-aside flag", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByRole("checkbox", { name: "Distans" }));
+    const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.get("distans")).toBe("on");
+    expect(url.searchParams.has("parkedDistans")).toBe(false);
+    expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+
+  it("a pick in Ort carries a set-aside Distans", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Västra Götalands län"));
+    await user.click(screen.getByText("Göteborg"));
+    const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.get("parkedDistans")).toBe("on");
+  });
+
+  it("an active Distans keeps Ort's set-aside places when the last place is unticked", async () => {
+    const user = userEvent.setup();
+    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], initialRemote: true, parked });
+    await user.click(screen.getByRole("button", { name: /^Ort/ }));
+    await user.click(screen.getByText("Stockholms län"));
+    await user.click(screen.getByText("Solna"));
+    const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
+    expect(url.searchParams.has("municipality")).toBe(false);
+    expect(url.searchParams.get("distans")).toBe("on");
     expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
   });
 

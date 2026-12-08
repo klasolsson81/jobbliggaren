@@ -59,6 +59,7 @@ describe("juniorItHandover", () => {
     "parkedRegion=CifL_Rzy_Mku",
     "parkedMunicipality=PVZL_BQT_XtL",
     "parkedEmploymentType=PFZr_Syz_cUq",
+    "parkedDistans=on",
     "matchGrades=Strong",
     "commit=1",
     "page=4",

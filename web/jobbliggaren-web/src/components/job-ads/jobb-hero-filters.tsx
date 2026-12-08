@@ -422,8 +422,8 @@ export function JobbHeroFilters({
     });
   }
 
-  // Remote work counts towards the place pill. It has no chip of its own, so without
-  // this the filter would be visible nowhere while the popover is closed.
+  // Remote work counts towards the place pill: it is a place value, like a municipality. A
+  // set-aside value is not counted, Distans included.
   const ortCount =
     ort.region.length + ort.municipality.length + (selection.remote ? 1 : 0);
   // The junior filter lives in the same panel, so it counts towards the panel's pill.

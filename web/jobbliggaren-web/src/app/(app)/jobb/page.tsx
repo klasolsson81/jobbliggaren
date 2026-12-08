@@ -83,6 +83,7 @@ type JobbSearchParams = {
   parkedOccupationGroup?: string | string[];
   parkedOccupationName?: string | string[];
   parkedEmploymentType?: string | string[];
+  parkedDistans?: string;
 };
 
 interface PageProps {
@@ -149,6 +150,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
     occupationGroup,
     occupationName,
     employmentType,
+    remote,
   });
 
   // #2366 — the search's URL state as the URL carries it; `searchState` below is what the page hands on.

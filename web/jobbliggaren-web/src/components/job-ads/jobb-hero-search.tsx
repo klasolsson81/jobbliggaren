@@ -28,6 +28,7 @@ import {
   JUNIOR_PARAM,
   LENS_AXES,
   normalizeParked,
+  PARKED_DISTANS_PARAM,
   PARKED_PARAM,
   sameParked,
   serializeJobbAxis,
@@ -309,13 +310,12 @@ export function JobbHeroSearch({
       // An external change (the chip panel, "clear all", a recent search): sync the text and reset the delta bookkeeping, caret, notice and
       // announcement. Otherwise a stale suggestion query could keep the list open,
       // and an identical later announcement would not be read out.
-      const nextText = updateTextForStateChange(
-        text,
-        prevBase,
-        base,
-        resolveLabel,
-        labelIndex,
-      );
+      const lensMove = isLensMove(prevBase, base, { ...prevParents, ...parents });
+      // Distans is not text-representable: a lens click that moves only Distans keeps the text.
+      const nextText =
+        lensMove && sameUrlState({ ...prevBase, remote: base.remote }, base)
+          ? text
+          : updateTextForStateChange(text, prevBase, base, resolveLabel, labelIndex);
       setText(nextText);
       setPrevClaims(
         claimsCarriedBy(parseSearchText(nextText, labelIndex, null), base),
@@ -328,7 +328,7 @@ export function JobbHeroSearch({
       // State that came from the URL counts as saved: a recent search already is. A lens click in
       // the chip panel is view-state over the same search and stores nothing, so it leaves the
       // saved-or-not state as it was (#2366, ADR 0060).
-      if (!isLensMove(prevBase, base, { ...prevParents, ...parents })) setSavedByIntent(true);
+      if (!lensMove) setSavedByIntent(true);
       setSaveReceipt("none");
     }
     setPrevBase(base);
@@ -803,6 +803,10 @@ export function JobbHeroSearch({
           axisInputs. Without it a native GET before hydration would drop `?distans=on`. */}
       {lastCommitted.remote && (
         <input type="hidden" name={DISTANS_PARAM} value={DISTANS_ON_VALUE} />
+      )}
+      {/* #2395 — a set-aside Distans, a flag like Distans itself. */}
+      {committedParked.remote && (
+        <input type="hidden" name={PARKED_DISTANS_PARAM} value={DISTANS_ON_VALUE} />
       )}
       {/* #2261 — the junior flag, for the same reason: a native GET would drop `?junior=on`. */}
       {lastCommitted.junior && (

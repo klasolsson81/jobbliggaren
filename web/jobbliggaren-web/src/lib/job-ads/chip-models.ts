@@ -1,11 +1,16 @@
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import {
+  activeLensValues,
+  LENS_AXES,
   LENS_GROUPS,
+  LENS_VALUE_AXES,
   normalizeParked,
+  parkedLensValues,
   type JobbParkedState,
   type JobbUrlState,
   type LensAxis,
   type LensGroupId,
+  type LensValueAxis,
 } from "./search-params";
 import { excludedTermOf } from "./search-text-grammar";
 
@@ -150,7 +155,7 @@ export function buildTaxonomyLabelResolver(
  * no value is, since nothing is narrowed.
  */
 export interface LensChip {
-  axis: LensAxis;
+  axis: LensValueAxis;
   value: string;
   label: string;
   pressed: boolean;
@@ -158,18 +163,14 @@ export interface LensChip {
 
 /** #2366 — a value shown without a control: the only value of its group, or Omfattning's. */
 export interface StaticChip {
-  axis: DimensionAxis;
+  axis: DimensionAxis | "remote";
   value: string;
   label: string;
 }
 
 export type ChipGroupId = LensGroupId | "omfattning" | "sokord";
 
-/**
- * #2366 — one row of the chip panel. `remote` marks the Ort row's Distans element: the backend
- * unions Distans into the place predicate, so a narrowed Ort row that left it out would misstate
- * the list. It is no lens value: never a button, never parked, not counted in "Alla".
- */
+/** #2366 — one row of the chip panel. */
 export type ChipGroup =
   | {
       kind: "lens";
@@ -178,9 +179,8 @@ export type ChipGroup =
       allCount: number;
       allPressed: boolean;
       chips: LensChip[];
-      remote?: true;
     }
-  | { kind: "static"; id: LensGroupId | "omfattning"; chips: StaticChip[]; remote?: true }
+  | { kind: "static"; id: LensGroupId | "omfattning"; chips: StaticChip[] }
   | { kind: "removable"; id: "sokord"; chips: SearchChip[] };
 
 /**
@@ -203,7 +203,8 @@ export function pruneCoveredParked(
   parked: JobbParkedState,
   parents: ConceptParents,
 ): JobbParkedState {
-  const out: Record<LensAxis, ReadonlyArray<string>> = { ...parked };
+  // Distans has no wider value and is carried as it is.
+  const out: Record<LensAxis, ReadonlyArray<string>> & { remote: boolean } = { ...parked };
   for (const axes of Object.values(LENS_GROUPS)) {
     const active = new Set<string>(axes.flatMap((axis) => state[axis]));
     for (const axis of axes) {
@@ -219,7 +220,7 @@ export function pruneCoveredParked(
 /** #2366 — what a lens click hit: the group's "Alla" chip or one of its values. */
 export type LensTarget =
   | { kind: "all" }
-  | { kind: "value"; axis: LensAxis; value: string };
+  | { kind: "value"; axis: LensValueAxis; value: string };
 
 const LENS_GROUP_ORDER: ReadonlyArray<LensGroupId> = ["ort", "yrke", "anstallning"];
 
@@ -229,24 +230,27 @@ const SV_COLLATOR = new Intl.Collator("sv");
  * #2366 — the chip panel's rows, in the order Ort, Yrke, Anställning, Omfattning, Sökord. A lens
  * group lists its active and parked values in axis order and then by label, so a lens click never
  * moves a chip: the panel keys each chip by axis and value, and a chip that keeps its place keeps
- * its DOM node and its focus. A group with one value has nothing to narrow and renders it static.
+ * its DOM node and its focus. Distans is Ort's last axis, so it follows the places. A group with
+ * one value has nothing to narrow and renders it static.
  */
 export function buildChipGroups(
   state: JobbUrlState,
   resolveLabel: ConceptLabelResolver,
+  remoteLabel: string,
   parents: ConceptParents = {},
 ): ChipGroup[] {
   const parked = pruneCoveredParked(state, normalizeParked(state, state.parked), parents);
   const groups: ChipGroup[] = [];
   for (const id of LENS_GROUP_ORDER) {
-    const remote = id === "ort" && state.remote ? ({ remote: true } as const) : {};
-    const values = LENS_GROUPS[id].flatMap((axis) => {
-      const active = new Set(state[axis]);
-      return [...new Set([...state[axis], ...parked[axis]])]
+    const axes: ReadonlyArray<LensValueAxis> = LENS_VALUE_AXES[id];
+    const values = axes.flatMap((axis) => {
+      const activeValues = activeLensValues(state, axis);
+      const active = new Set(activeValues);
+      return [...new Set([...activeValues, ...parkedLensValues(parked, axis)])]
         .map((value) => ({
           axis,
           value,
-          label: resolveLabel(axis, value),
+          label: axis === "remote" ? remoteLabel : resolveLabel(axis, value),
           active: active.has(value),
         }))
         .sort(
@@ -254,13 +258,12 @@ export function buildChipGroups(
             SV_COLLATOR.compare(a.label, b.label) || a.value.localeCompare(b.value),
         );
     });
-    if (values.length < 2) {
-      if (values.length === 0 && !("remote" in remote)) continue;
+    if (values.length === 0) continue;
+    if (values.length === 1) {
       groups.push({
         kind: "static",
         id,
         chips: values.map(({ axis, value, label }) => ({ axis, value, label })),
-        ...remote,
       });
       continue;
     }
@@ -276,7 +279,6 @@ export function buildChipGroups(
         label,
         pressed: !allPressed && active,
       })),
-      ...remote,
     });
   }
   if (state.worktimeExtent.length > 0) {
@@ -309,15 +311,18 @@ export function applyLensClick(
   target: LensTarget,
   parents: ConceptParents = {},
 ): JobbUrlState | null {
-  const axes: ReadonlyArray<LensAxis> = LENS_GROUPS[groupId];
+  const axes: ReadonlyArray<LensValueAxis> = LENS_VALUE_AXES[groupId];
   // A hand-edited URL can repeat a value (`?municipality=a.a`), which the chips show once.
   const active = Object.fromEntries(
-    axes.map((axis) => [axis, [...new Set(state[axis])]]),
-  ) as Record<LensAxis, string[]>;
-  const parked = pruneCoveredParked(state, normalizeParked(state, state.parked), parents);
+    axes.map((axis) => [axis, [...new Set(activeLensValues(state, axis))]]),
+  ) as Record<LensValueAxis, string[]>;
+  const parkedState = pruneCoveredParked(state, normalizeParked(state, state.parked), parents);
+  const parked = Object.fromEntries(
+    axes.map((axis) => [axis, parkedLensValues(parkedState, axis)]),
+  ) as Record<LensValueAxis, ReadonlyArray<string>>;
   const allState = axes.every((axis) => parked[axis].length === 0);
-  const nextActive: Partial<Record<LensAxis, ReadonlyArray<string>>> = {};
-  const nextParked: Partial<Record<LensAxis, ReadonlyArray<string>>> = {};
+  const nextActive: Partial<Record<LensValueAxis, ReadonlyArray<string>>> = {};
+  const nextParked: Partial<Record<LensValueAxis, ReadonlyArray<string>>> = {};
   const restoreAll = () => {
     for (const axis of axes) {
       nextActive[axis] = [...active[axis], ...parked[axis]];
@@ -354,11 +359,32 @@ export function applyLensClick(
     }
   }
 
-  const next: JobbUrlState = { ...state, ...nextActive };
+  const next = withLensValues(state, nextActive);
   return {
     ...next,
-    parked: pruneCoveredParked(next, normalizeParked(next, { ...parked, ...nextParked }), parents),
+    parked: pruneCoveredParked(
+      next,
+      normalizeParked(next, withLensValues(parkedState, nextParked)),
+      parents,
+    ),
   };
+}
+
+/**
+ * #2395 — `base` with the given lens value-axes replaced: a concept-id axis takes the list, and
+ * Distans is on when its list holds a value. Writes an active state and a parked state alike.
+ */
+function withLensValues<T extends Pick<JobbUrlState, LensAxis | "remote">>(
+  base: T,
+  values: Partial<Record<LensValueAxis, ReadonlyArray<string>>>,
+): T {
+  const out: Pick<JobbUrlState, LensAxis | "remote"> = { ...base };
+  for (const axis of Object.keys(values) as LensValueAxis[]) {
+    const list = values[axis] ?? [];
+    if (axis === "remote") out.remote = list.length > 0;
+    else out[axis] = list;
+  }
+  return { ...base, ...out };
 }
 
 /**
@@ -381,26 +407,31 @@ export function isLensMove(
   };
   const prevParked = normalizeParked(prev, prev.parked);
   const nextParked = normalizeParked(next, next.parked);
-  const lensValuesKept = Object.values(LENS_GROUPS).every((axes) => {
-    const nextActive = new Set<string>(axes.flatMap((axis) => next[axis]));
-    const nextValues = new Set<string>(axes.flatMap((axis) => [...next[axis], ...nextParked[axis]]));
+  // Distans is an Ort value (#2395), so a click that moves only Distans is a lens move too.
+  const groups: ReadonlyArray<ReadonlyArray<LensValueAxis>> = Object.values(LENS_VALUE_AXES);
+  const valuesOf = (state: JobbUrlState, parked: JobbParkedState, axis: LensValueAxis) => [
+    ...activeLensValues(state, axis),
+    ...parkedLensValues(parked, axis),
+  ];
+  const lensValuesKept = groups.every((axes) => {
+    const nextActive = new Set<string>(axes.flatMap((axis) => activeLensValues(next, axis)));
+    const nextValues = new Set<string>(axes.flatMap((axis) => valuesOf(next, nextParked, axis)));
     const covered = (value: string) => {
       const parent = parents[value];
       return parent !== undefined && nextActive.has(parent);
     };
     const prevKept = axes
-      .flatMap((axis) => [...prev[axis], ...prevParked[axis]])
+      .flatMap((axis) => valuesOf(prev, prevParked, axis))
       .filter((value) => nextValues.has(value) || !covered(value));
     return sameSet(prevKept, [...nextValues]);
   });
-  const activeMoved = Object.values(LENS_GROUPS).some((axes) =>
-    axes.some((axis) => !sameSet(prev[axis], next[axis])),
+  const activeMoved = groups.some((axes) =>
+    axes.some((axis) => !sameSet(activeLensValues(prev, axis), activeLensValues(next, axis))),
   );
   return (
     lensValuesKept &&
     activeMoved &&
     prev.q === next.q &&
-    prev.remote === next.remote &&
     prev.junior === next.junior &&
     sameSet(prev.worktimeExtent, next.worktimeExtent) &&
     sameSet(prev.matchGrades, next.matchGrades) &&
@@ -410,7 +441,8 @@ export function isLensMove(
 
 /**
  * #2366 — the concept ids the chip panel names: every active value on the six concept-id axes and
- * every parked value, once each. The page resolves them in one labels read.
+ * every parked value, once each. The page resolves them in one labels read. A parked Distans is
+ * no concept id and is named by the panel's own copy.
  */
 export function chipConceptIds(state: JobbUrlState): string[] {
   const parked = state.parked;
@@ -422,7 +454,7 @@ export function chipConceptIds(state: JobbUrlState): string[] {
       ...state.occupationName,
       ...state.employmentType,
       ...state.worktimeExtent,
-      ...(parked === undefined ? [] : Object.values(parked).flat()),
+      ...(parked === undefined ? [] : LENS_AXES.flatMap((axis) => parked[axis])),
     ]),
   ];
 }

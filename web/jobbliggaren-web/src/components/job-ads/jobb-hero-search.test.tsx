@@ -707,6 +707,7 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
     occupationGroup: [],
     occupationName: [],
     employmentType: [],
+    remote: false,
   };
   const hrefOf = (call: unknown[] | undefined) =>
     new URL(String(call?.[0]), "http://localhost");
@@ -812,6 +813,18 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
       container.querySelector('input[type="hidden"][name="parkedMunicipality"]'),
     ).toHaveValue("AvNB_uwa_6n6");
   });
+
+  // #2395 — a set-aside Distans is a flag, like Distans itself.
+  it("the no-JS form carries a set-aside Distans, and none beside an active one", () => {
+    const setAside = { ...parked, remote: true };
+    const { container, unmount } = setup({ municipality: ["PVZL_BQT_XtL"], parked: setAside });
+    expect(container.querySelector('input[type="hidden"][name="parkedDistans"]')).toHaveValue("on");
+    expect(container.querySelector('input[name="distans"]')).toBeNull();
+    unmount();
+    const active = setup({ municipality: ["PVZL_BQT_XtL"], remote: true, parked: setAside });
+    expect(active.container.querySelector('input[name="parkedDistans"]')).toBeNull();
+    expect(active.container.querySelector('input[name="distans"]')).toHaveValue("on");
+  });
 });
 
 describe("JobbHeroSearch — degraderad taxonomi", () => {
@@ -878,6 +891,7 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
           occupationGroup: [],
           occupationName: [],
           employmentType: [],
+          remote: false,
         }}
       />,
     );
@@ -911,6 +925,80 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
     rerender(<JobbHeroSearch {...props} occupationName={[]} parents={{}} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
+  // #2395 — Distans is an Ort value, so a click that sets aside or brings back only Distans is a
+  // lens click too, though only `remote` changes.
+  it("a lens click that moves only Distans leaves the offer to save as it was", () => {
+    const parkedOf = (remote: boolean) => ({
+      region: [],
+      municipality: ["zHxw_uJZ_NNh"],
+      occupationGroup: [],
+      occupationName: [],
+      employmentType: [],
+      remote,
+    });
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: [],
+      occupationName: [],
+      region: [],
+      municipality: ["PVZL_BQT_XtL"],
+      remote: true,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+      parked: parkedOf(false),
+    };
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(true)} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    rerender(<JobbHeroSearch {...props} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+    // Distans turned off with nothing set aside is a change to the search: it counts as saved.
+    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(false)} />);
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+  });
+
+  it("a lens click that moves only Distans leaves the text as typed", async () => {
+    const parkedOf = (remote: boolean) => ({
+      region: [],
+      municipality: ["zHxw_uJZ_NNh"],
+      occupationGroup: [],
+      occupationName: [],
+      employmentType: [],
+      remote,
+    });
+    const props = {
+      taxonomy,
+      q: "utvecklare",
+      occupationGroup: [],
+      occupationName: [],
+      region: [],
+      municipality: ["PVZL_BQT_XtL"],
+      remote: true,
+      junior: false,
+      employmentType: [],
+      worktimeExtent: [],
+      matchGrades: [],
+      employer: [],
+      sortBy: "PublishedAtDesc" as const,
+      parked: parkedOf(false),
+    };
+    const user = userEvent.setup();
+    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const input = screen.getByRole("combobox");
+    await user.type(input, " jav");
+    const typed = (input as HTMLInputElement).value;
+    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(true)} />);
+    expect(input).toHaveValue(typed);
+    rerender(<JobbHeroSearch {...props} />);
+    expect(input).toHaveValue(typed);
   });
 
   it("offers no save when the backend's verdict for the search is no", () => {

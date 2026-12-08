@@ -136,6 +136,11 @@ export const EDGE_LOG_VERDICT: EdgeLogVerdicts = {
       "A single sentinel word recording that the remote facet is on. One bit; it describes the " +
       "ads wanted, not the searcher's location.",
   },
+  parkedDistans: {
+    verdict: "kept",
+    reason:
+      "Distans set aside in the chip panel (#2395): distans's sentinel word, so distans's reason.",
+  },
   junior: {
     verdict: "kept",
     reason:

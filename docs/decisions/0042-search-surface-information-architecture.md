@@ -421,9 +421,10 @@ returns to "Alla", and group chips have no ×. PR #2370 delivered the URL half; 
 **The contract.** Beslut B's axis params keep meaning what they always meant: the **active** values, the ones the
 list is filtered by. Values the user set aside go in five optional params, `parkedRegion`, `parkedMunicipality`,
 `parkedOccupationGroup`, `parkedOccupationName` and `parkedEmploymentType`, in the axis params' own joined form,
-written last. One rule, `normalizeParked`, normalises them in every writer and in the page's parser:
+written last (a sixth, `parkedDistans`, since the Amendment 2026-12-07). One rule, `normalizeParked`, normalises
+them in every writer and in the page's parser:
 - an active value is not parked;
-- a group with no active value parks nothing;
+- a group with no active value parks nothing (an active Distans makes Ort active, Amendment 2026-12-07);
 - a value outside the concept-id grammar is dropped;
 - an axis holds at most `MaxConceptIds` values active and parked together, so "Alla" always restores a valid query.
 
@@ -437,11 +438,13 @@ params (the list query, the facet counts, the capture, the replay, the edge log 
 before reading, and a reader that did not would filter wrongly. The chosen form leaves every existing reader
 correct unchanged.
 
-**The groups.** A lens group is the unit the backend ORs inside one dimension: Ort spans region and municipality,
+**The groups.** A lens group is the unit the backend ORs inside one dimension: Ort spans region and municipality
+(and Distans, Amendment 2026-12-07),
 Yrke spans occupation group and occupation name, Anställning is employment type. Omfattning is radio-single and q
 is free text, so neither is a lens group.
 
-**Distans sits in the Ort row and is no lens axis** (`senior-cto-advisor`, ruling 1). The backend unions it into
+**Distans sits in the Ort row and is no lens axis** (`senior-cto-advisor`, ruling 1). *Superseded by the
+Amendment 2026-12-07 except the junior sentence: Distans is a value of the Ort row.* The backend unions it into
 the place predicate, so a narrowed Ort row that left it out would misstate the list. It renders as a static
 element: no button, never parked, not counted in "Alla N", untouched by a lens click. A Distans-only place filter
 renders the Ort row. The junior filter is AND-ed with the others, so leaving it out makes no shown chip false, and
@@ -468,3 +471,44 @@ municipalities.
 - ADR 0043 Amendment 2026-12-01 — the labels response's wider value · ADR 0060 Amendment 2026-12-01 — capture
 - `web/jobbliggaren-web/src/lib/job-ads/search-params.ts` (`normalizeParked`, `LENS_GROUPS`),
   `web/jobbliggaren-web/src/lib/job-ads/chip-models.ts` (`buildChipGroups`, `applyLensClick`, `pruneCoveredParked`)
+
+---
+
+## Amendment 2026-12-07 — Distans is a value of the Ort row (#2395)
+
+**Datum:** 2026-12-07
+**Källa:** [#2395](https://github.com/klasolsson81/jobbliggaren/issues/2395). Klas, 2026-12-07, on /jobb: Distans
+rendered as a static chip, so a click on Kungälv listed Kungälv's ads and every remote ad with them. Distans is a
+place value and is chosen like one: one place, Distans only, or a place and Distans.
+**Beslutsfattare:** Klas. It supersedes the Amendment 2026-12-01's Distans paragraph (`senior-cto-advisor`'s
+ruling 1) except its junior sentence.
+**Status:** Accepted 2026-12-07.
+
+**The value.** Distans is a lens value of the Ort group, ordered after its region and municipality values, so a
+click never moves a chip. It counts in "Alla N", is pressed, set aside and restored like a place, and a row whose
+only value is Distans renders it static, as any one-value row does. `LENS_VALUE_AXES` lists each group's value
+axes, `remote` among Ort's. The chip's value is `DISTANS_CHIP_ID`, the place pickers' Distans key, outside the
+concept-id grammar and never written to a URL.
+
+**The URL.** A set-aside Distans is a sixth parked param, `parkedDistans=on`, written after the other five and read
+only with the value `on`. It is a field of the parked state, so every writer that carries the parked values carries
+it. `normalizeParked` reads an active Distans as an active Ort group and never keeps Distans active and parked at
+once. The backend is unchanged: the place predicate is still municipality ∨ region ∨ remote.
+
+**What ruling 1 guarded.** Ruling 1 kept Distans in the row so that a narrowed row would not misstate the list.
+With Distans static, a pressed "Kungälv" stood beside a list that also held the remote ads. Now the pressed values
+are the place predicate.
+
+**The edge log.** `parkedDistans` carries the one bit `distans` carries, so it takes `distans`'s verdict, kept
+(`edge-log-verdicts.ts`). The Caddyfile is unchanged.
+
+**Capture.** ADR 0060's Amendment 2026-12-01 holds: a click that moves only Distans is a lens move and stores
+nothing.
+
+### Referenser
+
+- [#2395](https://github.com/klasolsson81/jobbliggaren/issues/2395) · ADR 0060 Amendment 2026-12-01 (its 2026-12-07
+  note) · ADR 0018 Amendment 2026-12-06 §2 (the junior handover does not carry `parkedDistans`)
+- `web/jobbliggaren-web/src/lib/job-ads/search-params.ts` (`LENS_VALUE_AXES`, `PARKED_DISTANS_PARAM`,
+  `normalizeParked`), `web/jobbliggaren-web/src/lib/job-ads/chip-models.ts`
+  (`buildChipGroups`, `applyLensClick`, `isLensMove`)

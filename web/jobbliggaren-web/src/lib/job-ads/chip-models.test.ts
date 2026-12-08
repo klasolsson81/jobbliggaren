@@ -3,6 +3,7 @@ import {
   applyLensClick,
   buildChipGroups,
   buildTaxonomyLabelResolver,
+  chipConceptIds,
   isLensMove,
   pruneCoveredParked,
   removeChipFromState,
@@ -12,13 +13,18 @@ import {
 } from "./chip-models";
 import {
   EMPTY_PARKED,
-  LENS_GROUPS,
+  LENS_VALUE_AXES,
+  activeLensValues,
   buildJobbHref,
   normalizeParked,
+  parkedLensValues,
+  parseParkedParams,
   type JobbParkedState,
   type JobbUrlState,
   type LensGroupId,
+  type LensValueAxis,
 } from "./search-params";
+import { DISTANS_CHIP_ID } from "./ort-selection";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 
 const taxonomy: TaxonomyTree = {
@@ -67,8 +73,11 @@ const labelCopy = {
 
 const resolve = buildTaxonomyLabelResolver(taxonomy, labelCopy);
 
+// `jobads.dimensions.distans` in the sv catalogue.
+const DISTANS = "Distans";
+
 const sokord = (q: string) =>
-  buildChipGroups({ ...state, q }, resolve).find((g) => g.id === "sokord")?.chips;
+  buildChipGroups({ ...state, q }, resolve, DISTANS).find((g) => g.id === "sokord")?.chips;
 
 describe("removeChipFromState", () => {
   it("dimension-chip: filtrerar bort conceptId ur rätt axel", () => {
@@ -182,7 +191,7 @@ describe("the occupation-name axis (#2199)", () => {
     id === "z5AM_ayf_WcL" ? "Projektledare, IT" : resolve("region", id);
 
   it("the name shares the Yrke row with the group, after it", () => {
-    const yrke = buildChipGroups(withName, names).find((g) => g.id === "yrke");
+    const yrke = buildChipGroups(withName, names, DISTANS).find((g) => g.id === "yrke");
     expect(yrke?.chips.map((c) => [c.axis, c.value])).toEqual([
       ["occupationGroup", "MVqp_eS8_kDZ"],
       ["occupationName", "z5AM_ayf_WcL"],
@@ -218,7 +227,7 @@ const LENS_LABELS: Record<string, string> = {
 const lensLabel = (_axis: string, id: string) => LENS_LABELS[id] ?? `Okänd kod (${id})`;
 
 function lensState(
-  active: Partial<Pick<JobbUrlState, "region" | "municipality" | "occupationGroup" | "occupationName" | "employmentType" | "worktimeExtent" | "q">>,
+  active: Partial<Pick<JobbUrlState, "region" | "municipality" | "remote" | "occupationGroup" | "occupationName" | "employmentType" | "worktimeExtent" | "q">>,
   parked: Partial<JobbParkedState> = {},
 ): JobbUrlState {
   return {
@@ -242,7 +251,7 @@ const lensGroup = (groups: ChipGroup[], id: string) => groups.find((g) => g.id =
 
 describe("buildChipGroups (#2366)", () => {
   it("an all-state group: Alla pressed, no value pressed, values in Swedish label order", () => {
-    const groups = buildChipGroups(lensState({ municipality: ["m1", "m2", "m3"] }), lensLabel);
+    const groups = buildChipGroups(lensState({ municipality: ["m1", "m2", "m3"] }), lensLabel, DISTANS);
     expect(lensGroup(groups, "ort")).toEqual({
       kind: "lens",
       id: "ort",
@@ -257,10 +266,11 @@ describe("buildChipGroups (#2366)", () => {
   });
 
   it("a narrowed group: exactly the active values pressed, in the same order as the all-state", () => {
-    const all = buildChipGroups(lensState({ municipality: ["m1", "m2", "m3"] }), lensLabel);
+    const all = buildChipGroups(lensState({ municipality: ["m1", "m2", "m3"] }), lensLabel, DISTANS);
     const narrowed = buildChipGroups(
       lensState({ municipality: ["m3"] }, { municipality: ["m1", "m2"] }),
       lensLabel,
+      DISTANS,
     );
     const ort = lensGroup(narrowed, "ort");
     expect(ort).toMatchObject({ kind: "lens", allCount: 3, allPressed: false });
@@ -277,12 +287,13 @@ describe("buildChipGroups (#2366)", () => {
     const groups = buildChipGroups(
       lensState({ region: ["r1", "r2"], municipality: ["m1"] }),
       lensLabel,
+      DISTANS,
     );
     expect(lensGroup(groups, "ort")?.chips.map((c) => c.value)).toEqual(["r2", "r1", "m1"]);
   });
 
   it("a group with one value has nothing to narrow, so its chip is static", () => {
-    const groups = buildChipGroups(lensState({ occupationGroup: ["g1"] }), lensLabel);
+    const groups = buildChipGroups(lensState({ occupationGroup: ["g1"] }), lensLabel, DISTANS);
     expect(lensGroup(groups, "yrke")).toEqual({
       kind: "static",
       id: "yrke",
@@ -299,6 +310,7 @@ describe("buildChipGroups (#2366)", () => {
         municipality: ["m2"],
       }),
       lensLabel,
+      DISTANS,
     );
     expect(groups.map((g) => [g.id, g.kind])).toEqual([
       ["ort", "static"],
@@ -319,18 +331,19 @@ describe("buildChipGroups (#2366)", () => {
         { municipality: ["m1"], occupationGroup: ["g1"] },
       ),
       lensLabel,
+      DISTANS,
     );
     expect(lensGroup(groups, "ort")).toMatchObject({ allCount: 2, allPressed: true });
     expect(lensGroup(groups, "yrke")).toBeUndefined();
   });
 
   it("a value a hand-edited URL repeats is one chip", () => {
-    const groups = buildChipGroups(lensState({ municipality: ["m1", "m1"] }), lensLabel);
+    const groups = buildChipGroups(lensState({ municipality: ["m1", "m1"] }), lensLabel, DISTANS);
     expect(lensGroup(groups, "ort")).toMatchObject({ kind: "static", chips: [{ value: "m1" }] });
   });
 
   it("no state, no rows", () => {
-    expect(buildChipGroups(lensState({}), lensLabel)).toEqual([]);
+    expect(buildChipGroups(lensState({}), lensLabel, DISTANS)).toEqual([]);
   });
 });
 
@@ -461,6 +474,26 @@ describe("applyLensClick (#2366)", () => {
       target: value("employmentType", "e2"),
       to: lensState({ employmentType: ["e2"] }, { employmentType: ["e1"] }),
     },
+    {
+      name: "a Yrke click leaves an active Distans active",
+      from: lensState({ municipality: ["m1"], remote: true, occupationGroup: ["g1", "g2"] }),
+      group: "yrke",
+      target: value("occupationGroup", "g1"),
+      to: lensState(
+        { municipality: ["m1"], remote: true, occupationGroup: ["g1"] },
+        { occupationGroup: ["g2"] },
+      ),
+    },
+    {
+      name: "a Yrke click leaves a set-aside Distans set aside",
+      from: lensState({ municipality: ["m1"], occupationGroup: ["g1", "g2"] }, { remote: true }),
+      group: "yrke",
+      target: value("occupationGroup", "g1"),
+      to: lensState(
+        { municipality: ["m1"], occupationGroup: ["g1"] },
+        { remote: true, occupationGroup: ["g2"] },
+      ),
+    },
   ];
 
   it.each(rows)("$name", ({ from, group, target, to }) => {
@@ -470,7 +503,6 @@ describe("applyLensClick (#2366)", () => {
   it("leaves every other field of the state as it was", () => {
     const from: JobbUrlState = {
       ...lensState({ municipality: ["m1", "m2"], q: "java", worktimeExtent: ["w1"] }),
-      remote: true,
       junior: true,
       employer: ["5560000000"],
       matchGrades: ["Strong"],
@@ -506,78 +538,200 @@ describe("applyLensClick over click sequences (#2366)", () => {
       return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
     };
   }
-  const groupIds = Object.keys(LENS_GROUPS) as LensGroupId[];
+  const groupIds = Object.keys(LENS_VALUE_AXES) as LensGroupId[];
+  const axesOf = (id: LensGroupId): ReadonlyArray<LensValueAxis> => LENS_VALUE_AXES[id];
+  const valuesOf = (s: JobbUrlState, id: LensGroupId) =>
+    axesOf(id).flatMap((axis) =>
+      [
+        ...activeLensValues(s, axis),
+        ...parkedLensValues(s.parked ?? EMPTY_PARKED, axis),
+      ].map((v) => ({ axis, v })),
+    );
   const union = (s: JobbUrlState, id: LensGroupId) =>
-    LENS_GROUPS[id].flatMap((axis) => [...s[axis], ...(s.parked ?? EMPTY_PARKED)[axis]]).sort();
+    valuesOf(s, id)
+      .map(({ v }) => v)
+      .sort();
+  const chipOrder = (s: JobbUrlState) =>
+    buildChipGroups(s, lensLabel, DISTANS).map((g) => [g.id, g.chips.map((c) => `${c.axis}:${c.value}`)]);
 
   it.each([1, 2, 3, 4, 5])("seed %i: a group never gains or loses a value, and stays normalised", (seed) => {
     const next = random(seed);
     let state = lensState({
       region: ["r1"],
       municipality: ["m1", "m2", "m3"],
+      remote: true,
       occupationGroup: ["g1", "g2"],
       occupationName: ["n1"],
       employmentType: ["e1", "e2"],
     });
     const unions = Object.fromEntries(groupIds.map((id) => [id, union(state, id)]));
+    const order = chipOrder(state);
     for (let step = 0; step < 200; step++) {
       const id = groupIds[Math.floor(next() * groupIds.length)]!;
-      const values = LENS_GROUPS[id].flatMap((axis) =>
-        [...state[axis], ...(state.parked ?? EMPTY_PARKED)[axis]].map((v) => ({ axis, v })),
-      );
+      const values = valuesOf(state, id);
       const pick = Math.floor(next() * (values.length + 1));
       const target: LensTarget =
         pick === values.length
           ? { kind: "all" }
           : { kind: "value", axis: values[pick]!.axis, value: values[pick]!.v };
-      state = applyLensClick(state, id, target) ?? state;
+      const prev = state;
+      const clicked = applyLensClick(state, id, target);
+      // #2395 — every click that changes the state is a lens move, Distans's included.
+      if (clicked !== null) expect(isLensMove(prev, clicked)).toBe(true);
+      state = clicked ?? state;
 
       const parked = state.parked ?? EMPTY_PARKED;
       expect(normalizeParked(state, parked)).toEqual(parked);
+      expect(state.remote && parked.remote).toBe(false);
       for (const gid of groupIds) {
         expect(union(state, gid)).toEqual(unions[gid]);
-        const hasActive = LENS_GROUPS[gid].some((axis) => state[axis].length > 0);
-        const hasParked = LENS_GROUPS[gid].some((axis) => parked[axis].length > 0);
+        const hasActive = axesOf(gid).some((axis) => activeLensValues(state, axis).length > 0);
+        const hasParked = axesOf(gid).some((axis) => parkedLensValues(parked, axis).length > 0);
         expect(hasParked && !hasActive).toBe(false);
       }
       if (target.kind === "all") {
-        expect(LENS_GROUPS[id].every((axis) => parked[axis].length === 0)).toBe(true);
+        expect(axesOf(id).every((axis) => parkedLensValues(parked, axis).length === 0)).toBe(true);
       }
+      // A lens click never moves a chip, so each keeps its DOM node and its focus.
+      expect(chipOrder(state)).toEqual(order);
+      // The URL carries the parked state whole, Distans included.
+      const query = new URLSearchParams(buildJobbHref(state).split("?")[1] ?? "");
+      expect(parseParkedParams(Object.fromEntries(query), state)).toEqual(parked);
     }
   });
 });
 
-describe("Distans in the Ort row (#2366, senior-cto-advisor ruling 1)", () => {
-  it("rides the Ort row as an element of its own, outside Alla's count", () => {
-    const state = { ...lensState({ municipality: ["m1", "m2"] }), remote: true };
-    expect(lensGroup(buildChipGroups(state, lensLabel), "ort")).toMatchObject({
+describe("Distans is a value of the Ort row (#2395)", () => {
+  const distans = (pressed: boolean) => ({
+    axis: "remote",
+    value: DISTANS_CHIP_ID,
+    label: DISTANS,
+    pressed,
+  });
+
+  it("counts in Alla and comes after the places", () => {
+    const state = lensState({ municipality: ["m1", "m2"], remote: true });
+    expect(lensGroup(buildChipGroups(state, lensLabel, DISTANS), "ort")).toEqual({
       kind: "lens",
-      allCount: 2,
-      remote: true,
+      id: "ort",
+      allCount: 3,
+      allPressed: true,
+      chips: [
+        { axis: "municipality", value: "m2", label: "Ale", pressed: false },
+        { axis: "municipality", value: "m1", label: "Öckerö", pressed: false },
+        distans(false),
+      ],
     });
   });
 
-  it("a Distans-only place filter still renders the Ort row", () => {
-    const state = { ...lensState({}), remote: true };
-    expect(buildChipGroups(state, lensLabel)).toEqual([
-      { kind: "static", id: "ort", chips: [], remote: true },
+  it("one place and Distans can be narrowed", () => {
+    const state = lensState({ municipality: ["m1"], remote: true });
+    expect(lensGroup(buildChipGroups(state, lensLabel, DISTANS), "ort")).toMatchObject({
+      kind: "lens",
+      allCount: 2,
+    });
+  });
+
+  it("Distans alone has nothing to narrow, so its chip is static", () => {
+    expect(buildChipGroups(lensState({ remote: true }), lensLabel, DISTANS)).toEqual([
+      {
+        kind: "static",
+        id: "ort",
+        chips: [{ axis: "remote", value: DISTANS_CHIP_ID, label: DISTANS }],
+      },
     ]);
   });
 
-  it("a lens click keeps Distans on, and the narrowed row still shows it", () => {
-    const state = { ...lensState({ municipality: ["m1", "m2"] }), remote: true };
-    const next = applyLensClick(state, "ort", { kind: "value", axis: "municipality", value: "m1" });
-    expect(next?.remote).toBe(true);
-    expect(lensGroup(buildChipGroups(next!, lensLabel), "ort")).toMatchObject({
-      allPressed: false,
-      remote: true,
-    });
+  it("a set-aside Distans shows unpressed in a narrowed row", () => {
+    const state = lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true });
+    const ort = lensGroup(buildChipGroups(state, lensLabel, DISTANS), "ort");
+    expect(ort).toMatchObject({ kind: "lens", allCount: 3, allPressed: false });
+    expect(ort?.chips.at(-1)).toEqual(distans(false));
   });
 
   it("no other row carries it", () => {
-    const state = { ...lensState({ occupationGroup: ["g1", "g2"] }), remote: true };
-    const yrke = lensGroup(buildChipGroups(state, lensLabel), "yrke");
-    expect(yrke && "remote" in yrke).toBe(false);
+    const state = lensState({ occupationGroup: ["g1", "g2"], remote: true });
+    const yrke = lensGroup(buildChipGroups(state, lensLabel, DISTANS), "yrke");
+    expect(yrke?.chips.map((c) => c.axis)).toEqual(["occupationGroup", "occupationGroup"]);
+  });
+
+  const toDistans: LensTarget = { kind: "value", axis: "remote", value: DISTANS_CHIP_ID };
+  const toPlace = (value: string): LensTarget => ({ kind: "value", axis: "municipality", value });
+  const rows: { name: string; from: JobbUrlState; target: LensTarget; to: JobbUrlState | null }[] = [
+    {
+      name: "a place in the all-state sets Distans aside with the other places",
+      from: lensState({ municipality: ["m1", "m2"], remote: true }),
+      target: toPlace("m1"),
+      to: lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true }),
+    },
+    {
+      name: "Distans in the all-state keeps only Distans and sets the places aside",
+      from: lensState({ municipality: ["m1", "m2"], remote: true }),
+      target: toDistans,
+      to: lensState({ remote: true }, { municipality: ["m1", "m2"] }),
+    },
+    {
+      name: "a place comes back beside Distans",
+      from: lensState({ remote: true }, { municipality: ["m1", "m2"] }),
+      target: toPlace("m1"),
+      to: lensState({ municipality: ["m1"], remote: true }, { municipality: ["m2"] }),
+    },
+    {
+      name: "a set-aside Distans comes back beside a place",
+      from: lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true }),
+      target: toDistans,
+      to: lensState({ municipality: ["m1"], remote: true }, { municipality: ["m2"] }),
+    },
+    {
+      name: "a pressed Distans is set aside while a place stays active",
+      from: lensState({ municipality: ["m1"], remote: true }, { municipality: ["m2"] }),
+      target: toDistans,
+      to: lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true }),
+    },
+    {
+      name: "Distans as the only active value returns the row to Alla",
+      from: lensState({ remote: true }, { municipality: ["m1", "m2"] }),
+      target: toDistans,
+      to: lensState({ municipality: ["m1", "m2"], remote: true }),
+    },
+    {
+      name: "Alla brings a set-aside Distans back",
+      from: lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true }),
+      target: { kind: "all" },
+      to: lensState({ municipality: ["m1", "m2"], remote: true }),
+    },
+    {
+      name: "Distans alone has nothing to narrow",
+      from: lensState({ remote: true }),
+      target: toDistans,
+      to: null,
+    },
+    {
+      name: "Distans is no value of another group",
+      from: lensState({ occupationGroup: ["g1", "g2"], remote: true }),
+      target: toDistans,
+      to: null,
+    },
+  ];
+
+  it.each(rows)("$name", ({ from, target, to }) => {
+    const group = from.occupationGroup.length > 0 ? "yrke" : "ort";
+    expect(applyLensClick(from, group, target)).toEqual(to);
+  });
+
+  it("the URL says which: a narrowed place drops distans and parks it", () => {
+    const from = lensState({ municipality: ["m1", "m2"], remote: true });
+    const place = applyLensClick(from, "ort", toPlace("m1"));
+    expect(place && buildJobbHref(place)).toBe(
+      "/jobb?municipality=m1&parkedMunicipality=m2&parkedDistans=on",
+    );
+    const remoteOnly = applyLensClick(from, "ort", toDistans);
+    expect(remoteOnly && buildJobbHref(remoteOnly)).toBe("/jobb?distans=on&parkedMunicipality=m1.m2");
+  });
+
+  it("the labels read never sees Distans or a flag", () => {
+    const state = lensState({ municipality: ["m1"] }, { municipality: ["m2"], remote: true });
+    expect(chipConceptIds(state)).toEqual(["m1", "m2"]);
   });
 });
 
@@ -588,7 +742,7 @@ describe("a parked value an active value covers (#2366, senior-cto-advisor rulin
     // Narrowed to m2 with m1 parked, then the popover adds m1's region r1; the popover's own writer
     // keeps parked values it does not know are covered.
     const state = lensState({ municipality: ["m2"], region: ["r1"] }, { municipality: ["m1"] });
-    expect(lensGroup(buildChipGroups(state, lensLabel, parents), "ort")).toMatchObject({
+    expect(lensGroup(buildChipGroups(state, lensLabel, DISTANS, parents), "ort")).toMatchObject({
       allCount: 2,
       allPressed: true,
     });
@@ -642,12 +796,27 @@ describe("isLensMove (#2366)", () => {
   it("a value added or removed is not", () => {
     expect(isLensMove(all, lensState({ municipality: ["m1"], q: "java" }))).toBe(false);
     expect(isLensMove(all, lensState({ municipality: ["m1", "m2", "m3"], q: "java" }))).toBe(false);
+    // #2395 — Distans is an Ort value, so turning it on adds one.
+    expect(isLensMove(all, { ...all, remote: true })).toBe(false);
   });
 
   it("a change outside the lens groups is not, even with a lens move beside it", () => {
     const next = applyLensClick(all, "ort", { kind: "value", axis: "municipality", value: "m1" })!;
     expect(isLensMove(all, { ...next, q: "kotlin" })).toBe(false);
-    expect(isLensMove(all, { ...next, remote: true })).toBe(false);
+    expect(isLensMove(all, { ...next, junior: true })).toBe(false);
+  });
+
+  // #2395 — the hero leaves "Spara sökningen" alone for it, as for any lens click.
+  it("a click that moves only Distans is one", () => {
+    const from = lensState({ municipality: ["m1"], remote: true }, { municipality: ["m2"] });
+    const next = applyLensClick(from, "ort", {
+      kind: "value",
+      axis: "remote",
+      value: DISTANS_CHIP_ID,
+    })!;
+    expect(next.municipality).toEqual(from.municipality);
+    expect(isLensMove(from, next)).toBe(true);
+    expect(isLensMove(next, from)).toBe(true);
   });
 
   // code-reviewer Major 1 (PR #2372): a lens click that drops a covered value is still one.

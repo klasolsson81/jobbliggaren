@@ -622,6 +622,7 @@ describe("sameUrlState #2366 (set-aside chips are no part of the search)", () =>
           occupationGroup: [],
           occupationName: [],
           employmentType: [],
+          remote: false,
         },
       }),
     ).toBe(true);

@@ -381,6 +381,7 @@ describe("/jobb — set-aside chips", () => {
       municipality: "m1",
       parkedMunicipality: "m2.m1",
       parkedOccupationGroup: "og2",
+      parkedDistans: "on",
     });
 
     const expected = {
@@ -389,11 +390,24 @@ describe("/jobb — set-aside chips", () => {
       occupationGroup: [],
       occupationName: [],
       employmentType: [],
+      remote: true,
     };
     expect(resultsProps).toHaveProperty("urlState.parked", expected);
     expect(chipPanelProps).toHaveProperty("urlState.parked", expected);
     expect(heroSearchProps).toHaveProperty("parked", expected);
     expect(heroFiltersProps).toHaveProperty("parked", expected);
+  });
+
+  // #2395 — Distans is an Ort value: active, it keeps Ort's set-aside places; it is never set aside
+  // beside itself.
+  it("reads Distans into the Ort group", async () => {
+    ads = [];
+    resultsProps = null;
+    await renderPage({ distans: "on", parkedMunicipality: "m1", parkedDistans: "on" });
+
+    expect(resultsProps).toHaveProperty("urlState.remote", true);
+    expect(resultsProps).toHaveProperty("urlState.parked.municipality", ["m1"]);
+    expect(resultsProps).toHaveProperty("urlState.parked.remote", false);
   });
 });
 

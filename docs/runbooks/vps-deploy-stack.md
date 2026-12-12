@@ -862,7 +862,7 @@ Re-create, never `docker restart`: the variables are read at container creation.
 - `Auth__RegistrationsOpen` in the running api container;
 - the number of accounts, and whether every one is the controller's;
 - `count(*)` of `identity."AspNetUserLogins"`, expected 0 before the first Google login;
-- the web start: a 302 to `https://accounts.google.com/o/oauth2/v2/auth` with exactly `client_id`,
+- the web start: the document the start answers with, read as in row 14, targeting `https://accounts.google.com/o/oauth2/v2/auth` with exactly `client_id`,
   `code_challenge`, `code_challenge_method`, `prompt`, `redirect_uri`, `response_type`, `scope` and `state`:
   `prompt=select_account consent`, `scope=openid email`, S256, the box's callback and no `access_type`; and the
   flow cookie's attributes;
@@ -950,7 +950,7 @@ sudo flock -n /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggare
   local part alone (security-auditor m-4 on #1882);
 - `identity."AspNetUserLogins"` grouped by `login_provider`;
 - the providers list, read from inside the web container, expected `["google","linkedin","github"]`;
-- the web start: a 302 to `https://github.com/login/oauth/authorize` with exactly `client_id`,
+- the web start: the document the start answers with, read as in row 14, targeting `https://github.com/login/oauth/authorize` with exactly `client_id`,
   `code_challenge`, `code_challenge_method`, `prompt`, `redirect_uri`, `scope` and `state`:
   `prompt=select_account`, `scope=user:email`, S256, no `offline_access`, the box's callback; and the flow
   cookie's attributes;
@@ -1023,7 +1023,7 @@ sudo flock -n /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggare
   restore window, expected 0 (`account-deletion.md` §3.3);
 - `public.job_seekers` rows carrying the new `privacy_policy_version`;
 - the providers list, read from inside the web container, expected `["google","linkedin","github"]`;
-- the web start: a 302 to `https://www.linkedin.com/oauth/v2/authorization` with exactly
+- the web start: the document the start answers with, read as in row 14, targeting `https://www.linkedin.com/oauth/v2/authorization` with exactly
   `response_type=code`, `client_id`, the box's callback as `redirect_uri`, `scope=openid email` and
   `state`, and neither `nonce` nor `code_challenge`; and the flow cookie's attributes;
 - the Chapter V readings above, and the app's registered redirect URLs.

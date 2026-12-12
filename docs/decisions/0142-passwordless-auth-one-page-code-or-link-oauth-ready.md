@@ -899,7 +899,7 @@ form; none of them is re-asked.
 - Otherwise it calls the api with the forwarded headers. It checks that the authorization request points at the
   provider's one endpoint and carries the state the api returned. Then it sets `__Host-jobbliggaren_oauth` (HttpOnly,
   Secure, Lax, Path=/, 600 s) and answers a 302 to the provider with `no-store`. Any failure sends the browser to
-  `/logga-in` with a notice.
+  `/logga-in` with a notice. *(Superseded in Amendment 2026-12-12 (#2397).)*
 - **The callback** answers every branch with 200 and the continuation document, never a 3xx and never a 5xx. It
   compares the state cookie with the query's state through equal-length SHA-256 digests in constant time, and clears
   the cookie on every branch. A provider's `error`, or a missing or mismatched cookie, reaches no backend.
@@ -933,7 +933,7 @@ form; none of them is re-asked.
   on the code step is titled *"Logga in med {provider}"*, in its h1 and its title (`design-reviewer` Blocker 1, M7).
 - The two external notices name their provider: *"{provider} kan inte intyga din e-postadress"* and
   *"Inloggningen med {provider} slutfördes inte"*. The flow schema admits a provider on a notice exactly when it is
-  one of these two.
+  one of these two. *(Superseded in Amendment 2026-12-12 (#2397).)*
 
 **Chapter V: this product's one transfer to a third country.**
 - Google is an independent controller, never a processor.
@@ -3376,7 +3376,7 @@ while `DARK_MODE_ENABLED` is `false`.
   dimming (contrast ≥ 4.5:1 in both themes); `type="button"`. No provider mark while inactive: the
   row is the text "Fortsätt med {provider}" with a trailing "Kommer snart", its accessible name
   computed from that content, in the order Google, LinkedIn, GitHub. An active row is an `<a href>` to the
-  start, never a form and never `next/link`, with the provider's official mark (Amendment 2026-09-26 (15)).
+  start, never a form and never `next/link`, with the provider's official mark (Amendment 2026-09-26 (15)). *(Superseded in Amendment 2026-12-12 (#2397).)*
 - **Code step** (design M3/M4; the boxes Klas's, Amendment 2026-09-24 (9)): ONE `<input>` with a visible label
   "Sexsiffrig kod", `autocomplete="one-time-code"`, `inputmode="numeric"`, `maxLength=6`, `pattern="^\d+$"`,
   `aria-describedby`, no placeholder, drawn as six joined `aria-hidden` boxes that hold no name, value or tab stop
@@ -3948,8 +3948,7 @@ user agent and headers were not measured (the edge logs no non-5xx request).
   post's `Origin` is `null`, and the start refuses it.
 
 **What does not change.** The api, `ExternalLoginPolicy.StartBudget` and its one subject, and
-`security-auditor`'s signature on them (Amendment (17)). A client that posts with a forged `Origin` from more than
-one address can still spend the budget; that is the residual Amendment (17) accepts.
+`security-auditor`'s signature on them (Amendment (17)). A client that posts with a forged `Origin` can still spend the budget; that is the residual Amendment (17) accepts.
 
 **Rejected.** Requiring Fetch Metadata on the `GET` (it rests on an unmeasured property of the client, a headless
 browser's own navigation passes it, and it takes external login from browsers that send none); widening

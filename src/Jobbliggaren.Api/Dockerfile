@@ -44,7 +44,7 @@ RUN --mount=type=secret,id=sixlabors_license,required=true dotnet publish src/Jo
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble AS runtime
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends --only-upgrade libssl3t64 openssl \
+    && apt-get install -y --no-install-recommends --only-upgrade libssl3t64 openssl libc6 libc-bin \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

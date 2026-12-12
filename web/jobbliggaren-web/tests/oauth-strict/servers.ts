@@ -11,9 +11,8 @@ import { join } from "node:path";
  * the front proxy (`localhost`), which forwards to `next start` and records what each request carried,
  * and to the provider stub on `127.0.0.1`, a different site, so a chain through it is cross-site.
  *
- * A browser follows a 3xx without asking Playwright's routes, so the start's redirect to Google cannot
- * be intercepted in the browser. The proxy rewrites it to the stub instead, and refuses any other
- * redirect off the machine.
+ * The start answers a document whose refresh and link point at Google. The proxy rewrites that address
+ * to the stub in the document, and refuses any redirect off the machine.
  *
  * The proxy serves https with a throwaway certificate made by `openssl`: WebKit stores no `Secure`
  * cookie over plain http, not even on localhost, and every cookie measured here is `__Host-`.
@@ -24,12 +23,14 @@ export const APP_ORIGIN = `https://localhost:${HARNESS_PORTS.proxy}`;
 export const IDP_ORIGIN = `http://127.0.0.1:${HARNESS_PORTS.idp}`;
 export const AUTHORIZATION_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 export const CALLBACK_PATH = "/api/auth/oauth/google/callback";
+export const START_PATH = "/api/auth/oauth/google/start";
 export const SESSION_ID = "harness-session";
 
 export const PROBE_COOKIE = "__Host-harness_probe";
 export const REFUSED_EXTERNAL_PATH = "/__control/refused-external";
 
 export type Recorded = {
+  readonly method: string;
   readonly path: string;
   readonly cookies: Readonly<Record<string, string>>;
   readonly referer: string | null;
@@ -174,18 +175,22 @@ export async function startHarness(): Promise<Harness> {
     },
   };
 
-  /** The start's redirect goes to the stub; nothing else may leave the machine. */
+  /** No redirect may leave the machine. */
   function contained(location: string | undefined): string | undefined {
     if (location === undefined || location.startsWith("/")) return location;
-    const target = new URL(location);
-    if (`${target.origin}${target.pathname}` === AUTHORIZATION_ENDPOINT) return `${IDP_ORIGIN}/authorize${target.search}`;
-    return target.origin === APP_ORIGIN ? location : REFUSED_EXTERNAL_PATH;
+    return new URL(location).origin === APP_ORIGIN ? location : REFUSED_EXTERNAL_PATH;
   }
 
   const proxy = createTlsServer(localhostCertificate(), (request, response) => {
     const path = request.url ?? "/";
     const record = (setCookies: readonly string[]) =>
-      requests.push({ path, cookies: cookiesOf(request), referer: request.headers.referer ?? null, setCookies });
+      requests.push({
+        method: request.method ?? "",
+        path,
+        cookies: cookiesOf(request),
+        referer: request.headers.referer ?? null,
+        setCookies,
+      });
 
     // The controls of branches (ii) and (iii): a Strict cookie set on a 302, and the hop after it.
     if (path === "/__control/same-site-page") {
@@ -205,8 +210,17 @@ export async function startHarness(): Promise<Harness> {
       return response.end(path);
     }
 
+    // The start's document is read whole so the provider's address in it can be rewritten, so it is asked
+    // for uncompressed.
+    const isStart = path.startsWith(START_PATH);
     const upstream = forward(
-      { host: "127.0.0.1", port: HARNESS_PORTS.next, method: request.method, path, headers: request.headers },
+      {
+        host: "127.0.0.1",
+        port: HARNESS_PORTS.next,
+        method: request.method,
+        path,
+        headers: isStart ? { ...request.headers, "accept-encoding": "identity" } : request.headers,
+      },
       (answer) => {
         let setCookies = [...(answer.headers["set-cookie"] ?? [])];
         if (harness.strictStateCookie) {
@@ -219,8 +233,22 @@ export async function startHarness(): Promise<Harness> {
         const location = contained(answer.headers.location);
         if (location === undefined) delete headers.location;
         else headers.location = location;
-        response.writeHead(answer.statusCode ?? 502, headers);
-        answer.pipe(response);
+        if (!isStart) {
+          response.writeHead(answer.statusCode ?? 502, headers);
+          answer.pipe(response);
+          return;
+        }
+        const chunks: Buffer[] = [];
+        answer.on("data", (chunk: Buffer) => chunks.push(chunk));
+        answer.on("end", () => {
+          const body = Buffer.from(
+            Buffer.concat(chunks).toString("utf8").replaceAll(AUTHORIZATION_ENDPOINT, `${IDP_ORIGIN}/authorize`),
+            "utf8"
+          );
+          delete headers["transfer-encoding"];
+          response.writeHead(answer.statusCode ?? 502, { ...headers, "content-length": String(body.byteLength) });
+          response.end(body);
+        });
       }
     );
     request.pipe(upstream);

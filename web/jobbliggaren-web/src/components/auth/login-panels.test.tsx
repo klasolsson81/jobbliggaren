@@ -99,6 +99,8 @@ describe("LoginFlowNotice", () => {
     ["externalNotCompleted", "google", "Inloggningen med Google slutfördes inte", "Försök igen med Google, eller skriv in din e-postadress nedan."],
     ["externalUnverified", "linkedin", "LinkedIn kan inte intyga din e-postadress", "Logga in med en kod i stället: skriv in din e-postadress nedan."],
     ["externalNotCompleted", "linkedin", "Inloggningen med LinkedIn slutfördes inte", "Försök igen med LinkedIn, eller skriv in din e-postadress nedan."],
+    ["externalUnavailable", "google", "Inloggning med Google går inte just nu", "Försök igen om en stund, eller logga in med en kod: skriv in din e-postadress nedan."],
+    ["externalUnavailable", "github", "Inloggning med GitHub går inte just nu", "Försök igen om en stund, eller logga in med en kod: skriv in din e-postadress nedan."],
   ] as const)("%s names its provider (%s) and the remedy on THIS page, and takes focus", async (notice, provider, title, body) => {
     render(<LoginFlowNotice notice={notice} provider={provider} />);
 

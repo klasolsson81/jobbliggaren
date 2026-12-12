@@ -1,5 +1,6 @@
 /**
- * The page an external login's callback answers with, whatever the outcome (ADR 0142 D8, #1744).
+ * The page an external login's callback answers with, whatever the outcome, and its start when a flow
+ * began (ADR 0142 D8, #1744, #2397).
  *
  * A 200 document rather than a redirect: the callback arrives as a cross-site navigation, and a
  * `Strict` cookie set on a 3xx inside that chain is not sent on the next hop. From this document the
@@ -37,7 +38,7 @@ export type ContinuationDocument = {
   readonly title: string;
   readonly heading: string;
   readonly continueLabel: string;
-  /** A same-site path. */
+  /** A same-site path, or the provider's authorization request the start validated. */
   readonly target: string;
 };
 

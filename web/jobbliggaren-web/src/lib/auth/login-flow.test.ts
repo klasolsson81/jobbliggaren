@@ -46,14 +46,17 @@ describe("the login flow cookie value", () => {
     ["outcome, via Google", { phase: "outcome", result: { outcome: "registrationClosed" }, via: "google" }],
     ["notice, Google could not vouch", { phase: "notice", notice: "externalUnverified", provider: "google" }],
     ["notice, Google not completed", { phase: "notice", notice: "externalNotCompleted", provider: "google" }],
+    ["notice, Google not available", { phase: "notice", notice: "externalUnavailable", provider: "google" }],
     ["consent, via GitHub", { phase: "consent", grantToken: "sample-grant", next: "", via: "github" }],
     ["outcome, via GitHub", { phase: "outcome", result: { outcome: "accountUnavailable" }, via: "github" }],
     ["notice, GitHub could not vouch", { phase: "notice", notice: "externalUnverified", provider: "github" }],
     ["notice, GitHub not completed", { phase: "notice", notice: "externalNotCompleted", provider: "github" }],
+    ["notice, GitHub not available", { phase: "notice", notice: "externalUnavailable", provider: "github" }],
     ["consent, via LinkedIn", { phase: "consent", grantToken: "sample-grant", next: "", via: "linkedin" }],
     ["outcome, via LinkedIn", { phase: "outcome", result: { outcome: "accountUnavailable" }, via: "linkedin" }],
     ["notice, LinkedIn could not vouch", { phase: "notice", notice: "externalUnverified", provider: "linkedin" }],
     ["notice, LinkedIn not completed", { phase: "notice", notice: "externalNotCompleted", provider: "linkedin" }],
+    ["notice, LinkedIn not available", { phase: "notice", notice: "externalUnavailable", provider: "linkedin" }],
   ])("round-trips the %s phase", (_label, flow) => {
     expect(decodeLoginFlow(encodeLoginFlow(flow))).toEqual(flow);
   });

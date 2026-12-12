@@ -9,6 +9,8 @@ import {
   LOGIN_LINK_ROUTE_HEADERS,
   OAUTH_CALLBACK_ROUTE,
   OAUTH_CALLBACK_ROUTE_HEADERS,
+  OAUTH_START_ROUTE,
+  OAUTH_START_ROUTE_HEADERS,
 } from "./src/lib/security/security-headers";
 import { pageExtensionsFor } from "./src/lib/admin-preview/gate.cjs";
 
@@ -104,6 +106,10 @@ const nextConfig: NextConfig = {
       {
         source: OAUTH_CALLBACK_ROUTE,
         headers: OAUTH_CALLBACK_ROUTE_HEADERS.map((h) => ({ ...h })),
+      },
+      {
+        source: OAUTH_START_ROUTE,
+        headers: OAUTH_START_ROUTE_HEADERS.map((h) => ({ ...h })),
       },
     ];
   },

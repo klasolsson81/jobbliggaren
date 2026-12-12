@@ -862,7 +862,7 @@ Re-create, never `docker restart`: the variables are read at container creation.
 - `Auth__RegistrationsOpen` in the running api container;
 - the number of accounts, and whether every one is the controller's;
 - `count(*)` of `identity."AspNetUserLogins"`, expected 0 before the first Google login;
-- the web start: a 302 to `https://accounts.google.com/o/oauth2/v2/auth` with exactly `client_id`,
+- the web start: the document the start answers with, read as in row 14, targeting `https://accounts.google.com/o/oauth2/v2/auth` with exactly `client_id`,
   `code_challenge`, `code_challenge_method`, `prompt`, `redirect_uri`, `response_type`, `scope` and `state`:
   `prompt=select_account consent`, `scope=openid email`, S256, the box's callback and no `access_type`; and the
   flow cookie's attributes;
@@ -950,7 +950,7 @@ sudo flock -n /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggare
   local part alone (security-auditor m-4 on #1882);
 - `identity."AspNetUserLogins"` grouped by `login_provider`;
 - the providers list, read from inside the web container, expected `["google","linkedin","github"]`;
-- the web start: a 302 to `https://github.com/login/oauth/authorize` with exactly `client_id`,
+- the web start: the document the start answers with, read as in row 14, targeting `https://github.com/login/oauth/authorize` with exactly `client_id`,
   `code_challenge`, `code_challenge_method`, `prompt`, `redirect_uri`, `scope` and `state`:
   `prompt=select_account`, `scope=user:email`, S256, no `offline_access`, the box's callback; and the flow
   cookie's attributes;
@@ -1023,7 +1023,7 @@ sudo flock -n /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggare
   restore window, expected 0 (`account-deletion.md` §3.3);
 - `public.job_seekers` rows carrying the new `privacy_policy_version`;
 - the providers list, read from inside the web container, expected `["google","linkedin","github"]`;
-- the web start: a 302 to `https://www.linkedin.com/oauth/v2/authorization` with exactly
+- the web start: the document the start answers with, read as in row 14, targeting `https://www.linkedin.com/oauth/v2/authorization` with exactly
   `response_type=code`, `client_id`, the box's callback as `redirect_uri`, `scope=openid email` and
   `state`, and neither `nonce` nor `code_challenge`; and the flow cookie's attributes;
 - the Chapter V readings above, and the app's registered redirect URLs.
@@ -1234,7 +1234,7 @@ one on every HTTPS response, including Next-served and Caddy-owned responses (RF
 | 11 | Session | `setkey SITE_ADMISSION open; sudo grep -qx 'SITE_ADMISSION=open' "$E" && preflight && apply` | `reconcile complete`; `verdict: consistent` on step 10's `source` | R1, then step 10 again: a release that landed in between opened on copy step 10 never read |
 | 12 | Session, operator's machine | `curl -s -o /dev/null -w '%{http_code}\n'` on `https://jobbliggaren.se/` and `/kontaktperson-i-annons`, no credentials | `200` on both — M1's anonymous 200. **Only a 200 proves the switch:** a mistyped value keeps the gate, and its 401 is indistinguishable from never having switched | R1 if anything else |
 | 13 | Session, operator's machine | Gate M-5a with admission open, on Caddy's own responses (C6): `heads` on the apex `/`, on `/.well-known/acme-challenge/probe`, on step 8's two `https://` redirects, and on a protected deep link (`/oversikt`) | `200` with one HSTS line; the ACME `404` with one HSTS line and `server: Caddy` (no Next headers); both `308` with path and query kept and one HSTS line; the deep link `3xx` to `/logga-in`. Every HSTS line reads `max-age=31536000` and nothing after it. A `503` while `web` is down is not induced live: `deploy/caddy/edge-modes.test.sh` proves it on the image, for this source and caddy v2.11.4 | R1 |
-| 14 | Session, operator's machine | For `google`, `github` and `linkedin`: `curl -s -D - -o /dev/null https://jobbliggaren.se/api/auth/oauth/<p>/start \| grep -i '^location' \| grep -o 'redirect_uri=[^&]*'` — the parameter alone | `redirect_uri=https%3A%2F%2Fjobbliggaren.se%2Fapi%2Fauth%2Foauth%2F<p>%2Fcallback` (`SITE_HOST` → `Email__BaseUrl` → every `redirect_uri`) | R1, then step 5's console |
+| 14 | Session, operator's machine | For `google`, `github` and `linkedin`: `curl -s -H 'Origin: https://jobbliggaren.se' --data '' https://jobbliggaren.se/api/auth/oauth/<p>/start \| grep -o 'redirect_uri=[^&]*' \| sort -u` — the parameter alone, read from the document the start answers with (a form post since #2397; a GET mints nothing and answers `303` to `/logga-in`) | `redirect_uri=https%3A%2F%2Fjobbliggaren.se%2Fapi%2Fauth%2Foauth%2F<p>%2Fcallback` (`SITE_HOST` → `Email__BaseUrl` → every `redirect_uri`) | R1, then step 5's console |
 | 15 | Session | `registration-gate.md`'s refused-registration probe with its baseline counts; the same account count before and after Klas's step 17 | `HTTP 503`, `Auth.RegistrationsClosed`; counts identical | R1 and STOPP: the closed registration this move relies on is not closed |
 | 16 | Session + `security-auditor` | Re-grade gate M-5b on the set below (column *after*) and N-1 arm (2) on its instrument below | No open Blocker. ADR 0050 §8's second review is not closed until this re-grade is recorded | A Blocker: R1 and STOPP to Klas, since it has no §9.6 route. A new Major: R1, and Klas decides |
 | 17 | Klas | Sign in on the apex with each provider and cancel each once (#734 row 12); try one email code and one OAuth identity that is not linked, both with addresses he holds — any other address fires (d) | Signed in on `jobbliggaren.se`; cancel lands on the apex; the two unknown identities create no account (step 15's count) | R1, then the provider's console |

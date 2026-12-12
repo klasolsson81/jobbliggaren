@@ -75,9 +75,9 @@ const outcomePhase = z.strictObject({
   via,
 });
 
-const EXTERNAL_NOTICES = ["externalUnverified", "externalNotCompleted"] as const;
+const EXTERNAL_NOTICES = ["externalUnverified", "externalNotCompleted", "externalUnavailable"] as const;
 
-/** An external login's two notices name their provider; no other notice carries one. */
+/** An external login's notices name their provider; no other notice carries one. */
 const noticePhase = z
   .strictObject({
     phase: z.literal("notice"),

@@ -142,16 +142,18 @@ describe("/logga-in", () => {
     beforeEach(() => mocks.getExternalLoginProviders.mockResolvedValue(["google"]));
 
     it("puts the providers first, then 'eller' and the address, with no persistence line and no lede", async () => {
-      const { container } = render(await page());
+      render(await page());
 
       const order = [
         screen.getByRole("heading", { level: 1, name: "Logga in eller skapa konto" }),
-        screen.getByRole("link", { name: "Fortsätt med Google" }),
+        screen.getByRole("button", { name: "Fortsätt med Google" }),
         screen.getByText("eller"),
         screen.getByLabelText("E-postadress"),
       ];
       for (let i = 1; i < order.length; i++) expect(follows(order[i - 1]!, order[i]!)).toBe(true);
-      expect(screen.getByText("eller").parentElement?.nextElementSibling).toBe(container.querySelector("form"));
+      expect(screen.getByText("eller").parentElement?.nextElementSibling).toBe(
+        screen.getByLabelText("E-postadress").closest("form")
+      );
       // ADR 0142 Amendment (19): removed by Klas's decision; security-auditor's Major 4 stands.
       expect(screen.queryByText(/Du förblir inloggad/)).not.toBeInTheDocument();
       expect(screen.queryByText(/Du loggar in med en kod/)).not.toBeInTheDocument();
@@ -163,20 +165,20 @@ describe("/logga-in", () => {
     it("gives the Google row no description, and keeps it out of the address form", async () => {
       render(await page());
 
-      const google = screen.getByRole("link", { name: "Fortsätt med Google" });
+      const google = screen.getByRole("button", { name: "Fortsätt med Google" });
       expect(google).not.toHaveAttribute("aria-describedby");
       expect(google).toHaveAccessibleDescription("");
-      expect(google.closest("form")).toBeNull();
+      expect(google.closest("form")).not.toBe(screen.getByLabelText("E-postadress").closest("form"));
     });
 
     it("carries next to the start as well as into the form", async () => {
-      const { container } = render(await page({ next: "/cv" }));
+      render(await page({ next: "/cv" }));
 
-      expect(screen.getByRole("link", { name: "Fortsätt med Google" })).toHaveAttribute(
-        "href",
-        "/api/auth/oauth/google/start?next=%2Fcv"
-      );
-      expect(container.querySelector('input[name="next"]')).toHaveValue("/cv");
+      const start = screen.getByRole("button", { name: "Fortsätt med Google" }).closest("form")!;
+      const address = screen.getByLabelText("E-postadress").closest("form")!;
+      expect(start).toHaveAttribute("action", "/api/auth/oauth/google/start");
+      expect(start.querySelector('input[name="next"]')).toHaveValue("/cv");
+      expect(address.querySelector('input[name="next"]')).toHaveValue("/cv");
     });
 
     it("shows a provider's notice under the h1, above the rows it points back to", async () => {
@@ -190,7 +192,7 @@ describe("/logga-in", () => {
 
       const notice = screen.getByRole("status");
       expect(notice).toHaveTextContent("Inloggningen med Google slutfördes inte");
-      expect(follows(notice, screen.getByRole("link", { name: "Fortsätt med Google" }))).toBe(true);
+      expect(follows(notice, screen.getByRole("button", { name: "Fortsätt med Google" }))).toBe(true);
     });
   });
 });

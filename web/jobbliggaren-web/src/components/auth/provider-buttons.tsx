@@ -3,22 +3,24 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
   EXTERNAL_PROVIDER_KEYS,
-  externalLoginStartHref,
+  externalLoginStartPath,
   type ExternalProviderKey,
 } from "@/lib/auth/external-login";
+import { cookieSafeNext } from "@/lib/auth/login-flow";
 
 // The three identity providers (ADR 0142 D8). A Server Component: a row that starts a login is a
-// link, and a row that does nothing needs no client code either.
+// native form, and a row that does nothing needs no client code either.
 //
 // An inactive row is `aria-disabled`, never `disabled`: a disabled button leaves the tab order and
 // the accessibility tree, and with it the one sentence that explains why nothing happens. What says
 // "not yet" is the text and the attribute, never `opacity`. Its outline hover is cancelled: a row
 // that lights up promises a press it cannot keep. It carries no mark.
 //
-// An active row is an `<a href>`, never a form and never `next/link`: the CSP's `form-action` would
-// refuse a form that navigates to the provider, and a prefetch must not start a flow. It carries the
-// provider's official mark, unmodified, where DESIGN.md §3 admits one. Its hover shows on the border, so
-// the mark's white ground matches the row in rest and in hover (design-reviewer D2).
+// An active row is a form that posts to the start, never a link: whatever reads the page follows a
+// link, and each start spends a budget every visitor shares (#2397). The start answers a document, so
+// the CSP's `form-action` is never asked about the provider. It carries the provider's official mark,
+// unmodified, where DESIGN.md §3 admits one. Its hover shows on the border, so the mark's white ground
+// matches the row in rest and in hover (design-reviewer D2).
 
 type Mark = { src: string; px: number; className: string };
 
@@ -48,10 +50,12 @@ export function ProviderButtons({
 }: {
   /** The providers the api registered; the rest stay inactive. */
   active?: readonly ExternalProviderKey[];
-  /** The post-login path, carried to the start as given; the start guards it. */
+  /** The post-login path, carried to the start in the form's body; the start guards it. */
   next?: string;
 }) {
   const t = useTranslations("pages");
+  // A path the start would drop is not sent: the form stays within the body the start reads.
+  const field = cookieSafeNext(next);
 
   // The Button primitive lifts every row to 44 px at ≤768 px (DESIGN.md §5).
   return (
@@ -75,12 +79,13 @@ export function ProviderButtons({
                 </span>
               </Button>
             ) : (
-              <Button
-                asChild
-                variant="outline"
-                className="h-auto min-h-10 w-full justify-center gap-3 px-3 py-1.5 text-center whitespace-normal hover:border-brand-700 hover:bg-background"
-              >
-                <a href={externalLoginStartHref(live, next)}>
+              <form action={externalLoginStartPath(live)} method="post">
+                {field === "" ? null : <input type="hidden" name="next" value={field} />}
+                <Button
+                  type="submit"
+                  variant="outline"
+                  className="h-auto min-h-10 w-full justify-center gap-3 px-3 py-1.5 text-center whitespace-normal hover:border-brand-700 hover:bg-background"
+                >
                   {mark === null ? null : (
                     <span aria-hidden="true" className="relative size-5 shrink-0 overflow-hidden">
                       <Image
@@ -95,8 +100,8 @@ export function ProviderButtons({
                     </span>
                   )}
                   <span>{t(`auth.passwordless.entry.providers.${live}`)}</span>
-                </a>
-              </Button>
+                </Button>
+              </form>
             )}
           </li>
         );

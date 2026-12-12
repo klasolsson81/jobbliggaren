@@ -190,3 +190,13 @@ export const OAUTH_CALLBACK_ROUTE_HEADERS: readonly HttpHeader[] = [
   { key: "Referrer-Policy", value: "no-referrer" },
   { key: "X-Robots-Tag", value: "noindex" },
 ];
+
+/**
+ * An external login's start (#2397) answers a form post with a document that sends the browser on to the
+ * provider. `no-referrer` on that document, so the provider is told nothing of the page the login began
+ * on. The page that carries the form keeps the global policy: under `no-referrer` a form post's `Origin`
+ * is `null`, and the start refuses it.
+ */
+export const OAUTH_START_ROUTE = "/api/auth/oauth/:provider/start";
+
+export const OAUTH_START_ROUTE_HEADERS: readonly HttpHeader[] = OAUTH_CALLBACK_ROUTE_HEADERS;

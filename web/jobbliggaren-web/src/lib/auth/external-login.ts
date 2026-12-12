@@ -23,8 +23,7 @@ export const AUTHORIZATION_ENDPOINTS: Readonly<Record<ExternalProviderKey, strin
   github: "https://github.com/login/oauth/authorize",
 };
 
-/** An `<a href>`, never a form and never `next/link`: a prefetch must not mint a flow. */
-export function externalLoginStartHref(provider: ExternalProviderKey, next: string): string {
-  const path = `/api/auth/oauth/${provider}/start`;
-  return next === "" ? path : `${path}?next=${encodeURIComponent(next)}`;
+/** Where a provider row's form posts. The post-login path travels in the form's body, never in this address. */
+export function externalLoginStartPath(provider: ExternalProviderKey): string {
+  return `/api/auth/oauth/${provider}/start`;
 }

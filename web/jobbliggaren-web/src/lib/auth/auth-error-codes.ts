@@ -21,6 +21,7 @@ export const AUTH_ERROR_CODES = {
   EmailChangeIncomplete: "Auth.EmailChangeIncomplete",
   SessionUnavailable: "Auth.SessionUnavailable",
   ExternalEmailUnverified: "Auth.ExternalEmailUnverified",
+  ExternalLoginStartsExhausted: "Auth.ExternalLoginStartsExhausted",
   InvalidCredentials: "Auth.InvalidCredentials",
   UserNotFound: "Auth.UserNotFound",
   AccountEmailChangeAdministratorTarget: "Auth.AccountEmailChangeAdministratorTarget",

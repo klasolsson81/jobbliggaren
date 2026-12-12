@@ -693,6 +693,10 @@
         "externalNotCompleted": {
           "title": "Logging in with {provider} was not completed",
           "body": "Try {provider} again, or enter your email address below."
+        },
+        "externalUnavailable": {
+          "title": "Logging in with {provider} is not available right now",
+          "body": "Try again in a while, or log in with a code: enter your email address below."
         }
       },
       "errors": {

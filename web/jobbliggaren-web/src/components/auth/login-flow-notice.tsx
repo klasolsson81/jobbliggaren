@@ -21,7 +21,7 @@ export function LoginFlowNotice({
   provider,
 }: {
   notice: Notice;
-  /** Set for an external login's two notices, which name it (#1744). */
+  /** Set for an external login's notices, which name it (#1744). */
   provider?: ExternalProviderKey;
 }) {
   const t = useTranslations("pages");

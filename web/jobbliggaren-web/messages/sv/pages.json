@@ -693,6 +693,10 @@
         "externalNotCompleted": {
           "title": "Inloggningen med {provider} slutfördes inte",
           "body": "Försök igen med {provider}, eller skriv in din e-postadress nedan."
+        },
+        "externalUnavailable": {
+          "title": "Inloggning med {provider} går inte just nu",
+          "body": "Försök igen om en stund, eller logga in med en kod: skriv in din e-postadress nedan."
         }
       },
       "errors": {

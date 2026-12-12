@@ -223,6 +223,7 @@ exceptions. The start writes a self-expiring anonymous record and a cookie, and 
 writes durably, and it cannot be a POST: a provider's `form_post` is a cross-site POST, which a Lax cookie does not
 ride. Its CSRF protection is the protocol's own, the state bound to the Lax `__Host-jobbliggaren_oauth` cookie
 (RFC 6749 §10.12). The binding holds on four conditions (security-auditor, 2026-09-25):
+*(The start left this list in Amendment 2026-12-12 (#2397): it is a POST.)*
 
 1. the cookie is `__Host-`, so no subdomain can toss one;
 2. the state is at least 128 bits from a CSPRNG, and single-use (`GETDEL`);
@@ -571,5 +572,17 @@ the Amendment 2026-10-10 already lists.
 **4. R-b, widened.** R-b of the Amendment 2026-11-21 reads "a kommun and an order chosen by another site". It becomes the axes and the order, in her wording above. R-b's other sentences stand as written. The effect they name, an empty `/jobb` page whose watermark write moves the user's own "new" markers, is not measured for each of the axes this amendment adds.
 
 **5. What does not change.** The cookie stays `SameSite=Strict`; the bounce's five conditions; `GET` and `HEAD` for the 307; the shared refresh driver and the cookies the 307 carries; the constant `junior=on`; and `strictCookieBounce`'s decisions, `returnPathFor` and `PROTECTED_PREFIXES`. R-a and R-c to R-f stand as written.
+
+ADR 0018 remains **Accepted**.
+
+## Amendment 2026-12-12 (#2397, ADR 0142) — rule 3 has one named exception, the OAuth callback
+
+The external login's start is `POST /api/auth/oauth/{provider}/start`, posted by the provider row's form on
+`/logga-in`, and a `GET` of that address writes nothing (ADR 0142 Amendment 2026-12-12). It leaves the Amendment
+2026-09-26 list, so the callback is rule 3's only exception; that amendment's four conditions for the callback
+stand as written.
+
+The start is a route handler, so it makes its own Origin check before reading anything, with ADR 0148's
+`isSameOriginRequest`, as logout does.
 
 ADR 0018 remains **Accepted**.

@@ -146,7 +146,7 @@ public class CaddyfileTokenScrubbingPinTests
     /// <c>web/jobbliggaren-web/src/lib/auth/oauth-callback-edge-log-verdicts.ts</c>.
     /// </para>
     /// <para>
-    /// <c>next</c>: the login return path on <c>/logga-in</c> and <c>/api/auth/oauth/{provider}/start</c>
+    /// <c>next</c>: the login return path on <c>/logga-in</c>
     /// (#1979 PR3). A path the client writes, and the admin deep link carries a feedback id inside it, where
     /// the exact-key <c>id</c> filter cannot see it. Its inventory is
     /// <c>web/jobbliggaren-web/src/lib/auth/login-next-edge-log-verdicts.ts</c>.

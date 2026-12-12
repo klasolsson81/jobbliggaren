@@ -21,8 +21,8 @@ public static class ExternalLoginPolicy
     public const int MaxCodeLength = 512;
 
     /// <summary>
-    /// Started flows, every provider together, per window (security-auditor PR S m3). A start is a GET any page can
-    /// reach, and each one writes a record to the volatile store, which refuses every write, a login code's included,
+    /// Started flows, every provider together, per window (security-auditor PR S m3). Each start writes a record to
+    /// the volatile store, which refuses every write, a login code's included,
     /// once it is full. Past it a start is refused before anything is written, so a flood stops external login and
     /// never code login. The limit is derived from that store's size (ADR 0142 Amendment (17)).
     /// </summary>

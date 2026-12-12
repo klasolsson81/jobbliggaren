@@ -37,7 +37,7 @@ export type ContinuationDocument = {
   readonly title: string;
   readonly heading: string;
   readonly continueLabel: string;
-  /** A same-site path. */
+  /** A same-site path, or the provider's authorization request the start validated. */
   readonly target: string;
 };
 

@@ -3,9 +3,8 @@ import type { EdgeLogVerdicts } from "@/test/edge-log-pin";
 /**
  * The edge-log verdict for the query key the login flow carries its return path in (#1979).
  *
- * Two routes receive it in their request line: `/logga-in` and `/api/auth/oauth/{provider}/start`. Caddy's
- * default logger writes the whole request line on a 5xx, so the value reaches a stored log post unless the
- * edge removes it.
+ * `/logga-in` receives it in its request line. Caddy's default logger writes the whole request line on a
+ * 5xx, so the value reaches a stored log post unless the edge removes it.
  */
 export const EDGE_LOG_VERDICT: EdgeLogVerdicts = {
   next: {

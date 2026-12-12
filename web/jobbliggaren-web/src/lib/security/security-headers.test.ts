@@ -6,6 +6,8 @@ import {
   LOGIN_LINK_ROUTE_HEADERS,
   OAUTH_CALLBACK_ROUTE,
   OAUTH_CALLBACK_ROUTE_HEADERS,
+  OAUTH_START_ROUTE,
+  OAUTH_START_ROUTE_HEADERS,
   NONCE_REQUEST_HEADER,
   PERMISSIONS_POLICY,
   STRICT_TRANSPORT_SECURITY,
@@ -282,5 +284,26 @@ describe("the external login callback's headers", () => {
     );
 
     expect(shared).toEqual(["Referrer-Policy"]);
+  });
+});
+
+describe("the external login start's headers", () => {
+  it("names the route a provider row's form posts to", () => {
+    expect(OAUTH_START_ROUTE).toBe("/api/auth/oauth/:provider/start");
+  });
+
+  it("forbids caching, sends no referrer on to the provider and keeps the document out of an index", () => {
+    expect(OAUTH_START_ROUTE_HEADERS).toEqual([
+      { key: "Cache-Control", value: "no-store" },
+      { key: "Referrer-Policy", value: "no-referrer" },
+      { key: "X-Robots-Tag", value: "noindex" },
+    ]);
+  });
+
+  // A form post from a page served `no-referrer` carries `Origin: null`, which the start refuses.
+  it("leaves the page that carries the form on a policy that sends its origin", () => {
+    const referrerPolicy = buildSecurityHeaders(false).find((header) => header.key === "Referrer-Policy");
+
+    expect(referrerPolicy?.value).toBe("strict-origin-when-cross-origin");
   });
 });

@@ -5,6 +5,7 @@ import {
   PROBE_COOKIE,
   REFUSED_EXTERNAL_PATH,
   SESSION_ID,
+  START_PATH,
   CONTROL_CONSENT_URL,
   startHarness,
   type Harness,
@@ -44,9 +45,11 @@ function afterCallback(): Recorded[] {
 async function startWithGoogle(page: Page, code: string): Promise<void> {
   harness.code = code;
   await page.goto("/logga-in");
-  await page.getByRole("link", { name: "Fortsätt med Google" }).click();
+  await page.getByRole("button", { name: "Fortsätt med Google" }).click();
   await page.locator("#approve").waitFor();
 }
+
+const starts = (): Recorded[] => harness.requests.filter((r) => r.path.startsWith(START_PATH));
 
 test("(i) the app's callback: the Strict session cookie rides the continuation hop", async ({ page }) => {
   await startWithGoogle(page, "signedIn");
@@ -155,3 +158,72 @@ test("(vii) refresh blocked: the link appears after the hold, and its click carr
   expect(afterCallback().find((r) => r.path === "/oversikt")!.cookies[SESSION_COOKIE]).toBe(SESSION_ID);
 });
 
+// #2397: the row is a form that posts to the start, and the start answers a document that sends the browser on.
+
+test("(viii) the start: one form post, answered by a document, binds the browser before the provider", async ({
+  page,
+}) => {
+  await startWithGoogle(page, "signedIn");
+
+  expect(starts().map((r) => r.method)).toEqual(["POST"]);
+  const state = /^__Host-jobbliggaren_oauth=([^;]+);/.exec(
+    starts()[0]!.setCookies.find((c) => c.startsWith(`${STATE_COOKIE}=`)) ?? ""
+  )?.[1];
+  expect(state).toBeDefined();
+  // The provider was handed the state the cookie carries, and nothing of the page the login began on.
+  expect(new URL(page.url()).searchParams.get("state")).toBe(state);
+  expect(await page.evaluate(() => document.referrer)).toBe("");
+
+  await page.locator("#approve").click();
+  await expect.poll(() => afterCallback().length).toBeGreaterThan(0);
+  expect(requestTo(CALLBACK_PATH)!.cookies[STATE_COOKIE]).toBe(state);
+});
+
+test("(ix) back from the provider lands on the login page, never on the start's document or a resubmission", async ({
+  page,
+}) => {
+  await startWithGoogle(page, "signedIn");
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.dismiss();
+  });
+
+  await page.goBack();
+
+  await expect(page.getByRole("heading", { level: 1, name: "Logga in eller skapa konto" })).toBeVisible();
+  expect(new URL(page.url()).pathname).toBe("/logga-in");
+  expect(starts().map((r) => r.method)).toEqual(["POST"]);
+  expect(dialogs).toEqual([]);
+});
+
+test("(x) refresh blocked on the start's document: the link appears after the hold and leads to the provider", async ({
+  page,
+}) => {
+  // The actor in operation is a browser that blocks the meta refresh, as in (vii); a 204 leaves the document
+  // where it is.
+  await page.route("**/authorize**", (route) => route.fulfill({ status: 204 }));
+  await page.goto("/logga-in");
+  await page.getByRole("button", { name: "Fortsätt med Google" }).click();
+  await page.waitForURL(`**${START_PATH}`);
+
+  const link = page.getByRole("link", { name: "Fortsätt", exact: true });
+  await expect(page.locator("main")).toBeHidden();
+  await expect(link).toBeVisible({ timeout: 6_000 });
+
+  await page.unroute("**/authorize**");
+  await link.click();
+  await page.locator("#approve").waitFor();
+  expect(starts().map((r) => r.method)).toEqual(["POST"]);
+});
+
+test("(xi) a link to the start mints nothing in any engine: it lands on the login page with no state cookie", async ({
+  page,
+  context,
+}) => {
+  await page.goto(`${START_PATH}?next=%2Fcv`);
+
+  await expect(page.getByRole("heading", { level: 1, name: "Logga in eller skapa konto" })).toBeVisible();
+  expect(starts().map((r) => r.method)).toEqual(["GET"]);
+  expect((await context.cookies()).find((c) => c.name === STATE_COOKIE)).toBeUndefined();
+});

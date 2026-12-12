@@ -1,22 +1,29 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { EXTERNAL_PROVIDER_KEYS } from "@/lib/auth/external-login";
 import { ProviderButtons } from "./provider-buttons";
-
-// A `next/link` prefetch would mint a flow for a visitor who never pressed the row.
-vi.mock("next/link", () => ({
-  default: () => {
-    throw new Error("an active provider row must be a plain <a>, never next/link");
-  },
-}));
 
 const MARK_SRC = "/provider-marks/google-g-light-square-4x.png";
 const GITHUB_MARK_SRC = "/provider-marks/github-invertocat-black.png";
 
-const markOf = (link: HTMLElement): HTMLImageElement | null => link.querySelector("img");
+const markOf = (row: HTMLElement): HTMLImageElement | null => row.querySelector("img");
+
+/** The rows that start a login: each a submit button. */
+const activeRows = (): HTMLButtonElement[] =>
+  screen.getAllByRole<HTMLButtonElement>("button").filter((button) => button.type === "submit");
+
+/** The rows that do nothing. */
+const inactiveRows = (): HTMLElement[] =>
+  screen.queryAllByRole("button").filter((button) => button.getAttribute("aria-disabled") === "true");
+
+/** Where pressing the row sends the browser, and how. */
+const startOf = (row: HTMLElement) => {
+  const form = row.closest("form");
+  return form === null ? null : { action: form.getAttribute("action"), method: form.getAttribute("method") };
+};
 
 describe("ProviderButtons with Google active", () => {
-  it("makes the Google row a link to its start, the rest staying inactive, in reach order", () => {
+  it("makes the Google row a form that posts to its start, the rest staying inactive, in reach order", () => {
     render(<ProviderButtons active={["google"]} />);
 
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -24,22 +31,42 @@ describe("ProviderButtons with Google active", () => {
       "Fortsätt med LinkedInKommer snart",
       "Fortsätt med GitHubKommer snart",
     ]);
-    const google = screen.getByRole("link", { name: "Fortsätt med Google" });
-    expect(google).toHaveAttribute("href", "/api/auth/oauth/google/start");
+    const google = screen.getByRole("button", { name: "Fortsätt med Google" });
+    expect(google).toHaveAttribute("type", "submit");
+    expect(startOf(google)).toEqual({ action: "/api/auth/oauth/google/start", method: "post" });
     expect(google).toHaveAttribute("data-variant", "outline");
     expect(google).not.toHaveAttribute("aria-disabled");
-    for (const button of screen.getAllByRole("button")) {
-      expect(button).toHaveAttribute("aria-disabled", "true");
+    expect(activeRows()).toEqual([google]);
+    expect(inactiveRows()).toHaveLength(2);
+    for (const row of inactiveRows()) {
+      expect(row).toHaveAttribute("type", "button");
+      expect(row.closest("form")).toBeNull();
     }
   });
 
-  it("carries next to the start encoded, as the page was given it", () => {
-    render(<ProviderButtons active={["google"]} next="/ansokningar?filter=a&b" />);
+  // #2397: a link is followed by whatever reads the page, and a followed start spends every visitor's budget.
+  it("renders no link at all, to the start or anywhere else", () => {
+    const { container } = render(<ProviderButtons active={EXTERNAL_PROVIDER_KEYS} next="/cv" />);
 
-    expect(screen.getByRole("link", { name: "Fortsätt med Google" })).toHaveAttribute(
-      "href",
-      "/api/auth/oauth/google/start?next=%2Fansokningar%3Ffilter%3Da%26b"
-    );
+    expect(screen.queryAllByRole("link")).toEqual([]);
+    expect(container.querySelectorAll("a, [href]")).toHaveLength(0);
+  });
+
+  it("carries next in the form's body as the page was given it, and never in the address", () => {
+    const { container } = render(<ProviderButtons active={["google"]} next="/ansokningar?filter=a&b" />);
+
+    const form = container.querySelector("form")!;
+    expect(form).toHaveAttribute("action", "/api/auth/oauth/google/start");
+    const fields = [...form.querySelectorAll("input")];
+    expect(fields.map((field) => [field.type, field.name, field.value])).toEqual([
+      ["hidden", "next", "/ansokningar?filter=a&b"],
+    ]);
+  });
+
+  it("sends no next field when the page was given none", () => {
+    const { container } = render(<ProviderButtons active={["google"]} />);
+
+    expect(container.querySelectorAll("form input")).toHaveLength(0);
   });
 
   it("draws the provider's own mark on the active row only, hidden from the accessibility tree", () => {
@@ -51,21 +78,15 @@ describe("ProviderButtons with Google active", () => {
     expect(mark).toHaveAttribute("src", MARK_SRC);
     expect(mark).toHaveAttribute("alt", "");
     expect(mark.closest("[aria-hidden='true']")).not.toBeNull();
-    expect(within(screen.getByRole("link")).queryByRole("img")).toBeNull();
+    expect(screen.queryByRole("img")).toBeNull();
     expect(container.querySelector("svg")).toBeNull();
-  });
-
-  it("puts the row in no form: the CSP's form-action would refuse a form that leaves for the provider", () => {
-    render(<ProviderButtons active={["google"]} />);
-
-    expect(screen.getByRole("link", { name: "Fortsätt med Google" }).closest("form")).toBeNull();
   });
 });
 
 // `active` is the api's providers list: `RegisteredProviders.Keys`, in `ExternalProviderKey.Known` order
 // (google, linkedin, github).
 describe("ProviderButtons with GitHub active", () => {
-  it("makes the GitHub row a link to its start with its own mark, Google and LinkedIn staying inactive", () => {
+  it("makes the GitHub row a form to its start with its own mark, Google and LinkedIn staying inactive", () => {
     const { container } = render(<ProviderButtons active={["github"]} />);
 
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -73,12 +94,9 @@ describe("ProviderButtons with GitHub active", () => {
       "Fortsätt med LinkedInKommer snart",
       "Fortsätt med GitHub",
     ]);
-    const github = screen.getByRole("link", { name: "Fortsätt med GitHub" });
-    expect(github).toHaveAttribute("href", "/api/auth/oauth/github/start");
-    expect(screen.getAllByRole("button")).toHaveLength(2);
-    for (const button of screen.getAllByRole("button")) {
-      expect(button).toHaveAttribute("aria-disabled", "true");
-    }
+    const github = screen.getByRole("button", { name: "Fortsätt med GitHub" });
+    expect(startOf(github)).toEqual({ action: "/api/auth/oauth/github/start", method: "post" });
+    expect(inactiveRows()).toHaveLength(2);
     const marks = container.querySelectorAll("img");
     expect(marks).toHaveLength(1);
     expect(markOf(github)).toHaveAttribute("src", GITHUB_MARK_SRC);
@@ -91,8 +109,8 @@ describe("ProviderButtons with GitHub active", () => {
   it("fits GitHub's frameless mark whole in the 20x20 slot, where Google's 40x40 overflows it by layout", () => {
     render(<ProviderButtons active={["google", "github"]} />);
 
-    const google = markOf(screen.getByRole("link", { name: "Fortsätt med Google" }))!;
-    const github = markOf(screen.getByRole("link", { name: "Fortsätt med GitHub" }))!;
+    const google = markOf(screen.getByRole("button", { name: "Fortsätt med Google" }))!;
+    const github = markOf(screen.getByRole("button", { name: "Fortsätt med GitHub" }))!;
     expect(google).toHaveAttribute("width", "40");
     expect(google).toHaveAttribute("height", "40");
     expect(google).toHaveAttribute("class", "absolute -top-2.5 -left-2.5 h-10 w-10 max-w-none");
@@ -106,7 +124,7 @@ describe("ProviderButtons with GitHub active", () => {
 });
 
 describe("ProviderButtons with Google and GitHub active", () => {
-  it("links each row to its own start, each with its own mark, in the page's order", () => {
+  it("posts each row to its own start, each with its own mark, in the page's order", () => {
     render(<ProviderButtons active={["google", "github"]} />);
 
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -114,8 +132,7 @@ describe("ProviderButtons with Google and GitHub active", () => {
       "Fortsätt med LinkedInKommer snart",
       "Fortsätt med GitHub",
     ]);
-    const links = screen.getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href"), markOf(link)?.getAttribute("src")])).toEqual([
+    expect(activeRows().map((row) => [row.textContent, startOf(row)?.action, markOf(row)?.getAttribute("src")])).toEqual([
       ["Fortsätt med Google", "/api/auth/oauth/google/start", MARK_SRC],
       ["Fortsätt med GitHub", "/api/auth/oauth/github/start", GITHUB_MARK_SRC],
     ]);
@@ -126,39 +143,35 @@ describe("ProviderButtons with Google and GitHub active", () => {
   it("keeps the page's order when the api lists the providers in another", () => {
     render(<ProviderButtons active={["github", "google"]} />);
 
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
-      "Fortsätt med Google",
-      "Fortsätt med GitHub",
-    ]);
+    expect(activeRows().map((row) => row.textContent)).toEqual(["Fortsätt med Google", "Fortsätt med GitHub"]);
   });
 
   // #1746: the persistence line left /logga-in (ADR 0142 Amendment (19)), so no row points at it.
-  it("describes neither row, and puts neither in a form", () => {
+  it("describes neither row, and gives each a form of its own", () => {
     render(<ProviderButtons active={["google", "github"]} />);
 
-    const links = screen.getAllByRole("link");
-    expect(links).toHaveLength(2);
-    for (const link of links) {
-      expect(link).not.toHaveAttribute("aria-describedby");
-      expect(link.closest("form")).toBeNull();
-    }
+    const rows = activeRows();
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row).not.toHaveAttribute("aria-describedby");
+    expect(new Set(rows.map((row) => row.closest("form"))).size).toBe(2);
+    for (const row of rows) expect(row.closest("form")!.querySelectorAll("button")).toHaveLength(1);
   });
 
   // Klas's note on the rows (#1746). jsdom lays nothing out, so the geometry is measured rendered (DoD 4).
   it("gives every active row one shape and every inactive row another, the mark before the text", () => {
     const { unmount } = render(<ProviderButtons active={["google", "github"]} />);
 
-    const links = screen.getAllByRole("link");
-    expect(new Set(links.map((link) => link.className)).size).toBe(1);
-    expect(links[0]!.className).toContain("justify-center");
-    for (const link of links) {
-      expect(link.firstElementChild).toHaveAttribute("aria-hidden", "true");
-      expect(link.lastElementChild).toHaveTextContent(/^Fortsätt med /);
+    const rows = activeRows();
+    expect(new Set(rows.map((row) => row.className)).size).toBe(1);
+    expect(rows[0]!.className).toContain("justify-center");
+    for (const row of rows) {
+      expect(row.firstElementChild).toHaveAttribute("aria-hidden", "true");
+      expect(row.lastElementChild).toHaveTextContent(/^Fortsätt med /);
     }
     unmount();
 
     render(<ProviderButtons />);
-    const inactive = screen.getAllByRole("button");
+    const inactive = inactiveRows();
     expect(inactive).toHaveLength(3);
     expect(new Set(inactive.map((button) => button.className)).size).toBe(1);
     expect(inactive[0]!.className).toContain("justify-between");
@@ -167,7 +180,7 @@ describe("ProviderButtons with Google and GitHub active", () => {
 
 // DESIGN.md §3 (#1746): LinkedIn's rules admit no mark for sign-in, so its row draws none.
 describe("ProviderButtons with LinkedIn active", () => {
-  it("makes the LinkedIn row a link to its start with no mark, Google and GitHub staying inactive", () => {
+  it("makes the LinkedIn row a form to its start with no mark, Google and GitHub staying inactive", () => {
     const { container } = render(<ProviderButtons active={["linkedin"]} />);
 
     expect(screen.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
@@ -175,33 +188,32 @@ describe("ProviderButtons with LinkedIn active", () => {
       "Fortsätt med LinkedIn",
       "Fortsätt med GitHubKommer snart",
     ]);
-    const linkedin = screen.getByRole("link", { name: "Fortsätt med LinkedIn" });
-    expect(linkedin).toHaveAttribute("href", "/api/auth/oauth/linkedin/start");
-    expect(linkedin.closest("form")).toBeNull();
+    const linkedin = screen.getByRole("button", { name: "Fortsätt med LinkedIn" });
+    expect(startOf(linkedin)).toEqual({ action: "/api/auth/oauth/linkedin/start", method: "post" });
     expect(linkedin.querySelector("[aria-hidden='true']")).toBeNull();
     expect(container.querySelectorAll("img")).toHaveLength(0);
   });
 });
 
 describe("ProviderButtons with all three active", () => {
-  it("links each row to its own start in one shape, Google's and GitHub's with their marks", () => {
+  it("posts each row to its own start in one shape, Google's and GitHub's with their marks", () => {
     render(<ProviderButtons active={EXTERNAL_PROVIDER_KEYS} />);
 
-    const links = screen.getAllByRole("link");
-    expect(links.map((link) => [link.textContent, link.getAttribute("href"), markOf(link)?.getAttribute("src") ?? null])).toEqual([
+    const rows = activeRows();
+    expect(rows.map((row) => [row.textContent, startOf(row)?.action, markOf(row)?.getAttribute("src") ?? null])).toEqual([
       ["Fortsätt med Google", "/api/auth/oauth/google/start", MARK_SRC],
       ["Fortsätt med LinkedIn", "/api/auth/oauth/linkedin/start", null],
       ["Fortsätt med GitHub", "/api/auth/oauth/github/start", GITHUB_MARK_SRC],
     ]);
-    expect(new Set(links.map((link) => link.className)).size).toBe(1);
-    expect(screen.queryAllByRole("button")).toHaveLength(0);
+    expect(new Set(rows.map((row) => row.className)).size).toBe(1);
+    expect(inactiveRows()).toHaveLength(0);
   });
 
   // test-writer Minor 6: the rows are listed in the key mirror's order, so a reordered `Known` reorders the page.
   it("lists the rows in the order of the key mirror", () => {
     render(<ProviderButtons active={EXTERNAL_PROVIDER_KEYS} />);
 
-    expect(screen.getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(
+    expect(activeRows().map((row) => startOf(row)?.action)).toEqual(
       EXTERNAL_PROVIDER_KEYS.map((key) => `/api/auth/oauth/${key}/start`)
     );
   });
@@ -210,7 +222,7 @@ describe("ProviderButtons with all three active", () => {
   it("keeps the page's order when the api lists the three in another", () => {
     render(<ProviderButtons active={["github", "linkedin", "google"]} />);
 
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    expect(activeRows().map((row) => row.textContent)).toEqual([
       "Fortsätt med Google",
       "Fortsätt med LinkedIn",
       "Fortsätt med GitHub",

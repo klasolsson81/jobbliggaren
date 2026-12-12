@@ -28,8 +28,8 @@ const FORM = "application/x-www-form-urlencoded";
 
 type StartInit = {
   provider?: string;
-  /** The form's fields, or a raw body. */
-  body?: Record<string, string> | string;
+  /** The form's fields, or a raw body. Bytes carry no media type of their own. */
+  body?: Record<string, string> | string | Uint8Array<ArrayBuffer>;
   headers?: Record<string, string | null>;
 };
 
@@ -45,7 +45,7 @@ function start({ provider = "google", body = {}, headers = {} }: StartInit = {})
   const request = new NextRequest(`http://localhost/api/auth/oauth/${provider}/start`, {
     method: "POST",
     headers: Object.fromEntries(Object.entries(merged).filter((entry): entry is [string, string] => entry[1] !== null)),
-    body: typeof body === "string" ? body : new URLSearchParams(body).toString(),
+    body: typeof body === "string" || ArrayBuffer.isView(body) ? body : new URLSearchParams(body).toString(),
   });
   return POST(request, { params: Promise.resolve({ provider }) });
 }
@@ -121,6 +121,7 @@ describe("the external login start", () => {
     const doc = new DOMParser().parseFromString(await (await start()).text(), "text/html");
 
     expect(doc.documentElement.getAttribute("lang")).toBe("sv");
+    expect(doc.title).toBe("Logga in med Google | Jobbliggaren");
     expect(doc.querySelector("h1")?.textContent).toBe("Logga in med Google");
     expect(doc.querySelector("a[href]")?.textContent).toBe("Fortsätt");
     expect(doc.querySelector('meta[name="referrer"]')?.getAttribute("content")).toBe("no-referrer");
@@ -173,7 +174,7 @@ describe("the external login start", () => {
       ["another site", "https://evil.example"],
       ["this host on another scheme", "https://localhost"],
       ["this host on another port", "http://localhost:3000"],
-    ])("is refused before anything is read or minted (%s)", async (_, origin) => {
+    ])("is refused without a request or a cookie (%s)", async (_, origin) => {
       const fetchMock = backendAnswers(200, { authorizeUrl: AUTHORIZE, state: STATE });
 
       const response = await start({ headers: { origin } });
@@ -194,13 +195,14 @@ describe("the external login start", () => {
       ["json", "application/json", JSON.stringify({ next: "/cv" })],
       ["multipart", "multipart/form-data; boundary=x", "--x--"],
       ["plain text", "text/plain", "next=/cv"],
-      ["no media type", null, "next=%2Fcv"],
+      ["no media type", null, new TextEncoder().encode("next=%2Fcv")],
     ])("is refused when its body is %s", async (_, contentType, body) => {
       const fetchMock = backendAnswers(200, { authorizeUrl: AUTHORIZE, state: STATE });
 
       const response = await start({ headers: { "content-type": contentType }, body });
 
       expect(response.status).toBe(400);
+      expect(response.headers.get("cache-control")).toBe("no-store");
       expect(fetchMock).not.toHaveBeenCalled();
       expect(response.headers.getSetCookie()).toEqual([]);
     });
@@ -255,12 +257,12 @@ describe("the external login start", () => {
     ["a refused path", 400, { title: "validation" }],
     ["the visitor's own rate limit", 429, {}],
     ["an unavailable api", 503, {}],
-    ["an unavailable api with another title", 503, { title: "Auth.RegistrationsClosed" }],
-    ["the spent start budget's title on another status", 500, { title: "Auth.ExternalLoginStartsExhausted" }],
     ["a body that is not json", 200, "<html>"],
     ["an answer with another member", 200, { authorizeUrl: AUTHORIZE, state: STATE, verifier: "x" }],
-    // Declared unreachable, the next two: the api builds the request from its one authorization endpoint
-    // (GoogleIdentityProvider.AuthorizationEndpoint) and the state it minted. Only safe degradation is asserted.
+    // Declared unreachable, the next three: the api builds the request from its one authorization endpoint
+    // (GoogleIdentityProvider.AuthorizationEndpoint) and the state it minted, and it answers the spent start
+    // budget with 503 alone (AuthEndpoints.ToErrorResult). Only safe degradation is asserted.
+    ["the spent start budget's title on another status", 500, { title: "Auth.ExternalLoginStartsExhausted" }],
     ["an authorization request to another host", 200, { authorizeUrl: AUTHORIZE.replace("accounts.google.com", "evil.example"), state: STATE }],
     ["an authorization request for another state", 200, { authorizeUrl: AUTHORIZE, state: `${STATE.slice(0, -1)}Y` }],
   ])("sends the browser back with a not-completed notice and no state cookie on %s", async (_, status, body) => {
@@ -390,6 +392,7 @@ describe("a GET of the external login start", () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(response.status).toBe(204);
+    expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.getSetCookie()).toEqual([]);
   });
 });

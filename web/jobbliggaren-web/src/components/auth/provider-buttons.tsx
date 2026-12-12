@@ -6,6 +6,7 @@ import {
   externalLoginStartPath,
   type ExternalProviderKey,
 } from "@/lib/auth/external-login";
+import { cookieSafeNext } from "@/lib/auth/login-flow";
 
 // The three identity providers (ADR 0142 D8). A Server Component: a row that starts a login is a
 // native form, and a row that does nothing needs no client code either.
@@ -49,10 +50,12 @@ export function ProviderButtons({
 }: {
   /** The providers the api registered; the rest stay inactive. */
   active?: readonly ExternalProviderKey[];
-  /** The post-login path, carried to the start in the form's body as given; the start guards it. */
+  /** The post-login path, carried to the start in the form's body; the start guards it. */
   next?: string;
 }) {
   const t = useTranslations("pages");
+  // A path the start would drop is not sent: the form stays within the body the start reads.
+  const field = cookieSafeNext(next);
 
   // The Button primitive lifts every row to 44 px at ≤768 px (DESIGN.md §5).
   return (
@@ -77,7 +80,7 @@ export function ProviderButtons({
               </Button>
             ) : (
               <form action={externalLoginStartPath(live)} method="post">
-                {next === "" ? null : <input type="hidden" name="next" value={next} />}
+                {field === "" ? null : <input type="hidden" name="next" value={field} />}
                 <Button
                   type="submit"
                   variant="outline"

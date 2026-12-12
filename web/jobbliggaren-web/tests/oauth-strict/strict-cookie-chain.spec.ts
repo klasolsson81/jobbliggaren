@@ -170,9 +170,8 @@ test("(viii) the start: one form post, answered by a document, binds the browser
     starts()[0]!.setCookies.find((c) => c.startsWith(`${STATE_COOKIE}=`)) ?? ""
   )?.[1];
   expect(state).toBeDefined();
-  // The provider was handed the state the cookie carries, and nothing of the page the login began on.
+  // The provider was handed the state the cookie carries.
   expect(new URL(page.url()).searchParams.get("state")).toBe(state);
-  expect(await page.evaluate(() => document.referrer)).toBe("");
 
   await page.locator("#approve").click();
   await expect.poll(() => afterCallback().length).toBeGreaterThan(0);

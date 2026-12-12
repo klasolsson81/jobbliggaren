@@ -216,6 +216,20 @@ test.describe("/logga-in/lank overrides the referrer policy and forbids caching"
   });
 });
 
+// #2397 — the start answers the document that carries the authorization request. Measured on a
+// refusal, which reaches no backend: a post without the page's Origin is refused before anything is read.
+test.describe("the OAuth start sends no referrer and forbids caching and indexing", () => {
+  test("on a refusal", async ({ page }) => {
+    const response = await page.request.post("/api/auth/oauth/google/start", { maxRedirects: 0 });
+    const h = response.headers();
+
+    expect(response.status()).toBe(403);
+    expect(h["referrer-policy"]).toBe("no-referrer");
+    expect(h["cache-control"]).toContain("no-store");
+    expect(h["x-robots-tag"]).toBe("noindex");
+  });
+});
+
 // #1744 — the OAuth callback's URL carries the provider's code and state, so its document sends no
 // referrer, is stored nowhere and is never indexed. Measured on a refusal, which reaches no backend:
 // without the state cookie nothing is forwarded.

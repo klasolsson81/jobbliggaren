@@ -52,7 +52,7 @@ describe("ProviderButtons with Google active", () => {
     expect(container.querySelectorAll("a, [href]")).toHaveLength(0);
   });
 
-  it("carries next in the form's body as the page was given it, and never in the address", () => {
+  it("carries next in the form's body, and never in the address", () => {
     const { container } = render(<ProviderButtons active={["google"]} next="/ansokningar?filter=a&b" />);
 
     const form = container.querySelector("form")!;
@@ -61,6 +61,15 @@ describe("ProviderButtons with Google active", () => {
     expect(fields.map((field) => [field.type, field.name, field.value])).toEqual([
       ["hidden", "next", "/ansokningar?filter=a&b"],
     ]);
+  });
+
+  it.each([
+    ["at the longest path the start keeps", 512, 1],
+    ["one character past it", 513, 0],
+  ])("sends next only while the start would keep it (%s)", (_, length, fields) => {
+    const { container } = render(<ProviderButtons active={["google"]} next={`/${"a".repeat(length - 1)}`} />);
+
+    expect(container.querySelectorAll('form input[name="next"]')).toHaveLength(fields);
   });
 
   it("sends no next field when the page was given none", () => {

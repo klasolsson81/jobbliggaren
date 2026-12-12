@@ -16,6 +16,7 @@ import { env } from "@/lib/env";
 import { isEmbedded, isPrefetch } from "@/lib/http/fetch-metadata";
 import { pickForwardedHeaders } from "@/lib/http/forwarded-headers";
 import { readProblemTitle } from "@/lib/http/problem";
+import { readBounded } from "@/lib/http/read-bounded";
 import { isSameOriginRequest } from "@/lib/security/same-origin";
 
 const ENTRY = LOGIN_ENTRY_PATH;
@@ -57,22 +58,8 @@ function isAuthorizationRequestFor(provider: ExternalProviderKey, authorizeUrl: 
 async function readForm(request: NextRequest): Promise<URLSearchParams | null> {
   const mediaType = (request.headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
   if (mediaType !== "application/x-www-form-urlencoded") return null;
-  if (request.body === null) return new URLSearchParams();
-
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new URLSearchParams(Buffer.concat(chunks).toString("utf8"));
+  const bytes = await readBounded(request.body, MAX_BODY_BYTES);
+  return bytes === null ? null : new URLSearchParams(new TextDecoder().decode(bytes));
 }
 
 /**
@@ -94,7 +81,7 @@ export function GET(request: NextRequest): NextResponse {
  * browser to it with the state cookie. A route handler gets none of Server Actions' Origin check, so it
  * makes its own before reading anything.
  *
- * It answers 200 with the continuation document, never a redirect: the CSP's `form-action 'self'` is
+ * A started flow answers 200 with the continuation document: the CSP's `form-action 'self'` is
  * asked about every hop of a form's redirect chain, and a 200 ends the chain before the provider.
  */
 export async function POST(

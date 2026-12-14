@@ -23,6 +23,12 @@ recompute or store anything for a user: an earlier import keeps the proposals it
    ```
    The verdict must be `consistent`. Its source commit is what you state in the command.
 5. **The host has room.** The service is limited to 1024 MiB and one CPU.
+6. **The never-proposed membership is the previous `Completed` run's, or security-auditor has answered for the change in writing.**
+   Read the digest in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` in the repository, never on the box, at
+   the commit you will state and at the previous `Completed` run's commit. A commit with no artefact is a different membership. If
+   they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two
+   releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06
+   line.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it
 stands (ADR 0197).
@@ -67,30 +73,91 @@ The totals of a completed run:
 | `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. |
 | `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. |
 | `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. |
-| `skillTransitions`, `occupationTransitions` | Now against what the import stored: `emptyToNonEmpty`, `nonEmptyToEmpty`, `stayedEmpty`, `stayedNonEmpty`, and `noParseRow` where the import's parse row is gone. |
+| `occupationTransitions` | Now against the stored occupation proposals: `emptyToNonEmpty`, `nonEmptyToEmpty`, `stayedEmpty`, `stayedNonEmpty`, and `noParseRow` where the import's parse row is gone. |
+| `skillTransitions` | `nonEmptyToEmpty` and `noParseRow` only (security-auditor's allowance under D6, 2026-12-14). The stored side is behind the never-proposed filter (K3 (A)): it is non-empty only when the stored list holds at least one concept that may be proposed. |
 
 **`nonEmptyToEmpty` above zero is a regression** of the release under measure: fix forward or revert in the same session
 (senior-cto-advisor, Addendum 1 to the #2365 ruling).
 
-A total is a count of files. It may be written down, in an issue or a PR too. Nothing else comes out of a run, and nothing else is
-read from the box for it.
+A total is a count of files. It may be written down, in an issue or a PR too. The whole line goes in the processing register's run
+log and to Klas in chat. Nothing else comes out of a run, and nothing else is read from the box for it.
+
+**No figure is formed across a membership boundary** (security-auditor, P3, 2026-12-14; the boundary is defined below). Nobody
+computes a figure from skill-dependent members of lines on both sides of one, and such a figure is written down nowhere: not in the
+register, an issue, a PR, a commit, the chat, a review or memory.
+
+## Comparing a line with the one before it
+
+senior-cto-advisor's rule of 2026-12-14 (ADR 0197, Amendment 2026-12-14). `nonEmptyToEmpty` is read within one run and needs no
+earlier line. Everything below is about two lines.
+
+**The boundary.** Two lines lie across a boundary when their stated commits carry different never-proposed memberships. The
+membership is the digest pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne`, read from the repository
+at each commit and never from the box. A commit with no artefact counts as a different membership. The 2026-12-06 line
+(`584d0d3a0`) has none, so it is the last line of the unfiltered instrument, and the first line after it is the first of the
+filtered one. "The previous line" is always the previous `Completed` line: a `BelowFloor` or `Failed` line has no totals. The
+boundary is also a run gate: gate 6 under "Before a run".
+
+**The allowance, A.** The previous line's `cohort` minus its `processed`: files of that cohort that reached no outcome class. For
+the 2026-12-06 line, A is 0.
+
+**Validity.** `cohort` must not exceed the previous line's `cohort`. The cutoff is code, so a cohort can only shrink. If it rises,
+nothing is compared and it goes to Klas (below).
+
+**The gates.** Each is a regression of the release under measure: fix forward or revert in the same session.
+
+| Gate | Fires when | Against the 2026-12-06 line |
+|---|---|---|
+| G0 | `nonEmptyToEmpty` is above zero, for skills or for occupations | within the run |
+| G1, a lost section | `noUsableText + notFound + degraded` is above the previous sum plus A | above 34 |
+| G2, lost occupations | `occupationProposalsEmpty` is above the previous value plus A | above 23 |
+| G3, the chain no longer completes | `failedAnalysis + failedTimedOut` is above A | above 0 |
+| G4, lost skill proposals | `skillProposalsEmpty` is above the previous value plus A | not across a boundary |
+
+G4 applies only between two lines on the same side of a boundary. A gate that fires is certain: a file that leaves the cohort and a
+file that gains both lower these counts. A gate that does not fire does not prove there was no loss.
+
+**What is not compared across a boundary:** `readUnresolved` and `readResolved` each alone, and `skillProposalsEmpty` and
+`skillProposalsNonEmpty`. The 2026-12-06 line's `skillTransitions` `emptyToNonEmpty`, `stayedEmpty` and `stayedNonEmpty` have no
+counterpart in a later line. No figure is formed from any of them across a boundary (P3). Every other field compares as it stands;
+the sections read with entries compare as `processed − (noUsableText + notFound + degraded)`. From the second line on one side of a
+boundary, every field compares again.
+
+**Under the filter**, `readResolved` is a Skills section with entries, at least one of which resolves to a concept that may be
+proposed, and `readUnresolved` one with entries, none of which does.
+
+**Expected, and no gate:** `notFound` falls and `processed − (noUsableText + notFound + degraded)`, the sections read with entries,
+rises when a release reads more sections.
+
+**The skills fix signal, and no gate.** Between two lines on the same side of a boundary, `skillProposalsNonEmpty` above the previous
+value plus A is certain: a file the previous line counted without skill proposals now has some. It is net of losses and departures,
+so if it does not fire, that proves nothing. `skillTransitions` carries no `emptyToNonEmpty`, so this is the skills fix signal.
+
+**Attribution under G0.** A skills `nonEmptyToEmpty` in a filtered line can be a file whose stored proposals mixed a never-proposed
+concept with another, where an earlier release lost the other one: the unfiltered instrument could not see that loss. The gate
+fires as written. Revert is the remedy once the cause is shown to be the release under measure, and otherwise fix forward. The
+cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
 
 ## What is escalated to Klas
 
-Each of these, when above zero, before anything else is done with the run:
+Each of these, before anything else is done with the run:
 
-- `personnummerFoundNowCleanAtImport`: a stored file holds a personnummer the import did not flag.
-- `skippedNoKey` or `excludedOwnerMissing`: files without their owner's key or without their owner. The account deletion removes
+- `personnummerFoundNowCleanAtImport` above zero: a stored file holds a personnummer the import did not flag.
+- `skippedNoKey` or `excludedOwnerMissing` above zero: files without their owner's key or without their owner. The account deletion removes
   keys, files and owner in one transaction, so either number points at a fault in that cascade.
+- `cohort` above the previous line's `cohort`, whatever the size of the rise: the cutoff is fixed, so no later run can hold more
+  files than an earlier one. Nothing is compared until it is explained.
 
 ## After a run
 
-1. **The processing register's run log** (the entry "Original-CV-filer"): the date, Klas's GO word for word, the release, and the
-   run line. That entry is the durable record; the audit rows expire with the audit log's retention.
+1. **The processing register's run log** (the entry "Original-CV-filer"; the register is local and never committed, ADR 0072): the
+   date, Klas's GO word for word, the release, and the run line. That entry is the durable record; the audit rows expire with the
+   audit log's retention.
 2. The run left two rows in `audit_log`, `System.CvImportReplayStarted` and `System.CvImportReplayCompleted`, with the run id as
    their aggregate id. A start row without its end row means the process was killed (out of memory, `SIGKILL`), or the end row could
    not be written, in which case the run line says `Failed`; say so in the run log. On `docker stop` the run stops at its next file and writes its end row, if it gets there within the stop's grace period.
-3. Compare with the run before it. The series never extends any retention: a file its owner deleted, or the retention sweep
+3. Compare with the previous line under "Comparing a line with the one before it", and write each gate's outcome, G0 to G3 and G4
+   where it applies, in the run log's notes. The series never extends any retention: a file its owner deleted, or the retention sweep
    removed, is simply no longer in the cohort.
 
 ## If the run is refused or fails

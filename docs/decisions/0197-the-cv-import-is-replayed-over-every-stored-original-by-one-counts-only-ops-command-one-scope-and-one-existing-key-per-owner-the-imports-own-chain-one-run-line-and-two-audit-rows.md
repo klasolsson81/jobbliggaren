@@ -8,6 +8,7 @@ conditions set by `security-auditor` (her pre-code sitting on L3 and L8a of 2026
 `dotnet-architect` (pre-code sitting of 2026-12-01: V1 to V12 and N1 to N5, `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md`; local and gitignored)
 **Amends:** nothing in substance. Four ADRs get a dated amendment section for what this one adds to them: ADR 0033 (a mode that runs application logic and holds a key), ADR 0035 (the audit port consumed outside Hangfire, as a pair of rows, with a fail-closed start row), ADR 0049 (a second operations service that mounts the master key, and an unwrap-only path) and, as a local file, ADR 0100 (the opener's second class of caller).
 **Amended:** 2026-12-06 (#2365 PR K, K3 (A)): what D2, D3 and D12 say about the chain's ports, the handler's constructor and the module's registrations, by the dated section at the end.
+**Amended:** 2026-12-14 (#2365, the replay comparison): what D4, D6 and D13 say about the cohort statement's skills boolean, the skills transitions and the pins, what the 2026-12-06 "D3 now" says about the stored side, and how a filtered line is read against the unfiltered 2026-12-06 line, by the dated section at the end.
 **Related:** [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) (L8a is its measurement leg) · the base commit `d93236624` (#2371) · PR #2372 (merged 2026-12-01; the follow-up in D12 was gated on it) · #659 (the DPIA of the original-file store) · ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 (the DPIA #659 ruling) · ADR 0071 (deterministic engines, no AI) · ADR 0074 (Invariant 1, the personnummer guard) · ADR 0079 · ADR 0040 · ADR 0009 (not burdened, D3) · ADR 0154 (the merge is the deploy) · CLAUDE.md §9.2, §9.6, §12
 **Measured against:** branch `feat/2365-cv-import-replay` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/nifty-jennings-da25fb`, begun on `d93236624` and brought up to `b91debddc` (`origin/main`) before its first commit; the working tree (staged and modified files) read on 2026-12-01 before any commit of this PR existed, so no head is named. The numbers under *Evidence* are dated, and are the driving session's unless a row says otherwise.
 
@@ -508,9 +509,173 @@ Every CV in these tests is invented.
 
 Decision B leaves these out, unless `security-auditor`'s review requires them: rows written before the filter, of which her review required the read above and no rewrite; `occupation_proposals`; and the reserve path (PR 3 of #2365). The replay-comparison change and every replay run are separate and are not part of PR K. Nothing here is a GO to run the replay.
 
+## Amendment 2026-12-14 — the stored side of the skills comparison passes the never-proposed filter, and the skills comparison carries two members (#2365, the replay comparison)
+
+Additive. D4, D6 and D13 are not rewritten, and nor is the 2026-12-06 amendment. This section says which of their sentences no longer describe the code, and what holds instead: D4's second boolean and its `CASE`, D6's transitions for skills, the 2026-12-06 "D3 now" (which it completes) and D13's list of pins. It was written by `adr-keeper` for the driving session from its brief and adds no decision of its own. The choice is Klas's (alternative 1 of 2026-12-06). The rule for reading a line against an earlier one is senior-cto-advisor's. The allowance on the totals and its three properties are security-auditor's. The shape of the code is dotnet-architect's. It holds from the merge commit of PR #NNNN. The review files it cites are local and gitignored.
+
+### Why
+
+Klas decided K3 (A) on 2026-11-30, and PR K (#2392) built the filter. On 2026-12-06 senior-cto-advisor put this to him as option 1 of three (`docs/reviews/2026-12-06-2365-pr2-review-senior-cto-advisor.md`): "Omkörningen tar bort samma begrepp ur de sparade förslagen innan den jämför. Då mäter den bara inläsningen av CV:t, och din regel gäller som du skrev den, efter PR 2 och efter varje senare PR." His answer: **"1. Rensa sparade förslag (CTO Rek.)"**.
+
+The reason is in the question's premise. With the filter, a CV whose only stored proposal was a never-proposed concept goes to no proposals on purpose, and the replay could not tell the filter from a fault in PR 2. With the stored side filtered, `nonEmptyToEmpty` for skills measures only the reading of the CV, and his rule holds as he wrote it, for skills and for occupations: above zero is a regression of the release under measure, fixed forward or reverted in the same session.
+
+The 2026-12-06 run was made before this. Its release, `584d0d3a0`, has no artefact, and its stored side was the import's raw emptiness. It is the last reading of the unfiltered instrument, and the second run is the first reading of the filtered one. *The comparison rule* says how the two are read side by side.
+
+### D4 now
+
+D4 says that for an eligible file the work list holds three booleans read by SQL from the parse row, the second being that `skill_proposals` is a non-empty array, and that a `CASE` guards `jsonb_array_length`. For skills that is no longer so. The first and the third boolean are unchanged. The second is one yes/no that the statement computes:
+
+- **What it is.** `stored_skills_offered`, the work item's `StoredSkillsOffered`. The names `skills_non_empty` and `SkillsNonEmptyAtImport` are gone, because the value is no longer raw non-emptiness. It is true when the stored `skill_proposals` is an array that holds at least one element whose `conceptId` is a string outside the never-proposed membership. That is what the read of stored proposals offers from that row today: `GetParsedResumeSkillsQueryHandler` drops a stored member before it groups.
+- **What reads false.** A value that is no array (no parse row, `{}`, JSON null, a scalar), and an element that is no object or has no string `conceptId`, because it names no concept. A `CASE` guards `jsonb_array_elements`, which raises on a non-array.
+- **The comparison.** Exact and ordinal, as the chain's `Contains` is: case-sensitive, no normalisation, a space significant. `COLLATE "C"` makes that a property of the statement's text and not of the database's collation. The test is `IS NOT TRUE`, so a parameter that is null or holds a null reads a well-formed row as offered and never every file as empty. The loader refuses an empty list and an invalid id, so that case is declared unreachable and pinned only for how it degrades.
+- **The ids.** One `text[]` parameter, `@never_proposed`, bound by `CvImportReplayCohort` and never interpolated into the statement text. It is named in the cohort statement only, never in `SealedContent`, `Exclusion` or `Source`, because the value is reported and never decides which file is eligible.
+- **One boolean.** The raw emptiness of the stored list is not read beside it, because the two together would say of one file that its stored proposals held never-proposed concepts only. No element and no `conceptId` leaves the statement.
+- **Unchanged.** `occupation_proposals` is read as before, by `jsonb_array_length` under its own `CASE`.
+- **Seven columns,** in this order: `exclusion`, `file_id`, `owner_id`, `content_type`, `has_parse_row`, `stored_skills_offered`, `occupations_non_empty`. The three that had no alias now have one, so the set can be pinned.
+- **Not read.** The box's collation, and whether any stored row holds a never-proposed concept (CLAUDE.md §9.2).
+
+### D3 now
+
+The 2026-12-06 "D3 now" says the container holds `INeverProposedSkillConcepts`, so a replay measures the import with the filter. That stays true, and it is not the whole of it. The stored side reaches the membership by a second route, and the cohort reader takes it outside the container:
+
+- `CvImportReplayCohort` holds the ids as a field, read once through `NeverProposedSkillConceptsLoader.LoadConceptIds()` (`internal static`, `Infrastructure/Taxonomy/`). The reader is constructed when the runner is resolved, which is before the start row.
+- The loader keeps one validation. It moved out of `LoadFrom` into a private `ReadConceptIds`, and `Load` (the instance `AddCvImportChain` registers), `LoadFrom` and `LoadConceptIds` all go through it. The two results are equal by construction and are not the same instance. `TheStatementsPredicate_AgreesWithTheChainsFilter_OnEveryConceptOfTheTaxonomy` closes that gap mechanically (*The pins added*).
+- The ids are an input of the cohort reader beside the container, as the constants of `CvImportReplayPolicy` are. Neither of D3's two lists changes.
+- The port stays a predicate, and the registered instance hands out no set. `LoadConceptIds` has one caller, `CvImportReplayCohort`, and that is pinned.
+
+The cohort statement is thus a second read-side application of the membership, beside `GetParsedResumeSkillsQueryHandler`.
+
+### D6 now
+
+D6 lists the transitions of skills and of occupations alike as five integers against the import's plain columns. That holds for occupations. For skills it no longer does.
+
+**The allowance** (security-auditor, 2026-12-14, ADR 0197 D6; `docs/reviews/2026-12-14-2365-replay-comparison-precode-security-auditor.md`):
+
+- `totals.skillTransitions` carries exactly `nonEmptyToEmpty` and `noParseRow`. `nonEmptyToEmpty` counts a file whose stored proposals offer a skill (*D4 now*) and whose chain proposes none now. `noParseRow` counts a file whose parse row is gone.
+- `emptyToNonEmpty`, `stayedEmpty` and `stayedNonEmpty` leave the record, and so the run line and the end audit row.
+- This holds for every run, as structure and not only at a boundary: the line does not know where a boundary lies.
+- `occupationTransitions` keeps all five. No other member of the record or the totals is added or removed.
+
+**Why.** Filtering the stored side makes derivable, from an unfiltered line and a filtered one, the number of files whose stored proposals were only never-proposed concepts. She found that number not admissible, on four grounds. It is no Blocker: it is an aggregate over a subset of the cohort with no key to link on, so in the ordinary case it is no personal data (recital 26, and recital 162 by analogy).
+
+1. It lies outside what K1 approved. L8a-10 is an exhaustive list, and a count against a set is allowed only on L8a-11's condition that the set holds no concept that could reveal a special category. The never-proposed set holds nothing else. A number that can be derived from the lines is output, even if nobody prints it.
+2. It makes R-L2 false. The adopted DPIA text says a difference between runs gives structural classes, never content. The isolated effect of the filter is a class whose only characteristic is Art. 9 content, and making an adopted sentence untrue without a new screening conflicts with Art. 35(11) and 5(2).
+3. It serves no registered purpose. senior-cto-advisor rejected a count of special-category inference on Art. 5(1)(b) and (c) (alternatives (b) and (c) under *The comparison rule*): the filter working is policy, not a fault. A subtraction that lets the number through would be (c) without review.
+4. It recurs. The stored side does not depend on the parser, so the identity is exact at every later change of membership while parse rows exist, and a change of one concept would give one cell per concept: the count per skill concept she refused on 2026-11-30.
+
+**Why this shape.** Keeping `emptyToNonEmpty` or `stayedEmpty` beside `nonEmptyToEmpty` removes the exact identity and still leaves a positive lower bound on the same number. With `nonEmptyToEmpty` alone, two things remain: an upper bound, which is harmless, and a lower bound that exists only if the number of files that now have proposals falls sharply (*Residuals added*). The cost to the purpose is the direct signal for the skills fix among files with a parse row. It falls in the same window as the risk, because all three removed classes are 0 once the parse rows have expired. senior-cto-advisor weighed that cost and accepted it (*The comparison rule*, trade-offs).
+
+**The properties the build has** (her P1 to P3):
+
+- **P1.** In a filtered line no field, and no combination of fields, determines the number of files with a parse row whose stored skills side is non-empty (or empty) after the filter. "Determines" means an identity that holds for all data. No member counts the stored side other than through `nonEmptyToEmpty`.
+- **P2** (L8a-5). The stored side reaches the process as one filtered boolean per file, computed in SQL. The ids are bound and never interpolated, the raw emptiness is never read beside it, and no element and no `conceptId` leaves the statement.
+- **P3.** No one computes a figure across a membership boundary from skill-dependent members of lines on both sides of it. Such a figure is written down nowhere: not in the register, an issue, a PR, a commit, the chat, a review or memory.
+
+**The shape in code** (dotnet-architect, second sitting). The skills comparison has its own type, `CvImportReplaySkillTransitionCounts(NonEmptyToEmpty, NoParseRow)`, and its own enum, `CvImportReplaySkillTransition`, with the same two names. `CvImportReplayClassifier.SkillTransition(hasParseRow, storedOffered, offeredNow)` returns `NoParseRow` where there is no parse row, `NonEmptyToEmpty` where the stored side offers and the chain now proposes none, and null for every other file, so one enum member stands for one count. `CvImportReplayTotals.From` holds two counters for skills. The skills side is never classified into the three removed classes: no call of `Transition` with the stored side, no array of five for skills, and no local that holds one of the removed counts. D6 works only if the classes computed are the classes reported, and a count held in `From` is one edit from the record, which a pin on the members would not see. Occupations keep `Transition`, `CvImportReplayTransition` and `CvImportReplayTransitionCounts` unchanged. The totals member keeps the name `SkillTransitions`. In the run line it is `"skillTransitions":{"nonEmptyToEmpty":n,"noParseRow":m}`, and in the audit payload `SkillTransitions` with `NonEmptyToEmpty` and `NoParseRow`. Both keys are the two the five-member shape already wrote, so G0 reads the same key on both sides of the change.
+
+**From which commit.** The skills transitions have these two members from the merge commit of PR #NNNN. A line printed, or an end audit row written, before it carries five members for skills and names its own commit in `statedReleaseCommit`. The 2026-12-06 line is such a line. dotnet-architect's grep over `src/` of 2026-12-14 found no reader of a `System.CvImportReplayCompleted` payload, so no code reads the earlier shape.
+
+**The 2026-12-06 line is not changed.** It was admissible when written: no filter existed, and its stored side was the import's raw emptiness. With the allowance, no later line carries the other half of the subtraction, so its three skill-transition fields have no counterpart and are compared with nothing (P3). The processing register is local and never committed (ADR 0072), and so is its run log.
+
+### The comparison rule
+
+senior-cto-advisor, 2026-12-14, with the amendments of his Addendum 1 (`docs/reviews/2026-12-14-2365-replay-comparison-senior-cto-advisor.md`). The operative form, with the field table, is `docs/runbooks/cv-import-replay.md`, "Comparing a line with the one before it". The rule adds no member and no code: the change of members in *D6 now* is the allowance and is separate.
+
+The 2026-12-06 line is the last reading of the unfiltered instrument, and the second run is the first reading of the filtered one. Across that boundary a field is compared only if nothing it counts passes the never-proposed filter. From the second line on one side of a boundary, every field compares run to run again, until the membership changes. `nonEmptyToEmpty` is read within one run and needs no earlier line.
+
+- **The boundary (R1).** Two lines lie across a boundary when their stated commits carry different never-proposed memberships. The membership is the digest pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne`, read from the repository at each commit and never from the box. A commit with no artefact counts as a different membership, and `584d0d3a0` has none. "The previous line" is always the previous `Completed` line: a `BelowFloor` or `Failed` line has no totals. The boundary is also a run gate (*Run gates now*).
+- **The allowance, A (R2).** The previous line's `cohort` minus its `processed`: files of that cohort that reached no outcome class. For the 2026-12-06 line A is 0, so every inequality below is exact for the second run.
+- **Validity (R3).** `cohort` must not exceed the previous line's `cohort`, which is 115 for the 2026-12-06 line. The cutoff is code (D9), so a cohort can only shrink. If it rises, nothing is compared and it is escalated to Klas with the runbook's other escalations.
+
+**The gates (R5).** Each is a regression of the release under measure, with Klas's remedy: fix forward or revert in the same session.
+
+| Gate | Fires when | Against the 2026-12-06 line |
+|---|---|---|
+| G0 (Klas's rule, unchanged) | `nonEmptyToEmpty` is above zero, for skills or for occupations | Within the run, no baseline |
+| G1, a lost section | `noUsableText + notFound + degraded` is above the previous sum plus A | Above 34 |
+| G2, lost occupations | `occupationProposalsEmpty` is above the previous value plus A | Above 23 |
+| G3, the chain no longer completes | `failedAnalysis + failedTimedOut` is above A | Above 0 |
+| G4, lost skill proposals | `skillProposalsEmpty` is above the previous value plus A | Not across a boundary: it first applies at the third run, against the second |
+
+A gate that fires is certain: the cohort only shrinks, and a file that leaves it and a file that gains both lower these counts, so only a loss, or a file counted in A, raises them. A gate that does not fire does not prove there was no loss. The gates see what the transitions cannot: a file without a parse row has nothing to compare with, and a file whose chain fails is classified in no transition at all.
+
+- **Not compared across a boundary (R4, as amended).** `readUnresolved` and `readResolved` each alone, and `skillProposalsEmpty` and `skillProposalsNonEmpty`. The 2026-12-06 line's three removed skill-transition fields have no counterpart in a later line. No figure is formed from any of them across a boundary (P3). Every other field compares as it stands, and the sections read with entries compare as `processed − (noUsableText + notFound + degraded)`, which is the same number as `readUnresolved + readResolved` and is built from no skill-dependent member.
+- **Observations, and no gate (R6).** `notFound` is expected to fall, which is PR 2's purpose. If it does not fall, that is information for PR 3 and no trigger to revert. The sections read with entries are expected to rise. **The skills fix signal:** between two lines on the same side of a boundary, `skillProposalsNonEmpty` above the previous value plus A is certain, because a file the previous line counted without skill proposals now has some. It is net of losses and departures, so if it does not fire, that proves nothing. `skillTransitions` carries no `emptyToNonEmpty`, so this is the skills fix signal.
+- **Attribution under G0 (R7).** A skills `nonEmptyToEmpty` in a filtered line can be a file whose stored proposals mixed a never-proposed concept with another, where an earlier release lost the other one. The unfiltered instrument could not see that loss, because the never-proposed concept kept the list non-empty. The gate fires as written. Revert is the remedy once the cause is shown to be the release under measure, and otherwise the remedy is fix forward. The cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
+- **The definitions under the filter (R8).** `readResolved` is a Skills section with entries, at least one of which resolves to a concept that may be proposed. `readUnresolved` is a Skills section with entries, none of which does.
+
+**What it rests on.** One instrument per comparison (Ford, Parsons and Kua 2017, ch. 2; Winters, Manshreck and Wright 2020, ch. 7). PR K changed the instrument for every field that depends on skill proposals, so those fields get a new baseline at the first filtered reading, and the fields the change did not touch keep the old one. Klas's rule never needed the baseline, because a transition compares now with stored inside one run.
+
+**Not taken.** The rule is approach (a). These were weighed against it:
+- **(b) Reading the class before the filter.** A pre-filter `readResolved` beside the post-filter proposals would give, by one subtraction, exactly the count the allowance closes, with no floor on it and no review under D6. It would also put a fact from before the policy on the import's shared result.
+- **(c) A further count of the files whose only skills were never-proposed.** It is a count of special-category inference that answers no question about a fault.
+- **(d) Re-measuring the baseline.** It would be one more decryption of every original under the standing Blocker, to buy a cleaner delta once (Art. 5(1)(c)).
+- **A gate on `notFound` alone.** It is weaker than G1: it rises legitimately when extraction improves, and it misses a section that keeps its heading and loses its entries.
+
+**Trade-offs accepted.**
+- **The second run only.** Whether PR 2's newly read sections resolve to concepts that may be proposed cannot be told apart from the filter's effect. The seven corpus arms of Klas's corpus gate are the evidence for that on forms.
+- **The second run only.** A lost skill proposal in a file without a parse row is invisible, unless its whole section is lost (G1). G4 covers it from the third run.
+- **The net gates miss a loss that a gain offsets.** Per-file outcomes would close that, and D4 and D6 forbid them.
+- **From the third run, while the cohort's parse rows exist.** security-auditor derived that window from the constants of `ParsedResumeRetentionJob`: about 120 days after the cutoff, not measured. In that window a skills fix is read net, through the skills fix signal. It is never read as the number of files the import left without skill proposals that now get some. Occupations keep that number. The cost ends when the parse rows do: every transition class except `noParseRow` is then 0.
+- **Nothing compensates with a member.** Keeping `emptyToNonEmpty` beside `nonEmptyToEmpty` leaves a positive lower bound on the number she ruled inadmissible, and the gross fix signal is that bound. A member that restores it restores what she closed, and it would be hers under D6 in any case. The compensation is the net signal above, which costs nothing.
+
+### Run gates now
+
+*Run gates* gains one gate. The runbook numbers it 6 under "Before a run", and this ADR's own list is numbered differently. In senior-cto-advisor's words:
+
+> **The never-proposed membership is the previous `Completed` run's, or security-auditor has answered for the change in writing.** Read the digest in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` in the repository, never on the box, at the commit you will state and at the previous `Completed` run's commit. A commit with no artefact is a different membership. If they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06 line.
+
+The second run is the gate's first instance. Whether her table of 2026-12-14 (row 1, first column: no identity, #2389 changed the chain) is that written answer is hers to say, not the session's. If she says no, the second run waits for her answer.
+
+Run gate 5 stands: the processing register's run log is the durable record. The register is local and never committed (ADR 0072).
+
+### Residuals added
+
+Each is accepted and known, as security-auditor lists them under her condition 4. None is a promise, and none is closed by this amendment.
+
+- **A lower bound remains if the number of files that now get proposals collapses.** With `nonEmptyToEmpty` alone, a lower bound on the number she ruled inadmissible exists only in a gross regression on the now-side. The upper bound that also remains is harmless.
+- **The gate of her condition 3 covers the now-side across a membership change that two runs span.** It is a rule about when a run is made. The risk needs a coincidence, which is why she graded it Minor.
+- **`readUnresolved` under R8 now also counts sections that reach only never-proposed concepts.** R-L2's residual for departures (two runs whose eligible counts differ by one can be differenced to that file's outcome classes) therefore reaches such a class. It is the same kind of residual as before and no new one.
+- **The window of about 120 days.** It is derived from the constants of `ParsedResumeRetentionJob` (lines 58 to 66), if the job runs. It is not measured and not a promise.
+
+### A forward rule for occupations
+
+If `occupation_proposals` ever gets a never-proposed filter (the priest groups, PR P or PR 4), `occupationTransitions` shrinks in the same way, in the same PR, and security-auditor reviews it (her condition 5). Until then occupations keep five members.
+
+### The pins added
+
+D13 gains these. Every CV and every value in them is invented.
+
+- **`Jobbliggaren.Application.UnitTests`, `Resumes/Replay/`:**
+  - `CvImportReplayRecordTests.Totals_AreIntegersAndTwoGroupsOfIntegersAndNothingElse`: the skills group has exactly `NoParseRow` and `NonEmptyToEmpty`, the occupation group keeps its five, and the totals name each by its type.
+  - `CvImportReplayRecordTests.EveryClassHasItsCount`: the names of `CvImportReplaySkillTransition` equal the members of `CvImportReplaySkillTransitionCounts`.
+  - `CvImportReplayRecordTests.TheRunLine_IsOneLineOfJsonWithTheResultByName`: the keys of `skillTransitions` and of `occupationTransitions` in the line.
+  - `CvImportReplayRecordTests.Totals_TheStoredSkillsSide_ReachesNonEmptyToEmptyAndNothingElse` (P1): over every combination of parse row, skills now, occupations at import and occupations now, the totals with the stored side offered everywhere equal the totals with it offered nowhere, except `SkillTransitions.NonEmptyToEmpty`. It is the pin that catches an existing member given a new meaning.
+  - `CvImportReplayClassifierTests.SkillTransition_NamesALostOfferAndAMissingParseRow_AndNothingElse`: the truth table over all eight inputs.
+  - `CvImportReplaySqlTests`: `EachStatement_NamesExactlyTheParametersItsReaderBinds` (the cohort statement names `cutoff`, `discarded` and `never_proposed`; the content statement names `cutoff`, `discarded`, `file_id` and `owner_id`), `TheStoredSkillsPredicate_IsInTheCohortStatement_AndInNoFragmentThatDecidesEligibility`, `TheStoredSkillsPredicate_GuardsANonArray_AndReadsAnUnknownComparisonAsOffered`, `TheCohortStatement_ReadsTheStoredSkillProposalsThroughThePredicateOnly` and `TheCohortStatement_SelectsSevenColumns`, the unit twin of the Postgres pin below, which runs at pre-commit.
+  - `NeverProposedSkillConceptsArtefactTests.TheIdsHandedToTheReplaysStatement_AreTheSignedMembership` (`Taxonomy/`): the digest of `LoadConceptIds()` equals the signed membership, which ties the parameter to her signature.
+- **`Jobbliggaren.Architecture.Tests`:** `SkillProposalBoundaryTests.Only_the_replays_cohort_reads_the_never_proposed_concept_ids`: the call sites of `NeverProposedSkillConceptsLoader.LoadConceptIds` across the production assemblies are exactly `CvImportReplayCohort`, outermost type folded.
+- **`Jobbliggaren.Worker.IntegrationTests`, `Resumes/Replay/CvImportReplayStoredSkillsTests`** (Testcontainers, a real Postgres):
+  - `TheCohortStatement_ReturnsExactlySevenColumns`: the names and types of the statement's own row description, which rule out a count where a yes/no is meant (P2). It is the binding pin.
+  - `TheStatementsPredicate_AgreesWithTheChainsFilter_OnEveryConceptOfTheTaxonomy`: the predicate in PostgreSQL reads a one-concept row as offered exactly when the replay container's own `INeverProposedSkillConcepts` does not contain the concept, for every concept of the taxonomy and for each member case-flipped and with a leading or trailing space. Each probe is serialised by the column's own EF converter, so a renamed JSON key would fail it. It asserts only that two implementations of one predicate agree, and nothing about which rows exist.
+  - `AStoredRowHoldingOnlyNeverProposedConcepts_ReadsAsOfferingNoSkill`, `AStoredRowHoldingANeverProposedConceptAndAnother_ReadsAsOfferingSkills` and `AStoredRowWithoutANeverProposedConcept_ReadsAsItsListIsEmptyOrNot`.
+  - `Run_AFileWhoseOnlyStoredProposalIsNeverProposed_AndThatGetsNoneNow_IsNoNonEmptyToEmpty`: a whole run, above both floors.
+  - `AStoredValueThatIsNoArray_OrAnElementThatNamesNoConcept_ReadsAsOfferingNoSkill` and `TheStatementsPredicate_HandedANull_StillReadsAConceptThatMayBeProposedAsOffered`, both declared unreachable: the column is `NOT NULL` with the default `'[]'` and its one writer serialises a list of proposals, and the loader refuses a null. They assert only that the read side degrades safely.
+- **The premise of the stored-row tests (AGENTS.md §5 `Tests:`).** A stored row that holds a never-proposed concept is one today's import does not write. The actor that wrote such rows is the import before PR #2392, which is retired. The tests rebuild its output from the live parts (`CvImportReplayLab.ProposalsOfTheImportBeforeTheFilterAsync`: the chain's own Skills items, resolved and not filtered, serialised by the column's converter), assert that it holds what the test says, and write it over the row. The pins that today's writer stores none are `SkillProposalBoundaryTests.Only_the_import_chain_constructs_a_skill_proposal`, `CvImportAnalysisNeverProposedSkillsTests`, `ImportResumeCommandHandlerTests.Handle_AResolvedConceptThatIsNeverProposed_IsNotPersistedAsASkillProposal` and `ImportNeverProposedSkillsTests`.
+- **Edited, not added.** `CvImportReplayRunnerTests` and `CvImportReplayIntegrationTests` now build and read the skills totals as the two-member type, and the integration test asserts its ten compared files on `OccupationTransitions.StayedNonEmpty`. `ReplayTestData.Item` takes `storedSkillsOffered`.
+
+### Outside this change
+
+- security-auditor's standing Blocker on the replay (Art. 13(3), 5(1)(a) and 5(1)(b)) stands unchanged. It was not tried in her sitting of 2026-12-14, and this amendment does not touch it.
+- This amendment allows no run. Every run, the second included, needs Klas's own GO, and the run gates stand, the new one among them.
+- Klas's alternative 1 and his rule on `nonEmptyToEmpty` are not affected, and nothing in this amendment is put to him: the allowance fits inside security-auditor's authority under D6 and keeps R-L2 and K1's conditions true.
+- Restoring a skills `emptyToNonEmpty` would be a member under D6 and goes to security-auditor first. It is no override of this amendment.
+- PR 3, PR 4, PR P and PR G of #2365 remain.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.
+- **Local reports of Amendment 2026-12-14 (gitignored):** `docs/reviews/2026-12-14-2365-replay-comparison-senior-cto-advisor.md` (the ruling R1 to R8 and G0 to G4, with its Addendum 1) · `docs/reviews/2026-12-14-2365-replay-comparison-precode-security-auditor.md` · `docs/reviews/2026-12-14-2365-replay-comparison-precode-dotnet-architect.md` (two sittings) · `docs/reviews/2026-12-06-2365-pr2-review-senior-cto-advisor.md` (the question Klas answered).
 - **Issues and PRs:** #2365 · #2371 · #2372 · #659.
 - **ADRs:** ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 · ADR 0071 · ADR 0074 · ADR 0079 · ADR 0040 · ADR 0009 · ADR 0154.
 - **Runbook:** `docs/runbooks/cv-import-replay.md`.

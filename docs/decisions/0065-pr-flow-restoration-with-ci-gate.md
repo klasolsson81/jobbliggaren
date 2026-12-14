@@ -8,7 +8,9 @@
 **Amendment 2026-07-25:** CI triggras base-oberoende (#861) — se [§Amendment 2026-07-25](#amendment-2026-07-25--ci-triggras-base-oberoende-mekanism-drift-861).
 **Amendment 2026-07-27:** Tvålabelsgrind (`automerge` = avsikt, `agents-done` = tillstånd) + undantaget för en ren bas-merge (#836) — se [§Amendment 2026-07-27](#amendment-2026-07-27--tvålabelsgrind-och-undantaget-för-en-ren-bas-merge-836).
 **Amendment 2026-07-28:** Vuln-grinden får acceptera bara det den inte kan reparera; en override-nyckel grindas bara för att partitionera — se [§Amendment 2026-07-28](#amendment-2026-07-28--the-blocking-vuln-gate-may-accept-a-risk-only-where-repair-is-unavailable).
+**Amendment 2026-10-03:** Codex external PR reviews and the `codex-review-gate` check — see [§Amendment 2026-10-03](#amendment-2026-10-03--codex-external-pr-reviews).
 **Amendment 2026-11-23:** A GitHub auto-dismissal of a Dependabot alert is never an acceptance — see [§Amendment 2026-11-23](#amendment-2026-11-23--a-github-auto-dismissal-is-never-an-acceptance).
+**Amendment 2026-12-14:** The `codex-review-gate` check is removed (#2386) — see [§Amendment 2026-12-14](#amendment-2026-12-14--the-codex-review-gate-is-removed-2386).
 **Superseder:** ADR 0019 (Solo direct-push till main, 2026-05-07)
 **Amends:** ADR 0007 (Branch protection för main i Fas 0, 2026-04-18) — Fas 0-protectionprofilen utökas till PR-gate-profil när CI-aggregatet `ci` finns på plats; ADR 0007 force-push- och deletion-skydd består.
 **Relaterad:** ADR 0019 §"Trigger för återgång till PR-flöde", `.github/workflows/build.yml` (`ci`-aggregat-job)
@@ -503,8 +505,7 @@ make. This amendment does not decide it.
 **Beslut (Klas, 2026-12-14: "Ja, ta bort grinden").** The `codex-review-gate` check
 of Amendment 2026-10-03 is removed rather than repaired. Every `pull_request_target`
 run had ended in `startup_failure` since 2026-12-04 (#2386), so every green PR stood
-BLOCKED on a check that was never published; Klas no longer drives work with Codex,
-and no PR from a `codex/` branch had merged since #2062 (2026-10-08).
+BLOCKED on a check that was never published; Klas no longer drives work with Codex.
 
 On Klas's GO the check was taken out of `main`'s required status checks first
 (2026-12-14; read back: `ci` alone, `strict` and `enforce_admins` unchanged), then

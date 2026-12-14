@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
@@ -17,8 +18,8 @@ namespace Jobbliggaren.Worker.IntegrationTests.Resumes.Replay;
 /// <para>A stored row that holds a never-proposed concept is one today's import does not write. The
 /// actor that wrote such rows is the import before PR #2392, which is retired; the pins that today's
 /// writer stores none are named on <see cref="CvImportReplayLab.ProposalsOfTheImportBeforeTheFilterAsync"/>.
-/// Each test below rebuilds that import's output from its live parts, asserts that it is what the test
-/// says it is, and writes it over the row.</para>
+/// A test of such a row rebuilds that import's output from its live parts, asserts that it is what the
+/// test says it is, and writes it over the row.</para>
 ///
 /// <para>Every value in every file is invented.</para>
 /// </summary>
@@ -70,6 +71,52 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
         await _lab.StoreSkillProposalsAsync(parsed, before.Json, Ct);
 
         (await CohortItemOfAsync(replay, parsed)).StoredSkillsOffered.ShouldBeTrue();
+    }
+
+    // The stored list is ordered by concept id, and in the row above the never-proposed concept comes
+    // first. Here it comes last, so a predicate that judged one end of the list would read this row wrong.
+    [Fact]
+    public async Task AStoredRowWhoseNeverProposedConceptSortsAfterAnother_ReadsAsOfferingSkills()
+    {
+        await _lab.ResetAsync(Ct);
+        await using var replay = _lab.BuildReplay();
+        var neverProposed = replay.GetRequiredService<INeverProposedSkillConcepts>();
+        var owner = await _lab.SeedOwnerAsync(Ct);
+        var parsed = await _lab.ImportAsync(
+            owner, CvImportReplayLab.CvWithASkillAndALaterSortingNeverProposedSkill, Ct);
+
+        var before = await _lab.ProposalsOfTheImportBeforeTheFilterAsync(
+            CvImportReplayLab.CvWithASkillAndALaterSortingNeverProposedSkill, Ct);
+        neverProposed.Contains(before.ConceptIds[0]).ShouldBeFalse();
+        neverProposed.Contains(before.ConceptIds[^1]).ShouldBeTrue();
+        await _lab.StoreSkillProposalsAsync(parsed, before.Json, Ct);
+
+        (await CohortItemOfAsync(replay, parsed)).StoredSkillsOffered.ShouldBeTrue();
+    }
+
+    // The promoted arm of ParsedResumeRetentionJob deletes a promoted parse row after thirty days and
+    // keeps the original (CvImportReplayIntegrationTests runs the same sweep). With no parse row there is
+    // no stored list, and the statement reads the file as offering nothing.
+    [Fact]
+    public async Task AFileWhoseParseRowTheRetentionSweepRemoved_ReadsAsOfferingNothing()
+    {
+        await _lab.ResetAsync(Ct);
+        await using var replay = _lab.BuildReplay();
+        var owner = await _lab.SeedOwnerAsync(Ct);
+        var parsed = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithSkills, Ct);
+        var file = await _lab.FileOfAsync(parsed, Ct);
+        await _lab.ExecuteAsync(
+            "UPDATE parsed_resumes SET status = 'Promoted', deleted_at = {1} WHERE id = {0}",
+            Ct, parsed.Value, CvImportReplayLab.BeforeCutoff);
+        await _lab.RunRetentionSweepAsync(CvImportReplayLab.BeforeCutoff.AddDays(31), Ct);
+        (await _lab.CountAsync("parsed_resumes", Ct)).ShouldBe(0);
+
+        var snapshot = await replay.GetRequiredService<ICvImportReplayCohort>().ReadAsync(Ct);
+
+        var item = snapshot.WorkItems.Single(i => i.FileId == file);
+        item.HasParseRow.ShouldBeFalse();
+        item.StoredSkillsOffered.ShouldBeFalse();
+        item.OccupationsNonEmptyAtImport.ShouldBeFalse();
     }
 
     // Rows as today's import writes them, read as they were read before the filter reached the statement.
@@ -142,6 +189,36 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
             NoUsableText: 0, NotFound: 0, Degraded: 0, ReadUnresolved: 1, ReadResolved: 10));
     }
 
+    // The regression itself, through a whole run. The stored row is the retired import's, with a concept
+    // that is never proposed beside one that is. The actor on the other side is a later release that no
+    // longer resolves one skill name: no release in src has that fault, so a resolver that drops the one
+    // name stands in for it at the resolver's seam. The ten other files keep their other skills.
+    [Fact]
+    public async Task Run_AFileWhoseStoredProposalsMixANeverProposedConceptWithAnother_AndThatGetsNoneNow_IsNonEmptyToEmpty()
+    {
+        await _lab.ResetAsync(Ct);
+        var owner = await _lab.SeedOwnerAsync(Ct);
+        for (var i = 0; i < CvImportReplayPolicy.Floor; i++)
+            await _lab.ImportAsync(owner, CvImportReplayLab.CvWithSkills, Ct);
+        var parsed = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithASkillAndANeverProposedSkill, Ct);
+        var before = await _lab.ProposalsOfTheImportBeforeTheFilterAsync(
+            CvImportReplayLab.CvWithASkillAndANeverProposedSkill, Ct);
+        await _lab.StoreSkillProposalsAsync(parsed, before.Json, Ct);
+        await using var replay = _lab.BuildReplay(services => services
+            .Decorate<ISkillResolver>((inner, _) => new ResolverThatNoLongerResolves(inner, "C#")));
+        var neverProposed = replay.GetRequiredService<INeverProposedSkillConcepts>();
+        before.ConceptIds.ShouldContain(id => neverProposed.Contains(id));
+        before.ConceptIds.ShouldContain(id => !neverProposed.Contains(id));
+
+        var record = await _lab.RunAsync(replay, Ct);
+
+        record.Result.ShouldBe(CvImportReplayResult.Completed);
+        record.Totals.ShouldNotBeNull().SkillTransitions.ShouldBe(
+            new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
+        record.Totals.SkillsSection.ShouldBe(new CvImportReplaySkillsSectionCounts(
+            NoUsableText: 0, NotFound: 0, Degraded: 0, ReadUnresolved: 1, ReadResolved: 10));
+    }
+
     // This asserts that two implementations of one rule agree: the statement's predicate in PostgreSQL
     // and the filter of the chain the replay composes. It says nothing about which rows exist. Each
     // probe is one stored proposal, serialised by the column's own converter, so a renamed JSON key or a
@@ -200,6 +277,8 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
     [Fact]
     public async Task TheCohortStatement_ReturnsExactlySevenColumns()
     {
+        await _lab.ResetAsync(Ct);
+
         var columns = await _lab.CohortColumnsAsync(Ct);
 
         columns.ShouldBe(
@@ -220,6 +299,26 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
         var snapshot = await replay.GetRequiredService<ICvImportReplayCohort>().ReadAsync(Ct);
 
         return snapshot.WorkItems.Single(item => item.FileId == file);
+    }
+
+    // The real resolver, handed every skill name but one.
+    private sealed class ResolverThatNoLongerResolves(ISkillResolver inner, string name) : ISkillResolver
+    {
+        public IReadOnlyList<ResolvedSkill> ResolveDetailed(
+            IEnumerable<string> freeTextSkills, CancellationToken cancellationToken) =>
+            inner.ResolveDetailed(
+                freeTextSkills.Where(skill => !string.Equals(skill, name, StringComparison.Ordinal)), cancellationToken);
+
+        public IReadOnlyList<ResolvedSkill> Search(string query, CancellationToken cancellationToken) =>
+            inner.Search(query, cancellationToken);
+
+        public IReadOnlyList<ResolvedSkill> ResolveLabels(
+            IEnumerable<string> conceptIds, CancellationToken cancellationToken) =>
+            inner.ResolveLabels(conceptIds, cancellationToken);
+
+        public IReadOnlyList<ResolvedSkillGroup> GroupConceptIds(
+            IEnumerable<string> conceptIds, CancellationToken cancellationToken) =>
+            inner.GroupConceptIds(conceptIds, cancellationToken);
     }
 
     private static string FlipCase(string id) =>

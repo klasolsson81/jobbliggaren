@@ -82,8 +82,6 @@ public class CvImportReplayClassifierTests
     [InlineData(true, true, true, null)]
     [InlineData(true, false, true, null)]
     [InlineData(true, false, false, null)]
-    [InlineData(false, true, false, CvImportReplaySkillTransition.NoParseRow)]
-    [InlineData(false, true, true, CvImportReplaySkillTransition.NoParseRow)]
     [InlineData(false, false, true, CvImportReplaySkillTransition.NoParseRow)]
     [InlineData(false, false, false, CvImportReplaySkillTransition.NoParseRow)]
     public void SkillTransition_NamesALostOfferAndAMissingParseRow_AndNothingElse(

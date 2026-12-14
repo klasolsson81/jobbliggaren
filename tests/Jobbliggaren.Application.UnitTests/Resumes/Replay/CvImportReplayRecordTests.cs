@@ -34,7 +34,7 @@ public class CvImportReplayRecordTests
     }
 
     [Fact]
-    public void Totals_AreIntegersAndTwoGroupsOfIntegersAndNothingElse()
+    public void Totals_AreIntegersAndThreeGroupsOfIntegersAndNothingElse()
     {
         Members(typeof(CvImportReplayTotals)).ShouldBe(
         [
@@ -86,7 +86,7 @@ public class CvImportReplayRecordTests
         CvImportReplayTotals TotalsWith(bool storedSkillsOffered) => CvImportReplayTotals.From(
             ReplayTestData.Accounting(shapes.Count),
             [.. shapes.Select(s => (
-                ReplayTestData.Item(owner, s.hasParseRow, storedSkillsOffered, s.occupationsAtImport),
+                ReplayTestData.Item(owner, s.hasParseRow, storedSkillsOffered && s.hasParseRow, s.occupationsAtImport),
                 (CvImportReplayFileOutcome?)ReplayTestData.Processed(
                     s.skillsNow ? CvImportReplaySkillsSection.ReadResolved : CvImportReplaySkillsSection.NotFound,
                     s.skillsNow,
@@ -103,6 +103,26 @@ public class CvImportReplayRecordTests
                 NonEmptyToEmpty = shapes.Count(s => s.hasParseRow && !s.skillsNow),
             },
         });
+    }
+
+    // The regression Klas's rule exists to catch, in each class a file without skill proposals can read
+    // as: the count does not depend on what the section now reads.
+    [Theory]
+    [InlineData(CvImportReplaySkillsSection.NoUsableText)]
+    [InlineData(CvImportReplaySkillsSection.NotFound)]
+    [InlineData(CvImportReplaySkillsSection.Degraded)]
+    [InlineData(CvImportReplaySkillsSection.ReadUnresolved)]
+    public void Totals_AStoredOfferAndNoProposalNow_IsNonEmptyToEmpty_WhicheverSectionTheFileNowReads(
+        CvImportReplaySkillsSection section)
+    {
+        var files = new (CvImportReplayWorkItem, CvImportReplayFileOutcome?)[]
+        {
+            (ReplayTestData.Item(JobSeekerId.New(), hasParseRow: true, storedSkillsOffered: true),
+                ReplayTestData.Processed(section, skillsNow: false)),
+        };
+
+        CvImportReplayTotals.From(ReplayTestData.Accounting(1), files).SkillTransitions
+            .ShouldBe(new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
     }
 
     // One count per class: a class without a count, or a count without a class, fails here.

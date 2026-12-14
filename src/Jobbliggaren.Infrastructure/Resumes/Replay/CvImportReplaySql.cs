@@ -53,7 +53,7 @@ internal static class CvImportReplaySql
     /// list (K3 (A)): what the read of stored proposals offers from that row. The comparison is the
     /// import's own, ordinal and exact (CvImportReplayStoredSkillsTests). Anything that is no array, and
     /// an element that names no concept, reads false. <c>IS NOT TRUE</c>, so that a parameter that is
-    /// null or holds a null reads a well-formed row as offered and never every row as empty.
+    /// null or holds a null never reads every row as empty.
     /// </summary>
     internal const string StoredSkillsOffered = """
         CASE WHEN jsonb_typeof(p.skill_proposals) = 'array'

@@ -95,6 +95,10 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     internal static byte[] CvWithASkillAndANeverProposedSkill { get; } =
         CvPdfFixtures.HeadingsInPlace(WithSkills("C#", "politik"));
 
+    /// <summary>The same, where the concept that is never proposed sorts after the one that is.</summary>
+    internal static byte[] CvWithASkillAndALaterSortingNeverProposedSkill { get; } =
+        CvPdfFixtures.HeadingsInPlace(WithSkills("C#", "jiddisch"));
+
     private static string[] WithSkills(params string[] skills) =>
     [
         .. CvPdfFixtures.DeveloperThenWarehouseCv
@@ -311,7 +315,8 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         command.CommandText = CvImportReplaySql.Cohort;
         command.Parameters.AddWithValue(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
         command.Parameters.AddWithValue(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
-        command.Parameters.AddWithValue(CvImportReplaySql.NeverProposedParameter, Array.Empty<string>());
+        command.Parameters.AddWithValue(
+            CvImportReplaySql.NeverProposedParameter, NeverProposedSkillConceptsLoader.LoadConceptIds());
 
         await using var reader = await command.ExecuteReaderAsync(ct);
 

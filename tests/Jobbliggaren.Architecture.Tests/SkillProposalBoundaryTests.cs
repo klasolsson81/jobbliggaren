@@ -70,6 +70,28 @@ public class SkillProposalBoundaryTests
             .ShouldBe(["Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayCohort"]);
     }
 
+    // Each way into the artefact goes through the one validation: the ids handed to the statement are
+    // read by ReadConceptIds, and nothing else in the loader deserialises.
+    [Fact]
+    public void The_loader_reads_the_artefact_through_its_one_validation()
+    {
+        using var definition = ProductionAssemblies.Infrastructure.ReadDefinition();
+        var loader = definition.MainModule.GetTypes().Single(type => type.FullName == NeverProposedLoader);
+
+        CallsOf(loader.Methods.Single(method => method.Name == "LoadConceptIds"))
+            .ShouldContain(called => called.Name == "ReadConceptIds" && called.DeclaringType.FullName == NeverProposedLoader);
+        loader.Methods
+            .Where(method => CallsOf(method).Any(called =>
+                called.Name == "Deserialize" && called.DeclaringType.FullName == "System.Text.Json.JsonSerializer"))
+            .Select(method => method.Name)
+            .ShouldBe(["ReadConceptIds"]);
+    }
+
+    private static IEnumerable<MethodReference> CallsOf(MethodDefinition method) =>
+        method.HasBody
+            ? method.Body.Instructions.Select(instruction => instruction.Operand).OfType<MethodReference>()
+            : [];
+
     private static bool Calls(TypeDefinition type, string declaringType, string method) =>
         type.Methods
             .Where(candidate => candidate.HasBody)

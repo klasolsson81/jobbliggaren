@@ -205,12 +205,6 @@ GO, so Klas's 2026-08-20 directive that measurement needs none stands. While it 
 capability alone discloses nothing, so no register row, policy line, DPA or DPIA is needed for a
 model provider (`docs/reviews/2026-10-05-1961-plan-security-auditor.md`, round 2).
 
-**Native review evidence (2026-10-03):** Klas reported repeated stalls when a
-completed GitHub bot result was followed by a demand to read a private Security
-Report behind authentication/Cloudflare. He directed sessions to use completed
-native GitHub evidence. CLAUDE.md §9.1 and the native-review runbook own that
-rule; the publisher accepts same-PR GitHub evidence for both review types.
-
 ## §9.6
 
 **The 2026-08-10 backlog measurement behind the filing cap:** the backlog grew +62 net

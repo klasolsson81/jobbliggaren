@@ -401,11 +401,12 @@ code only. A required check name alone is spoofable by a PR-controlled Actions
 job. Preserve CI and the local panel.
 
 A fork PR is never merged; its branch is adopted (Klas's decision of
-2026-12-14). `ci` is the only required check on main, and a fork PR runs the
-`build.yml` of its own head, so it can turn `ci` green whatever it carries.
-Workflow runs from every external contributor wait for approval, and
-`label-automerge.yml` cannot arm a fork PR on its read-only token. Adoption,
-and the personal-data check before it: `docs/runbooks/parallel-sessions.md` §8.2.
+2026-12-14). Every required check on main
+(`gh api repos/klasolsson81/jobbliggaren/branches/main/protection`) is an
+Actions job, and a fork PR's own workflows can produce a passing job of the
+same name once its run is approved. Nothing mechanical refuses a direct merge
+after that, so this rule is the control. Adoption, the `.github/` stop and the
+personal-data check before it: `docs/runbooks/parallel-sessions.md` §8.2.
 
 Build licences are credentials too. Keep SIXLABORS_LICENSE_KEY only in
 sixlabors-pr-build and sixlabors-main-build (the exact main branch only). Use no

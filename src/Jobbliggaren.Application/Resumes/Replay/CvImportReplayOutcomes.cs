@@ -49,20 +49,33 @@ public enum CvImportReplaySkillsSection
     /// <summary>A skills heading was read and its block gave nothing well-formed.</summary>
     Degraded,
 
-    /// <summary>The section was read and none of its names resolved to a skill concept.</summary>
+    /// <summary>A Skills section with entries, none of which resolves to a concept that may be proposed.</summary>
     ReadUnresolved,
 
-    /// <summary>The section was read and at least one name resolved.</summary>
+    /// <summary>A Skills section with entries, at least one of which resolves to a concept that may be proposed.</summary>
     ReadResolved,
 }
 
-/// <summary>A proposal list now, against the same list the import stored.</summary>
+/// <summary>The occupation proposals now, against the list the import stored.</summary>
 public enum CvImportReplayTransition
 {
     EmptyToNonEmpty,
     NonEmptyToEmpty,
     StayedEmpty,
     StayedNonEmpty,
+
+    /// <summary>The import's parse row is gone, so there is nothing to compare with.</summary>
+    NoParseRow,
+}
+
+/// <summary>
+/// The two classes the skills comparison reports (security-auditor, 2026-12-14, ADR 0197 D6). A file
+/// in neither is not classified.
+/// </summary>
+public enum CvImportReplaySkillTransition
+{
+    /// <summary>The stored proposals offered a skill, and the chain proposes none now.</summary>
+    NonEmptyToEmpty,
 
     /// <summary>The import's parse row is gone, so there is nothing to compare with.</summary>
     NoParseRow,

@@ -23,8 +23,8 @@ public sealed record CvImportReplayCohortAccounting(
     int Cohort, int PnrFlagged, int DiscardedParse, int OwnerMissing, int OwnerDeleting, int Eligible);
 
 /// <summary>
-/// One eligible file: the two ids the run needs to find it, and what the import stored beside it, as
-/// yes/no values. The ids are used inside the process and are never printed, so this is a class whose
+/// One eligible file: the two ids the run needs to find it, and what is stored beside it, as yes/no
+/// values. The ids are used inside the process and are never printed, so this is a class whose
 /// <c>ToString</c> shows none of them.
 /// </summary>
 public sealed class CvImportReplayWorkItem(
@@ -32,7 +32,7 @@ public sealed class CvImportReplayWorkItem(
     JobSeekerId ownerId,
     string contentType,
     bool hasParseRow,
-    bool skillsNonEmptyAtImport,
+    bool storedSkillsOffered,
     bool occupationsNonEmptyAtImport)
 {
     public ResumeFileId FileId { get; } = fileId;
@@ -43,7 +43,9 @@ public sealed class CvImportReplayWorkItem(
 
     public bool HasParseRow { get; } = hasParseRow;
 
-    public bool SkillsNonEmptyAtImport { get; } = skillsNonEmptyAtImport;
+    /// <summary>The stored skill proposals hold a concept that is not one of the never-proposed
+    /// concepts: what the read of stored proposals offers from that row.</summary>
+    public bool StoredSkillsOffered { get; } = storedSkillsOffered;
 
     public bool OccupationsNonEmptyAtImport { get; } = occupationsNonEmptyAtImport;
 

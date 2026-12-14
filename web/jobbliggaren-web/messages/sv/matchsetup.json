@@ -12,6 +12,7 @@
       "kompetenser": "Kompetenser",
       "orter": "Orter",
       "former": "Anställningsform",
+      "notiser": "Notiser",
       "granska": "Granska"
     },
     "meta": {
@@ -25,14 +26,17 @@
       "allaFormer": "Alla former",
       "aterstar": "Återstår",
       "sparad": "Sparad",
-      "valda": "{count, plural, one {# valt} other {# valda}}"
+      "valda": "{count, plural, one {# valt} other {# valda}}",
+      "av": "Av",
+      "paUtanEpost": "På, utan e-post",
+      "paMedEpost": "På, med e-post"
     }
   },
   "counter": {
     "label": "MATCHAR NU",
     "unit": "annonser i Platsbanken."
   },
-  "stepcounter": "STEG {step} AV 6",
+  "stepcounter": "STEG {step} AV {total}",
   "stepcounterDone": "KLART",
   "start": {
     "title": "Välkommen till Jobbliggaren",
@@ -76,20 +80,27 @@
     "captionKompetenser": "KOMPETENSER",
     "captionOrter": "ORTER",
     "captionFormer": "ANSTÄLLNINGSFORM",
+    "captionNotiser": "NOTISER",
     "emptyYrken": "Inga yrken, vi matchar brett",
     "emptyKomp": "Inga kompetenser valda",
     "emptyOrter": "Hela landet",
-    "emptyFormer": "Alla anställningsformer"
+    "emptyFormer": "Alla anställningsformer",
+    "noticeChip": "{label}: {value}",
+    "on": "På",
+    "off": "Av",
+    "noticesFailed": "Dina önskemål är sparade, men inte valen under Notiser.",
+    "noticesElsewhere": "Du kan också göra valen under <notiser>Notiser på Mina sidor</notiser>."
   },
   "done": {
-    "title": "Matchningen är sparad",
-    "body": "Nya matchningar dyker upp under Jobb och räknas på Översikt. Du kan ändra allt när som helst under Matchning."
+    "title": "Dina val är sparade",
+    "body": "Nya matchningar dyker upp under Jobb och räknas på Översikt. Du ändrar dina val när som helst under <matchning>Matchning</matchning> och <notiser>Notiser</notiser> på Mina sidor."
   },
   "nav": {
     "tillbaka": "Tillbaka",
     "nasta": "Nästa",
     "fortsatt": "Fortsätt",
     "spara": "Spara matchning",
+    "sparar": "Sparar…",
     "stang": "Stäng",
     "hoppaOver": "Hoppa över det här steget",
     "gorSenare": "Gör det senare"

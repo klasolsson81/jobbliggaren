@@ -9,8 +9,9 @@ type RailProps = ComponentProps<typeof MatchSetupRailModal>;
 const railProps = vi.fn<(props: RailProps) => void>();
 const replace = vi.fn();
 const refresh = vi.fn();
+const push = vi.fn();
 const markSeen = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh, push }) }));
 vi.mock("@/lib/onboarding/setup-welcome-actions", () => ({ markSetupWelcomeSeen: () => markSeen() }));
 // Real save/Done behavior is pinned in match-setup-rail-modal.test.tsx. This stateful
 // seam exposes an unmount: the receipt must survive a server revalidation of eligibility.
@@ -23,6 +24,7 @@ vi.mock("@/components/settings/match-setup-rail-modal", async () => {
       <p>{saved ? "Done receipt" : "Open rail"}</p>
       <button onClick={() => setSaved(true)}>Save</button>
       <button onClick={() => props.onOpenChange(false)}>Close</button>
+      <button onClick={() => props.onLeave("/mina-sidor/notiser")}>Leave</button>
     </div> : null;
   } };
 });
@@ -35,6 +37,10 @@ const data: MatchSetupData = {
   persistedEmploymentTypes: ["permanent"], persistedSkills: twinPair.memberConceptIds,
   persistedSkillGroups: [twinPair], persistedOccupationExperience: [],
   importCvHref: "/cv/importera", resumeStep: 1,
+  persistedNotices: {
+    settings: { matchConsent: true, mail: false, topMatchMail: true, summaryMail: false, cadence: "Daily" },
+    followMailConsent: false,
+  },
 };
 function latest(): RailProps { return railProps.mock.lastCall![0]; }
 
@@ -67,6 +73,21 @@ describe("MatchSetupLauncher", () => {
     const newer = { ...data, persistedRemote: false, persistedSkills: ["new-saved-skill"] };
     view.rerender(<MatchSetupLauncher request="resume" data={newer} />);
     expect(latest()).toMatchObject({ open: true, persistedRemote: false, persistedSkills: ["new-saved-skill"] });
+  });
+  // ADR 0198: a link in the guide closes it, marks the welcome seen and only then navigates, so the
+  // guide does not open again on the next visit, and the dismissal's return to /oversikt never runs.
+  it("leaves through a link: closes, marks the welcome seen, then pushes the link's page", async () => {
+    const user = userEvent.setup();
+    const order: string[] = [];
+    markSeen.mockImplementation(async () => { order.push("markSeen"); });
+    push.mockImplementation((href: string) => { order.push(`push ${href}`); });
+    render(<MatchSetupLauncher request="welcome" data={data} />);
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    expect(screen.queryByText("Open rail")).toBeNull();
+    await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
+    expect(order).toEqual(["markSeen", "push /mina-sidor/notiser"]);
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
   });
   it("preserves the opening's data and mounted receipt when profile revalidation removes eligibility", async () => {
     const user = userEvent.setup();

@@ -42,28 +42,57 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
             "SELECT now() AS \"Value\"").SingleAsync(ct);
         var run1Time = run2Time.AddDays(-7);
 
-        // --- Run 1: clean, fetched 1000 ≥ absolute floor, no prior baseline → sweep APPLIES ---
+        // --- Run 1: clean, 5 rows persisted ≥ absolute floor, no prior baseline → sweep APPLIES ---
+        string[] legal = ["5560000071", "5560000072", "5560000073", "5560000074", "5560000078"];
         var run1 = await BuildRefresher(
-            new FakeSource([Legal("5560000078"), PnrShaped()], fetched: 1000), run1Time).RefreshAsync(ct);
+            new FakeSource([.. legal.Select(o => Legal(o)), PnrShaped()]), run1Time).RefreshAsync(ct);
 
         run1.RowsExcludedPersonnummerShaped.ShouldBe(1); // the GDPR guard fired end-to-end
-        run1.RowsUpserted.ShouldBe(1);
+        run1.RowsUpserted.ShouldBe(5);
         run1.SweepApplied.ShouldBeTrue();
         var afterRun1 = await ReadAllAsync(ct);
-        afterRun1.ShouldHaveSingleItem().OrganizationNumber.ShouldBe("5560000078"); // pnr NEVER persisted
+        afterRun1.Select(e => e.OrganizationNumber).ShouldBe(legal); // pnr NEVER persisted
         // Timestamp coupling: the sweep uses runStartedAt == the just-stamped synced_at, so this run's
-        // own fresh row (synced_at == runStartedAt, not < it) is never swept.
-        afterRun1[0].Status.ShouldBe(CompanyRegisterStatus.Active);
+        // own fresh rows (synced_at == runStartedAt, not < it) are never swept.
+        afterRun1.ShouldAllBe(e => e.Status == CompanyRegisterStatus.Active);
 
-        // --- Run 2: fetched 100 < 0.80 × 1000 → relative floor SKIPS the sweep ---
+        // --- Run 2: 1 row persisted < 0.80 × 5 → relative floor SKIPS the sweep ---
         var run2 = await BuildRefresher(
-            new FakeSource([Legal("5560000078")], fetched: 100), run2Time).RefreshAsync(ct);
+            new FakeSource([Legal("5560000078")]), run2Time).RefreshAsync(ct);
 
         run2.SweepApplied.ShouldBeFalse();
-        // Proves GetMaxObservedTotalRowsFetchedAsync read run 1's TotalRowsFetched=1000 from audit_log
+        // Proves GetMaxObservedRowsUpsertedAsync read run 1's RowsUpserted=5 from audit_log
         // (the auditor-serialization ↔ store-read contract end-to-end).
         run2.SweepSkipReason.ShouldBe("below-relative-floor");
         (await ReadAllAsync(ct)).ShouldAllBe(e => e.Status == CompanyRegisterStatus.Active); // no false deregistration
+    }
+
+    [Fact]
+    public async Task RefreshAsync_SkipsSweep_WhenTheIngestFilterDropsEveryFetchedRow()
+    {
+        // #2406 — the floors read rows PERSISTED. Run 2 fetches as many rows as run 1 did, so a
+        // fetched-rows floor clears on both counts — but ScbLegalEntityFilter drops every one of them,
+        // nothing moves synced_at, and a sweep would deregister the whole register off a run that vouched
+        // for none of it. The actor that puts such rows in a batch is ScbCompanyRegisterClient.MapRow,
+        // which passes SCB's OrgNr through as it arrives.
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+
+        await BuildRefresher(new FakeSource([Legal("5560000081"), Legal("5560000082")]), T0).RefreshAsync(ct);
+
+        var run2 = await BuildRefresher(
+            new FakeSource([PnrShaped(), TwelveDigit()]), T1).RefreshAsync(ct);
+
+        // The filter's own verdict on the two rows: one per exclusion arm, none admitted.
+        run2.TotalRowsFetched.ShouldBe(2);
+        run2.RowsExcludedPersonnummerShaped.ShouldBe(1);
+        run2.RowsExcludedInvalid.ShouldBe(1);
+        run2.RowsUpserted.ShouldBe(0);
+
+        run2.SweepApplied.ShouldBeFalse();
+        run2.SweepSkipReason.ShouldBe("below-absolute-floor");
+        run2.RowsDeregistered.ShouldBe(0);
+        (await ReadAllAsync(ct)).ShouldAllBe(e => e.Status == CompanyRegisterStatus.Active);
     }
 
     [Fact]
@@ -78,12 +107,13 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
         // Run 1 (T0): two Active rows in kommun 0180 — one under SNI 70100, one under 62010.
         await BuildRefresher(
-            new FakeSource([Legal("5560000201", sni: "70100"), Legal("5560000202", sni: "62010")], fetched: 1000), T0)
+            new FakeSource([Legal("5560000201", sni: "70100"), Legal("5560000202", sni: "62010")]), T0)
             .RefreshAsync(ct);
 
         // Run 2 (T1): re-touches neither (both go stale) but reports the (0180, 70100) tail as protected.
+        // It persists two OTHER rows, outside that key-space, so the run clears the persisted-rows floors.
         var run2 = await BuildRefresher(
-            new FakeSource([], fetched: 1000,
+            new FakeSource([Legal("5560000203"), Legal("5560000204")],
                 protectedPartitions: [(new ScbProtectedPartition("0180", "70100"), 2809)]), T1)
             .RefreshAsync(ct);
 
@@ -105,12 +135,12 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         await ResetAsync(ct);
 
         // Run 1 (T0): one clean Active row (its own fresh row survives the run-1 sweep).
-        await BuildRefresher(new FakeSource([Legal("5560000301")], fetched: 1000), T0).RefreshAsync(ct);
+        await BuildRefresher(new FakeSource([Legal("5560000301")]), T0).RefreshAsync(ct);
 
         // Run 2 (T1): reports a reconciliation gap → truncated → sweep skipped, gap logged.
         var logger = new CapturingLogger<ScbCompanyRegisterRefresher>();
         var run2 = await BuildRefresher(
-            new FakeSource([], fetched: 1000, reconciliationGaps: 1), T1, logger).RefreshAsync(ct);
+            new FakeSource([], reconciliationGaps: 1), T1, logger).RefreshAsync(ct);
 
         run2.SweepApplied.ShouldBeFalse();
         run2.SweepSkipReason.ShouldBe("truncated-or-errored");
@@ -132,12 +162,12 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         await ResetAsync(ct);
 
         // Run 1 (T0): one clean Active row so its own fresh row survives (no prior baseline → sweep applies).
-        await BuildRefresher(new FakeSource([Legal("5560000401")], fetched: 1000), T0).RefreshAsync(ct);
+        await BuildRefresher(new FakeSource([Legal("5560000401")]), T0).RefreshAsync(ct);
 
         // Run 2 (T1): reports two partition-request failures → truncated → sweep skipped, count audited.
         var logger = new CapturingLogger<ScbCompanyRegisterRefresher>();
         var run2 = await BuildRefresher(
-            new FakeSource([], fetched: 1000, partitionRequestFailures: 2), T1, logger).RefreshAsync(ct);
+            new FakeSource([], partitionRequestFailures: 2), T1, logger).RefreshAsync(ct);
 
         run2.SweepApplied.ShouldBeFalse();
         run2.SweepSkipReason.ShouldBe("truncated-or-errored");
@@ -158,7 +188,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
         var logger = new CapturingLogger<ScbCompanyRegisterRefresher>();
         var run = await BuildRefresher(
-            new FakeSource([], fetched: 1000, protectedPartitions:
+            new FakeSource([], protectedPartitions:
             [
                 (new ScbProtectedPartition("0180", "00000"), 31000),
                 (new ScbProtectedPartition("0180", "00000"), 5000),   // second over-cap leaf, SAME key
@@ -192,7 +222,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         // TWO batches, so "once per completed run" is a claim the counter can actually test: a per-batch
         // ANALYZE — the anti-pattern RB-3.1 rejects by name — would land AnalyzeCount at +2.
         var run = await BuildRefresher(
-            new FakeSource([Legal("5560000501")], fetched: 1000, extraBatches: [[Legal("5560000502")]]), T0)
+            new FakeSource([Legal("5560000501")], extraBatches: [[Legal("5560000502")]]), T0)
             .RefreshAsync(ct);
 
         run.RowsUpserted.ShouldBe(2);
@@ -232,7 +262,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         await ResetAsync(ct);
 
         var logger = new CapturingLogger<ScbCompanyRegisterRefresher>();
-        await BuildRefresher(new FakeSource([Legal("5560000511")], fetched: 1000), T0, logger)
+        await BuildRefresher(new FakeSource([Legal("5560000511")]), T0, logger)
             .RefreshAsync(ct);
 
         var ids = logger.Entries.Select(e => e.EventId.Id).ToList();
@@ -250,8 +280,8 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     {
         // The ORDERING half, and it is not decoration: the sweep rewrites `status` across the untouched
         // majority, so statistics collected before it describe a distribution the run then discards.
-        // pg_stats is the oracle that can tell the two orderings apart — after a run that deregistered
-        // every row, the planner's most-common-value list for `status` must say Deregistered. It says
+        // pg_stats is the oracle that can tell the two orderings apart — after a run that left no row
+        // Active, the planner's most-common-value list for `status` must say Deregistered. It says
         // Active both if the ANALYZE ran too early AND if it never ran at all (run 1's statistics
         // survive), so this claim catches the ordering defect and the removal defect independently.
         var ct = TestContext.Current.CancellationToken;
@@ -260,11 +290,13 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         // Run 1 (T0): 50 Active rows. No prior baseline → sweep applies; the run's own fresh rows
         // survive (synced_at == runStartedAt, not < it). Its ANALYZE leaves pg_stats saying "Active".
         var seeded = Enumerable.Range(1, 50).Select(i => Legal($"55600006{i:D2}")).ToList();
-        await BuildRefresher(new FakeSource(seeded, fetched: 1000), T0).RefreshAsync(ct);
+        await BuildRefresher(new FakeSource(seeded), T0).RefreshAsync(ct);
         (await ReadStatusMostCommonValsAsync(ct)).ShouldContain("Active"); // the pre-state is real
 
-        // Run 2 (T1): touches nothing, fetched 1000 ≥ 0.80 × 1000 → the sweep applies and flips all 50.
-        var run2 = await BuildRefresher(new FakeSource([], fetched: 1000), T1).RefreshAsync(ct);
+        // Run 2 (T1): persists 50 OTHER rows, each one SCB reports as no longer active (status 9), and
+        // re-touches none of run 1's. 50 persisted ≥ 0.80 × 50 → the sweep applies and flips all 50.
+        var replaced = Enumerable.Range(1, 50).Select(i => Legal($"55600007{i:D2}", rawStatus: "9")).ToList();
+        var run2 = await BuildRefresher(new FakeSource(replaced), T1).RefreshAsync(ct);
         run2.SweepApplied.ShouldBeTrue();
         run2.RowsDeregistered.ShouldBe(50);
 
@@ -291,7 +323,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         var before = await ReadAnalyzeStatsAsync(ct);
 
         var run = await BuildRefresher(
-            new FakeSource([Legal("5560000601")], fetched: 1000), T0, enabled: false).RefreshAsync(ct);
+            new FakeSource([Legal("5560000601")]), T0, enabled: false).RefreshAsync(ct);
 
         run.SweepSkipReason.ShouldBe("disabled");
 
@@ -312,12 +344,17 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
             Options.Create(new ScbRegisterOptions { Enabled = enabled, FloorAbsolute = 1, FloorRelativeRatio = 0.80 }),
             logger ?? NullLogger<ScbCompanyRegisterRefresher>.Instance);
 
-    private static ScbCompanyRecord Legal(string orgNr, string sni = "29100") =>
-        new(orgNr, "Acme AB", "0180", "Stockholm", [sni], false, "1");
+    private static ScbCompanyRecord Legal(string orgNr, string sni = "29100", string rawStatus = "1") =>
+        new(orgNr, "Acme AB", "0180", "Stockholm", [sni], false, rawStatus);
 
     // 3rd digit '0' < '2' → personnummer-shaped → must be excluded end-to-end, never reaching the DB.
     private static ScbCompanyRecord PnrShaped() =>
         new("9001011234", "Anna Andersson", "0180", "Stockholm", [], false, "1");
+
+    // SCB's 12-digit PeOrgNr form of a legal entity ("16" + org.nr) — not a 10-digit org.nr, so
+    // OrganizationNumber.Create refuses it and the filter counts it invalid.
+    private static ScbCompanyRecord TwelveDigit() =>
+        new("165560000078", "Acme AB", "0180", "Stockholm", [], false, "1");
 
     private async Task ResetAsync(CancellationToken ct)
     {
@@ -345,7 +382,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     }
 
     // The ProtectedPartitionCount on the most recent CompanyRegisterSynced audit row — proves the #640
-    // count survived auditor serialization into audit_log (parity the TotalRowsFetched round-trip above).
+    // count survived auditor serialization into audit_log (parity the RowsUpserted round-trip above).
     private async Task<int?> ReadLastProtectedCountFromAuditAsync(CancellationToken ct)
     {
         using var scope = _fixture.Services.CreateScope();
@@ -363,7 +400,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
     // #708 — the FailedPartitionCount on the most recent CompanyRegisterSynced audit row: proves the
     // SCB-rejected-partition tally survived auditor serialization into audit_log (parity the
-    // ProtectedPartitionCount / TotalRowsFetched round-trips above).
+    // ProtectedPartitionCount / RowsUpserted round-trips above).
     private async Task<int?> ReadLastFailedPartitionCountFromAuditAsync(CancellationToken ct)
     {
         using var scope = _fixture.Services.CreateScope();
@@ -489,7 +526,6 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
     private sealed class FakeSource(
         IReadOnlyList<ScbCompanyRecord> batch,
-        int fetched,
         IReadOnlyList<(ScbProtectedPartition Partition, int OverCapCount)>? protectedPartitions = null,
         int reconciliationGaps = 0,
         int partitionRequestFailures = 0,
@@ -499,7 +535,8 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
             ScbSyncOutcome outcome, [EnumeratorCancellation] CancellationToken cancellationToken)
         {
             outcome.RecordCounted();
-            outcome.RecordFetched(fetched); // drives the floor independently of the batch's row count
+            // What ScbCompanyRegisterClient records: the rows it yields, counted before the ingest filter.
+            outcome.RecordFetched(batch.Count + (extraBatches ?? []).Sum(b => b.Count));
             // #717 — carry the over-cap count so the outcome accumulates per key (a repeated key mimics the
             // same (kommun, SNI) recorded by several over-cap Juridisk-form leaves).
             foreach (var (partition, overCapCount) in protectedPartitions ?? [])

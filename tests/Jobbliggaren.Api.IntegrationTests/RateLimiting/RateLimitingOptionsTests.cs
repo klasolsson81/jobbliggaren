@@ -270,6 +270,43 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_NotificationFeedSettings_IsABurstOf20_Refilled10AMinute()
+    {
+        // #2402 (security-auditor V38, re-derived by senior-cto-advisor for the ruled form) — the bell's five switches get
+        // their own bucket, apart from me-write: a sweep through every control and back is 10 saves, the burst is two sweeps,
+        // the sustained rate one sweep a minute. RateLimitingOptions.NotificationFeedSettings carries the derivation.
+        var options = new RateLimitingOptions().NotificationFeedSettings;
+
+        options.PermitLimit.ShouldBe(20);
+        options.WindowSeconds.ShouldBe(120);
+        options.SegmentsPerWindow.ShouldBe(20);
+
+        var limiter = RateLimitingExtensions.PerUserTokenBucketOptions(options);
+        limiter.TokenLimit.ShouldBe(20);
+        limiter.TokensPerPeriod.ShouldBe(1);
+        limiter.ReplenishmentPeriod.ShouldBe(TimeSpan.FromSeconds(6));
+        limiter.QueueLimit.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Defaults_NotificationFeedDismissThrough_IsABurstOf6_Refilled3AMinute()
+    {
+        // #2402 (security-auditor V43) — "Rensa alla" gets its own bucket: 2c tokens and c a minute, c = 3 calls per press.
+        // RateLimitingOptions.NotificationFeedDismissThrough carries the derivation and the measured no-op cost.
+        var options = new RateLimitingOptions().NotificationFeedDismissThrough;
+
+        options.PermitLimit.ShouldBe(6);
+        options.WindowSeconds.ShouldBe(120);
+        options.SegmentsPerWindow.ShouldBe(6);
+
+        var limiter = RateLimitingExtensions.PerUserTokenBucketOptions(options);
+        limiter.TokenLimit.ShouldBe(6);
+        limiter.TokensPerPeriod.ShouldBe(1);
+        limiter.ReplenishmentPeriod.ShouldBe(TimeSpan.FromSeconds(20));
+        limiter.QueueLimit.ShouldBe(0);
+    }
+
+    [Fact]
     public void Defaults_ResumeImport_Is5Per60s()
     {
         var sut = new RateLimitingOptions();
@@ -532,6 +569,8 @@ public class RateLimitingOptionsTests
         RateLimitingExtensions.RecentSearchCapturePolicy.ShouldBe("recent-search-capture");
         RateLimitingExtensions.NotificationFeedMarkPolicy.ShouldBe("notification-feed-mark");
         RateLimitingExtensions.NotificationFeedMarkThroughPolicy.ShouldBe("notification-feed-mark-through");
+        RateLimitingExtensions.NotificationFeedSettingsPolicy.ShouldBe("notification-feed-settings");
+        RateLimitingExtensions.NotificationFeedDismissThroughPolicy.ShouldBe("notification-feed-dismiss-through");
         RateLimitingExtensions.ResumeImportPolicy.ShouldBe("resume-import");
         RateLimitingExtensions.ResumeRenderPolicy.ShouldBe("resume-render");
         // #1681 part 2 — the criteria list's own key. Drift between this constant and the endpoint's

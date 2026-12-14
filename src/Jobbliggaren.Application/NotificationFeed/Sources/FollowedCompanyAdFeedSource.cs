@@ -313,7 +313,8 @@ internal sealed class FollowedCompanyAdFeedSource : INotificationFeedSource, INo
 
     // Writes on follow rows are not consent-gated: the rows are produced for every active follow, and the follow
     // consent governs e-mail only (ADR 0162 D6). Nor are they filtered by inclusion or the ad's lifecycle: a mark reaches
-    // exactly the rows the watermark it replaces reached, and reads no ad.
+    // exactly the rows the watermark it replaces reached, and reads no ad. "Rensa alla" alone applies the source's gate,
+    // the bell's switch and the type's (see INotificationFeedReadMarker).
 
     public async Task MarkRowAsync(NotificationFeedMarkContext context, JobAdId jobAdId, CancellationToken cancellationToken)
     {
@@ -366,15 +367,37 @@ internal sealed class FollowedCompanyAdFeedSource : INotificationFeedSource, INo
     {
         var db = context.Db;
         var userId = context.UserId;
-        var stamp = await db.JobSeekers
+        var stamps = await db.JobSeekers
             .Where(js => js.UserId == userId)
-            .Select(js => new { js.Preferences.NotificationFeedFollowedAdsOffAt })
+            .Select(js => new { js.Preferences.NotificationFeedOffAt, js.Preferences.NotificationFeedFollowedAdsOffAt })
             .FirstOrDefaultAsync(cancellationToken);
-        if (stamp?.NotificationFeedFollowedAdsOffAt is not { } offAt)
+        // The earliest set stamp that hides the row: the bell's or the type's.
+        if (stamps is null
+            || NotificationFeedStamps.Earliest(stamps.NotificationFeedOffAt, stamps.NotificationFeedFollowedAdsOffAt)
+                is not { } offAt)
             return;
 
         await db.FollowedCompanyAdHits
             .Where(h => h.UserId == userId && h.CreatedAt > offAt && !h.ReadInNotificationFeed)
             .ExecuteUpdateAsync(set => set.SetProperty(h => h.ReadInNotificationFeed, true), cancellationToken);
+    }
+
+    public Task DismissThroughAsync(
+        NotificationFeedMarkContext context, DateTimeOffset? through, CancellationToken cancellationToken)
+    {
+        var db = context.Db;
+        var userId = context.UserId;
+        // The source's gate in the statement. Without a token the bound is the watermark, read in the same EXISTS.
+        // Set-based rather than through the aggregate: one statement however many hits the user has.
+        var gated = NotificationFeedGate.FollowedAds.Apply(db.JobSeekers);
+        var hits = db.FollowedCompanyAdHits.Where(h => h.UserId == userId && !h.DismissedFromNotificationFeed);
+        if (through is { } bound)
+            hits = hits.Where(h => h.CreatedAt <= bound);
+        return hits
+            .Where(h => gated.Any(js => js.UserId == h.UserId
+                                        && (through != null || h.CreatedAt <= js.LastSeenFollowedAdsAt)))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(h => h.DismissedFromNotificationFeed, true)
+                .SetProperty(h => h.ReadInNotificationFeed, true), cancellationToken);
     }
 }

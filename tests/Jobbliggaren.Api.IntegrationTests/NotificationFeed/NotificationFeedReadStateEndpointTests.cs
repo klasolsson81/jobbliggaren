@@ -164,11 +164,14 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
     private static Task<HttpResponseMessage> SwitchAsync(HttpClient client, string source, bool enabled, CancellationToken ct) =>
         client.PutAsJsonAsync($"{FeedPath}/{source}", new { enabled }, ct);
 
-    private static async Task<bool> ProfileFlagAsync(HttpClient client, string name, CancellationToken ct)
+    /// <summary>The source's switch as the feed's settings carry it (#2402: the profile no longer does).</summary>
+    private static bool? SwitchOf(FeedBody feed, string source) => source switch
     {
-        var profile = await client.GetFromJsonAsync<JsonElement>("/api/v1/me/profile", ct);
-        return profile.GetProperty(name).GetBoolean();
-    }
+        Matches => feed.Settings.Matches,
+        FollowedAds => feed.Settings.FollowedCompanyAds,
+        Criterion => feed.Settings.CompanyWatchCriterionAds,
+        _ => throw new ArgumentOutOfRangeException(nameof(source), source, null),
+    };
 
     // ── the surface ──────────────────────────────────────────────────────────────────────────
 
@@ -184,14 +187,23 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         (await anonymous.PutAsJsonAsync($"{FeedPath}/{Matches}", new { enabled = false }, ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await anonymous.PutAsJsonAsync($"{FeedPath}/{FollowedAds}", new { enabled = false }, ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await anonymous.PutAsJsonAsync($"{FeedPath}/{Criterion}", new { enabled = false }, ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        // #2402: the bell's own switch, the grade floor and "Rensa alla".
+        (await anonymous.PutAsJsonAsync(FeedPath, new { enabled = false }, ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PutAsJsonAsync($"{FeedPath}/non-top-matches", new { enabled = false }, ct)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await anonymous.PostAsJsonAsync($"{FeedPath}/{Matches}/dismiss", new { throughToken = (string?)null }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Theory]
     [InlineData("POST", "/api/v1/me/notification-feed/{source}/{jobAdId:guid}/read", RateLimitingExtensions.NotificationFeedMarkPolicy)]
     [InlineData("POST", "/api/v1/me/notification-feed/{source}/read", RateLimitingExtensions.NotificationFeedMarkThroughPolicy)]
-    [InlineData("PUT", "/api/v1/me/notification-feed/matches", RateLimitingExtensions.MeWritePolicy)]
-    [InlineData("PUT", "/api/v1/me/notification-feed/followed-company-ads", RateLimitingExtensions.MeWritePolicy)]
-    [InlineData("PUT", "/api/v1/me/notification-feed/company-watch-criterion-ads", RateLimitingExtensions.MeWritePolicy)]
+    [InlineData("POST", "/api/v1/me/notification-feed/{source}/{jobAdId:guid}/dismiss", RateLimitingExtensions.NotificationFeedMarkPolicy)]
+    [InlineData("POST", "/api/v1/me/notification-feed/{source}/dismiss", RateLimitingExtensions.NotificationFeedDismissThroughPolicy)]
+    [InlineData("PUT", "/api/v1/me/notification-feed/", RateLimitingExtensions.NotificationFeedSettingsPolicy)]
+    [InlineData("PUT", "/api/v1/me/notification-feed/matches", RateLimitingExtensions.NotificationFeedSettingsPolicy)]
+    [InlineData("PUT", "/api/v1/me/notification-feed/followed-company-ads", RateLimitingExtensions.NotificationFeedSettingsPolicy)]
+    [InlineData("PUT", "/api/v1/me/notification-feed/company-watch-criterion-ads", RateLimitingExtensions.NotificationFeedSettingsPolicy)]
+    [InlineData("PUT", "/api/v1/me/notification-feed/non-top-matches", RateLimitingExtensions.NotificationFeedSettingsPolicy)]
     public void Each_route_requires_authorization_and_carries_its_own_policy(string method, string pattern, string policy)
     {
         _ = factory.CreateClient();
@@ -230,6 +242,11 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
             (await client.PostAsync($"{FeedPath}/{source}/{ad.Value}/read", null, ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
             (await client.PostAsJsonAsync($"{FeedPath}/{source}/read", new { throughToken = Base.ToString("O") }, ct))
                 .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            // #2402: "Rensa alla", with a token and without.
+            (await client.PostAsJsonAsync($"{FeedPath}/{source}/dismiss", new { throughToken = Base.ToString("O") }, ct))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+            (await client.PostAsJsonAsync($"{FeedPath}/{source}/dismiss", new { throughToken = (string?)null }, ct))
+                .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         }
     }
 
@@ -247,6 +264,15 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
             .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await MarkRowAsync(client, Matches, Guid.Empty, ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await client.PostAsync($"{FeedPath}/{Matches}/not-a-guid/read", null, ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        // #2402: "Rensa alla" refuses a malformed token and a body without the key; null is a token, not a missing one.
+        (await client.PostAsJsonAsync($"{FeedPath}/{Matches}/dismiss", new { throughToken = "yesterday" }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync($"{FeedPath}/{Matches}/dismiss", new { }, ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PostAsJsonAsync($"{FeedPath}/{Matches}/dismiss", new { throughToken = (string?)null }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        // The switches' bodies are required too.
+        (await client.PutAsJsonAsync(FeedPath, new { }, ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await client.PutAsJsonAsync($"{FeedPath}/non-top-matches", new { }, ct)).StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 
     // The answer is 204 for every request from a signed-in owner, so it says nothing about whether the row exists,
@@ -508,10 +534,10 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
     // ── the switches ─────────────────────────────────────────────────────────────────────────
 
     [Theory]
-    [InlineData(Matches, "notificationFeedMatchesEnabled")]
-    [InlineData(FollowedAds, "notificationFeedFollowedAdsEnabled")]
-    [InlineData(Criterion, "notificationFeedCriterionAdsEnabled")]
-    public async Task A_switch_returns_204_the_profile_reads_it_back_and_the_feed_honours_it(string source, string profileFlag)
+    [InlineData(Matches)]
+    [InlineData(FollowedAds)]
+    [InlineData(Criterion)]
+    public async Task A_switch_returns_204_the_feeds_settings_read_it_back_and_the_feed_honours_it(string source)
     {
         var ct = TestContext.Current.CancellationToken;
         var (client, userId) = await RegisterUserAsync(factory, $"switch-{source}", ct);
@@ -519,22 +545,24 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         var ad = await SeedAdAsync(factory, "Rad", ct);
         var kind = KindOf(source);
         await SeedRowAsync(await ProducerAsync(source, userId, ct), userId, ad, Base.AddMinutes(1), ct);
-        (await ProfileFlagAsync(client, profileFlag, ct)).ShouldBeTrue();
-        Source(await GetFeedAsync(client, ct), kind).UnreadCount.ShouldBe(1);
+        var on = await GetFeedAsync(client, ct);
+        SwitchOf(on, source).ShouldBe(true);
+        Source(on, kind).UnreadCount.ShouldBe(1);
 
         (await SwitchAsync(client, source, false, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await ProfileFlagAsync(client, profileFlag, ct)).ShouldBeFalse();
         var off = await GetFeedAsync(client, ct);
+        SwitchOf(off, source).ShouldBe(false);
         // The source is not read at all: no rows, no count, no token to acknowledge.
         Source(off, kind).ShouldBe(new FeedSource(kind, 0, null));
         off.Items.Where(i => i.Kind == kind).ShouldBeEmpty();
 
         (await SwitchAsync(client, source, true, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        (await ProfileFlagAsync(client, profileFlag, ct)).ShouldBeTrue();
+        var again = await GetFeedAsync(client, ct);
+        SwitchOf(again, source).ShouldBe(true);
         // What was unread before the switch-off is unread again: a switch only decides what reaches the bell.
-        Source(await GetFeedAsync(client, ct), kind).UnreadCount.ShouldBe(1);
+        Source(again, kind).UnreadCount.ShouldBe(1);
     }
 
     [Theory]
@@ -1464,6 +1492,10 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         statements.Texts.ShouldNotContain(text => text.Contains("read_in_notification_feed", StringComparison.OrdinalIgnoreCase));
         // #2151 (security V21): the dismissed flag is the bell's own as well.
         statements.Texts.ShouldNotContain(text => text.Contains("dismissed_from_notification_feed", StringComparison.OrdinalIgnoreCase));
+        // #2402 (security V31): the switch for the whole bell and its grade floor are the bell's alone. The positive controls
+        // are NotificationFeedBellSettingsTests', where the bell's own first statement names both keys.
+        statements.Texts.ShouldNotContain(text => text.Contains("NotificationFeedOffAt", StringComparison.Ordinal));
+        statements.Texts.ShouldNotContain(text => text.Contains("NotificationFeedNonTopMatchesOffAt", StringComparison.Ordinal));
         var criterionReads = statements.Texts.Skip(beforeCriterionReads).ToList();
         criterionReads.ShouldNotBeEmpty();
         criterionReads.ShouldNotContain(text => text.Contains("user_job_ad_matches", StringComparison.OrdinalIgnoreCase));

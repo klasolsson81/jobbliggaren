@@ -6,71 +6,97 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// The three notification-bell gates (#2130, ADR 0162 D6; #1663 PR 3, ADR 0175 D8) over every state the aggregate's
-/// own methods produce: both consent lifecycles × the all-mail pause × the three mail-type pauses × the three bell
-/// switches. Matches reach the bell exactly when the background-match consent is granted AND the matches switch is on
-/// (setting AND consent, never OR; security V1). Followed ads and Branschbevakning ads each reach it exactly when their
-/// own switch is on, with no consent. No gate reads a mail pause: the bell ignores them (ADR 0164 D1). The query form and
-/// the instance form agree.
+/// The three notification-bell gates (#2130, ADR 0162 D6; #1663 PR 3, ADR 0175 D8; #2402) over every state the
+/// aggregate's own methods produce: both consent lifecycles × the all-mail pause × the three mail-type pauses × the
+/// switch for the whole bell × the three bell type switches × the match grade floor. Matches reach the bell exactly when
+/// the background-match consent is granted AND the bell is on AND the matches switch is on (settings AND consent, never
+/// OR; security V1, V30). Followed ads and Branschbevakning ads each reach it exactly when the bell and their own switch
+/// are on, with no consent. No gate reads a mail pause (ADR 0164 D1) or the grade floor, which decides rows, not types
+/// (security V33), and no mail gate reads a bell switch. The query form and the instance form agree.
 /// </summary>
 public class NotificationFeedGateTests
 {
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
 
-    public static TheoryData<Lifecycle, Lifecycle, bool, bool, bool, bool, bool> EveryProducibleState()
+    /// <summary>One produced state: the two consents, the mail pauses and every bell switch.</summary>
+    public sealed record State(
+        Lifecycle MatchConsent, Lifecycle FollowConsent, bool AllMailOn, bool OtherMailOn, bool BellOn,
+        bool FeedMatchesOn, bool FeedFollowedOn, bool FeedCriterionOn, bool NonTopMatchesOn)
     {
-        var states = new TheoryData<Lifecycle, Lifecycle, bool, bool, bool, bool, bool>();
+        public override string ToString() =>
+            $"match={MatchConsent} follow={FollowConsent} mail={AllMailOn}/{OtherMailOn} bell={BellOn} " +
+            $"types={FeedMatchesOn}/{FeedFollowedOn}/{FeedCriterionOn} nonTop={NonTopMatchesOn}";
+    }
+
+    public static TheoryData<State> EveryProducibleState()
+    {
+        var states = new TheoryData<State>();
         bool[] onOrOff = [true, false];
         foreach (var matchConsent in Enum.GetValues<Lifecycle>())
             foreach (var followConsent in Enum.GetValues<Lifecycle>())
                 foreach (var allMailOn in onOrOff)
                     foreach (var otherMailOn in onOrOff)
-                        foreach (var feedMatchesOn in onOrOff)
-                            foreach (var feedFollowedOn in onOrOff)
-                                foreach (var feedCriterionOn in onOrOff)
-                                    states.Add(matchConsent, followConsent, allMailOn, otherMailOn, feedMatchesOn,
-                                        feedFollowedOn, feedCriterionOn);
+                        foreach (var bellOn in onOrOff)
+                            foreach (var feedMatchesOn in onOrOff)
+                                foreach (var feedFollowedOn in onOrOff)
+                                    foreach (var feedCriterionOn in onOrOff)
+                                        foreach (var nonTopOn in onOrOff)
+                                            states.Add(new State(matchConsent, followConsent, allMailOn, otherMailOn,
+                                                bellOn, feedMatchesOn, feedFollowedOn, feedCriterionOn, nonTopOn));
         return states;
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void Matches_OverEveryProducibleState_AdmitsExactlyWhenTheConsentIsGrantedAndTheTypeIsOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool otherMailOn, bool feedMatchesOn,
-        bool feedFollowedOn, bool feedCriterionOn)
+    public void Matches_OverEveryProducibleState_AdmitsExactlyWhenTheConsentIsGrantedAndTheBellAndTheTypeAreOn(State state)
     {
-        var seeker = Produce(
-            matchConsent, followConsent, allMailOn, otherMailOn, feedMatchesOn, feedFollowedOn, feedCriterionOn);
+        var seeker = Produce(state);
 
-        ShouldAdmit(NotificationFeedGate.Matches, seeker, Granted(matchConsent) && feedMatchesOn);
+        ShouldAdmit(NotificationFeedGate.Matches, seeker, Granted(state.MatchConsent) && state.BellOn && state.FeedMatchesOn);
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void FollowedAds_OverEveryProducibleState_AdmitsExactlyWhenItsOwnTypeIsOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool otherMailOn, bool feedMatchesOn,
-        bool feedFollowedOn, bool feedCriterionOn)
+    public void FollowedAds_OverEveryProducibleState_AdmitsExactlyWhenTheBellAndItsOwnTypeAreOn(State state)
     {
-        var seeker = Produce(
-            matchConsent, followConsent, allMailOn, otherMailOn, feedMatchesOn, feedFollowedOn, feedCriterionOn);
+        var seeker = Produce(state);
 
         // No consent is read: the follow rows are produced for every active follow (Art. 6(1)(b)), and the follow
         // consent governs the e-mail only.
-        ShouldAdmit(NotificationFeedGate.FollowedAds, seeker, feedFollowedOn);
+        ShouldAdmit(NotificationFeedGate.FollowedAds, seeker, state.BellOn && state.FeedFollowedOn);
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void CriterionAds_OverEveryProducibleState_AdmitsExactlyWhenItsOwnTypeIsOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool otherMailOn, bool feedMatchesOn,
-        bool feedFollowedOn, bool feedCriterionOn)
+    public void CriterionAds_OverEveryProducibleState_AdmitsExactlyWhenTheBellAndItsOwnTypeAreOn(State state)
     {
-        var seeker = Produce(
-            matchConsent, followConsent, allMailOn, otherMailOn, feedMatchesOn, feedFollowedOn, feedCriterionOn);
+        var seeker = Produce(state);
 
         // No consent is read: Branschbevakning hits are produced under Art. 6(1)(b) for every criterion, and no consent
         // can be what gates reading them (DPIA 560 §D9, ruling (2)).
-        ShouldAdmit(NotificationFeedGate.CriterionAds, seeker, feedCriterionOn);
+        ShouldAdmit(NotificationFeedGate.CriterionAds, seeker, state.BellOn && state.FeedCriterionOn);
+    }
+
+    // #2402 (security V31): the bell's switches are delivery choices for the bell alone, so no mail gate moves with one.
+    // Every mail gate admits a state with every bell switch off exactly as it admits the same state with every one on.
+    [Theory]
+    [MemberData(nameof(EveryProducibleState))]
+    public void NoMailGate_ReadsABellSwitch(State state)
+    {
+        if (!(state.BellOn && state.FeedMatchesOn && state.FeedFollowedOn && state.FeedCriterionOn && state.NonTopMatchesOn))
+            return;
+        var allOn = Produce(state);
+        var allOff = Produce(state with
+        {
+            BellOn = false,
+            FeedMatchesOn = false,
+            FeedFollowedOn = false,
+            FeedCriterionOn = false,
+            NonTopMatchesOn = false,
+        });
+
+        foreach (var gate in new[] { NotificationMail.TopMatch, NotificationMail.MatchSummary, NotificationMail.FollowedCompany })
+            gate.IsSatisfiedBy(allOff).ShouldBe(gate.IsSatisfiedBy(allOn));
     }
 
     private static void ShouldAdmit(NotificationFeedGate gate, JobSeeker seeker, bool expected)
@@ -81,19 +107,19 @@ public class NotificationFeedGateTests
         applied.Contains(seeker).ShouldBe(expected);
     }
 
-    private static JobSeeker Produce(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool otherMailOn, bool feedMatchesOn,
-        bool feedFollowedOn, bool feedCriterionOn)
+    private static JobSeeker Produce(State state)
     {
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
-        Apply(matchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
-        Apply(followConsent, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        seeker.SetNotificationMail(allMailOn, Later(7));
-        seeker.SetTopMatchMail(otherMailOn, Later(8));
-        seeker.SetMatchSummaryMail(otherMailOn, Later(9));
-        seeker.SetNotificationFeedMatches(feedMatchesOn, Later(10));
-        seeker.SetNotificationFeedFollowedAds(feedFollowedOn, Later(11));
-        seeker.SetNotificationFeedCriterionAds(feedCriterionOn, Later(12));
+        Apply(state.MatchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
+        Apply(state.FollowConsent, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
+        seeker.SetNotificationMail(state.AllMailOn, Later(7));
+        seeker.SetTopMatchMail(state.OtherMailOn, Later(8));
+        seeker.SetMatchSummaryMail(state.OtherMailOn, Later(9));
+        seeker.SetNotificationFeedMatches(state.FeedMatchesOn, Later(10));
+        seeker.SetNotificationFeedFollowedAds(state.FeedFollowedOn, Later(11));
+        seeker.SetNotificationFeedCriterionAds(state.FeedCriterionOn, Later(12));
+        seeker.SetNotificationFeed(state.BellOn, Later(13));
+        seeker.SetNotificationFeedNonTopMatches(state.NonTopMatchesOn, Later(14));
         return seeker;
     }
 

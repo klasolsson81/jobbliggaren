@@ -110,10 +110,14 @@ public class NotificationFeedEndpointTests(ApiFactory factory)
 
         // The wire is an allow-list: nothing beyond these names leaves the API (no org.nr, watch id or URL).
         using var json = JsonDocument.Parse(body);
-        Names(json.RootElement).ShouldBe(["items", "sources"]);
+        Names(json.RootElement).ShouldBe(["items", "settings", "sources"]);
         Names(json.RootElement.GetProperty("items")[0])
             .ShouldBe(["companyName", "grade", "isUnread", "jobAdId", "kind", "occurredAt", "title"]);
         Names(json.RootElement.GetProperty("sources")[0]).ShouldBe(["acknowledgedThrough", "kind", "unreadCount"]);
+        // #2402 (security V34): the switches as five derived on/off values, never a stamp or a consent time.
+        Names(json.RootElement.GetProperty("settings"))
+            .ShouldBe(["companyWatchCriterionAds", "enabled", "followedCompanyAds", "matches", "nonTopMatches"]);
+        feed.Settings.ShouldBe(new FeedSettings(true, true, true, true, true));
 
         feed.Items.Select(i => (i.Kind, i.JobAdId)).ShouldBe(
         [
@@ -417,9 +421,10 @@ public class NotificationFeedEndpointTests(ApiFactory factory)
 
     // The per-request cost the rate-limit bucket was sized on (RateLimitingOptions.NotificationFeedRead):
     // with no "endast matchade" watch nothing is graded, and both sources run their full read. A user without a
-    // Branschbevakning costs the third source its first statement only (#1663 PR 3).
+    // Branschbevakning costs the third source its first statement only (#1663 PR 3). The switches cost one statement
+    // ahead of the sources (#2402).
     [Fact]
-    public async Task One_request_without_an_only_matched_watch_or_a_Branschbevakning_runs_ten_statements()
+    public async Task One_request_without_an_only_matched_watch_or_a_Branschbevakning_runs_eleven_statements()
     {
         var ct = TestContext.Current.CancellationToken;
         var (_, userId) = await RegisterUserAsync(factory, "feed-cost", ct);
@@ -441,9 +446,9 @@ public class NotificationFeedEndpointTests(ApiFactory factory)
         var feed = await handler.Handle(new GetMyNotificationFeedQuery(), ct);
 
         feed.Items.Count.ShouldBe(2);
-        // Match: consent + watermark, token, count, list. Followed: watermark, watches, token, count, window.
+        // The switches. Match: consent + watermark, token, count, list. Followed: watermark, watches, token, count, window.
         // Branschbevakning: its switch, the two higher gates and whether the user has a criterion at all.
-        counter.Count.ShouldBe(10);
+        counter.Count.ShouldBe(11);
         await profileBuilder.DidNotReceive().BuildFullForSortAsync(Arg.Any<CancellationToken>());
     }
 

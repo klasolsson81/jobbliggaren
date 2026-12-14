@@ -50,11 +50,12 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
 
     // ── what one request costs ───────────────────────────────────────────────────────────────
 
-    // The whole bell's base case: match 4, follow 5, Branschbevakning 4 (its gate, token, count, window). The ad the match
+    // The whole bell's base case: the switches 1 (#2402), match 4, follow 5, Branschbevakning 4 (its gate, token, count,
+    // window). The ad the match
     // source holds and the one the follow source holds are NOT EXISTS inside the criterion source's count and window, never
     // a statement of their own, and its token covers them.
     [Fact]
-    public async Task The_whole_bell_runs_thirteen_statements_in_the_base_case_with_an_ad_held_by_each_higher_source()
+    public async Task The_whole_bell_runs_fourteen_statements_in_the_base_case_with_an_ad_held_by_each_higher_source()
     {
         var (client, userId) = await RegisterUserAsync(factory, "criterion-cost", Ct);
         await GiveConsentAsync(client, true);
@@ -76,9 +77,9 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
             ignoreOrder: true);
         feed.Sources.Single(s => s.Kind == NotificationFeedSourceKind.CompanyWatchCriterionAd)
             .ShouldBe(new NotificationFeedSourceDto(NotificationFeedSourceKind.CompanyWatchCriterionAd, 1, Base.AddMinutes(3)));
-        // Match: consent + watermark, token, count, list. Followed: watermark, watches, token, count, window.
+        // The switches. Match: consent + watermark, token, count, list. Followed: watermark, watches, token, count, window.
         // Branschbevakning: its switch with both higher gates and the criterion check, token, count, window.
-        counter.Count.ShouldBe(13);
+        counter.Count.ShouldBe(14);
     }
 
     // Sixteen when read rows crowd the unread ones out of the window in all three sources: each runs its one conditional
@@ -150,7 +151,7 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
         await SeedCriterionAsync(factory, userId, outcome, Ct);
         var withOne = await StatementsForOneRequestAsync(userId);
 
-        withNone.ShouldBe(10);
+        withNone.ShouldBe(11);
         withOne.ShouldBe(withNone + 1, "the empty token read; never the same number");
     }
 

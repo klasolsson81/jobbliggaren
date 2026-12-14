@@ -47,6 +47,14 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="JobSeeker.SetNotificationFeedFollowedAds"/> and <see cref="JobSeeker.SetNotificationFeedCriterionAds"/>.
 /// </para>
 /// <para>
+/// <b>#2402 — the bell as a whole, and the match grades it shows.</b> <see cref="NotificationFeedOffAt"/> switches the
+/// whole bell off, above the three type switches, which keep their values while it is off.
+/// <see cref="NotificationFeedNonTopMatchesOffAt"/> keeps Good and Strong matches out of the bell, so only Top matches
+/// reach it. Both have the shape of the stamps above, <c>null</c> meaning on, and both are delivery choices for the bell
+/// alone: never a consent, a withdrawal, an e-mail, or what Översikt and the lists show. Mutated only via
+/// <see cref="JobSeeker.SetNotificationFeed"/> and <see cref="JobSeeker.SetNotificationFeedNonTopMatches"/>.
+/// </para>
+/// <para>
 /// <b>ADR 0188 (#2265) — the junior quick link on /jobb.</b> <see cref="JuniorQuickLinkOffAt"/> hides the default
 /// "Juniora IT-jobb" link in the /jobb hero, with the shape of the pauses above: a stamp whose <c>null</c> means shown,
 /// so every row written before the key existed shows the link. The quick links to searches are not stored here: each is
@@ -78,4 +86,6 @@ public sealed record Preferences(
     DateTimeOffset? NotificationFeedMatchesOffAt = null,
     DateTimeOffset? NotificationFeedFollowedAdsOffAt = null,
     DateTimeOffset? JuniorQuickLinkOffAt = null,
-    DateTimeOffset? NotificationFeedCriterionAdsOffAt = null);
+    DateTimeOffset? NotificationFeedCriterionAdsOffAt = null,
+    DateTimeOffset? NotificationFeedOffAt = null,
+    DateTimeOffset? NotificationFeedNonTopMatchesOffAt = null);

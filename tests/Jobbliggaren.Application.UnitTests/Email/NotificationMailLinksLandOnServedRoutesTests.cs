@@ -12,9 +12,9 @@ namespace Jobbliggaren.Application.UnitTests.Email;
 /// app serves.
 ///
 /// <para>
-/// The mails carry the Art. 7(3) withdrawal link, <c>{baseUrl}/mina-sidor/notiser</c>. The template tests pin
-/// that literal and the web app pins its own routes, but nothing joined the two: renaming the page would break the
-/// withdrawal link in every mail sent afterwards, with every suite green. The web app's route guard reads
+/// The mails carry the link to the page where they are switched off, <c>{baseUrl}/mina-sidor/notiser</c>. The template
+/// tests pin that literal and the web app pins its own routes, but nothing joined the two: renaming the page would break
+/// that link in every mail sent afterwards, with every suite green. The web app's route guard reads
 /// only its own <c>src/</c>, so it cannot see this producer. Same move as
 /// <see cref="ContactAddressMatchesPublishedContactTests"/>: a C# test reads the web app's files.
 /// </para>

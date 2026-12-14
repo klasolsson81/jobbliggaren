@@ -1,7 +1,9 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.NotificationFeed;
 using Jobbliggaren.Application.NotificationFeed.Commands.DismissNotification;
+using Jobbliggaren.Application.NotificationFeed.Commands.DismissNotificationsThrough;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogRead;
+using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogsRead;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationRead;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationsReadThrough;
 using Jobbliggaren.Application.NotificationFeed.Sources;
@@ -174,6 +176,14 @@ public class NotificationFeedMarkerTests
         (await new MarkNotificationFeedBacklogReadCommandHandler(db, currentUser).Handle(
             new MarkNotificationFeedBacklogReadCommand(NotificationFeedSourceKind.FollowedCompanyAd), CancellationToken.None))
             .IsSuccess.ShouldBeTrue();
+        // #2402: no stamp is set, so every source's backlog marks nothing and the bell's own switch-on answers Success.
+        (await new MarkNotificationFeedBacklogsReadCommandHandler(db, currentUser).Handle(
+            new MarkNotificationFeedBacklogsReadCommand(), CancellationToken.None))
+            .IsSuccess.ShouldBeTrue();
+        // #2402: "Rensa alla" with no token on the Branschbevakning source clears nothing and answers Success.
+        (await new DismissNotificationsThroughCommandHandler(db, currentUser).Handle(
+            new DismissNotificationsThroughCommand(NotificationFeedSourceKind.CompanyWatchCriterionAd, null), CancellationToken.None))
+            .IsSuccess.ShouldBeTrue();
     }
 
     // security V6, declared unreachable: no request carries a signed-in user without a JobSeeker row (registration creates
@@ -195,6 +205,9 @@ public class NotificationFeedMarkerTests
         (await new MarkNotificationFeedBacklogReadCommandHandler(db, currentUser).Handle(
             new MarkNotificationFeedBacklogReadCommand(NotificationFeedSourceKind.FollowedCompanyAd), CancellationToken.None))
             .IsSuccess.ShouldBeTrue();
+        (await new MarkNotificationFeedBacklogsReadCommandHandler(db, currentUser).Handle(
+            new MarkNotificationFeedBacklogsReadCommand(), CancellationToken.None))
+            .IsSuccess.ShouldBeTrue();
     }
 
     [Fact]
@@ -213,6 +226,12 @@ public class NotificationFeedMarkerTests
         (await new MarkNotificationFeedBacklogReadCommandHandler(db, currentUser).Handle(
             new MarkNotificationFeedBacklogReadCommand(NotificationFeedSourceKind.Match), CancellationToken.None))
             .Error.Code.ShouldBe("NotificationFeed.Unauthorized");
+        (await new MarkNotificationFeedBacklogsReadCommandHandler(db, currentUser).Handle(
+            new MarkNotificationFeedBacklogsReadCommand(), CancellationToken.None))
+            .Error.Code.ShouldBe("NotificationFeed.Unauthorized");
+        (await new DismissNotificationsThroughCommandHandler(db, currentUser).Handle(
+            new DismissNotificationsThroughCommand(NotificationFeedSourceKind.Match, T0), CancellationToken.None))
+            .Error.Code.ShouldBe("NotificationFeed.Unauthorized");
     }
 
     [Fact]
@@ -228,10 +247,17 @@ public class NotificationFeedMarkerTests
             .Validate(new MarkNotificationsReadThroughCommand(NotificationFeedSourceKind.Match, default)).IsValid.ShouldBeFalse();
         new MarkNotificationFeedBacklogReadCommandValidator()
             .Validate(new MarkNotificationFeedBacklogReadCommand(undefined)).IsValid.ShouldBeFalse();
+        new DismissNotificationsThroughCommandValidator()
+            .Validate(new DismissNotificationsThroughCommand(undefined, T0)).IsValid.ShouldBeFalse();
 
         new MarkNotificationReadCommandValidator()
             .Validate(new MarkNotificationReadCommand(Guid.NewGuid())).IsValid.ShouldBeTrue();
         new MarkNotificationsReadThroughCommandValidator()
             .Validate(new MarkNotificationsReadThroughCommand(NotificationFeedSourceKind.FollowedCompanyAd, T0)).IsValid.ShouldBeTrue();
+        // #2402: a null token is the feed's own answer when nothing is new, so "Rensa alla" takes it.
+        new DismissNotificationsThroughCommandValidator()
+            .Validate(new DismissNotificationsThroughCommand(NotificationFeedSourceKind.Match, null)).IsValid.ShouldBeTrue();
+        new DismissNotificationsThroughCommandValidator()
+            .Validate(new DismissNotificationsThroughCommand(NotificationFeedSourceKind.CompanyWatchCriterionAd, T0)).IsValid.ShouldBeTrue();
     }
 }

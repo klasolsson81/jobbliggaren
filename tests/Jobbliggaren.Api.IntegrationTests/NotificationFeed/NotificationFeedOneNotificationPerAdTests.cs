@@ -146,7 +146,7 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
                 ? s with { UnreadCount = s.UnreadCount - 1 }
                 : s),
         ];
-        return new FeedBody(items, sources);
+        return feed with { Items = items, Sources = sources };
     }
 
     private static List<(string Kind, Guid JobAdId, bool IsUnread)> ItemsOf(FeedBody feed) =>
@@ -924,8 +924,8 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
         }
     }
 
-    // The per-request cost stays ten with a held ad, the third source's one statement for a user without a
-    // Branschbevakning included: the narrowing adds no statement.
+    // The per-request cost stays eleven with a held ad, the switches' one statement (#2402) and the third source's one for a
+    // user without a Branschbevakning included: the narrowing adds no statement.
     [Fact]
     public async Task A_held_ad_costs_no_statement()
     {
@@ -947,7 +947,7 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
             .Handle(new GetMyNotificationFeedQuery(), Ct);
 
         feed.Items.Single().JobAdId.ShouldBe(ad.Value);
-        counter.Count.ShouldBe(10);
+        counter.Count.ShouldBe(11);
     }
 
     // security V6, declared unreachable: no request carries a signed-in user without a JobSeeker row (registration makes

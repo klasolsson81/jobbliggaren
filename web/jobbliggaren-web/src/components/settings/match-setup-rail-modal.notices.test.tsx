@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ComponentProps } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
@@ -383,7 +383,7 @@ describe("Notiser — a refused notice write", () => {
     expect(screen.getByRole("heading", { name: "Granska och spara" })).toBeInTheDocument();
     expect(railItem("Granska")).toHaveTextContent("Återstår");
     expect(saveButton()).toHaveFocus();
-    expect(saveButton()).not.toHaveAttribute("aria-disabled");
+    await waitFor(() => expect(saveButton()).not.toHaveAttribute("aria-disabled"));
 
     await user.click(link);
     expect(given.onLeave).toHaveBeenCalledWith("/mina-sidor/notiser");

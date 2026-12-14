@@ -2,105 +2,153 @@
 # Records the SCB API-key API responses the company-register tests run on. See README.md.
 #
 # The key never reaches a command line, an environment variable, a log or this script's output: it is
-# read from a file into a header file inside a private temp directory, curl reads that file, and the
-# directory is removed on exit. The script prints, per call, the HTTP status, the byte count, the row
-# count and the SHA-256 of the raw response. It never prints a response body, and it writes a body
-# into the repository only after the reduction in reduce-full-page.jq has run on it.
+# read from a file into a header file inside a temp directory, curl reads that file, and the directory
+# is removed on exit. The script prints, per call, the HTTP status, the byte count, the row count and
+# the SHA-256 of the raw response. It never prints a response body.
+#
+# Nothing reaches the repository until every response has been fetched and has passed check-*.jq.
+# A response that fails its check stops the script with a fixed line, and no fixture is written.
 set -euo pipefail
+export LC_ALL=C
 
 BASE_URL='https://apiafr.scb.se/v1'
 LEGAL_FORM='84' # Regioner: public bodies, a few dozen entities. Never 10, 91, 21, 31 or 49.
+MAX_COUNT_BYTES=4096
 
 key_file="${SCB_AFR_KEY_FILE:-$HOME/.jbl-escrow/scb-afr-api-key.txt}"
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="$(cd "$script_dir/../.." && pwd)"
 out_dir="$repo_root/tests/Jobbliggaren.Application.UnitTests/CompanyRegister/Fixtures/scb-afr"
 
-if [[ ! -s "$key_file" ]]; then
-  echo "Key file missing or empty: $key_file" >&2
-  exit 2
-fi
+fail() { echo "$1" >&2; exit "${2:-1}"; }
 
-case "$(cd "$(dirname "$key_file")" && pwd)/" in
-  "$repo_root"/*) echo "The key file must live outside the repository." >&2; exit 2 ;;
-esac
+# posix <path>: the path as this shell reads it (a Windows path on Git Bash, unchanged elsewhere).
+posix() { if command -v cygpath > /dev/null 2>&1; then cygpath -u "$1"; else printf '%s\n' "$1"; fi; }
+
+# outside_every_repository <directory>: fails when the directory is inside any git work tree.
+outside_every_repository() {
+  if git -C "$1" rev-parse --is-inside-work-tree > /dev/null 2>&1; then
+    fail "$2 must live outside every git repository." 2
+  fi
+}
+
+key_file="$(posix "$key_file")"
+[[ -f "$key_file" ]] || fail "Key file missing: $key_file" 2
+outside_every_repository "$(cd "$(dirname "$key_file")" && pwd)" "The key file"
+
+# The file holds the key alone: one line of printable ASCII with no space, and no byte-order mark.
+if [[ "$(tr -d '\r' < "$key_file" | grep -c '')" != "1" ]] \
+  || ! tr -d '\r' < "$key_file" | grep -qxE '[!-~]{8,512}'; then
+  fail "The key file must hold the key alone on one line (no byte-order mark, no space, no second line)." 2
+fi
 
 # SCB's API is down for half an hour from 04:00 every night, and SCB does not name the time zone.
 # The window below covers 04:00 in UTC and in Swedish time, winter and summer.
 hour_minute="$(date -u +%H%M)"
 if [[ "$hour_minute" > "0144" && "$hour_minute" < "0446" ]]; then
-  echo "Refusing to call SCB between 01:45 and 04:45 UTC (its nightly maintenance window)." >&2
-  exit 2
+  fail "Refusing to call SCB between 01:45 and 04:45 UTC (its nightly maintenance window)." 2
 fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+outside_every_repository "$work" "The temp directory"
+
+# Only this account reads the directory. chmod does it on a POSIX file system; on Windows the
+# directory's inherited access list is replaced.
 chmod 700 "$work"
+if command -v icacls > /dev/null 2>&1; then
+  MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' icacls "$(cygpath -w "$work")" \
+    /inheritance:r /grant:r "${USERNAME}:(OI)(CI)F" > /dev/null 2>&1 \
+    || fail "Could not restrict the temp directory to this account." 2
+fi
 
 { printf 'X-API-Key: '; tr -d '\r\n' < "$key_file"; printf '\n'; } > "$work/header"
-mkdir -p "$out_dir"
+mkdir "$work/staged"
 recorded_on="$(date -u +%Y-%m-%d)"
 
 # fetch <name> <path-and-query>: one GET into $work/<name>.raw. Stops the whole recording on any
-# status but 200, and prints nothing from the body.
+# status but 200, and prints nothing from the body. -q comes first so no curlrc is read; the protocol
+# is pinned and no redirect is followed.
 fetch() {
   local name="$1" path="$2" status bytes
   sleep 1
-  status="$(curl -sS -o "$work/$name.raw" -w '%{http_code}' \
+  status="$(curl -q -sS --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 30 \
+    -o "$work/$name.raw" -w '%{http_code}' \
     -H @"$work/header" -H 'Accept: application/json' "$BASE_URL/$path")"
   bytes="$(wc -c < "$work/$name.raw" | tr -d ' ')"
   if [[ "$status" != "200" ]]; then
-    echo "$name: HTTP $status, $bytes bytes. Stopping; nothing more is requested." >&2
-    exit 1
+    fail "$name: HTTP $status, $bytes bytes. Stopping; nothing more is requested and no fixture is written."
   fi
-  jq -e . "$work/$name.raw" > /dev/null
 }
 
-# publish <name> <endpoint> <rows-jq> <mode>: moves a response into the repository, verbatim or
-# reduced, with its source line beside it.
-publish() {
-  local name="$1" endpoint="$2" rows_jq="$3" mode="$4" sha rows bytes source reduction
+# check <name> <file> <kind>: the file is the kind of answer that was asked for. jq's own output is
+# discarded, because a jq error message can quote the input.
+check() {
+  local name="$1" file="$2" kind="$3"
+  if ! jq -e -L "$script_dir" --arg form "$LEGAL_FORM" -f "$script_dir/check-$kind.jq" "$file" > /dev/null 2>&1; then
+    fail "$name: the answer is not a well-formed $kind answer. Stopping; no fixture is written."
+  fi
+}
+
+# stage <name> <endpoint> <kind>: checks a fetched response and puts what will be committed, with its
+# source line, in $work/staged. A page is reduced first, and the reduced page is checked again.
+stage() {
+  local name="$1" endpoint="$2" kind="$3" sha bytes rows source note
   sha="$(sha256sum "$work/$name.raw" | cut -d' ' -f1)"
   bytes="$(wc -c < "$work/$name.raw" | tr -d ' ')"
-  rows="$(jq -r "$rows_jq" "$work/$name.raw")"
 
-  if [[ "$mode" == "reduced" ]]; then
-    jq -f "$script_dir/reduce-full-page.jq" "$work/$name.raw" > "$out_dir/$name.json"
+  if [[ "$kind" == "count" && "$bytes" -gt "$MAX_COUNT_BYTES" ]]; then
+    fail "$name: a count answer of $bytes bytes. Stopping; it is not read and no fixture is written."
+  fi
+  check "$name" "$work/$name.raw" "$kind"
+
+  if [[ "$kind" == "page" ]]; then
+    jq -f "$script_dir/reduce-full-page.jq" "$work/$name.raw" > "$work/$name.reduced" 2> /dev/null \
+      || fail "$name: the reduction failed. Stopping; no fixture is written."
+    check "$name" "$work/$name.reduced" "reduced-page"
+    mv "$work/$name.reduced" "$work/staged/$name.json"
+    rows="$(jq -r '.jes | length' "$work/staged/$name.json" 2> /dev/null)"
     source='Källa: SCB, egen bearbetning'
-    reduction='Reduced by tools/scb-afr-recording/reduce-full-page.jq before it was written here: the values of tel, epost and every postAdress field are replaced, key and JSON type kept, null kept as null. The SHA-256 is of the response as SCB sent it, which is not stored.'
+    note='Reduced by tools/scb-afr-recording/reduce-full-page.jq before it was written here: the values of tel, epost and every postAdress field are replaced, key and JSON type kept, null kept as null. The SHA-256 is of the response as SCB sent it, which is not stored.'
   else
-    cp "$work/$name.raw" "$out_dir/$name.json"
+    cp "$work/$name.raw" "$work/staged/$name.json"
+    rows="$(jq -r 'if type == "array" then length else 1 end' "$work/staged/$name.json" 2> /dev/null)"
     source='Källa: SCB'
-    reduction='Stored byte for byte as SCB sent it.'
+    note='Stored byte for byte as SCB sent it.'
   fi
 
   printf '%s\n\nSource: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), %s\nEndpoint: GET %s\nRecorded: %s (UTC)\nSHA-256 of the response: %s\n%s\n' \
-    "$source" "$BASE_URL" "$endpoint" "$recorded_on" "$sha" "$reduction" > "$out_dir/$name.source.txt"
+    "$source" "$BASE_URL" "$endpoint" "$recorded_on" "$sha" "$note" > "$work/staged/$name.source.txt"
 
-  echo "$name: HTTP 200, $bytes bytes, $rows rows, sha256 $sha ($mode)"
+  echo "$name: HTTP 200, $bytes bytes, $rows rows, sha256 $sha ($kind)"
 }
 
 record() {
-  local name="$1" path="$2" rows_jq="$3" mode="$4"
+  local name="$1" path="$2" kind="$3"
   fetch "$name" "$path"
-  publish "$name" "/v1/${path%%&cursorId=*}" "$rows_jq" "$mode"
+  stage "$name" "/v1/${path%%&cursorId=*}" "$kind"
 }
 
-record api-info                 'api-info'                                              '1'      verbatim
-record jurformkoder             'kodtabeller/jurformkoder'                              'length' verbatim
-record kommunkoder              'kodtabeller/kommunkoder'                               'length' verbatim
-record ftgstatkoder             'kodtabeller/ftgstatkoder'                              'length' verbatim
-record reklamsparrtypkoder      'kodtabeller/reklamsparrtypkoder'                       'length' verbatim
-record telefonsparrtypkoder     'kodtabeller/telefonsparrtypkoder'                      'length' verbatim
-record epostsparrtypkoder       'kodtabeller/epostsparrtypkoder'                        'length' verbatim
-record register-count           'juridiskaenheter/count'                                '1'      verbatim
-record "form-$LEGAL_FORM-count" "juridiskaenheter/juridiskform/$LEGAL_FORM/count"       '1'      verbatim
-record "form-$LEGAL_FORM-full"  "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5000" '.jes | length' reduced
+record api-info                 'api-info'                                                  api-info
+record jurformkoder             'kodtabeller/jurformkoder'                                  code-table
+record kommunkoder              'kodtabeller/kommunkoder'                                   code-table
+record ftgstatkoder             'kodtabeller/ftgstatkoder'                                  code-table
+record reklamsparrtypkoder      'kodtabeller/reklamsparrtypkoder'                           code-table
+record telefonsparrtypkoder     'kodtabeller/telefonsparrtypkoder'                          code-table
+record epostsparrtypkoder       'kodtabeller/epostsparrtypkoder'                            code-table
+record register-count           'juridiskaenheter/count'                                    count
+record "form-$LEGAL_FORM-count" "juridiskaenheter/juridiskform/$LEGAL_FORM/count"           count
+record "form-$LEGAL_FORM-full"  "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5000" page
 
-# Two consecutive small pages, so the tests walk a real cursor.
-fetch "form-$LEGAL_FORM-page-1" "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5"
-cursor="$(jq -e -r '.pagination.nextCursorId | select(type == "number")' "$work/form-$LEGAL_FORM-page-1.raw")"
-publish "form-$LEGAL_FORM-page-1" "/v1/juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5" '.jes | length' reduced
-record "form-$LEGAL_FORM-page-2" "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5&cursorId=$cursor" '.jes | length' reduced
+# Two consecutive small pages, so the tests walk a real cursor. The cursor is read from the checked,
+# reduced page and must be a whole number.
+record "form-$LEGAL_FORM-page-1" "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5" page
+cursor="$(jq -r '.pagination.nextCursorId' "$work/staged/form-$LEGAL_FORM-page-1.json" 2> /dev/null)"
+[[ "$cursor" =~ ^[0-9]{1,10}$ ]] || fail "form-$LEGAL_FORM-page-1: no usable cursor. Stopping; no fixture is written."
+record "form-$LEGAL_FORM-page-2" "juridiskaenheter/juridiskform/$LEGAL_FORM/full?limit=5&cursorId=$cursor" page
+
+# Everything was fetched and checked. Only now does anything reach the repository.
+mkdir -p "$out_dir"
+mv "$work"/staged/* "$out_dir"/
 
 echo "Done. Raw responses were held in a temp directory that is now removed."

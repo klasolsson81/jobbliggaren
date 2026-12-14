@@ -14,6 +14,12 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// It runs when the import chain is registered, so a malformed artefact stops the host instead of an
 /// import. An error names the rule and the entry's position, never a concept id or a label.
 /// </para>
+///
+/// <para>
+/// <see cref="LoadConceptIds"/> hands the same ids, through the same validation, to the one statement
+/// that applies the rule inside the database: the counts-only replay's cohort read (ADR 0197). Its one
+/// caller is pinned (SkillProposalBoundaryTests).
+/// </para>
 /// </summary>
 internal static partial class NeverProposedSkillConceptsLoader
 {
@@ -30,13 +36,25 @@ internal static partial class NeverProposedSkillConceptsLoader
 
     internal static NeverProposedSkillConcepts Load()
     {
-        using var stream = typeof(NeverProposedSkillConceptsLoader).Assembly.GetManifestResourceStream(ResourceName)
-            ?? throw new InvalidOperationException($"Embedded resource {ResourceName} is missing.");
+        using var stream = OpenArtefact();
         return LoadFrom(stream);
     }
 
+    /// <summary>The member concept ids, for the replay's cohort statement and nothing else.</summary>
+    internal static string[] LoadConceptIds()
+    {
+        using var stream = OpenArtefact();
+        return [.. ReadConceptIds(stream)];
+    }
+
     /// <summary>Test seam: drives a synthetic stream through the real path.</summary>
-    internal static NeverProposedSkillConcepts LoadFrom(Stream stream)
+    internal static NeverProposedSkillConcepts LoadFrom(Stream stream) => new(ReadConceptIds(stream));
+
+    private static Stream OpenArtefact() =>
+        typeof(NeverProposedSkillConceptsLoader).Assembly.GetManifestResourceStream(ResourceName)
+            ?? throw new InvalidOperationException($"Embedded resource {ResourceName} is missing.");
+
+    private static HashSet<string> ReadConceptIds(Stream stream)
     {
         var file = JsonSerializer.Deserialize<ArtefactFile>(stream, JsonOptions)
             ?? throw new InvalidOperationException("The never-proposed skill concepts deserialised to null.");
@@ -59,7 +77,7 @@ internal static partial class NeverProposedSkillConceptsLoader
                 throw new InvalidOperationException($"The never-proposed skill concepts repeat a concept id at entry {position}.");
         }
 
-        return new NeverProposedSkillConcepts(ids);
+        return ids;
     }
 
     private sealed record ArtefactFile(

@@ -10,6 +10,10 @@ namespace Jobbliggaren.Infrastructure.Resumes.Replay;
 ///
 /// <para>Neither statement names a column that holds CV text or a file name
 /// (CvImportReplaySqlTests).</para>
+///
+/// <para><see cref="StoredSkillsOffered"/> is a reported yes/no of the cohort statement only. It never
+/// decides which file is eligible, so it is in neither <see cref="Exclusion"/> nor
+/// <see cref="Source"/>.</para>
 /// </summary>
 internal static class CvImportReplaySql
 {
@@ -17,6 +21,7 @@ internal static class CvImportReplaySql
     internal const string DiscardedParameter = "discarded";
     internal const string FileIdParameter = "file_id";
     internal const string OwnerIdParameter = "owner_id";
+    internal const string NeverProposedParameter = "never_proposed";
 
     internal const int Eligible = 0;
     internal const int ExcludedPnrFlagged = 1;
@@ -44,17 +49,34 @@ internal static class CvImportReplaySql
         """;
 
     /// <summary>
+    /// Whether the stored <c>skill_proposals</c> hold a concept the never-proposed artefact does not
+    /// list (K3 (A)): what the read of stored proposals offers from that row. The comparison is the
+    /// import's own, ordinal and exact (CvImportReplayStoredSkillsTests). Anything that is no array, and
+    /// an element that names no concept, reads false. <c>IS NOT TRUE</c>, so that a parameter that is
+    /// null or holds a null reads a well-formed row as offered and never every row as empty.
+    /// </summary>
+    internal const string StoredSkillsOffered = """
+        CASE WHEN jsonb_typeof(p.skill_proposals) = 'array'
+             THEN EXISTS (SELECT 1
+                          FROM jsonb_array_elements(p.skill_proposals) AS proposal(element)
+                          WHERE jsonb_typeof(proposal.element -> 'conceptId') = 'string'
+                            AND ((proposal.element ->> 'conceptId') COLLATE "C"
+                                 = ANY (@never_proposed)) IS NOT TRUE)
+             ELSE false END
+        """;
+
+    /// <summary>
     /// One row per stored original at the cutoff, in one statement and so one snapshot. An excluded
     /// file's row carries its exclusion and no id. PostgreSQL does not fix the evaluation order inside
-    /// an AND, hence the CASE around jsonb_array_length.
+    /// an AND, hence the CASE around jsonb_array_length and jsonb_array_elements.
     /// </summary>
     internal const string Cohort = $"""
         SELECT c.exclusion,
-               CASE WHEN c.exclusion = 0 THEN c.file_id END,
-               CASE WHEN c.exclusion = 0 THEN c.owner_id END,
-               CASE WHEN c.exclusion = 0 THEN c.content_type END,
+               CASE WHEN c.exclusion = 0 THEN c.file_id END AS file_id,
+               CASE WHEN c.exclusion = 0 THEN c.owner_id END AS owner_id,
+               CASE WHEN c.exclusion = 0 THEN c.content_type END AS content_type,
                c.has_parse_row,
-               c.skills_non_empty,
+               c.stored_skills_offered,
                c.occupations_non_empty
         FROM (
             SELECT {Exclusion} AS exclusion,
@@ -62,8 +84,7 @@ internal static class CvImportReplaySql
                    f.job_seeker_id AS owner_id,
                    f.content_type,
                    p.id IS NOT NULL AS has_parse_row,
-                   CASE WHEN jsonb_typeof(p.skill_proposals) = 'array'
-                        THEN jsonb_array_length(p.skill_proposals) > 0 ELSE false END AS skills_non_empty,
+                   {StoredSkillsOffered} AS stored_skills_offered,
                    CASE WHEN jsonb_typeof(p.occupation_proposals) = 'array'
                         THEN jsonb_array_length(p.occupation_proposals) > 0 ELSE false END AS occupations_non_empty
             {Source}

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
@@ -7,10 +8,12 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Commands.ImportResume;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Resumes.Files;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -20,6 +23,8 @@ using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using NpgsqlTypes;
 using NSubstitute;
 using Shouldly;
 
@@ -81,6 +86,21 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     internal static byte[] CvWithPersonnummer { get; } = CvPdfFixtures.HeadingsInPlace(
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
             line == "Göteborg" ? new[] { line, $"Personnummer {SyntheticPersonnummer}" } : [line])]);
+
+    /// <summary>The same CV whose one skill resolves to a concept that is never proposed (K3 (A)).</summary>
+    internal static byte[] CvWithOnlyANeverProposedSkill { get; } =
+        CvPdfFixtures.HeadingsInPlace(WithSkills("politik"));
+
+    /// <summary>The same CV with one skill that is proposed and one that never is.</summary>
+    internal static byte[] CvWithASkillAndANeverProposedSkill { get; } =
+        CvPdfFixtures.HeadingsInPlace(WithSkills("C#", "politik"));
+
+    private static string[] WithSkills(params string[] skills) =>
+    [
+        .. CvPdfFixtures.DeveloperThenWarehouseCv
+            .Where(line => line == SkillLines[0] || !SkillLines.Contains(line))
+            .SelectMany(line => line == SkillLines[0] ? [line, .. skills] : new[] { line }),
+    ];
 
     internal FieldEncryptionOptions FieldEncryption { get; } = new()
     {
@@ -189,6 +209,113 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         await db.SaveChangesAsync(ct);
 
         return new ParsedResumeId(result.Value.ParsedResumeId);
+    }
+
+    /// <summary>
+    /// What the import before PR #2392 stored for <paramref name="file"/>, rebuilt from its live parts:
+    /// the Skills items the chain reads, resolved by the chain's resolver and not filtered, serialised by
+    /// the column's own converter. That import is retired; today's writer stores no such concept
+    /// (SkillProposalBoundaryTests, CvImportAnalysisNeverProposedSkillsTests,
+    /// ImportResumeCommandHandlerTests, ImportNeverProposedSkillsTests).
+    /// </summary>
+    internal async Task<(IReadOnlyList<string> ConceptIds, string Json)> ProposalsOfTheImportBeforeTheFilterAsync(
+        byte[] file, CancellationToken ct)
+    {
+        var chain = _importChain ??= BuildReplay();
+        var analysis = await chain.GetRequiredService<CvImportAnalysis>().AnalyzeAsync(file, CvFileKind.Pdf, ct);
+        var unfiltered = chain.GetRequiredService<ISkillResolver>()
+            .ResolveDetailed(analysis.Content.Skills, ct)
+            .Select(skill => new ProposedSkill(skill.ConceptId, skill.Label))
+            .ToList();
+
+        return ([.. unfiltered.Select(skill => skill.ConceptId)], SerialiseAsTheColumnDoes(unfiltered));
+    }
+
+    /// <summary>The value the <c>skill_proposals</c> column's own EF converter writes.</summary>
+    internal string SerialiseAsTheColumnDoes(List<ProposedSkill> proposals)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var converter = scope.ServiceProvider.GetRequiredService<AppDbContext>().Model
+            .FindEntityType(typeof(ParsedResume)).ShouldNotBeNull()
+            .FindProperty("_skillProposals").ShouldNotBeNull()
+            .GetValueConverter().ShouldNotBeNull();
+
+        return converter.ConvertToProvider(proposals).ShouldBeOfType<string>();
+    }
+
+    internal Task StoreSkillProposalsAsync(ParsedResumeId parsed, string json, CancellationToken ct) =>
+        ExecuteAsync("UPDATE parsed_resumes SET skill_proposals = {1}::jsonb WHERE id = {0}", ct, parsed.Value, json);
+
+    /// <summary>The concept ids of the stored proposals, in the order they are stored.</summary>
+    internal async Task<IReadOnlyList<string>> StoredSkillConceptIdsAsync(ParsedResumeId parsed, CancellationToken ct)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var stored = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database
+            .SqlQueryRaw<string>(
+                "SELECT skill_proposals::text AS \"Value\" FROM parsed_resumes WHERE id = {0}", parsed.Value)
+            .SingleAsync(ct);
+
+        using var document = JsonDocument.Parse(stored);
+        return [.. document.RootElement.EnumerateArray().Select(item => item.GetProperty("conceptId").GetString()!)];
+    }
+
+    internal async Task<ResumeFileId> FileOfAsync(ParsedResumeId parsed, CancellationToken ct)
+    {
+        using var scope = fixture.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ResumeFiles
+            .AsNoTracking()
+            .Where(file => file.ParsedResumeId == parsed)
+            .Select(file => file.Id)
+            .SingleAsync(ct);
+    }
+
+    /// <summary>
+    /// The cohort statement's own predicate over one stored value per probe, in one statement. Nothing
+    /// is stored: the values are bound, and the statement reads no table.
+    /// </summary>
+    internal async Task<Dictionary<string, bool>> StoredSkillsOfferedAsync(
+        string[] probes, string[] storedValues, object neverProposed, CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = $"""
+            SELECT p.probe, {CvImportReplaySql.StoredSkillsOffered}
+            FROM (SELECT bound.probe, bound.stored::jsonb AS skill_proposals
+                  FROM unnest(@probes, @stored) AS bound(probe, stored)) p
+            """;
+        command.Parameters.AddWithValue("probes", probes);
+        command.Parameters.AddWithValue("stored", storedValues);
+        command.Parameters.Add(new NpgsqlParameter(CvImportReplaySql.NeverProposedParameter, NpgsqlDbType.Array | NpgsqlDbType.Text)
+        {
+            Value = neverProposed,
+        });
+
+        var offered = new Dictionary<string, bool>(StringComparer.Ordinal);
+        await using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct))
+            offered.Add(reader.GetString(0), reader.GetBoolean(1));
+
+        return offered;
+    }
+
+    /// <summary>
+    /// The name and type of every column the cohort statement hands the process, read from PostgreSQL's
+    /// row description with the statement's own three parameters bound.
+    /// </summary>
+    internal async Task<List<(string Name, Type Type)>> CohortColumnsAsync(CancellationToken ct)
+    {
+        await using var connection = new NpgsqlConnection(fixture.ConnectionString);
+        await connection.OpenAsync(ct);
+        await using var command = connection.CreateCommand();
+        command.CommandText = CvImportReplaySql.Cohort;
+        command.Parameters.AddWithValue(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
+        command.Parameters.AddWithValue(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
+        command.Parameters.AddWithValue(CvImportReplaySql.NeverProposedParameter, Array.Empty<string>());
+
+        await using var reader = await command.ExecuteReaderAsync(ct);
+
+        return [.. Enumerable.Range(0, reader.FieldCount).Select(i => (reader.GetName(i), reader.GetFieldType(i)))];
     }
 
     /// <summary><c>JobSeeker.SoftDelete</c>: the owner has asked for the account to be deleted.</summary>

@@ -37,6 +37,18 @@ public static class CvImportReplayClassifier
         };
     }
 
+    /// <summary>
+    /// The skills comparison of one file, or null for a file in neither of its two classes. It names
+    /// no third class: how many files' stored proposals offered a skill is counted nowhere.
+    /// </summary>
+    public static CvImportReplaySkillTransition? SkillTransition(bool hasParseRow, bool storedOffered, bool offeredNow)
+    {
+        if (!hasParseRow)
+            return CvImportReplaySkillTransition.NoParseRow;
+
+        return storedOffered && !offeredNow ? CvImportReplaySkillTransition.NonEmptyToEmpty : null;
+    }
+
     private static CvImportReplaySkillsSection SkillsSectionOf(
         CvImportAnalysisResult analysis, bool skillProposalsNonEmpty)
     {

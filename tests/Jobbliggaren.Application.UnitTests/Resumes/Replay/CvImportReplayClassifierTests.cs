@@ -75,6 +75,23 @@ public class CvImportReplayClassifierTests
         CvImportReplayClassifier.Transition(hasParseRow, atImport, now).ShouldBe(expected);
     }
 
+    // The skills comparison names two classes and leaves every other file unclassified: the stored side
+    // reaches the totals through NonEmptyToEmpty only (security-auditor, 2026-12-14, ADR 0197 D6).
+    [Theory]
+    [InlineData(true, true, false, CvImportReplaySkillTransition.NonEmptyToEmpty)]
+    [InlineData(true, true, true, null)]
+    [InlineData(true, false, true, null)]
+    [InlineData(true, false, false, null)]
+    [InlineData(false, true, false, CvImportReplaySkillTransition.NoParseRow)]
+    [InlineData(false, true, true, CvImportReplaySkillTransition.NoParseRow)]
+    [InlineData(false, false, true, CvImportReplaySkillTransition.NoParseRow)]
+    [InlineData(false, false, false, CvImportReplaySkillTransition.NoParseRow)]
+    public void SkillTransition_NamesALostOfferAndAMissingParseRow_AndNothingElse(
+        bool hasParseRow, bool storedOffered, bool offeredNow, CvImportReplaySkillTransition? expected)
+    {
+        CvImportReplayClassifier.SkillTransition(hasParseRow, storedOffered, offeredNow).ShouldBe(expected);
+    }
+
     // DECLARED UNREACHABLE (AGENTS.md §5 Tests): no caller passes Processed. Asserts only that the
     // factory refuses it.
     [Fact]

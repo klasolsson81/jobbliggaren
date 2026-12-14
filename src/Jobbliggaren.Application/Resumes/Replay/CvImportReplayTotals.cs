@@ -24,7 +24,7 @@ public sealed record CvImportReplayTotals(
     int SkillProposalsNonEmpty,
     int OccupationProposalsEmpty,
     int OccupationProposalsNonEmpty,
-    CvImportReplayTransitionCounts SkillTransitions,
+    CvImportReplaySkillTransitionCounts SkillTransitions,
     CvImportReplayTransitionCounts OccupationTransitions)
 {
     /// <summary>
@@ -41,7 +41,7 @@ public sealed record CvImportReplayTotals(
         int processed = 0, skippedNoKey = 0, failedOpen = 0, failedAnalysis = 0, timedOut = 0, pnrNow = 0;
         int noUsableText = 0, notFound = 0, degraded = 0, readUnresolved = 0, readResolved = 0;
         int skillsNonEmpty = 0, occupationsNonEmpty = 0;
-        var skillTransitions = new int[5];
+        int skillsNonEmptyToEmpty = 0, skillsNoParseRow = 0;
         var occupationTransitions = new int[5];
 
         foreach (var (item, outcome) in files)
@@ -75,8 +75,16 @@ public sealed record CvImportReplayTotals(
             if (o.OccupationProposalsNonEmpty) occupationsNonEmpty++;
             if (o.PersonnummerFoundNow) pnrNow++;
 
-            skillTransitions[(int)CvImportReplayClassifier.Transition(
-                item.HasParseRow, item.SkillsNonEmptyAtImport, o.SkillProposalsNonEmpty)]++;
+            var skillTransition = CvImportReplayClassifier.SkillTransition(
+                item.HasParseRow, item.StoredSkillsOffered, o.SkillProposalsNonEmpty);
+            switch (skillTransition)
+            {
+                case CvImportReplaySkillTransition.NonEmptyToEmpty: skillsNonEmptyToEmpty++; break;
+                case CvImportReplaySkillTransition.NoParseRow: skillsNoParseRow++; break;
+                case null: break;
+                default: throw new InvalidOperationException($"Unhandled skill transition: {skillTransition}");
+            }
+
             occupationTransitions[(int)CvImportReplayClassifier.Transition(
                 item.HasParseRow, item.OccupationsNonEmptyAtImport, o.OccupationProposalsNonEmpty)]++;
         }
@@ -99,7 +107,7 @@ public sealed record CvImportReplayTotals(
             SkillProposalsNonEmpty: skillsNonEmpty,
             OccupationProposalsEmpty: processed - occupationsNonEmpty,
             OccupationProposalsNonEmpty: occupationsNonEmpty,
-            CvImportReplayTransitionCounts.From(skillTransitions),
+            new CvImportReplaySkillTransitionCounts(skillsNonEmptyToEmpty, skillsNoParseRow),
             CvImportReplayTransitionCounts.From(occupationTransitions));
 
         if (totals.Eligible != processed + skippedNoKey + failedOpen + failedAnalysis + timedOut)
@@ -111,6 +119,12 @@ public sealed record CvImportReplayTotals(
 
 public sealed record CvImportReplaySkillsSectionCounts(
     int NoUsableText, int NotFound, int Degraded, int ReadUnresolved, int ReadResolved);
+
+/// <summary>
+/// The skills comparison carries these two counts and no other (security-auditor, 2026-12-14, ADR 0197
+/// D6).
+/// </summary>
+public sealed record CvImportReplaySkillTransitionCounts(int NonEmptyToEmpty, int NoParseRow);
 
 public sealed record CvImportReplayTransitionCounts(
     int EmptyToNonEmpty, int NonEmptyToEmpty, int StayedEmpty, int StayedNonEmpty, int NoParseRow)

@@ -453,6 +453,36 @@ the merging session advances it, refreshes changed units and runs §3c under Kla
 (CLAUDE.md §9.2).
 Measure the checkout HEAD and the image dates separately before claiming what the box is running.
 
+### 8.2 Fork PRs: adopt the branch, never merge the fork PR
+
+A PR whose head lives in a fork is never merged and never gets `agents-done`; why is in
+`docs/threat-model.md` §Repository and automated reviewers. The session adopts its branch:
+
+1. **Fetch it and read the whole diff before building, testing or pushing it.** Building and
+   testing run the contributor's code on this machine; once pushed here, its workflows run with
+   this repository's secrets.
+   ```bash
+   git fetch origin refs/pull/<N>/head
+   git diff $(git merge-base origin/main FETCH_HEAD) FETCH_HEAD
+   ```
+2. **Check the fixtures for real personal data** — names, addresses, phone numbers,
+   personnummer, CV text. Every such value is replaced with a plainly invented one in the commit
+   that adds it, before the first push, so the adopted branch never carries it. Real data in a
+   fork PR stays public through `refs/pull/<N>/head` after the PR is closed: tell Klas.
+3. **Bring the commits over one by one, keeping their authorship:**
+   ```bash
+   git switch -c <type>/<slug> origin/main
+   git rev-list --reverse --no-merges $(git merge-base origin/main FETCH_HEAD)..FETCH_HEAD
+   git cherry-pick <sha>              # each listed commit, in order
+   ```
+   For a commit that adds a real value: `git cherry-pick --no-commit <sha>`, replace the value,
+   then `git commit -C <sha>`, which keeps its message and author. The squash merge then credits
+   the contributor with a `Co-authored-by` trailer.
+4. **Push, open a PR from the adopted branch that names the fork PR, and run it like any
+   other** — the §9.2 panel, then `agents-done`. `ci` runs on the adopted branch, so the fork
+   PR's own workflow runs need no approval.
+5. **Close the fork PR** with a comment linking the adopted PR.
+
 ---
 
 ## 9. Backlog = GitHub Issues

@@ -300,9 +300,9 @@ OBSERVE-ONLY this run: diagnostic evidence, latches nothing, never a truncation
 cause by itself.
 
 ### Sweep floors (why the sweep may skip — this is correct)
-The deregister sweep runs only if the run completed cleanly AND fetched at least
-`FloorAbsolute` (500 000) AND at least `FloorRelativeRatio` (0.80) of the max
-previously-observed fetch. A first full run clears both; a truncated or
+The deregister sweep runs only if the run completed cleanly AND persisted at least
+`FloorAbsolute` (500 000) rows AND at least `FloorRelativeRatio` (0.80) of the largest
+`RowsUpserted` in the prior runs' audit rows. A first full run clears both; a truncated or
 short run **skips the sweep** and logs `deregister-sweep SKIPPAD (<reason>)`.
 A skip is a safety feature, not an error.
 
@@ -446,8 +446,7 @@ point 5).
 
 ### Envelope drift
 If `fetched` is implausibly low or `excludedInvalid` is high, SCB may have
-changed the `hamtaforetag` response shape. The client fails safe (marks
-truncated → sweep skipped) rather than corrupting data; capture the run and
+changed the `hamtaforetag` response shape. Capture the run and
 open an issue before re-running.
 
 ---

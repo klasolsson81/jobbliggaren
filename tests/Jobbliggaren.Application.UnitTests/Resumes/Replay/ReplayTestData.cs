@@ -50,8 +50,8 @@ internal static class ReplayTestData
     }
 
     public static CvImportReplayWorkItem Item(
-        JobSeekerId owner, bool hasParseRow = true, bool skillsAtImport = false, bool occupationsAtImport = false) =>
-        new(ResumeFileId.New(), owner, "application/pdf", hasParseRow, skillsAtImport, occupationsAtImport);
+        JobSeekerId owner, bool hasParseRow = true, bool storedSkillsOffered = false, bool occupationsAtImport = false) =>
+        new(ResumeFileId.New(), owner, "application/pdf", hasParseRow, storedSkillsOffered, occupationsAtImport);
 
     public static CvImportReplayFileOutcome Processed(
         CvImportReplaySkillsSection skills = CvImportReplaySkillsSection.ReadResolved,

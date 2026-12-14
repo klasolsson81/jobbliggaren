@@ -74,6 +74,16 @@ public sealed class NeverProposedSkillConceptsArtefactTests
             .ShouldBe(SignedMembership);
     }
 
+    // The ids the replay's cohort statement binds (ADR 0197) are the signed membership too.
+    [Fact]
+    public void TheIdsHandedToTheReplaysStatement_AreTheSignedMembership()
+    {
+        var ids = NeverProposedSkillConceptsLoader.LoadConceptIds().Order(StringComparer.Ordinal);
+
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', ids))))
+            .ShouldBe(SignedMembership);
+    }
+
     [Fact]
     public void EveryMembersCategory_IsTheSignedOne()
     {

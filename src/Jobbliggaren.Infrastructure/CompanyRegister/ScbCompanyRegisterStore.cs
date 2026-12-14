@@ -209,11 +209,11 @@ internal sealed class ScbCompanyRegisterStore(AppDbContext db)
     }
 
     /// <summary>
-    /// The largest <c>TotalRowsFetched</c> recorded in prior <c>System.CompanyRegisterSynced</c> audit
-    /// rows within the window — the relative-floor baseline for the sweep (parity
-    /// <c>GetMaxObservedSnapshotSizeAsync</c>). Null when there is no prior run.
+    /// The largest <c>RowsUpserted</c> recorded in prior <c>System.CompanyRegisterSynced</c> audit
+    /// rows within the window — the relative-floor baseline for the sweep, in the unit the gate
+    /// compares it with (<see cref="ScbSweepGate"/>). Null when there is no prior run.
     /// </summary>
-    public async Task<int?> GetMaxObservedTotalRowsFetchedAsync(
+    public async Task<int?> GetMaxObservedRowsUpsertedAsync(
         int days, CancellationToken cancellationToken)
     {
         if (days < 1)
@@ -223,7 +223,7 @@ internal sealed class ScbCompanyRegisterStore(AppDbContext db)
         await using var cmd = connection.CreateCommand();
         cmd.CommandTimeout = CommandTimeoutSeconds;
         cmd.CommandText = """
-            SELECT MAX((payload->>'TotalRowsFetched')::int) AS max_fetched
+            SELECT MAX((payload->>'RowsUpserted')::int) AS max_upserted
             FROM audit_log
             WHERE event_type = 'System.CompanyRegisterSynced'
               AND occurred_at >= now() - (@days || ' days')::interval;

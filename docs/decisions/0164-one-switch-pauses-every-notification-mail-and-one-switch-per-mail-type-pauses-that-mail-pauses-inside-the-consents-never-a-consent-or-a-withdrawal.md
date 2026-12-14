@@ -394,3 +394,7 @@ timestamps), `design-reviewer` (renders per its list), `db-migration-writer` and
   https://www.edpb.europa.eu/system/files/documents/files/file1/edpb_guidelines_202005_consent_en.pdf
 - Evans, *Domain-Driven Design* (2003), ch. 2 (ubiquitous language), ch. 9 (Specification) · Martin, *Clean Architecture* (2017), ch. 7
   and 13 · Hunt and Thomas, *The Pragmatic Programmer* (1999), DRY
+
+## Amendment 2026-12-14 — #2404: a second surface writes the same controls (pointer)
+
+The welcome guide's Notiser step (ADR 0198) now writes the master switch, the Toppmatch and summary pauses and the cadence through the same per-control PUTs that D5 names, and row 7's consent through its own existing PUT. It writes a control only when the control is shown and its value differs from the one read when the guide opened, in the order master, Toppmatch, summary, cadence and the consent last, and it stops at the first refusal. There is no combined write. Nothing in D1–D10 or in the conditions above changes: the pauses stay inside the consents, and the master still writes no consent and no withdrawal. D6 stays the settings page's form. The guide's form differs from it (the master is shown only while row 7's switch is on, and starts off while it governs no mail), and ADR 0198 holds that form.

@@ -294,7 +294,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         (await ReadStatusMostCommonValsAsync(ct)).ShouldContain("Active"); // the pre-state is real
 
         // Run 2 (T1): persists 50 OTHER rows, each one SCB reports as no longer active (status 9), and
-        // re-touches none of run 1's. 50 persisted ≥ 0.80 × 50 → the sweep applies and flips all 50.
+        // re-touches none of run 1's. The sweep applies and flips all 50.
         var replaced = Enumerable.Range(1, 50).Select(i => Legal($"55600007{i:D2}", rawStatus: "9")).ToList();
         var run2 = await BuildRefresher(new FakeSource(replaced), T1).RefreshAsync(ct);
         run2.SweepApplied.ShouldBeTrue();

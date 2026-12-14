@@ -446,8 +446,7 @@ point 5).
 
 ### Envelope drift
 If `fetched` is implausibly low or `excludedInvalid` is high, SCB may have
-changed the `hamtaforetag` response shape. The client fails safe (marks
-truncated → sweep skipped) rather than corrupting data; capture the run and
+changed the `hamtaforetag` response shape. Capture the run and
 open an issue before re-running.
 
 ---

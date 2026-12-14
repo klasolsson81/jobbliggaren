@@ -162,7 +162,7 @@ internal sealed partial class ScbCompanyRegisterRefresher(
         //     maintenance step. Losing it would also cost the next run its relative sweep-floor
         //     baseline (GetMaxObservedRowsUpsertedAsync reads MAX over 90 days, so one missing row
         //     loosens the floor rather than removing it — except when the window is otherwise empty,
-        //     where maxObserved goes null and the relative floor is inert for exactly one run).
+        //     where maxObservedUpserted goes null and the relative floor is inert for exactly one run).
         //
         // Deliberately NOT wrapped in a catch: the worker carries AutomaticRetry(Attempts = 0) (#688),
         // so a throw here lands the job Failed and visible WITHOUT re-spending the ~11 h extract — and

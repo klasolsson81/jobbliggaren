@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Infrastructure.CompanyRegister;
 using Shouldly;
@@ -104,5 +105,20 @@ public class ScbSweepGateTests
 
         apply.ShouldBeTrue();
         reason.ShouldBeNull();
+    }
+
+    [Fact]
+    public void Options_RejectAZeroAbsoluteFloor()
+    {
+        // With a floor of 0 and no baseline, 0 persisted rows is not below the floor and the sweep
+        // would apply. AddScbCompanyRegister validates these annotations at start.
+        var options = Options(floorAbsolute: 0);
+        var results = new List<ValidationResult>();
+
+        var valid = Validator.TryValidateObject(
+            options, new ValidationContext(options), results, validateAllProperties: true);
+
+        valid.ShouldBeFalse();
+        results.ShouldContain(r => r.MemberNames.Contains(nameof(ScbRegisterOptions.FloorAbsolute)));
     }
 }

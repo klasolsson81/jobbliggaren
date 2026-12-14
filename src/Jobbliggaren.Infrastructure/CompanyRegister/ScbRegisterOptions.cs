@@ -54,7 +54,7 @@ public sealed class ScbRegisterOptions
     /// rows were persisted this run. Guards against a partial run (SCB 503 mid-run), and against a run
     /// whose rows the ingest filter dropped, flipping the untouched majority to Deregistered. Default
     /// 500 000 (~half the ~1M register).</summary>
-    [Range(0, int.MaxValue)]
+    [Range(1, int.MaxValue)]
     public int FloorAbsolute { get; set; } = 500_000;
 
     /// <summary>Relative floor: the sweep is SKIPPED unless this run's persisted row count is at least

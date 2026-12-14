@@ -446,3 +446,10 @@ PR1 ships this ADR with its spec changes in the same PR: BUILD.md (the endpoint 
 ## Amendment 2026-12-05 — the restore-exposure bound has one home (#197 versioning)
 
 Where this ADR bounds the restore exposure, or a deleted text's life in backups, by the backups' age, the bound is the one `docs/runbooks/backup-restore.md` §4 Retention states; Klas accepted the ADR 0125 Case 2 bound on 2026-12-05. This line restates no number.
+
+## Amendment 2026-12-14 — the codex-review gate no longer exists (#2386)
+
+The `codex-review` label and native Codex review that D9 and the PR2 and PR3
+amendments name belong to a gate removed on 2026-12-14 (ADR 0065, Amendment
+2026-12-14). Those passages record how PR1–PR3 were delivered and are not
+rewritten.

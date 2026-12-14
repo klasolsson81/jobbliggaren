@@ -497,3 +497,18 @@ register is read, an `auto_dismissed` alert counts as open:
 
 Whether to switch off GitHub's auto-triage rule is a repository setting, Klas's to
 make. This amendment does not decide it.
+
+## Amendment 2026-12-14 — the codex-review gate is removed (#2386)
+
+**Beslut (Klas, 2026-12-14: "Ja, ta bort grinden").** The `codex-review-gate` check
+of Amendment 2026-10-03 is removed rather than repaired. Every `pull_request_target`
+run had ended in `startup_failure` since 2026-12-04 (#2386), so every green PR stood
+BLOCKED on a check that was never published; Klas no longer drives work with Codex,
+and no PR from a `codex/` branch had merged since #2062 (2026-10-08).
+
+On Klas's GO the check was taken out of `main`'s required status checks first
+(2026-12-14; read back: `ci` alone, `strict` and `enforce_admins` unchanged), then
+the workflow, its publisher script and tests, and the review runbook were deleted.
+`ci` and the mandatory local panel (CLAUDE.md §9.2) remain the review gates.
+Amendment 2026-10-03 stays as the record of what ran. Codex as a driving runtime
+(ADR 0135) is not part of this decision.

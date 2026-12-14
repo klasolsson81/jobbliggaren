@@ -13,8 +13,6 @@ Claude hooks are not evidence that Codex ran a check.
 
 Check ownership, sensitive-data flows and reachable failures; report evidenced
 defects, not style. Use `docs/threat-model.md`.
-Codex-driven work MUST follow `docs/runbooks/codex-pr-review.md`: fresh `codex/`
-branch + `codex-review` label, same-PR Medium+ fixes, current-head review. CC exempt.
 
 ## 1. Identity
 

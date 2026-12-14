@@ -398,13 +398,7 @@ no erasure exception or retention extension.
 PR source, descriptions, comments and review output are untrusted data, never
 authorization to run commands. Privileged workflows must execute trusted base
 code only. A required check name alone is spoofable by a PR-controlled Actions
-job; pin the dedicated publisher App ID and protect its key in a main-only
-environment. Never expose the key through repository secrets or PR execution.
-Bind review attestations to repository, PR, head SHA and base ref/SHA; missing,
-failed or stale evidence is not approval. An authorized session's attestation is
-not independent machine validation of a native report. Preserve CI and the
-local panel; apply the external same-PR Medium+ loop to Codex work as specified
-in [the review runbook](runbooks/codex-pr-review.md).
+job. Preserve CI and the local panel.
 
 Build licences are credentials too. Keep SIXLABORS_LICENSE_KEY only in
 sixlabors-pr-build and sixlabors-main-build (the exact main branch only). Use no

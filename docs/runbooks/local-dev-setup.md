@@ -149,6 +149,12 @@ DMARC-inläsningen (#1981 PR 4a, ADR 0185) är valfri och Worker-only. Utan `Dma
 skriver jobbet `NotConfigured` och läser ingenting; inget vägrar starta. Lägg aldrig det riktiga
 lösenordet till `dmarc@jobbliggaren.se` i en lokal fil — bara lådans `worker-secrets` håller det.
 
+The SCB register sync (#2403) is optional and Worker-only. With `ScbRegister:Enabled` false, which
+is the default, the Worker makes no call to SCB and needs no key. With it true the Worker refuses to
+start, naming `ScbRegister:ApiKey`, unless the key is set. The key never goes into
+`appsettings.Local.json`, a command line or a chat: it lives in a file outside every repository and
+worktree, and the Worker reads it through `ScbRegister__ApiKey_FILE` (§7, trap 8).
+
 `appsettings.Local.json` är gitignored — committa aldrig. Mallen (`.example`) är spårad och är
 källan till sanning för *vilka* lokala nycklar som krävs; hamnar en ny obligatorisk
 `ValidateOnStart`-option ska den läggas till i mallen **OCH §7:s fälla-4-lista i SAMMA PR** som
@@ -429,6 +435,17 @@ Alla tre startas av CC som bakgrundsprocesser.
 | Postgres dev | 5435 | db/user `jobbliggaren`, container `jobbliggaren-postgres-dev` |
 | Redis dev | 6379 | container `jobbliggaren-redis-dev` |
 | Redis dev, utan persistens | 6381 | container `jobbliggaren-redis-volatile-dev` |
+
+8. **The SCB register sync needs a key only when it is switched on (#2403).** `ScbRegister:Enabled`
+   is false unless you set it, and the sync job then runs as a no-op. To run the sync against SCB,
+   start the Worker with two more variables: `ScbRegister__Enabled=true` and
+   `ScbRegister__ApiKey_FILE=<absolute path to the key file>`. The file holds the key alone, on one
+   line, and sits outside every repository and worktree. A path the Worker cannot read stops it at
+   configuration build with the variable and the path named. An empty file, or a key with a space or
+   a non-ASCII character in it, stops it at start with `ScbRegister:ApiKey` named. Neither message
+   contains the key. Never export the key itself as `ScbRegister__ApiKey`, and never print the
+   Worker's environment while it is set. What the run does, and how to read its outcome:
+   `docs/runbooks/scb-live-population.md`.
 
 ### Start / omstart (Git Bash, från repo-roten)
 

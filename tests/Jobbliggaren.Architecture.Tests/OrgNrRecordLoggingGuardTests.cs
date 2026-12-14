@@ -354,9 +354,18 @@ public class OrgNrRecordLoggingGuardTests
     {
         var cases = new List<(Type Type, string Rendered, string KeptField)>
         {
+            // Before the ingest filter has run, this record's name may be a natural person's, so its
+            // override keeps neither the org.nr nor the name. The kept field is the legal form code.
             (typeof(ScbCompanyRecord),
-                new ScbCompanyRecord(Sentinel, "Region Stockholm", "0180", null, [], false, "1").ToString(),
-                "Region Stockholm"),
+                new ScbCompanyRecord(Sentinel, "Region Stockholm", "0180", null, [], false, "1", "84", false)
+                    .ToString(),
+                "legal form 84"),
+            // The wire row carries the org.nr twice, as SCB sends it: orgNr and the 12-digit peOrgNr.
+            (typeof(Jobbliggaren.Infrastructure.CompanyRegister.Scb.ScbAfrLegalEntityRow),
+                new Jobbliggaren.Infrastructure.CompanyRegister.Scb.ScbAfrLegalEntityRow(
+                    "16" + Sentinel, Sentinel, "Region Stockholm", "0180", "1", "84", null, null, null, null)
+                    .ToString(),
+                "legal form 84"),
             (typeof(CompanyRegistryEntry),
                 new CompanyRegistryEntry(Sentinel, "Region Stockholm").ToString(), "Region Stockholm"),
             (typeof(CompanyBrowseResult),

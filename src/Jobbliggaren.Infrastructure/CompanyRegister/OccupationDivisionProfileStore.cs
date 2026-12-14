@@ -45,9 +45,8 @@ internal sealed class OccupationDivisionProfileStore(AppDbContext db)
     /// not in the register lands in its own bucket instead of vanishing — the single most consequential
     /// token in the statement (issue scope 1), pinned by a Testcontainers test that seeds exactly such
     /// an ad. <c>sni_codes[1]</c> is the primary code by the register's own convention: SCB's
-    /// <c>Bransch_1..5</c> are read in order and blank slots are skipped
-    /// (<c>ScbCompanyRegisterClient.MapRow</c>), so element one is the first populated slot, which is
-    /// <c>Bransch_1</c> whenever it is present. <c>LEFT(code, 2)</c> on text, never arithmetic: SNI codes
+    /// industry codes are written in their rank order and blank ones are skipped
+    /// (<c>ScbLegalEntityRowMapper.Map</c>), so element one is the lowest-ranked code the row carries. <c>LEFT(code, 2)</c> on text, never arithmetic: SNI codes
     /// carry load-bearing leading zeros. Three arms, not two: an empty array must not fold into
     /// "not in register". No <c>ORDER BY</c> — the insert is a set.
     /// </summary>

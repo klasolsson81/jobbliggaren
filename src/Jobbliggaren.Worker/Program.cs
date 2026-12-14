@@ -83,8 +83,8 @@ builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.CompanyWatchScanWorker>()
 // The nightly Branschbevakning scan (ADR 0175): its options, job and wrapper in one registration that
 // WorkerTestFixture calls too.
 builder.Services.AddCompanyWatchCriterionScan(builder.Configuration);
-// The SCB company-register refresh (ADR 0091): orchestrator, bulk store and partition planner,
-// plus the certificate-based client with its process-wide rate limiter only when
+// The SCB company-register refresh (ADR 0091): orchestrator and bulk store, plus the SCB client
+// with its process-wide rate limiter only when
 // ScbRegister:Enabled is true; otherwise a null source, so development and CI without a
 // certificate stay offline. Only the Worker populates the register.
 builder.Services.AddScbCompanyRegister(builder.Configuration);

@@ -4,169 +4,148 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
 /// <summary>
-/// #640 / #708 (ADR 0091) — unit tests for the run-outcome recorder's #640 additions (the
-/// partition-scoped protected-key accumulator, Guard 1, and the no-SNI reconciliation-gap latch,
-/// Guard 2) plus the #708 observability counters: the SCB-rejected partition-request tally (latching)
-/// and the observe-only 2-digit reconciliation-gap tally (non-latching). The recorder is the
-/// side-channel the client writes and the orchestrator reads to decide how the deregister sweep runs,
-/// so its bookkeeping is pinned DB-free.
+/// Unit tests for the run recorder the SCB source writes and the orchestrator reads (ADR 0091). The
+/// latch is what keeps the deregister sweep from running on a partial extract, so every cause is
+/// pinned, and so is the fact that nothing clears it.
 /// </summary>
 public class ScbSyncOutcomeTests
 {
     [Fact]
-    public void RecordProtectedPartition_DeduplicatesKey_AndAccumulatesOverCapSize()
+    public void ANewOutcome_IsCleanAndEmpty()
     {
         var outcome = new ScbSyncOutcome();
 
-        // The SAME (kommun, SNI) is recorded by TWO over-cap leaves — e.g. two Juridisk forms under
-        // 0180×70100: the ladder splits by form ABOVE the 5-digit SNI and the protected key drops the
-        // form, so both over-cap leaves collapse to one key. A distinct SNI stays separate.
-        outcome.RecordProtectedPartition("0180", "70100", 2809);
-        outcome.RecordProtectedPartition("0180", "70100", 3100); // second over-cap leaf, same key
-        outcome.RecordProtectedPartition("0180", "70200", 2400); // same kommun, different SNI → distinct
-
-        // The sweep contract (the key set) still de-duplicates to the distinct (kommun, SNI) pairs.
-        outcome.ProtectedPartitions.Count.ShouldBe(2);
-        outcome.ProtectedPartitions.ShouldContain(new ScbProtectedPartition("0180", "70100"));
-        outcome.ProtectedPartitions.ShouldContain(new ScbProtectedPartition("0180", "70200"));
-
-        // #717 — the over-cap facts ACCUMULATE per key (counts summed, leaves tallied — never overwritten),
-        // so the refresher can size the true tail Σcount − cap×leaves. Last-count-wins would under-count.
-        outcome.ProtectedPartitionSizes[new ScbProtectedPartition("0180", "70100")]
-            .ShouldBe(new ScbProtectedPartitionSize(OverCapCount: 5909, LeafCount: 2));
-        outcome.ProtectedPartitionSizes[new ScbProtectedPartition("0180", "70200")]
-            .ShouldBe(new ScbProtectedPartitionSize(OverCapCount: 2400, LeafCount: 1));
+        outcome.TruncatedOrErrored.ShouldBeFalse();
+        outcome.StoppedByStatusCode.ShouldBeNull();
+        outcome.TotalRowsFetched.ShouldBe(0);
+        outcome.PagesFetched.ShouldBe(0);
+        outcome.LegalFormsCounted.ShouldBe(0);
+        outcome.LegalFormsTraversed.ShouldBe(0);
+        outcome.LegalForms.ShouldBeEmpty();
     }
 
     [Fact]
-    public void RecordProtectedPartition_DoesNotLatchTruncated()
+    public void AFormWhoseRowsEqualItsCount_ReconcilesAndLeavesTheRunClean()
     {
-        // Guard 1's whole point: a protected partition keeps the sweep ALIVE (scoped), it must not disable it.
         var outcome = new ScbSyncOutcome();
+        outcome.RecordLegalFormCounted("84", 7);
+        outcome.RecordPageFetched("84", 5);
+        outcome.RecordPageFetched("84", 2);
 
-        outcome.RecordProtectedPartition("0180", "70100", 2809);
+        outcome.RecordLegalFormTraversed("84").ShouldBeTrue();
 
         outcome.TruncatedOrErrored.ShouldBeFalse();
         outcome.ReconciliationGaps.ShouldBe(0);
+        outcome.PagesFetched.ShouldBe(2);
+        outcome.TotalRowsFetched.ShouldBe(7);
+        outcome.LegalFormsTraversed.ShouldBe(1);
+        outcome.LegalForms.ShouldBe([new ScbLegalFormTally("84", 7, 7)]);
     }
 
-    [Fact]
-    public void RecordReconciliationGap_LatchesTruncated_AndCounts()
+    [Theory]
+    [InlineData(7, 6)] // a row short
+    [InlineData(7, 8)] // a row over
+    public void AFormWhoseRowsDifferFromItsCount_IsAGap_AndLatches(int count, int rows)
     {
-        // Guard 2: a no-SNI completeness gap disables the WHOLE sweep (fail-closed) and is counted for the
-        // distinct diagnostic log.
         var outcome = new ScbSyncOutcome();
+        outcome.RecordLegalFormCounted("84", count);
+        outcome.RecordPageFetched("84", rows);
 
-        outcome.RecordReconciliationGap();
-        outcome.RecordReconciliationGap();
+        outcome.RecordLegalFormTraversed("84").ShouldBeFalse();
 
-        outcome.ReconciliationGaps.ShouldBe(2);
+        outcome.ReconciliationGaps.ShouldBe(1);
         outcome.TruncatedOrErrored.ShouldBeTrue();
     }
 
     [Fact]
-    public void RecordPartitionRequestFailed_LatchesTruncated_AndCounts()
+    public void AnEmptyForm_ReconcilesWithoutAPage()
     {
-        // #708: a SCB-rejected partition request (rakna/hamta non-success) leaves its rows unfetched, so
-        // it latches the run truncated (sweep disabled — never falsely deregister) AND is tallied for the
-        // durable audit row (FailedPartitionCount).
+        var outcome = new ScbSyncOutcome();
+        outcome.RecordLegalFormCounted("88", 0);
+
+        outcome.RecordLegalFormTraversed("88").ShouldBeTrue();
+
+        outcome.TruncatedOrErrored.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void LegalForms_AreReportedInTheOrderTheyWereCounted_ExcludedFormsIncluded()
+    {
+        var outcome = new ScbSyncOutcome();
+        outcome.RecordLegalFormCounted("49", 600_000);
+        outcome.RecordLegalFormCounted("10", 400_000);
+        outcome.RecordLegalFormCounted("84", 21);
+
+        outcome.LegalFormsCounted.ShouldBe(3);
+        outcome.LegalForms.Select(form => form.Code).ShouldBe(["49", "10", "84"]);
+        outcome.LegalForms.ShouldAllBe(form => form.RowsFetched == 0);
+    }
+
+    [Fact]
+    public void AFormTraversedBeforeItWasCounted_IsAProgrammingError()
+    {
         var outcome = new ScbSyncOutcome();
 
-        outcome.RecordPartitionRequestFailed();
-        outcome.RecordPartitionRequestFailed();
+        Should.Throw<InvalidOperationException>(() => outcome.RecordPageFetched("84", 5));
+        Should.Throw<InvalidOperationException>(() => outcome.RecordLegalFormTraversed("84"));
+    }
 
-        outcome.PartitionRequestFailures.ShouldBe(2);
+    [Fact]
+    public void AFailedForm_IsCounted_AndLatches()
+    {
+        var outcome = new ScbSyncOutcome();
+
+        outcome.RecordLegalFormFailed();
+        outcome.RecordLegalFormFailed();
+
+        outcome.FailedLegalFormCount.ShouldBe(2);
         outcome.TruncatedOrErrored.ShouldBeTrue();
-        // Distinct from the no-SNI reconciliation counters — a partition rejection is its own failure class.
-        outcome.ReconciliationGaps.ShouldBe(0);
-        outcome.ObservedReconciliationGaps.ShouldBe(0);
     }
 
     [Fact]
-    public void RecordObservedReconciliationGap_Counts_AndDoesNotLatchTruncated()
+    public void AnUnreadableRow_IsCounted_AndLatches()
     {
-        // #708: the 2-digit division rung reconciles OBSERVE-ONLY — a gap is tallied for the diagnostic
-        // WARN (5716) but the run is NEVER latched truncated (observe-then-ratchet, CLAUDE.md §2.5). The
-        // counter is independent of the latching reconciliation gap (Guard 2) and the partition-failure tally.
         var outcome = new ScbSyncOutcome();
 
-        outcome.RecordObservedReconciliationGap();
-        outcome.RecordObservedReconciliationGap();
+        outcome.RecordUnreadableRow();
 
-        outcome.ObservedReconciliationGaps.ShouldBe(2);
-        outcome.TruncatedOrErrored.ShouldBeFalse();      // observe-only → never disables the sweep
-        outcome.ReconciliationGaps.ShouldBe(0);          // not the latching Guard-2 counter
-        outcome.PartitionRequestFailures.ShouldBe(0);    // not a partition rejection
+        outcome.UnreadableRows.ShouldBe(1);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
     }
 
     [Fact]
-    public void MarkTruncatedOrErrored_Latches_WithoutIncrementingEitherNewCounter()
+    public void AMisroutedRow_IsCounted_AndLatches()
     {
-        // The bare truncation latch must not be conflated with the #708 tallies: a run truncated for some
-        // other reason (empty code table, envelope drift) still reports zero partition failures and zero
-        // observed gaps — the audit counts stay attributable to their specific cause.
         var outcome = new ScbSyncOutcome();
 
+        outcome.RecordMisroutedRow();
+
+        outcome.MisroutedRows.ShouldBe(1);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void AStoppingStatus_IsKept_Latches_AndIsNotOverwrittenByALaterOne()
+    {
+        var outcome = new ScbSyncOutcome();
+
+        outcome.RecordStoppedByStatus(401);
+        outcome.RecordStoppedByStatus(429);
+
+        outcome.StoppedByStatusCode.ShouldBe(401);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void TheLatch_IsNeverClearedByLaterCleanWork()
+    {
+        var outcome = new ScbSyncOutcome();
         outcome.MarkTruncatedOrErrored();
 
+        outcome.RecordLegalFormCounted("84", 5);
+        outcome.RecordPageFetched("84", 5);
+        outcome.RecordLegalFormTraversed("84").ShouldBeTrue();
+
         outcome.TruncatedOrErrored.ShouldBeTrue();
-        outcome.PartitionRequestFailures.ShouldBe(0);
-        outcome.ObservedReconciliationGaps.ShouldBe(0);
-    }
-
-    [Fact]
-    public void SetResidualPartitionFailures_Zero_ClearsPartitionFailureTruncation()
-    {
-        // #712: the end-of-run retry wave recovered every failed partition → residual 0 → the
-        // partition-failure cause of truncation is cleared, so the sweep may run (the #708 pass criteria).
-        var outcome = new ScbSyncOutcome();
-        outcome.RecordPartitionRequestFailed();
-        outcome.RecordPartitionRequestFailed();
-        outcome.TruncatedOrErrored.ShouldBeTrue(); // latched by the tally during the main stream
-
-        outcome.SetResidualPartitionFailures(0);
-
-        outcome.PartitionRequestFailures.ShouldBe(0);
-        outcome.TruncatedOrErrored.ShouldBeFalse(); // fully recovered → sweep runs
-    }
-
-    [Fact]
-    public void SetResidualPartitionFailures_NonZero_KeepsTruncated_AndReportsResidual()
-    {
-        // #712: some partitions stayed failed after the wave → residual reflects the unrecovered count and
-        // the run remains truncated (sweep skipped — never falsely deregister).
-        var outcome = new ScbSyncOutcome();
-        outcome.RecordPartitionRequestFailed();
-        outcome.RecordPartitionRequestFailed();
-        outcome.RecordPartitionRequestFailed();
-
-        outcome.SetResidualPartitionFailures(1);
-
-        outcome.PartitionRequestFailures.ShouldBe(1); // audit row carries the POST-retry residual, not 3
-        outcome.TruncatedOrErrored.ShouldBeTrue();
-    }
-
-    [Fact]
-    public void SetResidualPartitionFailures_Zero_DoesNotClearAHardLatchFromAnotherCause()
-    {
-        // #712 orthogonality: a fully-recovered partition-retry wave must NOT resurrect the sweep when a
-        // non-retryable hard latch (a no-SNI reconciliation gap, envelope drift) also fired this run.
-        var outcome = new ScbSyncOutcome();
-        outcome.RecordPartitionRequestFailed();
-        outcome.RecordReconciliationGap(); // a hard, non-retryable latch
-
-        outcome.SetResidualPartitionFailures(0);
-
-        outcome.PartitionRequestFailures.ShouldBe(0);
-        outcome.ReconciliationGaps.ShouldBe(1);
-        outcome.TruncatedOrErrored.ShouldBeTrue(); // the hard latch still forces truncation
-    }
-
-    [Fact]
-    public void SetResidualPartitionFailures_Negative_Throws()
-    {
-        var outcome = new ScbSyncOutcome();
-
-        Should.Throw<ArgumentOutOfRangeException>(() => outcome.SetResidualPartitionFailures(-1));
     }
 }

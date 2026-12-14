@@ -221,12 +221,11 @@ public static class DependencyInjection
     /// <summary>
     /// Populates the local SCB company register (ADR 0091). Worker only, so deliberately not part
     /// of <see cref="AddInfrastructure"/>. The refresh orchestrator
-    /// (<see cref="IScbCompanyRegisterRefresher"/>), bulk store and partition planner are always
-    /// registered; the certificate-based client only when <c>ScbRegister:Enabled</c> is true,
-    /// otherwise <see cref="NullScbCompanyRegisterSource"/>, so CI and development without the
-    /// certificate never touch it. The client authenticates with a certificate loaded by
-    /// thumbprint and puts a process-wide rate limiter first in its pipeline: SCB's budget is per
-    /// API id, which no per-endpoint policy can protect, and exceeding it risks a ban.
+    /// (<see cref="IScbCompanyRegisterRefresher"/>) and the bulk store are always registered; the
+    /// SCB client only when <c>ScbRegister:Enabled</c> is true, otherwise
+    /// <see cref="NullScbCompanyRegisterSource"/>, so CI and development without a key never call
+    /// SCB. The client sends the key in one request header and puts a process-wide rate limiter
+    /// first in its pipeline: SCB's quota is per key, which no per-endpoint policy can protect.
     /// </summary>
     public static IServiceCollection AddScbCompanyRegister(
         this IServiceCollection services, IConfiguration configuration)
@@ -239,53 +238,62 @@ public static class DependencyInjection
         services.AddScoped<ScbCompanyRegisterStore>();
         services.AddScoped<IScbCompanyRegisterRefresher, ScbCompanyRegisterRefresher>();
 
-        var enabled = configuration.GetValue<bool>($"{ScbRegisterOptions.SectionName}:Enabled");
-        if (!enabled)
+        var section = configuration.GetSection(ScbRegisterOptions.SectionName);
+        if (!section.GetValue<bool>(nameof(ScbRegisterOptions.Enabled)))
         {
-            // No SCB source and no certificate; the refresh job does nothing.
+            // No SCB source and no key read; the refresh job does nothing.
             services.AddSingleton<IScbCompanyRegisterSource, NullScbCompanyRegisterSource>();
             return services;
         }
 
-        var thumbprint = configuration[$"{ScbRegisterOptions.SectionName}:CertThumbprint"];
-        if (string.IsNullOrWhiteSpace(thumbprint))
+        // Both refusals name the setting and never its value.
+        if (!ScbRegisterOptions.IsUsableApiKey(section[nameof(ScbRegisterOptions.ApiKey)]))
         {
             throw new InvalidOperationException(
-                "ScbRegister:Enabled=true kräver ScbRegister:CertThumbprint (gitignored appsettings.Local.json " +
-                "eller env-override ScbRegister__CertThumbprint). Certet får aldrig committas (ADR 0091).");
+                "ScbRegister:Enabled=true requires ScbRegister:ApiKey: one line of printable characters, " +
+                "with no spaces. Point ScbRegister__ApiKey_FILE at a file outside every checkout, or set it " +
+                "in gitignored appsettings.Local.json. The key is never committed (ADR 0091).");
         }
 
-        services.AddSingleton<ScbClientCertificateProvider>();
+        if (!ScbRegisterOptions.IsAllowedBaseUrl(
+            section[nameof(ScbRegisterOptions.BaseUrl)] ?? new ScbRegisterOptions().BaseUrl))
+        {
+            throw new InvalidOperationException(
+                $"ScbRegister:BaseUrl must be an https URL on {ScbRegisterOptions.ApiHost} that ends in a " +
+                "slash. The key is sent to that host and no other.");
+        }
+
         services.AddHttpClient<IScbCompanyRegisterSource, ScbCompanyRegisterClient>((sp, client) =>
             {
                 var opts = sp.GetRequiredService<IOptions<ScbRegisterOptions>>().Value;
                 client.BaseAddress = new Uri(opts.BaseUrl);
                 client.Timeout = TimeSpan.FromMinutes(opts.HttpTimeoutMinutes);
+                client.DefaultRequestHeaders.TryAddWithoutValidation(
+                    ScbCompanyRegisterClient.ApiKeyHeaderName, opts.ApiKey!.Trim());
+                client.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "application/json");
             })
-            // Load the client cert once and keep the handler for the app lifetime — the ~1–3 h run must
-            // not rotate the handler mid-flight (which would reload the cert repeatedly).
-            .SetHandlerLifetime(Timeout.InfiniteTimeSpan)
-            .ConfigurePrimaryHttpMessageHandler(sp =>
+            // A redirect is refused, not followed: HttpClient would carry the key header to
+            // wherever the Location pointed. The handler validates SCB's certificate with the
+            // platform default; no callback replaces it.
+            .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
-                var cert = sp.GetRequiredService<ScbClientCertificateProvider>().Load();
-                var handler = new HttpClientHandler { ClientCertificateOptions = ClientCertificateOption.Manual };
-                handler.ClientCertificates.Add(cert);
-                return handler;
+                AllowAutoRedirect = false,
+                AutomaticDecompression = System.Net.DecompressionMethods.All,
             })
+            // The factory's own loggers write request headers at Trace. The client logs what it
+            // needs itself, and never a header.
+            .RemoveAllLoggers()
             .AddResilienceHandler("scb-register", builder =>
             {
                 // The rate limiter is registered first, so it is outermost and paces new executions.
                 // Retries run inside one acquired permit, so the ceiling towards SCB is held by the
-                // sequential client (one call in flight), exponential backoff and failing fast on
+                // sequential client (one call in flight), exponential backoff and never retrying a
                 // 429, not by throttling each attempt.
                 builder.AddRateLimiter(_scbRegisterRateLimiter);
                 builder.AddRetry(new HttpRetryStrategyOptions
                 {
                     MaxRetryAttempts = 3,
                     BackoffType = DelayBackoffType.Exponential,
-                    // A 429 is not retried: SCB has signalled overload, and further attempts would
-                    // only add to the ban counter. Other failures keep the default transient handling.
-                    // A persistent 429 still opens the circuit breaker below for five minutes.
                     ShouldHandle = static args =>
                         ValueTask.FromResult(ScbRetryPolicy.ShouldRetry(args.Outcome)),
                 });
@@ -817,12 +825,12 @@ public static class DependencyInjection
             AutoReplenishment = true,
         });
 
-    // A process-wide limiter for SCB (ADR 0091). SCB allows each API id 10 calls per 10 seconds,
-    // and exceeding that risks a ban. A sliding window keeps any rolling 10 seconds within the
-    // limit, which a fixed window does not across its boundary. Six permits leave a deliberate
-    // margin below SCB's ten: running slower only lengthens a night run, while a ban would stop
-    // the register. The budget is code, not configuration. The queue is generous, so a throttled
-    // call always waits instead of being rejected and retried.
+    // A process-wide limiter for SCB (ADR 0091). SCB's quota is five calls per second for each
+    // key. Six permits per rolling ten seconds stay far inside it: a run is a few hundred calls, so
+    // the slower pace costs minutes, while a key over its quota is answered 429 and the run stops.
+    // A sliding window keeps any rolling ten seconds within the limit, which a fixed window does
+    // not across its boundary. The budget is code, not configuration. The queue is generous, so a
+    // throttled call always waits instead of being rejected and retried.
     private static readonly SlidingWindowRateLimiter _scbRegisterRateLimiter = new(
         new SlidingWindowRateLimiterOptions
         {

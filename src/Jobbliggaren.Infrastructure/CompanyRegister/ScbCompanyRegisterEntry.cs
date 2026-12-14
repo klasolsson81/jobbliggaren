@@ -11,9 +11,9 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 ///
 /// <para>
 /// <b>Legal-entities-only (ADR 0091, GDPR):</b> a row is only ever persisted for a 10-digit
-/// legal-entity org.nr. Sole traders (enskild firma, org.nr == personnummer) are filtered at the SCB
-/// query (Juridisk form ≠ 10) and, defense-in-depth, dropped by the orchestrator's
-/// <c>IsPersonnummerShaped</c> guard before they reach this table. The register therefore holds no
+/// legal-entity org.nr. Sole traders (enskild firma, org.nr == personnummer) are never requested from
+/// SCB (<see cref="ScbExcludedLegalForms"/>) and, defense-in-depth, dropped by
+/// <see cref="ScbLegalEntityFilter"/> before they reach this table. The register therefore holds no
 /// personnummer — HMAC/pepper (that is #544's company-watch domain) is N/A here.
 /// </para>
 ///
@@ -40,13 +40,13 @@ internal sealed class ScbCompanyRegisterEntry
     /// <summary>Human-readable seat municipality name, when known.</summary>
     public string? SeatMunicipalityName { get; init; }
 
-    /// <summary>Up to five 5-digit SNI-2025 industry codes (SCB <c>Bransch1..5</c>), primary first.
+    /// <summary>Up to five 5-digit SNI-2025 industry codes (SCB <c>naringsgrenar</c> in rank order), primary first.
     /// Postgres <c>text[]</c>. No GIN index in v1 — no query reads it until smart-bevakning
     /// (ADR 0091 / Fork 5).</summary>
     public required List<string> SniCodes { get; init; }
 
-    /// <summary>True when the entity has a reklamspärr (SCB <c>Reklam</c> 21/22/23). Ingested per the
-    /// signed SCB terms (god marknadsföringssed).</summary>
+    /// <summary>True unless SCB states the entity accepts advertising by post, telephone and e-mail
+    /// (<c>ScbAdvertisingBlockCodes</c>).</summary>
     public required bool HasAdvertisingBlock { get; init; }
 
     /// <summary>The raw SCB <c>Företagsstatus</c> code ("0"/"1"/"9"), preserved for fidelity.</summary>

@@ -52,8 +52,8 @@ public sealed class CompanyWatchMaterialisationOptions
     /// <para>
     /// <b>Daily, although the register only changes weekly</b> — because the cadence must cover BOTH
     /// inputs, and they move at different rates. The register moves on
-    /// <c>ScbRegister:SyncCadenceCron</c> (Saturday 06:00 UTC, an ~11 h run), so a daily job picks up
-    /// a completed sync on the Sunday morning after it finishes. But the SAVED CRITERIA move whenever
+    /// <c>ScbRegister:SyncCadenceCron</c> (Saturday 06:00 UTC), so a daily job picks up
+    /// a completed sync the morning after it finishes. But the SAVED CRITERIA move whenever
     /// a user creates or edits one, which is continuous — and a criterion created on a Monday would
     /// wait until the following weekend under a weekly cadence, showing "not known yet" for six days.
     /// Daily bounds that to under 24 h, and <see cref="SweepCron"/> bounds it to one tick; this cron

@@ -17,8 +17,8 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyRegister;
 /// floor-baseline read scans): the sweep is a whole-table operation and the baseline read is a
 /// day-windowed <c>audit_log</c> scan, so a test must own both to be order-independent. The "Worker"
 /// collection runs serially over ONE shared Testcontainers Postgres, so any sibling that writes a
-/// <c>CompanyRegisterSynced</c> audit row (e.g. <c>ScbCompanyRegisterRefresherIntegrationTests</c>, which
-/// records <c>TotalRowsFetched=1000</c>) would otherwise leak into the "no prior run" baseline assertion
+/// <c>CompanyRegisterSynced</c> audit row (e.g. <c>ScbCompanyRegisterRefresherIntegrationTests</c>, whose
+/// every run records one) would otherwise leak into the "no prior run" baseline assertion
 /// (#685 — deterministically depending on suite order + the 90-day real-clock window).
 /// </summary>
 [Collection("Worker")]
@@ -167,20 +167,20 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
     }
 
     [Fact]
-    public async Task GetMaxObservedTotalRowsFetched_IsNull_WhenNoPriorRun()
+    public async Task GetMaxObservedRowsUpserted_IsNull_WhenNoPriorRun()
     {
         var ct = TestContext.Current.CancellationToken;
         await using var ctx = await FreshContextAsync(ct);
         var store = new ScbCompanyRegisterStore(ctx.Db);
 
-        (await store.GetMaxObservedTotalRowsFetchedAsync(days: 90, ct)).ShouldBeNull();
+        (await store.GetMaxObservedRowsUpsertedAsync(days: 90, ct)).ShouldBeNull();
     }
 
     [Fact]
-    public async Task GetMaxObservedTotalRowsFetched_IsNull_AfterFreshContext_EvenWhenAPriorSyncAuditRowExists()
+    public async Task GetMaxObservedRowsUpserted_IsNull_AfterFreshContext_EvenWhenAPriorSyncAuditRowExists()
     {
         // #685 (order-independent regression pin): a sibling in the shared "Worker" collection can leave a
-        // recent System.CompanyRegisterSynced audit row (TotalRowsFetched=1000). FreshContextAsync must
+        // recent System.CompanyRegisterSynced audit row. FreshContextAsync must
         // clear those rows too, not just company_register, so "no prior run" holds regardless of order.
         // Seed the contaminating row via the REAL write path, then take a fresh context and assert null —
         // this FAILS without the FreshContextAsync audit-clear (returns 1000) and PASSES with it.
@@ -201,7 +201,7 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
                     RowsDeregistered: 0,
                     RowsExcludedPersonnummerShaped: 0,
                     RowsExcludedInvalid: 0,
-                    TotalRowsFetched: 1000,
+                    TotalRowsFetched: 2000,
                     SweepApplied: true,
                     SweepSkipReason: null,
                     ProtectedPartitionCount: 0,
@@ -212,15 +212,16 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
 
             // Control: the seeded row IS visible to the baseline read in this context — so the null
             // assertion below can only pass because FreshContextAsync cleared it, never because the row
-            // was out of window. This makes the pin self-proving (it cannot pass vacuously).
-            (await new ScbCompanyRegisterStore(seed.Db).GetMaxObservedTotalRowsFetchedAsync(days: 90, ct))
+            // was out of window. This makes the pin self-proving (it cannot pass vacuously). 1000 is the
+            // row's RowsUpserted; its TotalRowsFetched is 2000, so the read is the persisted count.
+            (await new ScbCompanyRegisterStore(seed.Db).GetMaxObservedRowsUpsertedAsync(days: 90, ct))
                 .ShouldBe(1000);
         }
 
         await using var ctx = await FreshContextAsync(ct);
         var store = new ScbCompanyRegisterStore(ctx.Db);
 
-        (await store.GetMaxObservedTotalRowsFetchedAsync(days: 90, ct)).ShouldBeNull();
+        (await store.GetMaxObservedRowsUpsertedAsync(days: 90, ct)).ShouldBeNull();
     }
 
     private async Task<ScopedContext> FreshContextAsync(CancellationToken ct)
@@ -229,8 +230,8 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.ExecuteSqlRawAsync("TRUNCATE company_register;", ct);
         // #685 — also clear the CompanyRegisterSynced run-watermark audit rows the floor-baseline read
-        // scans (GetMaxObservedTotalRowsFetchedAsync). Without this the test only owns company_register,
-        // so a sibling's audit row (TotalRowsFetched=1000) leaks into the "no prior run" assertion under
+        // scans (GetMaxObservedRowsUpsertedAsync). Without this the test only owns company_register,
+        // so a sibling's audit row leaks into the "no prior run" assertion under
         // certain suite orders (audit_log is day-partitioned; a scoped DELETE routes across partitions).
         await db.Database.ExecuteSqlRawAsync(
             "DELETE FROM audit_log WHERE event_type = 'System.CompanyRegisterSynced';", ct);

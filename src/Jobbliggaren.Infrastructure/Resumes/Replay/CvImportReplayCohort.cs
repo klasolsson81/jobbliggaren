@@ -6,6 +6,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes.Files;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -14,9 +15,16 @@ namespace Jobbliggaren.Infrastructure.Resumes.Replay;
 /// <summary>
 /// Reads the cohort in a scope of its own, closed before the first owner's scope is opened. Raw SQL
 /// over jsonb, so it lives behind the Application port (AGENTS.md §2.1). No aggregate is materialised.
+///
+/// <para>The stored skill proposals are judged inside the statement against the never-proposed concept
+/// ids, which this reader binds. One yes/no per file comes back: the raw emptiness of the stored list is
+/// not read beside it, because the two together would say of one file that it held such concepts
+/// only.</para>
 /// </summary>
 internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImportReplayCohort
 {
+    private readonly string[] _neverProposed = NeverProposedSkillConceptsLoader.LoadConceptIds();
+
     public async Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -26,6 +34,7 @@ internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImp
         command.CommandText = CvImportReplaySql.Cohort;
         command.AddParameter(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
         command.AddParameter(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
+        command.AddParameter(CvImportReplaySql.NeverProposedParameter, _neverProposed);
 
         int cohort = 0, pnrFlagged = 0, discardedParse = 0, ownerMissing = 0, ownerDeleting = 0;
         var items = new List<CvImportReplayWorkItem>();
@@ -52,7 +61,7 @@ internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImp
                             new JobSeekerId(reader.GetGuid(2)),
                             reader.GetString(3),
                             hasParseRow: reader.GetBoolean(4),
-                            skillsNonEmptyAtImport: reader.GetBoolean(5),
+                            storedSkillsOffered: reader.GetBoolean(5),
                             occupationsNonEmptyAtImport: reader.GetBoolean(6)));
                         break;
                     default:

@@ -4,8 +4,8 @@ namespace Jobbliggaren.Application.Common.Auditing;
 /// #560 (ADR 0091) — audit-event for a completed SCB company-register refresh run (parity
 /// <see cref="JobAdsSynced"/>). This is BOTH the GDPR Art. 30 accountability record for the
 /// legal-entities-only bulk processing AND the completed-run watermark: the orchestrator reads the
-/// most recent row's <c>TotalRowsFetched</c> as the relative-floor baseline for the deregister
-/// sweep (parity <c>GetMaxObservedSnapshotSizeAsync</c> over <c>System.JobAdsSynced</c>). A dedicated
+/// largest <c>RowsUpserted</c> over the baseline window as the relative-floor baseline for the
+/// deregister sweep (parity <c>GetMaxObservedSnapshotSizeAsync</c> over <c>System.JobAdsSynced</c>). A dedicated
 /// single-row sync-state table was deliberately NOT introduced (senior-cto-advisor 2026-07-04, Fork
 /// 6 — YAGNI: no consumer needs it in this PR; the audit row suffices and stays consistent with the
 /// existing system-job accountability pattern).

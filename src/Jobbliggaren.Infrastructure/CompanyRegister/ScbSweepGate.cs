@@ -8,15 +8,24 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 /// floor-guard). The sweep marks companies absent from a fresh extract as Deregistered; it may run
 /// ONLY when the extract completed cleanly AND cleared both floors, so a partial run (SCB 503 mid-run,
 /// an un-sliceable partition, a cancelled job) can never flip the untouched majority.
+///
+/// <para>
+/// The floors measure rows PERSISTED, never rows fetched. The sweep's predicate is
+/// <c>synced_at &lt; runStartedAt</c>, and only an upsert moves <c>synced_at</c> — so the number that
+/// says how much of the register this run vouched for is the upsert count. A fetched count is taken
+/// before <see cref="ScbLegalEntityFilter"/>: a run whose every row the filter drops fetches the whole
+/// register, persists nothing, and would clear a fetched-rows floor on its way to deregistering all of it.
+/// </para>
 /// </summary>
 internal static class ScbSweepGate
 {
     /// <summary>
-    /// Decides whether the deregister sweep may run. <paramref name="maxObserved"/> is the largest
-    /// prior-run fetched total (null on the first run — only the absolute floor then applies).
+    /// Decides whether the deregister sweep may run. <paramref name="rowsUpserted"/> is this run's
+    /// persisted row count; <paramref name="maxObservedUpserted"/> is the largest prior-run persisted
+    /// count (null on the first run — only the absolute floor then applies).
     /// </summary>
     public static (bool Apply, string? SkipReason) Decide(
-        ScbSyncOutcome outcome, ScbRegisterOptions options, int? maxObserved)
+        ScbSyncOutcome outcome, int rowsUpserted, ScbRegisterOptions options, int? maxObservedUpserted)
     {
         ArgumentNullException.ThrowIfNull(outcome);
         ArgumentNullException.ThrowIfNull(options);
@@ -24,10 +33,10 @@ internal static class ScbSweepGate
         if (outcome.TruncatedOrErrored)
             return (false, "truncated-or-errored");
 
-        if (outcome.TotalRowsFetched < options.FloorAbsolute)
+        if (rowsUpserted < options.FloorAbsolute)
             return (false, "below-absolute-floor");
 
-        if (maxObserved is { } prior && outcome.TotalRowsFetched < prior * options.FloorRelativeRatio)
+        if (maxObservedUpserted is { } prior && rowsUpserted < prior * options.FloorRelativeRatio)
             return (false, "below-relative-floor");
 
         return (true, null);

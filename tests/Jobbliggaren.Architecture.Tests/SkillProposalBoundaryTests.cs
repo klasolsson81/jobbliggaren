@@ -13,6 +13,8 @@ public class SkillProposalBoundaryTests
 {
     private const string ProposedSkill = "Jobbliggaren.Domain.Resumes.Parsing.ProposedSkill";
 
+    private const string NeverProposedLoader = "Jobbliggaren.Infrastructure.Taxonomy.NeverProposedSkillConceptsLoader";
+
     [Fact]
     public void Only_the_import_chain_constructs_a_skill_proposal()
     {
@@ -49,6 +51,54 @@ public class SkillProposalBoundaryTests
                 "Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills.GetParsedResumeSkillsQueryHandler",
             ]);
     }
+
+    // The port is a predicate and hands out no set. The one place the member ids themselves are read
+    // is the replay's cohort statement, which applies the rule inside the database (ADR 0197).
+    [Fact]
+    public void Only_the_replays_cohort_reads_the_never_proposed_concept_ids()
+    {
+        var reading = new List<string>();
+        foreach (var assembly in ProductionAssemblies.All)
+        {
+            using var definition = assembly.ReadDefinition();
+            reading.AddRange(definition.MainModule.GetTypes()
+                .Where(type => type.FullName != NeverProposedLoader && Calls(type, NeverProposedLoader, "LoadConceptIds"))
+                .Select(type => Outermost(type).FullName));
+        }
+
+        reading.Distinct(StringComparer.Ordinal)
+            .ShouldBe(["Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayCohort"]);
+    }
+
+    // Each way into the artefact goes through the one validation: the ids handed to the statement are
+    // read by ReadConceptIds, and nothing else in the loader deserialises.
+    [Fact]
+    public void The_loader_reads_the_artefact_through_its_one_validation()
+    {
+        using var definition = ProductionAssemblies.Infrastructure.ReadDefinition();
+        var loader = definition.MainModule.GetTypes().Single(type => type.FullName == NeverProposedLoader);
+
+        CallsOf(loader.Methods.Single(method => method.Name == "LoadConceptIds"))
+            .ShouldContain(called => called.Name == "ReadConceptIds" && called.DeclaringType.FullName == NeverProposedLoader);
+        loader.Methods
+            .Where(method => CallsOf(method).Any(called =>
+                called.Name == "Deserialize" && called.DeclaringType.FullName == "System.Text.Json.JsonSerializer"))
+            .Select(method => method.Name)
+            .ShouldBe(["ReadConceptIds"]);
+    }
+
+    private static IEnumerable<MethodReference> CallsOf(MethodDefinition method) =>
+        method.HasBody
+            ? method.Body.Instructions.Select(instruction => instruction.Operand).OfType<MethodReference>()
+            : [];
+
+    private static bool Calls(TypeDefinition type, string declaringType, string method) =>
+        type.Methods
+            .Where(candidate => candidate.HasBody)
+            .SelectMany(candidate => candidate.Body.Instructions)
+            .Any(instruction => instruction.Operand is MethodReference called
+                && called.Name == method
+                && called.DeclaringType.FullName == declaringType);
 
     private static bool Constructs(TypeDefinition type) =>
         type.Methods

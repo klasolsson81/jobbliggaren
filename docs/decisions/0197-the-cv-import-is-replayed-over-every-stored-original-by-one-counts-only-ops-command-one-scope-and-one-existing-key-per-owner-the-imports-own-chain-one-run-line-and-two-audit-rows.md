@@ -527,7 +527,7 @@ D4 says that for an eligible file the work list holds three booleans read by SQL
 
 - **What it is.** `stored_skills_offered`, the work item's `StoredSkillsOffered`. The names `skills_non_empty` and `SkillsNonEmptyAtImport` are gone, because the value is no longer raw non-emptiness. It is true when the stored `skill_proposals` is an array that holds at least one element whose `conceptId` is a string outside the never-proposed membership. That is what the read of stored proposals offers from that row today: `GetParsedResumeSkillsQueryHandler` drops a stored member before it groups.
 - **What reads false.** A value that is no array (no parse row, `{}`, JSON null, a scalar), and an element that is no object or has no string `conceptId`, because it names no concept. A `CASE` guards `jsonb_array_elements`, which raises on a non-array.
-- **The comparison.** Exact and ordinal, as the chain's `Contains` is: case-sensitive, no normalisation, a space significant. `COLLATE "C"` makes that a property of the statement's text and not of the database's collation. The test is `IS NOT TRUE`, so a parameter that is null or holds a null reads a well-formed row as offered and never every file as empty. The loader refuses an empty list and an invalid id, so that case is declared unreachable and pinned only for how it degrades.
+- **The comparison.** Exact and ordinal, as the chain's `Contains` is: case-sensitive, no normalisation, a space significant. `COLLATE "C"` makes that a property of the statement's text and not of the database's collation. The test is `IS NOT TRUE`, so a parameter that is null or holds a null never reads every file as empty. The loader refuses an empty list and an invalid id, so that case is declared unreachable and pinned only for how it degrades.
 - **The ids.** One `text[]` parameter, `@never_proposed`, bound by `CvImportReplayCohort` and never interpolated into the statement text. It is named in the cohort statement only, never in `SealedContent`, `Exclusion` or `Source`, because the value is reported and never decides which file is eligible.
 - **One boolean.** The raw emptiness of the stored list is not read beside it, because the two together would say of one file that its stored proposals held never-proposed concepts only. No element and no `conceptId` leaves the statement.
 - **Unchanged.** `occupation_proposals` is read as before, by `jsonb_array_length` under its own `CASE`.
@@ -577,6 +577,8 @@ D6 lists the transitions of skills and of occupations alike as five integers aga
 
 **The 2026-12-06 line is not changed.** It was admissible when written: no filter existed, and its stored side was the import's raw emptiness. With the allowance, no later line carries the other half of the subtraction, so its three skill-transition fields have no counterpart and are compared with nothing (P3). The processing register is local and never committed (ADR 0072), and so is its run log.
 
+**L8a-11 now** (security-auditor, 2026-12-14, her review of PR #2405). D6's sentence "L8a-11 is therefore vacuous: no set is registered" and the conditions table's row "L8a-11, pre-registered sets | Vacuous: none is built (D6)" no longer describe the code from the merge commit of PR #2405. One set reaches the replay: the never-proposed membership (K3 (A)). It is applied as the import's own exclusion on both sides of the skills comparison: in the chain since PR K (#2392), and in the cohort statement's `stored_skills_offered` since PR #2405. No member of the record counts files by whether their concepts fall inside that set. P1 holds that no field and no combination of fields in a line determines the number of files whose stored skills were never-proposed concepts only. P3 forbids that figure across lines. L8a-11's condition binds any count against a set, and this set holds nothing but concepts that could reveal a special category, so a member that counted against it is not admissible (security-auditor, 2026-12-14).
+
 ### The comparison rule
 
 senior-cto-advisor, 2026-12-14, with the amendments of his Addendum 1 (`docs/reviews/2026-12-14-2365-replay-comparison-senior-cto-advisor.md`). The operative form, with the field table, is `docs/runbooks/cv-import-replay.md`, "Comparing a line with the one before it". The rule adds no member and no code: the change of members in *D6 now* is the allowance and is separate.
@@ -625,7 +627,7 @@ A gate that fires is certain: the cohort only shrinks, and a file that leaves it
 
 > **The never-proposed membership is the previous `Completed` run's, or security-auditor has answered for the change in writing.** Read the digest in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne` in the repository, never on the box, at the commit you will state and at the previous `Completed` run's commit. A commit with no artefact is a different membership. If they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06 line.
 
-The second run is the gate's first instance. Whether her table of 2026-12-14 (row 1, first column: no identity, #2389 changed the chain) is that written answer is hers to say, not the session's. If she says no, the second run waits for her answer.
+The second run is the gate's first instance.
 
 Run gate 5 stands: the processing register's run log is the durable record. The register is local and never committed (ADR 0072).
 
@@ -647,7 +649,7 @@ If `occupation_proposals` ever gets a never-proposed filter (the priest groups, 
 D13 gains these. Every CV and every value in them is invented.
 
 - **`Jobbliggaren.Application.UnitTests`, `Resumes/Replay/`:**
-  - `CvImportReplayRecordTests.Totals_AreIntegersAndTwoGroupsOfIntegersAndNothingElse`: the skills group has exactly `NoParseRow` and `NonEmptyToEmpty`, the occupation group keeps its five, and the totals name each by its type.
+  - `CvImportReplayRecordTests.Totals_AreIntegersAndThreeGroupsOfIntegersAndNothingElse`: the skills group has exactly `NoParseRow` and `NonEmptyToEmpty`, the occupation group keeps its five, and the totals name each by its type.
   - `CvImportReplayRecordTests.EveryClassHasItsCount`: the names of `CvImportReplaySkillTransition` equal the members of `CvImportReplaySkillTransitionCounts`.
   - `CvImportReplayRecordTests.TheRunLine_IsOneLineOfJsonWithTheResultByName`: the keys of `skillTransitions` and of `occupationTransitions` in the line.
   - `CvImportReplayRecordTests.Totals_TheStoredSkillsSide_ReachesNonEmptyToEmptyAndNothingElse` (P1): over every combination of parse row, skills now, occupations at import and occupations now, the totals with the stored side offered everywhere equal the totals with it offered nowhere, except `SkillTransitions.NonEmptyToEmpty`. It is the pin that catches an existing member given a new meaning.

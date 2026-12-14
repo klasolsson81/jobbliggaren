@@ -27,28 +27,57 @@ public class ScbSweepGateTests
     public void Decide_Skips_WhenTruncatedOrErrored_EvenAboveFloors()
     {
         var (apply, reason) = ScbSweepGate.Decide(
-            Outcome(1_000_000, truncated: true), Options(), maxObserved: 1_000_000);
+            Outcome(1_000_000, truncated: true), rowsUpserted: 1_000_000, Options(),
+            maxObservedUpserted: 1_000_000);
 
         apply.ShouldBeFalse();
         reason.ShouldBe("truncated-or-errored");
     }
 
     [Fact]
-    public void Decide_Skips_WhenBelowAbsoluteFloor()
+    public void Decide_Skips_WhenPersistedRowsAreBelowAbsoluteFloor()
     {
         var (apply, reason) = ScbSweepGate.Decide(
-            Outcome(400_000), Options(floorAbsolute: 500_000), maxObserved: null);
+            Outcome(400_000), rowsUpserted: 400_000, Options(floorAbsolute: 500_000),
+            maxObservedUpserted: null);
 
         apply.ShouldBeFalse();
         reason.ShouldBe("below-absolute-floor");
     }
 
     [Fact]
-    public void Decide_Skips_WhenBelowRelativeFloor()
+    public void Decide_Skips_WhenPersistedRowsAreBelowRelativeFloor()
     {
-        // Fetched 600k clears the absolute floor but is < 0.80 × prior 1M = 800k.
+        // Persisted 600k clears the absolute floor but is < 0.80 × prior 1M = 800k.
         var (apply, reason) = ScbSweepGate.Decide(
-            Outcome(600_000), Options(floorAbsolute: 500_000, relativeRatio: 0.80), maxObserved: 1_000_000);
+            Outcome(600_000), rowsUpserted: 600_000,
+            Options(floorAbsolute: 500_000, relativeRatio: 0.80), maxObservedUpserted: 1_000_000);
+
+        apply.ShouldBeFalse();
+        reason.ShouldBe("below-relative-floor");
+    }
+
+    [Fact]
+    public void Decide_Skips_WhenTheWholeRegisterWasFetchedAndNothingWasPersisted()
+    {
+        // The run the fetched-rows floor let through: every row reached the client, the ingest filter
+        // dropped all of them, and nothing moved synced_at — so the sweep would have deregistered the
+        // entire register. No prior baseline, so the absolute floor is the only one standing.
+        var (apply, reason) = ScbSweepGate.Decide(
+            Outcome(1_170_000), rowsUpserted: 0, Options(floorAbsolute: 500_000),
+            maxObservedUpserted: null);
+
+        apply.ShouldBeFalse();
+        reason.ShouldBe("below-absolute-floor");
+    }
+
+    [Fact]
+    public void Decide_Skips_WhenFetchedClearsTheRelativeFloorButPersistedDoesNot()
+    {
+        // Fetched 1.17M ≥ 0.80 × 1M; persisted 600k is not. The floor reads the persisted count.
+        var (apply, reason) = ScbSweepGate.Decide(
+            Outcome(1_170_000), rowsUpserted: 600_000,
+            Options(floorAbsolute: 500_000, relativeRatio: 0.80), maxObservedUpserted: 1_000_000);
 
         apply.ShouldBeFalse();
         reason.ShouldBe("below-relative-floor");
@@ -57,9 +86,10 @@ public class ScbSweepGateTests
     [Fact]
     public void Decide_Applies_OnFirstCleanRun_NoPriorBaseline()
     {
-        // No prior audit row → maxObserved null → only the absolute floor applies.
+        // No prior audit row → maxObservedUpserted null → only the absolute floor applies.
         var (apply, reason) = ScbSweepGate.Decide(
-            Outcome(1_000_000), Options(floorAbsolute: 500_000), maxObserved: null);
+            Outcome(1_000_000), rowsUpserted: 1_000_000, Options(floorAbsolute: 500_000),
+            maxObservedUpserted: null);
 
         apply.ShouldBeTrue();
         reason.ShouldBeNull();
@@ -69,7 +99,8 @@ public class ScbSweepGateTests
     public void Decide_Applies_WhenCleanAndAboveBothFloors()
     {
         var (apply, reason) = ScbSweepGate.Decide(
-            Outcome(950_000), Options(floorAbsolute: 500_000, relativeRatio: 0.80), maxObserved: 1_000_000);
+            Outcome(950_000), rowsUpserted: 950_000,
+            Options(floorAbsolute: 500_000, relativeRatio: 0.80), maxObservedUpserted: 1_000_000);
 
         apply.ShouldBeTrue();
         reason.ShouldBeNull();

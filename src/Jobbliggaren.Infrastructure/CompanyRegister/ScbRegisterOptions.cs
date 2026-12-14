@@ -51,14 +51,15 @@ public sealed class ScbRegisterOptions
     public int BatchSize { get; set; } = 2000;
 
     /// <summary>Absolute floor: the deregister sweep is SKIPPED unless at least this many legal-entity
-    /// rows were fetched this run. Guards against a partial run (SCB 503 mid-run) flipping the
-    /// untouched majority to Deregistered. Default 500 000 (~half the ~1M register).</summary>
+    /// rows were persisted this run. Guards against a partial run (SCB 503 mid-run), and against a run
+    /// whose rows the ingest filter dropped, flipping the untouched majority to Deregistered. Default
+    /// 500 000 (~half the ~1M register).</summary>
     [Range(0, int.MaxValue)]
     public int FloorAbsolute { get; set; } = 500_000;
 
-    /// <summary>Relative floor: the sweep is SKIPPED unless this run's fetched total is at least this
-    /// ratio of the max total observed in prior <c>CompanyRegisterSynced</c> audit rows. Parity the
-    /// JobTech snapshot floor-guard.</summary>
+    /// <summary>Relative floor: the sweep is SKIPPED unless this run's persisted row count is at least
+    /// this ratio of the largest <c>RowsUpserted</c> in prior <c>CompanyRegisterSynced</c> audit rows.
+    /// Parity the JobTech snapshot floor-guard.</summary>
     [Range(0.0, 1.0)]
     public double FloorRelativeRatio { get; set; } = 0.80;
 

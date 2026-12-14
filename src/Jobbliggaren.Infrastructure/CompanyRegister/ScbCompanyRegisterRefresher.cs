@@ -96,7 +96,7 @@ internal sealed partial class ScbCompanyRegisterRefresher(
         }
 
         var (sweepApplied, rowsDeregistered, skipReason) =
-            await MaybeDeregisterAsync(outcome, startedAt, opts, cancellationToken).ConfigureAwait(false);
+            await MaybeDeregisterAsync(outcome, rowsUpserted, startedAt, opts, cancellationToken).ConfigureAwait(false);
 
         var protectedPartitionCount = outcome.ProtectedPartitions.Count;
 
@@ -160,7 +160,7 @@ internal sealed partial class ScbCompanyRegisterRefresher(
         //   * AFTER the audit row — that row is the run's only DURABLE trace (the log is transient and
         //     the result object is discarded by the worker), so it must never be conditional on a
         //     maintenance step. Losing it would also cost the next run its relative sweep-floor
-        //     baseline (GetMaxObservedTotalRowsFetchedAsync reads MAX over 90 days, so one missing row
+        //     baseline (GetMaxObservedRowsUpsertedAsync reads MAX over 90 days, so one missing row
         //     loosens the floor rather than removing it — except when the window is otherwise empty,
         //     where maxObserved goes null and the relative floor is inert for exactly one run).
         //
@@ -202,27 +202,28 @@ internal sealed partial class ScbCompanyRegisterRefresher(
     }
 
     /// <summary>
-    /// Runs the deregister sweep only when the extract completed cleanly AND cleared both safety
-    /// floors (parity the JobTech snapshot floor-guard). A partial/under-floor run must never flip the
-    /// untouched majority to Deregistered.
+    /// Runs the deregister sweep only when the extract completed cleanly AND this run's persisted row
+    /// count cleared both safety floors (parity the JobTech snapshot floor-guard). A partial/under-floor
+    /// run must never flip the untouched majority to Deregistered.
     /// </summary>
     private async Task<(bool Applied, int Rows, string? SkipReason)> MaybeDeregisterAsync(
-        ScbSyncOutcome outcome, DateTimeOffset runStartedAt, ScbRegisterOptions opts, CancellationToken ct)
+        ScbSyncOutcome outcome, int rowsUpserted, DateTimeOffset runStartedAt, ScbRegisterOptions opts,
+        CancellationToken ct)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<ScbCompanyRegisterStore>();
 
-        // maxObserved (prior-run fetched baseline) drives the relative floor only; skip the read when a
-        // cheaper gate (truncation) already forces a skip. The gate itself is a pure, unit-tested
-        // decision (ScbSweepGate) applying all three checks.
-        var maxObserved = outcome.TruncatedOrErrored
+        // maxObservedUpserted (prior-run persisted baseline) drives the relative floor only; skip the
+        // read when a cheaper gate (truncation) already forces a skip. The gate itself is a pure,
+        // unit-tested decision (ScbSweepGate) applying all three checks.
+        var maxObservedUpserted = outcome.TruncatedOrErrored
             ? null
-            : await store.GetMaxObservedTotalRowsFetchedAsync(FloorBaselineWindowDays, ct).ConfigureAwait(false);
+            : await store.GetMaxObservedRowsUpsertedAsync(FloorBaselineWindowDays, ct).ConfigureAwait(false);
 
-        var (apply, skipReason) = ScbSweepGate.Decide(outcome, opts, maxObserved);
+        var (apply, skipReason) = ScbSweepGate.Decide(outcome, rowsUpserted, opts, maxObservedUpserted);
         if (!apply)
         {
-            LogSweepSkipped(logger, skipReason!, outcome.TotalRowsFetched);
+            LogSweepSkipped(logger, skipReason!, rowsUpserted, outcome.TotalRowsFetched);
             return (false, 0, skipReason);
         }
 
@@ -262,8 +263,8 @@ internal sealed partial class ScbCompanyRegisterRefresher(
     private static partial void LogAnalyzed(ILogger logger, double durationMs);
 
     [LoggerMessage(EventId = 5713, Level = LogLevel.Warning,
-        Message = "ScbCompanyRegisterRefresher: deregister-sweep SKIPPAD ({Reason}) — fetched={Fetched}. Ingen falsk avregistrering.")]
-    private static partial void LogSweepSkipped(ILogger logger, string reason, int fetched);
+        Message = "ScbCompanyRegisterRefresher: deregister-sweep SKIPPAD ({Reason}) — upserted={Upserted}, fetched={Fetched}. Ingen falsk avregistrering.")]
+    private static partial void LogSweepSkipped(ILogger logger, string reason, int upserted, int fetched);
 
     [LoggerMessage(EventId = 5714, Level = LogLevel.Warning,
         Message = "ScbCompanyRegisterRefresher: SNI-fullständighetsgap upptäckt ({Gaps} st) — en division saknar 5-siffrig täckning; körningen markeras trunkerad (sweep avstängd). Loggar aldrig org.nr.")]

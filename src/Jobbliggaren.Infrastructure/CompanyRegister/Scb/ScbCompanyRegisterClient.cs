@@ -488,7 +488,7 @@ internal sealed partial class ScbCompanyRegisterClient(
         var orgNr = FirstNonEmpty(GetProp(row, "OrgNr"), StripLegalPeOrgNr(GetProp(row, "PeOrgNr")));
         var name = GetProp(row, "Företagsnamn", "Firma");
         if (string.IsNullOrWhiteSpace(orgNr) || string.IsNullOrWhiteSpace(name))
-            return null; // an unparseable row is dropped (counted as excluded-invalid downstream)
+            return null; // an unparseable row is dropped
 
         var sniCodes = new List<string>(5);
         foreach (var key in SniCodeKeys)

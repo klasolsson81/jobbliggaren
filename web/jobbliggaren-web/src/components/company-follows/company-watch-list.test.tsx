@@ -705,6 +705,19 @@ const registerNamed: CompanyWatch = {
   filter: null,
 };
 
+// Named by an archived ad: the same counters as `registerNamed`, and the flag is false.
+const namedByArchivedAd: CompanyWatch = {
+  id: "66666666-6666-6666-6666-666666666666",
+  organizationNumber: "5560000038",
+  isProtectedIdentity: false,
+  companyName: "Gamla Firman AB",
+  isCompanyNameFromRegister: false,
+  followedAt: "2026-06-11T08:00:00+00:00",
+  activeAdCount: 0,
+  matchingAdCount: 0,
+  filter: null,
+};
+
 const SCB_SOURCE_LINE = "Källa: SCB, egen bearbetning.";
 
 describe("CompanyWatchList — källraden för namn ur SCB:s register (#2411)", () => {
@@ -716,8 +729,8 @@ describe("CompanyWatchList — källraden för namn ur SCB:s register (#2411)", 
     expect(screen.getByText(SCB_SOURCE_LINE)).toBeInTheDocument();
   });
 
-  it("inget registernamn i listan → ingen källrad (annonsnamn, maskad rad och varumärkesgrupp)", () => {
-    renderList([legalEntity, soleProp, brandGroupWatch]);
+  it("inget registernamn i listan → ingen källrad (annonsnamn, maskad rad, varumärkesgrupp, arkiverad annons)", () => {
+    renderList([legalEntity, soleProp, brandGroupWatch, namedByArchivedAd]);
     expect(screen.queryByText(SCB_SOURCE_LINE)).toBeNull();
   });
 
@@ -725,7 +738,12 @@ describe("CompanyWatchList — källraden för namn ur SCB:s register (#2411)", 
     renderList([
       legalEntity,
       registerNamed,
-      { ...registerNamed, id: "55555555-5555-5555-5555-555555555555", companyName: "Registret Måleri AB" },
+      {
+        ...registerNamed,
+        id: "55555555-5555-5555-5555-555555555555",
+        organizationNumber: "5560000020",
+        companyName: "Registret Måleri AB",
+      },
     ]);
     expect(screen.getAllByText(SCB_SOURCE_LINE)).toHaveLength(1);
   });

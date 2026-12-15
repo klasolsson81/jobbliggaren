@@ -603,6 +603,10 @@ public class CompanyWatchesTests(ApiFactory factory)
 
         var item = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == id);
         item.GetProperty("activeAdCount").GetInt32().ShouldBe(0);
+        // #2411 — the archived ad still names the employer, so a zero count does not mean the name
+        // is the register's.
+        item.GetProperty("companyName").GetString().ShouldBe("Gamla Firman AB");
+        item.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeFalse();
     }
 
     // Imports a public job_ad whose raw_payload carries employer.organization_number, so the STORED

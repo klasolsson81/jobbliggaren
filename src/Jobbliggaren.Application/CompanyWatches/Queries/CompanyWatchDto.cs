@@ -27,7 +27,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries;
 /// <para>
 /// <b><see cref="ActiveAdCount"/> — "X aktiva annonser just nu" (#447, ADR 0087 D2).</b> The number
 /// of currently-active public job ads for the watched employer (<c>status='Active'</c> for this
-/// org.nr, over the global soft-delete query filter — ADR 0048). This is a derived count over PUBLIC
+/// org.nr). This is a derived count over PUBLIC
 /// Platsbanken data — it carries NO user-PII, so it is surfaced even when the org.nr is masked (a
 /// sole-prop still shows its public open-role count). It is a plain <c>int</c>, never derived from or
 /// exposing the raw org.nr. Zero when the employer has no active ads (or none are ingested yet).

@@ -417,7 +417,9 @@ export async function startHarness(informationFlows = false, applicationCopies =
       items: feed.items.filter(
         (item) => !off.has(item.kind) && !(topOnly && item.kind === "Match" && item.grade !== "Top"),
       ),
-      sources: feed.sources.filter((source) => !off.has(source.kind)),
+      sources: feed.sources.map((source) =>
+        off.has(source.kind) ? { ...source, unreadCount: 0, acknowledgedThrough: null } : source,
+      ),
       settings,
     };
   };

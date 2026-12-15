@@ -190,6 +190,9 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-settings-group__title + .jp-settings-control__status {
   margin-top: 0;
 }
+.jp-settings-control__status + .jp-settings-control {
+  margin-top: 16px;
+}
 
 /* ── Matchning: five parts, each a .jp-settings-group (#1918) ──
    The part's button sits right of its h3, as Notiser's controls sit right of their text (GOV.UK

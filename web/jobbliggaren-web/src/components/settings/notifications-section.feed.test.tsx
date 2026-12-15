@@ -90,7 +90,7 @@ describe("NotificationsSection — the matching consent decides what renders abo
     expect(group).not.toHaveTextContent(/samtyck/i);
   });
 
-  it("with the consent on and e-mail on, the group holds the two match mails before the line", () => {
+  it("with the consent on and e-mail on, the group holds the line before the two match mails", () => {
     renderSection({ mail: true, match: true });
 
     const group = screen.getByRole("region", { name: "Matchningar" });
@@ -99,7 +99,7 @@ describe("NotificationsSection — the matching consent decides what renders abo
     expect(within(group).getByRole("switch", { name: TOP })).toBeInTheDocument();
     expect(within(group).getByRole("switch", { name: SUMMARY })).toBeInTheDocument();
     const line = whereLine(group);
-    expect(switches[1]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(switches[0]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
   });
 
   it("turning e-mail off keeps the line and hides the match mails", async () => {

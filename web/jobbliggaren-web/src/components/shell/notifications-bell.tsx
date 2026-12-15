@@ -98,10 +98,12 @@ export function NotificationsBell() {
   const [focusRequest, setFocusRequest] = useState<{ readonly target: FocusTarget } | null>(null);
   // Whether the settings view saved anything since it opened: leaving it then reads the feed again, once.
   const savedInViewRef = useRef(false);
+  const inSettingsRef = useRef(false);
   const { state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss, resetIncreaseBaseline } =
     useNotificationFeedContext();
 
   const leaveSettings = () => {
+    inSettingsRef.current = false;
     if (!savedInViewRef.current) return;
     savedInViewRef.current = false;
     void refresh(true);
@@ -186,6 +188,7 @@ export function NotificationsBell() {
     setMarkFailed(false);
     setDismissFailed(false);
     savedInViewRef.current = false;
+    inSettingsRef.current = true;
     setView("settings");
     setFocusRequest({ target: "settingsHeading" });
   }
@@ -197,8 +200,9 @@ export function NotificationsBell() {
   }
 
   function settingSaved() {
-    savedInViewRef.current = true;
     resetIncreaseBaseline();
+    if (inSettingsRef.current) savedInViewRef.current = true;
+    else void refresh(true);
   }
 
   // The X. The row leaves the DOM at once, so focus is moved BEFORE it goes: to the next row's X, else the previous
@@ -324,7 +328,7 @@ export function NotificationsBell() {
           {inSettings ? (
             <>
               <div className="jp-notif__head">
-                <button type="button" className="jp-btn jp-btn--ghost jp-btn--sm jp-btn--flush" onClick={backToList}>
+                <button type="button" className="jp-btn jp-btn--ghost jp-btn--sm" onClick={backToList}>
                   <ChevronLeft size={16} aria-hidden="true" />
                   {t("settingsBack")}
                 </button>
@@ -394,7 +398,7 @@ export function NotificationsBell() {
                       {canMarkRead && (
                         <button
                           type="button"
-                          className="jp-btn jp-btn--ghost jp-btn--sm jp-btn--flush"
+                          className="jp-btn jp-btn--ghost jp-btn--sm"
                           aria-disabled={marking}
                           onClick={markAllRead}
                         >
@@ -405,7 +409,7 @@ export function NotificationsBell() {
                         <button
                           ref={clearRef}
                           type="button"
-                          className="jp-btn jp-btn--ghost jp-btn--sm jp-btn--flush"
+                          className="jp-btn jp-btn--ghost jp-btn--sm"
                           onClick={askToClear}
                         >
                           {t("clearAll")}

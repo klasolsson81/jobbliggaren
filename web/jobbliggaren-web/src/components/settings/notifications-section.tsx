@@ -154,6 +154,15 @@ export function NotificationsSection({
           <h3 id={ids.matchesTitle} className="jp-settings-group__title">
             {t("notices.matchesTitle")}
           </h3>
+          <p className="jp-settings-control__status">
+            {t.rich("notices.matchOffWhere", {
+              matchning: (chunks) => (
+                <Link href={MATCH_SETTINGS_HREF} className={TEXT_LINK}>
+                  {chunks}
+                </Link>
+              ),
+            })}
+          </p>
           {matchMailsShown && (
             <>
               <SwitchUnit
@@ -172,15 +181,6 @@ export function NotificationsSection({
               />
             </>
           )}
-          <p className="jp-settings-control__status">
-            {t.rich("notices.matchOffWhere", {
-              matchning: (chunks) => (
-                <Link href={MATCH_SETTINGS_HREF} className={TEXT_LINK}>
-                  {chunks}
-                </Link>
-              ),
-            })}
-          </p>
         </section>
       )}
 

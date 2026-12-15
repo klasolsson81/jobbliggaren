@@ -5050,6 +5050,9 @@ a.jp-hero__quicklink:hover {
   gap: 12px;
 }
 .jp-notif__titlerow > .jp-icon-btn { margin: -8px -8px -8px 0; }
+@media (max-width: 768px) {
+  .jp-notif__titlerow > .jp-icon-btn { margin-block: -10px; }
+}
 .jp-notif__title {
   font-size: var(--text-body);
   font-weight: var(--jp-fw-semibold);
@@ -5109,6 +5112,9 @@ a.jp-hero__quicklink:hover {
 }
 .jp-notif__setting > .jp-togglerow { padding-block: 0; }
 .jp-notif__setting + .jp-notif__setting { margin-top: 12px; }
+@media (max-width: 768px) {
+  .jp-notif__setting + .jp-notif__setting { margin-top: 24px; }
+}
 .jp-notif__setting--master {
   padding-bottom: 12px;
   margin-bottom: 12px;

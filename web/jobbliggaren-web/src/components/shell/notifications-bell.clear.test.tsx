@@ -45,7 +45,7 @@ const CONSEQUENCE = "De tas bort här och kan inte tas tillbaka. Annonserna och 
 const FAILED = "Alla notiser kunde inte tas bort. Försök igen.";
 const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
 
-/** Two listed sources: Match with a token, FollowedCompanyAd without one; both rows read, so only the clear shows. */
+/** Match with a token, FollowedCompanyAd and CompanyWatchCriterionAd without one; both rows read, so only the clear shows. */
 function listed(unread = false): NotificationFeed {
   return {
     items: [
@@ -71,6 +71,7 @@ function listed(unread = false): NotificationFeed {
     sources: [
       { kind: "Match", unreadCount: unread ? 1 : 0, acknowledgedThrough: MATCH_TOKEN },
       { kind: "FollowedCompanyAd", unreadCount: 0, acknowledgedThrough: null },
+      { kind: "CompanyWatchCriterionAd", unreadCount: 0, acknowledgedThrough: null },
     ],
     settings: SETTINGS,
   };
@@ -81,6 +82,7 @@ const cleared: NotificationFeed = {
   sources: [
     { kind: "Match", unreadCount: 0, acknowledgedThrough: null },
     { kind: "FollowedCompanyAd", unreadCount: 0, acknowledgedThrough: null },
+    { kind: "CompanyWatchCriterionAd", unreadCount: 0, acknowledgedThrough: null },
   ],
   settings: SETTINGS,
 };
@@ -249,14 +251,18 @@ describe("the confirm", () => {
 });
 
 describe("clearing", () => {
-  it("sends one bound per listed source, its token or null, and nothing for a source not listed", async () => {
+  it("sends one bound per listed source, its token or null", async () => {
     await renderBell();
     const dialog = openPanel();
     fireEvent.click(clearTrigger(dialog));
     fireEvent.click(confirmButton(dialog));
     await settle();
 
-    expect(actions.dismissAll).toHaveBeenCalledExactlyOnceWith({ match: MATCH_TOKEN, followedCompanyAd: null });
+    expect(actions.dismissAll).toHaveBeenCalledExactlyOnceWith({
+      match: MATCH_TOKEN,
+      followedCompanyAd: null,
+      companyWatchCriterionAd: null,
+    });
   });
 
   it("keeps Rensar… and the rows until the new state has been read, and takes no second click", async () => {

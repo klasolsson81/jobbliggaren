@@ -443,6 +443,24 @@ describe("saves (F4)", () => {
     expect(fetchMock.mock.calls.length).toBe(reads + 1);
   });
 
+  it("reads the feed again once when a save the panel was closed on is confirmed afterwards", async () => {
+    const save = held();
+    actions.criterion.mockReturnValue(save.promise);
+    await renderBell();
+    openSettings();
+    fireEvent.click(toggle(CRITERION));
+    await settle();
+    const reads = fetchMock.mock.calls.length;
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await settle();
+    expect(fetchMock.mock.calls.length).toBe(reads);
+
+    await act(async () => save.settle({ success: true }));
+    await settle();
+    expect(fetchMock.mock.calls.length).toBe(reads + 1);
+  });
+
   // A setting changes what counts, so the number the next read brings is not news.
   it("announces no increase that a saved setting brought", async () => {
     await renderBell(feed({ ...ON, followedCompanyAds: false }, 1));

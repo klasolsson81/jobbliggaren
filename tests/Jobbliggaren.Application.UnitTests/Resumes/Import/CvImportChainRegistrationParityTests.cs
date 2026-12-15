@@ -33,7 +33,7 @@ public class CvImportChainRegistrationParityTests
     }
 
     [Fact]
-    public void TheChainModule_RegistersTheReadModelTheIndexesTheDeriverTheResolverAndTheNeverProposedConcepts()
+    public void TheChainModule_RegistersTheReadModelTheIndexesTheHeadRuleTheDeriverTheResolverAndTheNeverProposedConcepts()
     {
         new ServiceCollection().AddCvImportChain()
             .Select(descriptor => descriptor.ServiceType.Name)
@@ -41,8 +41,20 @@ public class CvImportChainRegistrationParityTests
             .ShouldBe(
             [
                 "INeverProposedSkillConcepts", "IOccupationCodeDeriver", "ISkillResolver", "ITaxonomyReadModel",
-                "OccupationNameIndex", "SkillTaxonomyIndex", "TaxonomyReadModel",
+                "OccupationNameHeadRule", "OccupationNameIndex", "SkillTaxonomyIndex", "TaxonomyReadModel",
             ]);
+    }
+
+    // An instance, built from the committed artefact when the module is called: a malformed rule stops
+    // the host at registration, and every reader of the deriver gets the one rule (#2367).
+    [Fact]
+    public void TheOccupationHeadRule_IsTheLoadedArtefact_RegisteredAsAnInstance()
+    {
+        var descriptor = new ServiceCollection().AddCvImportChain()
+            .Single(d => d.ServiceType == typeof(OccupationNameHeadRule));
+
+        descriptor.ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>()
+            .HeadsOf("Exempelledare, exempeltjänst/Exempelchef").ShouldBe(["Exempelledare", "Exempelchef"]);
     }
 
     // An instance, built from the committed artefact when the module is called: a malformed artefact

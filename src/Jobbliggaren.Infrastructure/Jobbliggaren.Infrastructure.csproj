@@ -104,6 +104,13 @@
     <EmbeddedResource Include="Taxonomy\never-proposed-skill-concepts.v30.json">
       <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.never-proposed-skill-concepts.v30.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2367 — how an occupation name of taxonomy v30 is read into its heads: the separator between
+         alternatives and the openers of a qualifier. Read once by OccupationNameHeadRuleLoader when the
+         import chain is registered; the occupation deriver's stemmed pass admits a name only where the
+         title holds a whole head. -->
+    <EmbeddedResource Include="Taxonomy\occupation-head-rule.v1.json">
+      <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.occupation-head-rule.v1.json</LogicalName>
+    </EmbeddedResource>
     <!-- #560 PR-3 (CTO Fork G2, 2026-07-16) — versioned SCB reference data for the criterion
          picker + Application existence-validator: the SNI 2025 hierarchy (22 sections A–V — V is
          new in SNI 2025 / 87 divisions / 835 five-digit leaves, dot stripped: "01.110" → "01110"

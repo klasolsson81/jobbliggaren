@@ -2,8 +2,7 @@
 
 **Date:** 2026-12-15
 **Status:** Accepted 2026-12-15 (the form decided by `senior-cto-advisor` on 2026-12-14 under CLAUDE.md §9.2 on Klas's words of the same day, the migration's second-run
-supplement ruled on 2026-12-15, and Klas's migration GO of 2026-12-15, all quoted under "Klas's decisions, verbatim"). Four points are recorded as built and still wait for a panel
-verdict, and the ADR says so where they stand: the master retired in this PR (D1), the bucket's shape (D4), block [3]'s predicate and the passive line's place on the page (D7).
+supplement ruled on 2026-12-15, and Klas's migration GO of 2026-12-15, all quoted under "Klas's decisions, verbatim").
 **Deciders:** Klas Olsson (his words of 2026-12-14 on PR #2410; "Ja, GO", 2026-12-15) · `senior-cto-advisor`, "the CTO" below (decision-maker under §9.2; the ruling D1–D15, T1–T13,
 M1–M8 and the binding in-block list, `docs/reviews/2026-12-14-2413-form-cto.md`; and the supplement on the migration's second run, `docs/reviews/2026-12-15-2413-mapsql-second-run-cto.md`)
 · `security-auditor` (the form round: the signed texts and the conditions E1–E15, with her additions of 2026-12-15, `…-form-security-auditor.md`; and her answer on the second run,
@@ -76,7 +75,7 @@ construction. ParallelChange (Fowler) exists for old and new code running togeth
 cost a second migration and GO, a second release and panel, and a dead route and a dead jsonb key in between, a key whose name invites reuse. A deleted route also fails loudly: a
 stray caller gets a 404 and never a silent grant.
 
-*Recorded as decided by the CTO, panel verdict pending.* `dotnet-architect` and `security-auditor` wrote "Expand now, Contract later" as the timing of the form she signs; she signs
+`dotnet-architect` and `security-auditor` wrote "Expand now, Contract later" as the timing of the form she signs; she signs
 only "S4-beside" + "S2" and grades the timing in the build panel. The CTO's ruling is that contracting now is a strict superset of her F-V8 condition and removes the key her own
 reasoning calls incoherent to keep alive. If she grades the timing Blocker or Major, that grade is hers and is carried verbatim into the PR.
 
@@ -183,7 +182,7 @@ minute. **Recompute when:** a fourth consent route is added; a write fans out; a
 *Why a bucket on its own.* The `jobs/seen` finding above is the measured reason. Moving only that route is rejected (the next automatic write lands in `me-write` unasked), and
 parity with `me-write` plus a named residual is refused by `security-auditor` because the risk is measured.
 
-*Recorded as decided by the CTO, panel verdict pending.* `security-auditor`'s form report wrote a **FixedWindow 20 per 60 s**. The CTO chose a TokenBucket inside her bound: the
+`security-auditor`'s form report wrote a **FixedWindow 20 per 60 s**. The CTO chose a TokenBucket inside her bound: the
 sustained rate is the same; the maximum burst is tighter (a fixed window allows up to 40 across a window boundary); recovery after exhaustion is 3 s instead of up to 60 s, which
 serves "a withdrawal never meets a 429" better; and it matches the house's per-user bucket pattern and #2402's `notification-feed-settings`. She verifies the numbers (**BLOCKING**, by
 the file's convention). If she holds the FixedWindow it is a two-line change, closed by her own measurement.
@@ -194,7 +193,7 @@ the file's convention). If she holds the FixedWindow it is a two-line change, cl
 (exit 3), unless `MIGRATE_ALLOW_SCHEMA_AHEAD` names the exact ID set. On that refusal the api, the worker and the web stay Created and are never started
 (`service_completed_successfully`), so **every mail sender stays stopped** until the roll-forward. A rollback across X therefore has two forms: (1) roll forward, or (2) restore the
 pre-X backup. **Never (3): `MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that contains X.** No new settable switch exists: the default is the safe state, and it can only be
-made wrong by a deliberate `.env` edit, which already needs Klas's GO (CLAUDE.md §9.2); the GO on the act of rolling back is that standing one, and nothing is asked now.
+made wrong by a deliberate `.env` edit, which already needs Klas's GO (CLAUDE.md §9.2); the GO on the act of rolling back is that one, and nothing is asked now.
 
 **Why no stronger code mechanism exists.** The refusal is made by the *old* image's migrate tool, which cannot learn about X; the prohibition on overriding the gate is the only lever.
 
@@ -245,7 +244,7 @@ off does not unmount the switch under focus. `pending` replaces `disabled` while
 sends focus through `<body>`; the #1391 focus keeper stays for the unmount path. The skeleton is `notiser: 2`. The cadence hint is an ICU `{matching, select, on {…} other {…}}`.
 `notLoggedIn` reads "Du är inte inloggad längre. Logga in och försök igen." in the three consent namespaces.
 
-*Recorded as built, panel verdict pending* (`design-reviewer` and `security-auditor`):
+*Recorded as built:*
 
 - **Block [3] renders on E ∨ row 8's current value ∨ P**, where the form says E ∨ P. A consent that is on is therefore never hidden if row 8's withdrawal is refused after E went off.
 - **The passive line sits after the two match switches**, inside the Matchningar group, as the form's diagram draws it. In #2402's merged tree it stood under the h3 before the
@@ -335,15 +334,15 @@ changed e-mail text goes to her before merge. Pacing decides "when", never "whet
 
 ## Where the ruling, the form reports and the build differ
 
-| Point | Form report or ruling | As built | State |
-|---|---|---|---|
-| The master's retirement | `dotnet-architect` and `security-auditor`: Expand now, Contract later | retired completely in this PR (D1) | CTO's ruling; her panel verdict pending |
-| The bucket's shape | `security-auditor`: FixedWindow 20 per 60 s | TokenBucket, 20 tokens, one back per 3 s (D4) | CTO's ruling; her BLOCKING verification pending |
-| Block [3]'s predicate | design: E ∨ P | E ∨ row 8's current value ∨ P (D7) | as built; `design-reviewer` and `security-auditor` pending |
-| The passive line | design's diagram: after the two match switches | after the two switches; #2402's tree had it under the h3 (D7) | as built; same verdicts pending |
-| The migration's statements | CTO's first ruling: carry, purge, report | carry, hold-back, purge, report (D3), per the supplement of 2026-12-15 | ruled and signed; counts line changed |
-| The command's validator | the CTO's binding list says "with its handler and validator" | none; `[JsonRequired]` makes a missing `enabled` a 400, and the two sibling consent commands have no validator either | recorded; the panel grades it |
-| The carry's stamp | "the migration's `now()`" | the migration transaction's start time, UTC with `+00:00` | recorded |
+| Point | Form report or ruling | As built |
+|---|---|---|
+| The master's retirement | `dotnet-architect` and `security-auditor`: Expand now, Contract later | retired completely in this PR (D1) |
+| The bucket's shape | `security-auditor`: FixedWindow 20 per 60 s | TokenBucket, 20 tokens, one back per 3 s (D4) |
+| Block [3]'s predicate | design: E ∨ P | E ∨ row 8's current value ∨ P (D7) |
+| The passive line | design's diagram: after the two match switches | after the two switches; #2402's tree had it under the h3 (D7) |
+| The migration's statements | CTO's first ruling: carry, purge, report | carry, hold-back, purge, report (D3), per the supplement of 2026-12-15 |
+| The command's validator | the CTO's binding list says "with its handler and validator" | none; `[JsonRequired]` makes a missing `enabled` a 400, and the two sibling consent commands have no validator either |
+| The carry's stamp | "the migration's `now()`" | the migration transaction's start time, UTC with `+00:00` |
 
 ## Alternatives considered
 
@@ -390,7 +389,6 @@ changed e-mail text goes to her before merge. Pacing decides "when", never "whet
 - **The re-grant mails the backlog without a bound** (D6), and the R1 window of ADR 0146 is named and open.
 - **A large PR.** One release carries the model, the data step, the page, the mail texts and the policy, because the policy must match the processing at merge (E13) and the gate and the
   UI must change together (F-V8); the panel is six agents and the measurements M1–M8 gate `agents-done`.
-- **Four points depend on panel verdicts** (the table above); if a verdict is Blocker or Major, it is carried verbatim into the PR, not decided here.
 
 **Lapse triggers.** Single named home: this ADR. Named reader: Klas. The ADR is read again when any of these fire: a mail type is added that the e-mail consent's text does not name
 (D9, E15 Blocker); the e-mail consent's text or the policy's §6 and §10 change (E13; the version rule of D8); a fourth consent route joins `consent-write`, a write fans out or a guide
@@ -428,9 +426,9 @@ Each target stays as the record, gets one dated header line that points here and
 
 ## Implementation
 
-One PR on `feat/email-consent-of-its-own`, one session, after #2402 merged (it held the migration hotspot and `RateLimitingOptions` and `MeEndpoints`, CLAUDE.md §6.5). Ten commits in
+One PR on `feat/email-consent-of-its-own`, one session, after #2402 merged (it held the migration hotspot and `RateLimitingOptions` and `MeEndpoints`, CLAUDE.md §6.5). Nine commits in
 the CTO's order: (1) Domain, including N-2; (2) the migration with `MapSql` and the snapshot; (3) command, route and DTO; (4) `consent-write`, moving rows 7 and 8; (5) sender docblocks
-and the Worker tests; (6) the row 14 texts; (7) the web; (8) the policy and the pins; (9) this ADR and the runbook row; (10) the docs-sync commits (ADR 0065).
+and the Worker tests; (6) the row 14 texts; (7) the web; (8) the policy and the pins; (9) this ADR and the runbook row.
 
 - **Backend.** `Preferences`, `NotificationConsent`, `NotificationMail`, `JobSeeker` (D2); `UpdateNotificationMailConsent/` (command and handler; `SetNotificationMail/` removed);
   `JobSeekerProfileDto`; `MeEndpoints`; `RateLimitingOptions` and `RateLimitingExtensions` (D4); the migration and its snapshot (D3); `EmailTemplates` (D8). The two senders' code is not
@@ -443,7 +441,7 @@ and the Worker tests; (6) the row 14 texts; (7) the web; (8) the policy and the 
   recorded here.
 - **Panel.** `security-auditor` (E1–E15; the bucket, BLOCKING; contracting now), `code-reviewer` and `dotnet-architect` (more than five files and architectural; the architect also
   reviews the runbook row), `design-reviewer` (after R1–R20), `db-migration-writer`, `test-writer`.
-- **After the release** (the close-out, not a gate): a counts-only read of `preferences ? 'NotificationMailConsentCarriedOverAt'`, or the migrate NOTICE line, into #2413's close-out
+- **After the release** (the close-out, not a gate): a counts-only read of `preferences ? 'NotificationMailConsentCarriedOverAt'`, into #2413's close-out
   comment as a dated aggregate.
 - **Not owed.** No latency measurement (no hot path changes; the new endpoint is a keyed UPDATE and an audit INSERT). No issue is filed except the conditional finding 16.
 

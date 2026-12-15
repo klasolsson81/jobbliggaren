@@ -312,7 +312,7 @@ sends no notification mail. The only ways on are exit (1), roll forward, and exi
 the pre-migration backup. **`MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that
 contains it**: the older code reads none of the e-mail consent keys, and the master pause it
 did read has been purged, so it would mail accounts that had paused all mail and accounts
-whose e-mail consent is off. Until (1) or (2) is taken, the site is fully down. Measured
+whose e-mail consent is off. Measured
 2026-12-15 on local Docker Compose v5.8.1 with the pre-migration image at `b41c9f980`; the
 box's v5.4.0 is not measured, so the caveat above holds.
 

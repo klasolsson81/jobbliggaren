@@ -121,7 +121,6 @@ public static class MeEndpoints
         // ADR 0164 (#2107) — the mail-type pauses: the Toppmatch mail and the summary. One control, one write,
         // each an idempotent set of {enabled} that writes no consent. READ via GET /profile. MeWritePolicy
         // (user-owned mutation).
-
         group.MapPut("/top-match-mail", async (
             SetTopMatchMailCommand command, IMediator mediator, CancellationToken ct) =>
         {

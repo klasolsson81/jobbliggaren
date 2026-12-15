@@ -57,6 +57,11 @@ export interface NotificationFeedApi {
    * source's count by one if the row was unread; it forces no read.
    */
   readonly dismiss: (kind: NotificationFeedSourceKind, jobAdId: string) => Promise<boolean>;
+  /**
+   * #2402 — a setting the bell's view saved changes what counts, so the next number is not news: nothing is announced
+   * as an increase until a read that started after this call has landed, and that read's total is the new baseline.
+   */
+  readonly resetIncreaseBaseline: () => void;
 }
 
 /** The identity of a notification row: one per (source, ad), the same key the list uses. */
@@ -72,6 +77,7 @@ export function readKey(kind: NotificationFeedSourceKind, jobAdId: string): stri
 export function withRowRead(feed: NotificationFeed, kind: NotificationFeedSourceKind, jobAdId: string): NotificationFeed {
   if (!feed.items.some((item) => item.kind === kind && item.jobAdId === jobAdId && item.isUnread)) return feed;
   return {
+    ...feed,
     items: feed.items.map((item) =>
       item.kind === kind && item.jobAdId === jobAdId ? { ...item, isUnread: false } : item,
     ),
@@ -92,6 +98,7 @@ export function withRowDismissed(feed: NotificationFeed, kind: NotificationFeedS
   const row = feed.items.find((item) => item.kind === kind && item.jobAdId === jobAdId);
   if (row === undefined) return feed;
   return {
+    ...feed,
     items: feed.items.filter((item) => item !== row),
     sources: row.isUnread
       ? feed.sources.map((source) =>
@@ -132,6 +139,11 @@ export function useNotificationFeed(): NotificationFeedApi {
   // as an increase. Synced after each render, so a confirmed mark lowers it too and a later notification is
   // announced against the number the user actually saw.
   const lastTotalRef = useRef<number | null | undefined>(undefined);
+  // Reads are numbered as they start. `quietThroughRef` holds the last number started when `resetIncreaseBaseline` was
+  // called, until a read numbered after it has landed: a count, not a clock, so a read started in the same millisecond
+  // is still told apart.
+  const startedReadsRef = useRef(0);
+  const quietThroughRef = useRef<number | null>(null);
   useEffect(() => {
     if (state.status === "ready") lastTotalRef.current = unreadTotal(state.feed);
   }, [state]);
@@ -156,6 +168,7 @@ export function useNotificationFeed(): NotificationFeedApi {
       }
       const controller = new AbortController();
       inFlight = controller;
+      const readNumber = ++startedReadsRef.current;
       const startedAt = Date.now();
       lastStartedAt = startedAt;
       try {
@@ -193,8 +206,12 @@ export function useNotificationFeed(): NotificationFeedApi {
         }
         const total = unreadTotal(feed);
         const previous = lastTotalRef.current;
+        const quietThrough = quietThroughRef.current;
+        if (quietThrough !== null && readNumber > quietThrough) quietThroughRef.current = null;
         setState({ status: "ready", feed, fetchedAt: Date.now(), stale: false });
-        setIncreasedTo(typeof previous === "number" && total !== null && total > previous ? total : null);
+        setIncreasedTo(
+          quietThrough === null && typeof previous === "number" && total !== null && total > previous ? total : null,
+        );
       } catch {
         if (!controller.signal.aborted) fail();
       } finally {
@@ -307,7 +324,12 @@ export function useNotificationFeed(): NotificationFeedApi {
     }
   }, []);
 
-  return { state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss };
+  const resetIncreaseBaseline = useCallback(() => {
+    quietThroughRef.current = startedReadsRef.current;
+    setIncreasedTo(null);
+  }, []);
+
+  return { state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss, resetIncreaseBaseline };
 }
 
 /**

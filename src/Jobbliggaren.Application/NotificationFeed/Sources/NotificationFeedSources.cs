@@ -9,8 +9,9 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 /// holds instance state, or stands in another order than <see cref="NotificationFeedSourceKind"/>.
 /// <para>
 /// A source is also its own marker (#2130): <see cref="MarkerFor"/> resolves the write side of a source by its
-/// kind, for "Markera alla" and the switch-on backlog; a click and an X reach every one of <see cref="Markers"/>
-/// (#2158). The same instances serve both lists.
+/// kind, for "Markera alla", "Rensa alla" and one type's switch-on backlog; a click and an X reach every one of
+/// <see cref="Markers"/> (#2158), and so does the backlog of the switch for the whole bell (#2402). The same instances
+/// serve both lists.
 /// </para>
 /// </summary>
 internal static class NotificationFeedSources

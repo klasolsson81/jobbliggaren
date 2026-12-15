@@ -264,6 +264,39 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
+    /// #2402 — turns the whole bell on or off, with <see cref="SetNotificationMail"/>'s semantics, on
+    /// <see cref="Preferences.NotificationFeedOffAt"/> only. The three type switches keep their values while it is off.
+    /// It never writes a consent, a withdrawal, a mail pause or a type switch, and it is not refused while a consent is
+    /// off.
+    /// </summary>
+    public void SetNotificationFeed(bool on, IDateTimeProvider clock)
+    {
+        var now = clock.UtcNow;
+        var offAt = PauseStamp(Preferences.NotificationFeedOffAt, on, now);
+        if (offAt == Preferences.NotificationFeedOffAt)
+            return;
+        Preferences = Preferences with { NotificationFeedOffAt = offAt };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// #2402 — whether Good and Strong matches reach the bell, with <see cref="SetNotificationMail"/>'s semantics, on
+    /// <see cref="Preferences.NotificationFeedNonTopMatchesOffAt"/> only. Off keeps every match below Top out of the
+    /// bell; the matches themselves, their grades and every list are untouched. It never writes the background-match
+    /// consent, a withdrawal, a mail pause or another bell switch, and it is not refused while the consent is off (the
+    /// value is kept for when it returns).
+    /// </summary>
+    public void SetNotificationFeedNonTopMatches(bool on, IDateTimeProvider clock)
+    {
+        var now = clock.UtcNow;
+        var offAt = PauseStamp(Preferences.NotificationFeedNonTopMatchesOffAt, on, now);
+        if (offAt == Preferences.NotificationFeedNonTopMatchesOffAt)
+            return;
+        Preferences = Preferences with { NotificationFeedNonTopMatchesOffAt = offAt };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
     /// ADR 0188 (#2265) — shows or hides the default "Juniora IT-jobb" quick link in the /jobb hero, with
     /// <see cref="SetNotificationMail"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
     /// of three quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked

@@ -37,7 +37,10 @@ internal static class NotificationFeedTestSeed
 
     public sealed record FeedSource(string Kind, int? UnreadCount, DateTimeOffset? AcknowledgedThrough);
 
-    public sealed record FeedBody(IReadOnlyList<FeedItem> Items, IReadOnlyList<FeedSource> Sources);
+    public sealed record FeedSettings(
+        bool Enabled, bool? Matches, bool? NonTopMatches, bool FollowedCompanyAds, bool CompanyWatchCriterionAds);
+
+    public sealed record FeedBody(IReadOnlyList<FeedItem> Items, IReadOnlyList<FeedSource> Sources, FeedSettings Settings);
 
     public sealed record CountResponse(int Count);
 

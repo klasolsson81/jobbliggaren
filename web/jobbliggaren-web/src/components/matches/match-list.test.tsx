@@ -26,13 +26,12 @@ describe("MatchList (ADR 0080 Vag 4 PR-5)", () => {
     // på standardvägen inte tror att hen kvalificerar och väntar förgäves.
     // ADR 0080: konstatera villkoret, värva inte (ingen nudge/banner). #1891:
     // varje villkor länkar dit där det uppfylls.
+    // #2402: both are set under Matchning, so the text has one link and no longer names Notiser.
     const emptyBody = screen.getByText(/Matchningen körs löpande när du har slagit på den/);
-    expect(emptyBody).toHaveTextContent(/när du har slagit på den under Notiser/);
-    expect(emptyBody).toHaveTextContent(/angett yrken under Matchning/);
-    expect(within(emptyBody).getByRole("link", { name: "Notiser" })).toHaveAttribute(
-      "href",
-      "/mina-sidor/notiser"
+    expect(emptyBody).toHaveTextContent(
+      "Matchningen körs löpande när du har slagit på den och angett yrken under Matchning."
     );
+    expect(within(emptyBody).getAllByRole("link")).toHaveLength(1);
     expect(within(emptyBody).getByRole("link", { name: "Matchning" })).toHaveAttribute(
       "href",
       "/mina-sidor"

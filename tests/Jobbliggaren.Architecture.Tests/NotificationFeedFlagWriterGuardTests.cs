@@ -49,24 +49,34 @@ public sealed class NotificationFeedFlagWriterGuardTests
                            && !path.StartsWith("Jobbliggaren.Infrastructure/Persistence/Configurations/", StringComparison.Ordinal))
             .ShouldBeEmpty();
 
-    // (e) A source's marker is reached only through the four mark handlers, so no job or other path can call it.
+    // (e) A source's marker is reached only through the six mark handlers, so no job or other path can call it. "Rensa
+    // alla" (#2402, security V39) has one caller, its own handler.
     [Fact]
-    public void Only_the_four_mark_handlers_call_a_marker() =>
-        FilesMatching(@"\.\s*(MarkRowAsync|DismissRowAsync|MarkThroughAsync|MarkBacklogAsync)\s*\(")
+    public void Only_the_six_mark_handlers_call_a_marker() =>
+        FilesMatching(@"\.\s*(MarkRowAsync|DismissRowAsync|MarkThroughAsync|MarkBacklogAsync|DismissThroughAsync)\s*\(")
             .ShouldBe(
             [
                 Commands + "DismissNotification/DismissNotificationCommandHandler.cs",
+                Commands + "DismissNotificationsThrough/DismissNotificationsThroughCommandHandler.cs",
                 Commands + "MarkNotificationFeedBacklogRead/MarkNotificationFeedBacklogReadCommandHandler.cs",
+                Commands + "MarkNotificationFeedBacklogsRead/MarkNotificationFeedBacklogsReadCommandHandler.cs",
                 Commands + "MarkNotificationRead/MarkNotificationReadCommandHandler.cs",
                 Commands + "MarkNotificationsReadThrough/MarkNotificationsReadThroughCommandHandler.cs",
             ]);
 
-    // (f) The four mark commands are sent from the bell's own endpoints and nowhere else: the user's request is the trigger.
+    // (e') "Rensa alla"'s marker member is called by its own handler and nowhere else (security V39).
+    [Fact]
+    public void Only_the_dismiss_through_handler_calls_DismissThroughAsync() =>
+        FilesMatching(@"\.\s*DismissThroughAsync\s*\(")
+            .ShouldBe([Commands + "DismissNotificationsThrough/DismissNotificationsThroughCommandHandler.cs"]);
+
+    // (f) The six mark commands are sent from the bell's own endpoints and nowhere else: the user's request is the trigger.
     [Fact]
     public void Only_the_bells_endpoints_build_a_mark_command() =>
         FilesMatching(
                 @"\bnew\s+(MarkNotificationReadCommand|DismissNotificationCommand|MarkNotificationsReadThroughCommand"
-                + @"|MarkNotificationFeedBacklogReadCommand)\s*\(")
+                + @"|MarkNotificationFeedBacklogReadCommand|DismissNotificationsThroughCommand"
+                + @"|MarkNotificationFeedBacklogsReadCommand)\s*\(")
             .ShouldBe([Endpoints]);
 
     // (g) The change tracker's spelling of a write, Property(x => x.Flag), stands in the schema's mapping and nowhere else.

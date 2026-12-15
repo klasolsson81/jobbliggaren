@@ -11,6 +11,7 @@ sources", Positive's "cannot disagree with Översikt" and s4. ADR 0168: D1's rea
 (source, ad) pair" and Alternative A's "the unit stays (kind, ad)". ADR 0169: the Context bullet "A follow notification is a (source, ad) pair", D4', D5' and s1.
 Each stays as the record and carries one header line that points here.
 **Amended by [ADR 0175](./0175-branschbevakning-gets-a-nightly-scan-ungraded-hits-in-their-own-table-per-criterion-watermarks-its-own-oversikt-rail-and-a-third-bell-source-below-the-follow-source-no-mail-in-1663.md) (2026-10-18, #1663):** Branschbevakning gets a third bell source, below the follow source: match, then follow, then criterion (the source itself is built in PR 3 of #1663). Lapse 1 (a third source's place in the order and whether its rows join the per-ad mark; D7) is answered by ADR 0175 D8, lapse 4 (a change of scan cadence) by the upper bound of its criterion scan (D3, restated there as its own lapse triggers), and lapse 9 (a measurement of the anti-joins) by the EXPLAIN (ANALYZE) that PR 3 takes for the criterion source. Where the text below differs, ADR 0175 governs and this text stays as the record.
+**Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D1's "held" is the gate AND the grade floor, and still never the row's read or dismissed state.
 **Related:** [#2158](https://github.com/klasolsson81/jobbliggaren/issues/2158) (this decision ships under it) · [#2163](https://github.com/klasolsson81/jobbliggaren/issues/2163)
 (the mail duplicate, not fixed here) · #1662 (the notification epic) · #1663 (the next source) · #1664 and #1665 (the other notification senders) · #2138 (the open GDPR Blocker) ·
 #2130 and ADR 0168 · #2151 and ADR 0169 · ADR 0009 (`IAppDbContext` exposes no `Database`) · 0045 · 0080 (Beslut 5) · 0113 · 0120 · 0161 ("Out of scope") · 0162 (D1, D2, D6) ·
@@ -279,3 +280,10 @@ record of the questions and answers).
 - Tests: `tests/Jobbliggaren.Api.IntegrationTests/NotificationFeed/NotificationFeedOneNotificationPerAdTests.cs` ·
   `tests/Jobbliggaren.Application.UnitTests/NotificationFeed/FollowedCompanyAdFeedSourceHeldAdTests.cs`
 - ADR 0009, 0045, 0080, 0113, 0120, 0161, 0162, 0164, 0168, 0169 · AGENTS.md §2.1, §3.6, §5 (Tests) · CLAUDE.md §9.2, §13
+
+## Amendment 2026-12-15 (#2402) — held is the gate and the floor
+
+Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14; `security-auditor`'s V33). The text above stays as the record.
+
+- **D1, "Held".** An ad is held through a match row that **passes the grade floor** while `NotificationFeedGate.Matches` holds. The gate is the consent, the bell's master and the match type, and the floor is the stamp `NotificationFeedNonTopMatchesOffAt`, with the predicate equality to `Top`, built as its own `EXISTS` beside the gate (ADR 0199 D4). "Held depends on the gate and never on the row's own state" stands: the floor reads the row's stored grade and never its read or dismissed state.
+- **D1, "With the gate off … the follow source speaks for the ad again."** It does so too while the floor hides the match row: under "Bara Toppmatch" a Good match for an ad from a followed company shows as a "Bevakar" row. Klas's acceptance in answer 3 (R2) extends to it.

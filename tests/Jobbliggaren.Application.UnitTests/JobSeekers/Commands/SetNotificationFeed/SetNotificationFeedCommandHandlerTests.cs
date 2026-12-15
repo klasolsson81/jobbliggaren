@@ -1,8 +1,10 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Security;
+using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeed;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedCriterionAds;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedFollowedAds;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedMatches;
+using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedNonTopMatches;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
@@ -12,7 +14,7 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.SetNotificationFeed;
 
-// ADR 0162 (#2130), ADR 0175 D8 (#1663) - the three bell switches. Same owner-scoped audited shape as the mail pauses (ADR 0164); SaveChanges is
+// ADR 0162 (#2130), ADR 0175 D8 (#1663), #2402 - the five bell switches. Same owner-scoped audited shape as the mail pauses (ADR 0164); SaveChanges is
 // UnitOfWorkBehavior's, so assertions read the tracked entity. A bell switch writes its own stamp and nothing else.
 public class SetNotificationFeedCommandHandlerTests
 {
@@ -21,6 +23,8 @@ public class SetNotificationFeedCommandHandlerTests
         Matches,
         FollowedAds,
         CriterionAds,
+        Bell,
+        NonTopMatches,
     }
 
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
@@ -55,6 +59,10 @@ public class SetNotificationFeedCommandHandlerTests
                 .Handle(new SetNotificationFeedFollowedAdsCommand(enabled), CancellationToken.None),
             Switch.CriterionAds => new SetNotificationFeedCriterionAdsCommandHandler(db, currentUser, clock)
                 .Handle(new SetNotificationFeedCriterionAdsCommand(enabled), CancellationToken.None),
+            Switch.Bell => new SetNotificationFeedCommandHandler(db, currentUser, clock)
+                .Handle(new SetNotificationFeedCommand(enabled), CancellationToken.None),
+            Switch.NonTopMatches => new SetNotificationFeedNonTopMatchesCommandHandler(db, currentUser, clock)
+                .Handle(new SetNotificationFeedNonTopMatchesCommand(enabled), CancellationToken.None),
             _ => throw new ArgumentOutOfRangeException(nameof(which), which, null),
         };
 
@@ -63,6 +71,8 @@ public class SetNotificationFeedCommandHandlerTests
         Switch.Matches => preferences.NotificationFeedMatchesOffAt,
         Switch.FollowedAds => preferences.NotificationFeedFollowedAdsOffAt,
         Switch.CriterionAds => preferences.NotificationFeedCriterionAdsOffAt,
+        Switch.Bell => preferences.NotificationFeedOffAt,
+        Switch.NonTopMatches => preferences.NotificationFeedNonTopMatchesOffAt,
         _ => throw new ArgumentOutOfRangeException(nameof(which), which, null),
     };
 
@@ -71,6 +81,8 @@ public class SetNotificationFeedCommandHandlerTests
         Switch.Matches => preferences with { NotificationFeedMatchesOffAt = stamp },
         Switch.FollowedAds => preferences with { NotificationFeedFollowedAdsOffAt = stamp },
         Switch.CriterionAds => preferences with { NotificationFeedCriterionAdsOffAt = stamp },
+        Switch.Bell => preferences with { NotificationFeedOffAt = stamp },
+        Switch.NonTopMatches => preferences with { NotificationFeedNonTopMatchesOffAt = stamp },
         _ => throw new ArgumentOutOfRangeException(nameof(which), which, null),
     };
 
@@ -81,6 +93,8 @@ public class SetNotificationFeedCommandHandlerTests
             Switch.Matches => seeker.SetNotificationFeedMatches,
             Switch.FollowedAds => seeker.SetNotificationFeedFollowedAds,
             Switch.CriterionAds => seeker.SetNotificationFeedCriterionAds,
+            Switch.Bell => seeker.SetNotificationFeed,
+            Switch.NonTopMatches => seeker.SetNotificationFeedNonTopMatches,
             _ => throw new ArgumentOutOfRangeException(nameof(which), which, null),
         };
         set(on, clock);
@@ -93,6 +107,8 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_WhenUserIdIsNull_ReturnsUnauthorizedValidationFailure(Switch which)
     {
         var db = TestAppDbContextFactory.Create();
@@ -109,6 +125,8 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_WhenNoJobSeekerForUser_ReturnsNotFound(Switch which)
     {
         var db = TestAppDbContextFactory.Create();
@@ -125,6 +143,8 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_WhenSwitchingOff_StampsOnlyItsOwnSwitch_AndEchoesJobSeekerId(Switch which)
     {
         var db = TestAppDbContextFactory.Create();
@@ -148,6 +168,8 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_WhenSwitchingOnAfterOff_ClearsOnlyItsOwnSwitch_AndEchoesJobSeekerId(Switch which)
     {
         var db = TestAppDbContextFactory.Create();
@@ -170,6 +192,8 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_NeverChangesAConsentField_InEitherDirection(Switch which)
     {
         var db = TestAppDbContextFactory.Create();
@@ -198,6 +222,10 @@ public class SetNotificationFeedCommandHandlerTests
     [InlineData(Switch.FollowedAds, false, "{\"enabled\":false}")]
     [InlineData(Switch.CriterionAds, true, "{\"enabled\":true}")]
     [InlineData(Switch.CriterionAds, false, "{\"enabled\":false}")]
+    [InlineData(Switch.Bell, true, "{\"enabled\":true}")]
+    [InlineData(Switch.Bell, false, "{\"enabled\":false}")]
+    [InlineData(Switch.NonTopMatches, true, "{\"enabled\":true}")]
+    [InlineData(Switch.NonTopMatches, false, "{\"enabled\":false}")]
     public void BuildAuditPayload_IsExactlyTheRequestedEnabled(Switch which, bool enabled, string expected)
     {
         var pseudonymizer = Substitute.For<IIdentifierPseudonymizer>();
@@ -207,6 +235,8 @@ public class SetNotificationFeedCommandHandlerTests
             Switch.Matches => new SetNotificationFeedMatchesCommand(enabled).BuildAuditPayload(response, pseudonymizer),
             Switch.FollowedAds => new SetNotificationFeedFollowedAdsCommand(enabled).BuildAuditPayload(response, pseudonymizer),
             Switch.CriterionAds => new SetNotificationFeedCriterionAdsCommand(enabled).BuildAuditPayload(response, pseudonymizer),
+            Switch.Bell => new SetNotificationFeedCommand(enabled).BuildAuditPayload(response, pseudonymizer),
+            Switch.NonTopMatches => new SetNotificationFeedNonTopMatchesCommand(enabled).BuildAuditPayload(response, pseudonymizer),
             _ => throw new ArgumentOutOfRangeException(nameof(which), which, null),
         };
 
@@ -219,19 +249,27 @@ public class SetNotificationFeedCommandHandlerTests
         var matches = new SetNotificationFeedMatchesCommand(Enabled: false);
         var followed = new SetNotificationFeedFollowedAdsCommand(Enabled: false);
         var criterion = new SetNotificationFeedCriterionAdsCommand(Enabled: false);
+        var bell = new SetNotificationFeedCommand(Enabled: false);
+        var nonTop = new SetNotificationFeedNonTopMatchesCommand(Enabled: false);
 
         matches.EventType.ShouldBe("JobSeeker.NotificationFeedMatchesUpdated");
         followed.EventType.ShouldBe("JobSeeker.NotificationFeedFollowedAdsUpdated");
         criterion.EventType.ShouldBe("JobSeeker.NotificationFeedCriterionAdsUpdated");
+        bell.EventType.ShouldBe("JobSeeker.NotificationFeedUpdated");
+        nonTop.EventType.ShouldBe("JobSeeker.NotificationFeedNonTopMatchesUpdated");
         matches.AggregateType.ShouldBe("JobSeeker");
         followed.AggregateType.ShouldBe("JobSeeker");
         criterion.AggregateType.ShouldBe("JobSeeker");
+        bell.AggregateType.ShouldBe("JobSeeker");
+        nonTop.AggregateType.ShouldBe("JobSeeker");
     }
 
     [Theory]
     [InlineData(Switch.Matches)]
     [InlineData(Switch.FollowedAds)]
     [InlineData(Switch.CriterionAds)]
+    [InlineData(Switch.Bell)]
+    [InlineData(Switch.NonTopMatches)]
     public async Task Handle_IsOwnerScoped_DoesNotTouchOtherUsersSwitch(Switch which)
     {
         var db = TestAppDbContextFactory.Create();

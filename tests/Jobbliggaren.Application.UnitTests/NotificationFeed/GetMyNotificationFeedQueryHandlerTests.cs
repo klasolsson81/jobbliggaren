@@ -24,6 +24,19 @@ public class GetMyNotificationFeedQueryHandlerTests
         new(kind, adId, "Roll", "Bolag AB", at, unread,
             kind == NotificationFeedSourceKind.Match ? NotifiableMatchGrade.Good : null);
 
+    private static readonly NotificationFeedSettingsDto AllOn = new(true, true, true, true, true);
+
+    private static NotificationFeedDto Merge(IReadOnlyList<NotificationSourceRead> reads, int maxItems) =>
+        GetMyNotificationFeedQueryHandler.Merge(reads, maxItems, AllOn);
+
+    private static GetMyNotificationFeedQueryHandler HandlerFor(Jobbliggaren.Infrastructure.Persistence.AppDbContext db, Guid userId)
+    {
+        var currentUser = Substitute.For<ICurrentUser>();
+        currentUser.UserId.Returns(userId);
+        return new GetMyNotificationFeedQueryHandler(
+            db, currentUser, Substitute.For<IMatchProfileBuilder>(), Substitute.For<IPerUserJobAdSearchQuery>());
+    }
+
     private static NotificationSourceRead Read(
         NotificationFeedSourceKind kind, int? unread, DateTimeOffset? horizon,
         params NotificationFeedItemDto[] items) =>
@@ -61,6 +74,69 @@ public class GetMyNotificationFeedQueryHandlerTests
         feed.Items.ShouldBeEmpty();
     }
 
+    // #2402 (security V32): with the whole bell off the answer is the user's switches and nothing else; no source runs.
+    [Fact]
+    public async Task Handle_WithTheBellOff_ReturnsTheSwitchesAndNoSource()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var userId = Guid.NewGuid();
+        var seeker = new NotificationFeedSeed().Seeker(db, userId, backgroundMatchConsent: true);
+        seeker.SetNotificationFeed(on: false, FakeDateTimeProvider.Default);
+        seeker.SetNotificationFeedFollowedAds(on: false, FakeDateTimeProvider.Default);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var feed = await HandlerFor(db, userId).Handle(new GetMyNotificationFeedQuery(), TestContext.Current.CancellationToken);
+
+        feed.Items.ShouldBeEmpty();
+        feed.Sources.ShouldBeEmpty();
+        // The type switches keep their values while the bell is off.
+        feed.Settings.ShouldBe(new NotificationFeedSettingsDto(
+            Enabled: false, Matches: true, NonTopMatches: true, FollowedCompanyAds: false, CompanyWatchCriterionAds: true));
+    }
+
+    // #2402: the match switches are offered only under the consent the match rows are produced under.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Handle_ProjectsTheSwitchesAsOnOff_AndTheMatchSwitchesOnlyUnderTheConsent(bool consent)
+    {
+        using var db = TestAppDbContextFactory.Create();
+        var userId = Guid.NewGuid();
+        var seeker = new NotificationFeedSeed().Seeker(db, userId, backgroundMatchConsent: consent);
+        seeker.SetNotificationFeedNonTopMatches(on: false, FakeDateTimeProvider.Default);
+        seeker.SetNotificationFeedCriterionAds(on: false, FakeDateTimeProvider.Default);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var feed = await HandlerFor(db, userId).Handle(new GetMyNotificationFeedQuery(), TestContext.Current.CancellationToken);
+
+        feed.Settings.ShouldBe(new NotificationFeedSettingsDto(
+            Enabled: true,
+            Matches: consent ? true : null,
+            NonTopMatches: consent ? false : null,
+            FollowedCompanyAds: true,
+            CompanyWatchCriterionAds: false));
+        feed.Sources.Count.ShouldBe(NotificationFeedSources.All.Count);
+    }
+
+    [Fact]
+    public async Task Handle_WithoutAnAccountBehindTheUser_ReturnsTheEmptyFeed()
+    {
+        using var db = TestAppDbContextFactory.Create();
+
+        var feed = await HandlerFor(db, Guid.NewGuid()).Handle(new GetMyNotificationFeedQuery(), TestContext.Current.CancellationToken);
+
+        feed.ShouldBeSameAs(NotificationFeedDto.Empty);
+        feed.Settings.ShouldBe(NotificationFeedSettingsDto.None);
+    }
+
+    [Fact]
+    public void Merge_PassesTheSettingsThroughUnchanged()
+    {
+        var settings = new NotificationFeedSettingsDto(true, null, null, false, true);
+
+        GetMyNotificationFeedQueryHandler.Merge([], maxItems: 20, settings).Settings.ShouldBeSameAs(settings);
+    }
+
     [Fact]
     public void Merge_InterleavesTheSourcesNewestFirst_AndPassesTheCountsThrough()
     {
@@ -73,7 +149,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, 1, null,
             Item(NotificationFeedSourceKind.FollowedCompanyAd, followedAd, T0.AddHours(2)));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match, followed], maxItems: 20);
+        var feed = Merge([match, followed], maxItems: 20);
 
         feed.Items.Select(i => (i.Kind, i.JobAdId)).ShouldBe(
         [
@@ -97,7 +173,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, 1, null,
             Item(NotificationFeedSourceKind.FollowedCompanyAd, shared, T0.AddHours(1)));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match, followed], maxItems: 20);
+        var feed = Merge([match, followed], maxItems: 20);
 
         feed.Items.Select(i => (i.Kind, i.JobAdId)).ShouldBe(
         [
@@ -125,7 +201,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, 1, null,
             Item(NotificationFeedSourceKind.FollowedCompanyAd, lowest, at));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([followed, match], maxItems: 20);
+        var feed = Merge([followed, match], maxItems: 20);
 
         feed.Items.Select(i => (i.Kind, i.JobAdId)).ShouldBe(
         [
@@ -148,7 +224,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(3), unread: false),
             Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(2), unread: false));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match, followed], maxItems: 20);
+        var feed = Merge([match, followed], maxItems: 20);
 
         feed.Items.Select(i => i.OccurredAt).ShouldBe([T0.AddHours(5), T0.AddHours(3)]);
     }
@@ -163,7 +239,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(3)),
             Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(2)));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match, followed], maxItems: 20);
+        var feed = Merge([match, followed], maxItems: 20);
 
         feed.Items.Select(i => i.OccurredAt).ShouldBe(
             [T0.AddHours(5), T0.AddHours(3), T0.AddHours(2), T0.AddHours(1)]);
@@ -184,7 +260,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var match = Read(NotificationFeedSourceKind.Match, 0, null, readMatches);
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, 3, null, unreadFollows);
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match, followed], maxItems: 20);
+        var feed = Merge([match, followed], maxItems: 20);
 
         feed.Items.Count.ShouldBe(20);
         feed.Items.Where(i => i.IsUnread).Select(i => i.JobAdId)
@@ -202,7 +278,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             .Select(i => Item(NotificationFeedSourceKind.Match, Guid.NewGuid(), T0.AddHours(5).AddMinutes(i), unread: false))
             .ToArray();
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge(
+        var feed = Merge(
             [Read(NotificationFeedSourceKind.Match, 0, null, read),
              Read(NotificationFeedSourceKind.FollowedCompanyAd, 25, null, unread)],
             maxItems: 20);
@@ -224,7 +300,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             .Select(i => Item(NotificationFeedSourceKind.Match, Guid.NewGuid(), T0.AddHours(10).AddMinutes(i), unread: false))
             .ToArray();
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge(
+        var feed = Merge(
             [Read(NotificationFeedSourceKind.Match, 0, null, read),
              Read(NotificationFeedSourceKind.FollowedCompanyAd, 3, null, unread)],
             maxItems: 20);
@@ -249,7 +325,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, 1, null,
             Item(NotificationFeedSourceKind.FollowedCompanyAd, lowest, at));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([followed, match], maxItems: 20);
+        var feed = Merge([followed, match], maxItems: 20);
 
         feed.Items.Select(i => (i.Kind, i.IsUnread)).ShouldBe(
         [
@@ -273,7 +349,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             .Select(i => Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(1).AddMinutes(i)))
             .ToArray();
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge(
+        var feed = Merge(
             [Read(NotificationFeedSourceKind.Match, 0, null, readMatches),
              Read(NotificationFeedSourceKind.FollowedCompanyAd, unread: null, null, unreadFollows)],
             maxItems: 20);
@@ -291,7 +367,7 @@ public class GetMyNotificationFeedQueryHandlerTests
             .ToArray();
         var match = Read(NotificationFeedSourceKind.Match, 25, null, items);
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([match], maxItems: 20);
+        var feed = Merge([match], maxItems: 20);
 
         feed.Items.Count.ShouldBe(20);
         feed.Items[0].OccurredAt.ShouldBe(T0.AddMinutes(25));
@@ -304,7 +380,7 @@ public class GetMyNotificationFeedQueryHandlerTests
         var followed = Read(NotificationFeedSourceKind.FollowedCompanyAd, unread: null, null,
             Item(NotificationFeedSourceKind.FollowedCompanyAd, Guid.NewGuid(), T0.AddHours(1)));
 
-        var feed = GetMyNotificationFeedQueryHandler.Merge([followed], maxItems: 20);
+        var feed = Merge([followed], maxItems: 20);
 
         feed.Sources.ShouldHaveSingleItem().UnreadCount.ShouldBeNull();
         feed.Items.ShouldHaveSingleItem();

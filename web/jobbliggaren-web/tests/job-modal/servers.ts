@@ -104,8 +104,20 @@ export type Harness = {
   readonly seenReceipts: { route: string; body: Record<string, unknown> }[];
   /** #2107 — the notification settings the profile reports; each settings PUT writes its own value. */
   notificationSettings: NotificationSettings;
-  /** #2107 — the next settings PUT answers 500 and changes nothing. */
-  refuseNextSettingsWrite: boolean;
+  /** #2402 — what reaches the bell; the feed answers it as `settings`, and each of the bell's PUTs writes its own value. */
+  bellSettings: BellSettings;
+  /** #2402 — the bodies "Rensa alla" sent, one per source, in order. */
+  readonly clearReceipts: { route: string; body: Record<string, unknown> }[];
+  /** #2402 — the next clear answers this status and clears nothing. */
+  refuseNextClear: 429 | 500 | null;
+  /** #2402 — how long a clear waits before it answers, so a test can act while it is pending. */
+  clearDelayMs: number;
+  /** #2402 — the feed read answers 500 while this is set, so the bell's error and stale states can be rendered. */
+  refuseFeed: boolean;
+  /** #2402 — how long the feed read waits before it answers, so the bell's loading state can be rendered. */
+  feedDelayMs: number;
+  /** #2107 — the next settings PUT answers 500 (#2402: or 429) and changes nothing. */
+  refuseNextSettingsWrite: boolean | 429;
   /** #2107 — how long a settings PUT waits before it answers, so a test can act while it is pending. */
   settingsWriteDelayMs: number;
   /** #2107 — the settings PUTs received, in order. */
@@ -268,12 +280,8 @@ export const QUIET_NOTIFICATION_FEED = {
   ],
 } as const;
 
-/** #2107, #2130, #1663 — the values /mina-sidor/notiser reads from the profile. */
+/** #2107 — the values /mina-sidor/notiser reads from the profile. */
 export type NotificationSettings = {
-  /** #2130, #1663 — whether each type reaches the bell. */
-  notificationFeedMatchesEnabled: boolean;
-  notificationFeedFollowedAdsEnabled: boolean;
-  notificationFeedCriterionAdsEnabled: boolean;
   notificationMailEnabled: boolean;
   backgroundMatchNotificationsEnabled: boolean;
   topMatchMailEnabled: boolean;
@@ -284,9 +292,6 @@ export type NotificationSettings = {
 
 /** A new account: e-mail and both mail types on, both consents off, the weekly cadence. */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  notificationFeedMatchesEnabled: true,
-  notificationFeedFollowedAdsEnabled: true,
-  notificationFeedCriterionAdsEnabled: true,
   notificationMailEnabled: true,
   backgroundMatchNotificationsEnabled: false,
   topMatchMailEnabled: true,
@@ -302,10 +307,56 @@ const SETTINGS_WRITES: Record<string, keyof NotificationSettings> = {
   "PUT /api/v1/me/match-summary-mail": "matchSummaryMailEnabled",
   "PUT /api/v1/me/followed-company-notification-consent": "followedCompanyNotificationsEnabled",
   "PUT /api/v1/me/digest-cadence": "digestCadence",
-  "PUT /api/v1/me/notification-feed/matches": "notificationFeedMatchesEnabled",
-  "PUT /api/v1/me/notification-feed/followed-company-ads": "notificationFeedFollowedAdsEnabled",
-  "PUT /api/v1/me/notification-feed/company-watch-criterion-ads": "notificationFeedCriterionAdsEnabled",
 };
+
+/**
+ * #2402 — what reaches the bell, as stored. The feed answers `matches` and `nonTopMatches` as null while the match
+ * consent is off, as the API does; the stored value comes back with the consent.
+ */
+export type BellSettings = {
+  enabled: boolean;
+  matches: boolean;
+  nonTopMatches: boolean;
+  followedCompanyAds: boolean;
+  companyWatchCriterionAds: boolean;
+};
+
+/** A new account: the bell on, and every type and grade reaching it. */
+export const DEFAULT_BELL_SETTINGS: BellSettings = {
+  enabled: true,
+  matches: true,
+  nonTopMatches: true,
+  followedCompanyAds: true,
+  companyWatchCriterionAds: true,
+};
+
+const BELL_WRITES: Record<string, keyof BellSettings> = {
+  "PUT /api/v1/me/notification-feed": "enabled",
+  "PUT /api/v1/me/notification-feed/matches": "matches",
+  "PUT /api/v1/me/notification-feed/non-top-matches": "nonTopMatches",
+  "PUT /api/v1/me/notification-feed/followed-company-ads": "followedCompanyAds",
+  "PUT /api/v1/me/notification-feed/company-watch-criterion-ads": "companyWatchCriterionAds",
+};
+
+/** #2402 — "Rensa alla": one source's notifications out of the bell, through a token or the source's whole list. */
+const CLEAR_ROUTE = /^POST \/api\/v1\/me\/notification-feed\/(matches|followed-company-ads|company-watch-criterion-ads)\/dismiss$/;
+const CLEAR_KINDS: Record<string, string> = {
+  matches: "Match",
+  "followed-company-ads": "FollowedCompanyAd",
+  "company-watch-criterion-ads": "CompanyWatchCriterionAd",
+};
+
+type FeedFixtureItem = { kind: string; occurredAt: string; grade?: string | null; isUnread?: boolean };
+type FeedFixtureSource = { kind: string; unreadCount: number | null; acknowledgedThrough: string | null };
+
+/** The fixture as a feed, or null when a spec set something else, which is then answered as it stands. */
+function asFeed(value: unknown): { items: FeedFixtureItem[]; sources: FeedFixtureSource[] } | null {
+  if (typeof value !== "object" || value === null) return null;
+  const { items, sources } = value as { items?: unknown; sources?: unknown };
+  return Array.isArray(items) && Array.isArray(sources)
+    ? { items: items as FeedFixtureItem[], sources: sources as FeedFixtureSource[] }
+    : null;
+}
 
 /** #2130, #2151 — the bell's writes: one row read, everything of a source read through a token, and one row taken out with the X. */
 const READ_MARK_ROUTES = [
@@ -323,6 +374,7 @@ export async function startHarness(informationFlows = false, applicationCopies =
   const seenReceipts: { route: string; body: Record<string, unknown> }[] = [];
   const settingsWrites: { route: string; body: Record<string, unknown> }[] = [];
   const readReceipts: { route: string; body: Record<string, unknown> }[] = [];
+  const clearReceipts: { route: string; body: Record<string, unknown> }[] = [];
   const quickLinkWrites: { route: string; body: Record<string, unknown> }[] = [];
   const captures: { route: string; body: Record<string, unknown> | null }[] = [];
   const ads = [...ALL_ADS, ...Array.from({ length: applicationCopies }, (_, index) => ({
@@ -336,6 +388,56 @@ export async function startHarness(informationFlows = false, applicationCopies =
   const criterionSiblings = criterionSiblingAnswers();
 
   const adById = (adId: string) => ads.find((ad) => ad.id === adId);
+
+  /**
+   * #2402 — the feed as the API answers it: the settings with the consent's nulls, nothing at all while the bell is off,
+   * and a type that is off, or a grade "Bara Toppmatch" leaves out, not listed. A source whose consent is off is still
+   * listed when the fixture lists it: which rows a spec shows is the fixture's to say.
+   */
+  const feedAnswer = () => {
+    const stored = harness.bellSettings;
+    const consent = harness.notificationSettings.backgroundMatchNotificationsEnabled;
+    const settings = {
+      enabled: stored.enabled,
+      matches: consent ? stored.matches : null,
+      nonTopMatches: consent ? stored.nonTopMatches : null,
+      followedCompanyAds: stored.followedCompanyAds,
+      companyWatchCriterionAds: stored.companyWatchCriterionAds,
+    };
+    const feed = asFeed(harness.notificationFeed);
+    if (feed === null) return harness.notificationFeed;
+    if (!stored.enabled) return { items: [], sources: [], settings };
+    const off = new Set([
+      ...(settings.matches === false ? ["Match"] : []),
+      ...(stored.followedCompanyAds ? [] : ["FollowedCompanyAd"]),
+      ...(stored.companyWatchCriterionAds ? [] : ["CompanyWatchCriterionAd"]),
+    ]);
+    const topOnly = settings.nonTopMatches === false;
+    return {
+      items: feed.items.filter(
+        (item) => !off.has(item.kind) && !(topOnly && item.kind === "Match" && item.grade !== "Top"),
+      ),
+      sources: feed.sources.map((source) =>
+        off.has(source.kind) ? { ...source, unreadCount: 0, acknowledgedThrough: null } : source,
+      ),
+      settings,
+    };
+  };
+
+  /** #2402 — one source's rows out of the fixture, through the token or, with none, all of them; nothing is unread then. */
+  const clearThrough = (kind: string, throughToken: string | null) => {
+    const feed = asFeed(harness.notificationFeed);
+    if (feed === null) return;
+    harness.notificationFeed = {
+      ...feed,
+      items: feed.items.filter(
+        (item) => item.kind !== kind || (throughToken !== null && item.occurredAt > throughToken),
+      ),
+      sources: feed.sources.map((source) =>
+        source.kind === kind ? { ...source, unreadCount: 0, acknowledgedThrough: null } : source,
+      ),
+    };
+  };
 
   const harness: Harness = {
     occupationStated: true,
@@ -353,6 +455,12 @@ export async function startHarness(informationFlows = false, applicationCopies =
     notificationFeed: QUIET_NOTIFICATION_FEED,
     seenReceipts,
     notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
+    bellSettings: { ...DEFAULT_BELL_SETTINGS },
+    clearReceipts,
+    refuseNextClear: null,
+    clearDelayMs: 0,
+    refuseFeed: false,
+    feedDelayMs: 0,
     refuseNextSettingsWrite: false,
     settingsWriteDelayMs: 0,
     settingsWrites,
@@ -406,6 +514,12 @@ export async function startHarness(informationFlows = false, applicationCopies =
       harness.readMarkDelayMs = 0;
       harness.refuseNextReadMark = false;
       harness.notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS };
+      harness.bellSettings = { ...DEFAULT_BELL_SETTINGS };
+      clearReceipts.length = 0;
+      harness.refuseNextClear = null;
+      harness.clearDelayMs = 0;
+      harness.refuseFeed = false;
+      harness.feedDelayMs = 0;
       harness.refuseNextSettingsWrite = false;
       harness.settingsWriteDelayMs = 0;
       harness.notificationFeed = QUIET_NOTIFICATION_FEED;
@@ -497,7 +611,44 @@ export async function startHarness(informationFlows = false, applicationCopies =
       }
     }
     // #1666 — the shell's bell polls its feed on every signed-in page.
-    if (route === "GET /api/v1/me/notification-feed") return json(200, harness.notificationFeed);
+    if (route === "GET /api/v1/me/notification-feed") {
+      if (harness.feedDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, harness.feedDelayMs));
+      return harness.refuseFeed ? json(500, { title: "Internal Server Error", status: 500 }) : json(200, feedAnswer());
+    }
+    const cleared = CLEAR_ROUTE.exec(route);
+    if (cleared) {
+      const body = await bodyOf(request);
+      clearReceipts.push({ route, body });
+      // Decided on arrival, like the read marks.
+      const refuse = harness.refuseNextClear;
+      if (refuse !== null) harness.refuseNextClear = null;
+      if (harness.clearDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, harness.clearDelayMs));
+      if (refuse === 429) {
+        response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+        return response.end(JSON.stringify({ title: "Too Many Requests", status: 429 }));
+      }
+      if (refuse === 500) return json(500, { title: "Internal Server Error", status: 500 });
+      clearThrough(CLEAR_KINDS[cleared[1]!]!, typeof body.throughToken === "string" ? body.throughToken : null);
+      return json(204);
+    }
+    const bellSetting = BELL_WRITES[route];
+    if (bellSetting) {
+      const body = await bodyOf(request);
+      settingsWrites.push({ route, body });
+      if (harness.settingsWriteDelayMs > 0)
+        await new Promise((resolve) => setTimeout(resolve, harness.settingsWriteDelayMs));
+      const refuseSettings = harness.refuseNextSettingsWrite;
+      if (refuseSettings !== false) {
+        harness.refuseNextSettingsWrite = false;
+        if (refuseSettings === 429) {
+          response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+          return response.end(JSON.stringify({ title: "Too Many Requests", status: 429 }));
+        }
+        return json(500, { title: "Internal Server Error", status: 500 });
+      }
+      harness.bellSettings = { ...harness.bellSettings, [bellSetting]: body.enabled === true };
+      return json(204);
+    }
     if (route === "POST /api/v1/me/matches/seen" || route === "POST /api/v1/me/followed-company-ads/seen") {
       seenReceipts.push({ route, body: await bodyOf(request) });
       return json(204);
@@ -568,8 +719,13 @@ export async function startHarness(informationFlows = false, applicationCopies =
       settingsWrites.push({ route, body });
       if (harness.settingsWriteDelayMs > 0)
         await new Promise((resolve) => setTimeout(resolve, harness.settingsWriteDelayMs));
-      if (harness.refuseNextSettingsWrite) {
+      const refuseSettings = harness.refuseNextSettingsWrite;
+      if (refuseSettings !== false) {
         harness.refuseNextSettingsWrite = false;
+        if (refuseSettings === 429) {
+          response.writeHead(429, { "Content-Type": "application/json", "Retry-After": "60" });
+          return response.end(JSON.stringify({ title: "Too Many Requests", status: 429 }));
+        }
         return json(500, { title: "Internal Server Error", status: 500 });
       }
       const value = setting === "digestCadence" ? body.cadence : body.enabled;

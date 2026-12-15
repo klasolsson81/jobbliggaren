@@ -11,8 +11,8 @@ namespace Jobbliggaren.Application.UnitTests.Email;
 /// the production template already compiles. They pin the GDPR + civic-tone + Goodhart
 /// invariants so a future edit cannot silently regress them.
 ///
-/// The single load-bearing GDPR invariant: the settings/unsubscribe link
-/// (<c>{baseUrl}/mina-sidor/notiser</c>, Art. 7(3) — withdrawal must be as easy as giving consent)
+/// The single load-bearing invariant: the settings link (<c>{baseUrl}/mina-sidor/notiser</c>, the page
+/// where the e-mails are switched off; the consent itself lives on Matchning since #2402)
 /// is ALWAYS present in EVERY rendered body, for both kinds, regardless of item count. The
 /// body must never carry PII (a recipient address, a personnummer, a score) — only public
 /// ad fields + grade labels.
@@ -37,7 +37,7 @@ public class EmailTemplatesMatchNotificationTests
         int totalCount, DigestCadence cadence, params MatchNotificationItem[] items) =>
         new(MatchNotificationKind.Digest, cadence, Items: items, TotalCount: totalCount);
 
-    // --- GDPR Art. 7(3): mandatory settings/unsubscribe link (HARD INVARIANT) ---
+    // --- Mandatory settings link, where the e-mails are switched off (HARD INVARIANT) ---
 
     [Fact]
     public void MatchNotification_ShouldAlwaysContainSettingsLink_ForDirectKind()
@@ -64,7 +64,7 @@ public class EmailTemplatesMatchNotificationTests
     [Fact]
     public void MatchNotification_ShouldContainSettingsLink_EvenWhenSingleItem()
     {
-        // Edge: a one-item Direct notice must still carry the withdrawal link.
+        // Edge: a one-item Direct notice must still carry the settings link.
         var content = Direct(Item());
 
         var email = EmailTemplates.MatchNotification(BaseUrl, content);

@@ -13,6 +13,7 @@ one question the round left him, D7, "Ja, i #2107 (Rek.)".
 **Amends:** ADR 0144, by its Amendment 2026-10-11 (b) (row 7's variant, row 14 per mail type). ADR 0161, by its Amendment 2026-10-11
 (#2107) (D4 "Other senders" and the Consent section read through `NotificationMailGate`). It answers the question ADR 0162 D6 left open
 (whether #2107's e-mail switch withdraws `BackgroundMatch`); ADR 0162 itself is not changed.
+**Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D6's page form changes: the section is "E-postnotiser" with the master labelled "Få e-postnotiser", row 7 moves to Matchning, the match group renders only while the consent is on, and the Branschbevakningar group is gone.
 **Related:** [#2107](https://github.com/klasolsson81/jobbliggaren/issues/2107) (the issue this ADR ships under) ·
 [#2118](https://github.com/klasolsson81/jobbliggaren/issues/2118) (the digest's two reads; fixed in the same PR, D9) ·
 [#1662](https://github.com/klasolsson81/jobbliggaren/issues/1662) (the notification epic) · #1664 and #1665 (the senders still to come,
@@ -398,3 +399,12 @@ timestamps), `design-reviewer` (renders per its list), `db-migration-writer` and
 ## Amendment 2026-12-14 — #2404: a second surface writes the same controls (pointer)
 
 The welcome guide's Notiser step (ADR 0198) now writes the master switch, the Toppmatch and summary pauses and the cadence through the same per-control PUTs that D5 names, and row 7's consent through its own existing PUT. It writes a control only when the control is shown and its value differs from the one read when the guide opened, in the order master, Toppmatch, summary, cadence and the consent last, and it stops at the first refusal. There is no combined write. Nothing in D1–D10 or in the conditions above changes: the pauses stay inside the consents, and the master still writes no consent and no withdrawal. D6 stays the settings page's form. The guide's form differs from it (the master is shown only while row 7's switch is on, and starts off while it governs no mail), and ADR 0198 holds that form.
+
+## Amendment 2026-12-15 (#2402) — D6 is the e-mail page
+
+Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day, with `security-auditor`'s V45 to V47). The text above stays as the record.
+
+- **D6, the title and the master.** The h2 "Notiser" and the section are **"E-postnotiser"**, and the master's label "E-postnotiser" becomes **"Få e-postnotiser"**, which carries no consent word (V10).
+- **D6, the order.** Item 2, h3 Matchningar, no longer starts with row 7: "Matcha nya annonser åt mig" is the first group on Matchning (`/mina-sidor`), with its own heading and its own write. The h3 Matchningar on this page holds the Toppmatch mail and the summary mail and renders only while the consent is on. Items 3 and 4, h3 Företag du följer (row 8) and Hur ofta, stand. The bell's in-app switches (ADR 0168 D5) are not on this page, and the Branschbevakningar group, which held no mail, is gone.
+- **V2** ("the consent switches always render and are always usable") holds for row 8 on this page and for row 7 on Matchning (ADR 0199 D12; `security-auditor`'s V46). With the consent off nothing about matching renders on this page; with it on, one passive line says where matching is turned off.
+- **The mails' link** still lands on `/mina-sidor/notiser`. The texts of rows 7 and 8 and the key names under `settings.backgroundMatch.*` do not change.

@@ -10,14 +10,11 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "mailLabel": "E-postnotiser",
+    "mailLabel": "Få e-postnotiser",
     "mailPaused": "Skickas inte medan e-postnotiser är av.",
     "matchesTitle": "Matchningar",
-    "feedMatchesLabel": "Nya matchningar som notis i appen",
-    "followTitle": "Företag du följer",
-    "feedFollowedAdsLabel": "Nya annonser som notis i appen",
-    "criterionTitle": "Branschbevakningar",
-    "feedCriterionAdsLabel": "Nya annonser från branschbevakningar som notis i appen"
+    "matchOffWhere": "Du stänger av matchningen under <matchning>Matchning</matchning>.",
+    "followTitle": "Företag du följer"
   },
   "backgroundMatch": {
     "toggleLabel": "Matcha nya annonser åt mig",
@@ -55,6 +52,9 @@
   },
   "logout": {
     "action": "Logga ut"
+  },
+  "matchConsent": {
+    "title": "Matchning av nya annonser"
   },
   "matchPrefs": {
     "title": "Matchning",

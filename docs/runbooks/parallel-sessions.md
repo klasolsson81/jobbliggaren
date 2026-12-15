@@ -453,6 +453,48 @@ the merging session advances it, refreshes changed units and runs §3c under Kla
 (CLAUDE.md §9.2).
 Measure the checkout HEAD and the image dates separately before claiming what the box is running.
 
+### 8.2 Fork PRs: adopt the branch, never merge the fork PR
+
+A PR whose head lives in a fork is never merged and never gets `agents-done`; why is in
+`docs/threat-model.md` §Repository and automated reviewers. The session adopts its branch:
+
+1. **Fetch it to a fixed ref and read the whole diff before building, testing, committing or
+   pushing it.** Building and testing run the contributor's code on this machine, `git commit`
+   runs the pre-commit hook, which does both, and once pushed here the code runs in this
+   repository's workflows, some of which hold a write token.
+   ```bash
+   git fetch origin main refs/pull/<N>/head:refs/adopt/<N>
+   git diff --stat $(git merge-base origin/main refs/adopt/<N>) refs/adopt/<N>
+   git diff $(git merge-base origin/main refs/adopt/<N>) refs/adopt/<N>
+   git log --format=%B origin/main..refs/adopt/<N>
+   ```
+   **A diff that touches `.github/` is not adopted by a session: STOPP to Klas.**
+2. **Check the whole diff for real personal data** — every file, every file name and every commit
+   message: names, addresses, phone numbers, personnummer, CV text. Every such value is replaced
+   with a plainly invented one in the commit that adds it, before the first push, so the adopted
+   branch never carries it. A binary file — a PDF, a document, an image — is not adopted until
+   Klas has looked at it. A finding is reported by file, line and kind, never by its value: in
+   chat, the PR, a commit, an issue or a review report alike. Real data in a fork PR stays public
+   through `refs/pull/<N>/head` after the PR is closed: tell Klas, in the same form.
+3. **Bring the commits over one by one, keeping their authorship:**
+   ```bash
+   git switch -c <type>/<slug> origin/main
+   git rev-list --reverse --no-merges origin/main..refs/adopt/<N>
+   git cherry-pick <sha>              # each listed commit, in order
+   ```
+   For a commit that adds a real value: `git cherry-pick --no-commit <sha>`, replace the value,
+   then `git commit -C <sha>`, which keeps its message and author; `git commit --amend -m`
+   replaces a message that carries one and keeps the author too. The squash merge credits the
+   contributor with a `Co-authored-by` trailer carrying the commit's author address; if that is
+   not a GitHub noreply address, ask the contributor before adopting. A merge commit's conflict
+   resolution is dropped with it, so `git diff origin/main HEAD` must match the diff read in step 1
+   apart from the replaced values.
+4. **Push, open a PR from the adopted branch that names the fork PR, and run it like any
+   other** — the §9.2 panel, then `agents-done`. `ci` runs on the adopted branch, so no workflow
+   run of the fork PR needs approving.
+5. **Close the fork PR** with a comment linking the adopted PR, and `git update-ref -d
+   refs/adopt/<N>`.
+
 ---
 
 ## 9. Backlog = GitHub Issues

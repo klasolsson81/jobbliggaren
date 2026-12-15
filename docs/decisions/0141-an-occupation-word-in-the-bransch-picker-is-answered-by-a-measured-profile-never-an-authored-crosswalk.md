@@ -4,6 +4,7 @@
 the confirm step, the ingress copy, the two-PR split — all 2026-09-14), `senior-cto-advisor` (D1–D7
 and the scope shape, `docs/reviews/2026-09-14-1682-form-cto.md`), `dotnet-architect` (the layer form,
 `docs/reviews/2026-09-14-1682-form-architect.md`)
+**Amended:** 2026-12-15 (#2367, ADR 0201): what D7's Consequences say an occupation word resolves to, by the dated section at the end.
 **Related:** [#1682](https://github.com/klasolsson81/jobbliggaren/issues/1682) · ADR 0139 (the
 materialisation precedent — its LAYER half is inherited whole, its GDPR half does not transfer) ·
 ADR 0113 (every `job_ads` read carries a written lifecycle decision) · ADR 0137 (sv and en are both
@@ -158,3 +159,37 @@ Delivered on part 2 of #1682 (this PR): ports `IOccupationDivisionProfileBuilder
 on `RecurringJobIds.BuildOccupationDivisionProfile`; `ResolveOccupationDivisionsQuery` and the
 endpoint; `OccupationDivisionBlock` in the picker with sv/en copy; Testcontainers tests for the job
 and the read; the four fail-closed guards extended rather than bypassed.
+
+## Amendment 2026-12-15 — the deriver's head bound narrows what an occupation word resolves to (#2367, ADR 0201)
+
+Additive. Nothing above is rewritten, and D7's text and its Consequences stand as the record of 2026-09-14. This section says what they no longer describe. It was written by `adr-keeper` for the driving session from senior-cto-advisor's ruling of 2026-12-15 on #2367 (point 4) and adds no decision of its own. The review files it draws on are local and gitignored, so the values are restated here.
+
+### What changed
+
+D7 resolves the typed word through the delivered `IOccupationCodeDeriver`, and its Consequences accept that the deriver's matching is whole-word and spread-gated. [ADR 0201](./0201-a-stemmed-occupation-match-needs-a-whole-head-of-the-occupation-name.md) adds a second admission rule to the deriver's stemmed pass: a name is admitted only when the typed word's lexemes hold every lexeme of at least one head of the name. The picker reads the same deriver, so what a word resolves to narrows with it. The exact pass is not gated, and the picker's code is unchanged.
+
+### The words, re-measured
+
+Taxonomy version 30, read on 2026-12-15 at 00:02Z. "With the bound" is the real deriver with the committed head rule, on the branch's working tree before its first commit. "Before" is a reading of the deriver without the bound, taken in the same sitting, which equalled the real deriver at base `bb1e8e325` on all 321 invented fields it was compared on (0 differences, 2026-12-14 at 23:22Z). The words are common occupation words and no value from a CV.
+
+| Typed word | Groups before | Groups with the bound | What is no longer reached |
+|---|---|---|---|
+| `systemutvecklare` | 1 | 1 | nothing |
+| `sjuksköterska` | 2 | 1 | Övriga specialistsjuksköterskor, through "Medicinskt ansvarig sjuksköterska" |
+| `arkitekt` | 2 | 1 | Systemanalytiker och IT-arkitekter m.fl., through "IT-arkitekt"; the exact name still gives Arkitekter m.fl. |
+| `utvecklare` | 2 | 0 | both groups |
+| `lärare` | 3 | 0 | all three groups |
+| `säljare` | 1 | 0 | the one group |
+| `elektriker` | 1 | 0 | the one group |
+| `konsult` | 2 | 0 | both groups |
+
+A word with no group yields no block, which is D7's own consequence for `chef`.
+
+### Some of the lost answers were wrong here too
+
+- `elektriker` gave one group, Ljus-, ljud- och scentekniker, through "Filmelektriker/TV-elektriker". One group skips the choice step (D8), so the picker rendered the stage-technician map for the word directly, with no choice made.
+- `konsult` offered the PR group or the HR group, through "PR-konsult" and "HR-konsult/PA-konsult".
+
+### What is accepted, and the remedy
+
+The wider set of words that yield no block is accepted (ADR 0201). The remedy is #2209: the picker moves to `IOccupationSearcher` (ADR 0180 D6), the surface where the user chooses. The deriver is not loosened for it, because ADR 0180 D2 rejects one engine with two modes. D7's text is not edited.

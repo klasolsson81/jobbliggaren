@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/telefonsparrtypkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: 89878faff18abb9be4d1b2ac275847fae841eb5306206eac39f089cfbf10f452
+Stored byte for byte as SCB sent it.

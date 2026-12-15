@@ -825,22 +825,23 @@ public static class DependencyInjection
             AutoReplenishment = true,
         });
 
-    // A process-wide limiter for SCB (ADR 0091). SCB's quota is five calls per second for each
-    // key. Six permits per rolling ten seconds stay far inside it: a run is a few hundred calls, so
-    // the slower pace costs minutes, while a key over its quota is answered 429 and the run stops.
-    // A sliding window keeps any rolling ten seconds within the limit, which a fixed window does
-    // not across its boundary. The budget is code, not configuration. The queue is generous, so a
-    // throttled call always waits instead of being rejected and retried.
-    private static readonly SlidingWindowRateLimiter _scbRegisterRateLimiter = new(
-        new SlidingWindowRateLimiterOptions
-        {
-            PermitLimit = 6,
-            Window = TimeSpan.FromSeconds(10),
-            SegmentsPerWindow = 10,
-            QueueLimit = 256,
-            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
-            AutoReplenishment = true,
-        });
+    // A process-wide pace for SCB (ADR 0198 D9). SCB's quota is five calls per second for each key,
+    // and a key over it is answered 429 and the run stops. The bucket holds ONE permit and gets one
+    // back every two seconds, so calls leave one at a time: at most two in any second and six in
+    // any ten. A window of six permits let a run's first six calls leave within half a second, and
+    // SCB answered the sixth with 429 (dev run 2026-12-15). The pace is code, not configuration.
+    // The queue is generous, so a paced call always waits instead of being rejected and retried.
+    internal static TokenBucketRateLimiterOptions ScbRegisterPacing() => new()
+    {
+        TokenLimit = 1,
+        TokensPerPeriod = 1,
+        ReplenishmentPeriod = TimeSpan.FromSeconds(2),
+        QueueLimit = 256,
+        QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+        AutoReplenishment = true,
+    };
+
+    private static readonly TokenBucketRateLimiter _scbRegisterRateLimiter = new(ScbRegisterPacing());
 
     private static void ApplyApiKey(HttpClient client, JobTechOptions options)
     {

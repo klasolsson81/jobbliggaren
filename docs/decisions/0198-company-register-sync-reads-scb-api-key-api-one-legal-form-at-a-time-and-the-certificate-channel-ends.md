@@ -108,7 +108,7 @@ The first two guards keep the meaning and the position they had in 0091. The fif
 
 ### D9 — The quota
 
-SCB's stated quota is 5 calls per second per key (terms, line 35). It replaces 0091 D10's basis, a cap per API id that SCB stated as 10 calls per 10 seconds. The in-process limiter stays as 0091 and its #560 amendment left it: one static `SlidingWindowRateLimiter`, 6 permits per 10 seconds, outermost in the resilience pipeline so that retries count against it. The client issues its calls one after another. The value is carried over, not re-derived: it is far below the new basis, and a 429 stops the run whatever the limiter says (D4).
+SCB's stated quota is 5 calls per second per key (terms, line 35). It replaces 0091 D10's basis, a cap per API id that SCB stated as 10 calls per 10 seconds. The in-process limiter is one static `TokenBucketRateLimiter` that holds **one** permit and gets one back every two seconds (`DependencyInjection.ScbRegisterPacing`), outermost in the resilience pipeline; a retry runs inside the permit its call already holds. The client issues its calls one after another. So calls leave one at a time: at most two in any second and six in any ten. 0091's limiter, a sliding window of 6 permits per 10 seconds, was carried over at first and did not hold: it let a run's first six calls leave within half a second, and SCB answered the sixth with 429 and `Retry-After: 600` (dev run 2026-12-15, *Measured values*). A 429 stops the run whatever the limiter says (D4).
 
 ### D10 — What the guards cannot see
 

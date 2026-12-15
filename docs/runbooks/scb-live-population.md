@@ -33,8 +33,9 @@ One run reads the whole register, legal form by legal form:
 
 What keeps a run safe:
 
-- **Throttle: 6 calls per 10 s**, one call in flight at a time. SCB's stated quota is 5 calls per
-  second per key.
+- **Pace: one call every two seconds**, one call in flight at a time and never two together.
+  SCB's stated quota is 5 calls per second per key, and a key over it gets 429 with a
+  `Retry-After` of ten minutes.
 - **401, 403 and 429 stop the run on the spot.** No further call is made, none of the three is
   retried, and the audit row carries the status as `SweepSkipReason` (`source-stopped-401` and so
   on). A 401 or 403 means SCB no longer accepts the key; see §6.

@@ -16,7 +16,7 @@ def page_is_well_formed($form):
   and ((keys - ["jes", "pagination"]) == [])
   and (.jes | type == "array")
   and (.pagination | type == "object" and ((keys - ["hasMore", "limit", "nextCursorId"]) == []))
-  and (.pagination.nextCursorId | type == "number" and . >= 0 and . == floor)
+  and (.pagination.nextCursorId | . == null or (type == "number" and . >= 0 and . == floor))
   and all(.jes[];
     type == "object"
     and ((keys - row_members) == [])

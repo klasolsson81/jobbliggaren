@@ -42,6 +42,9 @@ is written. jq's own output is discarded, because a jq error can quote its input
 | a page, as sent | `check-page.jq` | `jes` and `pagination` only; every row carries only the members SCB's contract names, has `jurform` 84, an org.nr whose third digit is 2 or above, and a `peOrgNr` that begins with 16 |
 | a page, reduced | `check-reduced-page.jq` | the same, and every leaf under `tel`, `epost` and `postAdress` is `"REDUCED"`, `0`, `null` or a boolean |
 
+Every answer must also be exactly one JSON text with no key given twice, since a verbatim fixture is
+stored byte for byte and jq would otherwise judge less than what is stored.
+
 So a page that SCB misroutes, or a row of a natural person, never reaches the repository, reduced
 or not.
 

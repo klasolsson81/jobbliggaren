@@ -83,8 +83,17 @@ fetch() {
 
 # check <name> <file> <kind>: the file is the kind of answer that was asked for. jq's own output is
 # discarded, because a jq error message can quote the input.
+#
+# The file is stored byte for byte, so it must be what jq judged: exactly one JSON text, and no key
+# given twice. jq keeps the last of two equal keys and reads a second text as a second input, and
+# either would let bytes through that no check below has looked at.
 check() {
-  local name="$1" file="$2" kind="$3"
+  local name="$1" file="$2" kind="$3" texts repeated
+  texts="$(jq -c 'type' "$file" 2> /dev/null | wc -l | tr -d ' ')" || texts=0
+  repeated="$(jq -c --stream 'select(length == 2) | .[0]' "$file" 2> /dev/null | sort | uniq -d | wc -l | tr -d ' ')" || repeated=1
+  if [[ "$texts" != "1" || "$repeated" != "0" ]]; then
+    fail "$name: the answer is not one JSON text with each key given once. Stopping; no fixture is written."
+  fi
   if ! jq -e -L "$script_dir" --arg form "$LEGAL_FORM" -f "$script_dir/check-$kind.jq" "$file" > /dev/null 2>&1; then
     fail "$name: the answer is not a well-formed $kind answer. Stopping; no fixture is written."
   fi

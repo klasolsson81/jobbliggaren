@@ -90,7 +90,7 @@ migration, four new commands (two switches, the clear and the composed backlog m
   the master AND the type; `FollowedAds` and `CompanyWatchCriterionAds` are the master AND the type (V30: setting AND consent, never OR). The master is inside the gate by construction, as the
   mail pause is inside `NotificationMailGate`. The bell's gate names no mail pause, and no mail gate, scan, Översikt count, `/matchningar` or `NewMatchSet`/`NewHits` names a bell key (V31).
   `NotificationFeedSwitchKeyGuardTests` pins, by a source scan, which files may name `NotificationFeedOffAt` and `NotificationFeedNonTopMatchesOffAt`.
-- **The read.** The handler's first statement reads the settings by primary key. With the master off it returns `NotificationFeedDto.Off(settings)` after that one statement and reads no
+- **The read.** The handler's first statement reads the settings by its unique `UserId` index. With the master off it returns `NotificationFeedDto.Off(settings)` after that one statement and reads no
   source row, watch, criterion or count (V32; Art. 5(1)(c)). The off state is explicit, never `Nothing`, so the panel can tell "off" from "empty". The provider's poll continues, since the
   read is then only the gate statement. The master-off pass costs p50 0,9 ms and p95 1,0 ms (M0) and p50 1,0 ms and p95 1,2 ms (M1) at the registered fixture (measured 2026-12-14, official
   run at 22:02Z).
@@ -251,16 +251,16 @@ p95**, the highest figure of series 1, granted on the precedent of 2026-11-21 (t
 | Source | Official run 2026-12-14, 22:02Z: first call, rows cleared, no-op p95 | Whole M2 re-run 2026-12-15 on the narrowed statement: first call, rows cleared, no-op p95 (after `VACUUM (ANALYZE)`) |
 |---|---|---|
 | Match | 66,7 ms, 5 000, 1,8 ms | 170,3 ms, 5 000, 2,1 ms (1,6 ms) |
-| Follow | 212,7 ms, 15 000, 4,2 ms | 206,8 ms, 15 000, 3,4 ms (3,1 ms) |
+| Follow | 212,7 ms, 15 000, 4,2 ms | 169,7 ms, 15 000, 2,7 ms (2,4 ms) |
 | Branschbevakning | 939,6 ms as first built, 60 000 with Archived included, 6,7 ms | 1 029,5 ms, 50 000, 28,9 ms (28,3 ms) |
 
 Match's first call rose from 66,7 to 170,3 ms between the runs with its statement unchanged, so the difference is the machine's.
 
-- **The bucket rule.** 3 × 28,9 ms is 0,087 s a minute, far inside the anchor of about 1 s, so the bucket stays at 6 tokens, one back every 20 s. One press, the three sources once, costs 34,4 ms.
+- **The bucket rule.** 3 × 28,9 ms is 0,087 s a minute, far inside the anchor of about 1 s, so the bucket stays at 6 tokens, one back every 20 s. One press, the three sources once, costs 33,7 ms.
 - **The acceptance (class (c), 400 ms p95 and 800 ms p99, which the CTO sets, ADR 0045 Beslut 1).** The first call over the Branschbevakning source's 50 000 hits, **1 029,5 ms (measured
   2026-12-15)**, is accepted by `senior-cto-advisor` on the mark-through precedent: the cost is the write itself, one `UPDATE` per listable hit setting both flags, paid once per backlog, behind a
   confirmation, at the ceiling fixture. The bucket bounds the no-op. **The acceptance covers the narrowed statement of D7, not the 939,6 ms figure**, which belongs to a statement the ruling
-  changed. The narrowing is not a performance remedy: 939,6 ms would have been accepted on the same ground, and D7 is decided on correctness. Match (170,3 ms) and follow (206,8 ms) are inside
+  changed. The narrowing is not a performance remedy: 939,6 ms would have been accepted on the same ground, and D7 is decided on correctness. Match (170,3 ms) and follow (169,7 ms) are inside
   400 ms and need no acceptance.
 - **The CTO's one condition, both parts held.** (a) The plan has mark-through's registered shape: a Hash Semi Join on the hit's key into `NewHits`, the bound and the dismissed flag inside both
   sides, and `NewHits`' Active gate reading `pk_job_ads` 60 000 times. (b) The first call is no more than 2 281,8 ms, the top of the range the precedent accepted. The acceptance therefore
@@ -361,8 +361,7 @@ Each fork's reasoning is in the D-section named; the line gives the verdict.
   withdrawal or a mail pause (V29).
 - The badge, the count and the list agree under every setting, because the floor and the switches are server-side and inside the same statements (ADR 0120).
 - Art. 7(3) withdrawals no longer share a bucket with the bell's saves, and the type PUTs no longer sit on `me-write`.
-- "Rensa alla" is bounded to what the bell could list, takes the consent in the statement, gives no oracle and writes no count, and the criterion source cannot clear a hit the bell never
-  listed (D7).
+- "Rensa alla" takes the consent in the statement, gives no oracle and writes no count.
 - A master off costs one statement, and a row written before the migration has neither key, which reads as on.
 
 ### Negative and risks

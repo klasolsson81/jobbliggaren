@@ -8,8 +8,8 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 /// pass that does NOT modify the shipped union deriver (<c>IOccupationCodeDeriver.DeriveManyAsync</c>
 /// is closed for modification — OCP): the union pass deliberately discards the
 /// experience-entry → group mapping, so this pass re-derives EACH experience entry's
-/// group(s) from its Title + Organization and joins on concept-id to re-establish the link
-/// the union dropped.
+/// group(s) from its Title (<c>OccupationDerivationSources.Of</c>) and joins on concept-id to
+/// re-establish the link the union dropped.
 /// <para>
 /// <b>Attribution (Klas-val, ADR 0079-amendment):</b> a group's ~years is the
 /// <b>merged-interval union</b> of every contributing experience entry's parsed span

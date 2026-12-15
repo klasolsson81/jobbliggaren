@@ -219,3 +219,18 @@ Each reading below is dated and has its source. Nothing is estimated. R1 is the 
   - Sending a signed-in visitor of `/junior` to `/jobb`, since that page reads no session. (Built by #2284 as a branch of the proxy, not in the page; see ADR 0186, Amendment 2026-11-21, and ADR 0018, Amendment 2026-11-21.)
   - Quick links of any kind other than the junior link and a search.
   - Reordering.
+
+## Amendment 2026-12-15 — six quick links, and a label that wraps (#2424)
+
+**Why.** Klas, 2026-12-15, after a measurement of the row's room: "Ja, höj till 6". The row under the line has more room than three links used, and a shortened label ("text tex.T…") would leave it unclear what the link does. D1, D4–D9 and the 2026-11-21 amendment stand; this amendment changes the number in D2 and D3 and how a label is laid out.
+
+- **B1 — The cap is six in all, the junior link counted.** `QuickLinkCap.MaxTotal` is 6. One migration replaces D2's CHECK with `quick_link_slot BETWEEN 1 AND 6`; the column, the partial unique index and every write path are unchanged. Where D2, D3, A2 and A6 say "three", read six. The web's `QUICK_LINK_MAX` follows, still pinned by `QuickLinkCapWireContractTests`. The cap stays below the 20 recent searches, so the capture's eviction still always has an unmarked row (`MaxTotal_IsBelowTheRecentSearchCap_SoTheEvictionAlwaysHasAnUnmarkedRow`).
+- **B2 — A label is never shortened; it wraps.** The label is the whole derived label, and a query label is the whole `q`, at most `SearchCriteria.QMaxLength`. The hero link carries `overflow-wrap: anywhere`, so a search text with no break opportunity also wraps inside the column instead of overflowing the plate, and the × keeps its size (`flex-shrink: 0`). Rejected: a character limit with an ellipsis, which is the shortening Klas ruled out.
+- **Why six and not more.** Measured before the change (2026-12-15, a static copy of the row's CSS in Chromium, a fallback sans wider than Source Sans 3, so an upper bound): the junior link and five typical search labels take 176, 212 and 248 px at the hero column's widths at 1280, 1024 and 769 px, against about 230 px of free height beside the search column. Above six the row starts to push the band taller on desktop, and on a phone every link is a row of its own that pushes the search field down. "Senaste sökningar" holds every other search.
+- **R4, the band's height** (2026-12-15, `tests/job-modal/quick-links.spec.ts`, the same harness as R2 and R3), with no link, six links and a long label (a 100-character search text with no space among them):
+  - 1280 px: 394.4, 394.4 and 394.4 px.
+  - 800 px: 482.7, 482.7 and 482.7 px.
+  - 390 px: 621.9, 861.9 and 739.0 px.
+
+  At 390 px, six links make the band 144 px taller than three did in R3 (717.9 px). Accepted by Klas with the number: the cost was named before his answer.
+- **Docs in the same PR.** DESIGN.md's band clause says "högst sex" and that a long label wraps and is never shortened. The privacy policy names no number of quick links, so its text and version are unchanged.

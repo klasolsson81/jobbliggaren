@@ -6,9 +6,8 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister.Scb;
 /// <summary>
 /// The codes in SCB's three block fields that mean the entity accepts contact. Every other value,
 /// a missing one included, is read as a block: a code SCB adds later must not open an entity that
-/// has opted out. <c>ScbLegalEntityRowMapperTests</c> pins each set against the recorded code table
-/// it comes from (<c>reklamsparrtypkoder</c>, <c>telefonsparrtypkoder</c>,
-/// <c>epostsparrtypkoder</c>).
+/// has opted out. Each set belongs to one of SCB's code tables (<c>reklamsparrtypkoder</c>,
+/// <c>telefonsparrtypkoder</c>, <c>epostsparrtypkoder</c>).
 /// </summary>
 internal static class ScbAdvertisingBlockCodes
 {

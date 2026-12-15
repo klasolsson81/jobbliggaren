@@ -1,12 +1,14 @@
 # Runbook: the SCB company-register sync
 
-> **Scope:** ADR 0091 as partially superseded for #2403. The sync that fills the local
+> **Decision record:** ADR 0198 (`docs/decisions/0198-*`), which partially supersedes ADR 0091 (a
+> local file).
+> **Scope:** the sync that fills the local
 > `company_register` replica from SCB's API-key API (`apiafr.scb.se`, header `X-API-Key`).
 > **Who runs it:** the stack-owner session, against the dev database, with a key Klas has put in a
 > file of his own. **The box does not run it** (§8) until its activation, which is a separate step
 > with its own GO.
-> **Related:** `docs/runbooks/local-dev-setup.md` (stack start, §7 trap 8), `docs/decisions/0091-*`
-> and the ADR that partially supersedes it, `tools/scb-afr-recording/README.md` (test fixtures).
+> **Related:** `docs/runbooks/local-dev-setup.md` (stack start, §7 trap 8),
+> `tools/scb-afr-recording/README.md` (test fixtures).
 
 `ScbRegister:Enabled` ships `false`, so CI and every session that has not set it make no call to
 SCB. Switching it on is a deliberate act by whoever holds the key.

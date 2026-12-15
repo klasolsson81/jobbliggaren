@@ -1,14 +1,14 @@
 # ADR 0198 — The company register's weekly SCB sync reads SCB's API-key API one legal form at a time on SCB's cursor: ADR 0091's certificate channel, quota basis, exclusion set and count-then-slice traversal are replaced, a 401, 403 or 429 stops the whole run, and what the guards cannot see is named
 
 **Date:** 2026-12-15
-**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. Two values in it are provisional and are named as such under *Measured values (first dev run)*. The ADR does not activate the sync on the production box (D12).
+**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12).
 **Deciders:** Klas Olsson (controller and product owner: issue #2403, and the SCB terms he accepted at the BankID registration on 2026-09-30 and supplied in the chat on 2026-12-14) ·
 `senior-cto-advisor` (plan-round verdicts 0–9 and the addendum of 2026-12-14, `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`; verdict 8 chose this form; report-only, local and gitignored) ·
 `security-auditor` (the plan read with conditions B1–B6 and M1–M6, `docs/reviews/2026-12-14-2403-plan-security-auditor.md`; the answer on the count paths, `docs/reviews/2026-12-14-2403-plan-security-auditor-b2-clarification.md`; the terms review, `docs/reviews/2026-12-14-2403-terms-review-security-auditor.md`; all local and gitignored) ·
 `dotnet-architect` (the plan read, `docs/reviews/2026-12-14-2403-plan-dotnet-architect.md`; local and gitignored)
 **Amends:** ADR 0091, **partially superseded**: D1 (the channel), D10 (the quota basis), D11 (the exclusion set, the source-side guard and the obligations taken from the signed terms), and the count-then-slice traversal with its amendments of 2026-07-05 (#628, with the #640 partition-scoped sweep it names), 2026-07-06 and 2026-07-09 (#708) and 2026-07-11 (#712). 0091's Status line carries a pointer to this ADR; no other word of it changes. What 0091 keeps is D2–D9 as amended and D12 (D1 below).
 **Related:** [#2403](https://github.com/klasolsson81/jobbliggaren/issues/2403) (the swap; the PR is not opened at the time of writing) · #2406 and its PR #2407 (the sweep floors measure rows persisted; merged, and recorded as the 2026-12-14 amendment to 0091) · #2411 (the source line missing on `/foretag/bevakade`; D11) · ADR 0088 (D7: an org.nr never travels in a URL) · ADR 0090 (the pnr-lookup posture, untouched) · ADR 0087 (D3, the org.nr value object) · ADR 0009 (no repository; no store port)
-**Measured against:** branch `feat/2403-scb-api-key-source`, worktree `C:/tmp/jbl-scb-swap`, head `ff7dd6d4f`, read on 2026-12-15; SCB's OpenAPI document as read on 2026-12-14 (`docs/research/scb-api/afr-openapi-v1.read-2026-12-14.json`, 227 374 bytes, SHA-256 beginning `414af83f`); the terms copy `docs/research/scb-api/afr-terms-of-use.accepted-2026-09-30.received-2026-12-14.md` (local and gitignored; line numbers below refer to it). The tests were not run for this ADR. No call has been made to SCB against this head and no fixture is recorded.
+**Measured against:** branch `feat/2403-scb-api-key-source`, worktree `C:/tmp/jbl-scb-swap`, head `ff7dd6d4f`, read on 2026-12-15; SCB's OpenAPI document as read on 2026-12-14 (`docs/research/scb-api/afr-openapi-v1.read-2026-12-14.json`, 227 374 bytes, SHA-256 beginning `414af83f`); the terms copy `docs/research/scb-api/afr-terms-of-use.accepted-2026-09-30.received-2026-12-14.md` (local and gitignored; line numbers below refer to it). The tests were not run for this ADR. The recording and the dev run were made later the same day, at the heads named under *Measured values*.
 
 > **Provenance.** Written by `adr-keeper` for the driving session from its brief (CLAUDE.md §9.2, §13); it adds no decision of its own. The decisions are the verdicts and conditions of the three agents named under *Deciders*, executed under §9.2, and Klas reads the diff after the merge. The brief carries no answer of Klas's to quote, so none is quoted; what waits on him is in D11 and D12. The code facts were read at the head named above. The ruling files and the research copies are local and gitignored, so a reader without the main checkout cannot open them (CLAUDE.md §6.5); each rule this ADR relies on is therefore stated here.
 >
@@ -97,7 +97,7 @@ The first two guards keep the meaning and the position they had in 0091. The fif
 
 ### D7 — The advertising block
 
-`HasAdvertisingBlock` is true **unless SCB states that the entity accepts advertising by post, by telephone and by e-mail**. The three fields are `reklamSparrTyp`, `telefonSparrTyp` and `epostSparrTyp`, each read against its own code table. A missing or unknown code counts as a block, so a code SCB adds later cannot open an entity that opted out (`ScbAdvertisingBlockCodes`, condition M5). The stored `reklamsparr` column therefore now means "blocked for post, e-mail or telephone", and no longer SCB's single `Reklam` 21/22/23 of 0091. No consumer reads the flag and no surface shows it. How the register's users are informed on onward distribution is open (D11).
+`HasAdvertisingBlock` is true **unless SCB states that the entity accepts advertising by post, by telephone and by e-mail**. The three fields are `reklamSparrTyp`, `telefonSparrTyp` and `epostSparrTyp`, each read against its own code table. Each table gives `1` as the accepting code (recorded 2026-12-15, *Measured values*). A missing or unknown code counts as a block, so a code SCB adds later cannot open an entity that opted out (`ScbAdvertisingBlockCodes`, condition M5). The stored `reklamsparr` column therefore now means "blocked for post, e-mail or telephone", and no longer SCB's single `Reklam` 21/22/23 of 0091. No consumer reads the flag and no surface shows it. How the register's users are informed on onward distribution is open (D11).
 
 ### D8 — The key
 
@@ -147,13 +147,77 @@ The certificate path carried the same limit, because it too relied on SCB's own 
 
 A planned per-company lookup would put an org.nr in a URL path (`juridiskaenheter/{peOrgNr}`), which ADR 0088 D7 forbids for an org.nr. It must also not share the sync's key, since the quota is per key. Neither is built here, and nothing in this ADR approves either (`security-auditor`, Minor 4 of the plan read).
 
-## Measured values (first dev run)
+## Measured values (recording and dev run, 2026-12-15)
 
-The dev run required by `senior-cto-advisor` (verdict 2: a recording, tests that rest on it, one measured run from the PR's own head, and the full panel, before the swap merges) **has not been made at the head this ADR was written against.** The values below are provisional until it has.
+Counts only. No row, name or org.nr was read out of the run, and none is written here.
 
-- **`ScbSweepGate.MaxFilterExclusions` is `0` in the code at this head.** It is a provisional value and is not derived from a measurement. At `0`, a run in which the filter drops a single row deregisters nothing. Before the swap merges, the driving session enters in this section the measured counts per legal form (the count, the rows fetched and the four exclusion counters, as counts only, with no per-employer figure and no row), together with the final value of the constant, and this paragraph is replaced by them.
-- **The run's conditions** (condition B6): made by the stack-owner against the dev Postgres and never against the box; the key through `ScbRegister__ApiKey_FILE`; not between 04:00 and 04:30; only counts are read out afterwards, together with the HTTP status histogram, the number of 429s, the sweep decision and the time. A personnummer-shaped count above zero in any legal form other than 10 and 91 stops the run and is reported, and the filter is never widened silently.
-- **The advertising-block code sets are provisional.** In `ScbAdvertisingBlockCodes`, `AcceptsPost` is `{3}`, and `AcceptsTelephone` and `AcceptsEmail` are empty placeholders that wait for the recorded code tables (`reklamsparrtypkoder`, `telefonsparrtypkoder`, `epostsparrtypkoder`; condition B5). With the two sets empty no row can state that it accepts telephone or e-mail, so every row is read as blocked. That fails closed, and it is the state the code is in until the tables are recorded: `reklamsparr` is true for every row meanwhile. The code `3` is from SCB's documentation as read on 2026-12-14 (`docs/research/2026-12-14-2403-scb-api-key-discovery.md`: "3. Tar emot reklam, 4. Har frånsagt sig reklam"), not yet from a recorded table. No fixture is recorded at this head, so no test pins a set against its table yet.
+### The recording
+
+Twelve answers from `apiafr.scb.se`, all HTTP 200, stored by `tools/scb-afr-recording/record.sh` under `tests/Jobbliggaren.Application.UnitTests/CompanyRegister/Fixtures/scb-afr/` (commit `69562b833`). The rows are legal form 84, the regions: twenty public bodies. `ScbRecordedAnswersTests` reads every file. What the recording showed:
+
+- **The accepting code is `1` in all three block tables.** `reklamsparrtypkoder`: 1 accepts advertising, 2 has declined it. `telefonsparrtypkoder`: 1 not blocked, 2 and 3 blocked. `epostsparrtypkoder`: 1 not blocked, 2 blocked. The code as first written read the post code as `3`, from the documentation as read on 2026-12-14, and held the other two sets empty, so every row read as blocked. All three sets are `{1}` since `2fd5834df`.
+- **`ftgstatkoder` has the codes 0, 1 and 9**, and only 1 maps to Active.
+- **`jurformkoder` has 35 codes**, among them 10 ("Fysiska personer") and 91 ("Oskiftade dödsbon").
+- **A form's last page says `hasMore: false` and still names a cursor.** The client stops on `hasMore`.
+- **Twenty rows of form 84 were 44 814 bytes as sent**, with up to 26 industry entries a row.
+
+### The first attempt
+
+At head `2fd5834df` SCB stopped the run with **429 and `Retry-After: 600` on its sixth call**; the five before it were 200. All six left within half a second: the limiter was 0091's sliding window of 6 permits per 10 seconds, which holds an average and allows a burst. Nothing was fetched or written, and the sweep was skipped with `source-stopped-429`. The limiter was replaced (D9, `3b5cb70f9`).
+
+### The dev run
+
+At head `3b5cb70f9`, by the stack-owner against the dev Postgres, the key through `ScbRegister__ApiKey_FILE`, 07:16 to 07:27 UTC:
+
+- **302 calls, all HTTP 200.** No 429, 401 or 403. 262 pages. 10.9 minutes.
+- **The legal forms' counts sum to the register's count: 1 831 625.** 35 forms counted, 33 walked, and every walked form returned exactly the rows SCB counted. The dataset date was the same at the start and at the end.
+- **The ingest filter dropped no row**, on any of its four causes, in any legal form. **`ScbSweepGate.MaxFilterExclusions` therefore stays `0`**: a run in which the filter drops one row differs from the measured one, and does not sweep.
+- **1 187 282 rows fetched and upserted.** The sweep ran and deregistered 8 408.
+- **After the run** `company_register` holds 1 205 452 rows: 793 312 Active and 412 140 Deregistered, the latter including every entity SCB itself reports as never or no longer operating. The personnummer check of the runbook returns 0.
+- **Org.nr beginning with 1:** 2 483 rows as before the run, now 107 Active and 2 376 Deregistered. The 107 were delivered in this run by a walked legal form. The table stores no legal form, so which forms is not measured.
+- **The run's log:** 0 occurrences of the key; 0 lines with ten digits in a row outside logger headers. The runbook's second check counted other jobs' ten-digit event ids at first and is corrected.
+- **`MaxPageBytes` (32 MiB) held for all 262 pages.** The client logs no page size, so the largest page is not measured.
+
+| Legal form | SCB's count | Rows fetched |
+|---|---:|---:|
+| 10 | 642 383 | never requested |
+| 21 | 7 868 | 7 868 |
+| 22 | 178 | 178 |
+| 23 | 1 047 | 1 047 |
+| 31 | 36 160 | 36 160 |
+| 32 | 0 | 0 |
+| 41 | 48 | 48 |
+| 42 | 94 | 94 |
+| 43 | 5 | 5 |
+| 49 | 833 352 | 833 352 |
+| 51 | 10 970 | 10 970 |
+| 53 | 33 775 | 33 775 |
+| 54 | 116 | 116 |
+| 55 | 2 | 2 |
+| 61 | 167 769 | 167 769 |
+| 62 | 40 046 | 40 046 |
+| 63 | 2 142 | 2 142 |
+| 71 | 628 | 628 |
+| 72 | 21 367 | 21 367 |
+| 81 | 256 | 256 |
+| 82 | 290 | 290 |
+| 83 | 178 | 178 |
+| 84 | 20 | 20 |
+| 85 | 0 | 0 |
+| 87 | 48 | 48 |
+| 88 | 1 | 1 |
+| 89 | 0 | 0 |
+| 91 | 1 960 | never requested |
+| 92 | 102 | 102 |
+| 93 | 44 | 44 |
+| 94 | 52 | 52 |
+| 95 | 24 | 24 |
+| 96 | 27 877 | 27 877 |
+| 98 | 2 766 | 2 766 |
+| 99 | 57 | 57 |
+| **Sum** | **1 831 625** | **1 187 282** |
+
+Not measured: anything on the production box, which ran nothing.
 
 ## Alternatives considered
 
@@ -190,10 +254,9 @@ Rejected by `senior-cto-advisor` (verdict 8), for the reason in the Context. The
 - The wire carries personal contact details of legal entities' rows that the register does not keep, and a legal form beyond 10 and 91 may carry a natural person's. The typed records and the filter are the whole defence. The DPIA addendum that weighs this is not yet approved (D12).
 - The sync depends on one key that is personal to Klas and expires. The production box serves a frozen copy and runs no sync until activation (D12).
 - The blind spot of D10 is accepted. It is not measured and nothing in this change measures it.
-- The threshold of D6 is provisional, and at `0` a single dropped row stops the sweep for the run.
-- Every `reklamsparr` is true until the code tables are recorded (Measured values).
+- The threshold of D6 is `0`, so a single dropped row stops the sweep for the run.
 - The terms carry no version, so a change in them is known only if SCB writes.
-- The run's length on the new API, and its fit with the API's nightly unavailability, are not measured.
+- One run's length is measured, in dev. How a run on the box's schedule sits against the API's nightly unavailability is not.
 
 ## Implementation
 

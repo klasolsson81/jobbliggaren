@@ -169,10 +169,14 @@ Two checks on the captured console file, each printing one number, and each must
 
 ```bash
 # Occurrences of the key in the log. The key is read from its file inside the command.
-grep -c -F -f "$KEY_FILE" "$LOG" || true
-# Lines holding ten digits in a row: an org.nr or a personnummer.
-grep -c -E '[0-9]{10}' "$LOG" || true
+grep -c -F -f <(tr -d '\r\n' < "$KEY_FILE") "$LOG" || true
+# Lines holding ten digits in a row: an org.nr or a personnummer. A logger's header line
+# ("info: Some.Category[1234567890]") is left out first: other jobs' event ids are ten digits long.
+grep -v -E '^[a-z]{4}: [A-Za-z0-9_.]+\[[0-9]+\][[:space:]]*$' "$LOG" | grep -c -E '[0-9]{10}' || true
 ```
+
+The Worker runs every other recurring job too, and all of them write to the same console. If the
+second check prints a number above 0, count the lines per logger before reading any of them.
 
 ### If a walked legal form reports `excludedPnr` above 0
 
@@ -239,7 +243,7 @@ repository changes.
 
 The run stops at once and is not retried. Do not re-trigger immediately. The log line carries
 SCB's `Retry-After` in seconds when SCB sent one. Find out why before running again: is another
-process using the same key, or has SCB changed its quota? Lowering the throttle is a reviewed
+process using the same key, or has SCB changed its quota? Changing the pace is a reviewed
 change to `DependencyInjection.cs`, not a setting.
 
 ### A failed legal form, a gap, or a drift line

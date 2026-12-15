@@ -13,10 +13,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * `/mina-sidor/notiser` (#1891, #2107): the e-mail switches, both notification consents and the
- * cadence they share. The notification mails' Art. 7(3) withdrawal link lands here
- * (`EmailTemplates.cs`), and `NotificationMailLinksLandOnServedRoutesTests` reads this file's path
- * to prove it.
+ * `/mina-sidor/notiser`, E-postnotiser (#1891, #2107, #2402): the e-mail switches, the followed-company mail consent
+ * (row 8) and the cadence they share. The notification mails' settings link lands here (`EmailTemplates.cs`), and
+ * `NotificationMailLinksLandOnServedRoutesTests` reads this file's path to prove it. It is row 8's Art. 7(3)
+ * withdrawal; row 7, the matching consent, is withdrawn on Matchning since #2402.
  */
 export default async function MinaSidorNotiserPage() {
   const user = await getServerSession();
@@ -32,13 +32,10 @@ export default async function MinaSidorNotiserPage() {
         {profileResult.kind === "ok" ? (
           <NotificationsSection
             initialMailEnabled={profileResult.data.notificationMailEnabled}
-            initialMatchEnabled={profileResult.data.backgroundMatchNotificationsEnabled}
+            matchConsent={profileResult.data.backgroundMatchNotificationsEnabled}
             initialTopMatchEnabled={profileResult.data.topMatchMailEnabled}
             initialSummaryEnabled={profileResult.data.matchSummaryMailEnabled}
             initialFollowEnabled={profileResult.data.followedCompanyNotificationsEnabled}
-            initialFeedMatchesEnabled={profileResult.data.notificationFeedMatchesEnabled}
-            initialFeedFollowedAdsEnabled={profileResult.data.notificationFeedFollowedAdsEnabled}
-            initialFeedCriterionAdsEnabled={profileResult.data.notificationFeedCriterionAdsEnabled}
             initialCadence={profileResult.data.digestCadence}
           />
         ) : (

@@ -3964,6 +3964,25 @@ a.jp-hero__quicklink:hover {
   opacity: 0.55;
   cursor: not-allowed;
 }
+/* A switch whose save is in flight (#2402, as .jp-segment's #2353): announced as unavailable and deaf to input, but
+   focusable and not dimmed, so the value it is saving stays readable. */
+.jp-togglerow__switch[aria-disabled="true"] {
+  cursor: progress;
+}
+/* The switch is 36×20, so an invisible ::before gives it the house hit area without the glyph growing: 32px, 44px at
+   ≤768 (DESIGN.md §5; #1885's idiom). The insets count from the padding box (34×18), because the switch's 1px border
+   sits outside it. Here and not in (app)/app.css: the notification bell's settings view renders ToggleRows in the
+   shell, which (admin) mounts without app.css (#2402). */
+.jp-togglerow__switch::before {
+  content: "";
+  position: absolute;
+  inset: -7px 0;
+}
+@media (max-width: 768px) {
+  .jp-togglerow__switch::before {
+    inset: -13px -5px;
+  }
+}
 .jp-togglerow__switch[data-checked="true"] {
   background: var(--jp-accent-800);
   border-color: var(--jp-accent-800);
@@ -5007,20 +5026,33 @@ a.jp-hero__quicklink:hover {
   --jp-leaf-900: #0B2A1E;
   --jp-follow: #3E6C74;
   --jp-follow-bg: #E2EEF0;
+  /* "Rensa alla"'s .jp-btn--danger (#2402). The aliases are computed on :root, so they arrive as dark values and are
+     declared again against the pinned light pair, as the header does with --jp-focus. */
+  --jp-danger: #BE1B1B;
+  --jp-danger-bg: #FBE0E0;
+  --jp-danger-50: var(--jp-danger-bg);
+  --jp-danger-600: var(--jp-danger);
+  --jp-danger-700: var(--jp-danger);
 }
 [data-theme="dark"] .jp-notif .jp-matchchip--high {
   color: var(--jp-on-fill);
 }
 .jp-notif__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px 12px;
   padding: 12px 14px;
   border-bottom: 1px solid var(--jp-border-soft);
 }
-.jp-notif__titles { min-width: 0; }
+/* #2402 — the head in rows: the heading with the gear on its right, the count, then the action row (or the clear's
+   confirm in its place). The gear is pulled into the head's padding, as the row's X is, so it adds no height. */
+.jp-notif__titlerow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.jp-notif__titlerow > .jp-icon-btn { margin: -8px -8px -8px 0; }
+@media (max-width: 768px) {
+  .jp-notif__titlerow > .jp-icon-btn { margin-block: -8px -12px; }
+}
 .jp-notif__title {
   font-size: var(--text-body);
   font-weight: var(--jp-fw-semibold);
@@ -5031,12 +5063,80 @@ a.jp-hero__quicklink:hover {
   font-size: var(--text-body-sm);
   color: var(--jp-ink-2);
 }
+.jp-notif__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 8px;
+}
+/* The clear's confirm replaces the action row; the list stays in view under it. */
+.jp-notif__confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+.jp-notif__confirm-question {
+  font-size: var(--text-body-sm);
+  font-weight: var(--jp-fw-semibold);
+  color: var(--jp-ink-1);
+}
+.jp-notif__confirm-text {
+  margin: 0;
+  font-size: var(--text-body-sm);
+  color: var(--jp-ink-1);
+}
+.jp-notif__confirm .jp-notif__actions { margin-top: 4px; }
+/* A button whose label changes while it works keeps its width: both labels share one grid cell and the one not shown
+   holds the space without being seen or read. */
+.jp-notif__swap { display: inline-grid; }
+.jp-notif__swap > * { grid-area: 1 / 1; }
+.jp-notif__swap > [aria-hidden="true"] { visibility: hidden; }
 .jp-notif__notice {
   margin: 0;
   padding: 10px 14px;
   border-bottom: 1px solid var(--jp-border-soft);
   font-size: var(--text-body-sm);
   color: var(--jp-ink-1);
+}
+/* A refused save under its switch in the settings view: the notice's text, without its band. */
+.jp-notif__notice--inline {
+  margin-top: 6px;
+  padding: 0;
+  border-bottom: 0;
+}
+/* #2402 — the settings view: "Visa notiser" with a hairline under it, the group "Notiser om", then "Bara Toppmatch". */
+.jp-notif__settings {
+  padding: 12px 14px 16px;
+}
+.jp-notif__setting > .jp-togglerow { padding-block: 0; }
+.jp-notif__setting + .jp-notif__setting { margin-top: 12px; }
+@media (max-width: 768px) {
+  .jp-notif__setting + .jp-notif__setting { margin-top: 28px; }
+}
+.jp-notif__setting--master {
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--jp-border-soft);
+}
+.jp-notif__setting--master:last-child {
+  padding-bottom: 0;
+  margin-bottom: 0;
+  border-bottom: 0;
+}
+.jp-notif__setting--master .jp-togglerow__label { font-weight: var(--jp-fw-semibold); }
+.jp-notif__setting .jp-togglerow__desc { color: var(--jp-ink-1); }
+.jp-notif__group-title {
+  margin: 0 0 8px;
+  font-size: var(--text-body-sm);
+  font-weight: var(--jp-fw-semibold);
+  color: var(--jp-ink-1);
+}
+.jp-notif__group + .jp-notif__setting {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--jp-border-soft);
 }
 .jp-notif__body {
   flex: 1 1 auto;

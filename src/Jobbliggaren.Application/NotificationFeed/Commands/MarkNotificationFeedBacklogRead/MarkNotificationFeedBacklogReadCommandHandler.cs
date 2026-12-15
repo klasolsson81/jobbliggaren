@@ -6,8 +6,8 @@ using Mediator;
 namespace Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogRead;
 
 /// <summary>
-/// #2130 — hands the backlog mark to the source of the kind, which reads the type's own off-stamp and marks the rows
-/// created after it. Set-based and committed on its own; it only READS the <c>JobSeeker</c>, so it is not a writer.
+/// #2130 — hands the backlog mark to the source of the kind, which reads the off-stamps that hide its rows and marks
+/// the rows created after the earliest one set. Set-based and committed on its own; it only READS the <c>JobSeeker</c>, so it is not a writer.
 /// </summary>
 public sealed class MarkNotificationFeedBacklogReadCommandHandler(IAppDbContext db, ICurrentUser currentUser)
     : ICommandHandler<MarkNotificationFeedBacklogReadCommand, Result>

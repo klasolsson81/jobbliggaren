@@ -39,8 +39,28 @@ export const notificationFeedSourceSchema = z.object({
 });
 export type NotificationFeedSource = z.infer<typeof notificationFeedSourceSchema>;
 
+/**
+ * #2402 — what reaches the bell, as the bell's own settings view shows it. Derived values only: no stamp and no
+ * consent time ever reaches the browser. `matches` and `nonTopMatches` are `null` while the matching consent is off,
+ * which is how the view knows to show neither switch, with no line about why. `nonTopMatches: true` means Bra match
+ * and Stark match reach the bell, so the view's "Bara Toppmatch" is checked when it is `false`.
+ */
+export const notificationFeedSettingsSchema = z.object({
+  enabled: z.boolean(),
+  matches: z.boolean().nullable(),
+  nonTopMatches: z.boolean().nullable(),
+  followedCompanyAds: z.boolean(),
+  companyWatchCriterionAds: z.boolean(),
+});
+export type NotificationFeedSettings = z.infer<typeof notificationFeedSettingsSchema>;
+
+/**
+ * `settings` is optional, and stays optional (ADR 0175 D9's reason, ParallelChange): an API that does not send it yet
+ * gives today's bell, without the gear, rather than a bell that fails to parse every answer.
+ */
 export const notificationFeedSchema = z.object({
   items: z.array(notificationFeedItemSchema),
   sources: z.array(notificationFeedSourceSchema),
+  settings: notificationFeedSettingsSchema.optional(),
 });
 export type NotificationFeed = z.infer<typeof notificationFeedSchema>;

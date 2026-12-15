@@ -29,7 +29,9 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 ///   (ADR 0175 D8); <see cref="NotificationFeedSourceKind"/>'s order is that precedence, and no source reads a lower
 ///   one;</item>
 /// <item>it is read under the legal ground its rows were produced under (a consent-produced source is
-///   gated on that consent at read time), and only while the user's own switch for the type is on;</item>
+///   gated on that consent at read time), and only while the user's switch for the whole bell and the user's own
+///   switch for the type are both on (#2402); the match source also keeps a match below Top out while the user has
+///   asked for Top matches only;</item>
 /// <item>it is stateless: one instance serves every request, and anything per request travels in
 ///   <see cref="NotificationFeedReadContext"/>.</item>
 /// </list>

@@ -7,6 +7,7 @@ using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchScan;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
+using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogRead;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Mediator;
@@ -114,6 +115,59 @@ public class JobSeekerWriterReplayGuardTests
         committing.ShouldBeEmpty(
             "These marked handlers commit before the unit of work does: " + string.Join(", ", committing));
     }
+
+    // #2402 (dotnet-architect): a bell mark commits on its own (ExecuteUpdate) one call below the handler, inside a source,
+    // so the sweep above cannot see it from a marked handler's own IL. A replayed handler therefore reaches no bell marker
+    // at all, by type, method or field: the switch-on backlog is composed in the endpoint, before the command.
+    [Fact]
+    public void A_marked_command_handler_never_reaches_a_bell_marker()
+    {
+        using var module = ModuleDefinition.ReadModule(typeof(IAppDbContext).Assembly.Location);
+        var markers = BellMarkerTypeNames(module);
+        markers.ShouldContain("Jobbliggaren.Application.NotificationFeed.Sources.MatchFeedSource");
+
+        // Positive control: the backlog mark's own handler reaches one, so the sweep sees what it guards.
+        MethodsIncludingNestedTypes(module.GetType(typeof(MarkNotificationFeedBacklogReadCommandHandler).FullName!))
+            .Any(method => ReachesABellMarker(method, markers))
+            .ShouldBeTrue("the sweep must see a handler that reaches a bell marker");
+
+        var reaching = MarkedHandlers()
+            .Where(handler => MethodsIncludingNestedTypes(module.GetType(handler.FullName!))
+                .Any(method => ReachesABellMarker(method, markers)))
+            .Select(handler => handler.Name)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+
+        reaching.ShouldBeEmpty(
+            "These marked handlers reach a bell marker, whose write commits before the unit of work does: "
+            + string.Join(", ", reaching));
+    }
+
+    private const string BellMarkerInterface = "Jobbliggaren.Application.NotificationFeed.Sources.INotificationFeedReadMarker";
+
+    private static HashSet<string> BellMarkerTypeNames(ModuleDefinition module)
+    {
+        var names = module.GetTypes()
+            .Where(type => type.Interfaces.Any(i => i.InterfaceType.FullName == BellMarkerInterface))
+            .Select(type => type.FullName)
+            .ToHashSet(StringComparer.Ordinal);
+        names.Add(BellMarkerInterface);
+        names.Add("Jobbliggaren.Application.NotificationFeed.Sources.NotificationFeedSources");
+        return names;
+    }
+
+    private static bool ReachesABellMarker(MethodDefinition method, HashSet<string> markers) =>
+        method.HasBody
+        && method.Body.Instructions.Any(instruction => instruction.Operand switch
+        {
+            MethodReference target => NamesABellMarker(target.DeclaringType, markers),
+            FieldReference field => NamesABellMarker(field.DeclaringType, markers) || NamesABellMarker(field.FieldType, markers),
+            TypeReference type => NamesABellMarker(type, markers),
+            _ => false,
+        });
+
+    private static bool NamesABellMarker(TypeReference? type, HashSet<string> markers) =>
+        type is not null && markers.Contains(type.FullName);
 
     private static List<Type> MarkedHandlers()
     {

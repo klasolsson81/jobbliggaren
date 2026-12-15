@@ -10,14 +10,11 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "mailLabel": "Email notifications",
+    "mailLabel": "Get email notifications",
     "mailPaused": "Not sent while email notifications are off.",
     "matchesTitle": "Matches",
-    "feedMatchesLabel": "New matches as in-app notifications",
-    "followTitle": "Companies you follow",
-    "feedFollowedAdsLabel": "New job ads as in-app notifications",
-    "criterionTitle": "Industry watches",
-    "feedCriterionAdsLabel": "New job ads from industry watches as in-app notifications"
+    "matchOffWhere": "You turn matching off under <matchning>Matching</matchning>.",
+    "followTitle": "Companies you follow"
   },
   "backgroundMatch": {
     "toggleLabel": "Match new job ads for me",
@@ -55,6 +52,9 @@
   },
   "logout": {
     "action": "Log out"
+  },
+  "matchConsent": {
+    "title": "Matching new job ads"
   },
   "matchPrefs": {
     "title": "Matching",

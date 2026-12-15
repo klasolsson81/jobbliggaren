@@ -186,20 +186,12 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-settings-control__status + .jp-settings-group__message {
   margin-top: 8px;
 }
-
-/* ToggleRow's switch is 36×20, so an invisible ::before gives it the house hit area without
-   the glyph growing: 32px in-app, 44px at ≤768 (DESIGN.md §5; #1885's idiom). The insets count
-   from the padding box (34×18), because the switch's 1px border sits outside it. The base rule
-   lives in globals.css; every ToggleRow renders under (app), so this one is scoped here. */
-.jp-togglerow__switch::before {
-  content: "";
-  position: absolute;
-  inset: -7px 0;
+/* E-postnotiser's line naming where matching is turned off (#2402) can stand right under its group's heading. */
+.jp-settings-group__title + .jp-settings-control__status {
+  margin-top: 0;
 }
-@media (max-width: 768px) {
-  .jp-togglerow__switch::before {
-    inset: -13px -5px;
-  }
+.jp-settings-control__status + .jp-settings-control {
+  margin-top: 16px;
 }
 
 /* ── Matchning: five parts, each a .jp-settings-group (#1918) ──

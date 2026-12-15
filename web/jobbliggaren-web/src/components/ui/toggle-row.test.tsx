@@ -64,4 +64,35 @@ describe("ToggleRow (F6 Prompt 2)", () => {
     fireEvent.click(sw);
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  // #2402 (as Segment's #2353): a pending switch stays focusable, is announced as unavailable and ignores input.
+  it("pending: aria-disabled, never disabled, keeps focus and ignores a click and a key", () => {
+    const onChange = vi.fn();
+    render(<ToggleRow label="Visa notiser" checked={true} onChange={onChange} pending />);
+    const sw = screen.getByRole("switch", { name: "Visa notiser" });
+    sw.focus();
+
+    fireEvent.click(sw);
+    fireEvent.keyDown(sw, { key: " " });
+
+    expect(sw).toHaveAttribute("aria-disabled", "true");
+    expect(sw).not.toBeDisabled();
+    expect(sw).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("without pending carries no aria-disabled", () => {
+    render(<ToggleRow label="Visa notiser" checked={true} onChange={() => {}} />);
+    expect(screen.getByRole("switch")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("groupLabelId: the group's visible name is read before the label", () => {
+    render(
+      <div>
+        <p id="group-title">Notiser om</p>
+        <ToggleRow label="Matchningar" checked={false} onChange={() => {}} groupLabelId="group-title" />
+      </div>,
+    );
+    expect(screen.getByRole("switch")).toHaveAccessibleName("Notiser om Matchningar");
+  });
 });

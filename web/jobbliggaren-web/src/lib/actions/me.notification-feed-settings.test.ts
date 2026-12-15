@@ -3,7 +3,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // ADR 0168 (#2130), ADR 0175 D8 (#1663): the three switches for what reaches the bell. They are delivery choices,
 // never consents (security V3): each action forwards only its own `{ enabled }`, refuses a body carrying anything
 // else (a Server Action is a public endpoint, and a tab on an earlier build can post a combined body), and touches
-// no consent's or mail pause's write. The translator mock returns `namespace.key`.
+// no consent's or mail pause's write. Since #2402 they sit in the bell's own settings view, which reads the feed
+// again itself, so none revalidates a page. The translator mock returns `namespace.key`.
 
 const {
   matchesApiMock,
@@ -90,13 +91,13 @@ describe.each([
   ],
 ])("%s", (_name, action, api, siblingApis, copy) => {
   it.each([true, false])(
-    "forwards exactly {enabled: %s} through its own write alone and revalidates the page",
+    "forwards exactly {enabled: %s} through its own write alone and revalidates nothing",
     async (enabled) => {
       expect(await action({ enabled })).toEqual({ success: true });
 
       expect(api).toHaveBeenCalledExactlyOnceWith({ enabled });
       for (const other of [...siblingApis, ...OTHER_WRITES]) expect(other).not.toHaveBeenCalled();
-      expect(revalidatePathMock).toHaveBeenCalledWith("/mina-sidor/notiser");
+      expect(revalidatePathMock).not.toHaveBeenCalled();
     },
   );
 

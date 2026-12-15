@@ -921,10 +921,10 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
 
     // ── T7: the two buckets' wiring ─────────────────────────────────────────────────────────
 
-    // B9: one bucket for the five switches, 20 tokens, QueueLimit 0; me-write (which carries the Art. 7(3) withdrawals) is
-    // never drawn on. The shared factory leaves the production numbers on this policy.
+    // B9: one bucket for the five switches, 20 tokens, QueueLimit 0; consent-write (which carries the Art. 7(3)
+    // withdrawals, #2413) is never drawn on. The shared factory leaves the production numbers on this policy.
     [Fact]
-    public async Task The_five_switches_share_one_bucket_of_twenty_that_never_starves_me_write()
+    public async Task The_five_switches_share_one_bucket_of_twenty_that_never_starves_a_consent_withdrawal()
     {
         var (client, _) = await RegisterUserAsync(factory, "bucket-settings", Ct);
         string[] paths =
@@ -945,7 +945,7 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
         rejected.ShouldNotBeNull("the 21st save in a burst is refused");
         rejected.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(ReplenishmentPeriod(new RateLimitingOptions().NotificationFeedSettings));
         (await client.PutAsJsonAsync("/api/v1/me/background-match-notification-consent", new { enabled = false }, Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.NoContent, "the consent's withdrawal is on me-write, never on this bucket");
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent, "the consent's withdrawal is on consent-write, never on this bucket");
     }
 
     // B9: "Rensa alla" has its own bucket, 6 tokens, QueueLimit 0; the X and "Markera alla" are never drawn on.

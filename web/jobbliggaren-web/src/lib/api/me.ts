@@ -95,13 +95,14 @@ export function updateFollowedCompanyNotificationConsent(input: {
 }
 
 /**
- * ADR 0164 (#2107) — pauses or resumes every notification mail. Writes no consent:
- * switching it on lifts only the pause. The body carries only `{ enabled }`.
+ * #2413 — sets the current user's e-mail consent, the channel every notification mail passes
+ * through (GDPR Art. 6(1)(a)/7, default OFF; turning it off is the Art. 7(3) withdrawal). A
+ * consent of its own beside the two above, hence its own endpoint. The body carries only `{ enabled }`.
  */
-export function updateNotificationMail(input: {
+export function updateNotificationMailConsent(input: {
   enabled: boolean;
 }): Promise<ApiResult<void>> {
-  return putNotificationSetting("/api/v1/me/notification-mail", {
+  return putNotificationSetting("/api/v1/me/notification-mail-consent", {
     enabled: input.enabled,
   });
 }

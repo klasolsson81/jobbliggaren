@@ -101,8 +101,7 @@ public interface IEmailSender
     /// aldrig en grad-label/siffra/CV-data eller org.nr (ADR 0087 D8 — personnummer-formad org.nr
     /// surfas aldrig; följnings-mejlet visar det publika företagsNAMNET). Mottagar-adressen bärs
     /// separat i <paramref name="toEmail"/>; mallen lägger en OBLIGATORISK inställnings-/
-    /// avregistreringslänk (GDPR Art. 7(3)). Consent-grindas av anroparen (den SEPARATA
-    /// FollowedCompanyNotificationsEnabled-flaggan, opt-in OFF default).
+    /// avregistreringslänk (GDPR Art. 7(3)). Consent-grindas av anroparen.
     /// <para>
     /// Dubbel-leverans förhindras av samma claim-then-send-spine som matchnings-vägen (ADR 0124).
     /// </para>

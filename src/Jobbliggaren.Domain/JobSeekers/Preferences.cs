@@ -28,22 +28,32 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// deserializes the missing keys to OFF (no data migration; the back-compat test covers it).
 /// </para>
 /// <para>
-/// <b>ADR 0164 (#2107) — the e-mail pauses.</b> <see cref="NotificationMailOffAt"/> pauses every
-/// notification mail; <see cref="TopMatchMailOffAt"/> and <see cref="MatchSummaryMailOffAt"/> pause one
-/// mail type each. They are delivery choices inside the consents above, never a consent or a withdrawal:
-/// a pause leaves both consents, the matching and the in-app surfaces untouched. Each is a stamp whose
-/// <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the CLR
-/// default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as
-/// off on every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetNotificationMail"/>,
-/// <see cref="JobSeeker.SetTopMatchMail"/> and <see cref="JobSeeker.SetMatchSummaryMail"/>.
+/// <b>#2413 — the e-mail consent (GDPR Art. 6(1)(a)/7), a consent of its own.</b>
+/// <see cref="NotificationMailConsentEnabled"/> defaults <c>false</c>: no notification mail is sent before the user
+/// grants it, whatever the two purpose consents above say. It carries its own evidence pair,
+/// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
+/// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
+/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else.
+/// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
+/// account's background-match consent, whose text named e-mail when it was given: only that migration writes it, and
+/// no code clears or rewrites it.
+/// </para>
+/// <para>
+/// <b>ADR 0164 (#2107) — the mail-type pauses.</b> <see cref="TopMatchMailOffAt"/> and
+/// <see cref="MatchSummaryMailOffAt"/> pause one mail type each. They are delivery choices inside the consents above,
+/// never a consent or a withdrawal: a pause leaves every consent, the matching and the in-app surfaces untouched. Each
+/// is a stamp whose <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the
+/// CLR default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as off on
+/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/> and
+/// <see cref="JobSeeker.SetMatchSummaryMail"/>.
 /// </para>
 /// <para>
 /// <b>ADR 0168 (#2130), ADR 0175 D8 (#1663) — what reaches the notification bell.</b>
 /// <see cref="NotificationFeedMatchesOffAt"/>, <see cref="NotificationFeedFollowedAdsOffAt"/> and
 /// <see cref="NotificationFeedCriterionAdsOffAt"/> switch one notification type off in the bell, with the same
 /// shape as the mail pauses: a stamp whose <c>null</c> means on. They decide only what reaches the bell — never
-/// a consent, a withdrawal, an e-mail, or what Översikt and the lists show — and the bell ignores the mail
-/// pauses in turn (ADR 0164 D1). Mutated only via <see cref="JobSeeker.SetNotificationFeedMatches"/>,
+/// a consent, a withdrawal, an e-mail, or what Översikt and the lists show — and the bell ignores the e-mail
+/// consent and the mail pauses in turn (ADR 0164 D1). Mutated only via <see cref="JobSeeker.SetNotificationFeedMatches"/>,
 /// <see cref="JobSeeker.SetNotificationFeedFollowedAds"/> and <see cref="JobSeeker.SetNotificationFeedCriterionAds"/>.
 /// </para>
 /// <para>
@@ -70,6 +80,11 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// ignores the now-unmapped <c>EmailNotifications</c>/<c>WeeklySummary</c> keys still present
 /// in pre-TD-115 jsonb rows (no migration needed; proven by the back-compat test).
 /// </para>
+/// <para>
+/// #2413: <c>NotificationMailOffAt</c>, the pause of every notification mail (ADR 0164), was RETIRED when the e-mail
+/// consent took its place, and the #2413 migration purged the key from every row. Never reuse any of the three retired
+/// names: a row restored from an older backup may still carry them.
+/// </para>
 /// </summary>
 public sealed record Preferences(
     string Language = "sv",
@@ -80,7 +95,6 @@ public sealed record Preferences(
     bool FollowedCompanyNotificationsEnabled = false,
     DateTimeOffset? FollowedCompanyNotificationConsentAt = null,
     DateTimeOffset? FollowedCompanyNotificationConsentWithdrawnAt = null,
-    DateTimeOffset? NotificationMailOffAt = null,
     DateTimeOffset? TopMatchMailOffAt = null,
     DateTimeOffset? MatchSummaryMailOffAt = null,
     DateTimeOffset? NotificationFeedMatchesOffAt = null,
@@ -88,4 +102,8 @@ public sealed record Preferences(
     DateTimeOffset? JuniorQuickLinkOffAt = null,
     DateTimeOffset? NotificationFeedCriterionAdsOffAt = null,
     DateTimeOffset? NotificationFeedOffAt = null,
-    DateTimeOffset? NotificationFeedNonTopMatchesOffAt = null);
+    DateTimeOffset? NotificationFeedNonTopMatchesOffAt = null,
+    bool NotificationMailConsentEnabled = false,
+    DateTimeOffset? NotificationMailConsentAt = null,
+    DateTimeOffset? NotificationMailConsentWithdrawnAt = null,
+    DateTimeOffset? NotificationMailConsentCarriedOverAt = null);

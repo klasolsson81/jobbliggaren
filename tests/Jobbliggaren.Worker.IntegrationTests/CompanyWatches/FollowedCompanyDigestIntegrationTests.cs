@@ -503,6 +503,7 @@ public class FollowedCompanyDigestIntegrationTests(WorkerTestFixture fixture)
         jobSeeker.SetDigestCadence(cadence, clock);
         if (followConsent)
             jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
+        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
 
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);

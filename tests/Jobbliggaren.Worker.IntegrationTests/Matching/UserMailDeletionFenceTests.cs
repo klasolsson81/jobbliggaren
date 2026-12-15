@@ -6,9 +6,9 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Security;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
-using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
@@ -45,7 +45,7 @@ namespace Jobbliggaren.Worker.IntegrationTests.Matching;
 public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
 {
     public enum MailArm { TopDirect, MatchDigest, FollowDigest }
-    public enum Pause { AllNotificationMail, OwnMailType }
+    public enum MailStop { MailConsentWithdrawn, OwnMailTypePaused }
 
     private static readonly DateTimeOffset Now = new(2025, 4, 7, 6, 0, 0, TimeSpan.Zero);
     // The tracked taxonomy snapshot's software/system-development occupation group.
@@ -153,23 +153,23 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
         (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Queued");
     }
 
-    // security-auditor V1 (ADR 0164, #2107): the fence after the claim is each mail's gate, so a pause of
-    // every notification mail, or of the mail's own type, committed after the claim stops the send. The
-    // follow mail has no type switch of its own. The pause is the real command's handler, in its own context.
+    // security-auditor V1 (ADR 0164, #2107; #2413 T2): the fence after the claim is each mail's gate, so a withdrawal of
+    // the e-mail consent, or a pause of the mail's own type, committed after the claim stops the send. The follow mail
+    // has no type switch of its own. The change is the real command's handler, in its own context.
     [Theory]
-    [InlineData(MailArm.TopDirect, Pause.AllNotificationMail)]
-    [InlineData(MailArm.TopDirect, Pause.OwnMailType)]
-    [InlineData(MailArm.MatchDigest, Pause.AllNotificationMail)]
-    [InlineData(MailArm.MatchDigest, Pause.OwnMailType)]
-    [InlineData(MailArm.FollowDigest, Pause.AllNotificationMail)]
-    public async Task RunAsync_ShouldLeaveTheClaimQueuedAndSendOnlyToLiveControl_WhenAPauseCommitsAfterTheClaim(
-        MailArm arm, Pause pause)
+    [InlineData(MailArm.TopDirect, MailStop.MailConsentWithdrawn)]
+    [InlineData(MailArm.TopDirect, MailStop.OwnMailTypePaused)]
+    [InlineData(MailArm.MatchDigest, MailStop.MailConsentWithdrawn)]
+    [InlineData(MailArm.MatchDigest, MailStop.OwnMailTypePaused)]
+    [InlineData(MailArm.FollowDigest, MailStop.MailConsentWithdrawn)]
+    public async Task RunAsync_ShouldLeaveTheClaimQueuedAndSendOnlyToLiveControl_WhenAStopCommitsAfterTheClaim(
+        MailArm arm, MailStop stop)
     {
         var scenario = await SeedAsync(arm);
         var pausing = new InterleaveAfterThePersistedClaim<bool>(scenario.Target.UserId, async ct =>
         {
             var queued = await StatusAsync(scenario, scenario.Target, ct) == "Queued";
-            return (queued, await PauseAsync(scenario, pause, ct));
+            return (queued, await StopAsync(scenario, stop, ct));
         });
         var sender = Substitute.For<IEmailSender>();
 
@@ -188,6 +188,28 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
 
         SendsFor(sender, scenario.Target).ShouldBe(0);
         (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Queued");
+    }
+
+    // #2413 (T2): a withdrawal of the e-mail consent committed before the run keeps the target out of the due set, so its
+    // row is never claimed; for the Toppmatch the scan still writes the row, which waits in the app.
+    [Theory]
+    [InlineData(MailArm.TopDirect)]
+    [InlineData(MailArm.MatchDigest)]
+    [InlineData(MailArm.FollowDigest)]
+    public async Task RunAsync_ShouldNeverClaimTheTargetAndSendOnlyToLiveControl_WhenTheMailConsentIsWithdrawnBeforeTheDueSet(
+        MailArm arm)
+    {
+        var scenario = await SeedAsync(arm);
+        (await StopAsync(scenario, MailStop.MailConsentWithdrawn, Ct)).ShouldBeTrue();
+        var sender = Substitute.For<IEmailSender>();
+
+        await RunAsync(scenario, sender, interceptor: null);
+        await RunAsync(scenario, sender, interceptor: null);
+
+        SendsFor(sender, scenario.Target).ShouldBe(0);
+        SendsFor(sender, scenario.Control).ShouldBe(1);
+        (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Pending");
+        (await StatusAsync(scenario, scenario.Control, Ct)).ShouldBe("Sent");
     }
 
     private async Task<Scenario> SeedAsync(MailArm arm)
@@ -267,6 +289,9 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
             profile.Preferences.NotificationConsentWithdrawnAt.ShouldBeNull();
         }
 
+        profile.UpdateNotificationMailConsent(enabled: true, clock);
+        NotificationConsent.NotificationMail.IsSatisfiedBy(profile).ShouldBeTrue();
+
         profile.DeletedAt.ShouldBeNull();
         db.JobSeekers.Add(profile);
         await db.SaveChangesAsync(Ct);
@@ -332,9 +357,9 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
             && stored.Preferences.NotificationConsentWithdrawnAt == Now;
     }
 
-    // True when the pause is stored at the run's clock and the arm's consent still stands: a pause is never a
-    // withdrawal (security-auditor V3).
-    private async Task<bool> PauseAsync(Scenario scenario, Pause pause, CancellationToken ct)
+    // True when the stop is stored at the run's clock and the arm's purpose consent still stands: neither a mail-type pause
+    // nor a withdrawal of the e-mail consent withdraws a purpose consent (security-auditor V3, #2413).
+    private async Task<bool> StopAsync(Scenario scenario, MailStop stop, CancellationToken ct)
     {
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -342,22 +367,22 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
         owner.UserId.Returns(scenario.Target.UserId);
         owner.IsAuthenticated.Returns(true);
         var clock = new FixedClock(Now);
-        var handled = (pause, scenario.Arm) switch
+        var handled = (stop, scenario.Arm) switch
         {
-            (Pause.AllNotificationMail, _) => await new SetNotificationMailCommandHandler(db, owner, clock)
-                .Handle(new SetNotificationMailCommand(Enabled: false), ct),
-            (Pause.OwnMailType, MailArm.TopDirect) => await new SetTopMatchMailCommandHandler(db, owner, clock)
+            (MailStop.MailConsentWithdrawn, _) => await new UpdateNotificationMailConsentCommandHandler(db, owner, clock)
+                .Handle(new UpdateNotificationMailConsentCommand(Enabled: false), ct),
+            (MailStop.OwnMailTypePaused, MailArm.TopDirect) => await new SetTopMatchMailCommandHandler(db, owner, clock)
                 .Handle(new SetTopMatchMailCommand(Enabled: false), ct),
-            (Pause.OwnMailType, MailArm.MatchDigest) => await new SetMatchSummaryMailCommandHandler(db, owner, clock)
+            (MailStop.OwnMailTypePaused, MailArm.MatchDigest) => await new SetMatchSummaryMailCommandHandler(db, owner, clock)
                 .Handle(new SetMatchSummaryMailCommand(Enabled: false), ct),
-            _ => throw new ArgumentOutOfRangeException(nameof(pause), "The follow mail has no type switch."),
+            _ => throw new ArgumentOutOfRangeException(nameof(stop), "The follow mail has no type switch."),
         };
         handled.IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(ct);
 
         var stored = await db.JobSeekers.AsNoTracking().SingleAsync(value => value.UserId == scenario.Target.UserId, ct);
-        var stamp = pause == Pause.AllNotificationMail
-            ? stored.Preferences.NotificationMailOffAt
+        var stamp = stop == MailStop.MailConsentWithdrawn
+            ? stored.Preferences.NotificationMailConsentWithdrawnAt
             : scenario.Arm == MailArm.TopDirect
                 ? stored.Preferences.TopMatchMailOffAt
                 : stored.Preferences.MatchSummaryMailOffAt;

@@ -103,9 +103,9 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   min-width: 0;
   max-width: 688px;
 }
-/* A group inside a section card (Notiser: the e-mail switch, each notification type's section and the
-   cadence; Konto: e-postadress, språk; Sekretess och data: export, radera konto): a hairline above
-   every group but the first, each group carrying its own receipt or refusal (#1391). */
+/* A group inside a section card (E-postnotiser: the e-mail consent, each mail group and the cadence;
+   Konto: e-postadress, språk; Sekretess och data: export, radera konto): a hairline above every group
+   but the first, each group carrying its own receipt or refusal (#1391). */
 .jp-settings-group + .jp-settings-group {
   margin-top: 16px;
   padding-top: 16px;
@@ -164,8 +164,8 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-togglerow + .jp-settings-group__message {
   margin-top: 8px;
 }
-/* Notiser (#2107): one unit per control, carrying its own receipt or refusal. The units under one
-   heading stack without a hairline, so a mail switch reads as part of the consent above it. */
+/* E-postnotiser (#2107): one unit per control, carrying its own receipt or refusal. The units under
+   one heading stack without a hairline. */
 .jp-settings-control + .jp-settings-control {
   margin-top: 16px;
 }
@@ -186,11 +186,8 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-settings-control__status + .jp-settings-group__message {
   margin-top: 8px;
 }
-/* E-postnotiser's line naming where matching is turned off (#2402) can stand right under its group's heading. */
-.jp-settings-group__title + .jp-settings-control__status {
-  margin-top: 0;
-}
-.jp-settings-control__status + .jp-settings-control {
+/* E-postnotiser's line naming where matching is turned off (#2402) closes its group, after the switches (#2413). */
+.jp-settings-control + .jp-settings-control__status {
   margin-top: 16px;
 }
 

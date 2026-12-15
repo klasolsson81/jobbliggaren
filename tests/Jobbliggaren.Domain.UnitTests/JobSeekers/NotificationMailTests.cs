@@ -1,3 +1,4 @@
+using System.Reflection;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.UnitTests.JobAds;
 using Shouldly;
@@ -6,56 +7,99 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// The three mail gates (ADR 0164) over every state the aggregate's own methods produce: both consent
-/// lifecycles × the all-mail switch × both mail-type switches. A gate admits a seeker exactly when its own
-/// consent is granted, all mail is on and, for Toppmatch and the summary, its own type is on; it reads no
-/// other dimension. The query form and the instance form agree in LINQ to objects.
+/// The three mail gates (ADR 0164, #2413) over every state the aggregate's own methods produce: the three consent
+/// lifecycles × both mail-type switches. A gate admits a seeker exactly when its own purpose consent and the e-mail
+/// consent are granted and, for Toppmatch and the summary, its own type is on; it reads no other dimension. The query
+/// form and the instance form agree in LINQ to objects.
 /// </summary>
 public class NotificationMailTests
 {
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
 
-    public static TheoryData<Lifecycle, Lifecycle, bool, bool, bool> EveryProducibleState()
+    public static TheoryData<Lifecycle, Lifecycle, Lifecycle, bool, bool> EveryProducibleState()
     {
-        var states = new TheoryData<Lifecycle, Lifecycle, bool, bool, bool>();
+        var states = new TheoryData<Lifecycle, Lifecycle, Lifecycle, bool, bool>();
         bool[] onOrOff = [true, false];
         foreach (var matchConsent in Enum.GetValues<Lifecycle>())
             foreach (var followConsent in Enum.GetValues<Lifecycle>())
-                foreach (var allMailOn in onOrOff)
+                foreach (var mailConsent in Enum.GetValues<Lifecycle>())
                     foreach (var topMatchMailOn in onOrOff)
                         foreach (var matchSummaryMailOn in onOrOff)
-                            states.Add(matchConsent, followConsent, allMailOn, topMatchMailOn, matchSummaryMailOn);
+                            states.Add(matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
         return states;
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void TopMatch_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentAllMailAndTopMatchMailAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool topMatchMailOn, bool matchSummaryMailOn)
+    public void TopMatch_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentMailConsentAndTopMatchMailAreOn(
+        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
     {
-        var seeker = Produce(matchConsent, followConsent, allMailOn, topMatchMailOn, matchSummaryMailOn);
+        var seeker = Produce(matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
 
-        ShouldAdmit(NotificationMail.TopMatch, seeker, Granted(matchConsent) && allMailOn && topMatchMailOn);
+        ShouldAdmit(NotificationMail.TopMatch, seeker,
+            Granted(matchConsent) && Granted(mailConsent) && topMatchMailOn);
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void MatchSummary_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentAllMailAndSummaryMailAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool topMatchMailOn, bool matchSummaryMailOn)
+    public void MatchSummary_OverEveryProducibleState_AdmitsExactlyWhenMatchConsentMailConsentAndSummaryMailAreOn(
+        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
     {
-        var seeker = Produce(matchConsent, followConsent, allMailOn, topMatchMailOn, matchSummaryMailOn);
+        var seeker = Produce(matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
 
-        ShouldAdmit(NotificationMail.MatchSummary, seeker, Granted(matchConsent) && allMailOn && matchSummaryMailOn);
+        ShouldAdmit(NotificationMail.MatchSummary, seeker,
+            Granted(matchConsent) && Granted(mailConsent) && matchSummaryMailOn);
     }
 
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
-    public void FollowedCompany_OverEveryProducibleState_AdmitsExactlyWhenFollowConsentAndAllMailAreOn(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool topMatchMailOn, bool matchSummaryMailOn)
+    public void FollowedCompany_OverEveryProducibleState_AdmitsExactlyWhenFollowConsentAndMailConsentAreOn(
+        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
     {
-        var seeker = Produce(matchConsent, followConsent, allMailOn, topMatchMailOn, matchSummaryMailOn);
+        var seeker = Produce(matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
 
-        ShouldAdmit(NotificationMail.FollowedCompany, seeker, Granted(followConsent) && allMailOn);
+        ShouldAdmit(NotificationMail.FollowedCompany, seeker, Granted(followConsent) && Granted(mailConsent));
+    }
+
+    public static TheoryData<Lifecycle> EveryLifecycleWithoutTheMailConsent() =>
+        new(Lifecycle.NeverGranted, Lifecycle.Withdrawn);
+
+    // T9 (#2413 D11): a gate added later is found by reflection, so it cannot be given a gate without the e-mail
+    // consent and pass this class unseen.
+    [Theory]
+    [MemberData(nameof(EveryLifecycleWithoutTheMailConsent))]
+    public void EveryGate_WithEveryOtherConsentAndSwitchOn_RejectsASeekerWithoutTheMailConsent(Lifecycle mailConsent)
+    {
+        var gates = EveryGate();
+        var seeker = Produce(Lifecycle.Granted, Lifecycle.Granted, mailConsent, topMatchMailOn: true, matchSummaryMailOn: true);
+
+        gates.ShouldAllBe(gate => !gate.Value.IsSatisfiedBy(seeker));
+        gates.ShouldAllBe(gate => !gate.Value.Apply(new[] { seeker }.AsQueryable()).Any());
+    }
+
+    [Fact]
+    public void EveryGate_WithEveryConsentAndSwitchOn_AdmitsTheSeeker()
+    {
+        var gates = EveryGate();
+        var seeker = Produce(Lifecycle.Granted, Lifecycle.Granted, Lifecycle.GrantedAgain,
+            topMatchMailOn: true, matchSummaryMailOn: true);
+
+        gates.ShouldAllBe(gate => gate.Value.IsSatisfiedBy(seeker));
+        gates.ShouldAllBe(gate => gate.Value.Apply(new[] { seeker }.AsQueryable()).Single() == seeker);
+    }
+
+    private static Dictionary<string, NotificationMailGate> EveryGate()
+    {
+        var gates = typeof(NotificationMail)
+            .GetProperties(BindingFlags.Public | BindingFlags.Static)
+            .Where(property => property.PropertyType == typeof(NotificationMailGate))
+            .ToDictionary(property => property.Name, property => (NotificationMailGate)property.GetValue(null)!);
+        gates.Keys.ShouldBe(
+            [nameof(NotificationMail.TopMatch), nameof(NotificationMail.MatchSummary), nameof(NotificationMail.FollowedCompany)],
+            ignoreOrder: true);
+        typeof(NotificationMail).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .ShouldNotContain(field => field.FieldType == typeof(NotificationMailGate));
+        return gates;
     }
 
     private static void ShouldAdmit(NotificationMailGate gate, JobSeeker seeker, bool expected)
@@ -67,14 +111,14 @@ public class NotificationMailTests
     }
 
     private static JobSeeker Produce(
-        Lifecycle matchConsent, Lifecycle followConsent, bool allMailOn, bool topMatchMailOn, bool matchSummaryMailOn)
+        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
     {
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(BaseClock), BaseClock).Value;
         Apply(matchConsent, seeker.UpdateNotificationConsent, fromHour: 1);
         Apply(followConsent, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        seeker.SetNotificationMail(allMailOn, Later(7));
-        seeker.SetTopMatchMail(topMatchMailOn, Later(8));
-        seeker.SetMatchSummaryMail(matchSummaryMailOn, Later(9));
+        Apply(mailConsent, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        seeker.SetTopMatchMail(topMatchMailOn, Later(10));
+        seeker.SetMatchSummaryMail(matchSummaryMailOn, Later(11));
         return seeker;
     }
 

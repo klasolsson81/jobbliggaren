@@ -3,19 +3,20 @@ using Jobbliggaren.Domain.Common;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
-namespace Jobbliggaren.Application.JobSeekers.Commands.SetNotificationMail;
+namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent;
 
 /// <summary>
-/// ADR 0164 (#2107) — loads the current user's JobSeeker tracked so <c>UnitOfWorkBehavior</c> persists the
-/// change, and echoes its id for the audit row.
+/// #2413 — loads the current user's JobSeeker tracked so <c>UnitOfWorkBehavior</c> persists the change, and echoes its
+/// id for the audit row.
 /// </summary>
-public sealed class SetNotificationMailCommandHandler(
+public sealed class UpdateNotificationMailConsentCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IDateTimeProvider clock)
-    : ICommandHandler<SetNotificationMailCommand, Result<Guid>>
+    : ICommandHandler<UpdateNotificationMailConsentCommand, Result<Guid>>
 {
-    public async ValueTask<Result<Guid>> Handle(SetNotificationMailCommand command, CancellationToken cancellationToken)
+    public async ValueTask<Result<Guid>> Handle(
+        UpdateNotificationMailConsentCommand command, CancellationToken cancellationToken)
     {
         if (!currentUser.UserId.HasValue)
             return Result.Failure<Guid>(
@@ -28,7 +29,7 @@ public sealed class SetNotificationMailCommandHandler(
             return Result.Failure<Guid>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.SetNotificationMail(command.Enabled, clock);
+        jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
 
         return Result.Success(jobSeeker.Id.Value);
     }

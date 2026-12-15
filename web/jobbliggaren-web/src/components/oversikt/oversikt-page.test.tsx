@@ -47,7 +47,7 @@ const baseProfile: JobSeekerProfileDto = {
   backgroundMatchNotificationsEnabled: false,
   digestCadence: "Weekly",
   followedCompanyNotificationsEnabled: false,
-  notificationMailEnabled: true,
+  notificationMailConsentEnabled: true,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
   juniorQuickLinkEnabled: true,

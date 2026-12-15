@@ -774,6 +774,41 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
+    /// PUT /api/v1/me/background-match-notification-consent, /followed-company-notification-consent and
+    /// /notification-mail-consent — the three consent writes (#2413), one bucket for the three and for nothing else,
+    /// partitioned per UserId (claim "sub"), anonymous → NoLimiter (RequireAuthorization answers 401 first). Its own
+    /// bucket, never <see cref="MeWrite"/>: that bucket also carries the list page's automatic seen mark
+    /// (<c>POST /api/v1/me/jobs/seen</c>), so a withdrawal of a consent could meet a 429 that browsing caused (GDPR
+    /// Art. 7(3): withdrawing is as easy as granting). Here a withdrawal competes only with the user's own consent
+    /// writes (bulkhead, Nygard; least common mechanism).
+    /// <para>
+    /// <b>The burst, from the demand</b> (senior-cto-advisor, 2026-12-15): a sweep through the three controls and back
+    /// is <b>6</b> writes, and two sweeps are 12. The burst is <b>20</b>, rounded up for the welcome guide's chain of
+    /// consent writes, because the two errors do not cost the same: a 429 on a withdrawal fails Art. 7(3), while a
+    /// surplus token costs one keyed UPDATE and one audit INSERT.
+    /// </para>
+    /// <para>
+    /// <b>The sustained rate:</b> <b>20 a minute</b>. Derived, not measured. Each write is one <c>job_seekers</c> row
+    /// by key and one <c>audit_log</c> row.
+    /// </para>
+    /// <para>
+    /// TokenBucket for a clean Retry-After, QueueLimit 0 (a queue is a memory-DoS): 20 tokens, one back every 3 s, so
+    /// a spent bucket takes a withdrawal again after 3 s and never after a whole window.
+    /// </para>
+    /// <para>
+    /// <b>Recompute trigger.</b> A fourth consent route; a consent write that writes more than its own row and its
+    /// audit row; a chain of consent writes in the welcome guide longer than the burst; or a client that sends a
+    /// consent write on anything but a deliberate act. security-auditor verifies the numbers (BLOCKING).
+    /// </para>
+    /// </summary>
+    public PolicyOptions ConsentWrite { get; init; } = new()
+    {
+        PermitLimit = 20,
+        WindowSeconds = 60,
+        SegmentsPerWindow = 20,
+    };
+
+    /// <summary>
     /// POST /api/v1/resumes/import (CV-upload + deterministisk parse, Fas 4 STEG B)
     /// — partitionerat per UserId (claim "sub"), anonym → NoLimiter
     /// (RequireAuthorization-gated → 401 före endpoint). Egen policy (ej MeWrite-

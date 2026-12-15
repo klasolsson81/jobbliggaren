@@ -26,10 +26,15 @@ describe("settings i18n-paritet (sv ↔ en)", () => {
     expect(leafPaths(enSettings)).toEqual(leafPaths(svSettings));
   });
 
-  it("the Notiser card's keys are in both catalogues (ADR 0080 PR-6, #1891, #2107)", () => {
+  it("the E-postnotiser card's keys are in both catalogues (ADR 0080 PR-6, #1891, #2107, #2413)", () => {
     const required = [
       "savedAt",
-      "notices.mailLabel",
+      "notificationMailConsent.toggleLabel",
+      "notificationMailConsent.toggleDescription",
+      "notificationMailConsent.errors.notLoggedIn",
+      "notificationMailConsent.errors.invalidInput",
+      "notificationMailConsent.errors.saveFailed",
+      "notificationMailConsent.errors.tooManyAttempts",
       "notices.mailPaused",
       "notices.matchesTitle",
       "notices.matchOffWhere",

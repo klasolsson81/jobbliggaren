@@ -188,6 +188,7 @@ $fn$ LANGUAGE plpgsql;";
         (await userManager.CreateAsync(user)).Succeeded.ShouldBeTrue();
 
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, clock);
         var orgNr = "55" + (Math.Abs(Guid.NewGuid().GetHashCode()) % 100000000).ToString(
             "D8", System.Globalization.CultureInfo.InvariantCulture);
         var jobAd = NewActiveAd($"digest-poison-{Guid.NewGuid():N}", orgNr);

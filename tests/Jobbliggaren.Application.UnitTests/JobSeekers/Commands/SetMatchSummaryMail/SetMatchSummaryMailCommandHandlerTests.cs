@@ -95,7 +95,7 @@ public class SetMatchSummaryMailCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.SetNotificationMail(on: false, ClockT0);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
         seeker.SetMatchSummaryMail(on: false, ClockT1);
         await db.SaveChangesAsync(CancellationToken.None);
         var before = StoredPreferences(db);

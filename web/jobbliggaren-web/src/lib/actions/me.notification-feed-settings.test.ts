@@ -43,7 +43,7 @@ vi.mock("@/lib/api/me", () => ({
   updateNotificationFeedCriterionAds: criterionApiMock,
   updateNotificationConsent: consentApiMock,
   updateFollowedCompanyNotificationConsent: followConsentApiMock,
-  updateNotificationMail: mailApiMock,
+  updateNotificationMailConsent: mailApiMock,
   updateDigestCadence: vi.fn(),
   updateTopMatchMail: vi.fn(),
   updateMatchSummaryMail: vi.fn(),

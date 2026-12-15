@@ -282,7 +282,7 @@ export const QUIET_NOTIFICATION_FEED = {
 
 /** #2107 — the values /mina-sidor/notiser reads from the profile. */
 export type NotificationSettings = {
-  notificationMailEnabled: boolean;
+  notificationMailConsentEnabled: boolean;
   backgroundMatchNotificationsEnabled: boolean;
   topMatchMailEnabled: boolean;
   matchSummaryMailEnabled: boolean;
@@ -290,9 +290,9 @@ export type NotificationSettings = {
   digestCadence: "Daily" | "Weekly";
 };
 
-/** A new account: e-mail and both mail types on, both consents off, the weekly cadence. */
+/** A new account: every consent off, both mail types on, the weekly cadence (#2413). */
 export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
-  notificationMailEnabled: true,
+  notificationMailConsentEnabled: false,
   backgroundMatchNotificationsEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
@@ -301,7 +301,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
 };
 
 const SETTINGS_WRITES: Record<string, keyof NotificationSettings> = {
-  "PUT /api/v1/me/notification-mail": "notificationMailEnabled",
+  "PUT /api/v1/me/notification-mail-consent": "notificationMailConsentEnabled",
   "PUT /api/v1/me/background-match-notification-consent": "backgroundMatchNotificationsEnabled",
   "PUT /api/v1/me/top-match-mail": "topMatchMailEnabled",
   "PUT /api/v1/me/match-summary-mail": "matchSummaryMailEnabled",

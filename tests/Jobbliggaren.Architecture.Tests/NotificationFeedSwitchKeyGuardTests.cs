@@ -59,17 +59,19 @@ public sealed class NotificationFeedSwitchKeyGuardTests
             .ShouldBeEmpty();
     }
 
-    // The other direction: the bell's gate names no mail pause, and the mail's gate names no bell key.
+    // The other direction: the bell's gate names no mail pause and not the e-mail consent (#2413), and the mail's gate
+    // names no bell key.
     [Fact]
     public void Neither_gate_names_the_other_ones_keys()
     {
         var bellGate = Code(Domain + "NotificationFeedGate.cs");
-        Regex.IsMatch(bellGate, @"\b(NotificationMailOffAt|TopMatchMailOffAt|MatchSummaryMailOffAt)\b").ShouldBeFalse();
+        Regex.IsMatch(bellGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|NotificationMailConsent\w*)\b").ShouldBeFalse();
+        Regex.IsMatch(bellGate, @"\bNotificationConsent\.NotificationMail\b").ShouldBeFalse();
         Regex.IsMatch(bellGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeTrue("positive control: the gate names its own keys");
 
         var mailGate = Code(Domain + "NotificationMail.cs");
         Regex.IsMatch(mailGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeFalse();
-        Regex.IsMatch(mailGate, @"\bNotificationMailOffAt\b").ShouldBeTrue("positive control: the gate names its own keys");
+        Regex.IsMatch(mailGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt)\b").ShouldBeTrue("positive control: the gate names its own keys");
     }
 
     private static string Code(string relativePath)

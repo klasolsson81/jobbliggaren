@@ -52,8 +52,8 @@ describe("jobSeekerProfileSchema", () => {
     backgroundMatchNotificationsEnabled: false,
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: false,
-    // ADR 0164 (#2107) — the e-mail pauses, `true` = on.
-    notificationMailEnabled: true,
+    // #2413 — the e-mail consent; ADR 0164 (#2107) — the Toppmatch and summary pauses, `true` = on.
+    notificationMailConsentEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,
@@ -159,7 +159,6 @@ describe("jobSeekerProfileSchema", () => {
   // A missing pause must not read as "off": the card would then hide the mail switches of a user
   // whose mails are on.
   it.each([
-    "notificationMailEnabled",
     "topMatchMailEnabled",
     "matchSummaryMailEnabled",
   ] as const)(
@@ -170,6 +169,24 @@ describe("jobSeekerProfileSchema", () => {
       expect(jobSeekerProfileSchema.safeParse(without).success).toBe(false);
     }
   );
+
+  // #2413: a consent the response does not carry is not given.
+  it("reads a missing notificationMailConsentEnabled as not given", () => {
+    const without: Partial<typeof valid> = { ...valid };
+    delete without.notificationMailConsentEnabled;
+    const parsed = jobSeekerProfileSchema.safeParse(without);
+    expect(parsed.success).toBe(true);
+    expect(parsed.data?.notificationMailConsentEnabled).toBe(false);
+  });
+
+  it.each([true, false])("keeps notificationMailConsentEnabled %s as sent", (value) => {
+    const parsed = jobSeekerProfileSchema.safeParse({ ...valid, notificationMailConsentEnabled: value });
+    expect(parsed.data?.notificationMailConsentEnabled).toBe(value);
+  });
+
+  it.each(["true", 1, null])("rejects notificationMailConsentEnabled %o", (value) => {
+    expect(jobSeekerProfileSchema.safeParse({ ...valid, notificationMailConsentEnabled: value }).success).toBe(false);
+  });
 
   it("accepts digestCadence Daily and Weekly (wire enum-värden)", () => {
     expect(

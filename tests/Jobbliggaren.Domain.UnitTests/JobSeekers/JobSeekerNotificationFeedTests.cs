@@ -12,10 +12,18 @@ namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 /// Branschbevakning reach it, and whether Good and Strong matches do. Off is stamped once and kept while it stays off, on
 /// clears it, and the same state is a no-op. Each switch writes its own stamp and nothing else: never a consent, a
 /// withdrawal, an e-mail pause, the cadence or another switch (security V3, V29), because a switch for what reaches the
-/// bell is a delivery choice, never a consent.
+/// bell is a delivery choice, never a consent. No consent update, the e-mail consent's included (#2413), writes a bell
+/// switch.
 /// </summary>
 public class JobSeekerNotificationFeedTests
 {
+    public enum Consent
+    {
+        Match,
+        FollowedCompany,
+        NotificationMail,
+    }
+
     public enum Setter
     {
         SetNotificationFeedMatches,
@@ -196,10 +204,10 @@ public class JobSeekerNotificationFeedTests
         var seeker = NewSeeker();
         Apply(consents, seeker.UpdateNotificationConsent, fromHour: 1);
         Apply(consents, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        seeker.SetDigestCadence(DigestCadence.Daily, Later(7)).IsSuccess.ShouldBeTrue();
+        Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
         // Every other switch the user owns is in the "other" state: the e-mail pauses and the other bell type.
-        seeker.SetNotificationMail(on: !otherStateOff, Later(8));
-        seeker.SetTopMatchMail(on: !otherStateOff, Later(9));
+        seeker.SetTopMatchMail(on: !otherStateOff, Later(10));
         seeker.SetMatchSummaryMail(on: !otherStateOff, Later(10));
         foreach (var other in Enum.GetValues<Setter>().Where(other => other != setter))
             Set(seeker, other, on: !otherStateOff, Later(11 + (int)other));
@@ -215,22 +223,27 @@ public class JobSeekerNotificationFeedTests
             "a bell switch writes its own stamp and nothing else (security V3)");
     }
 
+    public static TheoryData<Consent, Lifecycle> EveryConsentAndLifecycleState()
+    {
+        var cases = new TheoryData<Consent, Lifecycle>();
+        foreach (var consent in Enum.GetValues<Consent>())
+            foreach (var lifecycle in Enum.GetValues<Lifecycle>())
+                cases.Add(consent, lifecycle);
+        return cases;
+    }
+
     [Theory]
-    [InlineData(false, Lifecycle.NeverGranted)]
-    [InlineData(false, Lifecycle.Granted)]
-    [InlineData(false, Lifecycle.Withdrawn)]
-    [InlineData(false, Lifecycle.GrantedAgain)]
-    [InlineData(true, Lifecycle.NeverGranted)]
-    [InlineData(true, Lifecycle.Granted)]
-    [InlineData(true, Lifecycle.Withdrawn)]
-    [InlineData(true, Lifecycle.GrantedAgain)]
-    public void EitherConsentUpdate_FromEveryLifecycleState_KeepsEveryOffBellSwitchOff(
-        bool followConsent, Lifecycle before)
+    [MemberData(nameof(EveryConsentAndLifecycleState))]
+    public void EveryConsentUpdate_FromEveryLifecycleState_KeepsEveryOffBellSwitchOff(Consent consent, Lifecycle before)
     {
         var seeker = NewSeeker();
-        Action<bool, IDateTimeProvider> update = followConsent
-            ? seeker.UpdateFollowedCompanyNotificationConsent
-            : seeker.UpdateNotificationConsent;
+        Action<bool, IDateTimeProvider> update = consent switch
+        {
+            Consent.Match => seeker.UpdateNotificationConsent,
+            Consent.FollowedCompany => seeker.UpdateFollowedCompanyNotificationConsent,
+            Consent.NotificationMail => seeker.UpdateNotificationMailConsent,
+            _ => throw new ArgumentOutOfRangeException(nameof(consent), consent, null),
+        };
         Apply(before, update, fromHour: 1);
         foreach (var setter in Enum.GetValues<Setter>())
             Set(seeker, setter, on: false, Later(8 + (int)setter));
@@ -242,7 +255,7 @@ public class JobSeekerNotificationFeedTests
     }
 
     [Fact]
-    public void EveryMailPauseSetter_LeavesEveryBellStampAlone()
+    public void EveryMailPauseSetterAndTheMailConsent_LeaveEveryBellStampAlone()
     {
         var seeker = NewSeeker();
         seeker.SetNotificationFeedMatches(on: false, Later(1));
@@ -252,10 +265,10 @@ public class JobSeekerNotificationFeedTests
         seeker.SetNotificationFeedNonTopMatches(on: false, Later(3));
         var stamps = Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ToList();
 
-        seeker.SetNotificationMail(on: false, Later(4));
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(4));
         seeker.SetTopMatchMail(on: false, Later(5));
         seeker.SetMatchSummaryMail(on: false, Later(6));
-        seeker.SetNotificationMail(on: true, Later(7));
+        seeker.UpdateNotificationMailConsent(enabled: false, Later(7));
 
         Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ShouldBe(stamps);
     }

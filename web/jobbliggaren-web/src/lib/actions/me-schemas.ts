@@ -68,15 +68,15 @@ export type UpdateFollowedCompanyNotificationConsentInput = z.infer<
   ReturnType<typeof makeUpdateFollowedCompanyNotificationConsentSchema>
 >;
 
-/** ADR 0164 (#2107) — `updateNotificationMailAction`: the pause of every notification mail. */
-export function makeUpdateNotificationMailSchema(_t: ValidationTranslator) {
+/** #2413 — `updateNotificationMailConsentAction`: the e-mail consent alone. */
+export function makeUpdateNotificationMailConsentSchema(_t: ValidationTranslator) {
   return z.strictObject({
     enabled: z.boolean(),
   });
 }
 
-export type UpdateNotificationMailInput = z.infer<
-  ReturnType<typeof makeUpdateNotificationMailSchema>
+export type UpdateNotificationMailConsentInput = z.infer<
+  ReturnType<typeof makeUpdateNotificationMailConsentSchema>
 >;
 
 /** ADR 0164 (#2107) — `updateTopMatchMailAction`: the Toppmatch mail alone. */

@@ -114,8 +114,9 @@ public class ScbLegalEntityRowMapperTests
 
     [Theory]
     [InlineData(null, null, null)]
-    [InlineData(3, null, null)]
-    [InlineData(null, 3, 3)]
+    [InlineData(1, null, null)]
+    [InlineData(null, 1, 1)]
+    [InlineData(1, 1, null)]
     [InlineData(4, 4, 4)]
     [InlineData(0, 0, 0)]
     [InlineData(-1, 99, 2147483647)]
@@ -123,5 +124,23 @@ public class ScbLegalEntityRowMapperTests
     {
         ScbLegalEntityRowMapper.Map(Row(post: post, telephone: telephone, email: email), Municipalities)
             .HasAdvertisingBlock.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(2, 1, 1)]
+    [InlineData(1, 2, 1)]
+    [InlineData(1, 3, 1)]
+    [InlineData(1, 1, 2)]
+    public void Map_ReadsADeclineOnAnyOneChannel_AsABlock(int post, int telephone, int email)
+    {
+        ScbLegalEntityRowMapper.Map(Row(post: post, telephone: telephone, email: email), Municipalities)
+            .HasAdvertisingBlock.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Map_ReadsNoBlock_OnlyWhenScbStatesAcceptanceOnAllThreeChannels()
+    {
+        ScbLegalEntityRowMapper.Map(Row(post: 1, telephone: 1, email: 1), Municipalities)
+            .HasAdvertisingBlock.ShouldBeFalse();
     }
 }

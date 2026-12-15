@@ -7,13 +7,14 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister.Scb;
 /// The codes in SCB's three block fields that mean the entity accepts contact. Every other value,
 /// a missing one included, is read as a block: a code SCB adds later must not open an entity that
 /// has opted out. Each set belongs to one of SCB's code tables (<c>reklamsparrtypkoder</c>,
-/// <c>telefonsparrtypkoder</c>, <c>epostsparrtypkoder</c>).
+/// <c>telefonsparrtypkoder</c>, <c>epostsparrtypkoder</c>), and <c>ScbRecordedAnswersTests</c> holds
+/// each against the table as SCB answered it.
 /// </summary>
 internal static class ScbAdvertisingBlockCodes
 {
-    public static readonly FrozenSet<int> AcceptsPost = FrozenSet.ToFrozenSet([3]);
-    public static readonly FrozenSet<int> AcceptsTelephone = FrozenSet.ToFrozenSet<int>([]);
-    public static readonly FrozenSet<int> AcceptsEmail = FrozenSet.ToFrozenSet<int>([]);
+    public static readonly FrozenSet<int> AcceptsPost = FrozenSet.ToFrozenSet([1]);
+    public static readonly FrozenSet<int> AcceptsTelephone = FrozenSet.ToFrozenSet([1]);
+    public static readonly FrozenSet<int> AcceptsEmail = FrozenSet.ToFrozenSet([1]);
 
     public static bool IsBlocked(int? post, int? telephone, int? email) =>
         !Accepts(AcceptsPost, post) || !Accepts(AcceptsTelephone, telephone) || !Accepts(AcceptsEmail, email);

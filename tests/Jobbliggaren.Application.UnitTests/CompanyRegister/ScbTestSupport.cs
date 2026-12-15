@@ -93,7 +93,8 @@ internal sealed class ScbCapturedLogs : ILoggerProvider
 
 /// <summary>
 /// A stand-in for SCB's register API that answers the way its OpenAPI document (read 2026-12-14)
-/// says it answers: the same paths, the same envelopes, cursor paging over a fixed row order. It
+/// and its recorded answers (2026-12-15) say it answers: the same paths, the same envelopes, cursor
+/// paging over a fixed row order, and a last page that still names a cursor. It
 /// holds a register invented for the test, so nothing asserted through it is a fact about SCB's
 /// data. What it lets a test assert is what the client does with an answer of that shape.
 /// </summary>
@@ -129,7 +130,7 @@ internal sealed partial class SimulatedScb
     /// fields it does not.</summary>
     public static JsonObject Row(
         string orgNr, string legalForm, string name = "Exempelbolaget AB", string municipality = "0180",
-        string status = "1", int? post = 3, int? telephone = 3, int? email = 3,
+        string status = "1", int? post = 1, int? telephone = 1, int? email = 1,
         params (int Rank, string Code)[] industries) => new()
         {
             ["peOrgNr"] = "16" + orgNr,
@@ -192,7 +193,7 @@ internal sealed partial class SimulatedScb
                 ["jes"] = new JsonArray([.. page.Select(row => row.DeepClone())]),
                 ["pagination"] = new JsonObject
                 {
-                    ["nextCursorId"] = next < rows.Count ? next : 0,
+                    ["nextCursorId"] = next,
                     ["limit"] = limit,
                     ["hasMore"] = next < rows.Count,
                 },

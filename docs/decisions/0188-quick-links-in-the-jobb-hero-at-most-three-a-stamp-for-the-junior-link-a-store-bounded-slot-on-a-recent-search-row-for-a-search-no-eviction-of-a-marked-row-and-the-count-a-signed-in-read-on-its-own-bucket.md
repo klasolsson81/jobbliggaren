@@ -1,7 +1,7 @@
 # ADR 0188 — Quick links in the `/jobb` hero: at most three, a stamp for the junior link, a store-bounded slot on a recent-search row for a search, no eviction of a marked row, and the count a signed-in read on its own bucket
 
 **Date:** 2026-11-20
-**Status:** Accepted 2026-11-20 (Klas's answers of the same day, below, and the rulings of `senior-cto-advisor` B1–B8). The mandatory agents review the delivered diff in the PR.
+**Status:** Accepted 2026-11-20 (Klas's answers of the same day, below, and the rulings of `senior-cto-advisor` B1–B8). Amended 2026-11-21 (#2275) and 2026-12-15 (#2424). The mandatory agents review the delivered diff in the PR.
 **Deciders:** Klas Olsson (controller and product owner). On 2026-11-20 he answered, verbatim, "Egen PR efter denna (Rek.)" and "Ja, 3 totalt (Rek.)" (recorded in ADR 0187's Deciders line), after which the `/jobb` banner link moved out of #2264 to this change. ·
 `senior-cto-advisor` (plan read and rulings B1–B8, report-only, `docs/reviews/2026-11-20-2265-plan-senior-cto-advisor.md`, marked "(CTO B1)" and so on below) ·
 `dotnet-architect` (plan read and a follow-up on security-auditor's Major 1, report-only, `docs/reviews/2026-11-20-2265-plan-dotnet-architect.md`, marked "(architect Viktigt 1)", "(architect Q5)", "(architect N6)" and, for the follow-up, "(architect follow-up Q3)") ·
@@ -224,13 +224,13 @@ Each reading below is dated and has its source. Nothing is estimated. R1 is the 
 
 **Why.** Klas, 2026-12-15, after a measurement of the row's room: "Ja, höj till 6". The row under the line has more room than three links used, and a shortened label ("text tex.T…") would leave it unclear what the link does. D1, D4–D9 and the 2026-11-21 amendment stand; this amendment changes the number in D2 and D3 and how a label is laid out.
 
-- **B1 — The cap is six in all, the junior link counted.** `QuickLinkCap.MaxTotal` is 6. One migration replaces D2's CHECK with `quick_link_slot BETWEEN 1 AND 6`; the column, the partial unique index and every write path are unchanged. Where D2, D3, A2 and A6 say "three", read six. The web's `QUICK_LINK_MAX` follows, still pinned by `QuickLinkCapWireContractTests`. The cap stays below the 20 recent searches, so the capture's eviction still always has an unmarked row (`MaxTotal_IsBelowTheRecentSearchCap_SoTheEvictionAlwaysHasAnUnmarkedRow`).
+- **B1 — The cap is six in all, the junior link counted.** `QuickLinkCap.MaxTotal` is 6. One migration replaces D2's CHECK with `quick_link_slot BETWEEN 1 AND 6`; the column, the partial unique index and every write path are unchanged. The web's `QUICK_LINK_MAX` follows, still pinned by `QuickLinkCapWireContractTests`. The cap stays below the 20 recent searches, so the capture's eviction still always has an unmarked row (`MaxTotal_IsBelowTheRecentSearchCap_SoTheEvictionAlwaysHasAnUnmarkedRow`).
 - **B2 — A label is never shortened; it wraps.** The label is the whole derived label, and a query label is the whole `q`, at most `SearchCriteria.QMaxLength`. The hero link carries `overflow-wrap: anywhere`, so a search text with no break opportunity also wraps inside the column instead of overflowing the plate, and the × keeps its size (`flex-shrink: 0`). Rejected: a character limit with an ellipsis, which is the shortening Klas ruled out.
 - **Why six and not more.** Measured before the change (2026-12-15, a static copy of the row's CSS in Chromium, a fallback sans wider than Source Sans 3, so an upper bound): the junior link and five typical search labels take 176, 212 and 248 px at the hero column's widths at 1280, 1024 and 769 px, against about 230 px of free height beside the search column. Above six the row starts to push the band taller on desktop, and on a phone every link is a row of its own that pushes the search field down. "Senaste sökningar" holds every other search.
-- **R4, the band's height** (2026-12-15, `tests/job-modal/quick-links.spec.ts`, the same harness as R2 and R3), with no link, six links and a long label (a 100-character search text with no space among them):
+- **R4, the band's height** (2026-12-15, `tests/job-modal/quick-links.spec.ts`, the same harness as R2 and R3), with no link, six links and a long label:
   - 1280 px: 394.4, 394.4 and 394.4 px.
   - 800 px: 482.7, 482.7 and 482.7 px.
-  - 390 px: 621.9, 861.9 and 739.0 px.
+  - 390 px: 621.9, 861.9 and 747.0 px.
 
   At 390 px, six links make the band 144 px taller than three did in R3 (717.9 px). Accepted by Klas with the number: the cost was named before his answer.
 - **Docs in the same PR.** DESIGN.md's band clause says "högst sex" and that a long label wraps and is never shortened. The privacy policy names no number of quick links, so its text and version are unchanged.

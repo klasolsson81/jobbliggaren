@@ -63,8 +63,8 @@ public sealed class ScbSyncOutcome
     /// <summary>Traversed legal forms whose received row count differed from SCB's <c>/count</c>.</summary>
     public int ReconciliationGaps => _reconciliationGaps;
 
-    /// <summary>Legal forms whose traversal stopped on a page SCB answered with a non-success
-    /// status. Surfaced in the audit row (<c>FailedLegalFormCount</c>).</summary>
+    /// <summary>Legal forms whose traversal stopped on a page. Surfaced in the audit row
+    /// (<c>FailedLegalFormCount</c>).</summary>
     public int FailedLegalFormCount => _failedLegalForms;
 
     /// <summary>Rows that carried no org.nr or no name. They still reach the ingest filter, which

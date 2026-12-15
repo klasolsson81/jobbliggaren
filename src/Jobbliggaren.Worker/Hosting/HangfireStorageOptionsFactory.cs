@@ -46,7 +46,8 @@ public static class HangfireStorageOptionsFactory
         // A held lock is stealable at acquired + this timeout, so at the 10-min default the mutex
         // was soft for any job holding >10 min — a duplicate SCB job took over the lock at exactly
         // +10:00 during the #688 live run. 12 h was sized for the ~11 h run of the SCB source that
-        // #2403 replaced, so a duplicate could no longer take over mid-run. Global storage-level value — must not float on the package default.
+        // #2403 replaced, so a duplicate could no longer take over mid-run. Global storage-level value —
+        // must not float on the package default.
         // Accepted fleet-wide cost: after a HARD crash (graceful shutdown deletes the lock row via
         // Dispose) the crashed holder's lock — any of the 16 jobs' — stays un-takeover-able for up to
         // 12 h instead of 10 min; per-resource, self-healing, and free in the single-Worker deploy

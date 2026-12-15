@@ -99,9 +99,6 @@ internal sealed partial class ScbCompanyRegisterClient(
                 continue;
             }
 
-            // A form of `count` rows needs count/limit pages, rounded up. Two more is slack for a
-            // register that grew by a page between the count and the walk; past that the paging is
-            // not ending, and the walk stops instead of following it.
             var maxPages = (count / limit) + 2;
             var pages = 0;
             var rowsReceived = 0;
@@ -188,7 +185,7 @@ internal sealed partial class ScbCompanyRegisterClient(
             // One unreadable code is enough: the walk can no longer claim to cover the register.
             if (!ScbLegalFormCode.TryCreate(row?.Kod, out var code))
                 return Drift(outcome, ScbCallKind.LegalFormCodes, "a code that is not digits");
-            if (seen.Add(code!.Value))
+            if (seen.Add(code.Value))
                 codes.Add(code);
         }
 
@@ -230,7 +227,7 @@ internal sealed partial class ScbCompanyRegisterClient(
             outcome.RecordLegalFormCounted(code.Value, count);
             sum += count;
             if (ScbTraversedLegalForm.TryCreate(code, out var form))
-                forms.Add((form!, count));
+                forms.Add((form, count));
         }
 
         var register = await GetAsync<ScbAfrCount>(
@@ -249,7 +246,8 @@ internal sealed partial class ScbCompanyRegisterClient(
             outcome.MarkTruncatedOrErrored();
         }
 
-        LogPlanned(logger, codes.Count, forms.Count, total, info.Value.SenasteUppdateringsDatum!);
+        var datasetDate = Bounded(info.Value.SenasteUppdateringsDatum);
+        LogPlanned(logger, codes.Count, forms.Count, total, datasetDate);
         return new ScbRunPlan(info.Value.SenasteUppdateringsDatum!, municipalityNames, forms);
     }
 
@@ -267,7 +265,7 @@ internal sealed partial class ScbCompanyRegisterClient(
             return;
 
         // SCB replaced the dataset while it was being walked: the pages come from two versions.
-        LogDatasetChanged(logger, datasetDateAtStart, Bounded(datasetDateAtEnd));
+        LogDatasetChanged(logger, Bounded(datasetDateAtStart), Bounded(datasetDateAtEnd));
         outcome.MarkTruncatedOrErrored();
     }
 

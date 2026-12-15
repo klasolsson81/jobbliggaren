@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Infrastructure.CompanyRegister;
+using Jobbliggaren.Infrastructure.CompanyRegister.Scb;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -70,8 +71,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     [Fact]
     public async Task RefreshAsync_DropsEveryRowTheFilterRefuses_CountsEachCause_AndSkipsTheSweep()
     {
-        // The rows a batch can carry that are not legal entities, one per guard. The actor that puts
-        // them in a batch is ScbLegalEntityRowMapper, which maps every row SCB sends and drops none.
+        // The rows a batch can carry that are not legal entities.
         // None may reach the table, each is counted under its own cause in the result and in the audit
         // row, and a run that dropped more rows than ScbSweepGate allows deregisters nothing, even
         // though what it persisted clears both floors.
@@ -85,13 +85,12 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
             new FakeSource(
             [
                 Legal("5560000083"), Legal("5560000084"),
-                .. pnrShaped, TwelveDigit(), Estate(), NaturalPersonIdentity(),
+                .. pnrShaped, TwelveDigit(), NaturalPersonIdentity(),
             ]), T1).RefreshAsync(ct);
 
         run2.RowsUpserted.ShouldBe(2);
         run2.RowsExcludedPersonnummerShaped.ShouldBe(pnrShaped.Length);
         run2.RowsExcludedInvalid.ShouldBe(1);
-        run2.RowsExcludedLegalForm.ShouldBe(1);
         run2.RowsExcludedNaturalPersonIdentity.ShouldBe(1);
 
         run2.SweepApplied.ShouldBeFalse();
@@ -105,9 +104,44 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
         (await ReadLastAuditIntAsync("RowsExcludedPersonnummerShaped", ct)).ShouldBe(pnrShaped.Length);
         (await ReadLastAuditIntAsync("RowsExcludedInvalid", ct)).ShouldBe(1);
-        (await ReadLastAuditIntAsync("RowsExcludedLegalForm", ct)).ShouldBe(1);
         (await ReadLastAuditIntAsync("RowsExcludedNaturalPersonIdentity", ct)).ShouldBe(1);
         (await ReadLastAuditTextAsync("SweepSkipReason", ct)).ShouldBe("filter-exclusions-above-threshold");
+    }
+
+    public static TheoryData<string, string, string> RowsTheFilterDrops => new()
+    {
+        { "a personnummer-shaped org.nr", "9001011234", "169001011234" },
+        { "a natural person's identity", "5560000092", "195560000092" },
+    };
+
+    [Theory]
+    [MemberData(nameof(RowsTheFilterDrops))]
+    public async Task RefreshAsync_SkipsTheSweep_WhenTheFilterDropsARow_WhateverTheCause(
+        string what, string orgNr, string peOrgNr)
+    {
+        // The dropped row is what ScbLegalEntityRowMapper makes of a row SCB sends on a page of the
+        // walked form. Run 2 persists as many rows as run 1, so it clears both floors and only the
+        // filter's count can hold the sweep back.
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+
+        await BuildRefresher(new FakeSource([Legal("5560000085"), Legal("5560000086")]), T0).RefreshAsync(ct);
+
+        var dropped = Enumerable
+            .Repeat(
+                ScbLegalEntityRowMapper.Map(
+                    new ScbAfrLegalEntityRow(peOrgNr, orgNr, "Acme AB", "0180", "1", WalkedLegalForm, 1, 1, 1, []),
+                    new Dictionary<string, string> { ["0180"] = "Stockholm" }),
+                ScbSweepGate.MaxFilterExclusions + 1)
+            .ToArray();
+        var run2 = await BuildRefresher(
+            new FakeSource([Legal("5560000085"), Legal("5560000087"), .. dropped]), T1).RefreshAsync(ct);
+
+        run2.SweepApplied.ShouldBeFalse(what);
+        run2.SweepSkipReason.ShouldBe("filter-exclusions-above-threshold");
+        run2.RowsDeregistered.ShouldBe(0);
+        (await ReadAllAsync(ct)).Single(e => e.OrganizationNumber == "5560000086")
+            .Status.ShouldBe(CompanyRegisterStatus.Active); // absent from run 2, and not deregistered
     }
 
     [Fact]
@@ -172,6 +206,22 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
         (await ReadAllAsync(ct)).ShouldAllBe(e => e.Status == CompanyRegisterStatus.Active);
         (await ReadLastAuditIntAsync("FailedLegalFormCount", ct)).ShouldBe(2);
         logger.Entries.ShouldContain(e => e.EventId.Id == 5712 && e.Message.Contains("failedLegalForms=2"));
+    }
+
+    [Fact]
+    public async Task RefreshAsync_ThreadsTheMisroutedRowCountToAudit_AndSkipsSweep()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ResetAsync(ct);
+
+        await BuildRefresher(new FakeSource([Legal("5560000411")]), T0).RefreshAsync(ct);
+
+        var run2 = await BuildRefresher(
+            new FakeSource([Legal("5560000412")], misroutedRows: 3), T1).RefreshAsync(ct);
+
+        run2.SweepApplied.ShouldBeFalse();
+        run2.SweepSkipReason.ShouldBe("truncated-or-errored");
+        (await ReadLastAuditIntAsync("RowsMisrouted", ct)).ShouldBe(3);
     }
 
     [Theory]
@@ -367,10 +417,6 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     private static ScbCompanyRecord TwelveDigit() =>
         new("165560000078", "Acme AB", "0180", "Stockholm", [], false, "1", WalkedLegalForm, false);
 
-    // An estate whose org.nr is not personnummer-shaped: only the legal form it states stops it.
-    private static ScbCompanyRecord Estate() =>
-        new("5560000091", "Dödsbo", "0180", "Stockholm", [], false, "1", "91", false);
-
     // A row whose org.nr and legal form pass, and whose peOrgNr does not have a legal entity's form.
     private static ScbCompanyRecord NaturalPersonIdentity() =>
         new("5560000092", "Acme AB", "0180", "Stockholm", [], false, "1", WalkedLegalForm, true);
@@ -544,13 +590,16 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     /// <param name="countedOnly">Legal forms the run counted and did not walk, as the client does for
     /// the excluded ones.</param>
     /// <param name="extraBatches">Further pages of the same form.</param>
+    /// <param name="misroutedRows">Rows the client dropped because they stated another legal form
+    /// than the page's.</param>
     private sealed class FakeSource(
         IReadOnlyList<ScbCompanyRecord> batch,
         int countedAbove = 0,
         int failedLegalForms = 0,
         int? stoppedByStatus = null,
         IReadOnlyList<(string Code, int Count)>? countedOnly = null,
-        IReadOnlyList<IReadOnlyList<ScbCompanyRecord>>? extraBatches = null) : IScbCompanyRegisterSource
+        IReadOnlyList<IReadOnlyList<ScbCompanyRecord>>? extraBatches = null,
+        int misroutedRows = 0) : IScbCompanyRegisterSource
     {
         public async IAsyncEnumerable<IReadOnlyList<ScbCompanyRecord>> StreamLegalEntitiesAsync(
             ScbSyncOutcome outcome, [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -569,6 +618,8 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
 
             for (var i = 0; i < failedLegalForms; i++)
                 outcome.RecordLegalFormFailed();
+            for (var i = 0; i < misroutedRows; i++)
+                outcome.RecordMisroutedRow();
 
             await Task.CompletedTask.ConfigureAwait(false);
             foreach (var page in pages)

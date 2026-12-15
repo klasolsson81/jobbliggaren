@@ -130,14 +130,21 @@ public class ScbLegalEntityFilterTests
         result.ExcludedInvalid.ShouldBe(1);
     }
 
+    // Declared unreachable: no path in src/ hands the filter a row that states form 10 or 91. The
+    // client never asks for either form and drops a row whose form is not the one it asked for
+    // (ScbCompanyRegisterClientTraversalTests.ARowOfAnotherLegalFormThanTheOneAskedFor_GoesNoFurther).
+    // The assertions say only that the filter refuses such a row if that ever breaks.
     [Theory]
     [InlineData("10")]
     [InlineData("91")]
     [InlineData(" 91 ")]
+    [InlineData("091")]
+    [InlineData("010")]
+    [InlineData("0091")]
+    [InlineData("+91")]
     public void Apply_ExcludesARowThatStatesAnExcludedLegalForm_WhateverItsOrgNrLooksLike(string legalForm)
     {
-        // 5560125790 is not personnummer-shaped, so only the row's own legal form can stop it. This is
-        // the estate whose org.nr does not look like a personnummer.
+        // 5560125790 is not personnummer-shaped, so only the row's own legal form can stop it.
         var result = ScbLegalEntityFilter.Apply([Record("5560125790", legalForm: legalForm)]);
 
         result.Entries.ShouldBeEmpty();
@@ -175,7 +182,7 @@ public class ScbLegalEntityFilterTests
         {
             Record("bad", legalForm: "10", naturalPersonIdentity: true),         // invalid first
             Record("1901012384", legalForm: "10", naturalPersonIdentity: true),  // then pnr-shaped
-            Record("5560125790", legalForm: "91", naturalPersonIdentity: true),  // then legal form
+            Record("5560125790", legalForm: "91", naturalPersonIdentity: true),  // then legal form (unreachable, as above)
         };
 
         var result = ScbLegalEntityFilter.Apply(batch);
@@ -194,6 +201,9 @@ public class ScbLegalEntityFilterTests
         // The reviewed constant. A code added or removed here changes who the register holds.
         ScbExcludedLegalForms.Codes.OrderBy(code => code, StringComparer.Ordinal).ShouldBe(["10", "91"]);
         ScbExcludedLegalForms.Contains(null).ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("").ShouldBeFalse();
         ScbExcludedLegalForms.Contains("49").ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("910").ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("99999999999999999999").ShouldBeFalse(); // too long for a number: no throw
     }
 }

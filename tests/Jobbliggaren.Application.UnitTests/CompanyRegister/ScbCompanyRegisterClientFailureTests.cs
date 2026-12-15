@@ -189,16 +189,16 @@ public class ScbCompanyRegisterClientFailureTests
     [Fact]
     public async Task ReadReason_CutsOutAKeyTheByteCapSplit()
     {
-        // The body is read 2 048 bytes deep. Here the key starts ten bytes before that line, so only
-        // its first ten characters are ever read, and an exact-match scrub alone would leave them.
-        var body = new string('a', 2038) + Key + " trailing";
+        // The body is read 2 048 bytes deep: ten whole keys of 200 characters, then the first 48
+        // characters of an eleventh. An exact-match scrub alone would leave those 48 in the reason.
+        var longKey = string.Concat(Enumerable.Range(0, 50).Select(i => $"{i:D3}-"));
+        var body = string.Concat(Enumerable.Repeat(longKey, 11)) + " trailing";
         using var response = Refusal(body);
 
         var reason = await ScbCompanyRegisterClient.ReadReasonAsync(
-            response, Key, TestContext.Current.CancellationToken);
+            response, longKey, TestContext.Current.CancellationToken);
 
-        reason.ShouldNotContain(Key[..10]);
-        reason.ShouldBe(new string('a', 500) + "…");
+        reason.ShouldBe(string.Concat(Enumerable.Repeat(ScbCompanyRegisterClient.RedactedKey, 10)) + "…");
     }
 
     [Fact]

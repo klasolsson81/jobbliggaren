@@ -72,7 +72,7 @@ A row whose own `jurform` is not the form requested is dropped and counted, and 
 
 - **401, 403 and 429 stop the whole run with no further call**, the closing `api-info` check included. The outcome records the status code, the run is incomplete, and the sweep gate skips with the reason `source-stopped-{code}` (D6). A 401 or 403 is logged as a status only. For a 429 the `Retry-After` value is logged as a number of seconds, bounded to one day. **A 429 is never retried**, as amendment #560 decided; the retry policy retries framework-transient failures except 429.
 - **Any other non-success answer** is `Rejected`: the reason is read under a bound (at most 2 048 raw bytes and 500 characters, control and line-separator characters turned into spaces, the exact key scrubbed from it, a partial tail of it included) and logged. Before the first row is requested such an answer ends the run; on a page it marks that form failed (D3).
-- **A transport failure** after the resilience handler's retries (three attempts, exponential back-off, a breaker) throws and fails the job. There is no automatic retry of the job (D1).
+- **A transport failure** after the resilience handler's retries (three retries, exponential back-off) throws and fails the job. There is no automatic retry of the job (D1).
 - **An incomplete run still upserts the rows it reached and never deregisters anything.** The latch is strict: nothing clears it once set. The gate's order is in D6.
 
 ### D5 — The ingest filter
@@ -108,7 +108,7 @@ The first two guards keep the meaning and the position they had in 0091. The fif
 
 ### D9 — The quota
 
-SCB's stated quota is 5 calls per second per key (terms, line 35). It replaces 0091 D10's basis, a cap per API id that SCB stated as 10 calls per 10 seconds. The in-process limiter is one static `TokenBucketRateLimiter` that holds **one** permit and gets one back every two seconds (`DependencyInjection.ScbRegisterPacing`), outermost in the resilience pipeline; a retry runs inside the permit its call already holds. The client issues its calls one after another. So calls leave one at a time: at most two in any second and six in any ten. 0091's limiter, a sliding window of 6 permits per 10 seconds, was carried over at first and did not hold: it let a run's first six calls leave within half a second, and SCB answered the sixth with 429 and `Retry-After: 600` (dev run 2026-12-15, *Measured values*). A 429 stops the run whatever the limiter says (D4).
+SCB's stated quota is 5 calls per second per key (terms, line 35). It replaces 0091 D10's basis, a cap per API id that SCB stated as 10 calls per 10 seconds. The in-process limiter is one static `TokenBucketRateLimiter` that holds **one** permit and gets one back every two seconds (`DependencyInjection.ScbRegisterPacing`), outermost in the resilience pipeline; a retry runs inside the permit its call already holds. The client issues its calls one after another. 0091's limiter, a sliding window of 6 permits per 10 seconds, was carried over at first and did not hold: it let a run's first six calls leave within half a second, and SCB answered the sixth with 429 and `Retry-After: 600` (dev run 2026-12-15, *Measured values*). A 429 stops the run whatever the limiter says (D4).
 
 ### D10 — What the guards cannot see
 

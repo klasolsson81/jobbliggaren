@@ -20,7 +20,8 @@ namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 ///
 /// <para>
 /// The pipeline's rate limiter is process-wide, so these tests make one SCB call each. The traversal
-/// itself is tested on a client built by hand (<c>ScbCompanyRegisterClientTests</c>).
+/// itself is tested on a client built by hand (<c>ScbCompanyRegisterClientTraversalTests</c>), and
+/// the pipeline's pace and retries in <c>ScbRegisterPipelineTests</c>.
 /// </para>
 /// </summary>
 public class ScbCompanyRegisterRegistrationTests
@@ -188,7 +189,7 @@ public class ScbCompanyRegisterRegistrationTests
     }
 
     [Fact]
-    public async Task ARedirect_IsNotFollowed_AndEndsTheRunWithoutASecondRequest()
+    public async Task ARedirectAnswer_IsARefusal_AndEndsTheRunWithoutASecondRequest()
     {
         using var handler = new ScbRecordingHandler(_ =>
         {
@@ -202,5 +203,22 @@ public class ScbCompanyRegisterRegistrationTests
 
         outcome.TruncatedOrErrored.ShouldBeTrue();
         handler.Requests.ShouldHaveSingleItem().Uri.Host.ShouldBe(ScbRegisterOptions.ApiHost);
+    }
+
+    [Fact]
+    public async Task A429_IsSentOnce_ThroughTheProductionPipeline_AndStopsTheRun()
+    {
+        using var handler = new ScbRecordingHandler(_ =>
+        {
+            var refusal = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            refusal.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(1));
+            return refusal;
+        });
+        await using var provider = Build(handler);
+
+        var outcome = await RunAsync(provider);
+
+        handler.Requests.ShouldHaveSingleItem();
+        outcome.StoppedByStatusCode.ShouldBe(429);
     }
 }

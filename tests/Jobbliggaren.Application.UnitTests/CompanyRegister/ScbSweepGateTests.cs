@@ -55,6 +55,36 @@ public class ScbSweepGateTests
     }
 
     [Fact]
+    public void MaxFilterExclusions_IsZero_AsTheMeasuredDevRunSetIt()
+    {
+        // ADR 0198, Measured values: the filter dropped no row in the run of 2026-12-15. Raising the
+        // constant is a reviewed change, and this is where it shows.
+        ScbSweepGate.MaxFilterExclusions.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Decide_NamesTruncation_BeforeTheFilter()
+    {
+        var (apply, reason) = ScbSweepGate.Decide(
+            Truncated(), rowsUpserted: 1_000_000, rowsExcludedByFilter: ScbSweepGate.MaxFilterExclusions + 1,
+            Options(), maxObservedUpserted: 1_000_000);
+
+        apply.ShouldBeFalse();
+        reason.ShouldBe("truncated-or-errored");
+    }
+
+    [Fact]
+    public void Decide_NamesTheFilter_BeforeTheAbsoluteFloor()
+    {
+        var (apply, reason) = ScbSweepGate.Decide(
+            Clean(), rowsUpserted: 0, rowsExcludedByFilter: ScbSweepGate.MaxFilterExclusions + 1,
+            Options(), maxObservedUpserted: 1_000_000);
+
+        apply.ShouldBeFalse();
+        reason.ShouldBe("filter-exclusions-above-threshold");
+    }
+
+    [Fact]
     public void Decide_Applies_WhenTheFilterDroppedExactlyTheThreshold()
     {
         var (apply, reason) = ScbSweepGate.Decide(

@@ -160,6 +160,7 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
                     SweepApplied: true,
                     SweepSkipReason: null,
                     FailedLegalFormCount: 0,
+                    RowsMisrouted: 0,
                     StartedAt: recent,
                     CompletedAt: recent),
                 ct);

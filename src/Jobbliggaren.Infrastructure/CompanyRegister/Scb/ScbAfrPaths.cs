@@ -1,10 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace Jobbliggaren.Infrastructure.CompanyRegister.Scb;
 
 /// <summary>
-/// A legal form code as SCB's code table states it: one to four ASCII digits. It becomes a path
-/// segment, so nothing else is accepted.
+/// A legal form code as SCB's code table states it: one to four ASCII digits with no leading zero.
+/// It becomes a path segment, so nothing else is accepted.
 /// </summary>
 internal sealed class ScbLegalFormCode
 {
@@ -16,11 +17,13 @@ internal sealed class ScbLegalFormCode
 
     public bool IsExcluded => ScbExcludedLegalForms.Contains(Value);
 
-    public static bool TryCreate(string? raw, out ScbLegalFormCode? code)
+    public static bool TryCreate(string? raw, [NotNullWhen(true)] out ScbLegalFormCode? code)
     {
         code = null;
         var trimmed = raw?.Trim();
         if (string.IsNullOrEmpty(trimmed) || trimmed.Length > MaxLength || !trimmed.All(char.IsAsciiDigit))
+            return false;
+        if (trimmed.Length > 1 && trimmed[0] == '0')
             return false;
 
         code = new ScbLegalFormCode(trimmed);
@@ -41,7 +44,7 @@ internal sealed class ScbTraversedLegalForm
 
     public ScbLegalFormCode Code { get; }
 
-    public static bool TryCreate(ScbLegalFormCode code, out ScbTraversedLegalForm? form)
+    public static bool TryCreate(ScbLegalFormCode code, [NotNullWhen(true)] out ScbTraversedLegalForm? form)
     {
         ArgumentNullException.ThrowIfNull(code);
         form = code.IsExcluded ? null : new ScbTraversedLegalForm(code);

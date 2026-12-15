@@ -33,7 +33,7 @@ One run reads the whole register, legal form by legal form:
 
 What keeps a run safe:
 
-- **Pace: one call every two seconds**, one call in flight at a time and never two together.
+- **Pace: one call every two seconds**, one call in flight at a time.
   SCB's stated quota is 5 calls per second per key, and a key over it gets 429 with a
   `Retry-After` of ten minutes.
 - **401, 403 and 429 stop the run on the spot.** No further call is made, none of the three is
@@ -42,8 +42,8 @@ What keeps a run safe:
 - **No false deregistration.** The deregister sweep runs only after a complete run. Anything that
   makes a run incomplete (a failed legal form, a count that does not match the rows received, a row
   of another legal form than the one asked for, a response this build does not read) skips it.
-- **No natural persons.** Legal forms 10 and 91 are never requested. Every row received still
-  passes `ScbLegalEntityFilter`, which drops a row whose org.nr is personnummer-shaped, whose own
+- **No natural persons.** Legal forms 10 and 91 are never requested. `ScbLegalEntityFilter`
+  drops a row whose org.nr is personnummer-shaped, whose own
   legal form is 10 or 91, or whose `peOrgNr` is not a legal entity's. A run in which the filter
   drops more rows than `ScbSweepGate.MaxFilterExclusions` does not sweep.
 - **No retry of the job.** `AutomaticRetry(Attempts = 0)`: a failed run lands in **Failed**

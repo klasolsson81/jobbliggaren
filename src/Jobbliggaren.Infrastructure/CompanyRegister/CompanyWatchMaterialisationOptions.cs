@@ -31,7 +31,7 @@ public sealed class CompanyWatchMaterialisationOptions
 
     /// <summary>
     /// Master switch. <b>Default TRUE — the inverse of <see cref="ScbRegisterOptions.Enabled"/>, and
-    /// the inversion is deliberate.</b> That switch guards a metered, certificate-gated call to an
+    /// the inversion is deliberate.</b> That switch guards a metered, key-gated call to an
     /// external authority, so its safe default is off. This one guards a purely LOCAL recompute over
     /// tables we already hold: no external call, no credential, no cost beyond a few milliseconds per
     /// criterion. Defaulting it false would re-create Major 3's defect one level down — an

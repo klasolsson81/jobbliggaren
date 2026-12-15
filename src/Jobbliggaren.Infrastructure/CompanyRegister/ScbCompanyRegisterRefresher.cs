@@ -136,6 +136,7 @@ internal sealed partial class ScbCompanyRegisterRefresher(
                 SweepApplied: sweepApplied,
                 SweepSkipReason: skipReason,
                 FailedLegalFormCount: outcome.FailedLegalFormCount,
+                RowsMisrouted: outcome.MisroutedRows,
                 StartedAt: startedAt,
                 CompletedAt: completedAt), cancellationToken).ConfigureAwait(false);
         }

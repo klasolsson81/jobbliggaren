@@ -54,7 +54,7 @@ public class ScbCompanyRegisterClientTraversalTests
     private static SimulatedScb Register() => new SimulatedScb()
         .WithLegalForm("10", "Fysiska personer",
             SimulatedScb.Row("9001011234", "10", name: "Anna Andersson"),
-            SimulatedScb.Row("8502021234", "10", name: "Bo Berg"))
+            SimulatedScb.Row("8502021235", "10", name: "Bo Berg"))
         .WithLegalForm("49", "Övriga aktiebolag",
             SimulatedScb.Row("5560000011", "49", industries: [(2, "62020"), (1, "62010")]),
             SimulatedScb.Row("5560000029", "49", municipality: "1480"),
@@ -219,6 +219,49 @@ public class ScbCompanyRegisterClientTraversalTests
         logs.Everything.ShouldNotContain("Andersson");
     }
 
+    public static TheoryData<string, JsonNode?> RowsThatStateNoLegalForm => new()
+    {
+        { "an empty legal form", JsonValue.Create("") },
+        { "a blank legal form", JsonValue.Create("   ") },
+        { "a null legal form", null },
+    };
+
+    [Theory]
+    [MemberData(nameof(RowsThatStateNoLegalForm))]
+    public async Task ARowThatStatesNoLegalForm_IsCountedAsMisrouted_AndGoesNoFurther(string what, JsonNode? legalForm)
+    {
+        // SCB answers otherwise: every recorded row states its legal form. A row that states none
+        // cannot be told from a row of an excluded form, so it is treated as one.
+        var unstated = SimulatedScb.Row("5560000029", "49");
+        unstated["jurform"] = legalForm;
+        var scb = new SimulatedScb()
+            .WithLegalForm("49", "Övriga aktiebolag", SimulatedScb.Row("5560000011", "49"), unstated);
+        var (client, _, _) = Build(scb);
+
+        var (outcome, records) = await RunAsync(client);
+
+        records.Select(record => record.OrganizationNumber).ShouldBe(["5560000011"], what);
+        outcome.MisroutedRows.ShouldBe(1);
+        outcome.UnreadableRows.ShouldBe(0);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task ARowWithNoLegalFormMember_IsCountedAsMisrouted_AndGoesNoFurther()
+    {
+        var unstated = SimulatedScb.Row("5560000029", "49");
+        unstated.Remove("jurform");
+        var scb = new SimulatedScb()
+            .WithLegalForm("49", "Övriga aktiebolag", SimulatedScb.Row("5560000011", "49"), unstated);
+        var (client, _, _) = Build(scb);
+
+        var (outcome, records) = await RunAsync(client);
+
+        records.Select(record => record.OrganizationNumber).ShouldBe(["5560000011"]);
+        outcome.MisroutedRows.ShouldBe(1);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task ARowWithNoOrgNrOrNoName_LatchesTheRun()
     {
@@ -341,6 +384,7 @@ public class ScbCompanyRegisterClientTraversalTests
         var (outcome, records) = await RunAsync(client);
 
         outcome.FailedLegalFormCount.ShouldBe(1);
+        outcome.ReconciliationGaps.ShouldBe(0); // a form that failed is not also counted as a gap
         outcome.StoppedByStatusCode.ShouldBeNull();
         records.Select(record => record.LegalFormCode).Distinct().ShouldBe(["84"]);
         handler.Requests[^1].RelativePath.ShouldBe("api-info");
@@ -349,6 +393,7 @@ public class ScbCompanyRegisterClientTraversalTests
     public static TheoryData<string, string, string> UnusablePreambles => new()
     {
         { "a legal form code that is not digits", "kodtabeller/jurformkoder", """[{"kod":"49","klartext":"A"},{"kod":"4 9/full","klartext":"B"}]""" },
+        { "a legal form code with a leading zero", "kodtabeller/jurformkoder", """[{"kod":"49","klartext":"A"},{"kod":"010","klartext":"B"}]""" },
         { "an empty legal form table", "kodtabeller/jurformkoder", "[]" },
         { "an empty municipality table", "kodtabeller/kommunkoder", "[]" },
         { "a count with no number", "juridiskaenheter/juridiskform/49/count", """{"path":"/v1/x"}""" },
@@ -389,13 +434,53 @@ public class ScbCompanyRegisterClientTraversalTests
             && entry.Text.Contains("2026-12-13T00:00:00", StringComparison.Ordinal));
     }
 
+    public static TheoryData<string, HttpStatusCode, string> ClosingDatasetDateAnswers => new()
+    {
+        { "a server error", HttpStatusCode.InternalServerError, """{"title":"Server error","status":500}""" },
+        { "a refusal of the rate", HttpStatusCode.TooManyRequests, """{"title":"Too many requests","status":429}""" },
+        { "an answer with no date", HttpStatusCode.OK, """{"apiNamn":"AFR"}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(ClosingDatasetDateAnswers))]
+    public async Task AClosingDatasetDateThatCannotBeRead_LatchesTheRun(string what, HttpStatusCode status, string body)
+    {
+        var scb = Register();
+        var asked = 0;
+        scb.Override = path => path == "api-info" && ++asked == 2 ? ScbRecordingHandler.Json(body, status) : null;
+        var (client, handler, _) = Build(scb);
+
+        var (outcome, records) = await RunAsync(client);
+
+        records.Count.ShouldBe(5, what);
+        outcome.TruncatedOrErrored.ShouldBeTrue();
+        handler.Requests[^1].RelativePath.ShouldBe("api-info");
+        outcome.StoppedByStatusCode.ShouldBe(status == HttpStatusCode.TooManyRequests ? 429 : null);
+    }
+
+    [Fact]
+    public async Task ADatasetDateWithALineBreak_IsLoggedOnOneLine()
+    {
+        // SCB answers otherwise: the recorded date is one ISO timestamp. A date is SCB's text all
+        // the same, and it is written to the log.
+        var scb = Register();
+        scb.DatasetDate = "2026-12-12\nforged line";
+        scb.DatasetDateAtEnd = "2026-12-13\nforged line";
+        var (client, _, logs) = Build(scb);
+
+        await RunAsync(client);
+
+        logs.Entries.ShouldContain(entry => entry.Text.Contains("2026-12-12", StringComparison.Ordinal));
+        logs.Entries.ShouldAllBe(entry => !entry.Text.Contains('\n'));
+    }
+
     [Fact]
     public async Task ACountAnswerTheSizeOfAPage_IsNeverParsed()
     {
         // The count path answers with rows. The small byte cap stops the body before it is read as
         // anything, so no row of form 10 is ever held.
         var rows = new JsonArray([.. Enumerable.Range(0, 60).Select(i =>
-            (JsonNode)SimulatedScb.Row($"90010112{i:D2}", "10", name: "Anna Andersson"))]);
+            (JsonNode)SimulatedScb.Row($"90010000{i:D2}", "10", name: "Anna Andersson"))]);
         var scb = Register();
         scb.Override = path => path == "juridiskaenheter/juridiskform/10/count"
             ? SimulatedScb.Json(new JsonObject { ["count"] = 2, ["path"] = "/v1/x", ["jes"] = rows })

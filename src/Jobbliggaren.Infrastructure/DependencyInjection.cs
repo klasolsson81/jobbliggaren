@@ -250,9 +250,9 @@ public static class DependencyInjection
         if (!ScbRegisterOptions.IsUsableApiKey(section[nameof(ScbRegisterOptions.ApiKey)]))
         {
             throw new InvalidOperationException(
-                "ScbRegister:Enabled=true requires ScbRegister:ApiKey: one line of printable characters, " +
-                "with no spaces. Point ScbRegister__ApiKey_FILE at a file outside every checkout, or set it " +
-                "in gitignored appsettings.Local.json. The key is never committed (ADR 0091).");
+                "ScbRegister:Enabled=true requires ScbRegister:ApiKey: the key alone on one line, 16 to 512 " +
+                "characters, each a letter, a digit or one of . _ ~ + / = -. Point " +
+                "ScbRegister__ApiKey_FILE at a file outside every checkout (ADR 0198 D8).");
         }
 
         if (!ScbRegisterOptions.IsAllowedBaseUrl(
@@ -290,18 +290,7 @@ public static class DependencyInjection
                 // sequential client (one call in flight), exponential backoff and never retrying a
                 // 429, not by throttling each attempt.
                 builder.AddRateLimiter(_scbRegisterRateLimiter);
-                builder.AddRetry(new HttpRetryStrategyOptions
-                {
-                    MaxRetryAttempts = 3,
-                    BackoffType = DelayBackoffType.Exponential,
-                    ShouldHandle = static args =>
-                        ValueTask.FromResult(ScbRetryPolicy.ShouldRetry(args.Outcome)),
-                });
-                builder.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions
-                {
-                    MinimumThroughput = 5,
-                    BreakDuration = TimeSpan.FromMinutes(5),
-                });
+                builder.AddRetry(ScbRegisterRetry());
             });
 
         return services;
@@ -827,9 +816,9 @@ public static class DependencyInjection
 
     // A process-wide pace for SCB (ADR 0198 D9). SCB's quota is five calls per second for each key,
     // and a key over it is answered 429 and the run stops. The bucket holds ONE permit and gets one
-    // back every two seconds, so calls leave one at a time: at most two in any second and six in
-    // any ten. A window of six permits let a run's first six calls leave within half a second, and
-    // SCB answered the sixth with 429 (dev run 2026-12-15). The pace is code, not configuration.
+    // back every two seconds. A window of six permits let a run's first six calls leave within
+    // half a second, and SCB answered the sixth with 429 (dev run 2026-12-15). The pace is code,
+    // not configuration.
     // The queue is generous, so a paced call always waits instead of being rejected and retried.
     internal static TokenBucketRateLimiterOptions ScbRegisterPacing() => new()
     {
@@ -842,6 +831,15 @@ public static class DependencyInjection
     };
 
     private static readonly TokenBucketRateLimiter _scbRegisterRateLimiter = new(ScbRegisterPacing());
+
+    internal static HttpRetryStrategyOptions ScbRegisterRetry() => new()
+    {
+        MaxRetryAttempts = 3,
+        Delay = TimeSpan.FromSeconds(2),
+        BackoffType = DelayBackoffType.Exponential,
+        UseJitter = false,
+        ShouldHandle = static args => ValueTask.FromResult(ScbRetryPolicy.ShouldRetry(args.Outcome)),
+    };
 
     private static void ApplyApiKey(HttpClient client, JobTechOptions options)
     {

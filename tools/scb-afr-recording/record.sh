@@ -36,10 +36,11 @@ key_file="$(posix "$key_file")"
 [[ -f "$key_file" ]] || fail "Key file missing: $key_file" 2
 outside_every_repository "$(cd "$(dirname "$key_file")" && pwd)" "The key file"
 
-# The file holds the key alone: one line of printable ASCII with no space, and no byte-order mark.
+# The file holds the key alone on one line: 16 to 512 letters, digits and . _ ~ + / = - and nothing
+# else, so no label, no quote, no space and no byte-order mark.
 if [[ "$(tr -d '\r' < "$key_file" | grep -c '')" != "1" ]] \
-  || ! tr -d '\r' < "$key_file" | grep -qxE '[!-~]{8,512}'; then
-  fail "The key file must hold the key alone on one line (no byte-order mark, no space, no second line)." 2
+  || ! tr -d '\r' < "$key_file" | grep -qxE '[A-Za-z0-9._~+/=-]{16,512}'; then
+  fail "The key file must hold the key alone on one line (no label, no quotes, no space, no byte-order mark, no second line)." 2
 fi
 
 # SCB's API is down for half an hour from 04:00 every night, and SCB does not name the time zone.
@@ -88,10 +89,13 @@ fetch() {
 # given twice. jq keeps the last of two equal keys and reads a second text as a second input, and
 # either would let bytes through that no check below has looked at.
 check() {
-  local name="$1" file="$2" kind="$3" texts repeated
+  local name="$1" file="$2" kind="$3" texts as_sent as_read
   texts="$(jq -c 'type' "$file" 2> /dev/null | wc -l | tr -d ' ')" || texts=0
-  repeated="$(jq -c --stream 'select(length == 2) | .[0]' "$file" 2> /dev/null | sort | uniq -d | wc -l | tr -d ' ')" || repeated=1
-  if [[ "$texts" != "1" || "$repeated" != "0" ]]; then
+  # A repeated key is in the text as sent and gone from the value as read, so the two streams
+  # differ in length.
+  as_sent="$(jq -c --stream . "$file" 2> /dev/null | wc -l | tr -d ' ')" || as_sent=-1
+  as_read="$(jq -c tostream "$file" 2> /dev/null | wc -l | tr -d ' ')" || as_read=-2
+  if [[ "$texts" != "1" || "$as_sent" != "$as_read" ]]; then
     fail "$name: the answer is not one JSON text with each key given once. Stopping; no fixture is written."
   fi
   if ! jq -e -L "$script_dir" --arg form "$LEGAL_FORM" -f "$script_dir/check-$kind.jq" "$file" > /dev/null 2>&1; then

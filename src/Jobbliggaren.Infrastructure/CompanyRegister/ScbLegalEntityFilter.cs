@@ -45,8 +45,7 @@ internal readonly record struct ScbFilterResult(
 /// <para>
 /// The first two are the guards the register has had since ADR 0091 and they run first, so their
 /// counters mean what they always have. They read the number itself, whatever SCB says the row is.
-/// The last two read what SCB says the row is, and so catch what the number cannot show: an estate
-/// whose org.nr is not personnummer-shaped.
+/// The last two read what SCB says the row is.
 /// </para>
 /// </summary>
 internal static class ScbLegalEntityFilter

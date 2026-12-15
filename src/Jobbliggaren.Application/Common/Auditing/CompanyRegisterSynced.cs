@@ -21,10 +21,10 @@ namespace Jobbliggaren.Application.Common.Auditing;
 /// register never holds.</param>
 /// <param name="RowsExcludedNaturalPersonIdentity">Rows dropped because the row's <c>peOrgNr</c> is a
 /// natural person's.</param>
-/// <param name="FailedLegalFormCount">Legal forms whose traversal stopped on a page SCB answered with
-/// a non-success status. The key replaced <c>FailedPartitionCount</c> when the unit changed from a
-/// partition to a legal form (#2403), so a row carries one or the other, never a number whose unit
-/// has to be guessed.</param>
+/// <param name="FailedLegalFormCount">Legal forms whose traversal stopped on a page. The
+/// key replaced <c>FailedPartitionCount</c> when the unit changed from a partition to a legal form
+/// (#2403), so a row carries one or the other, never a number whose unit has to be guessed.</param>
+/// <param name="RowsMisrouted">Rows SCB sent on a page of another legal form than the row states.</param>
 public sealed record CompanyRegisterSynced(
     Guid AggregateId,
     DateTimeOffset OccurredAt,
@@ -38,6 +38,7 @@ public sealed record CompanyRegisterSynced(
     bool SweepApplied,
     string? SweepSkipReason,
     int FailedLegalFormCount,
+    int RowsMisrouted,
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt)
     : SystemAuditEvent(

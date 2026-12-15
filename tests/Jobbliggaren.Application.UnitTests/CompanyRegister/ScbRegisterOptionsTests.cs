@@ -47,9 +47,10 @@ public class ScbRegisterOptionsTests
 
     [Theory]
     [InlineData("abcDEF0123456789")]
-    [InlineData("a-b_c.d~e+f/g=")]
+    [InlineData("a-b_c.d~e+f/g=hi")]
+    [InlineData("00000000-0000-4000-8000-000000000000")]
     [InlineData("  padded-on-both-sides\n")] // a file's trailing newline is trimmed, not refused
-    public void AOneLinePrintableKey_IsUsable(string key) =>
+    public void AKeyOfLettersDigitsAndTheListedMarks_IsUsable(string key) =>
         ScbRegisterOptions.IsUsableApiKey(key).ShouldBeTrue();
 
     [Theory]
@@ -60,6 +61,9 @@ public class ScbRegisterOptionsTests
     [InlineData("line-one\nline-two")]            // a header injected through a second line
     [InlineData("line-one\r\nX-Other: value")]
     [InlineData("tab\tseparated")]
+    [InlineData("fifteen-chars-x")]                // one short of the shortest key accepted
+    [InlineData("label:0123456789abcdef0123")]    // a key behind a label: the colon is not a key character
+    [InlineData("\"0123456789abcdef0123\"")]      // a quoted key
     [InlineData("nyckel-med-å")]                  // not ASCII: it would not survive a header as written
     public void AnythingElse_IsNotAUsableKey(string? key) =>
         ScbRegisterOptions.IsUsableApiKey(key).ShouldBeFalse();

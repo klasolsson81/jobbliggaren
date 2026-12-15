@@ -41,8 +41,7 @@ internal sealed class ScbCompanyRegisterEntry
     public string? SeatMunicipalityName { get; init; }
 
     /// <summary>Up to five 5-digit SNI-2025 industry codes (SCB <c>naringsgrenar</c> in rank order), primary first.
-    /// Postgres <c>text[]</c>. No GIN index in v1 — no query reads it until smart-bevakning
-    /// (ADR 0091 / Fork 5).</summary>
+    /// Postgres <c>text[]</c>.</summary>
     public required List<string> SniCodes { get; init; }
 
     /// <summary>True unless SCB states the entity accepts advertising by post, telephone and e-mail

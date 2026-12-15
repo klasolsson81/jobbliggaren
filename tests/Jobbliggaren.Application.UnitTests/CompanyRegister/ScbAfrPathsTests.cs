@@ -70,6 +70,17 @@ public class ScbAfrPathsTests
         code.ShouldBeNull();
     }
 
+    [Theory]
+    [InlineData("010")]
+    [InlineData("091")]
+    [InlineData("0084")]
+    [InlineData("00")]
+    public void ALegalFormCode_WithALeadingZero_IsRefused(string raw)
+    {
+        ScbLegalFormCode.TryCreate(raw, out var code).ShouldBeFalse();
+        code.ShouldBeNull();
+    }
+
     [Fact]
     public void ALegalFormCode_IsTrimmed()
     {

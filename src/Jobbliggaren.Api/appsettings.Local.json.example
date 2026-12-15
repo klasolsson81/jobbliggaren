@@ -97,7 +97,7 @@
   "ScbRegister": {
     "//": "OPTIONAL and Worker-only (#2403). Leave Enabled false locally: the Worker then makes no call",
     "//1": "to SCB and needs no key. With Enabled true the Worker refuses to start, naming",
-    "//2": "ScbRegister:ApiKey, unless the key is set: a single line of printable ASCII, sent as the",
+    "//2": "ScbRegister:ApiKey, unless the key is set: the key alone on one line, sent as the",
     "//3": "X-API-Key header to apiafr.scb.se. The Worker does not read this file. Give it the key as a",
     "//4": "file OUTSIDE every repository and worktree, with ScbRegister__Enabled=true and",
     "//5": "ScbRegister__ApiKey_FILE=<absolute path> in the Worker's environment (local-dev-setup.md 7).",

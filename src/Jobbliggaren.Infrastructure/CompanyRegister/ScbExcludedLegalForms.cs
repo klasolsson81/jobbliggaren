@@ -1,4 +1,5 @@
 using System.Collections.Frozen;
+using System.Globalization;
 
 namespace Jobbliggaren.Infrastructure.CompanyRegister;
 
@@ -14,10 +15,9 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 /// </list>
 ///
 /// <para>
-/// Both are excluded twice. The source never requests a row-bearing path for them
-/// (<c>ScbAfrPaths</c>: an excluded form can only become a <c>/count</c> path), and
-/// <see cref="ScbLegalEntityFilter"/> drops any row that states one of them as its own legal form.
-/// The second guard is what catches an estate whose org.nr is not personnummer-shaped.
+/// The source never requests a row-bearing path for them (<c>ScbAfrPaths</c>: an excluded form can
+/// only become a <c>/count</c> path), and <see cref="ScbLegalEntityFilter"/> drops any row that
+/// states one of them as its own legal form.
 /// </para>
 /// </summary>
 internal static class ScbExcludedLegalForms
@@ -28,6 +28,11 @@ internal static class ScbExcludedLegalForms
     public static readonly FrozenSet<string> Codes =
         FrozenSet.ToFrozenSet([NaturalPersons, UndividedEstates], StringComparer.Ordinal);
 
+    private static readonly FrozenSet<int> Numbers = Codes
+        .Select(code => int.Parse(code, NumberStyles.None, CultureInfo.InvariantCulture))
+        .ToFrozenSet();
+
     public static bool Contains(string? legalFormCode) =>
-        legalFormCode is not null && Codes.Contains(legalFormCode.Trim());
+        int.TryParse(legalFormCode, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
+        && Numbers.Contains(number);
 }

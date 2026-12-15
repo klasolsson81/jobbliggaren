@@ -21,9 +21,8 @@ public sealed class ScbRegisterOptions
 
     /// <summary>
     /// SCB's API key, sent in the <c>X-API-Key</c> header. Required when <see cref="Enabled"/> is true.
-    /// It is personal to the account holder and may not be shared: it lives in gitignored
-    /// <c>appsettings.Local.json</c> or, better, in a file outside every checkout that
-    /// <c>ScbRegister__ApiKey_FILE</c> points at. Never committed, never logged.
+    /// It is personal to the account holder and may not be shared: it lives in a file outside every
+    /// checkout that <c>ScbRegister__ApiKey_FILE</c> points at. Never committed, never logged.
     /// </summary>
     public string? ApiKey { get; set; }
 
@@ -63,13 +62,15 @@ public sealed class ScbRegisterOptions
 
     /// <summary>
     /// True when <paramref name="apiKey"/> can be sent as a header value as it stands: after
-    /// trimming it is non-empty and every character is printable ASCII with no space. A file that
-    /// holds anything but the bare key on one line fails here, by name, before a request is built.
+    /// trimming it is 16 to 512 characters, each an ASCII letter, a digit or one of
+    /// <c>. _ ~ + / = -</c>. A file that holds anything but the bare key on one line fails here, by
+    /// name, before a request is built.
     /// </summary>
     public static bool IsUsableApiKey(string? apiKey)
     {
         var trimmed = apiKey?.Trim();
-        return !string.IsNullOrEmpty(trimmed) && trimmed.All(ch => ch is > ' ' and < (char)0x7F);
+        return trimmed is { Length: >= 16 and <= 512 }
+            && trimmed.All(static ch => char.IsAsciiLetterOrDigit(ch) || "._~+/=-".Contains(ch, StringComparison.Ordinal));
     }
 
     /// <summary>

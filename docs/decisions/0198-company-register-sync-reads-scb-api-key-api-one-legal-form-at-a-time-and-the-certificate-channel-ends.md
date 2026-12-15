@@ -103,7 +103,7 @@ The first two guards keep the meaning and the position they had in 0091. The fif
 
 - It is read through `ScbRegister__ApiKey_FILE`, the Worker's existing `_FILE` seam (`AddEnvFileSecrets()` in the Worker's `Program.cs`), from a file outside every repository and worktree. It is never written into `appsettings.Local.json`, a command line, an environment variable of its own or a chat.
 - It travels in one request header, `X-API-Key`. The `HttpClient`'s loggers are removed for this client (`RemoveAllLoggers`), redirects are not followed (`AllowAutoRedirect = false`), and a 401 or 403 is logged as a status only (D4).
-- With `ScbRegister:Enabled` true the Worker refuses to start, naming the setting and never the value, when the key is not usable (non-empty, printable ASCII, no space) or when `BaseUrl` is not `https` on exactly `apiafr.scb.se` (default port, no user-info, query or fragment, ending in `/`). `BaseUrl` has one home, the options class, and is removed from the Worker's `appsettings.json`.
+- With `ScbRegister:Enabled` true the Worker refuses to start, naming the setting and never the value, when the key is not usable or when `BaseUrl` is not `https` on exactly `apiafr.scb.se` (default port, no user-info, query or fragment, ending in `/`). `BaseUrl` has one home, the options class, and is removed from the Worker's `appsettings.json`.
 - The key is personal to Klas (terms, line 33). Nothing under `deploy/` changes in this change and no key is on the box; how the box would hold it is the activation's (D12). The dev-boot contract (CLAUDE.md §11) is met: `appsettings.Local.json.example` and `docs/runbooks/local-dev-setup.md` name the setting and the `_FILE` route.
 
 ### D9 — The quota

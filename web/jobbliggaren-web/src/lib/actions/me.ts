@@ -122,7 +122,10 @@ export async function updateNotificationConsentAction(
   }
 
   const result = await updateNotificationConsent({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [
+    MINA_SIDOR_HREF.matchning,
+    MINA_SIDOR_HREF.notiser,
+  ]);
 }
 
 /**
@@ -152,7 +155,7 @@ export async function updateFollowedCompanyNotificationConsentAction(
   const result = await updateFollowedCompanyNotificationConsent({
     enabled: parsed.data.enabled,
   });
-  return notificationSettingOutcome(result, ts, "followedCompanyNotifications");
+  return notificationSettingOutcome(result, ts, "followedCompanyNotifications", [MINA_SIDOR_HREF.notiser]);
 }
 
 /**
@@ -171,7 +174,7 @@ export async function updateDigestCadenceAction(
   }
 
   const result = await updateDigestCadence({ cadence: parsed.data.cadence });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
 /**
@@ -190,7 +193,7 @@ export async function updateNotificationMailAction(
   }
 
   const result = await updateNotificationMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
 /** ADR 0164 (#2107) — the Toppmatch mail on or off. Carries only `{ enabled }`. */
@@ -205,7 +208,7 @@ export async function updateTopMatchMailAction(
   }
 
   const result = await updateTopMatchMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
 /** ADR 0164 (#2107) — the summary mail on or off. Carries only `{ enabled }`. */
@@ -220,7 +223,7 @@ export async function updateMatchSummaryMailAction(
   }
 
   const result = await updateMatchSummaryMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
 /**
@@ -239,7 +242,7 @@ export async function updateNotificationFeedMatchesAction(
   }
 
   const result = await updateNotificationFeedMatches({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", []);
 }
 
 /** ADR 0168 (#2130) — whether new ads from followed companies reach the bell. Same rule; the follow mail's consent is untouched. */
@@ -254,7 +257,7 @@ export async function updateNotificationFeedFollowedAdsAction(
   }
 
   const result = await updateNotificationFeedFollowedAds({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "followedCompanyNotifications");
+  return notificationSettingOutcome(result, ts, "followedCompanyNotifications", []);
 }
 
 /**
@@ -272,17 +275,22 @@ export async function updateNotificationFeedCriterionAdsAction(
   }
 
   const result = await updateNotificationFeedCriterionAds({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch");
+  return notificationSettingOutcome(result, ts, "backgroundMatch", []);
 }
 
+/**
+ * `revalidate`: the pages that render the saved value. Row 7 renders on Matchning and decides what the e-mail page
+ * shows; the bell's three switches render in the shell's bell, which reads the feed again itself, so they name none.
+ */
 function notificationSettingOutcome(
   result: ApiResult<void>,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
-  copy: "backgroundMatch" | "followedCompanyNotifications"
+  copy: "backgroundMatch" | "followedCompanyNotifications",
+  revalidate: ReadonlyArray<string>
 ): ActionResult {
   switch (result.kind) {
     case "ok":
-      revalidatePath(MINA_SIDOR_HREF.notiser);
+      for (const path of revalidate) revalidatePath(path);
       return { success: true };
     case "unauthorized":
       return { success: false, error: ts(`${copy}.errors.notLoggedIn`) };

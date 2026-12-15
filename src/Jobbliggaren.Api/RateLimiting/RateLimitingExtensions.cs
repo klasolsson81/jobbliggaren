@@ -59,6 +59,8 @@ public static partial class RateLimitingExtensions
     public const string NotificationFeedMarkPolicy = "notification-feed-mark";
     public const string JobAdJuniorItCountPolicy = "job-ad-junior-it-count";
     public const string NotificationFeedMarkThroughPolicy = "notification-feed-mark-through";
+    public const string NotificationFeedSettingsPolicy = "notification-feed-settings";
+    public const string NotificationFeedDismissThroughPolicy = "notification-feed-dismiss-through";
 
     private const string PublicJobAdJuniorItBulkheadPartition = "public-job-ad-junior-it-bulkhead";
 
@@ -897,6 +899,13 @@ public static partial class RateLimitingExtensions
             // #1663 PR 3 — the bell's "Markera alla", apart from the per-row marks (RateLimitingOptions.NotificationFeedMarkThrough).
             options.AddPolicy(NotificationFeedMarkThroughPolicy, ctx =>
                 PerUserTokenBucket(ctx, "anonymous-notification-feed-mark-through", rateLimitOpts.NotificationFeedMarkThrough));
+
+            // #2402 — the bell's five switches, apart from me-write (RateLimitingOptions.NotificationFeedSettings), and its
+            // "Rensa alla", apart from every other mark (RateLimitingOptions.NotificationFeedDismissThrough).
+            options.AddPolicy(NotificationFeedSettingsPolicy, ctx =>
+                PerUserTokenBucket(ctx, "anonymous-notification-feed-settings", rateLimitOpts.NotificationFeedSettings));
+            options.AddPolicy(NotificationFeedDismissThroughPolicy, ctx =>
+                PerUserTokenBucket(ctx, "anonymous-notification-feed-dismiss-through", rateLimitOpts.NotificationFeedDismissThrough));
         });
 
         return services;

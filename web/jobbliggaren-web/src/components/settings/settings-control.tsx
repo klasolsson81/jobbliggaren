@@ -1,0 +1,182 @@
+"use client";
+
+// "use client": hooks that hold a control's value, its write and the focus it may lose, shared by the cards of
+// /mina-sidor that save one value per control (#1391, #2107, #2402).
+
+import { type FocusEvent, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
+import type { ActionResult } from "@/lib/actions/_action-result";
+import { ToggleRow } from "@/components/ui/toggle-row";
+import { Outcome, type WriteOutcome } from "./write-outcome";
+
+/** A switch, or the checked option of a segment: the control a unit's write started from. */
+const UNIT_CONTROL = '[role="switch"], [role="radiogroup"] button[aria-checked="true"]';
+
+/** One control with its receipt or refusal (#1391). */
+export type UnitRef = RefObject<HTMLDivElement | null>;
+
+export interface ControlWrite<T> {
+  readonly value: T;
+  readonly saving: boolean;
+  readonly outcome: WriteOutcome | null;
+  readonly change: (next: T) => void;
+}
+
+export function SwitchUnit({
+  write,
+  unitRef,
+  errorId,
+  label,
+  description,
+  status,
+  className = "jp-settings-control",
+}: {
+  write: ControlWrite<boolean>;
+  unitRef: UnitRef;
+  errorId: string;
+  label: string;
+  description?: string;
+  /** A line under the switch, read after its description. */
+  status?: { id: string; text: string };
+  className?: string;
+}) {
+  return (
+    <div ref={unitRef} className={className}>
+      <ToggleRow
+        label={label}
+        description={description}
+        checked={write.value}
+        onChange={write.change}
+        disabled={write.saving}
+        describedBy={joinIds(status !== undefined && status.id, write.outcome?.ok === false && errorId)}
+      />
+      {status && (
+        <p id={status.id} className="jp-settings-control__status">
+          {status.text}
+        </p>
+      )}
+      <Outcome id={errorId} outcome={write.outcome} />
+    </div>
+  );
+}
+
+/**
+ * One control's value and its write: set optimistically, sent alone, reverted when refused. The
+ * control is locked only while its own write is pending.
+ */
+export function useControlWrite<T>(
+  initial: T,
+  send: (value: T) => Promise<ActionResult>,
+  shown: boolean,
+  [saving, startSave]: readonly [boolean, TransitionStartFunction],
+  unit: UnitRef,
+  focus: FocusKeeper,
+): ControlWrite<T> {
+  const [value, setValue] = useState(initial);
+  const { outcome, clear, land } = useShownOutcome(shown);
+
+  function change(next: T) {
+    const previous = value;
+    focus.started(unit);
+    clear();
+    setValue(next);
+    startSave(async () => {
+      const result = await send(next);
+      if (result.success) {
+        land({ ok: true, at: new Date() });
+        return;
+      }
+      focus.reverted(unit);
+      setValue(previous);
+      land({ ok: false, error: result.error });
+    });
+  }
+
+  return { value, saving, outcome, change };
+}
+
+/**
+ * A control's receipt or refusal. Hiding or showing the control clears it, so a reply that lands
+ * while the control is unmounted is never shown when it returns (design M8).
+ */
+function useShownOutcome(shown: boolean) {
+  const [view, setView] = useState<{ shown: boolean; outcome: WriteOutcome | null }>({
+    shown,
+    outcome: null,
+  });
+  if (view.shown !== shown) {
+    setView({ shown, outcome: null });
+  }
+  return {
+    outcome: view.outcome,
+    clear: () => setView((current) => ({ ...current, outcome: null })),
+    land: (outcome: WriteOutcome) => setView((current) => ({ ...current, outcome })),
+  };
+}
+
+export interface FocusKeeper {
+  readonly onFocus: (event: FocusEvent<HTMLElement>) => void;
+  /** A unit's write started: its control gets focus back once every write has settled. */
+  readonly started: (unit: UnitRef) => void;
+  /** A refused write put a unit's value back. */
+  readonly reverted: (unit: UnitRef) => void;
+}
+
+/**
+ * Focus is lost here in two ways, both measured in Chromium. A control is disabled while its own
+ * write is pending (#1391): once every write has settled, focus goes back to the control whose write
+ * started last. A change can unmount the focused control (design B2): focus goes to the switch whose
+ * change removed it, or, while that switch's own write is pending, to it once the writes settle.
+ * Either way only when focus sits on <body>, so a user who has moved on keeps their place.
+ */
+export function useFocusKeeper(pending: boolean): FocusKeeper {
+  const returnTo = useRef<UnitRef | null>(null);
+  const cause = useRef<UnitRef | null>(null);
+  const focused = useRef<Element | null>(null);
+
+  useEffect(() => {
+    const lost = focused.current;
+    if (lost === null || lost.isConnected) return;
+    focused.current = null;
+    const unit = cause.current;
+    if (unit === null || !focusIsLost()) return;
+    const control = controlOf(unit);
+    control?.focus();
+    if (control !== null && document.activeElement !== control) returnTo.current = unit;
+  });
+
+  useEffect(() => {
+    if (pending) return;
+    const unit = returnTo.current;
+    returnTo.current = null;
+    if (unit === null || !focusIsLost()) return;
+    controlOf(unit)?.focus();
+  }, [pending]);
+
+  return {
+    onFocus: (event) => {
+      focused.current = event.target;
+    },
+    started: (unit) => {
+      returnTo.current = unit;
+      cause.current = unit;
+    },
+    reverted: (unit) => {
+      cause.current = unit;
+    },
+  };
+}
+
+function controlOf(unit: UnitRef): HTMLElement | null {
+  return unit.current?.querySelector<HTMLElement>(UNIT_CONTROL) ?? null;
+}
+
+function focusIsLost(): boolean {
+  const active = document.activeElement;
+  return active === null || active === document.body;
+}
+
+/** The ids of the texts that describe a control, or nothing when none is shown. */
+export function joinIds(...ids: ReadonlyArray<string | false>): string | undefined {
+  const shown = ids.filter((id): id is string => id !== false);
+  return shown.length > 0 ? shown.join(" ") : undefined;
+}

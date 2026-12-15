@@ -26,11 +26,6 @@ public sealed record JobSeekerProfileDto(
     bool NotificationMailEnabled,
     bool TopMatchMailEnabled,
     bool MatchSummaryMailEnabled,
-    // ADR 0168 (#2130), ADR 0175 D8 (#1663) — what reaches the notification bell, as on/off and never the stamps (same
-    // rule). A delivery choice inside nothing: the bell has no consent of its own, and these decide only what it shows.
-    bool NotificationFeedMatchesEnabled,
-    bool NotificationFeedFollowedAdsEnabled,
-    bool NotificationFeedCriterionAdsEnabled,
     // ADR 0188 (#2265) — whether the junior quick link shows in the /jobb hero, as on/off and never the stamp.
     bool JuniorQuickLinkEnabled,
     DateTimeOffset CreatedAt,
@@ -56,9 +51,6 @@ public sealed record JobSeekerProfileDto(
         js.Preferences.NotificationMailOffAt is null,
         js.Preferences.TopMatchMailOffAt is null,
         js.Preferences.MatchSummaryMailOffAt is null,
-        js.Preferences.NotificationFeedMatchesOffAt is null,
-        js.Preferences.NotificationFeedFollowedAdsOffAt is null,
-        js.Preferences.NotificationFeedCriterionAdsOffAt is null,
         js.Preferences.JuniorQuickLinkOffAt is null,
         js.CreatedAt,
         js.MatchPreferences.PreferredOccupationGroups.Count > 0,

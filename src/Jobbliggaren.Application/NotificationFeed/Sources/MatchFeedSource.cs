@@ -40,6 +40,16 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 /// plus its newest unread rows, so no newer read row the user has not dismissed can be missing while an older one is
 /// shown.
 /// </para>
+///
+/// <para>
+/// <b>The grade floor (#2402):</b> while the user keeps Good and Strong matches out of the bell, only Top rows reach it.
+/// The floor is the stored grade compared by EQUALITY to <see cref="NotifiableMatchGrade.Top"/>, never an ordinal
+/// comparison (the column stores the name, whose alphabetical order is an accident). It stands in the count, the list
+/// and the unread fallback, and in <see cref="HeldAdIds"/>, so a row below it is neither counted, listed nor held. The
+/// token carries no floor: it stands for everything up to it, so "Markera alla" still reaches a row the floor hides.
+/// "Rensa alla" does not, since its statement carries the floor. It grades nothing and never reaches another source's
+/// rows (security V33).
+/// </para>
 /// </summary>
 internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFeedReadMarker
 {
@@ -53,20 +63,23 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
 
         var seeker = await NotificationFeedGate.Matches.Apply(db.JobSeekers)
             .Where(js => js.UserId == userId)
-            .Select(js => new { js.LastSeenMatchesAt })
+            .Select(js => new { js.LastSeenMatchesAt, js.Preferences.NotificationFeedNonTopMatchesOffAt })
             .FirstOrDefaultAsync(cancellationToken);
         if (seeker is null)
             return NotificationSourceRead.Nothing(Kind);
 
         var watermark = seeker.LastSeenMatchesAt;
+        var floor = seeker.NotificationFeedNonTopMatchesOffAt;
         var watermarkNew = NewMatchSet.Matches(db, userId, watermark);
 
         // Token first, then everything bounded by it: a match committed between these statements is
         // neither counted nor acknowledged, so it stays unread for the next poll. The token is over the
-        // watermark-new set WITHOUT the read flag (see the class doc).
+        // watermark-new set WITHOUT the read flag and without the grade floor (see the class doc).
         var token = await watermarkNew.MaxAsync(m => (DateTimeOffset?)m.CreatedAt, cancellationToken);
         var unreadCount = token is { } through
-            ? await watermarkNew.Where(m => m.CreatedAt <= through && !m.ReadInNotificationFeed).CountAsync(cancellationToken)
+            ? await AtOrAboveFloor(watermarkNew, floor)
+                .Where(m => m.CreatedAt <= through && !m.ReadInNotificationFeed)
+                .CountAsync(cancellationToken)
             : 0;
 
         // Nothing unread and never acknowledged means no match exists at all.
@@ -74,7 +87,7 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
             return new NotificationSourceRead(Kind, unreadCount, token, [], null);
 
         var rows = await (
-                from m in NewMatchSet.Matches(db, userId, since: null)
+                from m in AtOrAboveFloor(NewMatchSet.Matches(db, userId, since: null), floor)
                 where m.CreatedAt <= listBound && !m.DismissedFromNotificationFeed
                 join j in db.JobAds.AsNoTracking() on m.JobAdId equals j.Id
                 orderby m.CreatedAt descending, m.Id
@@ -90,7 +103,7 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
         if (token is { } upTo && items.Count(i => i.IsUnread) < Math.Min(unreadCount, context.MaxItems))
         {
             var unreadRows = await (
-                    from m in watermarkNew
+                    from m in AtOrAboveFloor(watermarkNew, floor)
                     where m.CreatedAt <= upTo && !m.ReadInNotificationFeed
                     join j in db.JobAds.AsNoTracking() on m.JobAdId equals j.Id
                     orderby m.CreatedAt descending, m.Id
@@ -111,18 +124,36 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
     }
 
     /// <summary>
-    /// The ads this source holds (#2158, ADR 0173): every ad the user has a match row for, read, dismissed or behind the
-    /// watermark alike, while <see cref="NotificationFeedGate.Matches"/> holds. A later source leaves these ads out, so an ad
-    /// is one notification. The gate is inside the query, so a statement that composes it reads a match row only while the
-    /// gate holds in that statement.
+    /// The ads this source holds (#2158, ADR 0173): every ad the user has a match row for that passes the grade floor
+    /// (#2402), read, dismissed or behind the watermark alike, while <see cref="NotificationFeedGate.Matches"/> holds. A
+    /// later source leaves these ads out, so an ad is one notification. A row below the floor is not held: the match
+    /// source does not speak for that ad, so a followed company's or a Branschbevakning's row does, as when the match type
+    /// is off. The gate and the floor are inside the query, so a statement that composes it reads a match row only while
+    /// the gate holds in that statement, and reads its grade nowhere else; the grade is never projected.
+    /// <para>
+    /// The floor is its own <c>EXISTS</c> under the gate, beside the grade, and it names the user and none of the row's
+    /// columns. Inside the gate's correlated <c>EXISTS</c>, an <c>OR</c> over the seeker's stamp and the row's grade
+    /// left the planner estimating the held set at a handful of rows, and the follow window's anti-join walked it once
+    /// per hit (#2402 M1).
+    /// </para>
     /// </summary>
     internal static IQueryable<JobAdId> HeldAdIds(IAppDbContext db, Guid userId)
     {
         var gated = NotificationFeedGate.Matches.Apply(db.JobSeekers);
         return NewMatchSet.Matches(db, userId, since: null)
             .Where(m => gated.Any(js => js.UserId == m.UserId))
+            .Where(m => m.Grade == NotifiableMatchGrade.Top
+                        || gated.Any(js => js.UserId == userId && js.Preferences.NotificationFeedNonTopMatchesOffAt == null))
             .Select(m => m.JobAdId);
     }
+
+    /// <summary>
+    /// The grade floor on this source's rows (#2402): every row while Good and Strong matches reach the bell, only Top
+    /// rows while they do not. Equality to <see cref="NotifiableMatchGrade.Top"/>, never an ordinal comparison.
+    /// <paramref name="floor"/> is the stamp the source's first statement read.
+    /// </summary>
+    private static IQueryable<UserJobAdMatch> AtOrAboveFloor(IQueryable<UserJobAdMatch> matches, DateTimeOffset? floor) =>
+        matches.Where(m => floor == null || m.Grade == NotifiableMatchGrade.Top);
 
     /// <summary>One match joined to its ad's display columns. Named because an anonymous type cannot cross the helper.</summary>
     private sealed record MatchRow(
@@ -138,7 +169,8 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
         row.Grade);
 
     // The gate for every write on a match row: the background-match consent, in the same statement as the write.
-    // Never the user's switch for the type (see INotificationFeedReadMarker).
+    // Never the user's switches for the bell or the type (see INotificationFeedReadMarker), except "Rensa alla", which
+    // applies the source's whole gate.
 
     public async Task MarkRowAsync(NotificationFeedMarkContext context, JobAdId jobAdId, CancellationToken cancellationToken)
     {
@@ -190,18 +222,52 @@ internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFe
     {
         var db = context.Db;
         var userId = context.UserId;
-        var stamp = await db.JobSeekers
+        var stamps = await db.JobSeekers
             .Where(js => js.UserId == userId)
-            .Select(js => new { js.Preferences.NotificationFeedMatchesOffAt })
+            .Select(js => new
+            {
+                js.Preferences.NotificationFeedOffAt,
+                js.Preferences.NotificationFeedMatchesOffAt,
+                js.Preferences.NotificationFeedNonTopMatchesOffAt,
+            })
             .FirstOrDefaultAsync(cancellationToken);
-        if (stamp?.NotificationFeedMatchesOffAt is not { } offAt)
+        if (stamps is null)
+            return;
+
+        // The earliest set stamp that hides the row: the bell's or the type's for every row, and the floor's as well for
+        // a row below Top. The second is never later than the first, so with it unset nothing is hidden or marked.
+        var everyRowHiddenSince = NotificationFeedStamps.Earliest(stamps.NotificationFeedOffAt, stamps.NotificationFeedMatchesOffAt);
+        if (NotificationFeedStamps.Earliest(everyRowHiddenSince, stamps.NotificationFeedNonTopMatchesOffAt)
+            is not { } belowTopHiddenSince)
             return;
 
         await db.UserJobAdMatches
             .Where(m => m.UserId == userId
-                        && m.CreatedAt > offAt
                         && !m.ReadInNotificationFeed
+                        && ((everyRowHiddenSince != null && m.CreatedAt > everyRowHiddenSince)
+                            || (m.CreatedAt > belowTopHiddenSince && m.Grade != NotifiableMatchGrade.Top))
                         && db.JobSeekers.Where(NotificationConsent.BackgroundMatch.Criteria).Any(js => js.UserId == m.UserId))
             .ExecuteUpdateAsync(set => set.SetProperty(m => m.ReadInNotificationFeed, true), cancellationToken);
+    }
+
+    public Task DismissThroughAsync(
+        NotificationFeedMarkContext context, DateTimeOffset? through, CancellationToken cancellationToken)
+    {
+        var db = context.Db;
+        var userId = context.UserId;
+        // The whole gate (the consent, the bell and the type) and the grade floor, in the statement: only a row the bell
+        // could list is cleared. Without a token the bound is the watermark, read in the same EXISTS.
+        var gated = NotificationFeedGate.Matches.Apply(db.JobSeekers);
+        var rows = db.UserJobAdMatches.Where(m => m.UserId == userId && !m.DismissedFromNotificationFeed);
+        if (through is { } bound)
+            rows = rows.Where(m => m.CreatedAt <= bound);
+        return rows
+            .Where(m => gated.Any(js => js.UserId == m.UserId
+                                        && (through != null || m.CreatedAt <= js.LastSeenMatchesAt)
+                                        && (js.Preferences.NotificationFeedNonTopMatchesOffAt == null
+                                            || m.Grade == NotifiableMatchGrade.Top)))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(m => m.DismissedFromNotificationFeed, true)
+                .SetProperty(m => m.ReadInNotificationFeed, true), cancellationToken);
     }
 }

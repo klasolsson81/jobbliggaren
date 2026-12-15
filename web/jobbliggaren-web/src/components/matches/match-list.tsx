@@ -6,7 +6,6 @@ import { formatSwedishShortDateWithYear } from "@/lib/oversikt/aggregations";
 import { MatchChip } from "@/components/job-ads/match-chip";
 import { buildJobbHref, DEFAULT_SORT_BY } from "@/lib/job-ads/search-params";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
-import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 
 interface MatchListProps {
@@ -83,11 +82,6 @@ export function MatchList({ items }: MatchListProps) {
         <div className="jp-empty__title">{t("emptyTitle")}</div>
         <p className="jp-empty__body">
           {t.rich("emptyBody", {
-            notiser: (chunks) => (
-              <Link href={MINA_SIDOR_HREF.notiser} className={TEXT_LINK}>
-                {chunks}
-              </Link>
-            ),
             matchning: (chunks) => (
               <Link href={MATCH_SETTINGS_HREF} className={TEXT_LINK}>
                 {chunks}

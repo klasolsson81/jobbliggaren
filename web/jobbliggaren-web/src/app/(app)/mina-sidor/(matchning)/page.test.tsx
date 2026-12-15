@@ -36,6 +36,7 @@ vi.mock("next/navigation", () => ({
     throw new Error(`NEXT_REDIRECT:${url}`);
   },
 }));
+vi.mock("@/lib/actions/me", () => ({ updateNotificationConsentAction: vi.fn() }));
 // This file pins the page's branching. The card is pinned in its own tests, so it stands in here as
 // a marker that says the page chose to render it, and with what.
 vi.mock("@/components/settings/match-preferences-card", () => ({
@@ -53,9 +54,6 @@ const profile: JobSeekerProfileDto = {
   notificationMailEnabled: true,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
-  notificationFeedMatchesEnabled: true,
-  notificationFeedFollowedAdsEnabled: true,
-  notificationFeedCriterionAdsEnabled: true,
   juniorQuickLinkEnabled: true,
   createdAt: "2026-05-01T08:00:00Z",
   hasStatedDesiredOccupation: false,
@@ -78,13 +76,18 @@ function precedes(a: Node, b: Node): boolean {
   return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
+const MATCH = "Matcha nya annonser åt mig";
+// Row 7's bound text (ADR 0144 Decision 4), unchanged by #2402.
+const MATCH_CONSENT =
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och mejlar dig toppmatchningar direkt och starka i en sammanfattning. Bra matchningar visas bara i appen. Du kan stänga av det när som helst.";
+
 /**
- * Old notification mails link to bare /mina-sidor, which opens this section: the way to Notiser, where
- * their consent is withdrawn, is the menu (security-auditor, #1891 row 14 (e)).
+ * Old notification mails link to bare /mina-sidor, which opens this section: the way to E-postnotiser, where
+ * the follow mail's consent is withdrawn, is the menu (security-auditor, #1891 row 14 (e)).
  */
 function expectNotiserInTheMenuBefore(section: Element) {
   const nav = screen.getByRole("navigation", { name: "Mina sidor" });
-  expect(within(nav).getByRole("link", { name: "Notiser" })).toHaveAttribute(
+  expect(within(nav).getByRole("link", { name: "E-postnotiser" })).toHaveAttribute(
     "href",
     "/mina-sidor/notiser",
   );
@@ -157,5 +160,45 @@ describe("MinaSidorMatchningPage (/mina-sidor)", () => {
   it("sends a session the backend no longer knows to the login page", async () => {
     getMyProfile.mockResolvedValue({ kind: "unauthorized" });
     await expect(MinaSidorMatchningPage()).rejects.toThrow("NEXT_REDIRECT:/logga-in");
+  });
+});
+
+// #2402: row 7 lives here, as the page's first group, on the profile read alone (security V46).
+describe("MinaSidorMatchningPage — the match consent (row 7)", () => {
+  beforeEach(() => {
+    getServerSession.mockReset();
+    getMyProfile.mockReset();
+    getServerSession.mockResolvedValue({ email: "klas@example.se", roles: [] });
+  });
+
+  it.each([true, false])("renders the saved consent (%s) first, before the match profile's card", async (enabled) => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: { ...profile, backgroundMatchNotificationsEnabled: enabled } });
+    await renderPage();
+
+    const consent = screen.getByRole("switch", { name: MATCH });
+    expect(consent).toHaveAttribute("aria-checked", String(enabled));
+    expect(consent).toBeEnabled();
+    expect(consent).toHaveAccessibleDescription(MATCH_CONSENT);
+    expect(precedes(consent, screen.getByTestId("match-preferences-card"))).toBe(true);
+    expect(screen.getByRole("region", { name: "Matchning av nya annonser" })).toContainElement(consent);
+  });
+
+  // The taxonomy read fails in every test of this file, so the card is degraded; the profile holds no occupation.
+  it("renders while the match profile's card is degraded and the profile is empty", async () => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile });
+    await renderPage();
+
+    expect(screen.getByTestId("match-preferences-card")).toHaveAttribute("data-degraded", "true");
+    expect(screen.getByRole("switch", { name: MATCH })).toBeEnabled();
+  });
+
+  it.each([
+    ["rateLimited", { kind: "rateLimited", retryAfterSeconds: 30 } as const],
+    ["error", { kind: "error" } as const],
+  ])("does not render when the profile result is %s", async (_kind, result) => {
+    getMyProfile.mockResolvedValue(result);
+    await renderPage();
+
+    expect(screen.queryByRole("switch", { name: MATCH })).not.toBeInTheDocument();
   });
 });

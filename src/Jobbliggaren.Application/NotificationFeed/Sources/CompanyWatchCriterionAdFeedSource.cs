@@ -179,8 +179,9 @@ internal sealed class CompanyWatchCriterionAdFeedSource : INotificationFeedSourc
     // so a repeated request writes nothing. Not through the aggregate: a tracked hit can be deleted between its load and
     // the unit of work's save (the nightly purge, a deleted criterion, Art. 17), which would fail the save and with it the
     // follow source's marks in the same request. No consent gates them (the hits are produced under Art. 6(1)(b)), and
-    // the type's own switch does not either (see INotificationFeedReadMarker). They never touch a criterion, its
-    // NewAdsSeenThrough or job_seekers, and none clears a flag.
+    // the switches do not either, except in "Rensa alla", which applies the source's gate (see
+    // INotificationFeedReadMarker). They never touch a criterion, its NewAdsSeenThrough or job_seekers, and none clears
+    // a flag.
 
     public Task MarkRowAsync(NotificationFeedMarkContext context, JobAdId jobAdId, CancellationToken cancellationToken)
     {
@@ -226,15 +227,43 @@ internal sealed class CompanyWatchCriterionAdFeedSource : INotificationFeedSourc
     {
         var db = context.Db;
         var userId = context.UserId;
-        var stamp = await db.JobSeekers
+        var stamps = await db.JobSeekers
             .Where(js => js.UserId == userId)
-            .Select(js => new { js.Preferences.NotificationFeedCriterionAdsOffAt })
+            .Select(js => new { js.Preferences.NotificationFeedOffAt, js.Preferences.NotificationFeedCriterionAdsOffAt })
             .FirstOrDefaultAsync(cancellationToken);
-        if (stamp?.NotificationFeedCriterionAdsOffAt is not { } offAt)
+        // The earliest set stamp that hides the row: the bell's or the type's.
+        if (stamps is null
+            || NotificationFeedStamps.Earliest(stamps.NotificationFeedOffAt, stamps.NotificationFeedCriterionAdsOffAt)
+                is not { } offAt)
             return;
 
         await db.CompanyWatchCriterionAdHits
             .Where(h => h.UserId == userId && h.CreatedAt > offAt && !h.ReadInNotificationFeed)
             .ExecuteUpdateAsync(set => set.SetProperty(h => h.ReadInNotificationFeed, true), cancellationToken);
+    }
+
+    public Task DismissThroughAsync(
+        NotificationFeedMarkContext context, DateTimeOffset? through, CancellationToken cancellationToken)
+    {
+        // Without a token the source listed nothing, so there is nothing to clear.
+        if (through is not { } bound)
+            return Task.CompletedTask;
+
+        var db = context.Db;
+        var userId = context.UserId;
+        // NewHits composed by the hit's key, as in MarkThroughAsync, with the bound and the flag inside for the same
+        // planner reason.
+        var counted = NewCriterionAdSet.NewHits(db, userId)
+            .Where(n => n.CreatedAt <= bound && !n.DismissedFromNotificationFeed);
+        var gated = NotificationFeedGate.CriterionAds.Apply(db.JobSeekers);
+        return db.CompanyWatchCriterionAdHits
+            .Where(h => h.UserId == userId
+                        && h.CreatedAt <= bound
+                        && !h.DismissedFromNotificationFeed
+                        && counted.Any(n => n.Id == h.Id)
+                        && gated.Any(js => js.UserId == h.UserId))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(h => h.DismissedFromNotificationFeed, true)
+                .SetProperty(h => h.ReadInNotificationFeed, true), cancellationToken);
     }
 }

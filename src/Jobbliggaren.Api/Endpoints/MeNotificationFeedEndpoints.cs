@@ -1,12 +1,16 @@
 using System.Text.Json.Serialization;
 using Jobbliggaren.Api.Common;
 using Jobbliggaren.Api.RateLimiting;
+using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeed;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedCriterionAds;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedFollowedAds;
 using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedMatches;
+using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationFeedNonTopMatches;
 using Jobbliggaren.Application.NotificationFeed;
 using Jobbliggaren.Application.NotificationFeed.Commands.DismissNotification;
+using Jobbliggaren.Application.NotificationFeed.Commands.DismissNotificationsThrough;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogRead;
+using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationFeedBacklogsRead;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationRead;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationsReadThrough;
 using Jobbliggaren.Application.NotificationFeed.Queries.GetMyNotificationFeed;
@@ -20,14 +24,15 @@ namespace Jobbliggaren.Api.Endpoints;
 /// "notification-feed" because "notification" already names the e-mail consents under <c>/api/v1/me</c>). The user
 /// comes from the session only; no route, query or body carries one, so there is no IDOR surface.
 /// <list type="bullet">
-/// <item>One GET with no parameters: the feed. It writes nothing.</item>
-/// <item>Three POST marks: one notification read, and everything read through a token (#2130), and one notification
-///   taken out of the bell with its X (#2151). They set the source rows' own bell flags (<c>read_in_notification_feed</c>; the X also
+/// <item>One GET with no parameters: the feed and the user's switches. It writes nothing.</item>
+/// <item>Four POST marks: one notification read, and everything read through a token (#2130), one notification
+///   taken out of the bell with its X (#2151), and everything taken out through a token, "Rensa alla" (#2402). They set
+///   the source rows' own bell flags (<c>read_in_notification_feed</c>; the two dismissals also
 ///   <c>dismissed_from_notification_feed</c>) and move no watermark. 204 for every request from a signed-in owner,
 ///   whether or not the row exists, is theirs, or is still listed.</item>
-/// <item>Three PUT switches (#2130; the third, Branschbevakning, #1663): whether a type reaches the bell. Delivery choices,
-///   never consents; each carries only <c>{enabled}</c>. Switching ON first marks what arrived while the type was off as
-///   read, then clears the stamp.</item>
+/// <item>Five PUT switches: the whole bell (#2402), whether a type reaches it (#2130; the third, Branschbevakning,
+///   #1663), and whether Good and Strong matches do (#2402). Delivery choices, never consents; each carries only
+///   <c>{enabled}</c>. Switching ON first marks what arrived while it was off as read, then clears the stamp.</item>
 /// </list>
 /// </summary>
 public static class MeNotificationFeedEndpoints
@@ -49,7 +54,7 @@ public static class MeNotificationFeedEndpoints
             .RequireAuthorization();
 
         // private, no-store: the payload is per user and carries stored match grades (parity
-        // MeFollowedCompanyAdsEndpoints). 200 { items, sources }.
+        // MeFollowedCompanyAdsEndpoints). 200 { items, sources, settings }.
         group.MapGet("/", async (HttpContext http, IMediator mediator, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
@@ -95,44 +100,77 @@ public static class MeNotificationFeedEndpoints
             return result.IsSuccess ? Results.NoContent() : result.Error.ToProblemResult();
         }).RequireRateLimiting(RateLimitingExtensions.NotificationFeedMarkThroughPolicy);
 
-        // #2130 - whether a type reaches the bell. MeWritePolicy: a switch is a user-owned mutation like the consents
-        // and the mail pauses, and a switch-on is ONE request on this bucket, backlog mark included.
+        // #2402 - "Rensa alla" for one source: every row the bell could list for it, read or not, no newer than the token
+        // the feed returned for it. The key is required and null is allowed: null is the token the feed returns when
+        // nothing is new, and the source then bounds the clear by its own watermark. An unknown source, a missing key or
+        // a malformed token is a 400 before any read; every other request from a signed-in owner is a 204, with no count.
+        group.MapPost("/{source}/dismiss", async (
+            string source, DismissNotificationsThroughRequest request, IMediator mediator, CancellationToken ct) =>
+        {
+            if (!Sources.TryGetValue(source, out var kind))
+                return UnknownSource();
+
+            var result = await mediator.Send(new DismissNotificationsThroughCommand(kind, request.ThroughToken), ct);
+            return result.IsSuccess ? Results.NoContent() : result.Error.ToProblemResult();
+        }).RequireRateLimiting(RateLimitingExtensions.NotificationFeedDismissThroughPolicy);
+
+        // The bell's five switches share one bucket of their own (#2402), apart from me-write, so the settings view can
+        // never starve the consents and the mail pauses. A switch-on is ONE request on it, backlog mark included.
+
+        // #2402 - the whole bell. Switching it ON marks every source's backlog first.
+        group.MapPut("/", (SetNotificationFeedCommand command, IMediator mediator, CancellationToken ct) =>
+            SwitchAsync(
+                command.Enabled,
+                () => mediator.Send(new MarkNotificationFeedBacklogsReadCommand(), ct),
+                () => mediator.Send(command, ct)))
+            .RequireRateLimiting(RateLimitingExtensions.NotificationFeedSettingsPolicy);
+
+        // #2130 - whether a type reaches the bell.
         group.MapPut("/matches", (
             SetNotificationFeedMatchesCommand command, IMediator mediator, CancellationToken ct) =>
-            SwitchAsync(NotificationFeedSourceKind.Match, command.Enabled, () => mediator.Send(command, ct), mediator, ct))
-            .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+            SwitchAsync(command.Enabled, BacklogOf(NotificationFeedSourceKind.Match, mediator, ct), () => mediator.Send(command, ct)))
+            .RequireRateLimiting(RateLimitingExtensions.NotificationFeedSettingsPolicy);
 
         group.MapPut("/followed-company-ads", (
             SetNotificationFeedFollowedAdsCommand command, IMediator mediator, CancellationToken ct) =>
-            SwitchAsync(NotificationFeedSourceKind.FollowedCompanyAd, command.Enabled, () => mediator.Send(command, ct), mediator, ct))
-            .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+            SwitchAsync(command.Enabled, BacklogOf(NotificationFeedSourceKind.FollowedCompanyAd, mediator, ct), () => mediator.Send(command, ct)))
+            .RequireRateLimiting(RateLimitingExtensions.NotificationFeedSettingsPolicy);
 
         // #1663 (ADR 0175 D8) - the third switch, Branschbevakning. It stops the bell only: the scan, the hits, Översikt's
         // count and the page of new ads go on.
         group.MapPut("/company-watch-criterion-ads", (
             SetNotificationFeedCriterionAdsCommand command, IMediator mediator, CancellationToken ct) =>
-            SwitchAsync(NotificationFeedSourceKind.CompanyWatchCriterionAd, command.Enabled, () => mediator.Send(command, ct), mediator, ct))
-            .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+            SwitchAsync(command.Enabled, BacklogOf(NotificationFeedSourceKind.CompanyWatchCriterionAd, mediator, ct), () => mediator.Send(command, ct)))
+            .RequireRateLimiting(RateLimitingExtensions.NotificationFeedSettingsPolicy);
+
+        // #2402 - whether Good and Strong matches reach the bell; true means they do. Switching it ON marks the match
+        // source's backlog first, which reads the floor's stamp among the others.
+        group.MapPut("/non-top-matches", (
+            SetNotificationFeedNonTopMatchesCommand command, IMediator mediator, CancellationToken ct) =>
+            SwitchAsync(command.Enabled, BacklogOf(NotificationFeedSourceKind.Match, mediator, ct), () => mediator.Send(command, ct)))
+            .RequireRateLimiting(RateLimitingExtensions.NotificationFeedSettingsPolicy);
     }
 
+    private static Func<ValueTask<Result>> BacklogOf(
+        NotificationFeedSourceKind kind, IMediator mediator, CancellationToken cancellationToken) =>
+        () => mediator.Send(new MarkNotificationFeedBacklogReadCommand(kind), cancellationToken);
+
     /// <summary>
-    /// A switch. Switching ON first marks what arrived while the type was off as read, then the replay-marked command
-    /// clears the stamp: the stamp is the key to the backlog, so it must still be there when the backlog is marked.
+    /// A switch. Switching ON first marks what arrived while it was off as read, then the replay-marked command clears
+    /// the stamp: the stamp is the key to the backlog, so it must still be there when the backlog is marked.
     /// The mark is composed HERE and not inside the settings command because the writer-replay guard (ADR 0146)
     /// forbids a bulk write in a replayed handler. A failure between the two leaves the type off with its backlog
     /// read, which is harmless; one after a producer committed a row in between leaves that row unread, which is a new
     /// notification, not a flood. Switching OFF is the stamp alone.
     /// </summary>
     private static async Task<IResult> SwitchAsync(
-        NotificationFeedSourceKind kind,
         bool enabled,
-        Func<ValueTask<Result<Guid>>> set,
-        IMediator mediator,
-        CancellationToken cancellationToken)
+        Func<ValueTask<Result>> markBacklog,
+        Func<ValueTask<Result<Guid>>> set)
     {
         if (enabled)
         {
-            var marked = await mediator.Send(new MarkNotificationFeedBacklogReadCommand(kind), cancellationToken);
+            var marked = await markBacklog();
             if (marked.IsFailure)
                 return marked.Error.ToProblemResult();
         }
@@ -150,3 +188,10 @@ public static class MeNotificationFeedEndpoints
 /// (the API stores microseconds). Required on the wire: a body without it is a 400, never an unbound default.
 /// </summary>
 public sealed record MarkNotificationsReadThroughRequest([property: JsonRequired] DateTimeOffset ThroughToken);
+
+/// <summary>
+/// The body of "Rensa alla" for one source (#2402): the token the feed returned for it, as the original string, or
+/// <c>null</c> when the feed returned none. The key is required on the wire, so a body without it is a 400 and never an
+/// unbound <c>null</c>.
+/// </summary>
+public sealed record DismissNotificationsThroughRequest([property: JsonRequired] DateTimeOffset? ThroughToken);

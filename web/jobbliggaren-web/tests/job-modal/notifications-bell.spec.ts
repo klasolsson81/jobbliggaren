@@ -77,7 +77,7 @@ test("the bell names its unread count and a row opens the ad in the job modal", 
   await expect(panel.getByText("2 olästa")).toBeVisible();
   await expect(panel.getByText("Toppmatch")).toBeVisible();
   await expect(panel.getByText("Bevakar")).toBeVisible();
-  // The panel holds notifications and nothing else (#2130): the rows' own links, no fixed footer.
+  // The rows are the panel's only links, and it has no fixed footer (#2130).
   await expect(panel.getByRole("link")).toHaveCount(2);
   await expect(panel.locator(".jp-notif__foot")).toHaveCount(0);
 
@@ -106,7 +106,7 @@ test("Markera alla som lästa sends each token unchanged to its own bell endpoin
   // The bell no longer acknowledges the sources' watermarks (Klas 2026-10-11): Översikt and the lists keep their numbers.
   expect(harness.seenReceipts).toEqual([]);
   await expect(page.locator(".jp-notif-badge")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Notiser" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Notiser", exact: true })).toBeVisible();
 });
 
 // The sheet at phone width: inside the window, nothing scrolls sideways.

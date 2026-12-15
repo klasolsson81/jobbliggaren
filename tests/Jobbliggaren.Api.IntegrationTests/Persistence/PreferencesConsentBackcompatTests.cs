@@ -211,14 +211,17 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         var beforeTheQuickLinksJson = """
             {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":true,"FollowedCompanyNotificationConsentAt":"2026-09-02T08:00:00+00:00","FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":"2026-10-11T08:00:00+00:00","TopMatchMailOffAt":null,"MatchSummaryMailOffAt":"2026-10-12T08:00:00+00:00","NotificationFeedMatchesOffAt":"2026-11-01T08:00:00+00:00","NotificationFeedFollowedAdsOffAt":null}
             """;
-        // The document is that writer's shape: every key the current one emits, less the two stamps added since, the junior
-        // link's and the third bell switch's (#1663 PR 3, whose migration follows this one).
+        // The document is that writer's shape: every key the current one emits, less the stamps added since, the junior
+        // link's, the third bell switch's (#1663 PR 3, whose migration follows this one) and the bell's own and its grade
+        // floor's (#2402).
         using var written = JsonDocument.Parse(beforeTheQuickLinksJson);
         written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
             typeof(Preferences).GetConstructors().Single().GetParameters()
                 .Select(parameter => parameter.Name!)
                 .Where(name => name is not (nameof(Preferences.JuniorQuickLinkOffAt)
-                    or nameof(Preferences.NotificationFeedCriterionAdsOffAt))),
+                    or nameof(Preferences.NotificationFeedCriterionAdsOffAt)
+                    or nameof(Preferences.NotificationFeedOffAt)
+                    or nameof(Preferences.NotificationFeedNonTopMatchesOffAt))),
             ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheQuickLinksJson, ct);
 
@@ -254,12 +257,15 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         var beforeTheThirdSwitchJson = """
             {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":false,"FollowedCompanyNotificationConsentAt":null,"FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":"2026-11-01T08:00:00+00:00","NotificationFeedFollowedAdsOffAt":null,"JuniorQuickLinkOffAt":null}
             """;
-        // The document is that writer's shape: every key the current one emits, less the third bell switch's stamp.
+        // The document is that writer's shape: every key the current one emits, less the third bell switch's stamp and the
+        // two added after it (#2402).
         using var written = JsonDocument.Parse(beforeTheThirdSwitchJson);
         written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
             typeof(Preferences).GetConstructors().Single().GetParameters()
                 .Select(parameter => parameter.Name!)
-                .Where(name => name != nameof(Preferences.NotificationFeedCriterionAdsOffAt)),
+                .Where(name => name is not (nameof(Preferences.NotificationFeedCriterionAdsOffAt)
+                    or nameof(Preferences.NotificationFeedOffAt)
+                    or nameof(Preferences.NotificationFeedNonTopMatchesOffAt))),
             ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheThirdSwitchJson, ct);
 
@@ -270,6 +276,51 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         prefs.NotificationFeedFollowedAdsOffAt.ShouldBeNull();
         prefs.JuniorQuickLinkOffAt.ShouldBeNull();
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
+    }
+
+    // #2402 - the actor is every row written before migration AddNotificationFeedMasterAndFloorSwitches: its writer's
+    // Preferences had every key but the bell's own switch and its grade floor, which the current writer emits
+    // (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). Both must read as null, which is "on", in memory AND in SQL,
+    // where a missing jsonb key is what the gates and the match source's floor compare: the bell stays on and Good and
+    // Strong matches keep reaching it for every existing user, and the switches beside them keep their values.
+    [Fact]
+    public async Task LegacyRow_WrittenBeforeAddNotificationFeedMasterAndFloorSwitches_ReadsTheBellAndTheFloorOn()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeker = await SeedSeekerAsync(ct);
+        string[] newKeys = [nameof(Preferences.NotificationFeedOffAt), nameof(Preferences.NotificationFeedNonTopMatchesOffAt)];
+        newKeys.ShouldBeSubsetOf(await StoredKeysAsync(seeker.Id.Value, ct));
+
+        var beforeTheMasterJson = """
+            {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":false,"FollowedCompanyNotificationConsentAt":null,"FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":null,"NotificationFeedFollowedAdsOffAt":"2026-11-02T08:00:00+00:00","JuniorQuickLinkOffAt":null,"NotificationFeedCriterionAdsOffAt":null}
+            """;
+        // The document is that writer's shape: every key the current one emits, less the two #2402 added.
+        using var written = JsonDocument.Parse(beforeTheMasterJson);
+        written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
+            typeof(Preferences).GetConstructors().Single().GetParameters()
+                .Select(parameter => parameter.Name!)
+                .Where(name => !newKeys.Contains(name)),
+            ignoreOrder: true);
+        await SetRawPreferencesAsync(seeker.Id.Value, beforeTheMasterJson, ct);
+
+        var prefs = await ReloadPreferencesAsync(seeker.Id, ct);
+
+        prefs.NotificationFeedOffAt.ShouldBeNull();
+        prefs.NotificationFeedNonTopMatchesOffAt.ShouldBeNull();
+        prefs.NotificationFeedFollowedAdsOffAt.ShouldBe(new DateTimeOffset(2026, 11, 2, 8, 0, 0, TimeSpan.Zero));
+        prefs.NotificationFeedMatchesOffAt.ShouldBeNull();
+        prefs.NotificationFeedCriterionAdsOffAt.ShouldBeNull();
+        prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
+
+        // In SQL: the gates read a missing key as on, and so does the floor's own comparison.
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var mine = db.JobSeekers.Where(js => js.Id == seeker.Id);
+        (await NotificationFeedGate.Matches.Apply(mine).AnyAsync(ct)).ShouldBeTrue();
+        (await NotificationFeedGate.CriterionAds.Apply(mine).AnyAsync(ct)).ShouldBeTrue();
+        (await NotificationFeedGate.FollowedAds.Apply(mine).AnyAsync(ct)).ShouldBeFalse("its own switch is off in the row");
+        (await mine.AnyAsync(js => js.Preferences.NotificationFeedNonTopMatchesOffAt == null, ct)).ShouldBeTrue();
+        (await mine.AnyAsync(js => js.Preferences.NotificationFeedOffAt == null, ct)).ShouldBeTrue();
     }
 
     // architect Nice-to-have 2 (#2107): a missing key reads as its type's CLR default, never as the

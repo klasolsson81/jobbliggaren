@@ -61,6 +61,7 @@ public static partial class RateLimitingExtensions
     public const string NotificationFeedMarkThroughPolicy = "notification-feed-mark-through";
     public const string NotificationFeedSettingsPolicy = "notification-feed-settings";
     public const string NotificationFeedDismissThroughPolicy = "notification-feed-dismiss-through";
+    public const string ConsentWritePolicy = "consent-write";
 
     private const string PublicJobAdJuniorItBulkheadPartition = "public-job-ad-junior-it-bulkhead";
 
@@ -906,6 +907,11 @@ public static partial class RateLimitingExtensions
                 PerUserTokenBucket(ctx, "anonymous-notification-feed-settings", rateLimitOpts.NotificationFeedSettings));
             options.AddPolicy(NotificationFeedDismissThroughPolicy, ctx =>
                 PerUserTokenBucket(ctx, "anonymous-notification-feed-dismiss-through", rateLimitOpts.NotificationFeedDismissThrough));
+
+            // #2413 — the three consent writes, apart from me-write and from every other write
+            // (RateLimitingOptions.ConsentWrite).
+            options.AddPolicy(ConsentWritePolicy, ctx =>
+                PerUserTokenBucket(ctx, "anonymous-consent-write", rateLimitOpts.ConsentWrite));
         });
 
         return services;

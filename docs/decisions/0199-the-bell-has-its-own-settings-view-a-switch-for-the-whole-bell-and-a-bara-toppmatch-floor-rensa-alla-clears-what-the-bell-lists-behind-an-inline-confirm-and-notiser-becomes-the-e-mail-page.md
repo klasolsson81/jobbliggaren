@@ -25,7 +25,7 @@ Nothing here is merged. The latency figures are dated where they stand and come 
 > and the findings numbered 1–15 are `design-reviewer`'s. The reports are local files, transcribed verbatim by the driving session. The routes, the policies, the statement shapes, the
 > bucket numbers, the test names and the copy strings were re-read in the worktree on 2026-12-15; every other citation is the reports'. Figures are marked measured (and dated),
 > test-asserted or derived; the bucket arithmetic is derived, not measured, unless a figure is dated. The ADR lies in the ignored 0071–0199 range and needs `git add -f` and a README
-> row (precedent 0167–0175). It is numbered 0199 because the index on `origin/main` ends at 0197.
+> row (precedent 0167–0175).
 
 ---
 
@@ -250,17 +250,15 @@ p95**, the highest figure of series 1, granted on the precedent of 2026-11-21 (t
 
 | Source | Official run 2026-12-14, 22:02Z: first call, rows cleared, no-op p95 | Whole M2 re-run 2026-12-15 on the narrowed statement: first call, rows cleared, no-op p95 (after `VACUUM (ANALYZE)`) |
 |---|---|---|
-| Match | 66,7 ms, 5 000, 1,8 ms | 170,3 ms, 5 000, 2,1 ms (1,6 ms) |
-| Follow | 212,7 ms, 15 000, 4,2 ms | 169,7 ms, 15 000, 2,7 ms (2,4 ms) |
-| Branschbevakning | 939,6 ms as first built, 60 000 with Archived included, 6,7 ms | 1 029,5 ms, 50 000, 28,9 ms (28,3 ms) |
+| Match | 66,7 ms, 5 000, 1,8 ms | 72,0 ms, 5 000, 2,0 ms (1,5 ms) |
+| Follow | 212,7 ms, 15 000, 4,2 ms | 252,2 ms, 15 000, 3,3 ms (3,8 ms) |
+| Branschbevakning | 939,6 ms as first built, 60 000 with Archived included, 6,7 ms | 1 143,7 ms, 50 000, 28,9 ms (22,7 ms) |
 
-Match's first call rose from 66,7 to 170,3 ms between the runs with its statement unchanged, so the difference is the machine's.
-
-- **The bucket rule.** 3 × 28,9 ms is 0,087 s a minute, far inside the anchor of about 1 s, so the bucket stays at 6 tokens, one back every 20 s. One press, the three sources once, costs 33,7 ms.
-- **The acceptance (class (c), 400 ms p95 and 800 ms p99, which the CTO sets, ADR 0045 Beslut 1).** The first call over the Branschbevakning source's 50 000 hits, **1 029,5 ms (measured
+- **The bucket rule.** 3 × 28,9 ms is 0,087 s a minute, far inside the anchor of about 1 s, so the bucket stays at 6 tokens, one back every 20 s. One press, the three sources once, costs 34,8 ms.
+- **The acceptance (class (c), 400 ms p95 and 800 ms p99, which the CTO sets, ADR 0045 Beslut 1).** The first call over the Branschbevakning source's 50 000 hits, **1 143,7 ms (measured
   2026-12-15)**, is accepted by `senior-cto-advisor` on the mark-through precedent: the cost is the write itself, one `UPDATE` per listable hit setting both flags, paid once per backlog, behind a
   confirmation, at the ceiling fixture. The bucket bounds the no-op. **The acceptance covers the narrowed statement of D7, not the 939,6 ms figure**, which belongs to a statement the ruling
-  changed. The narrowing is not a performance remedy: 939,6 ms would have been accepted on the same ground, and D7 is decided on correctness. Match (170,3 ms) and follow (169,7 ms) are inside
+  changed. The narrowing is not a performance remedy: 939,6 ms would have been accepted on the same ground, and D7 is decided on correctness. Match (72,0 ms) and follow (252,2 ms) are inside
   400 ms and need no acceptance.
 - **The CTO's one condition, both parts held.** (a) The plan has mark-through's registered shape: a Hash Semi Join on the hit's key into `NewHits`, the bound and the dismissed flag inside both
   sides, and `NewHits`' Active gate reading `pk_job_ads` 60 000 times. (b) The first call is no more than 2 281,8 ms, the top of the range the precedent accepted. The acceptance therefore
@@ -369,7 +367,7 @@ Each fork's reasoning is in the D-section named; the line gives the verdict.
 - **No middle grade level.** A user who wants Stark match and Toppmatch but not Bra match cannot have it. The extension path in D4 exists; Klas can ask for it later.
 - **The read is slower by a measured margin and the grant is higher.** 632,8 ms p95 against the grant of 595,2 ms and the base's 584,7 ms in the same series (2026-12-14); the cause is not
   localised and rule (iii) still fails.
-- **The first call of "Rensa alla" on the Branschbevakning source is over class (c).** 1 029,5 ms against 400 ms (2026-12-15), accepted once per backlog on the mark-through precedent, and it
+- **The first call of "Rensa alla" on the Branschbevakning source is over class (c).** 1 143,7 ms against 400 ms (2026-12-15), accepted once per backlog on the mark-through precedent, and it
   lapses under the triggers below.
 - **Two new buckets and one migration.** The migration is zero-DDL (D9; Implementation), but the buckets are two more numbers to re-derive when the bell changes.
 - **The PR is wider than the bell.** The move of row 7 puts the Matchning page, and V46's Blocker-class conditions, inside it, and the glyph flashes once from `Bell` to `Mail` at page load

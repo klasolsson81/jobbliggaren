@@ -450,8 +450,8 @@ export const FOLLOWED_COMPANY = {
   activeAdCount: 4,
   matchingAdCount: 2,
   filter: null,
-};
-
+};
+
 /**
  * A followed company that no ad names (#2411): its name is the register's, so the handler sets
  * `isCompanyNameFromRegister`, and with no ad of any status both counters are zero.

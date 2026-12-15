@@ -1334,18 +1334,22 @@ a.jp-adminnav__link[aria-current="page"]::after {
   display: inline-flex;
   align-items: center;
 }
+/* #2424 — a label is never shortened: it wraps, and `anywhere` also breaks a search text with no break opportunity
+   (`q`, up to `SearchCriteria.QMaxLength`) inside the column instead of letting it overflow the plate. */
 a.jp-hero__quicklink {
   font-size: var(--text-body-sm);
   font-variant-numeric: tabular-nums;
   color: var(--jp-hero-ink-soft);
   text-decoration: underline;
   text-underline-offset: 3px;
+  overflow-wrap: anywhere;
 }
 a.jp-hero__quicklink:hover {
   color: var(--jp-hero-ink);
 }
 .jp-hero__quicklink-remove {
   display: inline-flex;
+  flex-shrink: 0;
   align-items: center;
   justify-content: center;
   width: 32px;

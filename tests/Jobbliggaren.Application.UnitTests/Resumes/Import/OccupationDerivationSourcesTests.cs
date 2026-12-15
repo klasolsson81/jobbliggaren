@@ -165,7 +165,7 @@ public class OccupationDerivationSourcesTests
             skills: ["Truckkort", "Kassahantering"],
             languages: ["Svenska", "Engelska"],
             sections: [new ParsedSection("Referenser", [new ParsedSectionEntry("Projektledare", ["Lämnas på begäran."])])],
-            preamble: "Anna Exempel, Göteborg");
+            preamble: "Erfaren lagerarbetare med tio år i yrket");
 
     private static ParsedExperience Experience(string? title, string? organization, string period) =>
         new(title, organization, period, RawText(title, organization, period),

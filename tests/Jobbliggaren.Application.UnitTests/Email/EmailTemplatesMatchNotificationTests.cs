@@ -83,25 +83,25 @@ public class EmailTemplatesMatchNotificationTests
         email.PlainTextBody.ShouldNotContain("se//mina-sidor");
     }
 
-    // --- Row 14 of ADR 0144 Decision 4, as security-auditor signed it per mail type (#2107, V6) ---
+    // --- Row 14 of ADR 0144 Decision 4, as security-auditor signed it per mail type (#2107, V6; #2413 "både") ---
     // The plain part is hard-wrapped, so both parts are compared paragraph by paragraph with whitespace
     // collapsed (MailText); the words and the punctuation stay verbatim.
 
     private const string DirectReasonPlain =
-        "Du får detta för att du har slagit på matchningen och ”Toppmatchningar via e-post” är på. "
-        + "Du kan stänga av mejlen i dina inställningar:";
+        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:";
 
     private const string DirectReasonHtml =
-        "Du får detta för att du har slagit på matchningen och ”Toppmatchningar via e-post” är på. "
-        + "Du kan stänga av mejlen:";
+        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:";
 
     private const string DigestReasonPlain =
-        "Du får detta för att du har slagit på matchningen och ”Sammanfattning via e-post” är på. "
-        + "Du kan ändra hur ofta du får den, eller stänga av den, i dina inställningar:";
+        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den, i dina inställningar:";
 
     private const string DigestReasonHtml =
-        "Du får detta för att du har slagit på matchningen och ”Sammanfattning via e-post” är på. "
-        + "Du kan ändra hur ofta du får den, eller stänga av den:";
+        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den:";
 
     private const string SettingsLinkText = "Ändra dina inställningar";
 

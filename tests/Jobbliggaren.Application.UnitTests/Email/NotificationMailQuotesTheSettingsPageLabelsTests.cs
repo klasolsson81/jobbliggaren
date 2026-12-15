@@ -14,22 +14,36 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
 
     private static readonly Regex Quoted = new("”(?<label>[^”]*)”", RegexOptions.CultureInvariant);
 
-    public static TheoryData<string, string> MailsAndTheirSwitchLabelKeys => new()
+    // F-V9 (#2413): the keys of every label a mail quotes. The e-mail consent is named in the state form, unquoted
+    // (security-auditor's "både" ruling), so each mail quotes exactly its own type switch's label.
+    public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
-        { "MatchNotification", "backgroundMatch.topMatchLabel" },
-        { "MatchNotificationDigest", "backgroundMatch.summaryLabel" },
-        { "FollowedCompanyNotification", "followedCompanyNotifications.toggleLabel" },
+        { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
+        { "MatchNotificationDigest", ["backgroundMatch.summaryLabel"] },
+        { "FollowedCompanyNotification", ["followedCompanyNotifications.toggleLabel"] },
     };
 
     [Theory]
-    [MemberData(nameof(MailsAndTheirSwitchLabelKeys))]
-    public void EveryLabelTheMailQuotes_IsItsSwitchLabelInTheSvSettingsCatalogue(string mail, string labelKey)
+    [MemberData(nameof(MailsAndTheLabelKeysTheyQuote))]
+    public void EveryLabelTheMailQuotes_IsASwitchLabelInTheSvSettingsCatalogue(string mail, string[] labelKeys)
     {
         var content = Render(mail);
-        var label = SvSettingsValue(labelKey);
+        var labels = labelKeys.Select(SvSettingsValue).ToList();
 
-        QuotedLabels(content.PlainTextBody).ShouldBe(new[] { label });
-        QuotedLabels(WebUtility.HtmlDecode(content.HtmlBody)).ShouldBe(new[] { label });
+        QuotedLabels(content.PlainTextBody).ShouldBe(labels, ignoreOrder: true);
+        QuotedLabels(WebUtility.HtmlDecode(content.HtmlBody)).ShouldBe(labels, ignoreOrder: true);
+    }
+
+    [Theory]
+    [MemberData(nameof(MailsAndTheLabelKeysTheyQuote))]
+    public void EveryMail_QuotesExactlyOneLabel_AndNeverTheMailConsentsSwitchLabel(string mail, string[] labelKeys)
+    {
+        var content = Render(mail);
+        var consentLabel = SvSettingsValue("notificationMailConsent.toggleLabel");
+
+        labelKeys.Length.ShouldBe(1);
+        QuotedLabels(content.PlainTextBody).ShouldNotContain(consentLabel);
+        QuotedLabels(WebUtility.HtmlDecode(content.HtmlBody)).ShouldNotContain(consentLabel);
     }
 
     private static List<string> QuotedLabels(string body) =>

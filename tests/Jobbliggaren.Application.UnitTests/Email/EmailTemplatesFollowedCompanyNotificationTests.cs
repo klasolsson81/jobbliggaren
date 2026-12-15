@@ -333,17 +333,17 @@ public class EmailTemplatesFollowedCompanyNotificationTests
         body.ShouldNotContain("poäng");
     }
 
-    // ── Row 14 of ADR 0144 Decision 4, as security-auditor signed it for this mail (#2107, V6) ──────
+    // ── Row 14 of ADR 0144 Decision 4, as security-auditor signed it for this mail (#2107, V6; #2413) ──
     // The plain part is hard-wrapped, so both parts are compared paragraph by paragraph with whitespace
     // collapsed (MailText); the words and the punctuation stay verbatim.
 
     private const string ReasonPlain =
-        "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du följer. "
-        + "Du kan ändra hur ofta du får dem, eller stänga av dem helt, i dina inställningar:";
+        "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du följer och för att "
+        + "e-postnotiser är på. Du kan ändra hur ofta du får dem, eller stänga av dem helt, i dina inställningar:";
 
     private const string ReasonHtml =
-        "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du följer. "
-        + "Du kan ändra hur ofta du får dem, eller stänga av dem helt:";
+        "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du följer och för att "
+        + "e-postnotiser är på. Du kan ändra hur ofta du får dem, eller stänga av dem helt:";
 
     private const string SettingsLinkText = "Ändra dina inställningar";
 

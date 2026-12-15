@@ -148,6 +148,7 @@ function makeWatch(overrides: Partial<CompanyWatch> = {}): CompanyWatch {
     organizationNumber: "5566524301",
     isProtectedIdentity: false,
     companyName: "Friday Väst AB",
+    isCompanyNameFromRegister: false,
     followedAt: "2026-07-01T10:00:00Z",
     activeAdCount: 136,
     matchingAdCount: 9,

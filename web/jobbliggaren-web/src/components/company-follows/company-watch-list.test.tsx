@@ -38,6 +38,7 @@ const legalEntity: CompanyWatch = {
   organizationNumber: "5592804784",
   isProtectedIdentity: false,
   companyName: "Skatteverket",
+  isCompanyNameFromRegister: false,
   followedAt: "2026-06-14T08:00:00+00:00",
   activeAdCount: 3,
   matchingAdCount: 2,
@@ -52,6 +53,7 @@ const soleProp: CompanyWatch = {
   organizationNumber: null,
   isProtectedIdentity: true,
   companyName: "Anna Andersson Konsult",
+  isCompanyNameFromRegister: false,
   followedAt: "2026-06-10T08:00:00+00:00",
   activeAdCount: 1,
   matchingAdCount: 0,
@@ -469,6 +471,7 @@ const brandGroupWatch: CompanyWatch = {
   organizationNumber: null,
   isProtectedIdentity: false,
   companyName: "Volvokoncernen",
+  isCompanyNameFromRegister: false,
   followedAt: "2026-06-12T08:00:00+00:00",
   activeAdCount: 7,
   matchingAdCount: 4,
@@ -684,5 +687,68 @@ describe("CompanyWatchList — vägen från antalet till annonserna (#1547)", ()
     expect(screen.getByText(/2 matchande annonser just nu/).closest("a")).not.toBeNull();
     // And there is no second, separate control repeating the same destination.
     expect(screen.queryByRole("link", { name: /^Visa/ })).toBeNull();
+  });
+});
+
+// #2411 — SCB's terms make source attribution the condition for showing register data. The handler
+// falls back to the register's name only for an employer that NO ad names, of any status, so a
+// register-named row has no ads to count: both counters are zero (or matching is not assessed).
+const registerNamed: CompanyWatch = {
+  id: "44444444-4444-4444-4444-444444444444",
+  organizationNumber: "5560000012",
+  isProtectedIdentity: false,
+  companyName: "Registret Bygg AB",
+  isCompanyNameFromRegister: true,
+  followedAt: "2026-06-12T08:00:00+00:00",
+  activeAdCount: 0,
+  matchingAdCount: 0,
+  filter: null,
+};
+
+const SCB_SOURCE_LINE = "Källa: SCB, egen bearbetning.";
+
+describe("CompanyWatchList — källraden för namn ur SCB:s register (#2411)", () => {
+  it("en rad med registernamn → källraden renderas, och namnet den gäller står i listan", () => {
+    renderList([registerNamed]);
+    expect(
+      screen.getByRole("heading", { name: "Registret Bygg AB" })
+    ).toBeInTheDocument();
+    expect(screen.getByText(SCB_SOURCE_LINE)).toBeInTheDocument();
+  });
+
+  it("inget registernamn i listan → ingen källrad (annonsnamn, maskad rad och varumärkesgrupp)", () => {
+    renderList([legalEntity, soleProp, brandGroupWatch]);
+    expect(screen.queryByText(SCB_SOURCE_LINE)).toBeNull();
+  });
+
+  it("blandad lista → EN källrad för listan, inte en per rad", () => {
+    renderList([
+      legalEntity,
+      registerNamed,
+      { ...registerNamed, id: "55555555-5555-5555-5555-555555555555", companyName: "Registret Måleri AB" },
+    ]);
+    expect(screen.getAllByText(SCB_SOURCE_LINE)).toHaveLength(1);
+  });
+
+  it("källraden står efter listan, utanför den (ingen rad äger den)", () => {
+    renderList([legalEntity, registerNamed]);
+    const list = screen.getByRole("list", { name: "Bevakade företag" });
+    const line = screen.getByText(SCB_SOURCE_LINE);
+    expect(within(list).queryByText(SCB_SOURCE_LINE)).toBeNull();
+    expect(
+      list.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+  });
+
+  it("tom lista → ingen källrad", () => {
+    renderList([]);
+    expect(screen.queryByText(SCB_SOURCE_LINE)).toBeNull();
+  });
+
+  it("källraden överlever vy-toggeln (den hör till namnet, inte till ett vy-läge)", async () => {
+    renderList([registerNamed]);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("radio", { name: "Alla annonser" }));
+    expect(screen.getByText(SCB_SOURCE_LINE)).toBeInTheDocument();
   });
 });

@@ -330,6 +330,7 @@ describe("getCompanyWatches (#448) — followed-company list read", () => {
     organizationNumber: "5592804784",
     isProtectedIdentity: false,
     companyName: "Skatteverket",
+    isCompanyNameFromRegister: false,
     followedAt: "2026-06-14T08:00:00+00:00",
     activeAdCount: 3,
     // #452 — matchande-räknare (>= Good); nullable = not-assessed (no stated occupation).
@@ -342,6 +343,7 @@ describe("getCompanyWatches (#448) — followed-company list read", () => {
     organizationNumber: null,
     isProtectedIdentity: true,
     companyName: "Anna Andersson Konsult",
+    isCompanyNameFromRegister: false,
     followedAt: "2026-06-10T08:00:00+00:00",
     activeAdCount: 1,
     matchingAdCount: null,
@@ -392,6 +394,25 @@ describe("getCompanyWatches (#448) — followed-company list read", () => {
 
   it("network throw -> error", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("boom"));
+    expect(await getCompanyWatches()).toEqual({ kind: "error" });
+  });
+
+  // ── #2411 — the origin of the name, which decides SCB's source line ─────────
+
+  it("a register-named watch parses with isCompanyNameFromRegister true", async () => {
+    const registerNamed = { ...legalEntity, isCompanyNameFromRegister: true, activeAdCount: 0, matchingAdCount: 0 };
+    global.fetch = vi.fn().mockResolvedValue(jsonResponse([registerNamed]));
+
+    const result = await getCompanyWatches();
+
+    expect(result).toEqual({ kind: "ok", data: [registerNamed] });
+  });
+
+  it("a row WITHOUT isCompanyNameFromRegister → error, never a silent false", async () => {
+    // An absent flag read as false would drop the source line with nothing to show for it.
+    const { isCompanyNameFromRegister: _omitted, ...withoutFlag } = legalEntity;
+    global.fetch = vi.fn().mockResolvedValue(jsonResponse([withoutFlag]));
+
     expect(await getCompanyWatches()).toEqual({ kind: "error" });
   });
 

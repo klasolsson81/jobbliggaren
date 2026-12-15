@@ -16,6 +16,15 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries;
 /// </para>
 ///
 /// <para>
+/// <b><see cref="IsCompanyNameFromRegister"/> — where the name came from (#2411).</b> <c>true</c>
+/// only when <see cref="CompanyName"/> is the name in SCB's company register (the #994 fallback for
+/// an employer no ad names). <c>false</c> for a name from an ad, for a brand group's catalogue name,
+/// and when there is no name. SCB's terms of use make source attribution the condition for showing
+/// register data (DPIA #456 M-C4, DPIA #560 C-D2), and the origin cannot be derived from the other
+/// members: an employer with no active ad can still be named by an archived one.
+/// </para>
+///
+/// <para>
 /// <b><see cref="ActiveAdCount"/> — "X aktiva annonser just nu" (#447, ADR 0087 D2).</b> The number
 /// of currently-active public job ads for the watched employer (<c>status='Active'</c> for this
 /// org.nr, over the global soft-delete query filter — ADR 0048). This is a derived count over PUBLIC
@@ -70,6 +79,7 @@ public sealed record CompanyWatchDto(
     string? OrganizationNumber,
     bool IsProtectedIdentity,
     string? CompanyName,
+    bool IsCompanyNameFromRegister,
     DateTimeOffset FollowedAt,
     int ActiveAdCount,
     int? MatchingAdCount,

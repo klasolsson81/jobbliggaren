@@ -273,6 +273,7 @@ public sealed class ListCompanyWatchesQueryHandler(
                         OrganizationNumber: null,
                         IsProtectedIdentity: false,
                         CompanyName: group?.DisplayName,
+                        IsCompanyNameFromRegister: false,
                         FollowedAt: w.CreatedAt,
                         ActiveAdCount: members.Sum(m => activeAdCountByOrgNr.GetValueOrDefault(m)),
                         MatchingAdCount: matchingByOrgNr is null
@@ -287,6 +288,8 @@ public sealed class ListCompanyWatchesQueryHandler(
                 // #544: the projections key on the resolved PLAINTEXT org.nr (AB → itself; enskild →
                 // the token's resolved plaintext, or null when no active ad carries that employer).
                 var resolved = resolvedByWatchId[w.Id];
+                var jobAdName = resolved is null ? null : nameByOrgNr.GetValueOrDefault(resolved);
+                var registerName = resolved is null ? null : registerNameByOrgNr.GetValueOrDefault(resolved);
                 return new CompanyWatchDto(
                     Id: w.Id.Value,
                     // FORK C1 / D8(c): never surface a personnummer-shaped org.nr (nor its token).
@@ -302,10 +305,9 @@ public sealed class ListCompanyWatchesQueryHandler(
                     // intent-expressing (job_ads is the primary source), NOT a live tiebreak — the
                     // filter above, not this ??, is what makes job_ads win, so swapping the operands is
                     // an equivalent mutant (test-writer 2026-07-20).
-                    CompanyName: resolved is null
-                        ? null
-                        : nameByOrgNr.GetValueOrDefault(resolved)
-                            ?? registerNameByOrgNr.GetValueOrDefault(resolved),
+                    CompanyName: jobAdName ?? registerName,
+                    // #2411: the page owes SCB's source line for exactly these rows.
+                    IsCompanyNameFromRegister: registerName is not null,
                     FollowedAt: w.CreatedAt,
                     // #447: public open-role count — surfaced even when the org.nr is masked (no PII);
                     // 0 when the employer has no active ad (or none ingested yet).

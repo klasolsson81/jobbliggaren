@@ -2541,7 +2541,13 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationFeedOffAt");
 
-                            b1.Property<DateTimeOffset?>("NotificationMailOffAt");
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentAt");
+
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentCarriedOverAt");
+
+                            b1.Property<bool>("NotificationMailConsentEnabled");
+
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentWithdrawnAt");
 
                             b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
 

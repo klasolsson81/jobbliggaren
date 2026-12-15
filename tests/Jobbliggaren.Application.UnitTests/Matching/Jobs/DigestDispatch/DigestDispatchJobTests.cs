@@ -64,7 +64,7 @@ public class DigestDispatchJobTests
 
     // ───────────────────────────── Seeding
 
-    // A consenting JobSeeker with the chosen cadence (opt-in ON, never withdrawn).
+    // A consenting JobSeeker with the chosen cadence (opt-in ON, never withdrawn), and the e-mail consent granted.
     private static async Task<Guid> SeedConsentingSeekerAsync(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, DigestCadence cadence,
         CancellationToken ct)
@@ -73,13 +73,15 @@ public class DigestDispatchJobTests
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
         seeker.SetDigestCadence(cadence, NowClock);
         seeker.UpdateNotificationConsent(enabled: true, NowClock);
+        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;
     }
 
     // A JobSeeker that opted in then WITHDREW → BackgroundMatchNotificationsEnabled=false AND
-    // NotificationConsentWithdrawnAt set (the due-set query excludes it on either predicate).
+    // NotificationConsentWithdrawnAt set (the due-set query excludes it on either predicate). The e-mail consent
+    // is granted, so the withdrawal is the only reason.
     private static async Task<Guid> SeedWithdrawnSeekerAsync(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, DigestCadence cadence,
         CancellationToken ct)
@@ -89,6 +91,7 @@ public class DigestDispatchJobTests
         seeker.SetDigestCadence(cadence, NowClock);
         seeker.UpdateNotificationConsent(enabled: true, NowClock);
         seeker.UpdateNotificationConsent(enabled: false, NowClock);
+        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;
@@ -256,9 +259,11 @@ public class DigestDispatchJobTests
     {
         var ct = TestContext.Current.CancellationToken;
         var db = TestAppDbContextFactory.Create();
-        // Default Preferences → BackgroundMatchNotificationsEnabled == false (never opted in).
+        // Default Preferences → BackgroundMatchNotificationsEnabled == false (never opted in); the e-mail consent
+        // is granted, so the missing opt-in is the only reason.
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         await SeedMatchAsync(db, userId, NotifiableMatchGrade.Strong, "Roll", "Bolag", ct);
@@ -268,6 +273,44 @@ public class DigestDispatchJobTests
         await _emailSender.DidNotReceiveWithAnyArgs().SendMatchNotificationEmailAsync(
             Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(),
             Arg.Any<CancellationToken>());
+    }
+
+    // #2413: without the e-mail consent no digest goes, in either pass, while both purpose consents stand.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_MailConsentWithdrawnOrNeverGranted_EmailsNeitherDigest_AndLeavesTheRowsPending(
+        bool everGranted)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var db = TestAppDbContextFactory.Create();
+        var userId = Guid.NewGuid();
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
+        seeker.UpdateNotificationConsent(enabled: true, NowClock);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, NowClock);
+        if (everGranted)
+        {
+            seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
+            seeker.UpdateNotificationMailConsent(enabled: false, NowClock);
+        }
+
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(ct);
+        await SeedMatchAsync(db, userId, NotifiableMatchGrade.Strong, "Roll", "Bolag", ct);
+        var adId = await SeedActiveAdAsync(db, "Följd roll", "Följt bolag", ct);
+        var watchId = await SeedWatchAsync(db, userId, onlyMatched: false, ct);
+        await SeedFollowHitAsync(db, userId, adId, watchId, ct);
+
+        await CreateJob(db).RunAsync(DigestCadence.Weekly, ct);
+
+        await _emailSender.DidNotReceiveWithAnyArgs().SendMatchNotificationEmailAsync(
+            Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
+        await _emailSender.DidNotReceiveWithAnyArgs().SendFollowedCompanyNotificationEmailAsync(
+            Arg.Any<string>(), Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        (await db.UserJobAdMatches.AsNoTracking().SingleAsync(m => m.UserId == userId, ct))
+            .NotificationStatus.ShouldBe(NotificationStatus.Pending);
+        (await ReloadHitAsync(db, userId, adId, ct)).ShouldNotBeNull()
+            .NotificationStatus.ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
     // ───────────────────────────── 5. Cap — body lists ≤ cap, TotalCount honest, ALL rows drain
@@ -492,6 +535,7 @@ public class DigestDispatchJobTests
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
         seeker.SetDigestCadence(cadence, NowClock);
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, NowClock);
+        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;

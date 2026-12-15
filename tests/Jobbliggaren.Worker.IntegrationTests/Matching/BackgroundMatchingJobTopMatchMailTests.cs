@@ -303,6 +303,7 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         preferences.IsSuccess.ShouldBeTrue();
         seeker.UpdateMatchPreferences(preferences.Value, clock);
         seeker.UpdateNotificationConsent(enabled: true, clock);
+        seeker.UpdateNotificationMailConsent(enabled: true, clock);
 
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(seeker);

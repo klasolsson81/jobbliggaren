@@ -156,6 +156,7 @@ public class DigestDispatchJobIntegrationTests(WorkerTestFixture fixture)
 
         var jobSeeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.UpdateNotificationConsent(enabled: true, clock);
+        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
         return (user.Id, jobSeeker.Id);

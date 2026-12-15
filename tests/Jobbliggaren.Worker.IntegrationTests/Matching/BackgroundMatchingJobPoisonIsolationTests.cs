@@ -339,6 +339,7 @@ $fn$ LANGUAGE plpgsql;";
             preferredSkills: []).Value;
         jobSeeker.UpdateMatchPreferences(prefs, clock);
         jobSeeker.UpdateNotificationConsent(true, clock);
+        jobSeeker.UpdateNotificationMailConsent(true, clock);
 
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);

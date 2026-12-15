@@ -1,0 +1,7 @@
+{
+  "ruleVersion": "1",
+  "taxonomyVersion": "30",
+  "alternativeSeparator": "/",
+  "alternativeContinuesWhenLowercaseFollowsSeparator": true,
+  "qualifierOpeners": [", ", ": ", " ("]
+}

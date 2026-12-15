@@ -38,8 +38,7 @@ public interface IOccupationCodeDeriver
     /// and candidates from earlier (higher-priority) titles rank first within the same match
     /// kind — so the F4-8 import can feed the current education degree before the work history
     /// (the desired-occupation signal for a career-changer; Klas directive, overriding the
-    /// per-title-only default). Non-occupation strings (a company, a school) self-filter to no
-    /// match and contribute nothing. Blank/empty input ⇒ empty candidates; never throws on "no
+    /// per-title-only default). Blank/empty input ⇒ empty candidates; never throws on "no
     /// match"; never auto-selects; persists nothing (ADR 0040 Beslut 4). Same PII boundary as
     /// <see cref="DeriveAsync"/> — plain strings only, no CV PII, never logged.
     /// <see cref="OccupationDerivationResult.Title"/> echoes the first non-blank title.

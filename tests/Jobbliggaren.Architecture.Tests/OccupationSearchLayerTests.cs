@@ -72,7 +72,8 @@ public class OccupationSearchLayerTests
         Type[] searchPath =
         [
             typeof(OccupationNameIndex), typeof(OccupationSearchRule), typeof(OccupationSearcher),
-            typeof(OccupationCodeDeriver), typeof(SearchOccupationsQueryHandler),
+            typeof(OccupationCodeDeriver), typeof(OccupationNameHeadRule), typeof(OccupationNameHeadRuleLoader),
+            typeof(SearchOccupationsQueryHandler),
         ];
 
         var offenders = ProductionAssemblies.All

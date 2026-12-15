@@ -249,8 +249,6 @@ public class OccupationExperienceDeriverTests
     [Fact]
     public async Task EntryThatDerivesNoGroup_ContributesNothing()
     {
-        // A company/free-text entry the deriver self-filters to no match: even with a valid
-        // period, nothing is attributed (no group to attribute it to).
         var years = await Derive(new ParsedExperience("Acme AB", null, "2019–2024", "raw"));
 
         years.ShouldBeEmpty();

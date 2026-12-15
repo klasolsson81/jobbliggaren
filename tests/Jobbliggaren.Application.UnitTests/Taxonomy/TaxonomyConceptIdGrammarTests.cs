@@ -64,6 +64,13 @@ public sealed class TaxonomyConceptIdGrammarTests
     private const char JobbAxisSeparator = '.';
 
     /// <summary>
+    /// The one JSON asset under the prefix that is not a taxonomy asset: it says how an occupation name is
+    /// read into its heads and names no concept (#2367). <see cref="TheAssetLeftOut_NamesNoConcept"/>
+    /// holds it to that.
+    /// </summary>
+    private const string OccupationHeadRuleResource = ResourcePrefix + "occupation-head-rule.v1.json";
+
+    /// <summary>
     /// Discovered from the assembly rather than hand-listed: a hand-written list
     /// silently leaves a newly added taxonomy asset unguarded,
     /// which is the same "guard narrower than its stated subject" failure this
@@ -73,7 +80,8 @@ public sealed class TaxonomyConceptIdGrammarTests
         typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly
             .GetManifestResourceNames()
             .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)
-                     && n.EndsWith(".json", StringComparison.Ordinal))
+                     && n.EndsWith(".json", StringComparison.Ordinal)
+                     && n != OccupationHeadRuleResource)
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
 
@@ -130,6 +138,10 @@ public sealed class TaxonomyConceptIdGrammarTests
             "verify the collector against the file BEFORE lowering this number, because " +
             "lowering it is also the cheapest way to re-open the blindness it was written for");
     }
+
+    [Fact]
+    public void TheAssetLeftOut_NamesNoConcept() =>
+        ReadConceptIds(OccupationHeadRuleResource).ShouldBeEmpty();
 
     [Theory]
     [MemberData(nameof(Resources))]

@@ -43,7 +43,8 @@ public sealed class OccupationCodeDeriverGroupLabelTiebreakTests
     {
         var taxonomy = new FakeTaxonomy(CraftedTree());
         var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return new OccupationCodeDeriver(new OccupationNameIndex(taxonomy), analyzer);
+        return new OccupationCodeDeriver(
+            new OccupationNameIndex(taxonomy), analyzer, OccupationNameHeadRuleLoader.Load());
     }
 
     // Hand-rolled fake (not NSubstitute): GetTreeAsync returns a FRESH ValueTask each call

@@ -45,9 +45,9 @@ interface NotificationsSectionProps {
  * naming where matching is turned off; the followed-company mail consent (row 8); and the cadence the summary and the
  * follow mail share (ADR 0087 D2), while a mail it paces can be sent.
  *
- * Row 8 renders while the e-mail consent is on, while row 8 is on, and while it is pinned: the pin holds row 8's value
- * from the page load and from each change of the e-mail consent, and row 8's own change never clears it, so the switch is
- * never unmounted by its own change. With the e-mail consent off it carries a line saying it is not sent.
+ * Row 8 renders while the e-mail consent is on, while row 8 is on, and while it is pinned. Row 8's own change never
+ * clears the pin, so the switch is never unmounted by its own change. With the e-mail consent off it carries a line saying
+ * it is not sent.
  *
  * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
@@ -99,7 +99,7 @@ export function NotificationsSection({
     focus,
   );
 
-  // Row 8's pin, taken at the page load and again at each change of the e-mail consent.
+  // Row 8's pin.
   const [pin, setPin] = useState({ mail: initialMailConsentEnabled, follow: initialFollowEnabled });
   const pinned = pin.mail === mail.value && pin.follow;
   const follow = useControlWrite(
@@ -111,6 +111,7 @@ export function NotificationsSection({
     focus,
   );
   if (pin.mail !== mail.value) setPin({ mail: mail.value, follow: follow.value });
+  else if (follow.value && !pin.follow) setPin({ mail: pin.mail, follow: true });
   const followShown = mail.value || follow.value || pinned;
 
   const matchMailsShown = mail.value && matchConsent;

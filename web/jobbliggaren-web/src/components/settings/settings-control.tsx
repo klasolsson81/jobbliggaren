@@ -73,7 +73,8 @@ export function useControlWrite<T>(
   focus: FocusKeeper,
 ): ControlWrite<T> {
   const [value, setValue] = useState(initial);
-  const { outcome, clear, land } = useShownOutcome(typeof shown === "function" ? shown(value) : shown);
+  const shownAt = (v: T) => (typeof shown === "function" ? shown(v) : shown);
+  const { outcome, clear, land } = useShownOutcome(shownAt(value));
 
   function change(next: T) {
     const previous = value;
@@ -88,17 +89,14 @@ export function useControlWrite<T>(
       }
       focus.reverted(unit);
       setValue(previous);
-      land({ ok: false, error: result.error });
+      land({ ok: false, error: result.error }, shownAt(previous));
     });
   }
 
   return { value, saving, outcome, change };
 }
 
-/**
- * A control's receipt or refusal. Hiding or showing the control clears it, so a reply that lands
- * while the control is unmounted is never shown when it returns (design M8).
- */
+/** A control's receipt or refusal (design M8). */
 function useShownOutcome(shown: boolean) {
   const [view, setView] = useState<{ shown: boolean; outcome: WriteOutcome | null }>({
     shown,
@@ -110,7 +108,7 @@ function useShownOutcome(shown: boolean) {
   return {
     outcome: view.outcome,
     clear: () => setView((current) => ({ ...current, outcome: null })),
-    land: (outcome: WriteOutcome) => setView((current) => ({ ...current, outcome })),
+    land: (outcome: WriteOutcome, at?: boolean) => setView((current) => ({ shown: at ?? current.shown, outcome })),
   };
 }
 

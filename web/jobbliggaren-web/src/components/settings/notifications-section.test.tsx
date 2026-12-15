@@ -460,6 +460,18 @@ describe("NotificationsSection — row 8 while e-mail is off", () => {
     expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
     expect(toggle(FOLLOW)).toBeEnabled();
     expect(screen.getByText(PAUSED)).toBeVisible();
+    expect(within(unitOf(toggle(FOLLOW))).getByRole("alert")).toHaveTextContent("nej");
+    expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED} nej`);
+    expect(document.activeElement).toBe(toggle(MAIL));
+
+    followConsentMock.mockResolvedValue({ success: true });
+    await user.click(toggle(FOLLOW));
+    await waitFor(() => expect(followConsentMock).toHaveBeenCalledTimes(2));
+
+    const receipt = await within(unitOf(toggle(FOLLOW))).findByText(SAVED);
+    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "false");
+    expect(unitOf(receipt)).toBe(unitOf(toggle(FOLLOW)));
+    expect(document.activeElement).toBe(toggle(FOLLOW));
   });
 });
 
@@ -614,8 +626,7 @@ describe("NotificationsSection — the shared cadence", () => {
   });
 });
 
-// Design M8: a receipt or a refusal that lands while its control is unmounted is not shown when the
-// control comes back. One that lands while it is shown is.
+// Design M8.
 describe("NotificationsSection — an outcome that lands while its control is hidden", () => {
   it.each([
     [TOP, topMock],

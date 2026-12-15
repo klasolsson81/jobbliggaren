@@ -1,0 +1,7 @@
+Källa: SCB, egen bearbetning
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/juridiskaenheter/juridiskform/84/full?limit=5000
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: b8c0c810dad85ca38eaf9b4a33df24082d94e44e07ca8dcbf439243b2a7346cb
+Reduced by tools/scb-afr-recording/reduce-full-page.jq before it was written here: the values of tel, epost and every postAdress field are replaced, key and JSON type kept, null kept as null. The SHA-256 is of the response as SCB sent it, which is not stored.

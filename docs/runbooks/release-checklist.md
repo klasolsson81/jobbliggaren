@@ -1520,7 +1520,7 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
         API (~sept 2026) och dess **första verkliga överföring är hårt grindad på
         DPIA #456 + SCB terms review** (ADR 0088 D3); bulk-populeringen
         `IScbCompanyRegisterSource` (ADR 0091) är Worker-only och grindad på
-        `ScbRegister:Enabled=true` + klientcert, och skickar aldrig ett
+        `ScbRegister:Enabled=true` + API-nyckel, och skickar aldrig ett
         användarskrivet org.nr. E-posten styrs av `Email:Provider`, som defaultar till
         `Console` och i non-dev löser till `NullEmailSender` — flippen är grindad av
         **§2.5 punkt 1** (uppräkningen bor DÄR, inte här — och därför står antalet inte heller här), inte av en
@@ -2135,14 +2135,13 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
       (`src/Jobbliggaren.Worker/appsettings.json` och C#-defaulten på `ScbRegisterOptions`) ·
       **noll** `ScbRegister`-nycklar under `deploy/` (regenerera: `grep -rn "ScbRegister" deploy/`,
       förvänta exit 1) · **noll** SCB-nycklar i lådans `.env` (regenerera:
-      `sudo grep -ci scb /opt/jobbliggaren/deploy/.env`) · **inget certifikat på lådan**
-      (`ScbClientCertificateProvider` läser OS-certarkivet, som bara finns på Klas maskin).
+      `sudo grep -ci scb /opt/jobbliggaren/deploy/.env`) · **inget certifikat på lådan**.
       Jobbet är alltjämt registrerat på `0 6 * * 6` och **no-op:ar** när `Enabled=false`
-      (`ScbCompanyRegisterRefresher`s tidiga retur — *"ingen SCB-anrop, inget cert"*), så schemat
+      (`ScbCompanyRegisterRefresher`s tidiga retur), så schemat
       håller sig drift-fritt mot `RecurringJobIds`-allowlisten utan att någonting körs.
       ⚠ **Varför en felaktig flipp är dyrare än den ser ut** (`security-auditor` 2026-08-17, m2).
-      Utan cert kan `ScbRegister:Enabled=true` inte lyckas — `ScbClientCertificateProvider` är
-      fail-loud på `CertThumbprint`. **Och Workern bär en GDPR-retentionkontroll som inte har med
+      Utan nyckel kan `ScbRegister:Enabled=true` inte lyckas — registreringen är
+      fail-loud på `ScbRegister:ApiKey`. **Och Workern bär en GDPR-retentionkontroll som inte har med
       SCB att göra:** `JobAd.Archive()` sätter `Contacts = null`, och `ExpireJobAdsJob` rensar samma
       kolumn via `ExecuteUpdateAsync` — det är Art. 5(1)(e)-vägen som gör att en arkiverad annons
       inte behåller rekryterarkontakter (**mätt i koden 2026-08-17**, båda skrivarna). Slutar
@@ -2151,7 +2150,7 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
       **Felläget är mätt, och det beror på INPUT** (`security-auditor` 2026-08-17, i
       `DependencyInjection.cs`s registreringsgren):
       - `Enabled=false` → tidig `return services;`, inget kast. **Lådans nuläge.**
-      - `Enabled=true` **utan** thumbprint → kastet ligger som **rak kod i registreringsmetoden**, så
+      - `Enabled=true` **utan** nyckel → kastet ligger som **rak kod i registreringsmetoden**, så
         det fyrar när **`AddScbCompanyRegister(...)`** anropas, alltså **före `builder.Build()`**.
         Hosten startar aldrig, och `ValidateOnBuild` är irrelevant eftersom `Build()` aldrig nås.
         ⚠ **Grinden heter INTE `AddInfrastructure` — och skillnaden är operativ, inte namnpetig.**
@@ -2162,10 +2161,7 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
         flipp — aldrig Api:t**, vilket är precis den skillnad en operatör läser stycket för att
         bedöma.
         ⚠ **Det är den realistiska olyckan här:** lådan bär noll SCB-nycklar, så ett blankt
-        `ScbRegister__Enabled=true` har ingen thumbprint.
-      - `Enabled=true` **med** thumbprint men utan cert → registreringen går igenom och `Load()`
-        kastar först när den typade klienten resolvas, alltså vid jobbinvokation. Det är det fall
-        `Program.cs`s `ValidateOnBuild=false`-not beskriver.
+        `ScbRegister__Enabled=true` har ingen nyckel.
       *(En tidigare version av den här raden hävdade att felläget var oprövat, och en ännu tidigare att
       det alltid var DI-registreringen. Båda var fel; det här är mätningen.)*
       En obockad ruta här betyder *"GO ej givet"* och ingenting annat — till skillnad från filens

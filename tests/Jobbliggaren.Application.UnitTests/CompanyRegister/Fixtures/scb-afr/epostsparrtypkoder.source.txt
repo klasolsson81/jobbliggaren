@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/epostsparrtypkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: 96e0bd609761d3db918e9a52fcf7f4ec93c895da2a6d7113ffb6c7e695072c43
+Stored byte for byte as SCB sent it.

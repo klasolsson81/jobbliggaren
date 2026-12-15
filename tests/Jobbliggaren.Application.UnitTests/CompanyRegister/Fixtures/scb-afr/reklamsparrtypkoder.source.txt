@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/reklamsparrtypkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: 0dbf999a165b4bb94ee91b5ff54a85ad2cf2817da007e110d43678a3420897a9
+Stored byte for byte as SCB sent it.

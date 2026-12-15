@@ -1,37 +1,35 @@
 namespace Jobbliggaren.Application.CompanyRegister.Abstractions;
 
 /// <summary>
-/// #560 (ADR 0091) — one sanitized legal-entity row yielded by
-/// <see cref="IScbCompanyRegisterSource"/>. This is the anti-corruption boundary for the SCB
-/// population channel (parity <c>JobAdImportItem</c> for the JobTech ingest, ADR 0032): the raw
-/// SCB wire format (the <c>hamtaforetag</c> JSON envelope) is Infrastructure-internal and never
-/// crosses into Application — the client translates a wire row into this neutral record.
+/// One row yielded by <see cref="IScbCompanyRegisterSource"/> (ADR 0091): the anti-corruption boundary
+/// for the SCB population channel (parity <c>JobAdImportItem</c>, ADR 0032). The SCB wire format is
+/// Infrastructure-internal and never crosses into Application.
 ///
 /// <para>
-/// <b>Legal-entities-only (the register's GDPR foundation, ADR 0091 / CLAUDE.md §5):</b> a record
-/// is only ever produced for a 10-digit legal-entity org.nr. Sole traders (enskild firma, whose
-/// org.nr equals the owner's personnummer) are excluded at the SCB query (Juridisk form ≠ 10) AND,
-/// defense-in-depth, the orchestrator drops any row whose <see cref="OrganizationNumber"/> is
-/// personnummer-shaped before it is persisted. This record therefore carries NO personnummer, and
-/// the org.nr is never logged (the org.nr surfacing-guard log-scan covers the client + orchestrator).
+/// <b>This record is PRE-filter input.</b> The source yields every row it received, including one it
+/// could not read, so that the ingest filter is the single place a row is admitted or dropped and
+/// every drop is counted. A record is therefore not yet known to be a legal entity: the filter decides
+/// that from <see cref="OrganizationNumber"/>, <see cref="LegalFormCode"/> and
+/// <see cref="HasNaturalPersonIdentity"/> before anything is persisted.
 /// </para>
 /// </summary>
-/// <param name="OrganizationNumber">The 10-digit legal-entity org.nr (SCB <c>OrgNr</c>, no hyphen,
-/// no 16-prefix — SCB's row output gives the 10-digit form directly for legal entities).</param>
-/// <param name="Name">The registered company name (SCB <c>Företagsnamn</c>).</param>
-/// <param name="SeatMunicipalityCode">The 4-digit registered-seat municipality code (SCB
-/// <c>Säteskommun</c>). The workplace municipality (<c>Kommun</c>) needs the AE layout, deferred to
-/// v2.</param>
-/// <param name="SeatMunicipalityName">Human-readable seat municipality name, when the wire row
-/// carries it; null otherwise.</param>
-/// <param name="SniCodes">Up to five 5-digit SNI-2025 industry codes (SCB <c>Bransch1..5</c>),
-/// primary first. May be empty.</param>
-/// <param name="HasAdvertisingBlock">True when the entity has a reklamspärr (SCB <c>Reklam</c> code
-/// 21/22/23 — has opted out of marketing). Ingested per the signed SCB terms (god
-/// marknadsföringssed) to future-proof any list-export feature.</param>
-/// <param name="RawStatusCode">The raw SCB <c>Företagsstatus</c> code ("0" never active, "1" active,
-/// "9" not active) — preserved verbatim so the orchestrator can both derive the coarse
-/// Active/Deregistered status and keep full fidelity.</param>
+/// <param name="OrganizationNumber">SCB <c>orgNr</c>, trimmed and otherwise as sent; empty when the
+/// row carried none. Validated by the filter, never here.</param>
+/// <param name="Name">SCB <c>namn</c>, trimmed; empty when the row carried none.</param>
+/// <param name="SeatMunicipalityCode">SCB <c>kommunSate</c>, the registered-seat municipality code.</param>
+/// <param name="SeatMunicipalityName">The municipality's name from SCB's municipality code table,
+/// or null when the table has no entry for the code.</param>
+/// <param name="SniCodes">Up to five SNI codes from SCB <c>naringsgrenar</c>, ordered by SCB's
+/// <c>rangordning</c>, so the first is the primary code. May be empty.</param>
+/// <param name="HasAdvertisingBlock">True when any of SCB's three block fields (post, e-mail,
+/// telephone) says the entity has opted out of marketing, or carries a code this build does not
+/// know.</param>
+/// <param name="RawStatusCode">SCB <c>ftgStat</c> as sent ("0" never active, "1" active, "9" not
+/// active).</param>
+/// <param name="LegalFormCode">SCB <c>jurform</c> as the row states it.</param>
+/// <param name="HasNaturalPersonIdentity">True unless the row's <c>peOrgNr</c> has the form a legal
+/// entity's has (it starts with 16, where a natural person's starts with the century of birth). A
+/// row with no <c>peOrgNr</c> is true.</param>
 public sealed record ScbCompanyRecord(
     string OrganizationNumber,
     string Name,
@@ -39,18 +37,17 @@ public sealed record ScbCompanyRecord(
     string? SeatMunicipalityName,
     IReadOnlyList<string> SniCodes,
     bool HasAdvertisingBlock,
-    string RawStatusCode)
+    string RawStatusCode,
+    string LegalFormCode,
+    bool HasNaturalPersonIdentity)
 {
     /// <summary>
-    /// REDACTED (#883). A record's compiler-generated <c>ToString()</c> prints every public member,
-    /// so a plain <c>{X}</c> MEL placeholder would write <see cref="OrganizationNumber"/> into the log
-    /// — and a sole proprietor's org.nr IS a personnummer, in plaintext (ADR 0087 D8(c); CLAUDE.md §5,
-    /// highest priority). Overriding makes the leak structurally impossible rather than guard-dependent
-    /// (parity <c>JobAdFacets</c> / <c>JobAdImportItem</c>, pinned by <c>OrgNrRecordLoggingGuardTests</c>).
-    /// <see cref="Name"/> is kept for debugging: a public-register company name is not the
-    /// highest-priority PII the org.nr is. (This record is PRE-filter ACL input — it can carry a sole
-    /// trader's data BEFORE <c>ScbLegalEntityFilter</c> drops it — so the org.nr is redacted regardless
-    /// of the ADR 0091 filter, not because of it.)
+    /// REDACTED (#883). A record's compiler-generated <c>ToString()</c> prints every public member, so
+    /// a plain <c>{X}</c> MEL placeholder would write <see cref="OrganizationNumber"/> and
+    /// <see cref="Name"/> into the log. Before the filter has run, the org.nr may be a personnummer
+    /// and the name a person's name, so neither is printed. Pinned by
+    /// <c>OrgNrRecordLoggingGuardTests</c>.
     /// </summary>
-    public override string ToString() => $"ScbCompanyRecord({Name}, org.nr redacted)";
+    public override string ToString() =>
+        $"ScbCompanyRecord(legal form {LegalFormCode}, name and org.nr redacted)";
 }

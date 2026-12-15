@@ -74,3 +74,9 @@ web/jobbliggaren-web/AGENTS.md text eol=lf
 
 # pnpm's lockfile binds patches by byte hash across Windows and Linux checkouts.
 web/jobbliggaren-web/patches/*.patch text eol=lf
+
+# The SCB recordings carry the SHA-256 of the response in their source file, so the stored bytes
+# must be the bytes SCB sent. The recording script is bash and must keep LF.
+tests/Jobbliggaren.Application.UnitTests/CompanyRegister/Fixtures/scb-afr/* -text
+tools/scb-afr-recording/*.sh text eol=lf
+tools/scb-afr-recording/*.jq text eol=lf

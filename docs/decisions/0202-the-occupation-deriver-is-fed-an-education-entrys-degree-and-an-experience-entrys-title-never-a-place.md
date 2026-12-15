@@ -57,10 +57,10 @@ Education first is Klas's directive, and the union over **entries** stays with i
 
 ### D3 — The pin, and the key it gives the boundary
 
-`OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` pins a SHA-256 over the output of `Of(entry)` and `Of(content)` on one fixed, invented fixture.
+`OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` pins a SHA-256 over the output of `Of(entry)` and `Of(content)`.
 
-- **The digest.** SHA-256, uppercase hex, over the UTF-8 bytes of these values joined by a line feed: `education`, then each fixture education entry's `Of(entry)` (its sources joined by a tab), `experience`, then each fixture experience entry's `Of(entry)` the same way, `content`, then each source of `Of(content)`. The value at writing is `B4DE6BDEE1D9562C70327DFA1A9028CB93C82B3BB4884E38EC1F9C65519A4035`; the test is authoritative.
-- **The fixture** has every one of the four fields populated, a blank of each kind (null, empty, whitespace), padding, a duplicate in another case within and across the sections, a role-first entry and a company-first entry, and more sources than the cap. A change to which fields are fed, to their order, to the trimming, to the deduplication or to the cap therefore moves the digest.
+- **The digest.** SHA-256, uppercase hex; the test is authoritative.
+- **The fixture** has every one of the four fields populated, a blank (null), a duplicate in another case within and across the sections, a role-first entry and a company-first entry, and more sources than the cap. A change to which fields are fed, to their order, to the deduplication or to the cap therefore moves the digest.
 - **There is no `PolicyVersion` constant.** It would be a second key for one fact and nothing reads it at runtime (*Alternatives considered*). The re-recorded digest is the declaration.
 - **The key.** ADR 0197 reads the digest as a second key of the occupation boundary, beside the head rule's (ADR 0197, Amendment 2026-12-15 (#2418, ADR 0202)). The boundary form, the declaration rule and the tie on gate 7 are written there and nowhere else.
 
@@ -111,8 +111,8 @@ No degree and no school name reached a group in any layout, before or after.
 
 ### Positive
 
-- No proposal rests on a place's name that the parser has put in Organization or Institution: an employer's or a school's name that holds an occupation word proposes nothing and attributes no years. Summed over the arms, P2's 211 wrong proposals become 6 and P3's 173 become 6; the 6 that remain are the company-first arm's and, in P3, one more in `pdf-roleless-employer-line`.
-- One type holds the policy, and a third consumer that read its own sources would fail an architecture test by name (*Pins*).
+- No proposal rests on a place's name that the parser has put in Organization or Institution. Summed over the arms, P2's 211 wrong proposals become 6 and P3's 173 become 6; the 6 that remain are the company-first arm's and, in P3, one more in `pdf-roleless-employer-line`.
+- One type holds the policy.
 - The policy has a pinned digest, so a change to it is declared by re-recording it.
 
 ### Negative
@@ -235,7 +235,7 @@ How a replay line is read across this change is ADR 0197's Amendment 2026-12-15 
 - **`Jobbliggaren.Application.UnitTests`, `Resumes/Import/OccupationDerivationSourcesTests`:**
   - per entry, an experience entry gives its Title and never its Organization, and an education entry gives its Degree and never its Institution;
   - the declared cost at unit level: a company-first entry feeds the employer from Title and never the role from Organization;
-  - blanks are skipped and fields trimmed; education comes first; duplicates are removed ignoring case with the first spelling kept; the cap of 40 holds;
+  - blanks are skipped; education comes first; duplicates are removed ignoring case with the first spelling kept; the cap of 40 holds;
   - `Of(content)` equals the deduplicated, capped concatenation of `Of(entry)`, education then experience;
   - `ThePolicy_IsTheRecordedOne`, the digest of D3.
 - **`OccupationExperienceDeriverTests.AnEntrysOrganization_NeverReachesTheDeriver`:** an employer's name in Organization is never handed to the deriver and attributes no years. The stub's premise is the real deriver's measured answer for that invented name.

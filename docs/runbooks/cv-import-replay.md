@@ -33,7 +33,7 @@ recompute or store anything for a user: an earlier import keeps the proposals it
    G0's occupation half and, if that answer is Ja, his answer to the follow-up question as well** (ADR 0197,
    Amendment 2026-12-15 (#2418, ADR 0202)). Both answers are open on 2026-12-15. If the follow-up answer is Nej, its own
    Nej text governs: no run after a later change that makes the occupation proposals stricter until he has answered that
-   change's own question. When the answers this item waits for are recorded, delete this item.
+   change's own question.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it
 stands (ADR 0197).

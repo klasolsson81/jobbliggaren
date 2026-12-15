@@ -761,7 +761,7 @@ ADR 0202 changes which strings reach the occupation deriver, so the import propo
 ### The occupation boundary now has two keys
 
 - **When two lines lie across it.** When their stated commits carry different head-rule digests, as before, **or** different source-policy digests.
-- **The source-policy digest.** The one pinned in `OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne`: a SHA-256, uppercase hex, over the UTF-8 of these values joined by a line feed: `education`, then each fixture education entry's `Of(entry)` (its sources joined by a tab), `experience`, then each fixture experience entry's `Of(entry)` the same way, `content`, then each source of `Of(content)`. The fixture is fixed and invented (ADR 0202 D3). The value recorded when this section was written is `B4DE6BDEE1D9562C70327DFA1A9028CB93C82B3BB4884E38EC1F9C65519A4035`; the test is authoritative.
+- **The source-policy digest.** The one pinned in `OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne`. The fixture is fixed and invented (ADR 0202 D3).
 - **Read from the repository at each line's commit and never from the box,** as the head-rule digest is.
 - **A commit with no source-policy pin counts as a different policy.** `d0c4e04de` and every earlier commit carry none, so every line made on a release before this change lies across the boundary from a line made after it, even where the two carry the same head-rule digest.
 - **Unchanged from the Amendment of 2026-12-15 (#2367):** a snapshot refresh is a boundary too, and "the previous line" is the previous `Completed` line.
@@ -799,7 +799,6 @@ Written here and not in PR Y of #2365, because the first change that needs the r
 
 - **If the follow-up answer is Nej,** its own Nej text governs, as he gave it (quoted below): his Ja covers PR P only, this change is a later one that makes the occupation proposals stricter, and no run is made after it until he has answered a question of its own about it. That question is not written here.
 - **If the answer to G0's occupation half is Nej,** the follow-up question falls away (it applies only to a Ja) and G0 stands as written.
-- The runbook numbers this gate 7 under "Before a run", and it is deleted there in one edit when it is met.
 
 ### Klas's follow-up question to G0's occupation half: open
 

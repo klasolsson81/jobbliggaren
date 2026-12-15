@@ -255,7 +255,7 @@ Additive. D1 to D4, the head rule, *Pins* and the other items under *What surviv
 
 **Two sentences of the item are no longer true.** "The import feeds every education Degree and Institution and every experience Title and Organization to the deriver" and "The feed itself is unchanged" described the feed before this amendment. What stays true is the item's own record of 2026-12-15: the three false comments it names were deleted in the change that carried ADR 0201, and its reading of employer and school shapes is the state before the policy changed, which is not re-read here.
 
-**What the closure costs** is ADR 0202's: a company-first line loses the role's proposal, and the segmenter swap that would recover part of it is [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420).
+**What the closure costs** is ADR 0202's: a company-first line loses the role's proposal, and the segmenter swap is [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420).
 
 **The replay.** How a replay line is read across the policy change is ADR 0197, Amendment 2026-12-15 (#2418, ADR 0202), and nowhere else. The head-rule digest of D3 above is not the key of the policy change; the policy has a digest of its own.
 

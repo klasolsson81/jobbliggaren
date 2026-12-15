@@ -71,7 +71,7 @@ export function profile(occupationStated: boolean) {
     backgroundMatchNotificationsEnabled: false,
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: false,
-    notificationMailEnabled: true,
+    notificationMailConsentEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,

@@ -70,10 +70,12 @@ export const jobSeekerProfileSchema = z.object({
   // regardless of this flag (Art. 6(1)(b)); the flag gates the EMAIL channel
   // only (Art. 6(1)(a), default OFF). Backend always projects it → required key.
   followedCompanyNotificationsEnabled: z.boolean(),
-  // ADR 0164 (#2107): the e-mail pauses, `true` = on (the default for every user). Not consents:
-  // each only stops mails the consents above already cover. The backend always projects them →
-  // required keys.
-  notificationMailEnabled: z.boolean(),
+  // #2413: the e-mail consent (Art. 6(1)(a)/7, default OFF), the channel every notification mail
+  // passes through. A missing key reads as no consent, never as a grant.
+  notificationMailConsentEnabled: z.boolean().default(false),
+  // ADR 0164 (#2107): the Toppmatch and summary pauses, `true` = on (the default for every user).
+  // Not consents: each only stops mails the consents already cover. The backend always projects
+  // them → required keys.
   topMatchMailEnabled: z.boolean(),
   matchSummaryMailEnabled: z.boolean(),
   // ADR 0188 (#2265): whether the junior quick link shows in the /jobb hero, `true` = shown (the default for every

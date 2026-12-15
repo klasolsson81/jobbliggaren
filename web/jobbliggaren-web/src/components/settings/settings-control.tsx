@@ -46,7 +46,7 @@ export function SwitchUnit({
         description={description}
         checked={write.value}
         onChange={write.change}
-        disabled={write.saving}
+        pending={write.saving}
         describedBy={joinIds(status !== undefined && status.id, write.outcome?.ok === false && errorId)}
       />
       {status && (
@@ -61,18 +61,19 @@ export function SwitchUnit({
 
 /**
  * One control's value and its write: set optimistically, sent alone, reverted when refused. The
- * control is locked only while its own write is pending.
+ * control is locked only while its own write is pending. `shown` may read the control's own value,
+ * for a control whose value decides whether it renders.
  */
 export function useControlWrite<T>(
   initial: T,
   send: (value: T) => Promise<ActionResult>,
-  shown: boolean,
+  shown: boolean | ((value: T) => boolean),
   [saving, startSave]: readonly [boolean, TransitionStartFunction],
   unit: UnitRef,
   focus: FocusKeeper,
 ): ControlWrite<T> {
   const [value, setValue] = useState(initial);
-  const { outcome, clear, land } = useShownOutcome(shown);
+  const { outcome, clear, land } = useShownOutcome(typeof shown === "function" ? shown(value) : shown);
 
   function change(next: T) {
     const previous = value;
@@ -122,11 +123,10 @@ export interface FocusKeeper {
 }
 
 /**
- * Focus is lost here in two ways, both measured in Chromium. A control is disabled while its own
- * write is pending (#1391): once every write has settled, focus goes back to the control whose write
- * started last. A change can unmount the focused control (design B2): focus goes to the switch whose
- * change removed it, or, while that switch's own write is pending, to it once the writes settle.
- * Either way only when focus sits on <body>, so a user who has moved on keeps their place.
+ * A change can unmount the focused control (design B2): focus goes to the switch whose change removed
+ * it, or, when that switch cannot take focus yet, to it once the writes settle. Once every write has
+ * settled, focus goes back to the control whose write started last (#1391). Either way only when
+ * focus sits on <body>, so a user who has moved on keeps their place.
  */
 export function useFocusKeeper(pending: boolean): FocusKeeper {
   const returnTo = useRef<UnitRef | null>(null);

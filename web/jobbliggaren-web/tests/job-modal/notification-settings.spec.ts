@@ -18,8 +18,11 @@ import {
  * and the card never scrolls sideways at phone widths.
  *
  * #2402: the page is E-postnotiser. The bell's switches live in the bell, and row 7, the match consent, is
- * given and withdrawn on Matchning, first on that page (security V46). Here a passive line names where
- * matching is turned off, and only while the consent is on; with it off nothing here speaks of matching (V45).
+ * given and withdrawn on Matchning, first on that page (security V46).
+ *
+ * #2413: the e-mail switch is the e-mail consent, off for a new account. The match mails' group, with its passive
+ * line naming where matching is turned off, shows only while e-mail and matching are both on; otherwise the only
+ * words about matching on the page are the e-mail consent's own (V45). Row 8 shows while e-mail is on or row 8 is.
  *
  * With VISUAL_SHOTS_DIR set, every state is also saved as a screenshot for the design verdict.
  */
@@ -83,40 +86,61 @@ const STATES: ReadonlyArray<{
   name: string;
   settings: Partial<NotificationSettings>;
   mailTypeSwitches: 0 | 1;
+  follow: 0 | 1;
   cadence: boolean;
   paused: boolean;
 }> = [
-  { name: "new-account", settings: {}, mailTypeSwitches: 0, cadence: false, paused: false },
+  { name: "new-account", settings: {}, mailTypeSwitches: 0, follow: 0, cadence: false, paused: false },
+  {
+    name: "email-on-matching-off",
+    settings: { notificationMailConsentEnabled: true },
+    mailTypeSwitches: 0,
+    follow: 1,
+    cadence: false,
+    paused: false,
+  },
   {
     name: "all-on",
-    settings: { backgroundMatchNotificationsEnabled: true, followedCompanyNotificationsEnabled: true },
+    settings: {
+      notificationMailConsentEnabled: true,
+      backgroundMatchNotificationsEnabled: true,
+      followedCompanyNotificationsEnabled: true,
+    },
     mailTypeSwitches: 1,
+    follow: 1,
     cadence: true,
     paused: false,
   },
   {
     name: "toppmatch-on-summary-off",
-    settings: { backgroundMatchNotificationsEnabled: true, matchSummaryMailEnabled: false },
+    settings: {
+      notificationMailConsentEnabled: true,
+      backgroundMatchNotificationsEnabled: true,
+      matchSummaryMailEnabled: false,
+    },
     mailTypeSwitches: 1,
+    follow: 1,
     cadence: false,
     paused: false,
   },
   {
     name: "cadence-via-follow-only",
-    settings: { followedCompanyNotificationsEnabled: true },
+    settings: { notificationMailConsentEnabled: true, followedCompanyNotificationsEnabled: true },
     mailTypeSwitches: 0,
+    follow: 1,
     cadence: true,
     paused: false,
   },
   {
     name: "email-off-with-saved-choices",
     settings: {
-      notificationMailEnabled: false,
+      notificationMailConsentEnabled: false,
       backgroundMatchNotificationsEnabled: true,
       followedCompanyNotificationsEnabled: true,
       matchSummaryMailEnabled: false,
     },
     mailTypeSwitches: 0,
+    follow: 1,
     cadence: false,
     paused: true,
   },
@@ -128,14 +152,17 @@ for (const width of [1280, 1920, 3440, 375] as const) {
       await page.setViewportSize({ width, height: width === 375 ? 667 : 900 });
       await open(page, state.settings);
 
+      await expect(switchNamed(page, MAIL)).toHaveAttribute(
+        "aria-checked",
+        String(state.settings.notificationMailConsentEnabled ?? false),
+      );
       await expect(switchNamed(page, TOP)).toHaveCount(state.mailTypeSwitches);
       await expect(switchNamed(page, SUMMARY)).toHaveCount(state.mailTypeSwitches);
+      await expect(switchNamed(page, FOLLOW)).toHaveCount(state.follow);
       // Row 7 and the bell's switches are not on this page (#2402).
       await expect(switchNamed(page, MATCH)).toHaveCount(0);
       await expect(page.getByRole("switch", { name: /notis i appen/ })).toHaveCount(0);
-      await expect(emailCard(page).getByText(WHERE, { exact: true })).toHaveCount(
-        state.settings.backgroundMatchNotificationsEnabled ? 1 : 0,
-      );
+      await expect(emailCard(page).getByText(WHERE, { exact: true })).toHaveCount(state.mailTypeSwitches);
       await expect(page.getByRole("radiogroup", { name: CADENCE })).toHaveCount(state.cadence ? 1 : 0);
       await expect(page.getByText(PAUSED, { exact: true })).toHaveCount(state.paused ? 1 : 0);
       await shot(page, `${state.name}-${width}`);
@@ -145,7 +172,7 @@ for (const width of [1280, 1920, 3440, 375] as const) {
 
 test("the menu names the page E-postnotiser and marks it current at 900 px", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 900 });
-  await open(page, { backgroundMatchNotificationsEnabled: true });
+  await open(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
 
   const nav = page.getByRole("navigation", { name: "Mina sidor" });
   await expect(nav.locator('[aria-current="page"]')).toHaveText("E-postnotiser");
@@ -155,7 +182,11 @@ test("the menu names the page E-postnotiser and marks it current at 900 px", asy
 
 test("the e-mail switch is the first control and is in view on a phone without scrolling", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  await open(page, { backgroundMatchNotificationsEnabled: true, followedCompanyNotificationsEnabled: true });
+  await open(page, {
+    notificationMailConsentEnabled: true,
+    backgroundMatchNotificationsEnabled: true,
+    followedCompanyNotificationsEnabled: true,
+  });
 
   await expect(page.getByRole("switch").first()).toHaveAccessibleName(MAIL);
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
@@ -167,7 +198,11 @@ test("the e-mail switch is the first control and is in view on a phone without s
 for (const width of [320, 375] as const) {
   test(`the page does not scroll sideways at ${width} px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await open(page, { backgroundMatchNotificationsEnabled: true, followedCompanyNotificationsEnabled: true });
+    await open(page, {
+      notificationMailConsentEnabled: true,
+      backgroundMatchNotificationsEnabled: true,
+      followedCompanyNotificationsEnabled: true,
+    });
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
@@ -176,9 +211,9 @@ for (const width of [320, 375] as const) {
   });
 }
 
-test("with e-mail off, row 8 stays usable and says it is not sent", async ({ page }) => {
+test("with e-mail off, row 8 stays usable, says it is not sent, and stays after it is turned off", async ({ page }) => {
   await open(page, {
-    notificationMailEnabled: false,
+    notificationMailConsentEnabled: false,
     backgroundMatchNotificationsEnabled: true,
     followedCompanyNotificationsEnabled: true,
   });
@@ -188,16 +223,18 @@ test("with e-mail off, row 8 stays usable and says it is not sent", async ({ pag
   await expect(switchNamed(page, FOLLOW)).toHaveAccessibleDescription(new RegExp(`${PAUSED}$`));
   await expect(switchNamed(page, TOP)).toHaveCount(0);
   await expect(switchNamed(page, SUMMARY)).toHaveCount(0);
-  await expect(emailCard(page).getByText(WHERE, { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Matchningar" })).toHaveCount(0);
 
   await switchNamed(page, FOLLOW).click();
   await expect(switchNamed(page, FOLLOW)).toHaveAttribute("aria-checked", "false");
+  await expect(switchNamed(page, FOLLOW)).toBeFocused();
+  await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
   await expect.poll(() => harness.notificationSettings.followedCompanyNotificationsEnabled).toBe(false);
-  expect(harness.notificationSettings.notificationMailEnabled).toBe(false);
+  expect(harness.notificationSettings.notificationMailConsentEnabled).toBe(false);
 });
 
 test("Toppmatch on with the summary off survives a reload, and its receipt shows", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true });
+  await open(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
 
   await switchNamed(page, SUMMARY).click();
   await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
@@ -211,24 +248,29 @@ test("Toppmatch on with the summary off survives a reload, and its receipt shows
   ]);
 });
 
-test("a switch is locked while its own write is pending", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true });
+test("a switch is busy while its own write is pending, and stays focused", async ({ page }) => {
+  await open(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
   harness.settingsWriteDelayMs = 1_500;
 
   await switchNamed(page, TOP).click();
 
-  await expect(switchNamed(page, TOP)).toBeDisabled();
-  await expect(switchNamed(page, SUMMARY)).toBeEnabled();
+  await expect(switchNamed(page, TOP)).toHaveAttribute("aria-disabled", "true");
+  await expect(switchNamed(page, TOP)).toBeFocused();
+  await expect(switchNamed(page, SUMMARY)).not.toHaveAttribute("aria-disabled", "true");
   await shot(page, "pending-1280");
-  await expect(switchNamed(page, TOP)).toBeEnabled();
+  await expect(switchNamed(page, TOP)).not.toHaveAttribute("aria-disabled", "true");
 });
 
 test("e-mail off and on again brings back the saved choices, across a reload", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true, matchSummaryMailEnabled: false });
+  await open(page, {
+    notificationMailConsentEnabled: true,
+    backgroundMatchNotificationsEnabled: true,
+    matchSummaryMailEnabled: false,
+  });
 
   await switchNamed(page, MAIL).click();
   await expect(switchNamed(page, TOP)).toHaveCount(0);
-  await expect.poll(() => harness.notificationSettings.notificationMailEnabled).toBe(false);
+  await expect.poll(() => harness.notificationSettings.notificationMailConsentEnabled).toBe(false);
   await page.reload();
   await expect(switchNamed(page, MAIL)).toHaveAttribute("aria-checked", "false");
 
@@ -238,7 +280,7 @@ test("e-mail off and on again brings back the saved choices, across a reload", a
 });
 
 test("a refused save reverts the switch and says so under it", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true });
+  await open(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
   harness.refuseNextSettingsWrite = true;
 
   await switchNamed(page, TOP).click();
@@ -260,7 +302,7 @@ test("a save refused with 429 says to wait", async ({ page }) => {
 });
 
 test("a refused e-mail-on that hides the focused switch leaves focus on the e-mail switch", async ({ page }) => {
-  await open(page, { notificationMailEnabled: false, backgroundMatchNotificationsEnabled: true });
+  await open(page, { notificationMailConsentEnabled: false, backgroundMatchNotificationsEnabled: true });
   harness.refuseNextSettingsWrite = true;
   harness.settingsWriteDelayMs = 1_500;
 
@@ -273,17 +315,18 @@ test("a refused e-mail-on that hides the focused switch leaves focus on the e-ma
   await expect(switchNamed(page, MAIL)).toBeFocused();
 });
 
-test("with the match consent off, the page says nothing about matching (V45)", async ({ page }) => {
-  await open(page, { followedCompanyNotificationsEnabled: true });
+test("with the match consent off, only the e-mail consent's text speaks of matching (V45)", async ({ page }) => {
+  await open(page, { notificationMailConsentEnabled: true, followedCompanyNotificationsEnabled: true });
 
   await expect(page.getByRole("region", { name: "Matchningar" })).toHaveCount(0);
-  await expect(emailCard(page)).not.toContainText(/matchning/i);
+  await expect(emailCard(page).getByText(/matchning/i)).toHaveCount(1);
+  await expect(switchNamed(page, MAIL)).toHaveAccessibleDescription(/matchning/i);
   await expect(emailCard(page).getByRole("link")).toHaveCount(0);
   await shot(page, "consent-off-1280");
 });
 
 test("the line names Matchning, and its link leads to row 7 there", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true });
+  await open(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
 
   const group = page.getByRole("region", { name: "Matchningar" });
   await expect(group.getByText(WHERE, { exact: true })).toBeVisible();
@@ -304,7 +347,11 @@ test("the page without the profile says so and shows no switch", async ({ page }
 });
 
 test("captures the card in the dark theme, with a background other than the light theme's", async ({ page }) => {
-  await open(page, { backgroundMatchNotificationsEnabled: true, followedCompanyNotificationsEnabled: true });
+  await open(page, {
+    notificationMailConsentEnabled: true,
+    backgroundMatchNotificationsEnabled: true,
+    followedCompanyNotificationsEnabled: true,
+  });
   const card = emailCard(page);
   const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
   const light = await background();
@@ -331,11 +378,11 @@ test.describe("the match consent on Matchning", () => {
   }
 
   test("turning it off writes only its own route and takes the Matchningar group off E-postnotiser", async ({ page }) => {
-    await openMatchning(page, { backgroundMatchNotificationsEnabled: true });
+    await openMatchning(page, { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true });
     harness.settingsWriteDelayMs = 1_000;
 
     await switchNamed(page, MATCH).click();
-    await expect(switchNamed(page, MATCH)).toBeDisabled();
+    await expect(switchNamed(page, MATCH)).toHaveAttribute("aria-disabled", "true");
     await shot(page, "matchning-consent-pending-1280");
     await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
     expect(harness.settingsWrites).toEqual([{ route: CONSENT_ROUTE, body: { enabled: false } }]);

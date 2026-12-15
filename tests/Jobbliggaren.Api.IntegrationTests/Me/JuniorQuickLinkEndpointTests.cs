@@ -17,8 +17,8 @@ namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
 /// ADR 0188 (#2265) — <c>PUT /api/v1/me/junior-quick-link</c>, the switch for the default "Juniora IT-jobb" link in the
 /// /jobb hero, end to end on the wired API and real Postgres, in the form of <c>NotificationMailEndpointTests</c>. The
 /// link shows by default, each write reads back through <c>GET /api/v1/me/profile</c>, a repeated write is a no-op, and
-/// turning the link on over the cap of quick links (<c>QuickLinkCap.MaxTotal</c>) is refused. The searches are stored the way production stores
-/// them: the capture POST, <c>POST /api/v1/me/recent-searches</c> (#2285).
+/// turning the link on over the cap of quick links (<c>QuickLinkCap.MaxTotal</c>) is refused. The searches are stored
+/// the way production stores them: the capture POST, <c>POST /api/v1/me/recent-searches</c> (#2285).
 /// </summary>
 [Collection("Api")]
 public sealed class JuniorQuickLinkEndpointTests(ApiFactory factory)

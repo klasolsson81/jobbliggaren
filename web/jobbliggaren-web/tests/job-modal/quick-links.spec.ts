@@ -185,6 +185,13 @@ test.describe("the /jobb hero", () => {
         expect(item.right).toBeLessThanOrEqual(plate.x + plate.width);
         expect(item.overflows).toBe(false);
       }
+      // The × beside a wrapped label keeps its box: 44 px at the touch breakpoint, 32 px above it.
+      const side = width <= 768 ? 44 : 32;
+      for (const label of [LONG, UNBROKEN]) {
+        const box = await removeButton(page, label).boundingBox();
+        expect(box?.width).toBe(side);
+        expect(box?.height).toBe(side);
+      }
       await noSidewaysScroll(page);
       await heroShot(page, `hero-long-label-${width}`);
     }

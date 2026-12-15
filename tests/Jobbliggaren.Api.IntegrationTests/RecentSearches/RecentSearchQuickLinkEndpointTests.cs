@@ -18,8 +18,8 @@ namespace Jobbliggaren.Api.IntegrationTests.RecentSearches;
 /// ADR 0188 (#2265) — <c>PUT</c> and <c>DELETE /api/v1/me/recent-searches/{id}/quick-link</c> end to end on the wired
 /// API and real Postgres, in the form of <c>RecentSearchesTests</c>. Every search is stored the way production stores it,
 /// the capture POST, <c>POST /api/v1/me/recent-searches</c> (#2285), and every mark goes through the route. The cap
-/// is <c>QuickLinkCap.MaxTotal</c> quick links, the junior link counted while it is shown (<c>QuickLinkCap</c>); the slot a mark took is read
-/// from the table, since the list answers only whether a search is a quick link.
+/// is <c>QuickLinkCap.MaxTotal</c> quick links, the junior link counted while it is shown (<c>QuickLinkCap</c>); the
+/// slot a mark took is read from the table, since the list answers only whether a search is a quick link.
 /// </summary>
 [Collection("Api")]
 public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)

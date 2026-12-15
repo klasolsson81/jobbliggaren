@@ -1343,6 +1343,7 @@ a.jp-hero__quicklink {
   text-decoration: underline;
   text-underline-offset: 3px;
   overflow-wrap: anywhere;
+  padding-block: 4px;
 }
 a.jp-hero__quicklink:hover {
   color: var(--jp-hero-ink);

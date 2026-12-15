@@ -4,6 +4,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Shouldly;
 
@@ -30,7 +31,10 @@ public sealed class NotificationMailConsentCarriedOverTests(SharedPostgresFixtur
 
     public async ValueTask DisposeAsync() => await postgres.DropDatabaseAsync(_connectionString);
 
-    private AppDbContext NewDb() => new(MigrationsOptionsFactory.BuildAppOptions(_connectionString));
+    private AppDbContext NewDb() => new(
+        new DbContextOptionsBuilder<AppDbContext>(MigrationsOptionsFactory.BuildAppOptions(_connectionString))
+            .ConfigureWarnings(warnings => warnings.Log(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .Options);
 
     private async Task<Guid> CarriedAccountAsync()
     {

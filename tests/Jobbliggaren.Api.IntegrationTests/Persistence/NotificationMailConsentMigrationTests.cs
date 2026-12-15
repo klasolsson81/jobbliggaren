@@ -6,6 +6,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Persistence.Migrations;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.EntityFrameworkCore.Migrations.Operations;
 using Npgsql;
 using Shouldly;
@@ -68,7 +69,10 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
 
     public async ValueTask DisposeAsync() => await postgres.DropDatabaseAsync(_connectionString);
 
-    private AppDbContext NewDb() => new(MigrationsOptionsFactory.BuildAppOptions(_connectionString));
+    private AppDbContext NewDb() => new(
+        new DbContextOptionsBuilder<AppDbContext>(MigrationsOptionsFactory.BuildAppOptions(_connectionString))
+            .ConfigureWarnings(warnings => warnings.Log(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .Options);
 
     private sealed record Account(string Label, JsonObject Doc, bool SoftDeleted, bool Carried);
 
@@ -383,13 +387,13 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
     {
         var seeded = await ArrangeAsync();
         var rawBefore = await RawByUserAsync($"(preferences - {TouchedKeysSql})::text");
-        var updatedAtBefore = await RawByUserAsync("updated_at::text");
+        var otherColumnsBefore = await RawByUserAsync("(to_jsonb(job_seekers) - 'preferences')::text");
         var before = await ReadAsync(seeded);
 
         await RunMapSqlAsync();
 
         var rawAfter = await RawByUserAsync($"(preferences - {TouchedKeysSql})::text");
-        var updatedAtAfter = await RawByUserAsync("updated_at::text");
+        var otherColumnsAfter = await RawByUserAsync("(to_jsonb(job_seekers) - 'preferences')::text");
         var after = await ReadAsync(seeded);
 
         foreach (var account in seeded.Accounts)
@@ -401,8 +405,8 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
             rawAfter[user].ShouldBe(rawBefore[user], because);
             WithoutTheMailConsent(after[account.Label].Preferences)
                 .ShouldBe(WithoutTheMailConsent(before[account.Label].Preferences), because);
-            // The mutator was never run: nobody's UpdatedAt moved.
-            updatedAtAfter[user].ShouldBe(updatedAtBefore[user], because);
+            // Every column but preferences, updated_at among them: the mutator was never run.
+            otherColumnsAfter[user].ShouldBe(otherColumnsBefore[user], because);
         }
     }
 

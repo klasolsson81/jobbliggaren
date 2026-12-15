@@ -18,7 +18,7 @@ namespace Jobbliggaren.Api.IntegrationTests.OccupationDerivation;
 /// ADR 0079-amendment (exp-per-occ PR-2) — the import-time per-occupation experience attribution
 /// against the REAL seeded taxonomy + the REAL OccupationCodeDeriver (Testcontainers, never
 /// EF-InMemory — parity OccupationCodeDeriverIntegrationTests). Proves the load-bearing join: the
-/// per-entry re-derivation (DeriveManyAsync over the entry's Title+Organization) reproduces the
+/// per-entry re-derivation (DeriveManyAsync over the entry's Title) reproduces the
 /// SAME ssyk-4 group the import union pass would, so the parsed period's year span attributes to
 /// the right group. The attribution arithmetic + merged-union are unit-tested with a mocked
 /// deriver (OccupationExperienceDeriverTests); THIS proves it works end-to-end on live data.

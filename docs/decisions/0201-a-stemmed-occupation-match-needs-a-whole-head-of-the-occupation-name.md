@@ -247,6 +247,18 @@ How a replay line is read across this change is ADR 0197's Amendment 2026-12-15 
 - **`CvImportReplayCompositionTests.TheContainer_HoldsTheLoadedOccupationHeadRule`** (ADR 0197 D3).
 - **`OccupationSearchLayerTests.Nothing_on_the_search_path_depends_on`:** the head-rule type and its loader depend on neither a logger nor an `HttpClient`.
 
+## Amendment 2026-12-15 (#2418, ADR 0202) — the item "Employer and school names are fed as sources" is closed
+
+Additive. D1 to D4, the head rule, *Pins* and the other items under *What survives this ADR* are not touched, and the item's own text above is not edited. It was written by `adr-keeper` for the driving session from its brief and adds no decision of its own.
+
+**The item is closed.** It said the source policy belongs to the Application chain and that its fix needed a measurement first: how often the parser puts the role in Organization, read on the QA corpus. [ADR 0202](./0202-the-occupation-deriver-is-fed-an-education-entrys-degree-and-an-experience-entrys-title-never-a-place.md) holds both. The measurement (2026-12-15, base `d0c4e04de`) is its D4: the role lands in Organization in 2 of the 43 layout arms and in 6 of 194 parsed experience entries. The policy is one static Application type, `OccupationDerivationSources`, which the import's union and the years pass both call, and which feeds an education entry's Degree and an experience entry's Title and never an Organization or an Institution. The item was filed as #2418.
+
+**Two sentences of the item are no longer true.** "The import feeds every education Degree and Institution and every experience Title and Organization to the deriver" and "The feed itself is unchanged" described the feed before this amendment. What stays true is the item's own record of 2026-12-15: the three false comments it names were deleted in the change that carried ADR 0201, and its reading of employer and school shapes is the state before the policy changed, which is not re-read here.
+
+**What the closure costs** is ADR 0202's: a company-first line loses the role's proposal, and the segmenter swap is [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420).
+
+**The replay.** How a replay line is read across the policy change is ADR 0197, Amendment 2026-12-15 (#2418, ADR 0202), and nowhere else. The head-rule digest of D3 above is not the key of the policy change; the policy has a digest of its own.
+
 ## References
 
 - **Local reports (gitignored), provenance only:** `docs/reviews/2026-12-15-2367-senior-cto-advisor.md` (the ruling) · `docs/reviews/2026-12-15-2367-precode-dotnet-architect.md` · `docs/reviews/2026-12-14-2367-measured-readings.md` · `docs/reviews/2026-12-15-2367-pr-head-measurements.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 2 and Decision 8).

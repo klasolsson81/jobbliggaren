@@ -552,8 +552,8 @@ public class ImportResumeCommandHandlerTests
         await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
 
         // Tier 1 multi-signal: the union over the CV's occupation-bearing strings (here the
-        // single experience Title + its Organization), via DeriveManyAsync — not the old
-        // single-Experience[0].Title path.
+        // single experience Title), via DeriveManyAsync — not the old single-Experience[0].Title
+        // path.
         await _deriver.Received(1).DeriveManyAsync(
             Arg.Is<IReadOnlyList<string>>(s => s != null && s.Contains("Systemutvecklare")),
             Arg.Any<CancellationToken>());
@@ -563,16 +563,17 @@ public class ImportResumeCommandHandlerTests
     public async Task Handle_DerivesFromEducationDegreeBeforeWorkHistory()
     {
         // Klas 2026-06-21: current studies are the desired-occupation signal (a career-changer's
-        // CV says "Plasman — Operatör" but they want "Systemutvecklare"). The handler must feed
-        // the education Degree BEFORE the work history so it ranks first in the proposals.
+        // work history names one occupation while their studies name the one they want). The
+        // handler must feed the education Degree BEFORE the work history so it ranks first in the
+        // proposals.
         var db = TestAppDbContextFactory.Create();
         await SeedJobSeekerAsync(db);
         StubExtractor("text", CvExtractionStatus.Extracted);
         StubSegmenter(new ResumeSegmentationResult(
             new ParsedResumeContent(
-                new ParsedContact("Klas", "klas@example.com", null, null),
-                experience: [new ParsedExperience("Plasman", "Operatör", "2005–nu", "raw")],
-                education: [new ParsedEducation("NBI", "Systemutvecklare .NET", "Pågående", "raw")]),
+                new ParsedContact("Anna", "anna@example.com", null, null),
+                experience: [new ParsedExperience("Operatör", "Exempel Plast AB", "2005–nu", "raw")],
+                education: [new ParsedEducation("Exempelskolan", "Systemutvecklare .NET", "Pågående", "raw")]),
             ResumeLanguage.Sv,
             ParseConfidence.FromSections(
             [
@@ -591,11 +592,10 @@ public class ImportResumeCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_RepeatedOrganization_IsDistinctDeduplicated_InDerivationSources()
+    public async Task Handle_RepeatedTitle_IsFedOnce_InDerivationSources()
     {
-        // BuildDerivationSources distinct (Ordinal ignore-case, priority-preserving):
-        // the same Organization repeated across several experience entries is fed to the
-        // deriver ONCE — a CV with "Acme AB" in five roles must not pass it five times.
+        // OccupationDerivationSources is distinct (ordinal, ignoring case, the first spelling kept):
+        // the same Title repeated across several experience entries is fed to the deriver ONCE.
         var db = TestAppDbContextFactory.Create();
         await SeedJobSeekerAsync(db);
         StubExtractor("text", CvExtractionStatus.Extracted);
@@ -605,8 +605,8 @@ public class ImportResumeCommandHandlerTests
                 experience:
                 [
                     new ParsedExperience("Systemutvecklare", "Acme AB", "2023", "raw"),
-                    new ParsedExperience("Systemutvecklare", "Acme AB", "2022", "raw"),
-                    new ParsedExperience("Systemutvecklare", "acme ab", "2021", "raw"),
+                    new ParsedExperience("Systemutvecklare", "Beta AB", "2022", "raw"),
+                    new ParsedExperience("SYSTEMUTVECKLARE", "Gamma AB", "2021", "raw"),
                 ]),
             ResumeLanguage.Sv,
             ParseConfidence.FromSections(
@@ -619,23 +619,20 @@ public class ImportResumeCommandHandlerTests
 
         await _deriver.Received(1).DeriveManyAsync(
             Arg.Is<IReadOnlyList<string>>(s => s != null &&
-                // "Systemutvecklare" once + "Acme AB" once (case-insensitive distinct) = 2.
-                s.Count == 2 &&
-                s.Count(x => x.Equals("Systemutvecklare", StringComparison.Ordinal)) == 1 &&
-                s.Count(x => x.Equals("Acme AB", StringComparison.OrdinalIgnoreCase)) == 1),
+                s.Count == 1 && s[0] == "Systemutvecklare"),
             Arg.Any<CancellationToken>());
     }
 
     [Fact]
     public async Task Handle_VeryLongCv_CapsDerivationSourcesAtMax()
     {
-        // BuildDerivationSources MaxDerivationSources cap (= 40): a long CV cannot fan
-        // out the in-memory taxonomy scan. 30 experience entries × 2 distinct fields each
-        // (Title + Organization) = 60 candidate sources; the handler caps the list at 40.
+        // OccupationDerivationSources.MaxDerivationSources (= 40): a long CV cannot fan out the
+        // in-memory taxonomy scan. 45 experience entries with a distinct Title each = 45 candidate
+        // sources; the handler caps the list at 40.
         var db = TestAppDbContextFactory.Create();
         await SeedJobSeekerAsync(db);
         StubExtractor("text", CvExtractionStatus.Extracted);
-        var experience = Enumerable.Range(0, 30)
+        var experience = Enumerable.Range(0, 45)
             .Select(i => new ParsedExperience($"Roll {i}", $"Företag {i}", "2020", "raw"))
             .ToList();
         StubSegmenter(new ResumeSegmentationResult(

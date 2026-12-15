@@ -750,6 +750,79 @@ D3's list of what the replay's container holds gains one entry. Through `AddCvIm
 - The thirteen office lexemes are security-auditor's (ADR 0201).
 - The comparison rule's own text, the 2026-12-14 gate table and the 2026-12-06 line are not edited.
 
+## Amendment 2026-12-15 (#2418, ADR 0202) — the occupation boundary has a second key, the source-policy digest, and gate 7 waits for a second answer
+
+Additive. D3, D12, the comparison rule, *Run gates* and *A forward rule for occupations* are not rewritten, and nor is any earlier amendment: the 2026-12-14 gate table and the Amendment 2026-12-15 (#2367, ADR 0201) stay as written. This section says what they say about occupations from the merge commit of the PR that carries [ADR 0202](./0202-the-occupation-deriver-is-fed-an-education-entrys-degree-and-an-experience-entrys-title-never-a-place.md), which narrows the strings the occupation deriver is fed (#2418). It was written by `adr-keeper` for the driving session from its brief and adds no decision of its own. The form of the key, the tie on gate 7 and the declaration rule are senior-cto-advisor's (ruling of 2026-12-15 on #2418, points 2 and 3 and *In-block fixes*). The pin's shape is dotnet-architect's. Klas's two G0 questions are his, and both are open. The code facts were read in the working tree on 2026-12-15 before any commit of the PR existed, so no commit is named. The review files it cites are local and gitignored, so the rules are restated here.
+
+### Why
+
+ADR 0202 changes which strings reach the occupation deriver, so the import proposes different groups for an unchanged CV: a CV whose stored proposals came only from an employer's or a school's name now gets none. The stored occupation column holds no source strings, so a stored proposal cannot be recomputed under the new policy (as under the head bound, Amendment 2026-12-15 (#2367)). The change moves no head-rule digest, because the head rule is untouched. Under the boundary as that amendment wrote it, two lines made on either side of this change would therefore lie on one side of it, and G0 would read the CVs that now go from some proposals to none in `nonEmptyToEmpty` as a regression. The boundary needs a second key.
+
+### The occupation boundary now has two keys
+
+- **When two lines lie across it.** When their stated commits carry different head-rule digests, as before, **or** different source-policy digests.
+- **The source-policy digest.** The one pinned in `OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne`: a SHA-256, uppercase hex, over the UTF-8 of these values joined by a line feed: `education`, then each fixture education entry's `Of(entry)` (its sources joined by a tab), `experience`, then each fixture experience entry's `Of(entry)` the same way, `content`, then each source of `Of(content)`. The fixture is fixed and invented (ADR 0202 D3). The value recorded when this section was written is `B4DE6BDEE1D9562C70327DFA1A9028CB93C82B3BB4884E38EC1F9C65519A4035`; the test is authoritative.
+- **Read from the repository at each line's commit and never from the box,** as the head-rule digest is.
+- **A commit with no source-policy pin counts as a different policy.** `d0c4e04de` and every earlier commit carry none, so every line made on a release before this change lies across the boundary from a line made after it, even where the two carry the same head-rule digest.
+- **Unchanged from the Amendment of 2026-12-15 (#2367):** a snapshot refresh is a boundary too, and "the previous line" is the previous `Completed` line.
+- **There is no `PolicyVersion` constant.** The digest is the key (ADR 0202 D3).
+
+### G2 and the occupation members, across it
+
+Unchanged, and applied to the wider boundary. **G2 is not compared across it,** and **no figure is formed across it** from `occupationTransitions`, `occupationProposalsEmpty` or `occupationProposalsNonEmpty` of lines on both sides, and such a figure is written down nowhere.
+
+### Proposals, not years
+
+The boundary covers the proposals and not the years. The years pass (`OccupationExperienceDeriver`) reads the same policy, but it is not in the replay's container, so a replay line says nothing about years and no statement about years is made across this boundary from one.
+
+### D3 now, and no replay code
+
+The policy is a static type that `CvImportAnalysis` calls, and `CvImportAnalysis` is already in the replay's container. So D3's two lists do not change, D12's count does not change (the module still registers eight services), and no replay code, record member, cohort statement or stored column changes. *A forward rule for occupations* stands as the Amendment of 2026-12-15 (#2367) left it: this change is not a never-proposed filter over output ids, it narrows an input.
+
+### The declaration rule
+
+Written here and not in PR Y of #2365, because the first change that needs the rule writes it (senior-cto-advisor).
+
+- A PR that on purpose changes which groups the import proposes for an unchanged CV declares an occupation boundary in that PR, by moving a pinned digest that the boundary reads.
+- **The head rule:** `ruleVersion` plus a re-recorded digest (`OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne`).
+- **The source policy:** a re-recorded digest (`OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne`).
+- **Any other artefact that decides which groups are proposed** (for example #2213's vocabulary): it brings its own pinned digest and adds it to this list of keys in the same PR.
+- **A change to how a CV is read** (the parser or the segmenter) declares nothing. The segmenter swap of #2420 is such a change.
+
+**The earlier form is retired.** "The PR names its own merge commit as the boundary" appeared in senior-cto-advisor's routing comments on #2418 and #2365 and was never in this ADR. It cannot be written in the PR that carries the change, because a squash SHA does not exist yet, and adding it afterwards would need a docs-only PR (CLAUDE.md §1.5, ADR 0065).
+
+### Run gates now: gate 7 and its tie
+
+*Run gates* gains no new gate. Gate 7, as the Amendment of 2026-12-15 (#2367) wrote it, lifts when ADR 0197 carries Klas's answer to G0's occupation half, and on that answer alone it would leave the follow-up question below unguarded. It now reads:
+
+> **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to G0's occupation half and, if that answer is Ja, his answer to the follow-up question as well.**
+
+- **If the follow-up answer is Nej,** its own Nej text governs, as he gave it (quoted below): his Ja covers PR P only, this change is a later one that makes the occupation proposals stricter, and no run is made after it until he has answered a question of its own about it. That question is not written here.
+- **If the answer to G0's occupation half is Nej,** the follow-up question falls away (it applies only to a Ja) and G0 stands as written.
+- The runbook numbers this gate 7 under "Before a run", and it is deleted there in one edit when it is met.
+
+### Klas's follow-up question to G0's occupation half: open
+
+senior-cto-advisor wrote it on 2026-12-15 for the driving session to put to Klas in plain text, beside G0's occupation half. The question and both answers, word for word:
+
+> **Följdfråga till G0, yrkesdelen. Den gäller bara om du svarar Ja på den första frågan.** #2417 och #2418 kommer också med avsikt att göra yrkesförslagen strängare, och fler sådana ändringar kan komma. Efter var och en händer samma sak som efter PR P: nästa omkörning visar CV som går från yrkesförslag till inga, och yrkesdelen av G0 larmar. Ska ditt Ja gälla för alla sådana ändringar, inte bara för PR P?
+> - **Ja (Rek.):** En regel för alla. Varje sådan ändring anger sin brytpunkt i sin egen PR, och första körningen efter den mäter ändringen och larmar inte på yrken. Du behöver inte svara igen för #2417 och #2418.
+> - **Nej:** Ditt Ja gäller bara PR P. Varje senare ändring som gör yrkesförslagen strängare kommer till dig med en egen fråga, och ingen omkörning görs efter den förrän du har svarat.
+
+(In English: whether his Ja to G0's occupation half covers every later change that makes the occupation proposals stricter, each stating its boundary in its own PR, or PR P only.)
+
+**Status on 2026-12-15: Klas has answered neither G0's occupation half nor this question.** senior-cto-advisor recommends "Ja", which is the "(Rek.)" above. The session gave no recommendation of its own. Under "Ja", the second key above is the brytpunkt his Ja text names.
+
+**Where his answers go.** Not here. When he gives them, they are recorded word for word in the dated section of this ADR that records his G0 answer, in the next #2365 PR. This PR is not reopened and its merge does not wait for either answer.
+
+### Outside this change
+
+- security-auditor reviews this section and the runbook's gate 7 after the code: the section widens the boundary across which her approved no-figure rule applies, and it carries the declaration rule. Her review is not part of this record.
+- Her standing Blocker on the replay stands unchanged, and this section allows no run: every run needs Klas's own GO, and the run gates stand, gate 7 among them in the reading above.
+- G0 is not changed by this section. It stands as Klas wrote it until he answers.
+- His question 3 (the religious-office groups) belongs to PR Y of #2365 and is untouched here.
+- The earlier sections, the 2026-12-14 gate table and the 2026-12-06 line are not edited.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

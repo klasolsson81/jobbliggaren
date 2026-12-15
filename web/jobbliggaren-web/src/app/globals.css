@@ -5113,7 +5113,7 @@ a.jp-hero__quicklink:hover {
 .jp-notif__setting > .jp-togglerow { padding-block: 0; }
 .jp-notif__setting + .jp-notif__setting { margin-top: 12px; }
 @media (max-width: 768px) {
-  .jp-notif__setting + .jp-notif__setting { margin-top: 24px; }
+  .jp-notif__setting + .jp-notif__setting { margin-top: 26px; }
 }
 .jp-notif__setting--master {
   padding-bottom: 12px;

@@ -114,7 +114,7 @@ function railItem(label: string): HTMLElement {
 }
 
 const consentSwitch = () => screen.getByRole("switch", { name: "Matcha nya annonser åt mig" });
-const mailSwitch = () => screen.queryByRole("switch", { name: "E-postnotiser" });
+const mailSwitch = () => screen.queryByRole("switch", { name: "Få e-postnotiser" });
 const topSwitch = () => screen.queryByRole("switch", { name: "Toppmatchningar via e-post" });
 const summarySwitch = () => screen.queryByRole("switch", { name: "Sammanfattning via e-post" });
 const cadenceGroup = () => screen.queryByRole("radiogroup", { name: "Hur ofta" });
@@ -472,14 +472,14 @@ describe("Notiser — the Granska mirror", () => {
     await user.click(railItem("Notiser"));
     await user.click(consentSwitch());
     await user.click(railItem("Granska"));
-    expect(noticeChips()).toEqual(["Matcha nya annonser åt mig: På", "E-postnotiser: Av"]);
+    expect(noticeChips()).toEqual(["Matcha nya annonser åt mig: På", "Få e-postnotiser: Av"]);
 
     await user.click(railItem("Notiser"));
     await user.click(mailSwitch()!);
     await user.click(railItem("Granska"));
     expect(noticeChips()).toEqual([
       "Matcha nya annonser åt mig: På",
-      "E-postnotiser: På",
+      "Få e-postnotiser: På",
       "Toppmatchningar via e-post: På",
       "Sammanfattning via e-post: På",
       "Hur ofta: Veckovis",
@@ -490,7 +490,7 @@ describe("Notiser — the Granska mirror", () => {
     await user.click(screen.getByRole("button", { name: "Nästa" }));
     expect(noticeChips()).toEqual([
       "Matcha nya annonser åt mig: På",
-      "E-postnotiser: På",
+      "Få e-postnotiser: På",
       "Toppmatchningar via e-post: På",
       "Sammanfattning via e-post: Av",
     ]);

@@ -194,20 +194,22 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
         var spread = await deriver.GetGroupSpreadAsync(ct);
         var fieldLexemes = LexemesOf(field);
 
+        _oracle.Names
+            .Where(name => LexemesOf(name.NameLabel).Any(lexeme =>
+                fieldLexemes.Contains(lexeme) && spread.GetValueOrDefault(lexeme) < OccupationCodeDeriver.MaxGroupSpread))
+            .GroupBy(name => name.GroupConceptId, StringComparer.Ordinal)
+            .Where(group => group.Any(name => HoldsAWholeHeadOf(fieldLexemes, name.NameLabel))
+                && !HoldsAWholeHeadOf(
+                    fieldLexemes,
+                    group.OrderByDescending(name => Overlap(fieldLexemes, name.NameLabel))
+                        .ThenBy(name => name.NameLabel, StringComparer.Ordinal)
+                        .First().NameLabel))
+            .ShouldNotBeEmpty("a name the bound drops must outrank every name it keeps in one group, or the row proves nothing");
+
         var stemmed = (await deriver.DeriveAsync(field, ct)).Candidates
             .Where(c => c.MatchKind == OccupationMatchKind.StemmedTokenOverlap)
             .ToList();
 
-        stemmed
-            .Where(cited => _oracle.Names.Any(rival =>
-                rival.GroupConceptId == cited.OccupationGroupConceptId
-                && !HoldsAWholeHeadOf(fieldLexemes, rival.NameLabel)
-                && LexemesOf(rival.NameLabel).Any(lexeme =>
-                    fieldLexemes.Contains(lexeme) && spread.GetValueOrDefault(lexeme) < OccupationCodeDeriver.MaxGroupSpread)
-                && (Overlap(fieldLexemes, rival.NameLabel) > Overlap(fieldLexemes, cited.MatchedOn)
-                    || (Overlap(fieldLexemes, rival.NameLabel) == Overlap(fieldLexemes, cited.MatchedOn)
-                        && string.CompareOrdinal(rival.NameLabel, cited.MatchedOn) < 0))))
-            .ShouldNotBeEmpty("a name the bound drops must outrank the cited name in its group, or the row proves nothing");
         stemmed.ShouldAllBe(cited => HoldsAWholeHeadOf(fieldLexemes, cited.MatchedOn));
     }
 

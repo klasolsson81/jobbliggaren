@@ -9,7 +9,7 @@ settled form)
 (the row 7/8/14 signatures and the new row-19 export-contact line, `docs/reviews/2026-09-27-1891-form-security.md`) ·
 `design-reviewer` (the shell and menu form, one Blocker and four Majors,
 `docs/reviews/2026-09-27-1891-form-design.md`)
-**Amended by [ADR 0198](./0198-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** the section menu's Notiser entry is renamed "E-postnotiser" and its glyph becomes `Mail` (Klas's directive of 2026-09-28 names `Bell`); the route stays.
+**Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** the section menu's Notiser entry is renamed "E-postnotiser" and its glyph becomes `Mail` (Klas's directive of 2026-09-28 names `Bell`); the route stays.
 **Related:** [#1891](https://github.com/klasolsson81/jobbliggaren/issues/1891) ·
 [PR #1896](https://github.com/klasolsson81/jobbliggaren/pull/1896) (PR 1 of #1891, merged) ·
 #1903, #1908, #1911 (merged between PR 1 and PR 2; D3) · ADR 0054 (header-menu shell boundary —
@@ -485,7 +485,7 @@ the old bottom line gone.
 
 ## Amendment 2026-12-15 (#2402) — the Notiser section is E-postnotiser, glyph Mail
 
-Amended by [ADR 0198](./0198-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day). The text above stays as the record.
+Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day). The text above stays as the record.
 
-- **The glyph table** (Klas's directive of 2026-09-28, quoted above: `Target` Matchning, `Bell` Notiser, `User` Konto, `Shield` Sekretess och data; Konto's glyph already settled as `UserRound` by answer 2): the Notiser section is renamed **"E-postnotiser"** and its glyph is **`Mail`**, because the page holds only e-mail once the bell's switches and row 7 leave it (ADR 0198 D12). The other glyphs are unchanged.
+- **The glyph table** (Klas's directive of 2026-09-28, quoted above: `Target` Matchning, `Bell` Notiser, `User` Konto, `Shield` Sekretess och data; Konto's glyph already settled as `UserRound` by answer 2): the Notiser section is renamed **"E-postnotiser"** and its glyph is **`Mail`**, because the page holds only e-mail once the bell's switches and row 7 leave it (ADR 0199 D12). The other glyphs are unchanged.
 - **What does not move.** The route `/mina-sidor/notiser` stays, since it is the permanent mail target (D1), and so do the menu's order and form. Wherever this ADR says "Notiser" for the section, read "E-postnotiser".

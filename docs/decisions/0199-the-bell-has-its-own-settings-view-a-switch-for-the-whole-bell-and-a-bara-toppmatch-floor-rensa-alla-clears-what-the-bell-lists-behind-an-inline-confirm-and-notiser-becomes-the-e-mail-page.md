@@ -1,4 +1,4 @@
-# ADR 0198 — The bell has its own settings view, a switch for the whole bell and a "Bara Toppmatch" floor; "Rensa alla" clears what the bell lists behind an inline confirm; and `/mina-sidor/notiser` becomes the e-mail page
+# ADR 0199 — The bell has its own settings view, a switch for the whole bell and a "Bara Toppmatch" floor; "Rensa alla" clears what the bell lists behind an inline confirm; and `/mina-sidor/notiser` becomes the e-mail page
 
 **Date:** 2026-12-15
 **Status:** Accepted 2026-12-15 (the form decided by `senior-cto-advisor` on 2026-12-14 under CLAUDE.md §9.2, the "Rensa alla" statement ruled on 2026-12-15, and Klas's words of 2026-12-14,
@@ -25,7 +25,7 @@ Nothing here is merged. The latency figures are dated where they stand and come 
 > and the findings numbered 1–15 are `design-reviewer`'s. The reports are local files, transcribed verbatim by the driving session. The routes, the policies, the statement shapes, the
 > bucket numbers, the test names and the copy strings were re-read in the worktree on 2026-12-15; every other citation is the reports'. Figures are marked measured (and dated),
 > test-asserted or derived; the bucket arithmetic is derived, not measured, unless a figure is dated. The ADR lies in the ignored 0071–0199 range and needs `git add -f` and a README
-> row (precedent 0167–0175). It is numbered 0198 because the index on `origin/main` ends at 0197.
+> row (precedent 0167–0175). It is numbered 0199 because the index on `origin/main` ends at 0197.
 
 ---
 

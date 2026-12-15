@@ -280,7 +280,7 @@ public sealed class RateLimitingOptions
     /// <para>
     /// <b>Rule (iii) failed:</b> ⌊1 000 ÷ 632,8⌋ = 1 &lt; 12; 12 a minute would cost about 7,6 s of database time a minute.
     /// Klas granted the bell's overrun of ADR 0045 class (a) at the ceiling on 2026-11-21 (ADR 0175's PR 3 amendment), and
-    /// its new ceiling of 632,8 ms on 2026-12-15 (#2402, ADR 0198). The
+    /// its new ceiling of 632,8 ms on 2026-12-15 (#2402, ADR 0199). The
     /// grant covers latency only, and raising this limit is never its remedy. A refused poll costs a stale badge: the client
     /// keeps the last answer and honours Retry-After.
     /// </para>
@@ -424,7 +424,7 @@ public sealed class RateLimitingOptions
     /// 28,3 ms after VACUUM (ANALYZE)), so 3 × 28,9 ms ≈ 0,09 s a minute, far inside the anchor. The first call over an
     /// unread stock is the write itself, paid once per backlog: 170,3 ms for 5 000 match rows, 169,7 ms for 15 000 follow
     /// hits and 1 029,5 ms for the Branschbevakning source's 50 000 hits. The last is over ADR 0045 class (c), 400 ms;
-    /// senior-cto-advisor accepted it on 2026-12-15 on the mark-through precedent (ADR 0198).
+    /// senior-cto-advisor accepted it on 2026-12-15 on the mark-through precedent (ADR 0199).
     /// </para>
     /// <para>
     /// TokenBucket, QueueLimit 0: 6 tokens, one back every 20 s.

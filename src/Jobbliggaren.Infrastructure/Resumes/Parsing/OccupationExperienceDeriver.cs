@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -35,7 +36,7 @@ internal sealed class OccupationExperienceDeriver(
             if (!PeriodParser.TryParseYearSpan(experience.Period, currentYear, out var startYear, out var endYear))
                 continue;
 
-            var sources = EntrySources(experience);
+            var sources = OccupationDerivationSources.Of(experience);
             if (sources.Count == 0)
                 continue;
 
@@ -59,21 +60,6 @@ internal sealed class OccupationExperienceDeriver(
             result[conceptId] = Math.Min(MergedSpanYears(spans), MatchPreferences.MaxExperienceYears);
 
         return result;
-    }
-
-    // The entry's occupation-bearing strings (Title + Organization, parity with the import
-    // union source-builder CvImportAnalysis.BuildDerivationSources): the layout-naive parser may
-    // put the role in either slot. Deliberately NOT shared with BuildDerivationSources — that one
-    // flattens + dedupes + caps across the whole CV, this one is strictly per-entry — but if a THIRD
-    // occupation-bearing field is ever added it must change in lockstep with the union builder.
-    private static List<string> EntrySources(ParsedExperience experience)
-    {
-        var sources = new List<string>(2);
-        if (!string.IsNullOrWhiteSpace(experience.Title))
-            sources.Add(experience.Title.Trim());
-        if (!string.IsNullOrWhiteSpace(experience.Organization))
-            sources.Add(experience.Organization.Trim());
-        return sources;
     }
 
     // Merged-interval union (Klas-val, ADR 0079-amendment): total covered duration of the

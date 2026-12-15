@@ -526,19 +526,17 @@ incident's issue (security-auditor 2026-12-05).
 
 **Two bounds, both enforced by the target and not by this box.** A copy of the database is fully
 gone **within about 40 days of being made**: 30 days as the current version (K4, Klas 2026-08-04),
-then, once the bucket is versioned, 7 more as a noncurrent version, each step taken by the
-provider's daily lifecycle run (00:00 UTC, up to 24 hours to complete) — Klas accepted that bound,
-and with it ADR 0125 Case 2's, on 2026-12-05. A **replaced DEK generation is gone within about
-3 days of its replacement**. Before the switch both happen sooner, so neither bound is ever
-exceeded. The box issues no delete verb at all; it appends. Two reasons, and the second is the
-stronger: a provider-enforced lifecycle policy is an artefact a third party issued and that we can
+then 7 more as a noncurrent version, each step taken by the provider's daily lifecycle run (00:00
+UTC, up to 24 hours to complete) — Klas accepted that bound, and with it ADR 0125 Case 2's, on
+2026-12-05. A **replaced DEK generation is gone within about 3 days of its replacement**. The box
+issues no delete verb at all; it appends. Two reasons, and the second is the stronger: a
+provider-enforced lifecycle policy is an artefact a third party issued and that we can
 export, which is what Art. 5(2) accountability asks for, whereas a prune journal is a document we
 write about ourselves, and its integrity depends on the very box that would be compromised in the
 scenario that matters.
 The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
 **It can still overwrite every object it can name.** Since row 27f′'s switch (2026-12-15) the
-bucket is versioned, so an overwrite leaves the replaced version as a noncurrent version for the
-rule's noncurrent days (7 under `main/`, 1 under `deks/`) before the lifecycle removes it.
+bucket is versioned, so an overwrite leaves the replaced version as a noncurrent version.
 `security-auditor` graded that Major on 2026-11-30; it is open, not accepted, and its repair is
 versioning (row 27f′). The Major closes on row 27f′'s readings, not on the switch, and #197 does
 not close before it.
@@ -552,9 +550,8 @@ luck. Precisely: the ordering holds while the DEK leg has not failed for 60 cons
 (90 - 30), about 50 for a main artefact recovered as a noncurrent version. Longer than that is an alarm nobody read, not a retention question. And `deks/` does need a bound: `user_data_keys` carries `JobSeekerId` and `CreatedAt`, which
 is pseudonymous personal data (Art. 4(1), Recital 26), so an object with no expiry at all becomes
 retention without purpose the moment the job stops running for good (Art. 5(1)(e)). While the job
-runs, the current objects are overwritten nightly and approach neither number; once the bucket is
-versioned, each overwrite leaves the replaced object as a noncurrent version for the `deks/`
-noncurrent rule to remove.
+runs, the current objects are overwritten nightly and approach neither number; each overwrite leaves
+the replaced object as a noncurrent version for the `deks/` noncurrent rule to remove.
 
 The one object the box replaces is the DEK generation, and it does that by **overwrite after
 verification**, never by deleting: it uploads to `deks/staged.dump.age`, reads it back, compares
@@ -569,8 +566,9 @@ Organization `Jobbliggaren`, Project **`jobbliggaren-backup`** (never the defaul
 carries Transactional Email), bucket **`jobbliggaren-backups`**, region **`fr-par`**, endpoint
 `https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was off at
 activation; switching it on is one-way, since a versioned bucket can only be Suspended, never
-returned to unversioned. It was switched on 2026-12-15 (row 27f′ (1)). Object Lock is disabled
-and is never enabled: it cannot be disabled again, and retention set on a copy would keep it past the published bound.
+returned to unversioned. It was switched on 2026-12-15 (row 27f′ (1)). Object Lock is disabled and
+is never enabled: it cannot be disabled again, and retention set on a copy would keep it past the
+published bound.
 Object Lock *can* be enabled on an existing Scaleway bucket, and `ObjectStorageObjectsWrite`
 carries the retention calls, so the box's key was measured unable to set it (row 27d′). OVH never
 held a backup: its container was read at 0 objects and deleted, with its S3 user, on 2026-12-01.
@@ -698,9 +696,9 @@ age -d -i <identity-file> verified.dump.age            > deks.dump
 > `deks/staged.dump.age`: it is the last upload that passed its round trip, and the two differ
 > only when a promotion was interrupted.
 
-> **A NONCURRENT VERSION IS THE OWNER'S BRANCH, AND ONLY AFTER AN OVERWRITE.** Once the bucket is
-> versioned, an object the box overwrote survives as a noncurrent version for its prefix's
-> noncurrent window (§4 Retention), and only the owner can reach it: the box's key is refused
+> **A NONCURRENT VERSION IS THE OWNER'S BRANCH, AND ONLY AFTER AN OVERWRITE.** An object the box
+> overwrote survives as a noncurrent version for its prefix's noncurrent window (§4 Retention), and
+> only the owner can reach it: the box's key is refused
 > every call that names a version (row 27d′). Show versions in the console and download the
 > version itself. **The console lists at most the 1 000 newest versions of a key** and never asks
 > for the next page (measured 2026-12-06). A key showing 1 000 may hide the version wanted: create
@@ -965,11 +963,9 @@ a date is a claim that cannot be told from one that has decayed.
 5. **Whether the target's lifecycle rules take EFFECT, not merely exist.** The *rule* half is
    measured (row 27c′): both prefixes carry a rule with `deks/` outliving `main/`. **The effect
    half is not yet**: nothing has confirmed that objects actually disappear on schedule. Rows 27b′
-   and 27f′ own it. **Before the switch** the instrument is a plain `main/` listing after 31 days
-   showing the older artefacts gone, and not `list-object-versions`, which on an unversioned
-   bucket returns one `null`-id version per key whatever the lifecycle does. **After the switch the
-   instrument is the versions view** (the owner's console with versions shown, or
-   `list-object-versions` under the owner's access): an expiry first leaves a delete marker over
+   and 27f′ own it. **The instrument is the versions view** (the owner's console with versions
+   shown, or `list-object-versions` under the owner's access): an expiry first leaves a delete
+   marker over
    the old bytes, so a plain listing passes while the bytes remain. Main objects carry a per-run
    stamp in their names, so they accumulate and only `main/`'s rules remove them — that reading
    can fail. The `deks/` noncurrent rule becomes observable on a running system too, since each
@@ -987,8 +983,8 @@ a date is a claim that cannot be told from one that has decayed.
    "is a stopped job ever noticed" question that briefly occupied this slot is not an unmeasured
    premise at all — it is measured and owned by #1175, and §7 already says so.)*
    **Reopened by design 2026-12-05 (#197 versioning):** the bucket is switched to versioning,
-   bucket-wide (row 27f′). From then the
-   noncurrent class arises for `deks/` too, bounded by its noncurrent rule (§4 Retention).
+   bucket-wide (row 27f′). The noncurrent class arises for `deks/` too, bounded by its noncurrent
+   rule (§4 Retention).
 7. **CLOSED 2026-12-06 for its dump-side cause — a dying `pg_dump` or `age` no longer leaves a
    truncated object offsite.** The main artefact is spooled and both pipe stages are checked
    before its upload starts, so either one dying uploads nothing (the fixture suite's mid-stream

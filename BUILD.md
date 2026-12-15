@@ -1423,7 +1423,7 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   AWS-erans och Scaleways gäller automatiskt**, så netcup var undantaget bland biträdena och inte
   regeln. Grind: `release-checklist.md` §2.6 punkt 3, som är **flervillkorad** — signaturen är ett
   led av flera, och bockstatus läses där.
-- Backup: **mekanismen är byggd och målet är valt och mätt (2026-08-09); Art. 28-avtalet är INTE tecknat** — ägs av
+- Backup: **mekanismen är byggd** — ägs av
   [#197](https://github.com/klasolsson81/jobbliggaren/issues/197) (Hetzner-EU Storage Box föll med
   värdbytet). **Det här är kravens enda hem.** Kraven består oförändrade: klient-side
   age-kryptering före upload oavsett mål · EU-jurisdiktion · retention/rotation **30 dagar**
@@ -1439,19 +1439,17 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   `jobbliggaren-backups`, region `fr-par`, med **provider-verkställda** livscykelregler, spårade i
   `deploy/backup/scaleway-lifecycle.json` och förklarade i `backup-restore.md` §4 Retention (en
   lika kort eller kortare regel över `deks/` än över `main/` hade kunnat radera nycklarna före
-  ciphertexten). Object Lock **av**, och slås aldrig på. Versioneringen slås på vid bytet på
-  `vps-deploy-stack.md` §5 rad 27f′. Lådans nyckel **kan inte radera**, mätt som effekt
-  2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har bara
+  ciphertexten). Object Lock **av**, och slås aldrig på. Lådans nyckel **kan inte radera**, mätt som
+  effekt 2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har
+  bara
   `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
   `deks/` och bara från lådans egna adresser (Klas 2026-12-01, rad 27c′). OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
   Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
-  kan inte förstöra:** lådan kan skriva över varje objekt den kan namnge. Sedan 2026-12-15 (rad
-  27f′ (1)) är bucketen versionerad, så den ersatta versionen ligger kvar som noncurrent-version
-  under regelns noncurrent-dagar (7 under `main/`, 1 under `deks/`) innan livscykeln tar bort den.
-  Det är `security-auditor`s öppna
-  Major (2026-11-30); lagningen är versionering, och Majorn stängs på rad 27f′:s avläsningar (2)
-  och (3) och inte tidigare.
-  **Klas accepterade 2026-08-09 restexponeringen där en återställning från en artefakt äldre än
+  kan inte förstöra:** lådan kan skriva över varje objekt den kan namnge. Sedan 2026-12-15 (rad 27f′
+  (1)) är bucketen versionerad, så den ersatta versionen ligger kvar som noncurrent-version. Det är
+  `security-auditor`s öppna Major (2026-11-30); lagningen är versionering, och Majorn stängs på rad
+  27f′:s avläsningar (2) och (3) och inte tidigare. **Klas accepterade 2026-08-09 restexponeringen
+  där en återställning från en artefakt äldre än
   en raderingsbegäran återuppväcker användaren** — daterat, och registrerat här därför att båda
   dess andra hemvister är gitignorerade och ett accepterande som bara finns i osynliga filer är
   inget accepterande.

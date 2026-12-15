@@ -370,8 +370,7 @@ Each fork's reasoning is in the D-section named; the line gives the verdict.
 - **The first call of "Rensa alla" on the Branschbevakning source is over class (c).** 1 143,7 ms against 400 ms (2026-12-15), accepted once per backlog on the mark-through precedent, and it
   lapses under the triggers below.
 - **Two new buckets and one migration.** The migration is zero-DDL (D9; Implementation), but the buckets are two more numbers to re-derive when the bell changes.
-- **The PR is wider than the bell.** The move of row 7 puts the Matchning page, and V46's Blocker-class conditions, inside it, and the glyph flashes once from `Bell` to `Mail` at page load
-  (design Minor 15, accepted; the initial value is sent from the server only if that is cheap). It is a named skip in the PR body: cosmetic and local to the menu, invisible to a peer lane.
+- **The PR is wider than the bell.** The move of row 7 puts the Matchning page, and V46's Blocker-class conditions, inside it.
 - **Three named residuals**, each accepted and recorded here:
   - **R-a.** A lower-grade match row the floor hides, at or before the token, is marked read by "Markera alla" (the token carries no floor; the statement of `MarkThroughAsync` is
     byte-identical to the base). It is not touched by "Rensa alla", whose match statement carries the floor (D6).

@@ -533,6 +533,9 @@ public class ListCompanyWatchesQueryHandlerTests
         var dto = (await Handler(db).Handle(new ListCompanyWatchesQuery(), ct)).ShouldHaveSingleItem();
 
         dto.CompanyName.ShouldBe("Acme Bygg AB");
+        // #2411 — the row says the name is the register's, which is what makes the page owe SCB's
+        // source line.
+        dto.IsCompanyNameFromRegister.ShouldBeTrue();
     }
 
     [Fact]
@@ -549,6 +552,7 @@ public class ListCompanyWatchesQueryHandlerTests
         var dto = (await Handler(db).Handle(new ListCompanyWatchesQuery(), ct)).ShouldHaveSingleItem();
 
         dto.CompanyName.ShouldBeNull();
+        dto.IsCompanyNameFromRegister.ShouldBeFalse(); // no name shown, so no source to attribute
     }
 
     [Fact]
@@ -587,6 +591,7 @@ public class ListCompanyWatchesQueryHandlerTests
             .ShouldHaveSingleItem();
 
         dto.CompanyName.ShouldBe("Volvo (koncern)"); // catalogue name, not the register
+        dto.IsCompanyNameFromRegister.ShouldBeFalse();
         await _nameReader.DidNotReceive().GetNamesByOrganizationNumbersAsync(
             Arg.Is<IReadOnlyList<string>>(o => o != null && o.Contains("5560125790")),
             Arg.Any<CancellationToken>());

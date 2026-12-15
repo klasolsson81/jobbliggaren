@@ -22,7 +22,15 @@ const {
   parsedSuggestMock,
   skillSearchMock,
   skillSuggestMock,
+  noticeMocks,
 } = vi.hoisted(() => ({
+  noticeMocks: {
+    updateNotificationConsentAction: vi.fn(),
+    updateNotificationMailAction: vi.fn(),
+    updateTopMatchMailAction: vi.fn(),
+    updateMatchSummaryMailAction: vi.fn(),
+    updateDigestCadenceAction: vi.fn(),
+  },
   updateMock: vi.fn(),
   countMock: vi.fn(),
   cvSuggestMock: vi.fn(),
@@ -37,6 +45,9 @@ vi.mock("@/lib/actions/match-preferences", () => ({
   searchSkillsAction: skillSearchMock,
   suggestSkillsFromParsedResumeAction: skillSuggestMock,
 }));
+// The Notiser step's writes. Its own behaviour is pinned in match-setup-rail-modal.notices.test.tsx;
+// here they only show that a save which never touched the step writes none of them.
+vi.mock("@/lib/actions/me", () => noticeMocks);
 vi.mock("@/lib/hooks/use-draft-match-count", () => ({
   useDraftMatchCount: () => countMock(),
 }));
@@ -97,6 +108,17 @@ const modalProps = {
   persistedSkills: [],
   persistedOccupationExperience: [],
   importCvHref: "/cv/importera",
+  persistedNotices: {
+    settings: {
+      matchConsent: false,
+      mail: true,
+      topMatchMail: true,
+      summaryMail: true,
+      cadence: "Weekly",
+    },
+    followMailConsent: false,
+  },
+  onLeave: vi.fn(),
 } satisfies React.ComponentProps<typeof MatchSetupRailModal>;
 
 function renderModal(
@@ -115,6 +137,7 @@ function renderModal(
 
 beforeEach(() => {
   updateMock.mockReset();
+  for (const mock of Object.values(noticeMocks)) mock.mockReset();
   countMock.mockReset();
   countMock.mockReturnValue({ count: 42, loading: false });
   // Section auto-suggest (autoSuggestFromCv) — no-CV shapes så sektionerna inte
@@ -204,9 +227,11 @@ describe("MatchSetupRailModal — ett save på slutet → Klart-läget", () => {
     // Klart-läget efter lyckad save.
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Matchningen är sparad" }),
+        screen.getByRole("heading", { name: "Dina val är sparade" }),
       ).toBeInTheDocument(),
     );
+    // The Notiser step was never touched, so nothing but the preferences is written.
+    for (const mock of Object.values(noticeMocks)) expect(mock).not.toHaveBeenCalled();
     // Footer-"Stäng" finns (Radix-kryssets aria-label är också "Stäng" → getAll).
     expect(
       screen.getAllByRole("button", { name: "Stäng" }).length,

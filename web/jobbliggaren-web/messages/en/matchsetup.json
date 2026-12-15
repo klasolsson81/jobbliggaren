@@ -12,6 +12,7 @@
       "kompetenser": "Skills",
       "orter": "Locations",
       "former": "Employment type",
+      "notiser": "Notifications",
       "granska": "Review"
     },
     "meta": {
@@ -25,14 +26,17 @@
       "allaFormer": "All types",
       "aterstar": "Remaining",
       "sparad": "Saved",
-      "valda": "{count, plural, one {# selected} other {# selected}}"
+      "valda": "{count, plural, one {# selected} other {# selected}}",
+      "av": "Off",
+      "paUtanEpost": "On, no email",
+      "paMedEpost": "On, with email"
     }
   },
   "counter": {
     "label": "MATCHING NOW",
     "unit": "ads in Platsbanken."
   },
-  "stepcounter": "STEP {step} OF 6",
+  "stepcounter": "STEP {step} OF {total}",
   "stepcounterDone": "DONE",
   "start": {
     "title": "Welcome to Jobbliggaren",
@@ -76,20 +80,27 @@
     "captionKompetenser": "SKILLS",
     "captionOrter": "LOCATIONS",
     "captionFormer": "EMPLOYMENT TYPE",
+    "captionNotiser": "NOTIFICATIONS",
     "emptyYrken": "No occupations, we match broadly",
     "emptyKomp": "No skills selected",
     "emptyOrter": "Whole country",
-    "emptyFormer": "All employment types"
+    "emptyFormer": "All employment types",
+    "noticeChip": "{label}: {value}",
+    "on": "On",
+    "off": "Off",
+    "noticesFailed": "Your preferences are saved, but not your choices under Notifications.",
+    "noticesElsewhere": "You can also make these choices under <notiser>Notifications on My pages</notiser>."
   },
   "done": {
-    "title": "Your matching is saved",
-    "body": "New matches appear under Jobs and are counted on the Overview. You can change everything at any time under Matching."
+    "title": "Your choices are saved",
+    "body": "New matches appear under Jobs and are counted on the Overview. You can change your choices at any time under <matchning>Matching</matchning> and <notiser>Notifications</notiser> on My pages."
   },
   "nav": {
     "tillbaka": "Back",
     "nasta": "Next",
     "fortsatt": "Continue",
     "spara": "Save matching",
+    "sparar": "Saving…",
     "stang": "Close",
     "hoppaOver": "Skip this step",
     "gorSenare": "Do it later"

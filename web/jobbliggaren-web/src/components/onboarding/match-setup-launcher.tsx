@@ -3,14 +3,18 @@
 // Owns the opening snapshot, focus return and dismissal transition.
 import { useRef, useState, useTransition, type ComponentProps } from "react";
 import { useRouter } from "next/navigation";
-import { MatchSetupRailModal } from "@/components/settings/match-setup-rail-modal";
+import {
+  MatchSetupRailModal,
+  type WelcomeLeaveHref,
+} from "@/components/settings/match-setup-rail-modal";
 import { markSetupWelcomeSeen } from "@/lib/onboarding/setup-welcome-actions";
 
 export type MatchSetupData = Pick<ComponentProps<typeof MatchSetupRailModal>,
   "occupationFields" | "regions" | "employmentTypes" |
   "persistedOccupationGroups" | "persistedRegions" | "persistedMunicipalities" |
   "persistedRemote" | "persistedEmploymentTypes" | "persistedSkills" |
-  "persistedSkillGroups" | "persistedOccupationExperience" | "importCvHref"
+  "persistedSkillGroups" | "persistedOccupationExperience" | "importCvHref" |
+  "persistedNotices"
 > & { readonly resumeStep: 0 | 1 };
 
 interface MatchSetupLauncherProps {
@@ -52,6 +56,16 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
     }
   }
 
+  // A link in the guide leaves for its page. The welcome is marked seen before the navigation, as on
+  // every close, so the guide does not open again; it never returns to /oversikt on the way (ADR 0198).
+  function handleLeave(href: WelcomeLeaveHref) {
+    setOpening((previous) => ({ ...previous, open: false }));
+    startTransition(async () => {
+      await markSetupWelcomeSeen();
+      router.push(href);
+    });
+  }
+
   function handleCloseAutoFocus(event: Event) {
     event.preventDefault();
     const opener = openerRef.current;
@@ -70,6 +84,7 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
       open={opening.open}
       initialStep={opening.initialStep}
       onOpenChange={handleOpenChange}
+      onLeave={handleLeave}
       onOpenAutoFocus={() => {
         const active = document.activeElement;
         openerRef.current = active instanceof HTMLElement ? active : null;

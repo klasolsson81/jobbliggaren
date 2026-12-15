@@ -645,10 +645,6 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
 
     // ── the plan of the per-ad write (ADR 0175 D5, db-migration-writer N2) ───────────────────
 
-    // Every click and X runs the per-ad UPDATE over the user's hits of one ad, and ix_company_watch_criterion_ad_hits_user_jobad
-    // exists for it. The statements are the marker's own, captured as EF sends them, then EXPLAINed (never ANALYZEd) in a
-    // transaction that is rolled back, with sequential scans forbidden and every other index on the table dropped inside it,
-    // so the plan answers whether the index can serve both equalities, never which index the planner would choose.
     [Fact]
     public async Task The_per_ad_click_and_X_on_criterion_hits_are_served_by_the_user_jobad_index()
     {

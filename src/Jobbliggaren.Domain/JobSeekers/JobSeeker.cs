@@ -304,7 +304,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// <summary>
     /// ADR 0188 (#2265) — shows or hides the default "Juniora IT-jobb" quick link in the /jobb hero, with
     /// <see cref="SetTopMatchMail"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
-    /// of three quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked
+    /// of quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked
     /// here: the handler checks <see cref="QuickLinkCap"/> before it turns the link on.
     /// </summary>
     public void SetJuniorQuickLink(bool on, IDateTimeProvider clock)

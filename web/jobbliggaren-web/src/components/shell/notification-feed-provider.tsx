@@ -6,16 +6,17 @@ import { useNotificationFeed, type NotificationFeedApi } from "@/lib/hooks/use-n
 const NotificationFeedContext = createContext<NotificationFeedApi | null>(null);
 
 /**
- * #2130 — owns the bell's one feed for the whole shell, so the bell in the header and a page in `main` (the
- * notification settings) talk to the same poll: a saved setting asks the bell to read again at once instead of
- * waiting for its 30 s throttle, and no second hook runs a second poll. Provided by `AppShell`, which both
+ * #2130 — owns the bell's one feed for the whole shell, so the bell in the header and a page in `main` talk to the
+ * same poll: a page that changes what the bell shows asks it to read again at once instead of waiting for its 30 s
+ * throttle, and no second hook runs a second poll. Provided by `AppShell`, which both
  * `(app)` and `(admin)` render. A plain React context: no state library (AGENTS.md §4).
  */
 export function NotificationFeedProvider({ children }: { children: ReactNode }) {
-  const { state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss } = useNotificationFeed();
+  const { state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss, resetIncreaseBaseline } =
+    useNotificationFeed();
   const value = useMemo<NotificationFeedApi>(
-    () => ({ state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss }),
-    [state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss],
+    () => ({ state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss, resetIncreaseBaseline }),
+    [state, refresh, increasedTo, pendingRead, markRead, pendingDismiss, dismiss, resetIncreaseBaseline],
   );
   return <NotificationFeedContext value={value}>{children}</NotificationFeedContext>;
 }

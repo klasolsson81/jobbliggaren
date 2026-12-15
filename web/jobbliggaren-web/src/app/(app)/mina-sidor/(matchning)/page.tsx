@@ -4,6 +4,7 @@ import { getServerSession } from "@/lib/auth/session";
 import { getMyProfile } from "@/lib/api/me";
 import { getTaxonomyTree } from "@/lib/api/taxonomy";
 import { resolveSkillLabels } from "@/lib/api/skills";
+import { MatchConsentCard } from "@/components/settings/match-consent-card";
 import { MatchPreferencesCard } from "@/components/settings/match-preferences-card";
 import { MinaSidorShell, ProfileUnavailable } from "@/components/settings/mina-sidor-shell";
 import type { Metadata } from "next";
@@ -52,7 +53,11 @@ export default async function MinaSidorMatchningPage() {
     <>
       <MinaSidorShell active="matchning">
         {profileResult.kind === "ok" ? (
-          <MatchPreferencesCard
+          <>
+            {/* Row 7 first, on the profile read alone (security V46): never behind the taxonomy, the degraded card,
+                the profile's content or any other control, and never part of the profile's save. */}
+            <MatchConsentCard initialEnabled={profileResult.data.backgroundMatchNotificationsEnabled} />
+            <MatchPreferencesCard
             occupationFields={taxonomy?.occupationFields ?? []}
             regions={taxonomy?.regions ?? []}
             employmentTypes={taxonomy?.employmentTypes ?? []}
@@ -66,7 +71,8 @@ export default async function MinaSidorMatchningPage() {
             initialExperienceYears={profileResult.data.experienceYears}
             initialOccupationExperience={profileResult.data.preferredOccupationExperience}
             degraded={taxonomy === null}
-          />
+            />
+          </>
         ) : (
           <ProfileUnavailable
             title={t("matchPrefs.title")}

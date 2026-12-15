@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Bell, Link2, LogOut, Shield, Target, UserRound, type LucideIcon } from "lucide-react";
+import { Link2, LogOut, Mail, Shield, Target, UserRound, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { LogoutForm } from "@/components/auth/logout-form";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
@@ -12,7 +12,7 @@ const SECTIONS: ReadonlyArray<MinaSidorSection> = ["matchning", "snabblankar", "
 const SECTION_ICON: Record<MinaSidorSection, LucideIcon> = {
   matchning: Target,
   snabblankar: Link2,
-  notiser: Bell,
+  notiser: Mail,
   konto: UserRound,
   sekretess: Shield,
 };

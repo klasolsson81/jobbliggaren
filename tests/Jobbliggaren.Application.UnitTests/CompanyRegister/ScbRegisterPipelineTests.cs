@@ -8,12 +8,6 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
-/// <summary>
-/// The resilience pipeline <c>AddScbCompanyRegister</c> registers, exercised through the named
-/// <see cref="HttpClient"/> the container builds. Only the primary handler and the clock the retry
-/// waits on are replaced. The rate limiter is the production one, process-wide and on real time, so
-/// these tests take a few seconds and assert lower bounds only.
-/// </summary>
 public class ScbRegisterPipelineTests
 {
     private const string ClientName = nameof(IScbCompanyRegisterSource);

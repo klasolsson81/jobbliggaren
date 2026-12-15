@@ -49,12 +49,16 @@ public class ScbCompanyRegisterClientTraversalTests
         return (outcome, records);
     }
 
-    /// <summary>Five legal forms: natural persons and estates (never walked), two with rows, one
-    /// empty.</summary>
+    /// <summary>Seven legal forms: natural persons, the two partnerships and estates (never walked),
+    /// two with rows, one empty.</summary>
     private static SimulatedScb Register() => new SimulatedScb()
         .WithLegalForm("10", "Fysiska personer",
             SimulatedScb.Row("9001011234", "10", name: "Anna Andersson"),
             SimulatedScb.Row("8502021235", "10", name: "Bo Berg"))
+        .WithLegalForm("21", "Enkla bolag",
+            SimulatedScb.Row("9696000011", "21", name: "Andersson och Berg"))
+        .WithLegalForm("22", "Partrederier",
+            SimulatedScb.Row("9697000010", "22", name: "Partrederiet Dahl och Ek"))
         .WithLegalForm("49", "Övriga aktiebolag",
             SimulatedScb.Row("5560000011", "49", industries: [(2, "62020"), (1, "62010")]),
             SimulatedScb.Row("5560000029", "49", municipality: "1480"),
@@ -80,6 +84,8 @@ public class ScbCompanyRegisterClientTraversalTests
             "kodtabeller/jurformkoder",
             "kodtabeller/kommunkoder",
             "juridiskaenheter/juridiskform/10/count",
+            "juridiskaenheter/juridiskform/21/count",
+            "juridiskaenheter/juridiskform/22/count",
             "juridiskaenheter/juridiskform/49/count",
             "juridiskaenheter/juridiskform/84/count",
             "juridiskaenheter/juridiskform/91/count",
@@ -93,10 +99,12 @@ public class ScbCompanyRegisterClientTraversalTests
     }
 
     [Fact]
-    public async Task ARun_NeverAsksForARowOfANaturalPersonOrAnEstate_NorForTheRegisterUnfiltered()
+    public async Task ARun_NeverAsksForARowOfANaturalPersonAPartnershipOrAnEstate_NorForTheRegisterUnfiltered()
     {
-        // The request lines of a whole run, read as an outsider would read them: of legal forms 10
-        // and 91 and of the register as a whole, the only thing ever asked for is a count.
+        // The request lines of a whole run, read as an outsider would read them: of legal forms 10,
+        // 21, 22 and 91 and of the register as a whole, the only thing ever asked for is a count. The
+        // codes are written out rather than read from the constant, so that a code taken out of the
+        // constant fails here.
         var (client, handler, _) = Build(Register());
 
         await RunAsync(client);
@@ -104,7 +112,7 @@ public class ScbCompanyRegisterClientTraversalTests
         var paths = handler.Requests.Select(request => request.Uri.AbsolutePath["/v1/".Length..]).ToList();
         paths.ShouldNotContain("juridiskaenheter");
         paths.ShouldNotContain("juridiskaenheter/full");
-        foreach (var excluded in ScbExcludedLegalForms.Codes)
+        foreach (var excluded in new[] { "10", "21", "22", "91" })
         {
             paths.Where(path => path.StartsWith($"juridiskaenheter/juridiskform/{excluded}", StringComparison.Ordinal))
                 .ShouldBe([$"juridiskaenheter/juridiskform/{excluded}/count"]);
@@ -128,13 +136,15 @@ public class ScbCompanyRegisterClientTraversalTests
 
         outcome.TruncatedOrErrored.ShouldBeFalse();
         outcome.StoppedByStatusCode.ShouldBeNull();
-        outcome.LegalFormsCounted.ShouldBe(5);
+        outcome.LegalFormsCounted.ShouldBe(7);
         outcome.LegalFormsTraversed.ShouldBe(3); // the empty form counts as walked
         outcome.PagesFetched.ShouldBe(3);
         outcome.TotalRowsFetched.ShouldBe(5);
         outcome.LegalForms.ShouldBe(
         [
             new ScbLegalFormTally("10", 2, 0),
+            new ScbLegalFormTally("21", 1, 0),
+            new ScbLegalFormTally("22", 1, 0),
             new ScbLegalFormTally("49", 3, 3),
             new ScbLegalFormTally("84", 2, 2),
             new ScbLegalFormTally("91", 1, 0),
@@ -143,7 +153,7 @@ public class ScbCompanyRegisterClientTraversalTests
 
         // The plan line carries national totals and the dataset date, and no path.
         var planned = logs.Entries.Single(entry => entry.Text.Contains("legal forms counted", StringComparison.Ordinal));
-        planned.Text.ShouldContain("5 legal forms counted, 3 to walk, register total 8");
+        planned.Text.ShouldContain("7 legal forms counted, 3 to walk, register total 10");
         planned.Text.ShouldContain("2026-12-12T00:00:00");
         logs.Everything.ShouldNotContain("/v1/");
     }
@@ -181,7 +191,7 @@ public class ScbCompanyRegisterClientTraversalTests
         outcome.FailedLegalFormCount.ShouldBe(0);
         records.Count.ShouldBe(5);
         logs.Entries.ShouldContain(entry =>
-            entry.Level == LogLevel.Warning && entry.Text.Contains("count 8 entities, the register 12", StringComparison.Ordinal));
+            entry.Level == LogLevel.Warning && entry.Text.Contains("count 10 entities, the register 14", StringComparison.Ordinal));
     }
 
     [Fact]

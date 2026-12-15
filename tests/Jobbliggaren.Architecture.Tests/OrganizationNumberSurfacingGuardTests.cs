@@ -185,7 +185,7 @@ public class OrganizationNumberSurfacingGuardTests
         // still nulls+flags via IsPersonnummerShaped so no future path can surface a raw value.
         typeof(Jobbliggaren.Application.Companies.Queries.LookupCompany.CompanyLookupDto),
         // #560 kriterie-vågen PR-2: same defense-in-depth posture as CompanyLookupDto. ADR 0091 keeps
-        // sole traders OUT of company_register at ingest (legal forms 10 and 91 never requested + an
+        // sole traders OUT of company_register at ingest (the excluded legal forms never requested + an
         // IsPersonnummerShaped guard), so the masked branch should be unreachable — but that is an
         // ingest-time invariant in a DIFFERENT subsystem, and a personnummer exposure must not rest on
         // it staying correct. The DTO nulls + flags; the handler routes every row through

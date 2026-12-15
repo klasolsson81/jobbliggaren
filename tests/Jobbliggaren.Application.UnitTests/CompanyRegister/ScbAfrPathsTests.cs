@@ -6,7 +6,7 @@ namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
 /// <summary>
 /// Pins every path the SCB client can send. SCB's API also returns rows for natural persons (legal form
-/// 10), for estates (91) and for the register unfiltered; the client must never ask for them, and the
+/// 10), for simple and shipping partnerships (21, 22), for estates (91) and for the register unfiltered; the client must never ask for them, and the
 /// way that is guaranteed is that no builder exists. These tests are that guarantee's reading.
 /// </summary>
 public class ScbAfrPathsTests
@@ -28,6 +28,8 @@ public class ScbAfrPathsTests
 
     [Theory]
     [InlineData("10")]
+    [InlineData("21")]
+    [InlineData("22")]
     [InlineData("91")]
     public void AnExcludedLegalForm_CanBecomeACountPath_AndNothingElse(string excluded)
     {

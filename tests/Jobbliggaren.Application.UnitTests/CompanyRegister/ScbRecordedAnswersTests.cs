@@ -126,12 +126,14 @@ public class ScbRecordedAnswersTests
     }
 
     [Fact]
-    public void TheLegalFormTable_NamesTheTwoExcludedForms_AndEveryOtherFormIsWalked()
+    public void TheLegalFormTable_NamesTheFourExcludedForms_AndEveryOtherFormIsWalked()
     {
         var table = Read<List<ScbAfrCodeRow>>("jurformkoder");
         var names = table.ToDictionary(row => row.Kod!, row => row.Klartext!, StringComparer.Ordinal);
 
         names[ScbExcludedLegalForms.NaturalPersons].ShouldBe("Fysiska personer");
+        names[ScbExcludedLegalForms.SimplePartnerships].ShouldBe("Enkla bolag");
+        names[ScbExcludedLegalForms.ShippingPartnerships].ShouldBe("Partrederier");
         names[ScbExcludedLegalForms.UndividedEstates].ShouldBe("Oskiftade dödsbon");
 
         var notWalked = new List<string>();
@@ -143,7 +145,7 @@ public class ScbRecordedAnswersTests
                 notWalked.Add(code!.Value);
         }
 
-        notWalked.Order().ShouldBe(ScbExcludedLegalForms.Codes.Order());
+        notWalked.Order().ShouldBe(["10", "21", "22", "91"]);
         table.Count.ShouldBe(35);
     }
 
@@ -308,7 +310,7 @@ public class ScbRecordedAnswersTests
         outcome.TruncatedOrErrored.ShouldBeFalse();
         outcome.StoppedByStatusCode.ShouldBeNull();
         outcome.LegalFormsCounted.ShouldBe(35);
-        outcome.LegalFormsTraversed.ShouldBe(33);
+        outcome.LegalFormsTraversed.ShouldBe(31); // 35 codes, four of them excluded
         outcome.PagesFetched.ShouldBe(1);
         outcome.TotalRowsFetched.ShouldBe(formCount);
         outcome.ReconciliationGaps.ShouldBe(0);

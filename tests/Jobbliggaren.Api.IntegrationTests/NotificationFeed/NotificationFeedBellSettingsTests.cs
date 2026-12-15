@@ -618,8 +618,11 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
         await SeedMatchAsync(factory, userId, heldAd, NotifiableMatchGrade.Top, Base.AddMinutes(1), Ct);
         await SeedCriterionHitAsync(factory, criterion, heldAd, Base.AddMinutes(2), Ct);
 
-        (await GetFeedAsync(client, Ct)).Items.ShouldNotContain(i => i.Kind == "CompanyWatchCriterionAd", "the match holds the ad");
-        (await ClearAsync(client, Criterion, Base.AddMinutes(10))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var feed = await GetFeedAsync(client, Ct);
+        feed.Items.ShouldNotContain(i => i.Kind == "CompanyWatchCriterionAd", "the match holds the ad");
+        var token = Source(feed, KindOf(Criterion)).AcknowledgedThrough;
+        token.ShouldNotBeNull();
+        (await ClearAsync(client, Criterion, token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
         (await FlagsAsync(userId, Criterion, heldAd)).ShouldAllBe(f => f.Read && f.Dismissed);
     }

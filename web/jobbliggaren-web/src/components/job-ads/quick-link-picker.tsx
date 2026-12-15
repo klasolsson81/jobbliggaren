@@ -100,6 +100,13 @@ export function QuickLinkPicker({
     <>
       <fieldset className={flush ? "jp-quicklink-picker jp-quicklink-picker--flush" : "jp-quicklink-picker"}>
         <legend className="sr-only">{t("picker.legend", { max: QUICK_LINK_MAX })}</legend>
+        <div role="status">
+          {!room && (
+            <p id={fullId} className="jp-quicklink-picker__note">
+              {t("picker.full", { max: QUICK_LINK_MAX })}
+            </p>
+          )}
+        </div>
         {rows.map((row) => {
           const checked = ticked.get(row.key) === true;
           const unavailable = !checked && !room;
@@ -117,13 +124,6 @@ export function QuickLinkPicker({
           );
         })}
         {rows.length === 1 && <p className="jp-quicklink-picker__note">{emptyNote}</p>}
-        <div role="status">
-          {!room && (
-            <p id={fullId} className="jp-quicklink-picker__note">
-              {t("picker.full", { max: QUICK_LINK_MAX })}
-            </p>
-          )}
-        </div>
         {error && (
           <p role="alert" className="jp-quicklink-picker__error">
             {error}

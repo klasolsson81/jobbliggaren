@@ -8,7 +8,7 @@ import { isValidId } from "@/lib/validation/guid";
 
 /**
  * ADR 0188 (#2265) — the outcome of a quick-link write. The API answers 204 on success and 409 for two different
- * reasons that the user must hear apart: the cap of three is reached (`QuickLink.MaxTotal`), or a write that raced this
+ * reasons that the user must hear apart: the cap is reached (`QuickLink.MaxTotal`), or a write that raced this
  * one won (`QuickLink.SlotTaken`, or `Concurrency.Conflict` from the replay cap). The problem's `title` carries which.
  */
 export type QuickLinkWriteResult =

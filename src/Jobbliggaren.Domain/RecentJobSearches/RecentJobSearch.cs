@@ -175,7 +175,7 @@ public sealed class RecentJobSearch : AggregateRoot<RecentJobSearchId>
 
     /// <summary>
     /// ADR 0188 — makes this search a quick link in <paramref name="slot"/>. A row that already is one keeps its slot and
-    /// raises nothing. The cap of three spans aggregates, so the handler asks <see cref="QuickLinkCap"/> for room and a
+    /// raises nothing. The cap spans aggregates, so the handler asks <see cref="QuickLinkCap"/> for room and a
     /// free slot before it calls this.
     /// </summary>
     public void MarkAsQuickLink(int slot, DateTimeOffset now)

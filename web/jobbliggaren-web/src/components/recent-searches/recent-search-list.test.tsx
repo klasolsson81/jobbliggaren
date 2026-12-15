@@ -267,10 +267,12 @@ describe("focus and status after a removal (#2029)", () => {
   });
 });
 
-// ADR 0188 (#2265) — the cap of three counts the junior link while it is on; when it is reached, the list says so once
+// ADR 0188 (#2265) — the cap of six counts the junior link while it is on; when it is reached, the list says so once
 // instead of offering an add on every row.
 describe("RecentSearchList — the quick-link cap", () => {
   const marked = (id: string, label: string) => ({ ...makeDto(id, label), isQuickLink: true });
+  // Five marked rows: with the junior link on they fill the cap of six, with it off they leave one place.
+  const fiveMarked = () => ["one", "two", "four", "five", "six"].map((label, i) => marked(`m${i}`, label));
 
   function renderList(items: RecentJobSearchDto[], juniorQuickLinkOn: boolean) {
     render(
@@ -280,18 +282,18 @@ describe("RecentSearchList — the quick-link cap", () => {
     );
   }
 
-  it("says the cap is reached once, and offers no add, when the junior link and two marks fill it", () => {
-    renderList([marked("a", "one"), marked("b", "two"), makeDto("c", "three")], true);
+  it("says the cap is reached once, and offers no add, when the junior link and five marks fill it", () => {
+    renderList([...fiveMarked(), makeDto("c", "three")], true);
 
-    expect(screen.getByText(/You can have at most 3 quick links\./)).toBeInTheDocument();
+    expect(screen.getByText(/You can have at most 6 quick links\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Add as quick link" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Remove as quick link" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Remove as quick link" })).toHaveLength(5);
   });
 
   it("offers an add on the unmarked row when the junior link is off and leaves room", () => {
-    renderList([marked("a", "one"), marked("b", "two"), makeDto("c", "three")], false);
+    renderList([...fiveMarked(), makeDto("c", "three")], false);
 
-    expect(screen.queryByText(/You can have at most 3 quick links\./)).toBeNull();
+    expect(screen.queryByText(/You can have at most 6 quick links\./)).toBeNull();
     expect(screen.getAllByRole("button", { name: "Add as quick link" })).toHaveLength(1);
   });
 });

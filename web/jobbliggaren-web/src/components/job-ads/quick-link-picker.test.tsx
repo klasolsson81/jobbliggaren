@@ -51,7 +51,12 @@ function Picker(props: { juniorEnabled: boolean; searches: ReadonlyArray<RecentJ
   );
 }
 
-const FULL_NOTE = "Du kan ha högst 3 snabblänkar. Kryssa ur en för att välja en annan.";
+const FULL_NOTE = "Du kan ha högst 6 snabblänkar. Kryssa ur en för att välja en annan.";
+
+/** `count` searches that are quick links, "markerad 1" and on: with the junior link on, five of them fill the cap. */
+function marked(count: number): RecentJobSearchDto[] {
+  return Array.from({ length: count }, (_, i) => search(`m${i + 1}`, `markerad ${i + 1}`, true));
+}
 
 const box = (name: string) => screen.getByRole("checkbox", { name });
 
@@ -117,15 +122,15 @@ describe("QuickLinkPicker (#2275)", () => {
     render(
       <Picker
         juniorEnabled
-        searches={[search("a", "one", true), search("b", "two", true), search("c", "three", false)]}
+        searches={[...marked(5), search("c", "three", false)]}
       />,
     );
 
     expect(box("three")).toBeDisabled();
-    expect(box("one")).toBeEnabled();
+    expect(box("markerad 1")).toBeEnabled();
     expect(screen.getByRole("status")).toHaveTextContent(FULL_NOTE);
     expect(box("three")).toHaveAccessibleDescription(FULL_NOTE);
-    expect(box("one")).not.toHaveAttribute("aria-describedby");
+    expect(box("markerad 1")).not.toHaveAttribute("aria-describedby");
   });
 
   it("announces the cap in its status region the moment a tick fills it", async () => {
@@ -135,7 +140,7 @@ describe("QuickLinkPicker (#2275)", () => {
     const { rerender } = render(
       <Picker
         juniorEnabled
-        searches={[search("a", "one", true), search("b", "two", false), search("c", "three", false)]}
+        searches={[...marked(4), search("b", "two", false), search("c", "three", false)]}
       />,
     );
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
@@ -150,7 +155,7 @@ describe("QuickLinkPicker (#2275)", () => {
     rerender(
       <Picker
         juniorEnabled
-        searches={[search("a", "one", true), search("b", "two", true), search("c", "three", false)]}
+        searches={[...marked(4), search("b", "two", true), search("c", "three", false)]}
       />,
     );
     await act(async () => answer({ success: true }));
@@ -189,13 +194,13 @@ describe("QuickLinkPicker (#2275)", () => {
   });
 
   it("unticks a refused add again, says why and keeps focus on the box", async () => {
-    searchAction.mockResolvedValue({ success: false, error: "Du har redan 3 snabblänkar. Ta bort en för att lägga till en ny." });
+    searchAction.mockResolvedValue({ success: false, error: "Du har redan 6 snabblänkar. Ta bort en för att lägga till en ny." });
     const user = userEvent.setup();
     render(<Picker juniorEnabled={false} searches={[search("a", "frontend", false)]} />);
 
     await user.click(box("frontend"));
 
-    expect(await screen.findByRole("alert")).toHaveTextContent("Du har redan 3 snabblänkar.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Du har redan 6 snabblänkar.");
     await waitFor(() => expect(box("frontend")).not.toBeChecked());
     expect(box("frontend")).toHaveFocus();
   });
@@ -227,14 +232,14 @@ describe("QuickLinkPicker (#2275)", () => {
 
   it("counts a link marked in another tab towards the cap once the page knows of it", () => {
     const { rerender } = render(
-      <Picker juniorEnabled searches={[search("a", "one", true), search("b", "two", false)]} />,
+      <Picker juniorEnabled searches={[...marked(4), search("b", "two", false)]} />,
     );
     expect(box("two")).toBeEnabled();
 
     rerender(
       <Picker
         juniorEnabled
-        searches={[search("x", "elsewhere", true), search("a", "one", true), search("b", "two", false)]}
+        searches={[search("x", "elsewhere", true), ...marked(4), search("b", "two", false)]}
       />,
     );
 

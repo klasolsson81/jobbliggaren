@@ -16,6 +16,7 @@ nothing more in the bell until real users have given feedback) and his answer of
 (D1', V20, lapse 1 and D4'), ADR 0173 (lapse 1, 4 and 9) and ADR 0125 (the restore-exposure grant, E2). In PR 2 also ADR 0018 (the `after()` residual list), ADR 0139 (the scan
 is a reader of the members; grant 4 untouched, D7) and ADR 0140 (Beslut 5's card gains a per-criterion pill). Each stays as the record and carries one header line that points here;
 the first seven are added with this ADR, the last three with PR 2's code. See "Amendments to other ADRs".
+**Amended by [ADR 0198](./0198-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D8's "held" is the gate AND the grade floor (ADR 0198 D4); its sentences that ADR 0169's lapse 6 stays a future event and that the user's click is the only writer are read with ADR 0198 D10 and V20's widened wording.
 **Related:** [#1663](https://github.com/klasolsson81/jobbliggaren/issues/1663) (this decision ships under it; it closes after PR 3) · #1662 (the notification epic) · #1664 and #1665
 (the other notification senders; D13) · #2138 (the open GDPR Blocker) · #2115 (the policy does not describe following companies) · #2127 (a frozen watermark) · #2163 (the mail
 duplicate) · #1576 (the follow window rule) · ADR 0009 · 0018 · 0045 · 0080 · 0087 · 0113 · 0120 · 0139 · 0144 · 0146 · 0149 · 0154 · 0161 · 0164 · DPIA 560 Part D and Part E
@@ -681,3 +682,12 @@ same `NewHits`, so such a hit now also shows as a bell row. PR 3 does not close 
 ## Amendment 2026-12-05 — the restore-exposure bound has one home (#197 versioning)
 
 Where E2 bounds the hit table's restore exposure by the backups' age, the bound is the one `docs/runbooks/backup-restore.md` §4 Retention states; Klas accepted the ADR 0125 Case 2 bound on 2026-12-05. This line restates no number.
+
+## Amendment 2026-12-15 (#2402) — held is the gate and the floor; lapse 6 has fired
+
+Amended by [ADR 0198](./0198-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14 and 2026-12-15; `security-auditor`'s V33 and V49). The text above stays as the record.
+
+- **D8, the held exclusions.** The match source's `HeldAdIds` holds an ad only through a match row that passes the grade floor (ADR 0198 D4), and the criterion source's exclusions read it so. "Held by follow is the SQL superset" is unchanged.
+- **D8, "ADR 0169's lapse 6 stays a future event."** A bulk dismiss, "Rensa alla", has arrived and fired it, and the bucket `notification-feed-dismiss-through` answers it (ADR 0198 D10). "Visa alla" is still not built.
+- **D8, "the only writer of either flag is the user's click (0169 V20 …)".** Read with V20's widened wording: the user's click, or a bulk action the user confirms in the bell. A system writer stays Blocker class.
+- **The read's ceiling.** The 595,2 ms of the 2026-11-20 amendment and Klas's grant of 2026-11-21 are now 632,8 ms p95, granted by Klas on 2026-12-15, and lapse trigger 7 stands for the new figure (ADR 0198 D11).

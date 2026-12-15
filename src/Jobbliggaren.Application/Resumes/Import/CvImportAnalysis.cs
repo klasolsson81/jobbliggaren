@@ -23,9 +23,6 @@ public sealed class CvImportAnalysis(
     ISkillResolver skillResolver,
     INeverProposedSkillConcepts neverProposedSkills)
 {
-    // Bounds the in-memory taxonomy scan a long CV can fan out (the DoS/UX bound, CTO Decision 2).
-    private const int MaxDerivationSources = 40;
-
     public async ValueTask<CvImportAnalysisResult> AnalyzeAsync(
         ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
     {
@@ -69,7 +66,7 @@ public sealed class CvImportAnalysis(
         // SSYK derivation (F4-3, Tier 1 multi-signal — Klas 2026-06-21): propose from a UNION of the CV's
         // occupation-bearing strings, education first. The user confirms later (ADR 0040 Beslut 4); an
         // empty list means manual selection.
-        var sourceTitles = BuildDerivationSources(content);
+        var sourceTitles = OccupationDerivationSources.Of(content);
         IReadOnlyList<OccupationCandidate> candidates = [];
         if (sourceTitles.Count > 0)
         {
@@ -90,41 +87,5 @@ public sealed class CvImportAnalysis(
 
         return new CvImportAnalysisResult(
             extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals);
-    }
-
-    // Tier 1 multi-signal sources (Klas 2026-06-21): the CV's occupation-bearing strings in priority
-    // order — every education Degree + Institution first (current studies are the desired-occupation
-    // signal), then every experience Title + Organization. Title and Organization are both fed because
-    // the layout-naive parser may put the role in either slot. Trimmed and distinct (ordinal, ignoring
-    // case), keeping priority order.
-    private static List<string> BuildDerivationSources(ParsedResumeContent content)
-    {
-        IEnumerable<string?> Ordered()
-        {
-            foreach (var edu in content.Education)
-            {
-                yield return edu.Degree;
-                yield return edu.Institution;
-            }
-            foreach (var exp in content.Experience)
-            {
-                yield return exp.Title;
-                yield return exp.Organization;
-            }
-        }
-
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var result = new List<string>();
-        foreach (var raw in Ordered())
-        {
-            if (string.IsNullOrWhiteSpace(raw))
-                continue;
-            var trimmed = raw.Trim();
-            if (seen.Add(trimmed))
-                result.Add(trimmed);
-            if (result.Count >= MaxDerivationSources)
-                break;
-        }
-        return result;
     }
 }

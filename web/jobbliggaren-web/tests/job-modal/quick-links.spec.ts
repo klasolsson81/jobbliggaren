@@ -10,7 +10,7 @@ import { APP_ORIGIN, SESSION_COOKIE, SESSION_ID, startHarness, type Harness } fr
  * read, and removes a link with its × the way DESIGN.md's removal rule says (focus to the next link, else the
  * previous, else Anpassa, and a status). Anpassa at the end of the row opens a tick-box list, and
  * /mina-sidor/snabblankar shows the same list; /sokningar adds and removes from each row. All of them write through
- * the same endpoints and say so when the three are taken.
+ * the same endpoints and say so when the cap of six is reached.
  *
  * With VISUAL_SHOTS_DIR set, every state is also saved as a screenshot for the design verdict.
  */
@@ -42,6 +42,8 @@ const TESTER = "Testautomatisering";
 const UNMARKED = "Frontendutvecklare";
 const LONG =
   "Systemutvecklare med erfarenhet av .NET, Azure och PostgreSQL i offentlig sektor eller hos en kommun";
+/** A search text with no break opportunity, as long as `q` may be (`SearchCriteria.QMaxLength`). */
+const UNBROKEN = "Systemutvecklare".repeat(7).slice(0, 100);
 
 const nav = (page: Page) => page.getByRole("navigation", { name: "Snabblänkar" });
 /** The hero's own links, without the list's "Alla sökningar" while it is open. */
@@ -94,14 +96,19 @@ async function heroShot(page: Page, name: string) {
   await hero(page).screenshot({ path: join(dir, `${name}.png`) });
 }
 
-/** Another tab marks a search after this page rendered, so the backend's count no longer matches the page's. */
-function markElsewhere(n: number) {
-  const id = recentSearchId(n);
-  harness.recentSearches = [
-    ...harness.recentSearches.filter((search) => search.id !== id),
-    { ...recentSearch(n, `Markerad i en annan flik ${n}`, true), id },
-  ];
+/** Another tab marks searches after this page rendered, so the backend's count no longer matches the page's. */
+function markElsewhere(...ns: number[]) {
+  for (const n of ns) {
+    const id = recentSearchId(n);
+    harness.recentSearches = [
+      ...harness.recentSearches.filter((search) => search.id !== id),
+      { ...recentSearch(n, `Markerad i en annan flik ${n}`, true), id },
+    ];
+  }
 }
+
+/** With the junior link and one marked search shown, four more marks elsewhere fill the cap of six. */
+const fillElsewhere = () => markElsewhere(9, 10, 11, 12);
 
 /** Another tab deletes a search after this page rendered. */
 function deleteElsewhere(n: number) {
@@ -109,7 +116,7 @@ function deleteElsewhere(n: number) {
 }
 
 const NOT_FOUND = "Sökningen finns inte längre. Den kan ha tagits bort.";
-const FULL = "Du har redan 3 snabblänkar. Ta bort en för att lägga till en ny.";
+const FULL = "Du har redan 6 snabblänkar. Ta bort en för att lägga till en ny.";
 
 async function noSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -125,36 +132,59 @@ function threeLinks() {
   ];
 }
 
+/** Searches with realistic labels, for the rows that fill the cap. */
+const MORE = ["Projektledare IT, Mölndal eller distans", "Supporttekniker", "Data engineer, Stockholm"] as const;
+
+/** The cap of six (#2424): the junior link and five marked searches, with one unmarked search left over. */
+function sixLinks() {
+  threeLinks();
+  harness.recentSearches = [...harness.recentSearches, ...MORE.map((label, i) => recentSearch(4 + i, label, true))];
+}
+
 test.describe("the /jobb hero", () => {
   for (const width of [390, 800, 1280, 1920, 3440] as const) {
-    test(`three links at ${width} px: the junior link first, then the marked searches in the list's order`, async ({
+    test(`six links at ${width} px: the junior link first, then the marked searches in the list's order`, async ({
       page,
     }) => {
-      threeLinks();
+      sixLinks();
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/jobb");
 
       const links = nav(page).getByRole("link");
-      await expect(links).toHaveCount(3);
+      await expect(links).toHaveCount(6);
       await expect(links.nth(0)).toHaveAccessibleName(`${JUNIOR}, 152 just nu`);
       await expect(links.nth(0)).toHaveAttribute("href", "/jobb?junior=on");
       await expect(links.nth(1)).toHaveAccessibleName(BACKEND);
       await expect(links.nth(1)).toHaveAttribute("href", /\/jobb\?.*q=Backendutvecklare/);
       await expect(links.nth(2)).toHaveAccessibleName(TESTER);
+      for (const [i, label] of MORE.entries()) await expect(links.nth(3 + i)).toHaveAccessibleName(label);
       await expect(removeButton(page, JUNIOR)).toBeVisible();
       await expect(anpassa(page)).toHaveText("Anpassa");
       await noSidewaysScroll(page);
-      await heroShot(page, `hero-three-links-${width}`);
+      await heroShot(page, `hero-six-links-${width}`);
     });
   }
 
-  test("a long search label wraps inside the plate", async ({ page }) => {
+  test("a long search label wraps inside the plate, and is never shortened", async ({ page }) => {
     harness.juniorItCount = { status: 200, body: { count: 152 } };
-    harness.recentSearches = [recentSearch(1, LONG, true), recentSearch(3, TESTER, true)];
-    for (const width of [390, 1280] as const) {
+    harness.recentSearches = [recentSearch(1, LONG, true), recentSearch(2, UNBROKEN, true), recentSearch(3, TESTER, true)];
+    for (const width of [390, 800, 1280] as const) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/jobb");
-      await expect(nav(page).getByRole("link")).toHaveCount(3);
+      const links = nav(page).getByRole("link");
+      await expect(links).toHaveCount(4);
+      await expect(links.nth(1)).toHaveText(LONG);
+      await expect(links.nth(2)).toHaveText(UNBROKEN);
+      // Every link and its × stay inside the plate: the label wraps instead of overflowing or being cut.
+      const plate = await page.locator("#main .jp-hero__plate").boundingBox();
+      if (!plate) throw new Error("the plate has no box");
+      const items = await nav(page)
+        .locator("li")
+        .evaluateAll((lis) => lis.map((li) => ({ right: li.getBoundingClientRect().right, overflows: li.scrollWidth > li.clientWidth })));
+      for (const item of items) {
+        expect(item.right).toBeLessThanOrEqual(plate.x + plate.width);
+        expect(item.overflows).toBe(false);
+      }
       await noSidewaysScroll(page);
       await heroShot(page, `hero-long-label-${width}`);
     }
@@ -244,7 +274,7 @@ test.describe("the /jobb hero", () => {
 
   // What the link row does to the band once the page has come: the shots and the design verdict read these heights.
   for (const width of [1280, 800, 390] as const) {
-    test(`the band's height with no link, three links and a long label at ${width} px`, async ({ page }) => {
+    test(`the band's height with no link, six links and a long label at ${width} px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       const heightWith = async (arrange: () => void) => {
         harness.reset();
@@ -254,16 +284,16 @@ test.describe("the /jobb hero", () => {
         return (await hero(page).boundingBox())?.height;
       };
       const none = await heightWith(() => undefined);
-      const three = await heightWith(threeLinks);
+      const six = await heightWith(sixLinks);
       const long = await heightWith(() => {
         harness.juniorItCount = { status: 200, body: { count: 152 } };
         harness.recentSearches = [recentSearch(1, LONG, true), recentSearch(3, TESTER, true)];
       });
-      const reading = `${width} px: no link ${none}, three links ${three}, long label ${long}`;
+      const reading = `${width} px: no link ${none}, six links ${six}, long label ${long}`;
       console.log(`band height ${reading}`);
       test.info().annotations.push({ type: "band height", description: reading });
       if (width === 1280) {
-        expect(three).toBe(none);
+        expect(six).toBe(none);
         expect(long).toBe(none);
       }
     });
@@ -341,20 +371,21 @@ test.describe("the /jobb hero", () => {
 
 test.describe("the hero's Anpassa list", () => {
   const box = (page: Page, name: string) => picker(page).getByRole("checkbox", { name, exact: true });
-  const PICKER_FULL = "Du kan ha högst 3 snabblänkar. Kryssa ur en för att välja en annan.";
+  const PICKER_FULL = "Du kan ha högst 6 snabblänkar. Kryssa ur en för att välja en annan.";
 
   for (const width of [1280, 800, 390] as const) {
-    test(`at ${width} px: a box per link, ticked as the row is, and the others unavailable at three`, async ({ page }) => {
-      threeLinks();
+    test(`at ${width} px: a box per link, ticked as the row is, and the others unavailable at six`, async ({ page }) => {
+      sixLinks();
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/jobb");
 
       await anpassa(page).click();
       await expect(picker(page)).toBeVisible();
-      await expect(picker(page).getByRole("checkbox")).toHaveCount(4);
+      await expect(picker(page).getByRole("checkbox")).toHaveCount(7);
       await expect(box(page, JUNIOR)).toBeChecked();
       await expect(box(page, BACKEND)).toBeChecked();
       await expect(box(page, TESTER)).toBeChecked();
+      for (const label of MORE) await expect(box(page, label)).toBeChecked();
       await expect(box(page, UNMARKED)).not.toBeChecked();
       await expect(box(page, UNMARKED)).toBeDisabled();
       await expect(picker(page).getByRole("status")).toHaveText(PICKER_FULL);
@@ -444,7 +475,7 @@ test.describe("the hero's Anpassa list", () => {
   });
 
   const refusals: ReadonlyArray<{ name: string; marked: boolean; elsewhere: () => void; alert: string }> = [
-    { name: "a tick refused because another tab filled the cap", marked: false, elsewhere: () => markElsewhere(9), alert: FULL },
+    { name: "a tick refused because another tab filled the cap", marked: false, elsewhere: fillElsewhere, alert: FULL },
     { name: "a tick on a search another tab deleted", marked: false, elsewhere: () => deleteElsewhere(2), alert: NOT_FOUND },
     { name: "an untick of a search another tab deleted", marked: true, elsewhere: () => deleteElsewhere(2), alert: NOT_FOUND },
   ];
@@ -553,13 +584,14 @@ test.describe("/sokningar", () => {
   const row = (page: Page, label: string) =>
     page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: label, exact: true }) });
 
-  test("a search becomes a quick link from its row, and the last free place says the three are taken", async ({
+  test("a search becomes a quick link from its row, and the last free place says the six are taken", async ({
     page,
   }) => {
     harness.recentSearches = [
       recentSearch(1, BACKEND, true),
       recentSearch(2, UNMARKED, false),
       recentSearch(3, TESTER, false),
+      ...MORE.map((label, i) => recentSearch(4 + i, label, true)),
     ];
     for (const width of [1280, 390] as const) {
       await page.setViewportSize({ width, height: 900 });
@@ -574,7 +606,7 @@ test.describe("/sokningar", () => {
     await row(page, UNMARKED).getByRole("button", { name: "Lägg till som snabblänk" }).click();
     await expect(status(page, `Snabblänken har lagts till: ${UNMARKED}`)).toBeAttached();
     await expect(row(page, UNMARKED).getByRole("button", { name: "Ta bort som snabblänk" })).toBeVisible();
-    await expect(page.getByText("Du kan ha högst 3 snabblänkar.", { exact: false })).toBeVisible();
+    await expect(page.getByText("Du kan ha högst 6 snabblänkar.", { exact: false })).toBeVisible();
     await expect(row(page, TESTER).getByRole("button", { name: "Lägg till som snabblänk" })).toHaveCount(0);
     expect(harness.quickLinkWrites.map((write) => write.route)).toEqual([
       `PUT /api/v1/me/recent-searches/${recentSearchId(2)}/quick-link`,
@@ -593,7 +625,7 @@ test.describe("/sokningar", () => {
     button: string;
     alert: string;
   }> = [
-    { name: "an add refused because another tab filled the cap", marked: false, elsewhere: () => markElsewhere(9), button: "Lägg till som snabblänk", alert: FULL },
+    { name: "an add refused because another tab filled the cap", marked: false, elsewhere: fillElsewhere, button: "Lägg till som snabblänk", alert: FULL },
     { name: "an add of a search another tab deleted", marked: false, elsewhere: () => deleteElsewhere(2), button: "Lägg till som snabblänk", alert: NOT_FOUND },
     { name: "a removal of a search another tab deleted", marked: true, elsewhere: () => deleteElsewhere(2), button: "Ta bort som snabblänk", alert: NOT_FOUND },
   ];
@@ -631,14 +663,15 @@ test.describe("/mina-sidor/snabblankar", () => {
     }
   });
 
-  test("every recent search is offered, and at three the others are unavailable and the list says why", async ({
+  test("every recent search is offered, and at six the others are unavailable and the list says why", async ({
     page,
   }) => {
     harness.recentSearches = [
       recentSearch(1, BACKEND, true),
       recentSearch(2, UNMARKED, false),
       recentSearch(3, TESTER, true),
-      ...[4, 5, 6, 7, 8, 9, 10].map((n) => recentSearch(n, `Sökning ${n}`, false)),
+      ...[4, 5, 6].map((n) => recentSearch(n, `Sökning ${n}`, true)),
+      ...[7, 8, 9, 10].map((n) => recentSearch(n, `Sökning ${n}`, false)),
     ];
     for (const width of [1280, 390] as const) {
       await page.setViewportSize({ width, height: 900 });
@@ -648,11 +681,12 @@ test.describe("/mina-sidor/snabblankar", () => {
         JUNIOR,
         BACKEND,
         TESTER,
+        ...[4, 5, 6].map((n) => `Sökning ${n}`),
         UNMARKED,
-        ...[4, 5, 6, 7, 8, 9, 10].map((n) => `Sökning ${n}`),
+        ...[7, 8, 9, 10].map((n) => `Sökning ${n}`),
       ]);
       await expect(box(page, UNMARKED)).toBeDisabled();
-      await expect(card(page).getByText("Du kan ha högst 3 snabblänkar. Kryssa ur en för att välja en annan.")).toBeVisible();
+      await expect(card(page).getByText("Du kan ha högst 6 snabblänkar. Kryssa ur en för att välja en annan.")).toBeVisible();
       await noSidewaysScroll(page);
       await shot(page, `settings-full-${width}`);
     }
@@ -679,7 +713,7 @@ test.describe("/mina-sidor/snabblankar", () => {
   });
 
   for (const refusal of [
-    { name: "a tick refused because another tab filled the cap", elsewhere: () => markElsewhere(9), alert: FULL },
+    { name: "a tick refused because another tab filled the cap", elsewhere: fillElsewhere, alert: FULL },
     { name: "a tick on a search another tab deleted", elsewhere: () => deleteElsewhere(2), alert: NOT_FOUND },
   ]) {
     test(`${refusal.name} says why, puts the box back and leaves focus on it`, async ({ page }) => {

@@ -8,7 +8,7 @@ namespace Jobbliggaren.Architecture.Tests;
 /// ADR 0188 (#2265) — the web mirrors the cap of quick links to decide whether to offer "Lägg till som snabblänk"
 /// before the API refuses with 409. The two numbers are pinned equal, so a cap changed on one side cannot leave the
 /// other offering an add the API refuses, or hiding one it accepts. The 409's code is pinned the same way: the web tells
-/// "the three are taken" from a lost race by it, and a renamed code would turn every full answer into "try again".
+/// "every link is taken" from a lost race by it, and a renamed code would turn every full answer into "try again".
 /// </summary>
 public class QuickLinkCapWireContractTests
 {

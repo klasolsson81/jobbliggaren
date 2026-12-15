@@ -647,9 +647,8 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
 
     // Every click and X runs the per-ad UPDATE over the user's hits of one ad, and ix_company_watch_criterion_ad_hits_user_jobad
     // exists for it. The statements are the marker's own, captured as EF sends them, then EXPLAINed (never ANALYZEd) in a
-    // transaction that is rolled back, with sequential scans priced out as CompanyWatchBrowseQueryPlanTests does: a fixture
-    // this small makes a sequential scan the cheapest plan, so what the pin holds is that the statement's shape is one the
-    // index serves.
+    // transaction that is rolled back, with sequential scans forbidden and every other index on the table dropped inside it,
+    // so the plan answers whether the index can serve both equalities, never which index the planner would choose.
     [Fact]
     public async Task The_per_ad_click_and_X_on_criterion_hits_are_served_by_the_user_jobad_index()
     {
@@ -672,11 +671,15 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
         {
             statement.Text.StartsWith("UPDATE company_watch_criterion_ad_hits", StringComparison.OrdinalIgnoreCase)
                 .ShouldBeTrue(statement.Text);
-            var plan = await ExplainAsync(scope, statement);
-            plan.Contains(index, StringComparison.Ordinal).ShouldBeTrue(
-                $"The per-ad write is not served by {index}: every click and X would then read the user's whole stock of "
-                + $"hits.{Environment.NewLine}Statement:{Environment.NewLine}{statement.Text}{Environment.NewLine}"
-                + $"Plan:{Environment.NewLine}{plan}");
+            var plan = await ExplainAsync(scope, statement, index);
+            var failure = $"The per-ad write is not served by {index}: every click and X would then read the user's whole "
+                + $"stock of hits.{Environment.NewLine}Statement:{Environment.NewLine}{statement.Text}{Environment.NewLine}"
+                + $"Plan:{Environment.NewLine}{plan}";
+            plan.Contains(index, StringComparison.Ordinal).ShouldBeTrue(failure);
+            plan.Split(Environment.NewLine)
+                .Any(line => line.Contains("Index Cond:", StringComparison.Ordinal)
+                    && line.Contains("job_ad_id", StringComparison.Ordinal))
+                .ShouldBeTrue(failure);
         }
     }
 
@@ -796,17 +799,41 @@ public class NotificationFeedCriterionSourceTests(ApiFactory factory)
     }
 
     /// <summary>
-    /// EXPLAIN of a captured write, never ANALYZE, inside a transaction that is rolled back, with sequential scans priced
-    /// out (the mechanism of <c>CompanyWatchBrowseQueryPlanTests.ExplainMaterialisedAsync</c>).
+    /// EXPLAIN of a captured write, never ANALYZE, inside a transaction that is rolled back. Sequential scans are forbidden
+    /// and every index on the table but <paramref name="servingIndex"/> and those backing a constraint is dropped, read
+    /// from the catalog.
     /// </summary>
-    private static async Task<string> ExplainAsync(IServiceScope scope, WriteStatement statement)
+    private static async Task<string> ExplainAsync(IServiceScope scope, WriteStatement statement, string servingIndex)
     {
         await using var db = NewContext(scope);
         var connection = (NpgsqlConnection)db.Database.GetDbConnection();
         await connection.OpenAsync(Ct);
         await using var transaction = await connection.BeginTransactionAsync(Ct);
-        await using (var guc = new NpgsqlCommand("SET LOCAL enable_seqscan = off;", connection, transaction))
+        await using (var guc = new NpgsqlCommand(
+            "SET LOCAL enable_seqscan = off; SET LOCAL lock_timeout = '5s';", connection, transaction))
             await guc.ExecuteNonQueryAsync(Ct);
+
+        var drops = new List<string>();
+        await using (var rivals = new NpgsqlCommand(
+            """
+            SELECT format('DROP INDEX %s', i.indexrelid::regclass)
+            FROM pg_index i
+            WHERE i.indrelid = 'company_watch_criterion_ad_hits'::regclass
+              AND i.indexrelid <> CAST(@serving AS regclass)
+              AND NOT EXISTS (SELECT 1 FROM pg_constraint c WHERE c.conindid = i.indexrelid)
+            """, connection, transaction))
+        {
+            rivals.Parameters.AddWithValue("serving", servingIndex);
+            await using var reader = await rivals.ExecuteReaderAsync(Ct);
+            while (await reader.ReadAsync(Ct))
+                drops.Add(reader.GetString(0));
+        }
+
+        foreach (var drop in drops)
+        {
+            await using var command = new NpgsqlCommand(drop, connection, transaction);
+            await command.ExecuteNonQueryAsync(Ct);
+        }
 
         await using var explain = new NpgsqlCommand("EXPLAIN " + statement.Text, connection, transaction);
         explain.Parameters.AddRange(statement.Parameters.Select(p => p.Clone()).ToArray());

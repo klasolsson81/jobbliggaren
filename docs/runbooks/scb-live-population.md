@@ -27,8 +27,9 @@ One run reads the whole register, legal form by legal form:
    register's, some entity has a legal form the table does not list, and the run is marked
    incomplete.
 4. `juridiskaenheter/juridiskform/{code}/full`, page by page on SCB's cursor, for every legal form
-   **except 10 (natural persons) and 91 (estates)**. Of those two the run asks for a count and
-   nothing else. No request for the register unfiltered is ever made.
+   **except 10 (natural persons), 21 (enkla bolag), 22 (partrederier) and 91 (estates)**. Of
+   those four the run asks for a count and nothing else. No request for the register unfiltered is
+   ever made.
 5. `api-info` again. A dataset date that changed during the walk marks the run incomplete.
 
 What keeps a run safe:
@@ -42,9 +43,15 @@ What keeps a run safe:
 - **No false deregistration.** The deregister sweep runs only after a complete run. Anything that
   makes a run incomplete (a failed legal form, a count that does not match the rows received, a row
   of another legal form than the one asked for, a response this build does not read) skips it.
-- **No natural persons.** Legal forms 10 and 91 are never requested. `ScbLegalEntityFilter`
-  drops a row whose org.nr is personnummer-shaped, whose own
-  legal form is 10 or 91, or whose `peOrgNr` is not a legal entity's. A run in which the filter
+- **Rows of forms 21 and 22 stored before they were excluded.** A table filled before
+  2026-12-15 holds them, and the table has no legal-form column to find them by. The first complete
+  run that leaves the two forms out does not refresh those rows, so its sweep marks them
+  Deregistered and its `deregistered` count includes them. Klas decided on 2026-12-15 that they are
+  deleted; the selection, the count it must match and when it runs are in ADR 0198, Amendment
+  2026-12-15, point 6.
+- **No natural persons.** Legal forms 10, 21, 22 and 91 are never requested.
+  `ScbLegalEntityFilter` drops a row whose org.nr is personnummer-shaped, whose own legal form is
+  one of the four, or whose `peOrgNr` is not a legal entity's. A run in which the filter
   drops more rows than `ScbSweepGate.MaxFilterExclusions` does not sweep.
 - **No retry of the job.** `AutomaticRetry(Attempts = 0)`: a failed run lands in **Failed**
   (`GET /api/v1/admin/jobs/failed`). Recovery is the next weekly run or a deliberate re-trigger.
@@ -149,7 +156,7 @@ date. A `stops here` line (5722) instead means SCB refused the key or the rate; 
 ### When it ends
 
 - **5719**, one line per legal form: SCB's count, the rows received, and what the filter dropped,
-  by cause. Forms 10 and 91 show their count and `fetched=0`.
+  by cause. Forms 10, 21, 22 and 91 show their count and `fetched=0`.
 - **5714**, only when the extract was incomplete: the status that stopped it, failed legal forms,
   reconciliation gaps, misrouted rows, unreadable rows.
 - **5713**, only when the sweep was skipped, with the reason.
@@ -180,9 +187,9 @@ second check prints a number above 0, count the lines per logger before reading 
 
 ### If a walked legal form reports `excludedPnr` above 0
 
-Stop and report it. Legal forms other than 10 and 91 are not expected to hold personnummer-shaped
-org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the form to
-`ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
+Stop and report it. Legal forms other than the four excluded ones are not expected to hold
+personnummer-shaped org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the
+form to `ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
 silently is the failure this check exists to stop.
 
 ### Verification queries (psql against the dev DB)

@@ -1,7 +1,7 @@
 # ADR 0198 — The company register's weekly SCB sync reads SCB's API-key API one legal form at a time on SCB's cursor: ADR 0091's certificate channel, quota basis, exclusion set and count-then-slice traversal are replaced, a 401, 403 or 429 stops the whole run, and what the guards cannot see is named
 
 **Date:** 2026-12-15
-**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12).
+**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end.
 **Deciders:** Klas Olsson (controller and product owner: issue #2403, and the SCB terms he accepted at the BankID registration on 2026-09-30 and supplied in the chat on 2026-12-14) ·
 `senior-cto-advisor` (plan-round verdicts 0–9 and the addendum of 2026-12-14, `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`; verdict 8 chose this form; report-only, local and gitignored) ·
 `security-auditor` (the plan read with conditions B1–B6 and M1–M6, `docs/reviews/2026-12-14-2403-plan-security-auditor.md`; the answer on the count paths, `docs/reviews/2026-12-14-2403-plan-security-auditor-b2-clarification.md`; the terms review, `docs/reviews/2026-12-14-2403-terms-review-security-auditor.md`; all local and gitignored) ·
@@ -271,3 +271,45 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 - `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`, `…-plan-security-auditor.md`, `…-plan-security-auditor-b2-clarification.md`, `…-terms-review-security-auditor.md`, `…-plan-dotnet-architect.md` (local, gitignored).
 - `docs/research/scb-api/afr-openapi-v1.read-2026-12-14.json` (SHA-256 beginning `414af83f`) and `docs/research/scb-api/afr-terms-of-use.accepted-2026-09-30.received-2026-12-14.md` (local, gitignored).
 - `docs/runbooks/scb-live-population.md`; `docs/research/2026-12-15-2403-dpia-addendum-draft.md` (draft, unsigned).
+
+---
+
+## Amendment 2026-12-15 — legal forms 21 and 22 are counted and never fetched (#2403)
+
+**Status:** Accepted 2026-12-15 (amendment to ADR 0198). It supersedes the sentences named under point 2 and nothing else; ADR 0198 remains **Accepted**. The text above is not edited, except for the pointer on the Status line.
+**Source:** Klas, 2026-12-15, answering escalation 2 of `security-auditor`'s review of PR #2415 (`docs/reviews/2026-12-15-2403-pr-security-auditor.md`, local and gitignored): "A, hämta inte". Alternative (A) of that escalation is chosen.
+
+1. **The decision.** Legal forms 21 (enkla bolag) and 22 (partrederier) are not fetched, exactly as 10 and 91 are not: the run counts them and does nothing more. The reason is `security-auditor`'s: neither form is a legal person, so recital 14 of the GDPR does not cover their rows, and a row's name can be its members' own names. The register's ground is legal persons.
+
+2. **What it supersedes.** The excluded set is {10, 21, 22, 91}. Where this ADR names it as {10, 91} or as "legal forms 10 and 91" it now reads {10, 21, 22, 91}: the Decision paragraph; the third bullet of D2; the "Never requested" paragraph of D3; guard 4 of D5; Alt A; the first Negative consequence. Context point 3 describes what SCB's filters cannot say and is not changed. D3's paragraph "Forms other than 10 and 91 are traversed" no longer holds for 21, which is not walked; 31 and 49 are still walked, as that paragraph says. The recording tool never requests 21, 31 and 49, and now not 22 either.
+
+3. **What changed in the code.** `ScbExcludedLegalForms` grows from {10, 91} to {10, 21, 22, 91} (the constants `SimplePartnerships = "21"` and `ShippingPartnerships = "22"`). Nothing else in `src/` changed in behaviour:
+   - `ScbTraversedLegalForm` cannot be made for an excluded code, so `ScbAfrPaths.LegalFormPage` cannot be built for 21 or 22.
+   - The client still counts every legal form in SCB's code table, the excluded ones included, so the count-sum check of D3 is unchanged.
+   - Guard 4 of `ScbLegalEntityFilter` now also drops a row stating 21 or 22 (`RowsExcludedLegalForm`).
+
+4. **What pins it.** Taking 21 out of the set turns 24 tests red and taking 22 out turns 23 red (both mutations run by the driving session, 2026-12-15):
+   - `ScbAfrPathsTests.AnExcludedLegalForm_CanBecomeACountPath_AndNothingElse`, for 21 and 22.
+   - `ScbCompanyRegisterClientTraversalTests`, the traversal against the simulated SCB: its register now holds forms 21 and 22, and its request list pins `21/count` and `22/count` and no page path for either.
+   - `ScbLegalEntityFilterTests`: guard 4, whose state is declared unreachable in the form AGENTS.md §5 Tests asks for, and the exact-set test.
+   - `ScbRecordedAnswersTests`: SCB's recorded code table names 21 "Enkla bolag" and 22 "Partrederier"; 35 codes, 31 walked.
+
+5. **The rows already stored.** `company_register` has no legal-form column. It already holds rows of forms 21 and 22: SCB counted 7 868 and 178, and the dev run of 2026-12-15 fetched them all (*Measured values*). A run no longer refreshes them, so the first complete run after this change sweeps them to Deregistered (D7 of 0091 as amended 2026-12-14; the gate is D6 here). They then drop out of `/foretag/sok` and the Branschbevakning lists, which read `status = 'Active'`. `CompanyRegisterNameReader` does not filter on status, so a followed one keeps a resolvable name.
+   - The floors need no change. They compare rows persisted, and the dev baseline is 1 187 282 upserted, so the next complete run upserts about 8 046 fewer (about 0.7 %), far above the relative floor (0.80) and the absolute floor (500 000).
+   - `MaxFilterExclusions` stays `0` and is not touched: a row that is never requested never reaches the filter.
+   - On the box nothing happens until activation. `ScbRegister:Enabled` is false there, no key is held, and the table is the frozen copy of 2026-07-11, which holds the same forms. Its first activated complete run sweeps them likewise.
+
+6. **The stored rows are deleted** (Klas, 2026-12-15, answering `security-auditor`'s escalation in her review of the PR for this amendment, `docs/reviews/2026-12-15-2432-pr-security-auditor.md`: alternative (a)). Nothing in that PR deletes them; the procedure is hers:
+   - **Dev.** After the first complete run at this amendment's head, with the sweep applied, the rows of the two forms are the rows still stamped with the run of 2026-12-15 (`synced_at = 2026-12-15 07:16:09.399899+00`): that run stored 7 868 + 178 = 8 046 of them and its filter dropped none. They are deleted only if that count is exactly 8 046; otherwise nothing is deleted and only the count is reported.
+   - **Box.** No stamp singles the rows out in the frozen copy. The key is the org.nr set verified in dev, copied machine to machine and never printed (CLAUDE.md §9.2). The deletion happens at the box's activation and needs Klas's GO.
+   - Rows of 21 and 22 that left SCB's dataset between July and the dev run are not in that set; they belong with the form-91 rows of D12 ("Rows already in the table"), which are still open and unchanged.
+
+7. **Measured values.** That section records a run made before this amendment and is not edited: its table shows 21 and 22 fetched, and its 33 walked forms and 1 187 282 rows are what that head fetched. A run at this amendment's head walks 31 forms.
+
+8. **Docs that follow, in the same PR.** `docs/runbooks/scb-live-population.md` (§0 and its 5719 and excludedPnr lines); `tools/scb-afr-recording/README.md` and `record.sh`. The processing-register entry (`docs/runbooks/gdpr-processing-register.md`) and the DPIA addendum draft (`docs/research/2026-12-15-2403-dpia-addendum-draft.md`) are local and gitignored; their wording belongs to `security-auditor` and this amendment does not touch it.
+
+### References
+
+- [#2403](https://github.com/klasolsson81/jobbliggaren/issues/2403), which stays open until the box's activation · PR #2415 (the swap, merged as `ee0be30a0`) · the PR for this amendment.
+- `docs/reviews/2026-12-15-2403-pr-security-auditor.md` (local, gitignored).
+- `src/Jobbliggaren.Infrastructure/CompanyRegister/ScbExcludedLegalForms.cs`.

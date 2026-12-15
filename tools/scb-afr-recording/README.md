@@ -17,7 +17,7 @@ run by hand, rarely: when the fixtures are first made, and when SCB's contract h
 | `form-84-page-1`, `form-84-page-2` | the same with `limit=5` and SCB's cursor | reduced |
 
 Legal form 84 is the regions: public bodies, a few dozen of them. The script never requests legal
-form 10, 91, 21, 31 or 49, the register unfiltered, a single entity by number or name, or a
+form 10, 21, 22, 31, 49 or 91, the register unfiltered, a single entity by number or name, or a
 workplace. Do not add such a call.
 
 ## What "reduced" means

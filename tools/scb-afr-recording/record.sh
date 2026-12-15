@@ -12,7 +12,7 @@ set -euo pipefail
 export LC_ALL=C
 
 BASE_URL='https://apiafr.scb.se/v1'
-LEGAL_FORM='84' # Regioner: public bodies, a few dozen entities. Never 10, 91, 21, 31 or 49.
+LEGAL_FORM='84' # Regioner: public bodies, a few dozen entities. Never 10, 21, 22, 31, 49 or 91.
 MAX_COUNT_BYTES=4096
 
 key_file="${SCB_AFR_KEY_FILE:-$HOME/.jbl-escrow/scb-afr-api-key.txt}"

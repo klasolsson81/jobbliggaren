@@ -726,7 +726,7 @@ G0 is Klas's rule: `nonEmptyToEmpty` above zero, for skills or for occupations, 
 
 *Run gates* gains one gate, which holds only while Klas's answer is open. The runbook numbers it 7 under "Before a run", and this ADR's own list is numbered differently.
 
-> **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197's Amendment 2026-12-15 carries Klas's answer to G0's occupation half.**
+> **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to G0's occupation half.**
 
 A run needs Klas's own GO in any case (*Run gates* 1), and his GO for the second run is spent: it covers no later run. When his answer is recorded, the gate is deleted from the runbook in one edit.
 

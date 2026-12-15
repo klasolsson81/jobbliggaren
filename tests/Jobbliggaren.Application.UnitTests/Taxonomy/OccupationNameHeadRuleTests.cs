@@ -99,4 +99,13 @@ public sealed class OccupationNameHeadRuleTests
 
         other.HeadsOf("Föreståndare exempelcamping/stugby").ShouldBe(["Föreståndare exempelcamping", "stugby"]);
     }
+
+    // Declared unreachable: the loader refuses both before it builds the rule.
+    [Fact]
+    public void TheRule_RefusesAnEmptySeparator() =>
+        Should.Throw<ArgumentException>(() => new OccupationNameHeadRule("", true, [", "]));
+
+    [Fact]
+    public void TheRule_RefusesAnEmptyQualifierOpener() =>
+        Should.Throw<ArgumentException>(() => new OccupationNameHeadRule("/", true, [", ", ""]));
 }

@@ -29,7 +29,7 @@ recompute or store anything for a user: an earlier import keeps the proposals it
    they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two
    releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06
    line.
-7. **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197's Amendment 2026-12-15 carries Klas's answer to
+7. **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to
    G0's occupation half.** The answer is open on 2026-12-15. When it is recorded, delete this item.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it

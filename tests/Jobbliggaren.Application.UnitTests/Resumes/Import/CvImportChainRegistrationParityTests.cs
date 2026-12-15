@@ -54,7 +54,8 @@ public class CvImportChainRegistrationParityTests
             .Single(d => d.ServiceType == typeof(OccupationNameHeadRule));
 
         descriptor.ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>()
-            .HeadsOf("Exempelledare, exempeltjänst/Exempelchef").ShouldBe(["Exempelledare", "Exempelchef"]);
+            .HeadsOf("Exempelledare, exempeltjänst/Exempelchef: exempel/1:e Exempelskötare (inom exempel)/Föreståndare exempelcamping/stugby")
+            .ShouldBe(["Exempelledare", "Exempelchef", "1:e Exempelskötare", "Föreståndare exempelcamping/stugby"]);
     }
 
     // An instance, built from the committed artefact when the module is called: a malformed artefact

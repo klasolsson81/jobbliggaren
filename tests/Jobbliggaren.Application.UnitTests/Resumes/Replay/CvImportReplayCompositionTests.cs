@@ -65,7 +65,9 @@ public class CvImportReplayCompositionTests
     public void TheContainer_HoldsTheLoadedOccupationHeadRule()
     {
         Compose().Single(descriptor => descriptor.ServiceType == typeof(OccupationNameHeadRule))
-            .ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>();
+            .ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>()
+            .HeadsOf("Exempelledare, exempeltjänst/Exempelchef: exempel/1:e Exempelskötare (inom exempel)/Föreståndare exempelcamping/stugby")
+            .ShouldBe(["Exempelledare", "Exempelchef", "1:e Exempelskötare", "Föreståndare exempelcamping/stugby"]);
     }
 
     [Theory]

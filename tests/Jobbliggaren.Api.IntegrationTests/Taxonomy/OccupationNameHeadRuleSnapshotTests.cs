@@ -31,6 +31,18 @@ public sealed class OccupationNameHeadRuleSnapshotTests
         names.Where(n => n.Heads.Count == 0).Select(n => n.Name).ShouldBeEmpty();
     }
 
+    [Fact]
+    public async Task EveryAlternative_HasAHead()
+    {
+        var names = await ReadEveryNameAsync();
+
+        names
+            .Where(n => n.Heads.Count != 1 + Enumerable.Range(0, n.Name.Length)
+                .Count(i => n.Name[i] == '/' && (i + 1 == n.Name.Length || !char.IsLower(n.Name[i + 1]))))
+            .Select(n => n.Name)
+            .ShouldBeEmpty();
+    }
+
     // A head with no lexeme admits nothing, so its alternative could never be reached by the stemmed pass.
     [Fact]
     public async Task EveryHead_HasALexeme()

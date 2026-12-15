@@ -7,8 +7,8 @@ namespace Jobbliggaren.Application.UnitTests.Taxonomy;
 
 /// <summary>
 /// #2367 — declared unreachable: the committed artefact is well-formed, which
-/// <see cref="OccupationNameHeadRuleArtefactTests"/> pins through the real <c>Load()</c>. The streams
-/// below assert how the loader degrades if that broke: a malformed artefact stops the load.
+/// <see cref="OccupationNameHeadRuleArtefactTests"/> pins through the real <c>Load()</c>. The malformed
+/// streams below assert how the loader degrades if that broke: a malformed artefact stops the load.
 /// </summary>
 public sealed class OccupationNameHeadRuleLoaderTests
 {

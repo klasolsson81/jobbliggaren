@@ -96,7 +96,7 @@ The algorithm (split, cut, stem, containment, the empty-head guard) is code; the
 - **`Infrastructure/Taxonomy`.** `OccupationNameHeadRule` is an internal sealed type whose method `HeadsOf(string label)` is pure and takes no analyzer, so it is unit-testable without a database, like `OccupationSearchRule`.
 - **The deriver** takes the rule as a constructor parameter. It stems each head inside its existing lazy `BuildAsync` and keeps the lexemes of each head on its `NameEntry` (`HeadLexemes`). Each reader builds its own view (ADR 0180 D2), and the lifetime is the deriver's own cache: lazy, retried on a fault, a process singleton. There is no second cache.
 - **Unchanged:** `OccupationNameIndex` (ADR 0180 D2: it holds no lexemes and no tokens) and the port `IOccupationCodeDeriver`'s members.
-- **Two meanings of "head".** This head is not the picker's. `OccupationSearchRule.HeadWordSpelling` reads the first word of a typed term for the occupation search (ADR 0180). `OccupationSearchLayerTests.Nothing_on_the_search_path_depends_on` now names the head-rule type and its loader, so neither takes a logger or an `HttpClient`.
+- **Two meanings of "head".** This head is not the picker's. `OccupationSearchLayerTests.Nothing_on_the_search_path_depends_on` now names the head-rule type and its loader, so neither takes a logger or an `HttpClient`.
 - **Beyond `Infrastructure/Taxonomy`** the change touches three things: the one registration line in `CvImportChainRegistration.cs`, the one `EmbeddedResource` item in the Infrastructure project file, and the deletion of three false comments (*What survives this ADR*).
 
 ### D5 — What was measured
@@ -238,7 +238,7 @@ How a replay line is read across this change is ADR 0197's Amendment 2026-12-15 
   - `OccupationNameHeadRuleArtefactTests`: the lapse (`TheRule_WasReadAgainstTaxonomyVersion30`), the digest (`TheRule_IsTheRecordedOne`), and that the committed file loads through the real loader.
   - `OccupationNameHeadRuleLoaderTests`: the loader's refusals, naming the rule.
   - `OccupationNameHeadRuleTests`: the parse, one test per name convention, over invented labels that mirror each convention, so they survive a snapshot refresh.
-  - `OccupationCodeDeriverHeadPredicateTests`: the predicate over lexeme sets, including that a head with no lexeme and a name with no head admit no field.
+  - `OccupationCodeDeriverHeadPredicateTests`: the predicate over lexeme sets.
   - `TaxonomyConceptIdGrammarTests.TheAssetLeftOut_NamesNoConcept`: the rule file names no concept id.
 - **`Jobbliggaren.Api.IntegrationTests`:**
   - `OccupationCodeDeriverHeadBoundTests` (the real deriver over the seeded snapshot): by concept id, in both directions. Fields that share a stem but hold no whole head do not reach the name's group, fields that hold a whole head reach it through the stemmed pass, an exact name is still an exact match, and `DeriveManyAsync` reads each field against the bound on its own.

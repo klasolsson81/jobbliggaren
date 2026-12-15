@@ -6,11 +6,6 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// qualifier after its head ("Projektledare, social inriktning"). The separator and the qualifier
 /// openers come from the committed <c>occupation-head-rule.v1.json</c>, read by
 /// <see cref="OccupationNameHeadRuleLoader"/>.
-///
-/// <para>
-/// This head is not the picker's: <see cref="OccupationSearchRule"/> reads the first word of a typed
-/// term, for the occupation search (ADR 0180).
-/// </para>
 /// </summary>
 internal sealed class OccupationNameHeadRule
 {
@@ -23,9 +18,14 @@ internal sealed class OccupationNameHeadRule
         bool alternativeContinuesWhenLowercaseFollowsSeparator,
         IEnumerable<string> qualifierOpeners)
     {
+        ArgumentException.ThrowIfNullOrEmpty(alternativeSeparator);
+
         _alternativeSeparator = alternativeSeparator;
         _alternativeContinuesWhenLowercaseFollowsSeparator = alternativeContinuesWhenLowercaseFollowsSeparator;
         _qualifierOpeners = [.. qualifierOpeners];
+
+        if (Array.Exists(_qualifierOpeners, string.IsNullOrEmpty))
+            throw new ArgumentException("A qualifier opener is empty.", nameof(qualifierOpeners));
     }
 
     /// <summary>

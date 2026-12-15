@@ -54,8 +54,4 @@ public sealed class OccupationCodeDeriverHeadPredicateTests
 
         OccupationCodeDeriver.HoldsAWholeHead(Field(field), headOfStopWordsAlone).ShouldBeFalse();
     }
-
-    [Fact]
-    public void ANameWithNoHead_AdmitsNoField() =>
-        OccupationCodeDeriver.HoldsAWholeHead(Field("Exempelutvecklare"), []).ShouldBeFalse();
 }

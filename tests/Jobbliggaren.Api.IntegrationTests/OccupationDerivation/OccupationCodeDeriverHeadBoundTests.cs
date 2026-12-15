@@ -75,6 +75,21 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
         return name.GroupConceptId;
     }
 
+    private static readonly LocalTextAnalyzer Analyzer = NewAnalyzer();
+
+    private static readonly OccupationNameHeadRule Rule = OccupationNameHeadRuleLoader.Load();
+
+    private static HashSet<string> LexemesOf(string text) =>
+        Analyzer.ToLexemes(text, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
+
+    private static int Overlap(HashSet<string> fieldLexemes, string occupationName) =>
+        LexemesOf(occupationName).Count(fieldLexemes.Contains);
+
+    private static bool HoldsAWholeHeadOf(HashSet<string> fieldLexemes, string occupationName) =>
+        OccupationCodeDeriver.HoldsAWholeHead(
+            fieldLexemes,
+            [.. Rule.HeadsOf(occupationName).Select(head => Analyzer.ToLexemes(head, TextLanguage.Swedish))]);
+
     // The field and the name share a stem that passes the spread gate, and the stem is a qualifier of
     // the name or the tail of its compound. The rows are the shapes of #2367 and of the three name
     // conventions a head reading can get wrong: a qualifier after ": ", an ordinal's colon, and a slash
@@ -141,6 +156,61 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
         candidate.MatchKind.ShouldBe(OccupationMatchKind.StemmedTokenOverlap);
     }
 
+    [Theory]
+    [InlineData("Projektledare på Exempelbolaget")]
+    public async Task AFieldThatHoldsAWholeHeadButSharesOnlyScatteredStems_IsStillDroppedByTheSpreadGate(string field)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deriver = NewDeriver();
+        var spread = await deriver.GetGroupSpreadAsync(ct);
+        var fieldLexemes = LexemesOf(field);
+
+        var groupsOfNamesTheSpreadGateAloneDrops = _oracle.Names
+            .Where(name =>
+            {
+                var shared = LexemesOf(name.NameLabel).Where(fieldLexemes.Contains).ToList();
+                return shared.Count > 0
+                    && shared.TrueForAll(lexeme => spread.GetValueOrDefault(lexeme) >= OccupationCodeDeriver.MaxGroupSpread)
+                    && HoldsAWholeHeadOf(fieldLexemes, name.NameLabel);
+            })
+            .Select(name => name.GroupConceptId)
+            .ToHashSet(StringComparer.Ordinal);
+        groupsOfNamesTheSpreadGateAloneDrops.ShouldNotBeEmpty(
+            "the field must hold a whole head of a name it shares only scattered stems with, or the row proves nothing");
+
+        var result = await deriver.DeriveAsync(field, ct);
+
+        result.Candidates.Select(c => c.OccupationGroupConceptId)
+            .Where(groupsOfNamesTheSpreadGateAloneDrops.Contains)
+            .ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Kock på Exempelkrogen")]
+    public async Task AStemmedCandidate_CitesANameWhoseHeadTheFieldHolds(string field)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deriver = NewDeriver();
+        var spread = await deriver.GetGroupSpreadAsync(ct);
+        var fieldLexemes = LexemesOf(field);
+
+        var stemmed = (await deriver.DeriveAsync(field, ct)).Candidates
+            .Where(c => c.MatchKind == OccupationMatchKind.StemmedTokenOverlap)
+            .ToList();
+
+        stemmed
+            .Where(cited => _oracle.Names.Any(rival =>
+                rival.GroupConceptId == cited.OccupationGroupConceptId
+                && !HoldsAWholeHeadOf(fieldLexemes, rival.NameLabel)
+                && LexemesOf(rival.NameLabel).Any(lexeme =>
+                    fieldLexemes.Contains(lexeme) && spread.GetValueOrDefault(lexeme) < OccupationCodeDeriver.MaxGroupSpread)
+                && (Overlap(fieldLexemes, rival.NameLabel) > Overlap(fieldLexemes, cited.MatchedOn)
+                    || (Overlap(fieldLexemes, rival.NameLabel) == Overlap(fieldLexemes, cited.MatchedOn)
+                        && string.CompareOrdinal(rival.NameLabel, cited.MatchedOn) < 0))))
+            .ShouldNotBeEmpty("a name the bound drops must outrank the cited name in its group, or the row proves nothing");
+        stemmed.ShouldAllBe(cited => HoldsAWholeHeadOf(fieldLexemes, cited.MatchedOn));
+    }
+
     // An exact occupation name is found by the first pass, which the head bound does not read.
     [Theory]
     [InlineData("Devops utvecklare")]
@@ -172,5 +242,34 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
         var groups = result.Candidates.Select(c => c.OccupationGroupConceptId).ToList();
         groups.ShouldContain(kept);
         groups.ShouldNotContain(splitHead);
+    }
+
+    [Fact]
+    public async Task DeriveManyAsync_AMatchTheBoundDrops_DoesNotSetTheGroupsSourceOrder()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        const string droppedField = "Systemutveckling med inriktning mot webb";
+        var first = _oracle.Names.Single(n => n.NameLabel == "Undersköterska, hemtjänst, äldreboende och habilitering");
+        var later = _oracle.Names.Single(n => n.NameLabel == "Projektledare, social inriktning");
+        var deriver = NewDeriver();
+
+        var spread = await deriver.GetGroupSpreadAsync(ct);
+        var fieldLexemes = LexemesOf(droppedField);
+        LexemesOf(later.NameLabel)
+            .Where(fieldLexemes.Contains)
+            .ShouldContain(
+                lexeme => spread.GetValueOrDefault(lexeme) < OccupationCodeDeriver.MaxGroupSpread,
+                "the first field must share a stem with the later name that passes the spread gate, or the test proves nothing");
+        string.CompareOrdinal(later.GroupLabel, first.GroupLabel).ShouldBeLessThan(
+            0, "the later name's group must sort before the first name's by label, or the order below is the label's");
+
+        var result = await deriver.DeriveManyAsync([droppedField, first.NameLabel, later.NameLabel], ct);
+
+        result.Candidates.Single(c => c.OccupationGroupConceptId == first.GroupConceptId)
+            .MatchKind.ShouldBe(OccupationMatchKind.ExactOccupationName);
+        result.Candidates.Single(c => c.OccupationGroupConceptId == later.GroupConceptId)
+            .MatchKind.ShouldBe(OccupationMatchKind.ExactOccupationName);
+        var groups = result.Candidates.Select(c => c.OccupationGroupConceptId).ToList();
+        groups.IndexOf(first.GroupConceptId).ShouldBeLessThan(groups.IndexOf(later.GroupConceptId));
     }
 }

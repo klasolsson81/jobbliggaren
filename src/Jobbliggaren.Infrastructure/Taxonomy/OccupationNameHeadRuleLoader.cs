@@ -51,6 +51,7 @@ internal static class OccupationNameHeadRuleLoader
             throw new InvalidOperationException("The occupation head rule lists no qualifierOpeners.");
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
+        var validated = new List<string>(openers.Count);
         for (var index = 0; index < openers.Count; index++)
         {
             var position = index.ToString(CultureInfo.InvariantCulture);
@@ -59,9 +60,10 @@ internal static class OccupationNameHeadRuleLoader
                 throw new InvalidOperationException($"The occupation head rule has an empty qualifier opener at entry {position}.");
             if (!seen.Add(opener))
                 throw new InvalidOperationException($"The occupation head rule repeats a qualifier opener at entry {position}.");
+            validated.Add(opener);
         }
 
-        return new OccupationNameHeadRule(file.AlternativeSeparator, continues, openers!);
+        return new OccupationNameHeadRule(file.AlternativeSeparator, continues, validated);
     }
 
     private sealed record ArtefactFile(

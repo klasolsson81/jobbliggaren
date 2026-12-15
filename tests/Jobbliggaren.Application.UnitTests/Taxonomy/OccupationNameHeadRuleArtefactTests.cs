@@ -55,6 +55,18 @@ public sealed class OccupationNameHeadRuleArtefactTests
     }
 
     [Fact]
+    public void TheArtefact_HoldsEachKeyOfTheDigestOnceAndNoOther()
+    {
+        using var artefact = JsonDocument.Parse(Infrastructure(ArtefactResourceName));
+
+        artefact.RootElement.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal).ShouldBe(
+        [
+            "alternativeContinuesWhenLowercaseFollowsSeparator", "alternativeSeparator", "qualifierOpeners",
+            "ruleVersion", "taxonomyVersion",
+        ]);
+    }
+
+    [Fact]
     public void TheCommittedArtefact_LoadsThroughTheRealLoader()
     {
         OccupationNameHeadRuleLoader.Load()

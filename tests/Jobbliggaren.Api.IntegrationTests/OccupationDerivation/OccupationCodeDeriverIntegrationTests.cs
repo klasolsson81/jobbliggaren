@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Api.IntegrationTests.Taxonomy;
 using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Infrastructure.Persistence;
@@ -406,8 +407,8 @@ public sealed class OccupationCodeDeriverIntegrationTests : IAsyncLifetime
     // (f) Tier 1 multi-signal — DeriveManyAsync over a UNION of source titles
     //     (Klas 2026-06-21, CTO Decision 6). The caller passes titles in PRIORITY
     //     order (education FIRST, then work history). Candidates from earlier titles
-    //     rank first WITHIN a match kind; dedupe per ssyk-4 group; companies/schools
-    //     self-filter; total cap = MaxCandidates (25). All against the REAL snapshot.
+    //     rank first WITHIN a match kind; dedupe per ssyk-4 group;
+    //     total cap = MaxCandidates (25). All against the REAL snapshot.
     // =================================================================
 
     // The ssyk-4 group "Mjukvaru- och systemutvecklare m.fl." — the GOLDEN target of
@@ -526,8 +527,6 @@ public sealed class OccupationCodeDeriverIntegrationTests : IAsyncLifetime
     [Fact]
     public async Task DeriveManyAsync_OnlyNonOccupationStrings_ReturnsEmptyCandidates()
     {
-        // Non-occupation strings self-filter (CTO Decision 6.4): a company, a generic
-        // brand, and a school are none of them occupation-name labels → empty union.
         var ct = TestContext.Current.CancellationToken;
         var sut = NewDeriver();
 
@@ -591,25 +590,24 @@ public sealed class OccupationCodeDeriverIntegrationTests : IAsyncLifetime
     public async Task DeriveManyAsync_ManyMatchingTitles_NeverExceedsTotalCap()
     {
         // Total cap (CTO Decision 6.7): the union across MANY titles is still bounded by
-        // MaxCandidates (25) — a long CV cannot fan out the taxonomy. Re-pointed from a
-        // list of generic 1-token titles (now filtered to nothing — the test would pass
-        // vacuously as 0 ≤ 25) to many DISTINCTIVE profession titles that genuinely
-        // produce groups, so the cap is really stressed.
+        // MaxCandidates (25) — a long CV cannot fan out the taxonomy.
         var ct = TestContext.Current.CancellationToken;
         var sut = NewDeriver();
+        var namedGroups = (await OccupationNameOracle.LoadAsync()).Names
+            .GroupBy(name => name.GroupConceptId, StringComparer.Ordinal)
+            .OrderBy(group => group.First().GroupLabel, StringComparer.Ordinal)
+            .Take(30)
+            .ToList();
+        namedGroups.Count.ShouldBeGreaterThan(
+            25, "the titles must name more groups than the cap holds, or the cap is not stressed");
         string[] titles =
         [
-            "Advokat", "Förskollärare", "Arbetsförmedlare", "Mjukvaruutvecklare",
-            "Sjuksköterska", "Barnskötare", "Frisör", "Psykolog", "Tandläkare",
-            "Elektriker", "Snickare", "Svetsare", "Kock", "Veterinär", "Bibliotekarie",
+            .. namedGroups.Select(group => group.Select(name => name.NameLabel).Order(StringComparer.Ordinal).First()),
         ];
 
         var result = await sut.DeriveManyAsync(titles, ct);
 
-        result.Candidates.ShouldNotBeEmpty(
-            "Unionen av distinktiva professionstitlar ska ge kandidater (annars är " +
-            "cap-stressen vakuös — peka om titlarna).");
-        result.Candidates.Count.ShouldBeLessThanOrEqualTo(25,
+        result.Candidates.Count.ShouldBe(25,
             "Unionen över många titlar får aldrig överskrida " +
             "MaxCandidates (25) — bounded cap, DoS-/UX-skydd.");
         // Still deduped per group even at the cap.
@@ -720,9 +718,8 @@ public sealed class OccupationCodeDeriverIntegrationTests : IAsyncLifetime
     }
 
     // The set of ssyk-4 group ids a SINGLE title surfaces (via DeriveAsync against the
-    // real deriver) — used to prove a company/school self-filters (empty set) and to
-    // identify the operatör-only groups for the ordering assertion. The deriver is the
-    // source of truth here (parity with the impl the SUT exercises), not a re-impl.
+    // real deriver). The deriver is the source of truth here (parity with the impl the
+    // SUT exercises), not a re-impl.
     private async Task<HashSet<string>> GroupsReachedByAsync(
         string title, CancellationToken ct)
     {

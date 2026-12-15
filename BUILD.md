@@ -1445,9 +1445,12 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
   `deks/` och bara från lådans egna adresser (Klas 2026-12-01, rad 27c′). OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
   Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
-  kan inte förstöra:** bucketen är oversionerad till bytet på rad 27f′, så lådan kan skriva över
-  varje objekt den kan namnge. Det är `security-auditor`s öppna Major (2026-11-30); lagningen är
-  versionering, och Majorn stängs på rad 27f′:s avläsningar och inte tidigare.
+  kan inte förstöra:** lådan kan skriva över varje objekt den kan namnge. Sedan 2026-12-15 (rad
+  27f′ (1)) är bucketen versionerad, så den ersatta versionen ligger kvar som noncurrent-version
+  under regelns noncurrent-dagar (7 under `main/`, 1 under `deks/`) innan livscykeln tar bort den.
+  Det är `security-auditor`s öppna
+  Major (2026-11-30); lagningen är versionering, och Majorn stängs på rad 27f′:s avläsningar (2)
+  och (3) och inte tidigare.
   **Klas accepterade 2026-08-09 restexponeringen där en återställning från en artefakt äldre än
   en raderingsbegäran återuppväcker användaren** — daterat, och registrerat här därför att båda
   dess andra hemvister är gitignorerade och ett accepterande som bara finns i osynliga filer är

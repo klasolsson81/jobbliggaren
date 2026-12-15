@@ -536,8 +536,9 @@ export, which is what Art. 5(2) accountability asks for, whereas a prune journal
 write about ourselves, and its integrity depends on the very box that would be compromised in the
 scenario that matters.
 The box's credential cannot delete (measured 2026-12-01, `vps-deploy-stack.md` §5 row 27d′).
-**It can still overwrite every object it can name, because the bucket is unversioned until row
-27f′'s switch**, so a compromised box can destroy the backup history.
+**It can still overwrite every object it can name.** Since row 27f′'s switch (2026-12-15) the
+bucket is versioned, so an overwrite leaves the replaced version as a noncurrent version for the
+rule's noncurrent days (7 under `main/`, 1 under `deks/`) before the lifecycle removes it.
 `security-auditor` graded that Major on 2026-11-30; it is open, not accepted, and its repair is
 versioning (row 27f′). The Major closes on row 27f′'s readings, not on the switch, and #197 does
 not close before it.
@@ -568,8 +569,8 @@ Organization `Jobbliggaren`, Project **`jobbliggaren-backup`** (never the defaul
 carries Transactional Email), bucket **`jobbliggaren-backups`**, region **`fr-par`**, endpoint
 `https://s3.fr-par.scw.cloud`, storage class **STANDARD** (Multi-AZ). Versioning was off at
 activation; switching it on is one-way, since a versioned bucket can only be Suspended, never
-returned to unversioned (row 27f′ dates the switch). Object Lock is disabled and is never enabled:
-it cannot be disabled again, and retention set on a copy would keep it past the published bound.
+returned to unversioned. It was switched on 2026-12-15 (row 27f′ (1)). Object Lock is disabled
+and is never enabled: it cannot be disabled again, and retention set on a copy would keep it past the published bound.
 Object Lock *can* be enabled on an existing Scaleway bucket, and `ObjectStorageObjectsWrite`
 carries the retention calls, so the box's key was measured unable to set it (row 27d′). OVH never
 held a backup: its container was read at 0 objects and deleted, with its S3 user, on 2026-12-01.
@@ -578,8 +579,9 @@ held a backup: its container was read at 0 objects and deleted, with its S3 user
 `deploy/backup/scaleway-lifecycle.json` and held by `BackupTargetConfigPinTests`, each filtered by
 **prefix only, never by tag** (the box's write set carries `PutObjectTagging`, so a tag filter
 would put the expiry in the uploader's hand). They were applied and read back
-2026-12-01 without their noncurrent clauses; the file as it stands is applied in the switch
-sitting, lifecycle first (row 27f′):
+2026-12-01 without their noncurrent clauses. The file as it stands was applied and read back on
+2026-12-15, right after versioning was enabled, because the console offers the noncurrent clause
+only on a versioned bucket (row 27f′ (1)):
 
 | Rule | Filter | Action |
 |---|---|---|

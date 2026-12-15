@@ -1441,8 +1441,7 @@ permanent infra aktiveras; listan nedan speglar **beslutad** uppsättning, ADR 0
   lika kort eller kortare regel över `deks/` än över `main/` hade kunnat radera nycklarna före
   ciphertexten). Object Lock **av**, och slås aldrig på. Lådans nyckel **kan inte radera**, mätt som
   effekt 2026-12-01 (`vps-deploy-stack.md` §5 rad 27d′): IAM-applikationen `jobbliggaren-backup` har
-  bara
-  `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
+  bara `ObjectsRead` och `ObjectsWrite`, och bucket-policyn släpper in den bara under `main/` och
   `deks/` och bara från lådans egna adresser (Klas 2026-12-01, rad 27c′). OVH höll aldrig någon backup; containern lästes av till 0 objekt och raderades 2026-12-01.
   Första körningen gick 2026-12-01, och de tre timrarna är aktiverade. ⚠ **Kan inte radera är inte
   kan inte förstöra:** lådan kan skriva över varje objekt den kan namnge. Sedan 2026-12-15 (rad 27f′

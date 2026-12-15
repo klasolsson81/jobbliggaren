@@ -697,8 +697,7 @@ age -d -i <identity-file> verified.dump.age            > deks.dump
 > only when a promotion was interrupted.
 
 > **A NONCURRENT VERSION IS THE OWNER'S BRANCH, AND ONLY AFTER AN OVERWRITE.** An object the box
-> overwrote survives as a noncurrent version for its prefix's noncurrent window (§4 Retention), and
-> only the owner can reach it: the box's key is refused
+> overwrote survives as a noncurrent version, and only the owner can reach it: the box's key is refused
 > every call that names a version (row 27d′). Show versions in the console and download the
 > version itself. **The console lists at most the 1 000 newest versions of a key** and never asks
 > for the next page (measured 2026-12-06). A key showing 1 000 may hide the version wanted: create
@@ -964,9 +963,8 @@ a date is a claim that cannot be told from one that has decayed.
    measured (row 27c′): both prefixes carry a rule with `deks/` outliving `main/`. **The effect
    half is not yet**: nothing has confirmed that objects actually disappear on schedule. Rows 27b′
    and 27f′ own it. **The instrument is the versions view** (the owner's console with versions
-   shown, or `list-object-versions` under the owner's access): an expiry first leaves a delete
-   marker over
-   the old bytes, so a plain listing passes while the bytes remain. Main objects carry a per-run
+   shown, or `list-object-versions` under the owner's access): an expiry first leaves a delete marker
+   over the old bytes, so a plain listing passes while the bytes remain. Main objects carry a per-run
    stamp in their names, so they accumulate and only `main/`'s rules remove them — that reading
    can fail. The `deks/` noncurrent rule becomes observable on a running system too, since each
    night leaves the replaced generation behind. The 90-day rule on the current `deks/` objects

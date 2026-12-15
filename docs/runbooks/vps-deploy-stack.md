@@ -305,6 +305,17 @@ against the newer schema indefinitely, with one Warning line per run as the only
 nothing in `systemctl --failed` — the ID set expires against the *next different* pin, not
 against this one persisting, so removing the key after the incident is the operator's step.
 
+**After a rollback across `AddNotificationMailConsentAndRetireMailPause`** (the refusal names
+`20261215075944_AddNotificationMailConsentAndRetireMailPause`): `migrate` refuses a pin to any
+release from before it with exit 3, and `api`, `worker` and `web` stay `Created`, so old code
+sends no notification mail. The only ways on are exit (1), roll forward, and exit (2), restore
+the pre-migration backup. **`MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that
+contains it**: the older code reads none of the e-mail consent keys, and the master pause it
+did read has been purged, so it would mail accounts that had paused all mail and accounts
+whose e-mail consent is off. Until (1) or (2) is taken, the site is fully down. Measured
+2026-12-15 on local Docker Compose v5.8.1 with the pre-migration image at `b41c9f980`; the
+box's v5.4.0 is not measured, so the caveat above holds.
+
 **Exit 4 today means an unexplained fork.** No migration squash or re-baseline has ever been
 performed in this repo, so a diverged history has no innocent explanation: stop, establish the
 cause, and write **nothing** to `__EFMigrationsHistory` until it is established. A deliberate

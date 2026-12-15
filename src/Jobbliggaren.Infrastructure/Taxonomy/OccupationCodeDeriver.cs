@@ -17,7 +17,8 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// <see cref="MaxGroupSpread"/> distinct ssyk-4 groups) — a stemmed match grounded
 /// solely on a scattered word (the bare "operatör", whose occupation-names fan out
 /// across 7 unrelated groups) is low-precision cross-group fan-out and is dropped
-/// (Klas 2026-06-21; senior-cto-advisor Variant C). Exact hits are never gated.</item>
+/// (Klas 2026-06-21; senior-cto-advisor Variant C). The title must also hold a whole head
+/// of the name (<see cref="HoldsAWholeHead"/>, #2367). Exact hits are never gated.</item>
 /// </list>
 /// Each occupation-name hit carries its ssyk-level-4 yrkesgrupp from the index,
 /// deduplicated per group (strongest evidence kept) and returned as a ranked candidate list:
@@ -32,7 +33,7 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// </para>
 /// </summary>
 internal sealed class OccupationCodeDeriver(
-    OccupationNameIndex index, ITextAnalyzer analyzer) : IOccupationCodeDeriver
+    OccupationNameIndex index, ITextAnalyzer analyzer, OccupationNameHeadRule headRule) : IOccupationCodeDeriver
 {
     // Bounded candidate cap — a relevance/UX/DoS bound so a single common token
     // ("chef") cannot fan out across the whole ~400-group taxonomy. NOT a coverage
@@ -137,6 +138,9 @@ internal sealed class OccupationCodeDeriver(
                             titleLexemes, entry.LabelLexemes, cache.GroupSpread))
                         continue;
 
+                    if (!HoldsAWholeHead(titleLexemes, entry.HeadLexemes))
+                        continue;
+
                     var overlap = 0;
                     foreach (var lexeme in titleLexemes)
                     {
@@ -227,6 +231,34 @@ internal sealed class OccupationCodeDeriver(
         return false;
     }
 
+    // #2367: a shared stem is not enough. The title must hold every lexeme of one head of the name, so
+    // a title that shares only a qualifier ("..., social inriktning") or the last part of a compound
+    // ("PR-konsult") does not reach the name's group. A head with no lexeme admits nothing: every title
+    // would hold it.
+    internal static bool HoldsAWholeHead(
+        IReadOnlySet<string> titleLexemes, IReadOnlyList<IReadOnlyList<string>> headLexemes)
+    {
+        foreach (var head in headLexemes)
+        {
+            if (head.Count == 0)
+                continue;
+
+            var held = true;
+            foreach (var lexeme in head)
+            {
+                if (!titleLexemes.Contains(lexeme))
+                {
+                    held = false;
+                    break;
+                }
+            }
+
+            if (held)
+                return true;
+        }
+        return false;
+    }
+
     private async ValueTask<DerivationCache> GetCacheAsync(CancellationToken ct)
     {
         var cached = Volatile.Read(ref _cached);
@@ -261,8 +293,12 @@ internal sealed class OccupationCodeDeriver(
         {
             var lexemes = analyzer.ToLexemes(name.NameLabel, TextLanguage.Swedish)
                 .ToHashSet(StringComparer.Ordinal);
+            var headLexemes = headRule.HeadsOf(name.NameLabel)
+                .Select(head => analyzer.ToLexemes(head, TextLanguage.Swedish))
+                .ToList();
 
-            entries.Add(new NameEntry(name.NameLabel, lexemes, name.GroupConceptId, name.GroupLabel));
+            entries.Add(new NameEntry(
+                name.NameLabel, lexemes, headLexemes, name.GroupConceptId, name.GroupLabel));
         }
 
         var byExactLabel = entries
@@ -296,11 +332,12 @@ internal sealed class OccupationCodeDeriver(
     }
 
     // One matchable occupation-name: its label (exact lookup + cited evidence), the
-    // precomputed Snowball lexemes (stemmed pass), and the ssyk-4 group it resolves
-    // to (id + label) via the frozen map.
+    // precomputed Snowball lexemes (stemmed pass), the lexemes of each of its heads, and
+    // the ssyk-4 group it resolves to (id + label) via the frozen map.
     private sealed record NameEntry(
         string OccupationNameLabel,
         IReadOnlySet<string> LabelLexemes,
+        IReadOnlyList<IReadOnlyList<string>> HeadLexemes,
         string GroupConceptId,
         string GroupLabel);
 

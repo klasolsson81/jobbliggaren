@@ -95,9 +95,8 @@ public sealed class CvImportAnalysis(
     // Tier 1 multi-signal sources (Klas 2026-06-21): the CV's occupation-bearing strings in priority
     // order — every education Degree + Institution first (current studies are the desired-occupation
     // signal), then every experience Title + Organization. Title and Organization are both fed because
-    // the layout-naive parser may put the role in either slot; the deriver matches occupations and
-    // self-filters companies and schools to nothing. Trimmed and distinct (ordinal, ignoring case),
-    // keeping priority order.
+    // the layout-naive parser may put the role in either slot. Trimmed and distinct (ordinal, ignoring
+    // case), keeping priority order.
     private static List<string> BuildDerivationSources(ParsedResumeContent content)
     {
         IEnumerable<string?> Ordered()

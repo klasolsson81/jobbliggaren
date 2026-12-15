@@ -9,6 +9,7 @@ conditions set by `security-auditor` (her pre-code sitting on L3 and L8a of 2026
 **Amends:** nothing in substance. Four ADRs get a dated amendment section for what this one adds to them: ADR 0033 (a mode that runs application logic and holds a key), ADR 0035 (the audit port consumed outside Hangfire, as a pair of rows, with a fail-closed start row), ADR 0049 (a second operations service that mounts the master key, and an unwrap-only path) and, as a local file, ADR 0100 (the opener's second class of caller).
 **Amended:** 2026-12-06 (#2365 PR K, K3 (A)): what D2, D3 and D12 say about the chain's ports, the handler's constructor and the module's registrations, by the dated section at the end.
 **Amended:** 2026-12-14 (#2365, the replay comparison): what D4, D6 and D13 say about the cohort statement's skills boolean, the skills transitions and the pins, what the 2026-12-06 "D3 now" says about the stored side, and how a filtered line is read against the unfiltered 2026-12-06 line, by the dated section at the end.
+**Amended:** 2026-12-15 (#2367, ADR 0201): how a line is read across the occupation rule boundary, G0's occupation half as Klas's open question with its run gate, and what D3 and D12 say about the chain's registrations, by the dated section at the end.
 **Related:** [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) (L8a is its measurement leg) · the base commit `d93236624` (#2371) · PR #2372 (merged 2026-12-01; the follow-up in D12 was gated on it) · #659 (the DPIA of the original-file store) · ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 (the DPIA #659 ruling) · ADR 0071 (deterministic engines, no AI) · ADR 0074 (Invariant 1, the personnummer guard) · ADR 0079 · ADR 0040 · ADR 0009 (not burdened, D3) · ADR 0154 (the merge is the deploy) · CLAUDE.md §9.2, §9.6, §12
 **Measured against:** branch `feat/2365-cv-import-replay` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/nifty-jennings-da25fb`, begun on `d93236624` and brought up to `b91debddc` (`origin/main`) before its first commit; the working tree (staged and modified files) read on 2026-12-01 before any commit of this PR existed, so no head is named. The numbers under *Evidence* are dated, and are the driving session's unless a row says otherwise.
 
@@ -672,6 +673,82 @@ D13 gains these. Every CV and every value in them is invented.
 - Klas's alternative 1 and his rule on `nonEmptyToEmpty` are not affected, and nothing in this amendment is put to him: the allowance fits inside security-auditor's authority under D6 and keeps R-L2 and K1's conditions true.
 - Restoring a skills `emptyToNonEmpty` would be a member under D6 and goes to security-auditor first. It is no override of this amendment.
 - PR 3, PR 4, PR P and PR G of #2365 remain.
+
+## Amendment 2026-12-15 — the occupation side has a rule boundary of its own, and G0's occupation half is Klas's open question (#2367, ADR 0201)
+
+Additive. D3, D12, the comparison rule, *Run gates* and *A forward rule for occupations* are not rewritten, and nor is either earlier amendment: the 2026-12-14 gate table stays as written. This section says what they say about occupations from the merge commit of the PR that carries [ADR 0201](./0201-a-stemmed-occupation-match-needs-a-whole-head-of-the-occupation-name.md), the head bound of the occupation deriver (#2367, PR P of #2365). It was written by `adr-keeper` for the driving session from its brief and adds no decision of its own. The boundary and the reading rules are senior-cto-advisor's (ruling of 2026-12-15, point 8). The pin's shape is dotnet-architect's. G0's occupation half is Klas's, and his answer is open. The code facts were read in the working tree on 2026-12-15 before any commit of the PR existed, so no commit is named. The review files it cites are local and gitignored, so the rules are restated here.
+
+### Why
+
+ADR 0201 makes the occupation proposals stricter. Three facts frame what follows (senior-cto-advisor, 2026-12-15):
+
+- The cutoff is code (D9), and every file in the cohort was imported before the head bound.
+- The stored occupation column holds no source strings (D4 reads it as `jsonb_array_length`), so a stored proposal cannot be recomputed under the bound or filtered at read time.
+- So every run on this cohort, not only the first, carries the bound's effect in `occupationTransitions.nonEmptyToEmpty`: a CV whose stored proposals the bound now withholds goes from some proposals to none, on purpose, and G0 reads that as a regression.
+
+Skills met the same kind of problem on 2026-12-14 and were answered by a boundary (R1) and an allowance, because the never-proposed membership is a set over output ids, and the stored side could be filtered by it. The head bound is not that kind of rule: it is an admission predicate over the input, the title and the heads of a name. There is nothing to filter the stored side by, so this amendment adds a reading rule over a pin and no replay code.
+
+### The occupation boundary
+
+A boundary of its own, beside R1's.
+
+- **When two lines lie across it.** When their stated commits carry different head-rule digests.
+- **The digest.** The one pinned in `OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne` (a SHA-256 over the rule's values, in the order ADR 0201 D3 gives), read from the repository at each line's commit and never from the box. The value recorded when this section was written is `E104BBA5B606EFAE953734719682A0ED40E5C40407437C4E51F15E98246D204A`.
+- **A commit with no artefact counts as a different rule.** `bb1e8e325` and every earlier commit have none, so every line made on a release before the head bound lies across the boundary from a line made after it.
+- **A snapshot refresh is a boundary too,** because the file carries `taxonomyVersion`.
+- **"The previous line"** is always the previous `Completed` line, as under R1.
+
+### G2, and the occupation members, across it
+
+- **G2 is not compared across the boundary,** as G4 is not across R1. The "Above 23" cell of the 2026-12-14 table, read against the 2026-12-06 line, does not apply to a line that lies across the occupation boundary from it. G2 applies again from the second line on one side of the boundary.
+- **No figure is formed across the boundary** from `occupationTransitions`, `occupationProposalsEmpty` or `occupationProposalsNonEmpty` of lines on both sides of it, and such a figure is written down nowhere. It is the occupation analogue of P3, and it is subject to security-auditor's review of this amendment, which is open on 2026-12-15.
+
+### G0's occupation half: Klas's question, and it is open
+
+G0 is Klas's rule: `nonEmptyToEmpty` above zero, for skills or for occupations, is a regression of the release under measure, fixed forward or reverted in the same session. For occupations it now has a premise it did not have when he wrote it (*Why*). senior-cto-advisor ruled that the occupation half is Klas's to decide, and wrote the question for the driving session to put to him in plain text. The question and both answers, word for word:
+
+> PR P gör yrkesförslagen strängare. Alla CV i omkörningen lästes in före ändringen, och deras sparade yrkesförslag kan inte räknas om. Därför visar varje kommande omkörning några CV som går från yrkesförslag till inga, med avsikt, och din regel (G0) läser det som en regression. Ska yrkesdelen av G0 jämföras med förra körningen i stället för med noll, med första körningen efter PR P som ny utgångspunkt?
+> - **Ja (Rek.):** Första körningen efter PR P mäter ändringens effekt och larmar inte på yrken. Från körningen därefter larmar yrkesdelen när fler CV tappar alla yrkesförslag än i körningen före. Kompetensdelen gäller som du skrev den.
+> - **Nej:** G0 gäller som skriven och larmar på yrken i varje körning på de här CV:na. Då gäller rätta eller backa, och jag rekommenderar ingen omkörning förrän en ny brytpunkt efter PR P är beslutad (en egen ändring av ADR 0197).
+
+(In English: whether the occupation half of G0 compares with the previous run instead of with zero, with the first run after the change as the new baseline.)
+
+**Status on 2026-12-15: Klas has not answered.** G0 stands as he wrote it until he does. senior-cto-advisor recommends "Ja", which is the "(Rek.)" above. The session gave no recommendation of its own.
+
+**Why "Ja" is certain when it fires** (senior-cto-advisor):
+
+- On one side of the boundary the stored side and the rule are the same in both runs, and departures only lower the count. A rise above the previous line plus A is therefore a file the reading lost (R5's proof).
+- Under "Ja" the first run after the change measures what Addendum 2 of the #2365 ruling asked to have measured before code. That measurement can only be taken after the merge, because the replay reads the box's release.
+
+**Where his answer goes.** It is not recorded here. When he gives it, it is recorded word for word in a dated section of this ADR, in the next #2365 PR, and PR P is not reopened. The merge of the change does not wait for it.
+
+### Run gates now
+
+*Run gates* gains one gate, which holds only while Klas's answer is open. The runbook numbers it 7 under "Before a run", and this ADR's own list is numbered differently.
+
+> **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to G0's occupation half.**
+
+A run needs Klas's own GO in any case (*Run gates* 1), and his GO for the second run is spent: it covers no later run. When his answer is recorded, the gate is deleted from the runbook in one edit.
+
+### D12 now
+
+D12 says the parity test pins the module's six registrations by name, and the 2026-12-06 "D12 now" says seven. The module registers eight services: those seven and the loaded `OccupationNameHeadRule`. It is registered as an instance, loaded when the module is called (`services.TryAddSingleton(OccupationNameHeadRuleLoader.Load())`), so a malformed artefact stops a host and the replay at composition and not at the first derivation, and one rule serves the Api, the Worker and the replay. `CvImportChainRegistrationParityTests` now pins eight registrations by name, and `TheOccupationHeadRule_IsTheLoadedArtefact_RegisteredAsAnInstance` pins that the eighth is the loaded artefact registered as an instance.
+
+### D3 now
+
+D3's list of what the replay's container holds gains one entry. Through `AddCvImportChain` the container also holds `OccupationNameHeadRule` (`CvImportReplayCompositionTests.TheContainer_HoldsTheLoadedOccupationHeadRule`), so a replay measures the import with the head bound. Nothing else in D3's two lists changes.
+
+### The forward rule of 2026-12-14
+
+*A forward rule for occupations* says that if `occupation_proposals` ever gets a never-proposed filter (the priest groups, PR P or PR 4), `occupationTransitions` shrinks in the same way, in the same PR, and security-auditor reviews it. PR P is the change that rule named. It did not add a filter. The head bound is an input-dependent admission predicate and not a membership over output ids, so `occupationTransitions` keeps its five members, and no replay code, no record member, no cohort statement and no stored column changes. The rule stands for a later filter: a never-proposed filter for the religious-office groups, if security-auditor finds one is needed (ADR 0201, *What survives this ADR*), is its own PR under it.
+
+### Outside this change
+
+- security-auditor reviews this amendment after the code, above all the rule that no figure is formed across the occupation boundary. Her review is not part of this record.
+- Her standing Blocker on the replay stands unchanged, and this amendment allows no run: every run needs Klas's own GO, and the run gates stand, the new one among them.
+- G0 is not changed by this amendment. It stands as Klas wrote it until he answers.
+- The thirteen office lexemes are security-auditor's (ADR 0201).
+- The comparison rule's own text, the 2026-12-14 gate table and the 2026-12-06 line are not edited.
 
 ## References
 

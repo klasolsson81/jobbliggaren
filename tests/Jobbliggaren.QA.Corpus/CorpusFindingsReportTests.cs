@@ -85,7 +85,9 @@ public sealed class CorpusFindingsReportTests : IAsyncLifetime
 
         // ── Deriver pass: hit-rate per stratum + crash count ────────────────
         var deriver = new OccupationCodeDeriver(
-            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory)), new LocalTextAnalyzer(new SnowballStemmer()));
+            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory)),
+            new LocalTextAnalyzer(new SnowballStemmer()),
+            OccupationNameHeadRuleLoader.Load());
         var deriverStats = new Dictionary<CorpusStratum, int[]>(); // [total, exact, stemmed, empty]
         var deriverCrashes = 0;
         foreach (var c in titleCorpus)

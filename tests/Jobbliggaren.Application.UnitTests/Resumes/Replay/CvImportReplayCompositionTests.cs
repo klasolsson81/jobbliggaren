@@ -60,6 +60,16 @@ public class CvImportReplayCompositionTests
             .Contains("43Qr_j5v_RHo").ShouldBeTrue();
     }
 
+    // The replay's deriver reads occupation names by the same head rule as the import's (#2367).
+    [Fact]
+    public void TheContainer_HoldsTheLoadedOccupationHeadRule()
+    {
+        Compose().Single(descriptor => descriptor.ServiceType == typeof(OccupationNameHeadRule))
+            .ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>()
+            .HeadsOf("Exempelledare, exempeltjänst/Exempelchef: exempel/1:e Exempelskötare (inom exempel)/Föreståndare exempelcamping/stugby")
+            .ShouldBe(["Exempelledare", "Exempelchef", "1:e Exempelskötare", "Föreståndare exempelcamping/stugby"]);
+    }
+
     [Theory]
     [InlineData(typeof(IUserDataKeyStore))]          // the only way to CREATE a key
     [InlineData(typeof(IBinaryFieldSealer))]

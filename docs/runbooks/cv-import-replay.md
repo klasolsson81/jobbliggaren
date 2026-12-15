@@ -29,6 +29,8 @@ recompute or store anything for a user: an earlier import keeps the proposals it
    they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two
    releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06
    line.
+7. **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to
+   G0's occupation half.** The answer is open on 2026-12-15. When it is recorded, delete this item.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it
 stands (ADR 0197).
@@ -137,6 +139,20 @@ so if it does not fire, that proves nothing. `skillTransitions` carries no `empt
 concept with another, where an earlier release lost the other one: the unfiltered instrument could not see that loss. The gate
 fires as written. Revert is the remedy once the cause is shown to be the release under measure, and otherwise fix forward. The
 cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
+
+**The occupation boundary** (senior-cto-advisor, 2026-12-15; ADR 0197, Amendment 2026-12-15). A boundary of its own, beside the one
+above. Two lines lie across it when their stated commits carry different head-rule digests. The digest is the one pinned in
+`OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne`, read from the repository at each commit and never from the box. A
+commit with no artefact counts as a different rule: `bb1e8e325` and every earlier commit have none, so every line made before the
+head bound lies across it from a line made after. The file carries `taxonomyVersion`, so a snapshot refresh is a boundary too.
+"The previous line" is the previous `Completed` line, as above.
+
+- **G2 is not compared across it.** It applies again from the second line on one side of the boundary.
+- **No figure is formed across it** from `occupationTransitions`, `occupationProposalsEmpty` or `occupationProposalsNonEmpty` of
+  lines on both sides, and such a figure is written down nowhere (the occupation analogue of P3; security-auditor's review of the
+  rule is open on 2026-12-15).
+- **G0's occupation half** is read as Klas answers. His answer is open on 2026-12-15 (ADR 0197, Amendment 2026-12-15): until it is
+  recorded, G0 stands as written and gate 7 under "Before a run" holds.
 
 ## What is escalated to Klas
 

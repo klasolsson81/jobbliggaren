@@ -7,17 +7,25 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// ADR 0164 (#2107) — the three mail switches on <see cref="JobSeeker"/>. Off is a pause stamped once and
+/// ADR 0164 (#2107) — the two mail-type switches on <see cref="JobSeeker"/>. Off is a pause stamped once and
 /// kept while it stays off, on clears it, and the same state is a no-op. Each switch writes its own stamp
-/// and nothing else: never a consent, a withdrawal, the cadence or another switch (security V3).
+/// and nothing else: never a consent, a withdrawal, the cadence or another switch (security V3). The pause
+/// of every notification mail was retired with #2413; the e-mail consent is in
+/// <see cref="JobSeekerNotificationMailConsentTests"/>.
 /// </summary>
 public class JobSeekerNotificationMailTests
 {
     public enum Setter
     {
-        SetNotificationMail,
         SetTopMatchMail,
         SetMatchSummaryMail,
+    }
+
+    public enum Consent
+    {
+        Match,
+        FollowedCompany,
+        NotificationMail,
     }
 
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
@@ -33,13 +41,11 @@ public class JobSeekerNotificationMailTests
     {
         var prefs = NewSeeker().Preferences;
 
-        prefs.NotificationMailOffAt.ShouldBeNull();
         prefs.TopMatchMailOffAt.ShouldBeNull();
         prefs.MatchSummaryMailOffAt.ShouldBeNull();
     }
 
     [Theory]
-    [InlineData(Setter.SetNotificationMail)]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
     public void EachMailSetter_OffFromOn_StampsTheClocksNowAndBumpsUpdatedAt(Setter setter)
@@ -54,7 +60,6 @@ public class JobSeekerNotificationMailTests
     }
 
     [Theory]
-    [InlineData(Setter.SetNotificationMail)]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
     public void EachMailSetter_OffWhileOff_KeepsTheFirstStampAndDoesNotBumpUpdatedAt(Setter setter)
@@ -72,7 +77,6 @@ public class JobSeekerNotificationMailTests
     }
 
     [Theory]
-    [InlineData(Setter.SetNotificationMail)]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
     public void EachMailSetter_OnFromOff_ClearsTheStampAndBumpsUpdatedAt(Setter setter)
@@ -88,7 +92,6 @@ public class JobSeekerNotificationMailTests
     }
 
     [Theory]
-    [InlineData(Setter.SetNotificationMail)]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
     public void EachMailSetter_OnWhileOn_IsNoOpAndDoesNotBumpUpdatedAt(Setter setter)
@@ -105,7 +108,6 @@ public class JobSeekerNotificationMailTests
     }
 
     [Theory]
-    [InlineData(Setter.SetNotificationMail)]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
     public void EachMailSetter_OffAgainAfterSwitchingBackOn_TakesANewStamp(Setter setter)
@@ -118,53 +120,6 @@ public class JobSeekerNotificationMailTests
         Set(seeker, setter, on: false, secondOff);
 
         Stamp(seeker.Preferences, setter).ShouldBe(secondOff.UtcNow);
-    }
-
-    [Fact]
-    public void SetNotificationMail_On_GrantsNeitherConsent()
-    {
-        var seeker = NewSeeker();
-        seeker.SetNotificationMail(on: false, Later(1));
-
-        seeker.SetNotificationMail(on: true, Later(2));
-
-        var prefs = seeker.Preferences;
-        prefs.BackgroundMatchNotificationsEnabled.ShouldBeFalse();
-        prefs.NotificationConsentAt.ShouldBeNull();
-        prefs.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
-        prefs.FollowedCompanyNotificationConsentAt.ShouldBeNull();
-    }
-
-    [Fact]
-    public void SetNotificationMail_OnAfterAPause_LeavesASwitchedOffMailTypeOff()
-    {
-        var seeker = NewSeeker();
-        var topMatchOff = Later(1);
-        var summaryOff = Later(2);
-        seeker.SetTopMatchMail(on: false, topMatchOff);
-        seeker.SetMatchSummaryMail(on: false, summaryOff);
-        seeker.SetNotificationMail(on: false, Later(3));
-
-        seeker.SetNotificationMail(on: true, Later(4));
-
-        seeker.Preferences.TopMatchMailOffAt.ShouldBe(topMatchOff.UtcNow);
-        seeker.Preferences.MatchSummaryMailOffAt.ShouldBe(summaryOff.UtcNow);
-    }
-
-    [Fact]
-    public void SetNotificationMail_Off_StampsNoWithdrawalOfEitherConsent()
-    {
-        var seeker = NewSeeker();
-        seeker.UpdateNotificationConsent(enabled: true, Later(1));
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(2));
-
-        seeker.SetNotificationMail(on: false, Later(3));
-
-        var prefs = seeker.Preferences;
-        prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
-        prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
-        prefs.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
-        prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBeNull();
     }
 
     public static TheoryData<Setter, bool, Lifecycle, bool> EverySetterDirectionAndBeforeState()
@@ -186,13 +141,14 @@ public class JobSeekerNotificationMailTests
         var seeker = NewSeeker();
         Apply(consents, seeker.UpdateNotificationConsent, fromHour: 1);
         Apply(consents, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
-        seeker.SetDigestCadence(DigestCadence.Daily, Later(7)).IsSuccess.ShouldBeTrue();
+        Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
         foreach (var other in Enum.GetValues<Setter>().Where(other => other != setter))
-            Set(seeker, other, on: !otherSwitchesOff, Later(8 + (int)other));
+            Set(seeker, other, on: !otherSwitchesOff, Later(11 + (int)other));
         if (on)
-            Set(seeker, setter, on: false, Later(8 + (int)setter));
+            Set(seeker, setter, on: false, Later(11 + (int)setter));
         var before = seeker.Preferences;
-        var actClock = Later(12);
+        var actClock = Later(20);
 
         Set(seeker, setter, on, actClock);
 
@@ -201,22 +157,29 @@ public class JobSeekerNotificationMailTests
             "a mail switch writes its own stamp and nothing else (security V3)");
     }
 
+    public static TheoryData<Consent, Lifecycle> EveryConsentAndLifecycleState()
+    {
+        var cases = new TheoryData<Consent, Lifecycle>();
+        foreach (var consent in Enum.GetValues<Consent>())
+            foreach (var lifecycle in Enum.GetValues<Lifecycle>())
+                cases.Add(consent, lifecycle);
+        return cases;
+    }
+
+    // D6: a re-grant of the e-mail consent brings back the mail types as the user left them.
     [Theory]
-    [InlineData(false, Lifecycle.NeverGranted)]
-    [InlineData(false, Lifecycle.Granted)]
-    [InlineData(false, Lifecycle.Withdrawn)]
-    [InlineData(false, Lifecycle.GrantedAgain)]
-    [InlineData(true, Lifecycle.NeverGranted)]
-    [InlineData(true, Lifecycle.Granted)]
-    [InlineData(true, Lifecycle.Withdrawn)]
-    [InlineData(true, Lifecycle.GrantedAgain)]
-    public void EitherConsentUpdate_FromEveryLifecycleState_KeepsEveryPausedMailSwitchPaused(
-        bool followConsent, Lifecycle before)
+    [MemberData(nameof(EveryConsentAndLifecycleState))]
+    public void EveryConsentUpdate_FromEveryLifecycleState_KeepsEveryPausedMailSwitchPaused(
+        Consent consent, Lifecycle before)
     {
         var seeker = NewSeeker();
-        Action<bool, IDateTimeProvider> update = followConsent
-            ? seeker.UpdateFollowedCompanyNotificationConsent
-            : seeker.UpdateNotificationConsent;
+        Action<bool, IDateTimeProvider> update = consent switch
+        {
+            Consent.Match => seeker.UpdateNotificationConsent,
+            Consent.FollowedCompany => seeker.UpdateFollowedCompanyNotificationConsent,
+            Consent.NotificationMail => seeker.UpdateNotificationMailConsent,
+            _ => throw new ArgumentOutOfRangeException(nameof(consent), consent, null),
+        };
         Apply(before, update, fromHour: 1);
         foreach (var setter in Enum.GetValues<Setter>())
             Set(seeker, setter, on: false, Later(8 + (int)setter));
@@ -231,7 +194,6 @@ public class JobSeekerNotificationMailTests
     {
         Action<bool, IDateTimeProvider> set = setter switch
         {
-            Setter.SetNotificationMail => seeker.SetNotificationMail,
             Setter.SetTopMatchMail => seeker.SetTopMatchMail,
             Setter.SetMatchSummaryMail => seeker.SetMatchSummaryMail,
             _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
@@ -241,7 +203,6 @@ public class JobSeekerNotificationMailTests
 
     private static DateTimeOffset? Stamp(Preferences preferences, Setter setter) => setter switch
     {
-        Setter.SetNotificationMail => preferences.NotificationMailOffAt,
         Setter.SetTopMatchMail => preferences.TopMatchMailOffAt,
         Setter.SetMatchSummaryMail => preferences.MatchSummaryMailOffAt,
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
@@ -249,7 +210,6 @@ public class JobSeekerNotificationMailTests
 
     private static Preferences WithStamp(Preferences preferences, Setter setter, DateTimeOffset? stamp) => setter switch
     {
-        Setter.SetNotificationMail => preferences with { NotificationMailOffAt = stamp },
         Setter.SetTopMatchMail => preferences with { TopMatchMailOffAt = stamp },
         Setter.SetMatchSummaryMail => preferences with { MatchSummaryMailOffAt = stamp },
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),

@@ -46,8 +46,9 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 /// The floor is the stored grade compared by EQUALITY to <see cref="NotifiableMatchGrade.Top"/>, never an ordinal
 /// comparison (the column stores the name, whose alphabetical order is an accident). It stands in the count, the list
 /// and the unread fallback, and in <see cref="HeldAdIds"/>, so a row below it is neither counted, listed nor held. The
-/// token carries no floor: it stands for everything up to it, so "Markera alla" and "Rensa alla" still reach a row the
-/// floor hides. It grades nothing and never reaches another source's rows (security V33).
+/// token carries no floor: it stands for everything up to it, so "Markera alla" still reaches a row the floor hides.
+/// "Rensa alla" does not, since its statement carries the floor. It grades nothing and never reaches another source's
+/// rows (security V33).
 /// </para>
 /// </summary>
 internal sealed class MatchFeedSource : INotificationFeedSource, INotificationFeedReadMarker

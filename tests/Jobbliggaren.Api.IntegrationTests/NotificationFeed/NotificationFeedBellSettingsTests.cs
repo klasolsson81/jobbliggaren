@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Api.IntegrationTests.Sessions;
+using Jobbliggaren.Api.RateLimiting;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
@@ -487,7 +488,7 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
         await SeedRowAsync(producer, userId, unseen, Base.AddMinutes(10));
         if (watermarkPath is not null)
         {
-            (await client.PostAsJsonAsync(watermarkPath, new { seenThrough = Base.AddMinutes(5).ToString("O") }, Ct))
+            (await client.PostAsJsonAsync(watermarkPath, new { seenThrough = Base.AddMinutes(1).ToString("O") }, Ct))
                 .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
 
@@ -523,6 +524,40 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
 
         await RecordScanAsync(factory, tooBroad, CompanyWatchCriterionScanOutcome.Scanned, Base.AddMinutes(4), Ct);
         (await GetFeedAsync(client, Ct)).Items.Select(i => i.JobAdId).ShouldBe([held.Value]);
+    }
+
+    // senior-cto-advisor's panel routing (2026-12-15, dotnet-architect's finding): an unfollow keeps the watch's hits and a
+    // refollow revives the same watch, so the follow source clears no hit of a watch the user no longer follows.
+    [Fact]
+    public async Task Rensa_alla_keeps_the_hits_of_an_unfollowed_company_and_the_bell_lists_them_once_it_is_followed_again()
+    {
+        var (client, userId) = await RegisterUserAsync(factory, "clear-unfollowed", Ct);
+        var orgNrA = "55" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var orgNrB = "55" + Random.Shared.Next(10_000_000, 99_999_999).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var watchA = await FollowAsync(client, orgNrA);
+        var watchB = await FollowAsync(client, orgNrB);
+        var adA = await SeedAdAsync(factory, "Avföljt företag", Ct);
+        var adB = await SeedAdAsync(factory, "Följt företag", Ct);
+        await SeedHitAsync(factory, userId, adA, watchA, Base.AddMinutes(1), Ct);
+        await SeedHitAsync(factory, userId, adB, watchB, Base.AddMinutes(2), Ct);
+        (await client.DeleteAsync($"/api/v1/me/company-watches/{watchA.Value}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        var token = Source(await GetFeedAsync(client, Ct), KindOf(FollowedAds)).AcknowledgedThrough;
+        token.ShouldNotBeNull();
+        token.Value.ShouldBeGreaterThan(Base.AddMinutes(1), "the unfollowed company's hit is no newer than the token");
+        (await ClearAsync(client, FollowedAds, token)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await FlagsAsync(userId, FollowedAds, adB)).ShouldAllBe(f => f.Read && f.Dismissed);
+
+        (await FollowAsync(client, orgNrA)).ShouldBe(watchA, "a refollow revives the same watch");
+        (await GetFeedAsync(client, Ct)).Items.Select(i => i.JobAdId).ShouldBe([adA.Value]);
+    }
+
+    private static async Task<CompanyWatchId> FollowAsync(HttpClient client, string organizationNumber)
+    {
+        var response = await client.PostAsJsonAsync("/api/v1/me/company-watches", new { organizationNumber }, Ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        return new CompanyWatchId(body.GetProperty("id").GetGuid());
     }
 
     [Theory]
@@ -571,6 +606,22 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
         (await FlagsAsync(userId, Matches, top)).ShouldAllBe(f => f.Read && f.Dismissed);
         (await FlagsAsync(userId, Matches, good)).ShouldAllBe(f => !f.Read && !f.Dismissed);
         (await FlagsAsync(userId, Matches, heldAd)).ShouldAllBe(f => !f.Read && !f.Dismissed);
+    }
+
+    [Fact]
+    public async Task Rensa_alla_clears_a_criterion_hit_a_top_match_holds()
+    {
+        var (client, userId) = await RegisterUserAsync(factory, "clear-held-criterion", Ct);
+        await ConsentAsync(userId, true);
+        var criterion = await SeedCriterionAsync(factory, userId, Ct);
+        var heldAd = await SeedAdAsync(factory, "Hållen", Ct);
+        await SeedMatchAsync(factory, userId, heldAd, NotifiableMatchGrade.Top, Base.AddMinutes(1), Ct);
+        await SeedCriterionHitAsync(factory, criterion, heldAd, Base.AddMinutes(2), Ct);
+
+        (await GetFeedAsync(client, Ct)).Items.ShouldNotContain(i => i.Kind == "CompanyWatchCriterionAd", "the match holds the ad");
+        (await ClearAsync(client, Criterion, Base.AddMinutes(10))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await FlagsAsync(userId, Criterion, heldAd)).ShouldAllBe(f => f.Read && f.Dismissed);
     }
 
     [Fact]
@@ -808,7 +859,7 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
     public async Task Rensa_alla_answers_204_for_every_signed_in_owner_and_writes_no_audit_row(Owner owner)
     {
         var (client, userId) = await RegisterUserAsync(factory, $"clear-204-{owner}", Ct);
-        await ConsentAsync(userId, owner != Owner.ConsentWithdrawn);
+        await ConsentAsync(userId, true);
         if (owner == Owner.OnlyForeignRows)
         {
             var (_, otherId) = await RegisterUserAsync(factory, "clear-204-other", Ct);
@@ -820,6 +871,8 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
             await SeedMatchAsync(factory, userId, await SeedAdAsync(factory, "Egen", Ct), Base.AddMinutes(1), Ct);
         }
 
+        if (owner == Owner.ConsentWithdrawn)
+            await ConsentAsync(userId, false);
         if (owner == Owner.BellOff)
             (await PutAsync(client, FeedPath, false)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var audited = await AuditRowsAsync(userId);
@@ -887,7 +940,7 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
 
         codes.Take(20).ShouldAllBe(c => c == HttpStatusCode.NoContent);
         rejected.ShouldNotBeNull("the 21st save in a burst is refused");
-        rejected.Headers.RetryAfter.ShouldNotBeNull();
+        rejected.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(ReplenishmentPeriod(new RateLimitingOptions().NotificationFeedSettings));
         (await client.PutAsJsonAsync("/api/v1/me/background-match-notification-consent", new { enabled = false }, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent, "the consent's withdrawal is on me-write, never on this bucket");
     }
@@ -909,9 +962,12 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
 
         codes.Take(6).ShouldAllBe(c => c == HttpStatusCode.NoContent);
         rejected.ShouldNotBeNull("the 7th clear in a burst is refused");
-        rejected.Headers.RetryAfter.ShouldNotBeNull();
+        rejected.Headers.RetryAfter.ShouldNotBeNull().Delta.ShouldBe(ReplenishmentPeriod(new RateLimitingOptions().NotificationFeedDismissThrough));
         (await client.PostAsync($"{FeedPath}/{Matches}/{Guid.NewGuid()}/dismiss", null, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await client.PostAsJsonAsync($"{FeedPath}/{Matches}/read", new { throughToken = Base.ToString("O") }, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }
+
+    private static TimeSpan ReplenishmentPeriod(RateLimitingOptions.PolicyOptions policy) =>
+        TimeSpan.FromSeconds(policy.WindowSeconds / policy.SegmentsPerWindow);
 }

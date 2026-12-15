@@ -390,7 +390,8 @@ internal sealed class FollowedCompanyAdFeedSource : INotificationFeedSource, INo
         // The source's gate in the statement. Without a token the bound is the watermark, read in the same EXISTS.
         // Set-based rather than through the aggregate: one statement however many hits the user has.
         var gated = NotificationFeedGate.FollowedAds.Apply(db.JobSeekers);
-        var hits = db.FollowedCompanyAdHits.Where(h => h.UserId == userId && !h.DismissedFromNotificationFeed);
+        var hits = db.FollowedCompanyAdHits.Where(h => h.UserId == userId && !h.DismissedFromNotificationFeed
+            && db.CompanyWatches.Any(w => w.Id == h.CompanyWatchId && w.UserId == userId));
         if (through is { } bound)
             hits = hits.Where(h => h.CreatedAt <= bound);
         return hits

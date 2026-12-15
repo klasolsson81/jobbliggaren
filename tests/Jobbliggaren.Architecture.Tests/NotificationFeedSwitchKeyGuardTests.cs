@@ -47,6 +47,18 @@ public sealed class NotificationFeedSwitchKeyGuardTests
                 Domain + "Preferences.cs",
             ]);
 
+    // The grade is stored as its name, and today's names sort in the grades' order, so an ordinal comparison would pass
+    // every behaviour test (CTO B3): every grade comparison under the bell's sources is an equality.
+    [Fact]
+    public void The_bells_sources_compare_a_grade_by_equality_only()
+    {
+        Regex.IsMatch(Code(Sources + "MatchFeedSource.cs"), @"\.Grade\s*==\s*NotifiableMatchGrade\.Top\b")
+            .ShouldBeTrue("positive control: the floor names Top by equality");
+        FilesMatching(@"\.Grade\s*(<|>)")
+            .Where(path => path.StartsWith("Jobbliggaren.Application/NotificationFeed/", StringComparison.Ordinal))
+            .ShouldBeEmpty();
+    }
+
     // The other direction: the bell's gate names no mail pause, and the mail's gate names no bell key.
     [Fact]
     public void Neither_gate_names_the_other_ones_keys()

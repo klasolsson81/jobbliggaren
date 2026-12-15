@@ -123,14 +123,17 @@ public class JobSeekerWriterReplayGuardTests
     public void A_marked_command_handler_never_reaches_a_bell_marker()
     {
         using var module = ModuleDefinition.ReadModule(typeof(IAppDbContext).Assembly.Location);
+        var markers = BellMarkerTypeNames(module);
+        markers.ShouldContain("Jobbliggaren.Application.NotificationFeed.Sources.MatchFeedSource");
 
         // Positive control: the backlog mark's own handler reaches one, so the sweep sees what it guards.
         MethodsIncludingNestedTypes(module.GetType(typeof(MarkNotificationFeedBacklogReadCommandHandler).FullName!))
-            .Any(ReachesABellMarker)
+            .Any(method => ReachesABellMarker(method, markers))
             .ShouldBeTrue("the sweep must see a handler that reaches a bell marker");
 
         var reaching = MarkedHandlers()
-            .Where(handler => MethodsIncludingNestedTypes(module.GetType(handler.FullName!)).Any(ReachesABellMarker))
+            .Where(handler => MethodsIncludingNestedTypes(module.GetType(handler.FullName!))
+                .Any(method => ReachesABellMarker(method, markers)))
             .Select(handler => handler.Name)
             .Order(StringComparer.Ordinal)
             .ToList();
@@ -140,24 +143,31 @@ public class JobSeekerWriterReplayGuardTests
             + string.Join(", ", reaching));
     }
 
-    private static readonly string[] BellMarkerTypeNames =
-    [
-        "Jobbliggaren.Application.NotificationFeed.Sources.INotificationFeedReadMarker",
-        "Jobbliggaren.Application.NotificationFeed.Sources.NotificationFeedSources",
-    ];
+    private const string BellMarkerInterface = "Jobbliggaren.Application.NotificationFeed.Sources.INotificationFeedReadMarker";
 
-    private static bool ReachesABellMarker(MethodDefinition method) =>
+    private static HashSet<string> BellMarkerTypeNames(ModuleDefinition module)
+    {
+        var names = module.GetTypes()
+            .Where(type => type.Interfaces.Any(i => i.InterfaceType.FullName == BellMarkerInterface))
+            .Select(type => type.FullName)
+            .ToHashSet(StringComparer.Ordinal);
+        names.Add(BellMarkerInterface);
+        names.Add("Jobbliggaren.Application.NotificationFeed.Sources.NotificationFeedSources");
+        return names;
+    }
+
+    private static bool ReachesABellMarker(MethodDefinition method, HashSet<string> markers) =>
         method.HasBody
         && method.Body.Instructions.Any(instruction => instruction.Operand switch
         {
-            MethodReference target => NamesABellMarker(target.DeclaringType),
-            FieldReference field => NamesABellMarker(field.DeclaringType) || NamesABellMarker(field.FieldType),
-            TypeReference type => NamesABellMarker(type),
+            MethodReference target => NamesABellMarker(target.DeclaringType, markers),
+            FieldReference field => NamesABellMarker(field.DeclaringType, markers) || NamesABellMarker(field.FieldType, markers),
+            TypeReference type => NamesABellMarker(type, markers),
             _ => false,
         });
 
-    private static bool NamesABellMarker(TypeReference? type) =>
-        type is not null && BellMarkerTypeNames.Contains(type.FullName, StringComparer.Ordinal);
+    private static bool NamesABellMarker(TypeReference? type, HashSet<string> markers) =>
+        type is not null && markers.Contains(type.FullName);
 
     private static List<Type> MarkedHandlers()
     {

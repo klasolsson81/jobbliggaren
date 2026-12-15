@@ -6,7 +6,7 @@ namespace Jobbliggaren.Application.Resumes.Import;
 /// Which strings of a parsed CV the occupation deriver is fed (ADR 0202): an education entry's
 /// <see cref="ParsedEducation.Degree"/> and an experience entry's <see cref="ParsedExperience.Title"/>.
 /// <see cref="ParsedEducation.Institution"/> and <see cref="ParsedExperience.Organization"/> name a place
-/// and are never fed, so an employer's name that holds an occupation word proposes nothing (#2418).
+/// and are never fed.
 ///
 /// <para>The import's union (<see cref="CvImportAnalysis"/>) and the years pass
 /// (<c>OccupationExperienceDeriver</c>) both read this type. Its output is pinned by

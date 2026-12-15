@@ -19,8 +19,7 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.OccupationDerivation;
 
 /// <summary>
-/// #2418, ADR 0202: an employer's name is never fed to the occupation deriver, so an occupation word in it
-/// proposes nothing and attributes no years. A real DOCX through the real extractor and segmenter, and the
+/// #2418, ADR 0202: a real DOCX through the real extractor and segmenter, and the
 /// real deriver over the seeded snapshot. Every field is invented. Each group is read from
 /// <see cref="OccupationNameOracle"/> by the occupation name, so a snapshot that renames or drops the name
 /// fails here by name.
@@ -31,6 +30,8 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
     private const string Role = "Receptionist";
 
     private const string Employer = "Exempel Frisör & Skönhet AB";
+
+    private const string EmployerLine = "Exempel Frisör & Skönhet AB, Göteborg";
 
     private static readonly FakeDateTimeProvider Clock =
         new(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
@@ -93,7 +94,17 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         "Utbildning",
         "Gymnasieexamen, Exempelskolan, 2012-2015");
 
-    private static async Task<CvImportAnalysisResult> AnalyzeAsync(OccupationCodeDeriver deriver, CancellationToken ct)
+    // An employer line beside its period, the shape the segmenter reads into Organization with no Title.
+    private static byte[] EmployerLineCv() => CvDocxFixtures.BuildDocx(
+        "Arbetslivserfarenhet",
+        EmployerLine,
+        "2019 - 2024",
+        "Bokade kunder och skötte kassan.",
+        "Utbildning",
+        "Gymnasieexamen, Exempelskolan, 2012-2015");
+
+    private static async Task<CvImportAnalysisResult> AnalyzeAsync(
+        OccupationCodeDeriver deriver, byte[] cv, CancellationToken ct)
     {
         var skills = Substitute.For<ISkillResolver>();
         skills.ResolveDetailed(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns([]);
@@ -102,7 +113,7 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
                 new PdfPigOpenXmlCvTextExtractor(),
                 new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()),
                 deriver, skills, NeverProposedSkillConceptsLoader.Load())
-            .AnalyzeAsync(RoleFirstCv(), CvFileKind.Docx, ct);
+            .AnalyzeAsync(cv, CvFileKind.Docx, ct);
     }
 
     [Fact]
@@ -115,7 +126,7 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         // The premise: fed alone, the employer's name reaches its group, and the parse puts it in Organization.
         (await deriver.DeriveManyAsync([Employer], ct)).Candidates
             .Select(c => c.OccupationGroupConceptId).ShouldContain(employersGroup);
-        var result = await AnalyzeAsync(deriver, ct);
+        var result = await AnalyzeAsync(deriver, RoleFirstCv(), ct);
         var entry = result.Content.Experience.ShouldHaveSingleItem();
         entry.Title.ShouldBe(Role);
         entry.Organization.ShouldBe(Employer);
@@ -130,12 +141,36 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
     {
         var ct = TestContext.Current.CancellationToken;
         var deriver = NewDeriver();
-        var result = await AnalyzeAsync(deriver, ct);
+        var employersGroup = GroupOf("Frisör");
+        (await deriver.DeriveManyAsync([Employer], ct)).Candidates
+            .Select(c => c.OccupationGroupConceptId).ShouldContain(employersGroup);
+        var result = await AnalyzeAsync(deriver, RoleFirstCv(), ct);
+        result.Content.Experience.ShouldHaveSingleItem().Organization.ShouldBe(Employer);
 
         var years = await new OccupationExperienceDeriver(deriver, Clock)
             .DeriveApproximateYearsAsync(result.Content.Experience, ct);
 
         years.ShouldContainKeyAndValue(GroupOf(Role), 5);
-        years.ShouldNotContainKey(GroupOf("Frisör"));
+        years.ShouldNotContainKey(employersGroup);
+    }
+
+    [Fact]
+    public async Task AnEmployerLineWithNoRole_ProposesNothing_AndGetsNoYears()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deriver = NewDeriver();
+        var employersGroup = GroupOf("Frisör");
+
+        (await deriver.DeriveManyAsync([EmployerLine], ct)).Candidates
+            .Select(c => c.OccupationGroupConceptId).ShouldContain(employersGroup);
+        var result = await AnalyzeAsync(deriver, EmployerLineCv(), ct);
+        var entry = result.Content.Experience.ShouldHaveSingleItem();
+        entry.Title.ShouldBeNull();
+        entry.Organization.ShouldBe(EmployerLine);
+
+        result.OccupationCandidates.Select(c => c.OccupationGroupConceptId).ShouldNotContain(employersGroup);
+        var years = await new OccupationExperienceDeriver(deriver, Clock)
+            .DeriveApproximateYearsAsync(result.Content.Experience, ct);
+        years.ShouldBeEmpty();
     }
 }

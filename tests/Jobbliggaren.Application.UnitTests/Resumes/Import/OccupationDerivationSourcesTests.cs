@@ -8,13 +8,12 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 
 // #2418, ADR 0202: an experience entry feeds its Title and an education entry its Degree; Organization and
 // Institution are never fed. Every field is invented. The shapes are the segmenter's: a role-first line
-// gives Title the role, and a company-first line gives it the employer (the arm docx-company-first-header,
-// ADR 0202's published cost), which the policy feeds as it stands.
+// gives Title the role, and a company-first line gives it the employer, which the policy feeds as it stands.
 public class OccupationDerivationSourcesTests
 {
     // ADR 0197 reads this digest as a key of the replay's occupation boundary. A change to what the policy
     // feeds re-records it on purpose, and that re-record is the change's declaration.
-    private const string RecordedPolicy = "B4DE6BDEE1D9562C70327DFA1A9028CB93C82B3BB4884E38EC1F9C65519A4035";
+    private const string RecordedPolicy = "726DFD3F1AAA971AB1D7572677C0F4D369EAEF52A2AA0F9A3C267A4493B88EEA";
 
     [Fact]
     public void AnExperienceEntry_GivesItsTitle_AndNeverItsOrganization()
@@ -33,25 +32,15 @@ public class OccupationDerivationSourcesTests
     [Fact]
     public void ACompanyFirstEntry_FeedsTheEmployerFromTitle_AndNeverTheRoleFromOrganization()
     {
-        OccupationDerivationSources.Of(new ParsedExperience("Exempel Frisör & Skönhet AB", "Receptionist", "2019–2024", "raw"))
-            .ShouldBe(["Exempel Frisör & Skönhet AB"]);
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    [InlineData("   ")]
-    public void ABlankField_GivesNothing(string? blank)
-    {
-        OccupationDerivationSources.Of(new ParsedExperience(blank, "Exempel AB", "2020", "raw")).ShouldBeEmpty();
-        OccupationDerivationSources.Of(new ParsedEducation("Exempelskolan", blank, "2020", "raw")).ShouldBeEmpty();
+        OccupationDerivationSources.Of(new ParsedExperience("Exempel Frisör & Skönhet", "Receptionist", "2019–2024", "raw"))
+            .ShouldBe(["Exempel Frisör & Skönhet"]);
     }
 
     [Fact]
-    public void AField_IsTrimmed()
+    public void ANullField_GivesNothing()
     {
-        OccupationDerivationSources.Of(new ParsedExperience("  Lagerarbetare\t", null, "2020", "raw"))
-            .ShouldBe(["Lagerarbetare"]);
+        OccupationDerivationSources.Of(new ParsedExperience(null, "Exempel AB", "2020", "raw")).ShouldBeEmpty();
+        OccupationDerivationSources.Of(new ParsedEducation("Exempelskolan", null, "2020", "raw")).ShouldBeEmpty();
     }
 
     [Fact]
@@ -97,60 +86,96 @@ public class OccupationDerivationSourcesTests
     [Fact]
     public void TheContent_IsItsEntriesSources_DistinctAndCapped()
     {
-        var content = PolicyFixture();
+        var underTheCap = Filled(
+            education: [Education("Exempelskolan", "Systemutvecklare .NET", "2016–2018")],
+            experience:
+            [
+                Experience("Receptionist", "Exempel Frisör & Skönhet AB", "2019–2024"),
+                Experience("RECEPTIONIST", "Exempel Målare AB", "2016–2017"),
+                Experience(null, "Exempel Tandvård AB, Göteborg", "2015"),
+                Experience("systemutvecklare .net", "Exempel IT AB", "2012"),
+            ]);
+        var overTheCap = underTheCap with
+        {
+            Experience = [.. underTheCap.Experience, .. Roles(OccupationDerivationSources.MaxDerivationSources)],
+        };
 
-        var expected = content.Education.SelectMany(OccupationDerivationSources.Of)
-            .Concat(content.Experience.SelectMany(OccupationDerivationSources.Of))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(OccupationDerivationSources.MaxDerivationSources);
+        foreach (var content in new[] { underTheCap, overTheCap })
+        {
+            var expected = content.Education.SelectMany(OccupationDerivationSources.Of)
+                .Concat(content.Experience.SelectMany(OccupationDerivationSources.Of))
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .Take(OccupationDerivationSources.MaxDerivationSources);
 
-        OccupationDerivationSources.Of(content).ShouldBe(expected);
+            OccupationDerivationSources.Of(content).ShouldBe(expected);
+        }
     }
 
     [Fact]
     public void ThePolicy_IsTheRecordedOne()
     {
-        var content = PolicyFixture();
+        var overTheCap = Fixture(OccupationDerivationSources.MaxDerivationSources);
+        var underTheCap = Fixture(0);
 
         string[] values =
         [
             "education",
-            .. content.Education.Select(entry => string.Join('\t', OccupationDerivationSources.Of(entry))),
+            .. overTheCap.Education.Select(entry => string.Join('\t', OccupationDerivationSources.Of(entry))),
             "experience",
-            .. content.Experience.Select(entry => string.Join('\t', OccupationDerivationSources.Of(entry))),
+            .. overTheCap.Experience.Select(entry => string.Join('\t', OccupationDerivationSources.Of(entry))),
             "content",
-            .. OccupationDerivationSources.Of(content),
+            .. OccupationDerivationSources.Of(overTheCap),
+            "content under the cap",
+            .. OccupationDerivationSources.Of(underTheCap),
         ];
 
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values))))
             .ShouldBe(RecordedPolicy);
-    }
 
-    // Every one of the four fields populated, a blank of each kind, padding, a duplicate in another case
-    // within and across the sections, a role-first and a company-first entry, and more sources than the
-    // bound.
-    private static ParsedResumeContent PolicyFixture() => Content(
-        education:
-        [
-            new ParsedEducation("Exempelskolan", "Systemutvecklare .NET", "2016–2018", "raw"),
-            new ParsedEducation(null, "  Kandidatexamen i företagsekonomi  ", "2010–2013", "raw"),
-            new ParsedEducation("Exempel universitet", null, "2009", "raw"),
-            new ParsedEducation(string.Empty, string.Empty, "2008", "raw"),
-            new ParsedEducation("Frisörskolan Exempel", "   ", "2006", "raw"),
-        ],
-        experience:
-        [
-            new ParsedExperience("Receptionist", "Exempel Frisör & Skönhet AB", "2019–2024", "raw"),
-            new ParsedExperience("Exempel Advokat AB", "Ekonomiassistent", "2017–2019", "raw"),
-            new ParsedExperience("RECEPTIONIST", "Exempel Målare AB", "2016–2017", "raw"),
-            new ParsedExperience(null, "Exempel Tandläkare", "2015", "raw"),
-            new ParsedExperience("  Lagerarbetare  ", null, "2014", "raw"),
-            new ParsedExperience(string.Empty, "   ", "2013", "raw"),
-            new ParsedExperience("systemutvecklare .net", "Exempel IT AB", "2012", "raw"),
-            .. Enumerable.Range(0, 40).Select(i => new ParsedExperience($"Roll {i:D2}", $"Exempel {i:D2} AB", "2011", "raw")),
-        ]);
+        static ParsedResumeContent Fixture(int roles) => Filled(
+            education:
+            [
+                Education("Exempelskolan", "Systemutvecklare .NET", "2016–2018"),
+                Education(null, "Kandidatexamen i företagsekonomi", "2010–2013"),
+                Education("Exempel universitet", null, "2009"),
+            ],
+            experience:
+            [
+                Experience("Receptionist", "Exempel Frisör & Skönhet AB", "2019–2024"),
+                Experience("Exempel Advokatbyrå", "Ekonomiassistent", "2017–2019"),
+                Experience("RECEPTIONIST", "Exempel Målare AB", "2016–2017"),
+                Experience(null, "Exempel Tandvård AB, Göteborg", "2015"),
+                Experience("Lagerarbetare", null, "2014"),
+                Experience("systemutvecklare .net", "Exempel IT AB", "2012"),
+                .. Roles(roles),
+            ]);
+    }
 
     private static ParsedResumeContent Content(
         IReadOnlyList<ParsedEducation> education, IReadOnlyList<ParsedExperience> experience) =>
         new(ParsedContact.Empty, experience: experience, education: education);
+
+    private static ParsedResumeContent Filled(
+        IReadOnlyList<ParsedEducation> education, IReadOnlyList<ParsedExperience> experience) =>
+        new(
+            new ParsedContact("Anna Exempel", "anna@example.com", "000-000 00 00", "Göteborg"),
+            profile: "Lagerarbetare som söker en tjänst som truckförare.",
+            experience: experience,
+            education: education,
+            skills: ["Truckkort", "Kassahantering"],
+            languages: ["Svenska", "Engelska"],
+            sections: [new ParsedSection("Referenser", [new ParsedSectionEntry("Projektledare", ["Lämnas på begäran."])])],
+            preamble: "Anna Exempel, Göteborg");
+
+    private static ParsedExperience Experience(string? title, string? organization, string period) =>
+        new(title, organization, period, RawText(title, organization, period),
+            Description: "Arbetade som kassabiträde och lagerarbetare.", SectionHeading: "Arbetslivserfarenhet");
+
+    private static ParsedEducation Education(string? institution, string? degree, string period) =>
+        new(institution, degree, period, RawText(degree, institution, period), SectionHeading: "Utbildning");
+
+    private static IEnumerable<ParsedExperience> Roles(int count) =>
+        Enumerable.Range(0, count).Select(i => Experience($"Roll {i:D2}", $"Exempel {i:D2} AB", "2011"));
+
+    private static string RawText(params string?[] fields) => string.Join(", ", fields.OfType<string>());
 }

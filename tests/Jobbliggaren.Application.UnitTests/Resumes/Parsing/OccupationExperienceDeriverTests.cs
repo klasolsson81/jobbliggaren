@@ -254,16 +254,16 @@ public class OccupationExperienceDeriverTests
         years.ShouldBeEmpty();
     }
 
-    // #2418, ADR 0202: an entry's Organization is never fed, so an occupation word in an employer's name
-    // attributes no years. The stub's premise is the real deriver's measured answer for this invented name.
+    // #2418, ADR 0202: an entry's Organization is never fed. The stub's premise is the real deriver's measured
+    // answer for this invented name.
     [Fact]
     public async Task AnEntrysOrganization_NeverReachesTheDeriver()
     {
-        DeriveTitleTo("Exempel Advokat AB", GroupB);
+        DeriveTitleTo("Exempel Advokat AB", GroupA);
 
         var years = await Derive(new ParsedExperience("Receptionist", "Exempel Advokat AB", "2019–2024", "raw"));
 
-        years.ShouldNotContainKey(GroupB);
+        years.ShouldNotContainKey(GroupA);
         await _deriver.Received(1).DeriveManyAsync(
             Arg.Is<IReadOnlyList<string>>(s => s != null && s.Count == 1 && s[0] == "Receptionist"),
             Arg.Any<CancellationToken>());

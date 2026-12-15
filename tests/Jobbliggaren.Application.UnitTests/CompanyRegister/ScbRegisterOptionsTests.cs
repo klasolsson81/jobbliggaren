@@ -53,6 +53,13 @@ public class ScbRegisterOptionsTests
     public void AKeyOfLettersDigitsAndTheListedMarks_IsUsable(string key) =>
         ScbRegisterOptions.IsUsableApiKey(key).ShouldBeTrue();
 
+    [Fact]
+    public void AKey_IsUsableUpTo512Characters_AndNotBeyond()
+    {
+        ScbRegisterOptions.IsUsableApiKey(new string('a', 512)).ShouldBeTrue();
+        ScbRegisterOptions.IsUsableApiKey(new string('a', 513)).ShouldBeFalse();
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("")]

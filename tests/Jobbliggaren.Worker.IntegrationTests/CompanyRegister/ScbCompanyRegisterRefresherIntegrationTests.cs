@@ -112,6 +112,7 @@ public class ScbCompanyRegisterRefresherIntegrationTests(WorkerTestFixture fixtu
     {
         { "a personnummer-shaped org.nr", "9001011234", "169001011234" },
         { "a natural person's identity", "5560000092", "195560000092" },
+        { "an org.nr that is not ten digits", "165560000078", "16165560000078" },
     };
 
     [Theory]

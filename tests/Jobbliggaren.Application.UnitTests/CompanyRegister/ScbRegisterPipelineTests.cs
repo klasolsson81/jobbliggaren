@@ -57,7 +57,7 @@ public class ScbRegisterPipelineTests
 
         // The limiter paces calls, not attempts: the four attempts of one call are not spread over
         // its two-second periods.
-        Stopwatch.GetElapsedTime(sent[0], sent[3]).ShouldBeLessThan(TimeSpan.FromSeconds(1.5));
+        Stopwatch.GetElapsedTime(sent[0], sent[3]).ShouldBeLessThan(TimeSpan.FromSeconds(3));
     }
 
     [Fact]

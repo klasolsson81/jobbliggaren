@@ -6,7 +6,7 @@ import {
   makeUpdateMatchSummaryMailSchema,
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
-  makeUpdateNotificationMailSchema,
+  makeUpdateNotificationMailConsentSchema,
   makeUpdateTopMatchMailSchema,
 } from "./me-schemas";
 import svValidation from "../../../messages/sv/validation.json";
@@ -88,10 +88,10 @@ describe("the notification-settings schemas", () => {
   });
 });
 
-// ADR 0164 (#2107): the e-mail switches are pauses inside the consents. Each carries `{enabled}`
+// #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each carries `{enabled}`
 // alone, and a body that also carries a consent, another switch or the cadence is refused whole.
 describe.each([
-  ["notification mail", makeUpdateNotificationMailSchema(t)],
+  ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
   ["summary mail", makeUpdateMatchSummaryMailSchema(t)],
 ])("the %s schema", (_name, schema) => {

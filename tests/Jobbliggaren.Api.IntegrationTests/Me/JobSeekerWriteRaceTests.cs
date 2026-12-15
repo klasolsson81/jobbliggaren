@@ -30,7 +30,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
     private const string FollowPath = "/api/v1/me/followed-company-notification-consent";
     private const string ProfilePath = "/api/v1/me/profile";
     private const string MatchPreferencesPath = "/api/v1/me/match-preferences";
-    private const string NotificationMailPath = "/api/v1/me/notification-mail";
+    private const string MailConsentPath = "/api/v1/me/notification-mail-consent";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string FeedMatchesPath = "/api/v1/me/notification-feed/matches";
 
@@ -168,27 +168,27 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
             ignoreOrder: true);
     }
 
-    // ADR 0164 (#2107) — the pause of every notification mail commits while a Toppmatch-mail save is held.
-    // The held save is re-run on a fresh read, so it lays only its own stamp over the pause.
+    // #2413 — the withdrawal of the e-mail consent commits while a Toppmatch-mail save is held. The held save is re-run on a
+    // fresh read, so it lays only its own stamp over the withdrawal and never restores the consent.
     [Fact]
-    public async Task An_all_mail_pause_committed_inside_a_top_match_mail_save_stands_and_the_top_match_switch_still_lands()
+    public async Task A_mail_consent_withdrawal_committed_inside_a_top_match_mail_save_stands_and_the_top_match_switch_still_lands()
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
-        (await _client.PutAsJsonAsync(ConsentPath, new { enabled = true }, ct))
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var granted = await ReadSeekerAsync(userId, ct);
-        granted.Preferences.NotificationMailOffAt.ShouldBeNull();
+        granted.Preferences.NotificationMailConsentEnabled.ShouldBeTrue();
         granted.Preferences.TopMatchMailOffAt.ShouldBeNull();
         var auditBefore = (await ReadAuditEntriesAsync(granted.Id.Value, ct)).Select(a => a.Id).ToHashSet();
 
-        HttpStatusCode? pauseStatus = null;
-        Preferences? rightAfterPause = null;
+        HttpStatusCode? withdrawalStatus = null;
+        Preferences? rightAfterWithdrawal = null;
         _factory.JobSeekerSaveRace.Arm(userId, times: 1, async raceCt =>
         {
-            pauseStatus = (await _competitor.PutAsJsonAsync(NotificationMailPath, new { enabled = false }, raceCt))
+            withdrawalStatus = (await _competitor.PutAsJsonAsync(MailConsentPath, new { enabled = false }, raceCt))
                 .StatusCode;
-            rightAfterPause = (await ReadSeekerAsync(userId, raceCt)).Preferences;
+            rightAfterWithdrawal = (await ReadSeekerAsync(userId, raceCt)).Preferences;
         });
         HttpResponseMessage topMatchSave;
         try
@@ -201,18 +201,19 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         }
 
         _factory.JobSeekerSaveRace.Fired.ShouldBe(1);
-        pauseStatus.ShouldBe(HttpStatusCode.NoContent);
+        withdrawalStatus.ShouldBe(HttpStatusCode.NoContent);
         topMatchSave.StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        rightAfterPause.ShouldNotBeNull();
-        rightAfterPause.NotificationMailOffAt.ShouldNotBeNull();
-        rightAfterPause.TopMatchMailOffAt.ShouldBeNull();
+        rightAfterWithdrawal.ShouldNotBeNull();
+        rightAfterWithdrawal.NotificationMailConsentWithdrawnAt.ShouldNotBeNull();
+        rightAfterWithdrawal.TopMatchMailOffAt.ShouldBeNull();
 
         var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
-        stored.NotificationMailOffAt.ShouldBe(rightAfterPause.NotificationMailOffAt);
+        stored.NotificationMailConsentEnabled.ShouldBeFalse();
         stored.TopMatchMailOffAt.ShouldNotBeNull();
         stored.ShouldBe(granted.Preferences with
         {
-            NotificationMailOffAt = rightAfterPause.NotificationMailOffAt,
+            NotificationMailConsentEnabled = false,
+            NotificationMailConsentWithdrawnAt = rightAfterWithdrawal.NotificationMailConsentWithdrawnAt,
             TopMatchMailOffAt = stored.TopMatchMailOffAt,
         });
 
@@ -221,7 +222,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
             .Select(a => a.EventType)
             .ToList();
         added.ShouldBe(
-            ["JobSeeker.NotificationMailUpdated", "JobSeeker.TopMatchMailUpdated"],
+            ["JobSeeker.NotificationMailConsentUpdated", "JobSeeker.TopMatchMailUpdated"],
             ignoreOrder: true);
     }
 

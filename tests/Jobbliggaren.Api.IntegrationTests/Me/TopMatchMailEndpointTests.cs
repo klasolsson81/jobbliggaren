@@ -86,6 +86,8 @@ public class TopMatchMailEndpointTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await GetProfileAsync(ct)).GetProperty("topMatchMailEnabled").GetBoolean().ShouldBeTrue();
 
         (await _client.PutAsJsonAsync(MailPath, new { enabled = false }, ct))
@@ -93,7 +95,7 @@ public class TopMatchMailEndpointTests(ApiFactory factory)
 
         var off = await GetProfileAsync(ct);
         off.GetProperty("topMatchMailEnabled").GetBoolean().ShouldBeFalse();
-        off.GetProperty("notificationMailEnabled").GetBoolean().ShouldBeTrue();
+        off.GetProperty("notificationMailConsentEnabled").GetBoolean().ShouldBeTrue();
         off.GetProperty("matchSummaryMailEnabled").GetBoolean().ShouldBeTrue();
         (await ReadSeekerAsync(userId, ct)).Preferences.TopMatchMailOffAt.ShouldNotBeNull();
 

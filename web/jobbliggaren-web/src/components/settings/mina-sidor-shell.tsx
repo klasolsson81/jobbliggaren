@@ -41,7 +41,7 @@ export function MinaSidorShell({
 const SKELETON_ROWS: Record<MinaSidorSection, number> = {
   matchning: 5,
   snabblankar: 4,
-  notiser: 5,
+  notiser: 2,
   konto: 2,
   sekretess: 2,
 };

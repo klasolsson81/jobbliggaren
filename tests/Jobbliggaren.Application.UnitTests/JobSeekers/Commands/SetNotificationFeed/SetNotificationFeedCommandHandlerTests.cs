@@ -175,7 +175,7 @@ public class SetNotificationFeedCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.SetNotificationMail(on: false, ClockT0);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
         SetSwitch(seeker, which, on: false, ClockT1);
         await db.SaveChangesAsync(CancellationToken.None);
         var before = StoredPreferences(db);
@@ -200,6 +200,7 @@ public class SetNotificationFeedCommandHandlerTests
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
+        seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
         await db.SaveChangesAsync(CancellationToken.None);
         var consents = StoredPreferences(db);
 
@@ -213,6 +214,9 @@ public class SetNotificationFeedCommandHandlerTests
         after.FollowedCompanyNotificationsEnabled.ShouldBe(consents.FollowedCompanyNotificationsEnabled);
         after.FollowedCompanyNotificationConsentAt.ShouldBe(consents.FollowedCompanyNotificationConsentAt);
         after.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(consents.FollowedCompanyNotificationConsentWithdrawnAt);
+        after.NotificationMailConsentEnabled.ShouldBe(consents.NotificationMailConsentEnabled);
+        after.NotificationMailConsentAt.ShouldBe(consents.NotificationMailConsentAt);
+        after.NotificationMailConsentWithdrawnAt.ShouldBe(consents.NotificationMailConsentWithdrawnAt);
     }
 
     [Theory]

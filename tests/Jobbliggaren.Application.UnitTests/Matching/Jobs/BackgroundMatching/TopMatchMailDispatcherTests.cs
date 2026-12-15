@@ -24,7 +24,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Jobs.BackgroundMatching;
 /// writes: <c>UserJobAdMatch.Create</c> at the scan's clock, for an ad ingested before it
 /// (<c>BackgroundMatchingJob.ScanUserAsync</c>). Later states come from their own actors: an earlier
 /// run's claim and send (<c>MarkQueued</c>/<c>MarkSent</c>), <c>JobAd.Archive</c>, and the user's
-/// <c>JobSeeker.UpdateNotificationConsent</c> and <c>AccountDeletionScheduler</c>'s
+/// <c>JobSeeker.UpdateNotificationConsent</c> and <c>UpdateNotificationMailConsent</c>, and <c>AccountDeletionScheduler</c>'s
 /// <c>JobSeeker.SoftDelete</c>. The context is a real AppDbContext over EF InMemory.
 /// </summary>
 public class TopMatchMailDispatcherTests
@@ -66,6 +66,7 @@ public class TopMatchMailDispatcherTests
         var since = new FakeDateTimeProvider(Now.AddDays(-30));
         var seeker = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(since), since).Value;
         seeker.UpdateNotificationConsent(enabled: true, since);
+        seeker.UpdateNotificationMailConsent(enabled: true, since);
         _db.JobSeekers.Add(seeker);
         await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
         return seeker;
@@ -424,6 +425,39 @@ public class TopMatchMailDispatcherTests
         mailed.ShouldBe(0);
         Sends.ShouldBeEmpty();
         (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Queued);
+    }
+
+    // #2413: the e-mail consent's withdrawal stops the send the same way, while the match consent stands.
+    [Fact]
+    public async Task DispatchAsync_MailConsentWithdrawnAfterTheClaim_SendsNothing_AndLeavesTheRowsQueued()
+    {
+        var seeker = await SeedConsentingSeekerAsync();
+        var row = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
+        CommitAfterTheClaim(() => seeker.UpdateNotificationMailConsent(enabled: false, NowClock));
+
+        var mailed = await DispatchAsync();
+
+        mailed.ShouldBe(0);
+        Sends.ShouldBeEmpty();
+        (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Queued);
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task DispatchAsync_RowsOfAUserWhoWithdrewTheMailConsent_AreNeverClaimed_WhileOthersAreMailed()
+    {
+        var withdrawn = await SeedConsentingSeekerAsync();
+        var consenting = await SeedConsentingSeekerAsync();
+        var withdrawnRow = await SeedFreshTopMatchAsync(withdrawn.UserId, Now.AddMinutes(-10));
+        var consentingRow = await SeedFreshTopMatchAsync(consenting.UserId, Now.AddMinutes(-5));
+        withdrawn.UpdateNotificationMailConsent(enabled: false, new FakeDateTimeProvider(Now.AddMinutes(-1)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        await DispatchAsync();
+
+        Sends.Select(send => send.To).ShouldBe([EmailOf(consenting.UserId)]);
+        (await StatusOfAsync(withdrawnRow)).ShouldBe(NotificationStatus.Pending);
+        (await StatusOfAsync(consentingRow)).ShouldBe(NotificationStatus.Sent);
     }
 
     // The account's deletion (AccountDeletionScheduler soft-deletes the JobSeeker) commits between the

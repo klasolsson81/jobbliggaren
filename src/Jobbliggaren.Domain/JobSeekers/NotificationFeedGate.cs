@@ -8,7 +8,7 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// never OR (security V1, V30): a switch is a delivery choice and grants nothing, and a consent says nothing about
 /// whether the user wants the bell to show it. The consent is held by reference to <see cref="NotificationConsent"/>,
 /// never copied, so the bell and the mail senders decide it through the one definition. The switch for the whole bell
-/// is part of every gate by construction, as the all-mail pause is of every <see cref="NotificationMailGate"/>, so no
+/// is part of every gate by construction, as the e-mail consent is of every <see cref="NotificationMailGate"/>, so no
 /// source can read one half of the condition.
 /// <para>
 /// The grade floor (#2402, <see cref="Preferences.NotificationFeedNonTopMatchesOffAt"/>) is not part of any gate: it
@@ -16,9 +16,9 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// own rows (security V33).
 /// </para>
 /// <para>
-/// The bell reads <b>no mail pause</b> (ADR 0164 D1): the all-mail pause and the mail-type pauses stop e-mail and
+/// The bell reads <b>neither the e-mail consent nor a mail pause</b> (ADR 0164 D1, #2413): they decide e-mail and
 /// nothing else, so no part of this gate may name them. That is why this is not a use of
-/// <see cref="NotificationMailGate"/>, which conjoins the all-mail pause by construction.
+/// <see cref="NotificationMailGate"/>, which conjoins the e-mail consent by construction.
 /// </para>
 /// <para>
 /// A gate says nothing about whether the account still exists. Apply it to the <see cref="JobSeeker"/> set, whose

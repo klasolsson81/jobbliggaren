@@ -41,7 +41,7 @@ vi.mock("@/lib/api/me", () => ({
   updateNotificationConsent: consentApiMock,
   updateFollowedCompanyNotificationConsent: followConsentApiMock,
   updateDigestCadence: cadenceApiMock,
-  updateNotificationMail: mailApiMock,
+  updateNotificationMailConsent: mailApiMock,
   updateTopMatchMail: topMatchApiMock,
   updateMatchSummaryMail: summaryApiMock,
 }));
@@ -51,14 +51,14 @@ import {
   updateFollowedCompanyNotificationConsentAction,
   updateMatchSummaryMailAction,
   updateNotificationConsentAction,
-  updateNotificationMailAction,
+  updateNotificationMailConsentAction,
   updateTopMatchMailAction,
 } from "./me";
 
 type ConsentInput = Parameters<typeof updateNotificationConsentAction>[0];
 type FollowInput = Parameters<typeof updateFollowedCompanyNotificationConsentAction>[0];
 type CadenceInput = Parameters<typeof updateDigestCadenceAction>[0];
-type MailSwitchInput = Parameters<typeof updateNotificationMailAction>[0];
+type MailSwitchInput = Parameters<typeof updateTopMatchMailAction>[0];
 
 const ALL_APIS = [
   consentApiMock,
@@ -76,13 +76,19 @@ beforeEach(() => {
   }
 });
 
-// ADR 0164 (#2107): the e-mail switches. None of them reaches a consent's or the cadence's write
-// (security V3), and their failures read as the background-match copy, which names no purpose.
+// #2413: the e-mail consent, in its own copy. ADR 0164 (#2107): the Toppmatch and summary switches, whose failures
+// read as the background-match copy, which names no purpose. None of them reaches another consent's or the
+// cadence's write (security V3).
 describe.each([
-  ["updateNotificationMailAction", updateNotificationMailAction, mailApiMock],
-  ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock],
-  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock],
-])("%s", (_name, action, api) => {
+  [
+    "updateNotificationMailConsentAction",
+    updateNotificationMailConsentAction,
+    mailApiMock,
+    "settings.notificationMailConsent",
+  ],
+  ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
+  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock, "settings.backgroundMatch"],
+])("%s", (_name, action, api, copy) => {
   it.each([true, false])(
     "forwards exactly {enabled: %s} through its own write alone and revalidates the page",
     async (enabled) => {
@@ -105,19 +111,19 @@ describe.each([
 
     expect(result).toEqual({
       success: false,
-      error: "settings.backgroundMatch.errors.invalidInput",
+      error: `${copy}.errors.invalidInput`,
     });
     for (const candidate of ALL_APIS) expect(candidate).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["unauthorized", { kind: "unauthorized" }, "settings.backgroundMatch.errors.notLoggedIn"],
-    ["rateLimited", { kind: "rateLimited", retryAfterSeconds: 30 }, "settings.backgroundMatch.errors.tooManyAttempts"],
-    ["error", { kind: "error" }, "settings.backgroundMatch.errors.saveFailed"],
-  ])("maps %s to its copy and does not revalidate", async (_kind, apiResult, error) => {
+    ["unauthorized", { kind: "unauthorized" }, "notLoggedIn"],
+    ["rateLimited", { kind: "rateLimited", retryAfterSeconds: 30 }, "tooManyAttempts"],
+    ["error", { kind: "error" }, "saveFailed"],
+  ])("maps %s to its copy and does not revalidate", async (_kind, apiResult, key) => {
     api.mockResolvedValue(apiResult);
 
-    expect(await action({ enabled: false })).toEqual({ success: false, error });
+    expect(await action({ enabled: false })).toEqual({ success: false, error: `${copy}.errors.${key}` });
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 });

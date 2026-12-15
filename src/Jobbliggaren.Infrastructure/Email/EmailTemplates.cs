@@ -110,22 +110,24 @@ internal static partial class EmailTemplates
             : $"{content.TotalCount} nya matchningar sedan sist:";
         var lead = direct ? string.Empty : $"{intro}\n\n";
 
-        // Row 14 of ADR 0144 Decision 4, as security-auditor signed it per mail type (#2107): the reason
-        // names the page's switch for this mail, and only the summary mentions how often.
+        // Row 14 of ADR 0144 Decision 4, as security-auditor signed it per mail type (#2107, #2413): the reason
+        // names matching as the user's act, the e-mail consent and this mail's switch as states (a consent the
+        // #2413 migration carried over was never switched on by hand), and only the summary mentions how often.
         var reasonPlain = direct
             ? """
-              Du får detta för att du har slagit på matchningen och ”Toppmatchningar via e-post” är på. Du kan
-              stänga av mejlen i dina inställningar:
+              Du får detta för att du har slagit på matchningen och för att både e-postnotiser och
+              ”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:
               """
             : """
-              Du får detta för att du har slagit på matchningen och ”Sammanfattning via e-post” är på. Du kan
-              ändra hur ofta du får den, eller stänga av den, i dina inställningar:
+              Du får detta för att du har slagit på matchningen och för att både e-postnotiser och
+              ”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den, i dina
+              inställningar:
               """;
         var reasonHtml = direct
-            ? "Du får detta för att du har slagit på matchningen och ”Toppmatchningar via e-post” är på. Du kan "
-              + "stänga av mejlen:"
-            : "Du får detta för att du har slagit på matchningen och ”Sammanfattning via e-post” är på. Du kan "
-              + "ändra hur ofta du får den, eller stänga av den:";
+            ? "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+              + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:"
+            : "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+              + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den:";
 
         return new EmailContent(
             Subject: subject,
@@ -224,8 +226,8 @@ internal static partial class EmailTemplates
                 {newAdsLink}
 
                 Du får detta för att du har slagit på ”Nya annonser via e-post” för
-                företag du följer. Du kan ändra hur ofta du får dem, eller stänga av
-                dem helt, i dina inställningar:
+                företag du följer och för att e-postnotiser är på. Du kan ändra hur ofta
+                du får dem, eller stänga av dem helt, i dina inställningar:
                 {settingsLink}
 
                 Vänliga hälsningar,
@@ -244,7 +246,8 @@ internal static partial class EmailTemplates
                     + EmailHtml.Button(newAdsLink, "Öppna annonserna")
                     + EmailHtml.LinkParagraph(
                         "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du "
-                        + "följer. Du kan ändra hur ofta du får dem, eller stänga av dem helt:",
+                        + "följer och för att e-postnotiser är på. Du kan ändra hur ofta du får dem, eller stänga "
+                        + "av dem helt:",
                         settingsLink,
                         "Ändra dina inställningar")
                     + EmailHtml.SignOff()));

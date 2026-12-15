@@ -629,6 +629,7 @@ public class BackgroundMatchingJobIntegrationTests(WorkerTestFixture fixture)
                 break; // default OFF, never opted in
         }
 
+        jobSeeker.UpdateNotificationMailConsent(true, clock);
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
         return (userId, jobSeeker.Id);

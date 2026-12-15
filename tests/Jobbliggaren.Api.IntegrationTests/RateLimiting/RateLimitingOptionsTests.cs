@@ -289,6 +289,24 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_ConsentWrite_IsABurstOf20_RefilledOneEvery3s()
+    {
+        // #2413 — the three consent writes get their own bucket, apart from me-write, so a withdrawal never meets a 429
+        // that browsing caused (Art. 7(3)). RateLimitingOptions.ConsentWrite carries the derivation.
+        var options = new RateLimitingOptions().ConsentWrite;
+
+        options.PermitLimit.ShouldBe(20);
+        options.WindowSeconds.ShouldBe(60);
+        options.SegmentsPerWindow.ShouldBe(20);
+
+        var limiter = RateLimitingExtensions.PerUserTokenBucketOptions(options);
+        limiter.TokenLimit.ShouldBe(20);
+        limiter.TokensPerPeriod.ShouldBe(1);
+        limiter.ReplenishmentPeriod.ShouldBe(TimeSpan.FromSeconds(3));
+        limiter.QueueLimit.ShouldBe(0);
+    }
+
+    [Fact]
     public void Defaults_NotificationFeedDismissThrough_IsABurstOf6_Refilled3AMinute()
     {
         // #2402 (security-auditor V43) — "Rensa alla" gets its own bucket: 2c tokens and c a minute, c = 3 calls per press.
@@ -571,6 +589,7 @@ public class RateLimitingOptionsTests
         RateLimitingExtensions.NotificationFeedMarkThroughPolicy.ShouldBe("notification-feed-mark-through");
         RateLimitingExtensions.NotificationFeedSettingsPolicy.ShouldBe("notification-feed-settings");
         RateLimitingExtensions.NotificationFeedDismissThroughPolicy.ShouldBe("notification-feed-dismiss-through");
+        RateLimitingExtensions.ConsentWritePolicy.ShouldBe("consent-write");
         RateLimitingExtensions.ResumeImportPolicy.ShouldBe("resume-import");
         RateLimitingExtensions.ResumeRenderPolicy.ShouldBe("resume-render");
         // #1681 part 2 — the criteria list's own key. Drift between this constant and the endpoint's

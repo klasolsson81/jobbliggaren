@@ -10,15 +10,24 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "mailLabel": "Få e-postnotiser",
     "mailPaused": "Skickas inte medan e-postnotiser är av.",
     "matchesTitle": "Matchningar",
     "matchOffWhere": "Du stänger av matchningen under <matchning>Matchning</matchning>.",
     "followTitle": "Företag du följer"
   },
+  "notificationMailConsent": {
+    "toggleLabel": "Få e-postnotiser",
+    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när matchningen är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "errors": {
+      "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
+      "invalidInput": "Ogiltiga uppgifter.",
+      "saveFailed": "Ändringen kunde inte sparas. Försök igen.",
+      "tooManyAttempts": "För många försök. Vänta en stund och försök igen."
+    }
+  },
   "backgroundMatch": {
     "toggleLabel": "Matcha nya annonser åt mig",
-    "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och mejlar dig toppmatchningar direkt och starka i en sammanfattning. Bra matchningar visas bara i appen. Du kan stänga av det när som helst.",
+    "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.",
     "topMatchLabel": "Toppmatchningar via e-post",
     "topMatchDescription": "Direkt när en ny annons kommer in.",
     "summaryLabel": "Sammanfattning via e-post",
@@ -26,9 +35,9 @@
     "cadenceLabel": "Hur ofta",
     "cadenceDaily": "Dagligen",
     "cadenceWeekly": "Veckovis",
-    "cadenceHint": "Gäller sammanfattningen och mejlen om företag du följer. De kommer på morgonen, varje dag eller på måndagar.",
+    "cadenceHint": "{matching, select, on {Gäller sammanfattningen och mejlen om företag du följer.} other {Gäller mejlen om företag du följer.}} De kommer på morgonen, varje dag eller på måndagar.",
     "errors": {
-      "notLoggedIn": "Du är inte inloggad.",
+      "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
       "saveFailed": "Ändringen kunde inte sparas. Försök igen.",
       "tooManyAttempts": "För många försök. Vänta en stund och försök igen."
@@ -38,7 +47,7 @@
     "toggleLabel": "Nya annonser via e-post",
     "toggleDescription": "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
     "errors": {
-      "notLoggedIn": "Du är inte inloggad.",
+      "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
       "saveFailed": "Ändringen kunde inte sparas. Försök igen.",
       "tooManyAttempts": "För många försök. Vänta en stund och försök igen."

@@ -95,6 +95,7 @@ public sealed class DigestClaimDisplayRaceTests(WorkerTestFixture fixture)
         var clock = new FixedClock(Now);
         var jobSeeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         jobSeeker.UpdateNotificationConsent(enabled: true, clock);
+        jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
         var db = sp.GetRequiredService<AppDbContext>();
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(Ct);

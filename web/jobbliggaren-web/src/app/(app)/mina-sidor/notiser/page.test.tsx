@@ -23,7 +23,7 @@ vi.mock("@/lib/auth/session", () => ({
 }));
 vi.mock("@/lib/api/me", () => ({ getMyProfile: () => getMyProfile() }));
 vi.mock("@/lib/actions/me", () => ({
-  updateNotificationMailAction: vi.fn(),
+  updateNotificationMailConsentAction: vi.fn(),
   updateNotificationConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
@@ -50,14 +50,14 @@ interface Saved {
   follow?: boolean;
 }
 
-function profile({ mail = true, match = false, top = true, summary = true, follow = false }: Saved = {}): JobSeekerProfileDto {
+function profile({ mail = false, match = false, top = true, summary = true, follow = false }: Saved = {}): JobSeekerProfileDto {
   return {
     id: "profile-1",
     language: "sv",
     backgroundMatchNotificationsEnabled: match,
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: follow,
-    notificationMailEnabled: mail,
+    notificationMailConsentEnabled: mail,
     topMatchMailEnabled: top,
     matchSummaryMailEnabled: summary,
     juniorQuickLinkEnabled: true,
@@ -91,7 +91,8 @@ function expectNotiserCurrent() {
 }
 
 // The notification mails' settings link lands on this page (ADR 0144 row 14). Since #2402 it is E-postnotiser: row 7
-// is given and withdrawn on Matchning, and nothing about matching shows here while it is off (security V45).
+// is given and withdrawn on Matchning. Since #2413 the page carries the e-mail consent, and the match mails render only
+// while it and the matching consent are both on.
 describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
   beforeEach(() => {
     getServerSession.mockReset();
@@ -108,14 +109,14 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
   });
 
   it.each([true, false])("shows the saved followed-company consent (%s) on its own switch", async (follow) => {
-    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ follow }) });
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, follow }) });
     await renderPage();
 
     expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", String(follow));
   });
 
   it.each([true, false])("never renders the match consent's switch (match %s)", async (match) => {
-    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ match }) });
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match }) });
     await renderPage();
 
     expect(screen.queryByRole("switch", { name: MATCH })).not.toBeInTheDocument();
@@ -135,19 +136,39 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     expect(screen.getByRole("switch", { name: SUMMARY })).toHaveAttribute("aria-checked", String(saved.summary));
   });
 
-  it("shows nothing about matching while the match consent is off (V45)", async () => {
-    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ match: false }) });
+  // #2413: the e-mail consent's switch carries its bound text, from its one key, on and off.
+  it.each([true, false])("describes the e-mail consent with its bound text (consent %s)", async (mail) => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail }) });
     await renderPage();
 
-    // The menu beside the card links to Matchning; the card itself says nothing about matching.
+    const toggle = screen.getByRole("switch", { name: MAIL });
+    expect(toggle).toHaveAttribute("aria-checked", String(mail));
+    expect(toggle).toHaveAccessibleDescription(svSettings.notificationMailConsent.toggleDescription);
+  });
+
+  it("a new account meets the e-mail consent alone, off", async () => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile() });
+    await renderPage();
+
+    expect(within(emailCard()).getAllByRole("switch")).toEqual([screen.getByRole("switch", { name: MAIL })]);
+    expect(screen.getByRole("switch", { name: MAIL })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("shows nothing about matching but the consent's own text while the match consent is off (V45)", async () => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: false }) });
+    await renderPage();
+
+    // The menu beside the card links to Matchning; in the card only the e-mail consent's bound text names matching.
     const card = emailCard();
     expect(screen.queryByRole("region", { name: "Matchningar" })).not.toBeInTheDocument();
-    expect(card).not.toHaveTextContent(/matchning/i);
+    expect(within(card).queryAllByText(/matchning/i)).toEqual([
+      within(card).getByText(svSettings.notificationMailConsent.toggleDescription),
+    ]);
     expect(within(card).queryByRole("link", { name: "Matchning" })).not.toBeInTheDocument();
   });
 
-  it("names where matching is turned off while the match consent is on", async () => {
-    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ match: true }) });
+  it("names where matching is turned off while e-mail and the match consent are on", async () => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true }) });
     await renderPage();
 
     const group = screen.getByRole("region", { name: "Matchningar" });
@@ -155,7 +176,7 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
   });
 
-  it("shows the saved pause: the e-mail switch off, the mail switches hidden, row 8 on shows", async () => {
+  it("shows the e-mail consent off: the mail switches hidden, row 8 on shows", async () => {
     getMyProfile.mockResolvedValue({
       kind: "ok",
       data: profile({ mail: false, match: true, follow: true }),

@@ -4,7 +4,7 @@ using System.Globalization;
 namespace Jobbliggaren.Infrastructure.CompanyRegister;
 
 /// <summary>
-/// The legal forms the register never holds (ADR 0091 D11, widened by #2403 and by ADR 0198's
+/// The legal forms the sync never requests (ADR 0091 D11, widened by #2403 and by ADR 0198's
 /// amendment of 2026-12-15). This is the constant's only home, and it is a reviewed constant, never
 /// configuration: a setting could be widened to the forms it excludes.
 ///
@@ -31,7 +31,8 @@ internal static class ScbExcludedLegalForms
     public const string UndividedEstates = "91";
 
     public static readonly FrozenSet<string> Codes = FrozenSet.ToFrozenSet(
-        [NaturalPersons, SimplePartnerships, ShippingPartnerships, UndividedEstates], StringComparer.Ordinal);
+        [NaturalPersons, SimplePartnerships, ShippingPartnerships, UndividedEstates],
+        StringComparer.Ordinal);
 
     private static readonly FrozenSet<int> Numbers = Codes
         .Select(code => int.Parse(code, NumberStyles.None, CultureInfo.InvariantCulture))

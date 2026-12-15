@@ -513,7 +513,7 @@ public class ScbCompanyRegisterClientTraversalTests
         await RunAsync(client);
 
         System.Text.RegularExpressions.Regex.IsMatch(logs.Everything, @"\d{10}").ShouldBeFalse();
-        foreach (var name in (string[])["Andersson", "Berg", "Carlsson", "Exempelbolaget", "Region Exempel"])
+        foreach (var name in (string[])["Andersson", "Berg", "Carlsson", "Dahl", "Exempelbolaget", "Region Exempel"])
             logs.Everything.ShouldNotContain(name);
     }
 }

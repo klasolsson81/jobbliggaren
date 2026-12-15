@@ -141,6 +141,7 @@ public class ScbLegalEntityFilterTests
     [InlineData("91")]
     [InlineData(" 91 ")]
     [InlineData("021")]
+    [InlineData("022")]
     [InlineData("091")]
     [InlineData("010")]
     [InlineData("0091")]
@@ -202,7 +203,8 @@ public class ScbLegalEntityFilterTests
     public void ExcludedLegalForms_AreExactlyNaturalPersonsThePartnershipsAndUndividedEstates()
     {
         // The reviewed constant. A code added or removed here changes who the register holds.
-        ScbExcludedLegalForms.Codes.OrderBy(code => code, StringComparer.Ordinal).ShouldBe(["10", "21", "22", "91"]);
+        ScbExcludedLegalForms.Codes.OrderBy(code => code, StringComparer.Ordinal)
+            .ShouldBe(["10", "21", "22", "91"]);
         ScbExcludedLegalForms.Contains(null).ShouldBeFalse();
         ScbExcludedLegalForms.Contains("").ShouldBeFalse();
         ScbExcludedLegalForms.Contains("49").ShouldBeFalse();

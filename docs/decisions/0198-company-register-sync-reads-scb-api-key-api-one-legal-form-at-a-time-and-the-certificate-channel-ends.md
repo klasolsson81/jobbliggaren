@@ -299,7 +299,10 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
    - `MaxFilterExclusions` stays `0` and is not touched: a row that is never requested never reaches the filter.
    - On the box nothing happens until activation. `ScbRegister:Enabled` is false there, no key is held, and the table is the frozen copy of 2026-07-11, which holds the same forms. Its first activated complete run sweeps them likewise.
 
-6. **Open as of 2026-12-15, and not decided here.** Whether the stored rows of 21 and 22 are deleted or left to become Deregistered. It is asked of Klas in the PR for this amendment, and a deletion on the box needs his GO. The form-91 rows in D12 ("Rows already in the table") are still open and unchanged.
+6. **The stored rows are deleted** (Klas, 2026-12-15, answering `security-auditor`'s escalation in her review of the PR for this amendment, `docs/reviews/2026-12-15-2432-pr-security-auditor.md`: alternative (a)). Nothing in that PR deletes them; the procedure is hers:
+   - **Dev.** After the first complete run at this amendment's head, with the sweep applied, the rows of the two forms are the rows still stamped with the run of 2026-12-15 (`synced_at = 2026-12-15 07:16:09.399899+00`): that run stored 7 868 + 178 = 8 046 of them and its filter dropped none. They are deleted only if that count is exactly 8 046; otherwise nothing is deleted and only the count is reported.
+   - **Box.** No stamp singles the rows out in the frozen copy. The key is the org.nr set verified in dev, copied machine to machine and never printed (CLAUDE.md §9.2). The deletion happens at the box's activation and needs Klas's GO.
+   - Rows of 21 and 22 that left SCB's dataset between July and the dev run are not in that set; they belong with the form-91 rows of D12 ("Rows already in the table"), which are still open and unchanged.
 
 7. **Measured values.** That section records a run made before this amendment and is not edited: its table shows 21 and 22 fetched, and its 33 walked forms and 1 187 282 rows are what that head fetched. A run at this amendment's head walks 31 forms.
 

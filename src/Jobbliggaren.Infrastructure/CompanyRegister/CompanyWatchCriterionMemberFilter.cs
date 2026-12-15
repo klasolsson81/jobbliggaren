@@ -33,8 +33,8 @@ internal readonly record struct CompanyWatchCriterionMemberFilterResult(
 /// from.
 ///
 /// <para>
-/// <b>Why a second copy of a guarantee the register already makes.</b> The register IS
-/// legal-entities-only (ADR 0091): the sync never requests an excluded legal form and
+/// <b>Why a second copy of a guarantee the register already makes.</b> The sync never
+/// requests an excluded legal form (ADR 0091) and
 /// <see cref="ScbLegalEntityFilter"/> drops any pnr-shaped org.nr before persistence, pinned at the
 /// exact third-digit boundary. So in a correct system this filter drops nothing, forever. It is here
 /// anyway because resting one subsystem's at-rest PII guarantee on ANOTHER subsystem's ingest

@@ -46,8 +46,9 @@ What keeps a run safe:
 - **Rows of forms 21 and 22 stored before they were excluded.** A table filled before
   2026-12-15 holds them, and the table has no legal-form column to find them by. The first complete
   run that leaves the two forms out does not refresh those rows, so its sweep marks them
-  Deregistered and its `deregistered` count includes them. Whether they are deleted instead is
-  Klas's decision, open as of 2026-12-15 (ADR 0198, Amendment 2026-12-15).
+  Deregistered and its `deregistered` count includes them. Klas decided on 2026-12-15 that they are
+  deleted; the selection, the count it must match and when it runs are in ADR 0198, Amendment
+  2026-12-15, point 6.
 - **No natural persons.** Legal forms 10, 21, 22 and 91 are never requested.
   `ScbLegalEntityFilter` drops a row whose org.nr is personnummer-shaped, whose own legal form is
   one of the four, or whose `peOrgNr` is not a legal entity's. A run in which the filter
@@ -186,9 +187,9 @@ second check prints a number above 0, count the lines per logger before reading 
 
 ### If a walked legal form reports `excludedPnr` above 0
 
-Stop and report it. Legal forms other than the four excluded ones are not expected to hold personnummer-shaped
-org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the form to
-`ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
+Stop and report it. Legal forms other than the four excluded ones are not expected to hold
+personnummer-shaped org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the
+form to `ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
 silently is the failure this check exists to stop.
 
 ### Verification queries (psql against the dev DB)

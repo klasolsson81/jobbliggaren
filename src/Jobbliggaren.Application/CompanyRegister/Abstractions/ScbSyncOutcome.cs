@@ -1,193 +1,167 @@
 namespace Jobbliggaren.Application.CompanyRegister.Abstractions;
 
 /// <summary>
-/// #560 (ADR 0091) — mutable run-outcome recorder for a full SCB population/refresh, written by
-/// <see cref="IScbCompanyRegisterSource"/> while it counts+slices and read by the orchestrator
-/// afterwards. Parity with <c>SnapshotOutcomeRecorder</c> in the JobTech snapshot job: the source
-/// is the only component that knows whether the extract completed cleanly (every partition counted
-/// and fetched) or was truncated/errored mid-run, and the orchestrator needs that verdict to decide
-/// whether the deregister vanish-sweep may run.
+/// What one run learned about one legal form: SCB's own count for it and the rows the traversal
+/// received. Both are national totals; neither is broken down further.
+/// </summary>
+/// <param name="Code">The legal form code, from SCB's code table.</param>
+/// <param name="Count">SCB's <c>/count</c> for the form.</param>
+/// <param name="RowsFetched">Rows received for the form, counted as sent (before any guard).</param>
+public sealed record ScbLegalFormTally(string Code, int Count, int RowsFetched);
+
+/// <summary>
+/// Mutable recorder for one SCB population run (ADR 0091), written by
+/// <see cref="IScbCompanyRegisterSource"/> while it traverses the register one legal form at a time and
+/// read by the orchestrator afterwards. The source is the only component that knows whether the
+/// extract is complete, and the orchestrator needs that verdict to decide whether the deregister sweep
+/// may run.
 ///
 /// <para>
-/// <b>Why the truncation flag is load-bearing (parity the snapshot floor-guard):</b> the vanish-sweep
-/// marks companies absent from a fresh extract as deregistered. A run that fetched only half the
-/// municipalities (SCB 503 mid-run, a partition that could not be sliced ≤ the row cap, a cancelled
-/// job) must NEVER let the sweep flip the untouched half to Deregistered. A truncated/errored outcome
-/// skips the sweep entirely; a later clean run corrects.
+/// <b>Why the latch is load-bearing:</b> the sweep marks companies absent from a fresh extract as
+/// deregistered. A run that received only part of the register must never let the sweep flip the
+/// rest. Every cause below latches <see cref="TruncatedOrErrored"/>, and nothing clears it: rows
+/// already upserted stand, the sweep is skipped, and the next clean run corrects.
 /// </para>
 ///
-/// <para>Not thread-safe by design — the source streams sequentially (at most one SCB call in flight
-/// under the 10-calls/10-s budget), so no concurrent writes occur.</para>
+/// <para>Not thread-safe by design: the source issues one SCB call at a time.</para>
 /// </summary>
 public sealed class ScbSyncOutcome
 {
-    // #640: keys the deregister sweep must SKIP → #717: mapped to their accumulated over-cap size so the
-    // run can size each tail for free. A Dictionary keyed by the identity VO de-duplicates the sweep key
-    // AND accumulates the count/leaf tallies a key may receive more than once (the same (kommun, SNI)
-    // recurs across Juridisk-form branches — see ScbProtectedPartitionSize). The class is sequential by
-    // design (see the type doc), so a plain Dictionary is safe.
-    private readonly Dictionary<ScbProtectedPartition, ScbProtectedPartitionSize> _protectedPartitions = [];
-    private int _partitionsCounted;
-    private int _partitionsFetched;
+    private readonly Dictionary<string, (int Count, int RowsFetched)> _legalForms =
+        new(StringComparer.Ordinal);
+    private readonly List<string> _legalFormOrder = [];
+    private int _legalFormsTraversed;
+    private int _pagesFetched;
     private int _totalRowsFetched;
     private int _reconciliationGaps;
-    private int _observedReconciliationGaps;
-    private int _partitionRequestFailures;
-    private bool _hardLatched;
+    private int _failedLegalForms;
+    private int _unreadableRows;
+    private int _misroutedRows;
+    private int? _stoppedByStatusCode;
+    private bool _latched;
 
-    /// <summary>Number of <c>raknaforetag</c> partitions counted this run.</summary>
-    public int PartitionsCounted => _partitionsCounted;
+    /// <summary>Legal forms whose <c>/count</c> was read this run.</summary>
+    public int LegalFormsCounted => _legalFormOrder.Count;
 
-    /// <summary>Number of <c>hamtaforetag</c> partitions fetched this run.</summary>
-    public int PartitionsFetched => _partitionsFetched;
+    /// <summary>Legal forms traversed to the last page this run.</summary>
+    public int LegalFormsTraversed => _legalFormsTraversed;
 
-    /// <summary>Total rows fetched across all partitions.
-    /// NB (#628): once partitions are split by SNI code, a company carrying several SNI codes
-    /// (Bransch_1..5) can match several 5-digit <c>Bransch</c> partitions and be fetched more than once,
-    /// so this total is ≥ the number of distinct rows persisted (the store upsert de-duplicates by
-    /// org.nr).</summary>
+    /// <summary>Pages received this run.</summary>
+    public int PagesFetched => _pagesFetched;
+
+    /// <summary>Rows received this run, counted as sent. One legal entity has one legal form, so a
+    /// row is received once.</summary>
     public int TotalRowsFetched => _totalRowsFetched;
 
     /// <summary>
-    /// True when the extract did not complete cleanly. DERIVED (#712) from two orthogonal causes:
-    /// a monotonic HARD latch (an unbounded over-cap leaf, an empty code table, an unrecognized SCB
-    /// response envelope, or a no-SNI reconciliation gap — none retryable) OR a non-zero
-    /// <see cref="PartitionRequestFailures"/> tally (SCB-rejected partition requests — RETRYABLE by the
-    /// #712 end-of-run wave). A run with a fully-recovered retry wave sets the residual tally to 0, which
-    /// clears the partition-failure cause; any hard latch still forces truncation. The orchestrator skips
-    /// the deregister sweep whenever this is set. (A hard SCB HTTP error is handled differently — it throws
-    /// out of <c>RefreshAsync</c> before the sweep is ever reached, so the same net invariant — never
-    /// deregister on incomplete data — holds via both paths.)
+    /// True when the extract cannot be vouched for as complete. The orchestrator skips the deregister
+    /// sweep whenever this is set. (A transport failure is handled differently: it throws out of
+    /// <c>RefreshAsync</c> before the sweep is reached.)
     /// </summary>
-    public bool TruncatedOrErrored => _hardLatched || _partitionRequestFailures > 0;
+    public bool TruncatedOrErrored => _latched;
 
-    /// <summary>
-    /// #640 — the (SätesKommun, 5-digit SNI) partitions whose unfetched over-cap tail the deregister sweep
-    /// must SKIP (the partition-scoped sweep). Empty on a run with no over-cap 5-digit tail, in which case
-    /// the sweep runs unrestricted (#628 behaviour). Deduplicated. Read by the orchestrator after
-    /// streaming and passed to <c>DeregisterMissingAsync</c>. (The key set is unchanged by #717 — the
-    /// over-cap sizes hang off the values, never the sweep key.)
-    /// </summary>
-    public IReadOnlyCollection<ScbProtectedPartition> ProtectedPartitions => _protectedPartitions.Keys;
-
-    /// <summary>
-    /// #717 — each protected partition mapped to its accumulated over-cap size
-    /// (<see cref="ScbProtectedPartitionSize"/>), so the orchestrator can size each unfetched tail for
-    /// free (the <c>raknaforetag</c> counts were already taken). Read after streaming to emit the tail
-    /// diagnostic (5717) — pure #641 facet evidence; touches neither the sweep nor the audit payload.
-    /// </summary>
-    public IReadOnlyDictionary<ScbProtectedPartition, ScbProtectedPartitionSize> ProtectedPartitionSizes =>
-        _protectedPartitions;
-
-    /// <summary>
-    /// #640 — how many times the no-SNI completeness reconciliation (Guard 2) detected
-    /// <c>sum(child counts) &lt; parent count</c> at a 5-digit split. Non-zero implies
-    /// <see cref="TruncatedOrErrored"/> is latched (the gap disables the whole sweep). Surfaced for a
-    /// distinct diagnostic log — the binary latch alone collapses every reason to one string.
-    /// </summary>
+    /// <summary>Traversed legal forms whose received row count differed from SCB's <c>/count</c>.</summary>
     public int ReconciliationGaps => _reconciliationGaps;
 
-    /// <summary>
-    /// #708 — how many times an OBSERVE-mode reconciliation (the client's <c>Observe</c> rung mode,
-    /// today the 2-digit division rung) detected <c>sum(child counts) &lt; parent count</c>. Diagnostic
-    /// ONLY — does NOT latch <see cref="TruncatedOrErrored"/> (observe-only until an explicit ratchet,
-    /// CLAUDE.md §2.5 / ADR 0091 amendment 2026-07-06). Non-zero means a whole 2-digit division's
-    /// companies were invisible to the split — evidence for whether the rung should be promoted to
-    /// latching.
-    /// </summary>
-    public int ObservedReconciliationGaps => _observedReconciliationGaps;
+    /// <summary>Legal forms whose traversal stopped on a page. Surfaced in the audit row
+    /// (<c>FailedLegalFormCount</c>).</summary>
+    public int FailedLegalFormCount => _failedLegalForms;
+
+    /// <summary>Rows that carried no org.nr or no name. They still reach the ingest filter, which
+    /// drops and counts them.</summary>
+    public int UnreadableRows => _unreadableRows;
+
+    /// <summary>Rows whose own legal form was not the form requested. They are dropped by the source
+    /// and never reach the filter.</summary>
+    public int MisroutedRows => _misroutedRows;
 
     /// <summary>
-    /// #708/#712 — the count of SCB-rejected partition requests (<c>raknaforetag</c>/<c>hamtaforetag</c>
-    /// non-success). During the main stream each rejection increments this tally (which alone latches
-    /// <see cref="TruncatedOrErrored"/> — a run with no retry wave behaves exactly as before #712). After
-    /// the #712 end-of-run retry wave, <see cref="SetResidualPartitionFailures"/> RESETS it to the residual
-    /// — the number of originally-failed partitions still unrecovered (0 if all recovered). Surfaced in the
-    /// durable audit payload (<c>FailedPartitionCount</c>) so a truncated run is diagnosable from the audit
-    /// row alone — 40 unattributed 400s on the 2026-07-05 population run motivated this counter. Kodtabell
-    /// (dimension-table) failures are NOT counted here — they abort seeding/laddering and are logged
-    /// separately.
+    /// The HTTP status that stopped the whole run (401, 403 or 429), or null. After such an answer the
+    /// source makes no further SCB call in the run. Surfaced as its own sweep-skip reason, so a key
+    /// that has lapsed is told apart from every other skipped sweep.
     /// </summary>
-    public int PartitionRequestFailures => _partitionRequestFailures;
+    public int? StoppedByStatusCode => _stoppedByStatusCode;
 
-    /// <summary>Records that one partition was counted (before deciding to fetch or split it).</summary>
-    public void RecordCounted() => _partitionsCounted++;
+    /// <summary>Per legal form: SCB's count and the rows received, in the order the forms were
+    /// counted.</summary>
+    public IReadOnlyList<ScbLegalFormTally> LegalForms =>
+        [.. _legalFormOrder.Select(code => new ScbLegalFormTally(
+            code, _legalForms[code].Count, _legalForms[code].RowsFetched))];
 
-    /// <summary>Records that one partition was fetched, adding its row count to the run total.</summary>
-    public void RecordFetched(int rows)
+    /// <summary>Records SCB's <c>/count</c> for one legal form.</summary>
+    public void RecordLegalFormCounted(string legalFormCode, int count)
     {
-        _partitionsFetched++;
+        ArgumentException.ThrowIfNullOrWhiteSpace(legalFormCode);
+        if (!_legalForms.ContainsKey(legalFormCode))
+            _legalFormOrder.Add(legalFormCode);
+        _legalForms[legalFormCode] = (count, 0);
+    }
+
+    /// <summary>Records one received page of a legal form and its row count as sent.</summary>
+    public void RecordPageFetched(string legalFormCode, int rows)
+    {
+        var tally = Require(legalFormCode);
+        _legalForms[legalFormCode] = (tally.Count, tally.RowsFetched + rows);
+        _pagesFetched++;
         _totalRowsFetched += rows;
     }
 
     /// <summary>
-    /// #640 — records that an over-cap 5-digit partition's tail must be excluded from the sweep. The
-    /// sweep keeps running everywhere else (partition-scoped). Deduplicated by (kommun, SNI) key.
-    /// #717 — ACCUMULATES the over-cap facts: the same key can be recorded by several over-cap leaves
-    /// (one per over-cap Juridisk form under this (kommun, SNI) — the ladder splits by form above SNI and
-    /// the key drops it), so sum the counts and tally the leaves rather than overwrite. Each leaf fetched
-    /// its own first cap rows, so the true tail is <c>Σcount − cap × leaves</c>
-    /// (see <see cref="ScbProtectedPartitionSize"/>). Never receives an org.nr (CLAUDE.md §5).
+    /// Records that a legal form was traversed to its last page, and reconciles it: the rows received
+    /// must equal SCB's count for the form. Any difference latches the run. Returns false on a gap.
     /// </summary>
-    public void RecordProtectedPartition(string seatMunicipalityCode, string sniCode, int overCapCount)
+    public bool RecordLegalFormTraversed(string legalFormCode)
     {
-        var key = new ScbProtectedPartition(seatMunicipalityCode, sniCode);
-        var current = _protectedPartitions.GetValueOrDefault(key);
-        _protectedPartitions[key] = new ScbProtectedPartitionSize(
-            current.OverCapCount + overCapCount, current.LeafCount + 1);
-    }
+        var tally = Require(legalFormCode);
+        _legalFormsTraversed++;
+        if (tally.Count == tally.RowsFetched)
+            return true;
 
-    /// <summary>
-    /// #640 (Guard 2) — records a no-SNI completeness gap (a 5-digit split whose child counts sum below
-    /// the parent) and latches the run truncated so the sweep is disabled: an entity carrying a division
-    /// but no listed 5-digit subcode is invisible to every child and must never be mistaken for a
-    /// de-registered company. Kept distinct from a plain <see cref="MarkTruncatedOrErrored"/> only for
-    /// diagnostics — the safety effect is identical.
-    /// </summary>
-    public void RecordReconciliationGap()
-    {
         _reconciliationGaps++;
-        _hardLatched = true;
+        _latched = true;
+        return false;
     }
 
-    /// <summary>
-    /// #708 — records an OBSERVE-mode reconciliation gap (the 2-digit division rung): counted for the
-    /// diagnostic log, but the run is NOT latched truncated. The mode is deliberately observe-only on
-    /// first shipment (a latching guard whose firing behavior has never been observed must not gate a
-    /// costly ~11 h run) — promotion to latching is an explicit follow-up ratchet once a completion run
-    /// has produced the evidence.
-    /// </summary>
-    public void RecordObservedReconciliationGap() => _observedReconciliationGaps++;
-
-    /// <summary>
-    /// #708/#712 — records one SCB-rejected partition request (<c>raknaforetag</c>/<c>hamtaforetag</c>
-    /// non-success) by incrementing the failure tally. A non-zero tally alone latches
-    /// <see cref="TruncatedOrErrored"/> (a rejected query's rows are unfetched, so the sweep must not treat
-    /// them as vanished), so a run WITHOUT a #712 retry wave behaves exactly as before. It does NOT set the
-    /// monotonic hard latch — the #712 end-of-run wave may recover the partition, and
-    /// <see cref="SetResidualPartitionFailures"/> then resets this tally to the unrecovered residual. Kept
-    /// distinct from <see cref="MarkTruncatedOrErrored"/> so the audit row can carry the failure count
-    /// (parity <see cref="RecordReconciliationGap"/>).
-    /// </summary>
-    public void RecordPartitionRequestFailed() => _partitionRequestFailures++;
-
-    /// <summary>
-    /// #712 — after the end-of-run retry wave, RESETS the partition-failure tally to the residual: the
-    /// number of originally-failed partitions still unrecovered. A residual of 0 clears the
-    /// partition-failure cause of <see cref="TruncatedOrErrored"/> so a fully-recovered run runs the sweep
-    /// (any hard latch from another cause still forces truncation). Idempotent per call — the wave calls it
-    /// exactly once after draining. Never negative.
-    /// </summary>
-    public void SetResidualPartitionFailures(int residual)
+    /// <summary>Records that a legal form's traversal stopped on a non-success page. Latches: the
+    /// form's remaining rows are unfetched and must not be read as vanished.</summary>
+    public void RecordLegalFormFailed()
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(residual);
-        _partitionRequestFailures = residual;
+        _failedLegalForms++;
+        _latched = true;
+    }
+
+    /// <summary>Records a row with no org.nr or no name. Latches: SCB's contract gives every row
+    /// both, so a row without them means the response is not what this build reads.</summary>
+    public void RecordUnreadableRow()
+    {
+        _unreadableRows++;
+        _latched = true;
+    }
+
+    /// <summary>Records a row whose own legal form was not the one requested. Latches.</summary>
+    public void RecordMisroutedRow()
+    {
+        _misroutedRows++;
+        _latched = true;
+    }
+
+    /// <summary>Records the status (401, 403 or 429) that stopped the whole run. Latches.</summary>
+    public void RecordStoppedByStatus(int statusCode)
+    {
+        _stoppedByStatusCode ??= statusCode;
+        _latched = true;
     }
 
     /// <summary>
-    /// #712 — latches the monotonic HARD truncation verdict (idempotent — once set, stays set). Used for
-    /// the non-retryable causes: an unbounded over-cap leaf, an empty code table, or an unrecognized SCB
-    /// response envelope. A hard latch is never cleared by the retry wave.
+    /// Latches the run for a cause that has no counter of its own: a code table that is empty or
+    /// unreadable, a response that does not have the documented shape, the legal forms' counts not
+    /// summing to the register's total, or SCB's dataset date changing during the run.
     /// </summary>
-    public void MarkTruncatedOrErrored() => _hardLatched = true;
+    public void MarkTruncatedOrErrored() => _latched = true;
+
+    private (int Count, int RowsFetched) Require(string legalFormCode) =>
+        _legalForms.TryGetValue(legalFormCode, out var tally)
+            ? tally
+            : throw new InvalidOperationException(
+                $"Legal form {legalFormCode} was not counted before it was traversed.");
 }

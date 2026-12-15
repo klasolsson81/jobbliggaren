@@ -5,9 +5,9 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
 /// <summary>
-/// #560 (ADR 0091) — unit tests for the register's legal-entities-only ingest guard. The
-/// personnummer-shape exclusion is the register's GDPR foundation (CLAUDE.md §5 highest-priority /
-/// security-auditor veto surface), so it is pinned here as a first-class, fast, DB-free test.
+/// Unit tests for the register's legal-entities-only ingest guard (ADR 0091). Its exclusions are what
+/// keep natural persons out of <c>company_register</c>, so each one is pinned here DB-free, together
+/// with the order they run in: the counters are what the sweep gate and the audit row read.
 /// </summary>
 public class ScbLegalEntityFilterTests
 {
@@ -16,15 +16,16 @@ public class ScbLegalEntityFilterTests
         string name = "Acme AB",
         string status = "1",
         bool advertisingBlock = false,
+        string legalForm = "49",
+        bool naturalPersonIdentity = false,
         params string[] sni) =>
-        new(orgNr, name, "0180", "Stockholm", sni, advertisingBlock, status);
+        new(orgNr, name, "0180", "Stockholm", sni, advertisingBlock, status, legalForm, naturalPersonIdentity);
 
     [Fact]
     public void Apply_ExcludesPersonnummerShapedOrgNr_AndNeverPersistsIt()
     {
-        // 1901012384: third digit '0' < '2' → personnummer-shaped (a sole trader's org.nr equals a
-        // personnummer). Even if the SCB Juridisk-form filter let it through, the register must NEVER
-        // store it. This IS the near-GDPR-free guarantee.
+        // 1901012384: third digit '0' < '2', so personnummer-shaped (a sole trader's org.nr equals a
+        // personnummer). Whatever SCB says the row is, the register never stores it.
         var batch = new[] { Record("1901012384", name: "Anna Andersson") };
 
         var result = ScbLegalEntityFilter.Apply(batch);
@@ -127,5 +128,82 @@ public class ScbLegalEntityFilterTests
         result.Entries.Count.ShouldBe(2);
         result.ExcludedPersonnummerShaped.ShouldBe(1);
         result.ExcludedInvalid.ShouldBe(1);
+    }
+
+    // Declared unreachable: no path in src/ hands the filter a row that states form 10 or 91. The
+    // client never asks for either form and drops a row whose form is not the one it asked for
+    // (ScbCompanyRegisterClientTraversalTests.ARowOfAnotherLegalFormThanTheOneAskedFor_GoesNoFurther).
+    // The assertions say only that the filter refuses such a row if that ever breaks.
+    [Theory]
+    [InlineData("10")]
+    [InlineData("91")]
+    [InlineData(" 91 ")]
+    [InlineData("091")]
+    [InlineData("010")]
+    [InlineData("0091")]
+    [InlineData("+91")]
+    public void Apply_ExcludesARowThatStatesAnExcludedLegalForm_WhateverItsOrgNrLooksLike(string legalForm)
+    {
+        // 5560125790 is not personnummer-shaped, so only the row's own legal form can stop it.
+        var result = ScbLegalEntityFilter.Apply([Record("5560125790", legalForm: legalForm)]);
+
+        result.Entries.ShouldBeEmpty();
+        result.ExcludedLegalForm.ShouldBe(1);
+        result.ExcludedTotal.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Apply_ExcludesARowWhoseIdentityIsNotALegalEntitys()
+    {
+        var result = ScbLegalEntityFilter.Apply([Record("5560125790", naturalPersonIdentity: true)]);
+
+        result.Entries.ShouldBeEmpty();
+        result.ExcludedNaturalPersonIdentity.ShouldBe(1);
+        result.ExcludedLegalForm.ShouldBe(0);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void Apply_CountsARowWithNoNameAsInvalid(string name)
+    {
+        var result = ScbLegalEntityFilter.Apply([Record("5560125790", name: name)]);
+
+        result.Entries.ShouldBeEmpty();
+        result.ExcludedInvalid.ShouldBe(1);
+    }
+
+    [Fact]
+    public void Apply_CountsEachRowUnderTheFirstGuardItFails()
+    {
+        // Each row fails more than one guard. The counters keep the meaning they have had since ADR
+        // 0091 only if the two number-based guards are read first.
+        var batch = new[]
+        {
+            Record("bad", legalForm: "10", naturalPersonIdentity: true),         // invalid first
+            Record("1901012384", legalForm: "10", naturalPersonIdentity: true),  // then pnr-shaped
+            Record("5560125790", legalForm: "91", naturalPersonIdentity: true),  // then legal form (unreachable, as above)
+        };
+
+        var result = ScbLegalEntityFilter.Apply(batch);
+
+        result.Entries.ShouldBeEmpty();
+        result.ExcludedInvalid.ShouldBe(1);
+        result.ExcludedPersonnummerShaped.ShouldBe(1);
+        result.ExcludedLegalForm.ShouldBe(1);
+        result.ExcludedNaturalPersonIdentity.ShouldBe(0);
+        result.ExcludedTotal.ShouldBe(3);
+    }
+
+    [Fact]
+    public void ExcludedLegalForms_AreExactlyNaturalPersonsAndUndividedEstates()
+    {
+        // The reviewed constant. A code added or removed here changes who the register holds.
+        ScbExcludedLegalForms.Codes.OrderBy(code => code, StringComparer.Ordinal).ShouldBe(["10", "91"]);
+        ScbExcludedLegalForms.Contains(null).ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("").ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("49").ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("910").ShouldBeFalse();
+        ScbExcludedLegalForms.Contains("99999999999999999999").ShouldBeFalse(); // too long for a number: no throw
     }
 }

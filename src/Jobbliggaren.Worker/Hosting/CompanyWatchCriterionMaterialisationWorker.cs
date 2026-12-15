@@ -103,8 +103,8 @@ public sealed class CompanyWatchCriterionMaterialisationWorker(
     /// <summary>
     /// The nightly full recompute. <b>Hangfire's DEFAULT retry is kept, deliberately — the opposite
     /// call to <see cref="ScbCompanyRegisterSyncWorker"/>'s <c>AutomaticRetry(Attempts = 0)</c>, and
-    /// the contrast is the reasoning.</b> That job suppresses retries because each attempt re-spends
-    /// an ~11 h metered external call budget against a third party, so a retry storm is expensive and
+    /// the contrast is the reasoning.</b> That job suppresses retries because each attempt spends
+    /// a metered external quota against a third party again, so a retry storm is expensive and
     /// visible to SCB. This job makes no external call, costs seconds, and is idempotent by
     /// construction (every criterion is fully recomputed and REPLACED, never appended), so a retry is
     /// cheap and strictly reduces staleness. Suppressing retries here would buy nothing and would turn

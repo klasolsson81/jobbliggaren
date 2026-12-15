@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/kommunkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: 04ce68931dae9e2cdcc907b1b46abff802b01e681097636f67a17e1cbed88879
+Stored byte for byte as SCB sent it.

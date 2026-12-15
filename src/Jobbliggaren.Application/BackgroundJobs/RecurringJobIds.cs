@@ -41,8 +41,8 @@ public static class RecurringJobIds
     public const string DigestDispatchWeekly = "digest-dispatch-weekly";
     public const string RefreshLandingStats = "refresh-landing-stats";
 
-    /// <summary>#560 (ADR 0091) — full SCB company-register population/refresh (legal-entities-only,
-    /// count-then-slice, ~1–3 h). Cron is config-driven (<c>ScbRegister:SyncCadenceCron</c>).</summary>
+    /// <summary>#560 (ADR 0091) — full SCB company-register population/refresh (legal-entities-only).
+    /// Cron is config-driven (<c>ScbRegister:SyncCadenceCron</c>).</summary>
     public const string SyncScbCompanyRegister = "sync-scb-company-register";
 
     /// <summary>

@@ -8,8 +8,8 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries.BrowseCompanies;
 ///
 /// <para>
 /// <b>Personnummer guard (mask + flag, ADR 0087 D8(c), CLAUDE.md §5 highest-priority).</b> The
-/// <c>company_register</c> replica is legal-entities-only by ADR 0091 (SCB's <c>Juridisk form</c>
-/// filter plus an <c>IsPersonnummerShaped</c> ingest guard), so this DTO should only ever carry
+/// <c>company_register</c> replica is legal-entities-only by ADR 0091 (the sync never requests the
+/// legal forms of natural persons, plus an <c>IsPersonnummerShaped</c> ingest guard), so this DTO should only ever carry
 /// legal-entity org.nrs. But that is an INGEST-time invariant in a DIFFERENT subsystem, and resting a
 /// personnummer exposure on it is exactly what the repo declined to do for <c>CompanyLookupDto</c>
 /// (#454). This DTO is therefore MASK-CAPABLE (nullable <c>string?</c> org.nr + a <c>bool</c> flag)

@@ -37,8 +37,8 @@ public class OccupationDivisionProfileTests(WorkerTestFixture fixture)
 
     private const string OrgIt = "5560000001";          // Active, primary 62201 -> division 62
     private const string OrgCare = "5560000002";        // Deregistered, primary 86101 -> division 86
-    // Active, empty sni_codes: the shape ScbCompanyRegisterClient.MapRow writes when all five
-    // Bransch slots are blank (measured at zero rows in production, 2026-09-14).
+    // Active, empty sni_codes: the shape ScbLegalEntityRowMapper.Map writes when a row carries no
+    // industry code (measured at zero rows in production, 2026-09-14).
     private const string OrgNoSni = "5560000003";
     private const string OrgFarm = "5560000004";        // Active, primary 01110 -> division 01
     private const string OrgRetail = "5560000047";      // Active, primary 47110 -> division 47

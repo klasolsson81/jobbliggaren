@@ -5,12 +5,36 @@ namespace Jobbliggaren.Application.NotificationFeed.Queries.GetMyNotificationFee
 /// <summary>
 /// The bell's payload (#1666). <see cref="Sources"/> carries one entry per source; the client's unread
 /// total is their sum, and it renders no number at all when any entry's count is <c>null</c> (ADR 0120).
+/// <see cref="Settings"/> is always present (#2402); while the user has the whole bell off, it is the only thing the
+/// payload carries, with no item and no source.
 /// </summary>
 public sealed record NotificationFeedDto(
     IReadOnlyList<NotificationFeedItemDto> Items,
-    IReadOnlyList<NotificationFeedSourceDto> Sources)
+    IReadOnlyList<NotificationFeedSourceDto> Sources,
+    NotificationFeedSettingsDto Settings)
 {
-    public static NotificationFeedDto Empty { get; } = new([], []);
+    /// <summary>No user, or no account behind it: nothing reaches the bell, and every switch reads off.</summary>
+    public static NotificationFeedDto Empty { get; } = Off(NotificationFeedSettingsDto.None);
+
+    /// <summary>The explicit off state: the user's switches, and nothing else.</summary>
+    public static NotificationFeedDto Off(NotificationFeedSettingsDto settings) => new([], [], settings);
+}
+
+/// <summary>
+/// #2402 — the bell's switches as the user set them, for the panel's settings view: derived on/off values, never a
+/// stamp (security V34). <see cref="Matches"/> and <see cref="NonTopMatches"/> are <c>null</c> while the user has not
+/// given the background-match consent, which those rows are produced under: the bell offers no switch for a type the
+/// user has not consented to. <see cref="NonTopMatches"/> <c>true</c> means Good and Strong matches reach the bell.
+/// </summary>
+public sealed record NotificationFeedSettingsDto(
+    bool Enabled,
+    bool? Matches,
+    bool? NonTopMatches,
+    bool FollowedCompanyAds,
+    bool CompanyWatchCriterionAds)
+{
+    /// <summary>No account to hold a switch: everything off, and no match switch.</summary>
+    public static NotificationFeedSettingsDto None { get; } = new(false, null, null, false, false);
 }
 
 /// <summary>

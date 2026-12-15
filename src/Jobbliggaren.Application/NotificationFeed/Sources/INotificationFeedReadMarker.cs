@@ -22,9 +22,12 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 /// <para>
 /// <b>The gate.</b> A mark on a source whose rows were produced under a consent applies that consent in the same
 /// statement as the write (an <c>EXISTS</c> over the user's <c>JobSeeker</c>, not a read before it), so no mark
-/// writes a match row while the consent is withdrawn. It does <b>not</b> apply the user's switch for the type: the
-/// backlog mark runs while the switch is still off, and a mark under the type's own gate would always do nothing. A
-/// mark that the gate refuses is the same no-op as any other, never an error.
+/// writes a match row while the consent is withdrawn. The four marks do <b>not</b> apply the user's switches for the
+/// bell or the type: the backlog mark runs while a switch is still off, and a mark under the type's own gate would
+/// always do nothing. <see cref="DismissThroughAsync"/> is the one deliberate exception (#2402, security V41): it
+/// applies the source's whole <c>NotificationFeedGate</c>, switches included, because it clears what the bell could
+/// list, and a source the user has switched off lists nothing. A mark that the gate refuses is the same no-op as any
+/// other, never an error.
 /// </para>
 /// </summary>
 internal interface INotificationFeedReadMarker
@@ -60,13 +63,40 @@ internal interface INotificationFeedReadMarker
     Task MarkThroughAsync(NotificationFeedMarkContext context, DateTimeOffset through, CancellationToken cancellationToken);
 
     /// <summary>
-    /// What arrived while the user had this type switched off, marked read: every row created after the type's
-    /// off-stamp. Run when the type is switched back ON and BEFORE the stamp is cleared, so switching on does not
-    /// flood the bell with the period it was off. Reads the stamp itself; no stamp (the type is on) is a no-op, and
-    /// <c>null</c> never means "since forever". Rows from before the stamp are untouched: they were notifications
-    /// before the switch-off and stay as they were.
+    /// What arrived while the bell kept it hidden, marked read: every row created after the EARLIEST stamp that is set
+    /// now and hides the row (#2402). The candidates are the whole bell's stamp, the type's own stamp and, for a match
+    /// below Top, the grade floor's. Run when one of them is switched back ON and BEFORE its stamp is cleared, so
+    /// switching on does not flood the bell with the period it was hidden. A stamp keeps its first value while it is
+    /// set, so the hidden period that is still running began at the earliest one; an earlier period was marked when its
+    /// own stamp was cleared. Reads the stamps itself; no stamp set is a no-op, and <c>null</c> never means "since
+    /// forever". Rows from before the stamp are untouched: they were notifications before the switch-off and stay as
+    /// they were.
     /// </summary>
     Task MarkBacklogAsync(NotificationFeedMarkContext context, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// #2402 — "Rensa alla" for this source: takes every row the bell could list for it out of the bell, read or not.
+    /// One set-based statement, owner-scoped, setting the dismissed flag AND the read flag (the CHECK) on every row that
+    /// is not dismissed yet and is no newer than the bound, under the source's whole <c>NotificationFeedGate</c> in the
+    /// same statement (the consent for a match, security V40) and, for a match, the grade floor. That is the deliberate
+    /// departure from "a mark never applies the switches" above (security V41): a source the user has switched off
+    /// listed nothing and gave the client no bound, so clearing it would act on rows the user never saw.
+    /// <para>
+    /// <b>The bound</b> is <paramref name="through"/>, the token the client last read for the source, so a row that
+    /// arrived after that read stays. With <c>null</c> (nothing new when the client read), the match and follow sources
+    /// use their watermark, read inside the same statement, because their list is bounded by <c>token ?? watermark</c>;
+    /// the Branschbevakning source lists nothing without a token and does nothing. Never the server's clock: a
+    /// producer's batch stamped before the read but committed after it would be cleared unseen.
+    /// </para>
+    /// <para>
+    /// Not applied: the precedence between sources (a held row is cleared too, ADR 0173 D5'), the follow source's
+    /// inclusion rule (a mark has no grading port, security V10), and, for the match and follow sources, the ad's
+    /// lifecycle (they read no ad). The Branschbevakning source composes <c>NewCriterionAdSet.NewHits</c> and inherits
+    /// its Active gate, as its <c>MarkThroughAsync</c> does. No lower bound for the match and follow sources: their lists
+    /// have no horizon.
+    /// </para>
+    /// </summary>
+    Task DismissThroughAsync(NotificationFeedMarkContext context, DateTimeOffset? through, CancellationToken cancellationToken);
 }
 
 /// <summary>

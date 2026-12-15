@@ -12,8 +12,8 @@ import {
 /**
  * #1666 — the signed-in user's notification bell, `GET /api/v1/me/notification-feed` (auth-gated,
  * its own per-user rate-limit bucket). Read-only: a read never acknowledges anything, and since #2130
- * the bell's writes go to `markNotificationRead` and `markNotificationsReadThrough` below, never to a
- * source's `/seen` endpoint. `signal` lets the BFF route abandon the backend call when the browser does.
+ * the bell's writes go to the functions below, never to a source's `/seen` endpoint. `signal` lets the BFF
+ * route abandon the backend call when the browser does.
  */
 export async function getNotificationFeed(signal?: AbortSignal): Promise<ApiResult<NotificationFeed>> {
   const sessionId = await getSessionId();
@@ -50,7 +50,7 @@ export async function markNotificationRead(
 ): Promise<ApiResult<void>> {
   const segment = SOURCE_SEGMENT[kind];
   if (segment === undefined || !isValidId(jobAdId)) return { kind: "error" };
-  return postBellWrite(`/api/v1/me/notification-feed/${segment}/${encodeURIComponent(jobAdId)}/read`);
+  return bellWrite("POST", `/api/v1/me/notification-feed/${segment}/${encodeURIComponent(jobAdId)}/read`);
 }
 
 /**
@@ -65,7 +65,7 @@ export async function dismissNotification(
 ): Promise<ApiResult<void>> {
   const segment = SOURCE_SEGMENT[kind];
   if (segment === undefined || !isValidId(jobAdId)) return { kind: "error" };
-  return postBellWrite(`/api/v1/me/notification-feed/${segment}/${encodeURIComponent(jobAdId)}/dismiss`);
+  return bellWrite("POST", `/api/v1/me/notification-feed/${segment}/${encodeURIComponent(jobAdId)}/dismiss`);
 }
 
 /**
@@ -79,16 +79,48 @@ export async function markNotificationsReadThrough(
 ): Promise<ApiResult<void>> {
   const segment = SOURCE_SEGMENT[kind];
   if (segment === undefined) return { kind: "error" };
-  return postBellWrite(`/api/v1/me/notification-feed/${segment}/read`, { throughToken });
+  return bellWrite("POST", `/api/v1/me/notification-feed/${segment}/read`, { throughToken });
 }
 
-async function postBellWrite(path: string, body?: Record<string, string>): Promise<ApiResult<void>> {
+/**
+ * #2402 — "Rensa alla" for ONE source: takes every row of the source the bell can list, no newer than `throughToken`,
+ * out of the bell (`POST /api/v1/me/notification-feed/{source}/dismiss`, its own bucket). `null` is sent as `null`:
+ * the API then bounds the clear by the watermark it reads itself. The bell's own flags are set and nothing is
+ * deleted; the API answers 204 for every owner, so the status says nothing about anyone's rows.
+ */
+export async function dismissNotificationsThrough(
+  kind: NotificationFeedSourceKind,
+  throughToken: string | null,
+): Promise<ApiResult<void>> {
+  const segment = SOURCE_SEGMENT[kind];
+  if (segment === undefined) return { kind: "error" };
+  return bellWrite("POST", `/api/v1/me/notification-feed/${segment}/dismiss`, { throughToken });
+}
+
+/** #2402 — "Visa notiser": whether the bell shows anything at all. A delivery choice, never a consent. */
+export function updateNotificationFeed(enabled: boolean): Promise<ApiResult<void>> {
+  return bellWrite("PUT", "/api/v1/me/notification-feed", { enabled });
+}
+
+/**
+ * #2402 — whether Bra match and Stark match reach the bell (`true`) or only Toppmatch does (`false`, the view's
+ * "Bara Toppmatch"). A delivery choice inside the matching consent, never a consent.
+ */
+export function updateNotificationFeedNonTopMatches(enabled: boolean): Promise<ApiResult<void>> {
+  return bellWrite("PUT", "/api/v1/me/notification-feed/non-top-matches", { enabled });
+}
+
+async function bellWrite(
+  method: "POST" | "PUT",
+  path: string,
+  body?: Record<string, string | boolean | null>,
+): Promise<ApiResult<void>> {
   const sessionId = await getSessionId();
   if (!sessionId) return { kind: "unauthorized" };
 
   try {
     const res = await authedFetch(sessionId, path, {
-      method: "POST",
+      method,
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     if (res.status === 204) return { kind: "ok", data: undefined };

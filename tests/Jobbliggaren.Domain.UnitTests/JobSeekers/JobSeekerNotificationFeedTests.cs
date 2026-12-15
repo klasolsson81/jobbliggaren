@@ -7,11 +7,12 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// #2130 (ADR 0162, PR 2) and #1663 PR 3 (ADR 0175 D8) — the three in-app switches on <see cref="JobSeeker"/>:
-/// whether new matches, new ads from followed companies and new ads from a Branschbevakning reach the bell. Off is stamped once and kept while it stays off, on clears
-/// it, and the same state is a no-op. Each switch writes its own stamp and nothing else: never a consent, a
-/// withdrawal, an e-mail pause, the cadence or the other switch (security V3), because a switch for what
-/// reaches the bell is a delivery choice, never a consent.
+/// #2130 (ADR 0162, PR 2), #1663 PR 3 (ADR 0175 D8) and #2402 — the five in-app switches on <see cref="JobSeeker"/>:
+/// whether the bell shows at all, whether new matches, new ads from followed companies and new ads from a
+/// Branschbevakning reach it, and whether Good and Strong matches do. Off is stamped once and kept while it stays off, on
+/// clears it, and the same state is a no-op. Each switch writes its own stamp and nothing else: never a consent, a
+/// withdrawal, an e-mail pause, the cadence or another switch (security V3, V29), because a switch for what reaches the
+/// bell is a delivery choice, never a consent.
 /// </summary>
 public class JobSeekerNotificationFeedTests
 {
@@ -20,6 +21,8 @@ public class JobSeekerNotificationFeedTests
         SetNotificationFeedMatches,
         SetNotificationFeedFollowedAds,
         SetNotificationFeedCriterionAds,
+        SetNotificationFeed,
+        SetNotificationFeedNonTopMatches,
     }
 
     private static readonly FakeDateTimeProvider BaseClock = FakeDateTimeProvider.Default;
@@ -31,19 +34,23 @@ public class JobSeekerNotificationFeedTests
         FakeDateTimeProvider.At(BaseClock.UtcNow.AddHours(hours));
 
     [Fact]
-    public void Register_NewSeeker_HasEveryBellTypeOn()
+    public void Register_NewSeeker_HasEveryBellSwitchOn()
     {
         var prefs = NewSeeker().Preferences;
 
         prefs.NotificationFeedMatchesOffAt.ShouldBeNull();
         prefs.NotificationFeedFollowedAdsOffAt.ShouldBeNull();
         prefs.NotificationFeedCriterionAdsOffAt.ShouldBeNull();
+        prefs.NotificationFeedOffAt.ShouldBeNull();
+        prefs.NotificationFeedNonTopMatchesOffAt.ShouldBeNull();
     }
 
     [Theory]
     [InlineData(Setter.SetNotificationFeedMatches)]
     [InlineData(Setter.SetNotificationFeedFollowedAds)]
     [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
     public void EachSetter_OffFromOn_StampsTheClocksNowAndBumpsUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -59,6 +66,8 @@ public class JobSeekerNotificationFeedTests
     [InlineData(Setter.SetNotificationFeedMatches)]
     [InlineData(Setter.SetNotificationFeedFollowedAds)]
     [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
     public void EachSetter_OffWhileOff_KeepsTheFirstStampAndDoesNotBumpUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -77,6 +86,8 @@ public class JobSeekerNotificationFeedTests
     [InlineData(Setter.SetNotificationFeedMatches)]
     [InlineData(Setter.SetNotificationFeedFollowedAds)]
     [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
     public void EachSetter_OnFromOff_ClearsTheStampAndBumpsUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -93,6 +104,8 @@ public class JobSeekerNotificationFeedTests
     [InlineData(Setter.SetNotificationFeedMatches)]
     [InlineData(Setter.SetNotificationFeedFollowedAds)]
     [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
     public void EachSetter_OnWhileOn_IsNoOpAndDoesNotBumpUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -110,6 +123,8 @@ public class JobSeekerNotificationFeedTests
     [InlineData(Setter.SetNotificationFeedMatches)]
     [InlineData(Setter.SetNotificationFeedFollowedAds)]
     [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
     public void EachSetter_OffAgainAfterSwitchingBackOn_TakesANewStamp(Setter setter)
     {
         var seeker = NewSeeker();
@@ -122,13 +137,18 @@ public class JobSeekerNotificationFeedTests
         Stamp(seeker.Preferences, setter).ShouldBe(secondOff.UtcNow);
     }
 
-    [Fact]
-    public void SetNotificationFeedMatches_OnAfterOff_GrantsNoConsent()
+    [Theory]
+    [InlineData(Setter.SetNotificationFeedMatches)]
+    [InlineData(Setter.SetNotificationFeedFollowedAds)]
+    [InlineData(Setter.SetNotificationFeedCriterionAds)]
+    [InlineData(Setter.SetNotificationFeed)]
+    [InlineData(Setter.SetNotificationFeedNonTopMatches)]
+    public void EachSetter_OnAfterOff_GrantsNoConsent(Setter setter)
     {
         var seeker = NewSeeker();
-        seeker.SetNotificationFeedMatches(on: false, Later(1));
+        Set(seeker, setter, on: false, Later(1));
 
-        seeker.SetNotificationFeedMatches(on: true, Later(2));
+        Set(seeker, setter, on: true, Later(2));
 
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeFalse();
@@ -138,7 +158,7 @@ public class JobSeekerNotificationFeedTests
     }
 
     [Fact]
-    public void SetNotificationFeedMatches_Off_StampsNoWithdrawalOfEitherConsent()
+    public void EverySetter_Off_StampsNoWithdrawalOfEitherConsent()
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationConsent(enabled: true, Later(1));
@@ -147,6 +167,8 @@ public class JobSeekerNotificationFeedTests
         seeker.SetNotificationFeedMatches(on: false, Later(3));
         seeker.SetNotificationFeedFollowedAds(on: false, Later(4));
         seeker.SetNotificationFeedCriterionAds(on: false, Later(5));
+        seeker.SetNotificationFeed(on: false, Later(6));
+        seeker.SetNotificationFeedNonTopMatches(on: false, Later(7));
 
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
@@ -184,7 +206,7 @@ public class JobSeekerNotificationFeedTests
         if (on)
             Set(seeker, setter, on: false, Later(11 + (int)setter));
         var before = seeker.Preferences;
-        var actClock = Later(14);
+        var actClock = Later(20);
 
         Set(seeker, setter, on, actClock);
 
@@ -214,7 +236,7 @@ public class JobSeekerNotificationFeedTests
             Set(seeker, setter, on: false, Later(8 + (int)setter));
         var stampsBefore = Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ToList();
 
-        update(before is not (Lifecycle.Granted or Lifecycle.GrantedAgain), Later(12));
+        update(before is not (Lifecycle.Granted or Lifecycle.GrantedAgain), Later(16));
 
         Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ShouldBe(stampsBefore);
     }
@@ -226,6 +248,8 @@ public class JobSeekerNotificationFeedTests
         seeker.SetNotificationFeedMatches(on: false, Later(1));
         seeker.SetNotificationFeedFollowedAds(on: false, Later(2));
         seeker.SetNotificationFeedCriterionAds(on: false, Later(3));
+        seeker.SetNotificationFeed(on: false, Later(3));
+        seeker.SetNotificationFeedNonTopMatches(on: false, Later(3));
         var stamps = Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ToList();
 
         seeker.SetNotificationMail(on: false, Later(4));
@@ -243,6 +267,8 @@ public class JobSeekerNotificationFeedTests
             Setter.SetNotificationFeedMatches => seeker.SetNotificationFeedMatches,
             Setter.SetNotificationFeedFollowedAds => seeker.SetNotificationFeedFollowedAds,
             Setter.SetNotificationFeedCriterionAds => seeker.SetNotificationFeedCriterionAds,
+            Setter.SetNotificationFeed => seeker.SetNotificationFeed,
+            Setter.SetNotificationFeedNonTopMatches => seeker.SetNotificationFeedNonTopMatches,
             _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
         };
         set(on, clock);
@@ -253,6 +279,8 @@ public class JobSeekerNotificationFeedTests
         Setter.SetNotificationFeedMatches => preferences.NotificationFeedMatchesOffAt,
         Setter.SetNotificationFeedFollowedAds => preferences.NotificationFeedFollowedAdsOffAt,
         Setter.SetNotificationFeedCriterionAds => preferences.NotificationFeedCriterionAdsOffAt,
+        Setter.SetNotificationFeed => preferences.NotificationFeedOffAt,
+        Setter.SetNotificationFeedNonTopMatches => preferences.NotificationFeedNonTopMatchesOffAt,
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
     };
 
@@ -261,6 +289,8 @@ public class JobSeekerNotificationFeedTests
         Setter.SetNotificationFeedMatches => preferences with { NotificationFeedMatchesOffAt = stamp },
         Setter.SetNotificationFeedFollowedAds => preferences with { NotificationFeedFollowedAdsOffAt = stamp },
         Setter.SetNotificationFeedCriterionAds => preferences with { NotificationFeedCriterionAdsOffAt = stamp },
+        Setter.SetNotificationFeed => preferences with { NotificationFeedOffAt = stamp },
+        Setter.SetNotificationFeedNonTopMatches => preferences with { NotificationFeedNonTopMatchesOffAt = stamp },
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
     };
 }

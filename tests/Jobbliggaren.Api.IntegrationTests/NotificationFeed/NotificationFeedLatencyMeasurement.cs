@@ -139,6 +139,141 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         ReportReadRule(run.Label, p95s);
     }
 
+    /// <summary>
+    /// #2402 M2 (senior-cto-advisor; security-auditor V43): "Rensa alla" on each source at the registered fixture, under
+    /// dotnet-architect's mark-through protocol. Per source, in the order the client sends them: autovacuum off on the
+    /// source's table, ANALYZE with the stock in place, the statement captured without being sent, the first call under
+    /// EXPLAIN (ANALYZE, BUFFERS) in a rolled-back transaction and then for real, timed once; then a timed loop of repeated
+    /// presses, which write nothing, straight away and again after VACUUM (ANALYZE). The token is the one the bell returned
+    /// for the source before the first call. The bucket's rule is c × p95(no-op) ≤ ~1 s a minute, c = 3.
+    /// </summary>
+    [Fact(Explicit = true)]
+    public async Task Rensa_alla_on_each_source_against_the_dismiss_through_bucket()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var scope = fixture.Services.CreateAsyncScope();
+        var run = await SetUpAsync(scope, "M2", CompanyWatchCriterion.MaxPerUser, ct);
+        var before = await run.Bell.Handle(new GetMyNotificationFeedQuery(), ct);
+
+        var noOps = new List<(NotificationFeedSourceKind Kind, double P95)>();
+        foreach (var table in DismissTables)
+        {
+            var through = before.Sources.Single(s => s.Kind == table.Kind).AcknowledgedThrough.ShouldNotBeNull();
+            noOps.Add((table.Kind, await MeasureDismissThroughAsync(run.Db, run.UserId, table, through, ct)));
+        }
+
+        var after = await run.Bell.Handle(new GetMyNotificationFeedQuery(), ct);
+        after.Items.ShouldBeEmpty("every row the bell listed is cleared");
+        var worst = noOps.Max(x => x.P95);
+        var sum = noOps.Sum(x => x.P95);
+        output.WriteLine(
+            $"Dismiss bucket rule: 3 × the highest no-op p95 = 3 × {worst:F1} ms = {3 * worst / 1000:F3} s a minute; one press "
+            + $"a minute (the three sources once) = {sum:F1} ms. Anchor: ~1 s a minute per account.");
+    }
+
+    /// <summary>Each source's table and the protocol's statements on it, in the order the client sends the calls.</summary>
+    private sealed record DismissTable(
+        NotificationFeedSourceKind Kind, string AutovacuumOff, string Analyze, string Vacuum, string AutovacuumReset);
+
+    private static readonly DismissTable[] DismissTables =
+    [
+        new(
+            NotificationFeedSourceKind.Match,
+            "ALTER TABLE user_job_ad_matches SET (autovacuum_enabled = false);",
+            "ANALYZE user_job_ad_matches;",
+            "VACUUM (ANALYZE) user_job_ad_matches;",
+            "ALTER TABLE user_job_ad_matches RESET (autovacuum_enabled);"),
+        new(
+            NotificationFeedSourceKind.FollowedCompanyAd,
+            "ALTER TABLE followed_company_ad_hits SET (autovacuum_enabled = false);",
+            "ANALYZE followed_company_ad_hits;",
+            "VACUUM (ANALYZE) followed_company_ad_hits;",
+            "ALTER TABLE followed_company_ad_hits RESET (autovacuum_enabled);"),
+        new(
+            NotificationFeedSourceKind.CompanyWatchCriterionAd,
+            "ALTER TABLE company_watch_criterion_ad_hits SET (autovacuum_enabled = false);",
+            "ANALYZE company_watch_criterion_ad_hits;",
+            "VACUUM (ANALYZE) company_watch_criterion_ad_hits;",
+            "ALTER TABLE company_watch_criterion_ad_hits RESET (autovacuum_enabled);"),
+    ];
+
+    private async Task<double> MeasureDismissThroughAsync(
+        AppDbContext db, Guid userId, DismissTable table, DateTimeOffset through, CancellationToken ct)
+    {
+        var kind = table.Kind;
+        var marker = NotificationFeedSources.MarkerFor(kind);
+        var context = new NotificationFeedMarkContext(db, userId);
+        await db.Database.ExecuteSqlRawAsync(table.AutovacuumOff, ct);
+        try
+        {
+            await db.Database.ExecuteSqlRawAsync(table.Analyze, ct);
+            var standing = await DismissedAsync(db, kind, userId, dismissed: false, ct);
+            output.WriteLine($"Dismiss-through, {kind}: autovacuum off, ANALYZE with {standing:N0} of the user's rows not dismissed.");
+
+            var statement = await CaptureDismissWithoutSendingAsync(db, userId, kind, through, ct);
+            output.WriteLine($"Dismiss-through, {kind}, first call, EXPLAIN (ANALYZE, BUFFERS) inside BEGIN … ROLLBACK:");
+            output.WriteLine(statement.Sql);
+            foreach (var line in await LatencyMeasurementTools.ExplainAsync(db, statement, ct))
+                output.WriteLine(line);
+
+            var first = Stopwatch.StartNew();
+            await marker.DismissThroughAsync(context, through, ct);
+            first.Stop();
+            var cleared = standing - await DismissedAsync(db, kind, userId, dismissed: false, ct);
+            cleared.ShouldBePositive("the first call clears the stock");
+            output.WriteLine(
+                $"Dismiss-through, {kind}, first call for real: {first.Elapsed.TotalMilliseconds:F1} ms, {cleared:N0} rows "
+                + "cleared (ADR 0045 class (c): 400 ms).");
+
+            var noOp = await MeasureDismissNoOpAsync(db, marker, context, statement, kind, through, "straight away", ct);
+            await db.Database.ExecuteSqlRawAsync(table.Vacuum, ct);
+            var vacuumed = await MeasureDismissNoOpAsync(db, marker, context, statement, kind, through, "after VACUUM (ANALYZE)", ct);
+            return Math.Max(noOp, vacuumed);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlRawAsync(table.AutovacuumReset, CancellationToken.None);
+        }
+    }
+
+    private async Task<double> MeasureDismissNoOpAsync(
+        AppDbContext db, INotificationFeedReadMarker marker, NotificationFeedMarkContext context, CapturedCommand statement,
+        NotificationFeedSourceKind kind, DateTimeOffset through, string when, CancellationToken ct)
+    {
+        output.WriteLine($"Dismiss-through, {kind}, a repeated press that writes nothing, {when}, EXPLAIN (ANALYZE, BUFFERS):");
+        foreach (var line in await LatencyMeasurementTools.ExplainAsync(db, statement, ct))
+            output.WriteLine(line);
+        var (p50, p95) = await LatencyMeasurementTools.MeasureAsync(() => marker.DismissThroughAsync(context, through, ct), ct);
+        output.WriteLine($"Dismiss-through, {kind}, no-op, {when,-24} p50 {p50,6:F1} ms  p95 {p95,6:F1} ms");
+        return p95;
+    }
+
+    private static Task<int> DismissedAsync(
+        AppDbContext db, NotificationFeedSourceKind kind, Guid userId, bool dismissed, CancellationToken ct) => kind switch
+        {
+            NotificationFeedSourceKind.Match => db.UserJobAdMatches.CountAsync(
+                m => m.UserId == userId && m.DismissedFromNotificationFeed == dismissed, ct),
+            NotificationFeedSourceKind.FollowedCompanyAd => db.FollowedCompanyAdHits.CountAsync(
+                h => h.UserId == userId && h.DismissedFromNotificationFeed == dismissed, ct),
+            _ => db.CompanyWatchCriterionAdHits.CountAsync(h => h.UserId == userId && h.DismissedFromNotificationFeed == dismissed, ct),
+        };
+
+    /// <summary>The dismiss-through statement as EF sends it, captured on a context of its own that never sends it.</summary>
+    private static async Task<CapturedCommand> CaptureDismissWithoutSendingAsync(
+        AppDbContext db, Guid userId, NotificationFeedSourceKind kind, DateTimeOffset through, CancellationToken ct)
+    {
+        var capture = new SuppressingCapture();
+        var options = new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql(db.Database.GetConnectionString(), npgsql => npgsql.MigrationsAssembly(typeof(AppDbContext).Assembly.FullName))
+            .UseSnakeCaseNamingConvention()
+            .ConfigureWarnings(warnings => warnings.Log(CoreEventId.ManyServiceProvidersCreatedWarning))
+            .AddInterceptors(capture)
+            .Options;
+        await using var silent = new AppDbContext(options);
+        await NotificationFeedSources.MarkerFor(kind).DismissThroughAsync(new NotificationFeedMarkContext(silent, userId), through, ct);
+        return capture.Captured.ShouldNotBeNull();
+    }
+
     private sealed record Run(
         string Label, int Criteria, AppDbContext Db, Guid UserId, ICurrentUser User, GetMyNotificationFeedQueryHandler Bell,
         Func<Task> Read);
@@ -201,13 +336,14 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         var unheldCriterionAds = run.Criteria * (CriterionHitStockSeed.UnseenHitsPerCriterion - heldPerCriterion);
         var countedFollowAds = FollowedAds - MatchedAds;
         await AssertStateAsync(
-            run.Db, run.Bell, $"{run.Label} base", statements: 13, matches: MatchedAds, follows: countedFollowAds,
+            run.Db, run.Bell, $"{run.Label} base", statements: 14, matches: MatchedAds, follows: countedFollowAds,
             criteria: unheldCriterionAds, ct);
         countedFollowAds.ShouldBe(FollowedCompanyAdFeedSource.MaxCountedHits);
 
         output.WriteLine(
             $"ADR 0045 class (a): p95 300 ms. {LatencyMeasurementTools.Iterations} warmed iterations each, nearest-rank p95.");
         await MeasurePassesAsync(run.Db, run.UserId, run.Bell, run.Read, $"{run.Label} base", countedFollowAds, p95s, ct);
+        await MeasureWithTheBellOffAsync(run, p95s, ct);
 
         if (withControl)
             await MeasureWithoutTheCriterionSourceAsync(run, countedFollowAds, ct);
@@ -216,7 +352,7 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         var clicked = await ClickNewestShownRowsAsync(run.Db, run.User, run.UserId, ct);
         output.WriteLine($"{run.Label} shortfall case: {clicked} ads clicked through MarkNotificationReadCommandHandler.");
         await AssertStateAsync(
-            run.Db, run.Bell, $"{run.Label} shortfall", statements: 16, matches: MatchedAds - ClickedPerSource,
+            run.Db, run.Bell, $"{run.Label} shortfall", statements: 17, matches: MatchedAds - ClickedPerSource,
             follows: countedFollowAds - ClickedPerSource, criteria: unheldCriterionAds - ClickedPerSource, ct);
         await MeasurePassesAsync(
             run.Db, run.UserId, run.Bell, run.Read, $"{run.Label} shortfall", countedFollowAds - ClickedPerSource, p95s, ct);
@@ -233,7 +369,8 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         using (var capture = new CommandCapture(run.Db))
         {
             var off = await run.Bell.Handle(new GetMyNotificationFeedQuery(), ct);
-            capture.Commands.Count.ShouldBe(10, "match 4, follow 5, and the Branschbevakning source's first statement");
+            capture.Commands.Count.ShouldBe(
+                11, "the switches, match 4, follow 5, and the Branschbevakning source's first statement");
             Count(off, NotificationFeedSourceKind.CompanyWatchCriterionAd).ShouldBe(0);
             Count(off, NotificationFeedSourceKind.FollowedCompanyAd).ShouldBe(countedFollowAds);
         }
@@ -241,6 +378,42 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         await MeasurePassesAsync(
             run.Db, run.UserId, run.Bell, run.Read, $"{run.Label} control, criterion off, base", countedFollowAds, [], ct);
         await SetCriterionTypeAsync(run.Db, run.UserId, on: true, ct);
+    }
+
+    /// <summary>
+    /// #2402 (senior-cto-advisor M1): the master-off path on the same fixture. The switch for the whole bell is turned off
+    /// through the domain, the read is one statement that returns the switches alone (security-auditor V32), and its pass
+    /// counts in p. The switch is turned back on through the domain, so no backlog is marked and the fixture is unchanged.
+    /// </summary>
+    private async Task MeasureWithTheBellOffAsync(Run run, List<(string Pass, double P95)> p95s, CancellationToken ct)
+    {
+        await SetTheBellAsync(run.Db, run.UserId, on: false, ct);
+        using (var capture = new CommandCapture(run.Db))
+        {
+            var off = await run.Bell.Handle(new GetMyNotificationFeedQuery(), ct);
+            capture.Commands.Count.ShouldBe(1, "the switches alone");
+            off.Settings.Enabled.ShouldBeFalse();
+            off.Sources.ShouldBeEmpty();
+            off.Items.ShouldBeEmpty();
+            output.WriteLine($"── {run.Label} master off, statement 1 of 1, EXPLAIN (ANALYZE, BUFFERS):");
+            output.WriteLine(capture.Commands[0].Sql);
+            foreach (var line in await LatencyMeasurementTools.ExplainAsync(run.Db, capture.Commands[0], ct))
+                output.WriteLine(line);
+        }
+
+        var (p50, p95) = await LatencyMeasurementTools.MeasureAsync(run.Read, ct);
+        var pass = $"{run.Label} master off";
+        p95s.Add((pass, p95));
+        output.WriteLine($"GET /notification-feed, {pass,-34} p50 {p50,6:F1} ms  p95 {p95,6:F1} ms");
+        await SetTheBellAsync(run.Db, run.UserId, on: true, ct);
+    }
+
+    private static async Task SetTheBellAsync(AppDbContext db, Guid userId, bool on, CancellationToken ct)
+    {
+        var seeker = await db.JobSeekers.SingleAsync(js => js.UserId == userId, ct);
+        seeker.SetNotificationFeed(on, new CriterionHitStockSeed.FixedClock(DateTimeOffset.UtcNow));
+        await db.SaveChangesAsync(ct);
+        db.ChangeTracker.Clear();
     }
 
     private static async Task SetCriterionTypeAsync(AppDbContext db, Guid userId, bool on, CancellationToken ct)

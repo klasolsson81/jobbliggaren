@@ -1,9 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dismissNotification, markNotificationRead, markNotificationsReadThrough, rerenders } = vi.hoisted(() => ({
+const {
+  dismissNotification,
+  dismissNotificationsThrough,
+  markNotificationRead,
+  markNotificationsReadThrough,
+  updateNotificationFeed,
+  updateNotificationFeedNonTopMatches,
+  rerenders,
+} = vi.hoisted(() => ({
   dismissNotification: vi.fn(),
+  dismissNotificationsThrough: vi.fn(),
   markNotificationRead: vi.fn(),
   markNotificationsReadThrough: vi.fn(),
+  updateNotificationFeed: vi.fn(),
+  updateNotificationFeedNonTopMatches: vi.fn(),
   // Every call that makes Next re-render a route or write a cookie from an action.
   rerenders: {
     revalidatePath: vi.fn(),
@@ -14,7 +25,14 @@ const { dismissNotification, markNotificationRead, markNotificationsReadThrough,
     redirect: vi.fn(),
   },
 }));
-vi.mock("@/lib/api/notification-feed", () => ({ dismissNotification, markNotificationRead, markNotificationsReadThrough }));
+vi.mock("@/lib/api/notification-feed", () => ({
+  dismissNotification,
+  dismissNotificationsThrough,
+  markNotificationRead,
+  markNotificationsReadThrough,
+  updateNotificationFeed,
+  updateNotificationFeedNonTopMatches,
+}));
 vi.mock("next/cache", () => ({
   revalidatePath: rerenders.revalidatePath,
   revalidateTag: rerenders.revalidateTag,
@@ -26,7 +44,14 @@ vi.mock("next/navigation", () => ({ redirect: rerenders.redirect }));
 vi.mock("next-intl/server", () => ({
   getTranslations: async () => (key: string) => `t:${key}`,
 }));
-import { dismissNotificationAction, markAllNotificationsReadAction, markNotificationReadAction } from "./notification-feed";
+import {
+  dismissAllNotificationsAction,
+  dismissNotificationAction,
+  markAllNotificationsReadAction,
+  markNotificationReadAction,
+  updateNotificationFeedAction,
+  updateNotificationFeedNonTopMatchesAction,
+} from "./notification-feed";
 
 // Microseconds, as the API writes them: a JS Date would round this down to .123 and leave the
 // acknowledged row itself unread.
@@ -40,6 +65,9 @@ beforeEach(() => {
   dismissNotification.mockResolvedValue({ kind: "ok", data: undefined });
   markNotificationRead.mockResolvedValue({ kind: "ok", data: undefined });
   markNotificationsReadThrough.mockResolvedValue({ kind: "ok", data: undefined });
+  dismissNotificationsThrough.mockResolvedValue({ kind: "ok", data: undefined });
+  updateNotificationFeed.mockResolvedValue({ kind: "ok", data: undefined });
+  updateNotificationFeedNonTopMatches.mockResolvedValue({ kind: "ok", data: undefined });
 });
 
 describe("markNotificationReadAction (#2130)", () => {
@@ -201,6 +229,125 @@ describe("markAllNotificationsReadAction (#2130)", () => {
   it("never asks Next to re-render anything or to write a cookie", async () => {
     await markAllNotificationsReadAction({ match: MATCH_TOKEN, followedCompanyAd: FOLLOW_TOKEN, companyWatchCriterionAd: null });
 
+    for (const call of Object.values(rerenders)) expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe("dismissAllNotificationsAction (#2402)", () => {
+  it("sends one clear per listed source, each with its token as the exact string, one after the other", async () => {
+    const order: string[] = [];
+    dismissNotificationsThrough.mockImplementation(async (kind: string) => {
+      order.push(`${kind}:start`);
+      await Promise.resolve();
+      order.push(`${kind}:end`);
+      return { kind: "ok", data: undefined };
+    });
+
+    const result = await dismissAllNotificationsAction({
+      match: MATCH_TOKEN,
+      followedCompanyAd: FOLLOW_TOKEN,
+      companyWatchCriterionAd: CRITERION_TOKEN,
+    });
+
+    expect(result).toEqual({ success: true });
+    expect(dismissNotificationsThrough).toHaveBeenNthCalledWith(1, "Match", MATCH_TOKEN);
+    expect(dismissNotificationsThrough).toHaveBeenNthCalledWith(2, "FollowedCompanyAd", FOLLOW_TOKEN);
+    expect(dismissNotificationsThrough).toHaveBeenNthCalledWith(3, "CompanyWatchCriterionAd", CRITERION_TOKEN);
+    expect(order).toEqual([
+      "Match:start",
+      "Match:end",
+      "FollowedCompanyAd:start",
+      "FollowedCompanyAd:end",
+      "CompanyWatchCriterionAd:start",
+      "CompanyWatchCriterionAd:end",
+    ]);
+    expect(dismissNotification).not.toHaveBeenCalled();
+    expect(markNotificationsReadThrough).not.toHaveBeenCalled();
+  });
+
+  // Unlike "Markera alla", a listed source with no token is still cleared: the API bounds it by its own watermark.
+  it("sends a null token as null, and nothing for a source the bell did not list", async () => {
+    const result = await dismissAllNotificationsAction({ match: null, companyWatchCriterionAd: CRITERION_TOKEN });
+
+    expect(result).toEqual({ success: true });
+    expect(dismissNotificationsThrough).toHaveBeenCalledTimes(2);
+    expect(dismissNotificationsThrough).toHaveBeenNthCalledWith(1, "Match", null);
+    expect(dismissNotificationsThrough).toHaveBeenNthCalledWith(2, "CompanyWatchCriterionAd", CRITERION_TOKEN);
+  });
+
+  it("is a no-op success when the bell listed no source", async () => {
+    expect(await dismissAllNotificationsAction({})).toEqual({ success: true });
+    expect(dismissNotificationsThrough).not.toHaveBeenCalled();
+  });
+
+  // A Server Action is a public endpoint: any signed-in client can post it any argument.
+  it.each([
+    ["a malformed token", { match: "yesterday", followedCompanyAd: FOLLOW_TOKEN }],
+    ["an unknown source", { match: MATCH_TOKEN, application: MATCH_TOKEN }],
+    ["a token that is not a string", { match: 42 }],
+  ])("sends nothing at all for %s", async (_name, input) => {
+    const result = await dismissAllNotificationsAction(input as never);
+
+    expect(result).toEqual({ success: false, error: "t:clearFailed" });
+    expect(dismissNotificationsThrough).not.toHaveBeenCalled();
+  });
+
+  it("still sends the next source when one fails, and reports the failure", async () => {
+    dismissNotificationsThrough.mockResolvedValueOnce({ kind: "error" });
+
+    const result = await dismissAllNotificationsAction({ match: MATCH_TOKEN, followedCompanyAd: FOLLOW_TOKEN });
+
+    expect(dismissNotificationsThrough).toHaveBeenCalledTimes(2);
+    expect(result).toEqual({ success: false, error: "t:clearFailed" });
+  });
+
+  it("stops at a 429, since the sources share one bucket, and says to wait", async () => {
+    dismissNotificationsThrough.mockResolvedValueOnce({ kind: "rateLimited", retryAfterSeconds: 30 });
+
+    const result = await dismissAllNotificationsAction({ match: MATCH_TOKEN, followedCompanyAd: FOLLOW_TOKEN });
+
+    expect(dismissNotificationsThrough).toHaveBeenCalledTimes(1);
+    expect(result).toEqual({ success: false, error: "t:clearTooManyAttempts" });
+  });
+
+  it("never asks Next to re-render anything or to write a cookie", async () => {
+    await dismissAllNotificationsAction({ match: MATCH_TOKEN, followedCompanyAd: null });
+
+    for (const call of Object.values(rerenders)) expect(call).not.toHaveBeenCalled();
+  });
+});
+
+describe.each([
+  ["updateNotificationFeedAction", updateNotificationFeedAction, updateNotificationFeed],
+  ["updateNotificationFeedNonTopMatchesAction", updateNotificationFeedNonTopMatchesAction, updateNotificationFeedNonTopMatches],
+] as const)("%s (#2402)", (_name, action, api) => {
+  it.each([true, false])("sends exactly {enabled: %s} through its own call", async (enabled) => {
+    expect(await action({ enabled })).toEqual({ success: true });
+    expect(api).toHaveBeenCalledExactlyOnceWith(enabled);
+  });
+
+  it.each([
+    ["no value", {}],
+    ["a value that is not a boolean", { enabled: "true" }],
+    ["another field", { enabled: true, userId: "someone-else" }],
+  ])("sends nothing for %s", async (_case, input) => {
+    expect(await action(input as never)).toEqual({ success: false, error: "t:backgroundMatch.errors.invalidInput" });
+    expect(api).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["unauthorized", "t:backgroundMatch.errors.notLoggedIn"],
+    ["rateLimited", "t:backgroundMatch.errors.tooManyAttempts"],
+    ["forbidden", "t:backgroundMatch.errors.saveFailed"],
+    ["error", "t:backgroundMatch.errors.saveFailed"],
+  ])("reports %s with the settings' own text", async (kind, error) => {
+    api.mockResolvedValue({ kind, retryAfterSeconds: 30 });
+    expect(await action({ enabled: true })).toEqual({ success: false, error });
+  });
+
+  // The control sits in the shell's bell, which reads the feed again itself.
+  it("never asks Next to re-render anything or to write a cookie", async () => {
+    await action({ enabled: false });
     for (const call of Object.values(rerenders)) expect(call).not.toHaveBeenCalled();
   });
 });

@@ -123,13 +123,14 @@ describe.each([
 });
 
 describe("updateNotificationConsentAction", () => {
-  it("forwards exactly {enabled} and revalidates the page", async () => {
+  // #2402: row 7 renders on Matchning and decides what E-postnotiser shows, so both pages are revalidated.
+  it("forwards exactly {enabled} and revalidates Matchning and E-postnotiser", async () => {
     const result = await updateNotificationConsentAction({ enabled: false });
 
     expect(result).toEqual({ success: true });
     expect(consentApiMock).toHaveBeenCalledWith({ enabled: false });
     expect(cadenceApiMock).not.toHaveBeenCalled();
-    expect(revalidatePathMock).toHaveBeenCalledWith("/mina-sidor/notiser");
+    expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor"], ["/mina-sidor/notiser"]]);
   });
 
   it("refuses the combined body of an earlier build, in its own copy, and sends nothing", async () => {

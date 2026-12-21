@@ -21,7 +21,7 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 ///
 /// <para>
 /// Lifecycle status is NOT filtered (interface doc): a followed company that has since deregistered
-/// keeps a resolvable name — the register retains deregistered rows exactly so company_watch
+/// keeps a resolvable name — the sync retains deregistered rows exactly so company_watch
 /// history stays resolvable (ADR 0091).
 /// </para>
 /// </summary>

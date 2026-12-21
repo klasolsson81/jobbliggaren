@@ -31,12 +31,13 @@ public interface ICompanyRegisterNameReader
     /// <summary>
     /// Returns a map <c>organization_number → company_name</c> for those of
     /// <paramref name="organizationNumbers"/> that exist in the register. An org.nr ABSENT from the
-    /// map has no register row (never ingested, or a sole trader the register excludes) — the caller
-    /// keeps its existing null/fallback.
+    /// map has no register row (never ingested, a sole trader the register excludes, or a row that
+    /// was deleted by set file, ADR 0198) — the caller keeps its existing
+    /// null/fallback.
     ///
     /// <para>
     /// Lifecycle status is deliberately NOT filtered: a followed company that has since
-    /// deregistered keeps a resolvable name — the register retains deregistered rows EXACTLY so
+    /// deregistered keeps a resolvable name — the sync retains deregistered rows EXACTLY so
     /// <c>company_watches</c> history stays resolvable (ADR 0091). This port resolves an
     /// ALREADY-followed identity, not a discoverability
     /// surface, which is why it does not carry the <c>status = 'Active'</c> gate the search/browse

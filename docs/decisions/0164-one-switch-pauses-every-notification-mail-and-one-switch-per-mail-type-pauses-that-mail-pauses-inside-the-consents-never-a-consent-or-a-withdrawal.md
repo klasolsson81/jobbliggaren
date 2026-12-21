@@ -14,6 +14,7 @@ one question the round left him, D7, "Ja, i #2107 (Rek.)".
 (#2107) (D4 "Other senders" and the Consent section read through `NotificationMailGate`). It answers the question ADR 0162 D6 left open
 (whether #2107's e-mail switch withdraws `BackgroundMatch`); ADR 0162 itself is not changed.
 **Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D6's page form changes: the section is "E-postnotiser" with the master labelled "Få e-postnotiser", row 7 moves to Matchning, the match group renders only while the consent is on, and the Branschbevakningar group is gone.
+**Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (2026-12-15, #2413):** e-mail becomes a consent of its own and the master pause is retired; D1 is superseded for mail, D3, D5 and D10 and the Negative section are amended, D6 and D8's texts are superseded. The part-by-part table is in "Amendment 2026-12-15 (#2413)" at the end.
 **Related:** [#2107](https://github.com/klasolsson81/jobbliggaren/issues/2107) (the issue this ADR ships under) ·
 [#2118](https://github.com/klasolsson81/jobbliggaren/issues/2118) (the digest's two reads; fixed in the same PR, D9) ·
 [#1662](https://github.com/klasolsson81/jobbliggaren/issues/1662) (the notification epic) · #1664 and #1665 (the senders still to come,
@@ -396,10 +397,6 @@ timestamps), `design-reviewer` (renders per its list), `db-migration-writer` and
 - Evans, *Domain-Driven Design* (2003), ch. 2 (ubiquitous language), ch. 9 (Specification) · Martin, *Clean Architecture* (2017), ch. 7
   and 13 · Hunt and Thomas, *The Pragmatic Programmer* (1999), DRY
 
-## Amendment 2026-12-14 — #2404: a second surface writes the same controls (pointer)
-
-The welcome guide's Notiser step (ADR 0198) now writes the master switch, the Toppmatch and summary pauses and the cadence through the same per-control PUTs that D5 names, and row 7's consent through its own existing PUT. It writes a control only when the control is shown and its value differs from the one read when the guide opened, in the order master, Toppmatch, summary, cadence and the consent last, and it stops at the first refusal. There is no combined write. Nothing in D1–D10 or in the conditions above changes: the pauses stay inside the consents, and the master still writes no consent and no withdrawal. D6 stays the settings page's form. The guide's form differs from it (the master is shown only while row 7's switch is on, and starts off while it governs no mail), and ADR 0198 holds that form.
-
 ## Amendment 2026-12-15 (#2402) — D6 is the e-mail page
 
 Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day, with `security-auditor`'s V45 to V47). The text above stays as the record.
@@ -408,3 +405,23 @@ Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the
 - **D6, the order.** Item 2, h3 Matchningar, no longer starts with row 7: "Matcha nya annonser åt mig" is the first group on Matchning (`/mina-sidor`), with its own heading and its own write. The h3 Matchningar on this page holds the Toppmatch mail and the summary mail and renders only while the consent is on. Items 3 and 4, h3 Företag du följer (row 8) and Hur ofta, stand. The bell's in-app switches (ADR 0168 D5) are not on this page, and the Branschbevakningar group, which held no mail, is gone.
 - **V2** ("the consent switches always render and are always usable") holds for row 8 on this page and for row 7 on Matchning (ADR 0199 D12; `security-auditor`'s V46). With the consent off nothing about matching renders on this page; with it on, one passive line says where matching is turned off.
 - **The mails' link** still lands on `/mina-sidor/notiser`. The texts of rows 7 and 8 and the key names under `settings.backgroundMatch.*` do not change.
+
+## Amendment 2026-12-15 (#2413) — e-mail is a consent of its own, and the master pause is retired
+
+Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day, "Nej, e-post ska bli eget samtycke" and "matchning och epost är 2 skilda saker!", with `security-auditor`'s conditions E1–E15). The text above stays as the record. The e-mail consent (`NotificationMailConsentEnabled` and its two stamps) is a **channel conjunct on every notification mail**; row 7 no longer covers mail; the master pause `NotificationMailOffAt` is retired completely in the same release, with no Contract PR. Part by part:
+
+| Part | What happens |
+|---|---|
+| D1 | Superseded for mail: approach B, "the switches are channel choices inside the existing consents", no longer holds for mail, because e-mail is now a consent of its own. The row 8, scan and bell parts stand. |
+| D2 | The type pauses stand. The master pause is retired: the control, the action, `PUT /api/v1/me/notification-mail`, `SetNotificationMailCommand`, `JobSeeker.SetNotificationMail`, the DTO field and `Preferences.NotificationMailOffAt` are removed, and the migration purges the key from every row (ADR 0203 D1, D3). |
+| D3 | Amended: `NotificationMailGate` holds the e-mail consent by reference as its channel conjunct, in place of `AllMailOn`, in `Apply` and `IsSatisfiedBy`. Its constructor and the three gates keep their shape (ADR 0203 D2). |
+| D4 | Stands. |
+| D5 | Amended: the master route is retired, and the consent routes (rows 7 and 8 and the new `PUT /api/v1/me/notification-mail-consent`) are on their own bucket `consent-write`, off `me-write` (ADR 0203 D4). The type and cadence PUTs stay on `me-write`. |
+| D6 | Superseded, including this ADR's own Amendment 2026-12-15 (#2402): the page puts the e-mail consent first and always shown, then the Matchningar group when E ∧ M, row 8 when E ∨ row 8's value ∨ a pin, and the cadence; "a switch never unmounts on its own change" (ADR 0203 D7). |
+| D7 | Stands (accumulated rows keep today's behaviour), and is extended to the e-mail consent: a re-grant mails the Pending backlog while the consent holds, bounded only for a Toppmatch (W) (ADR 0203 D6). |
+| D8 | The texts are superseded: the e-mail consent's text, row 7 narrowed to matching, row 14 per mail and the policy's §6 and §10 are in ADR 0203 D8. The rule that the policy version is the merge date stands. |
+| D9 | Historical. |
+| D10 | Amended by condition E15: every future mail gate is built on `NotificationMailGate` and inherits the e-mail conjunct, and a mail type the consent text does not name needs its own consent or an opt-in type switch with an updated text (ADR 0203 D9). |
+| Negative | Amended: the retired master leaves no second control; the rollback rule is ADR 0203 D5, a roll-forward or a restore and never an older image against this data. |
+
+The pauses stay inside the consents, and a type pause still writes no consent and no withdrawal. The old `JobSeeker.NotificationMailUpdated` rows record a **pause and never consent evidence**; the e-mail consent's own event is `JobSeeker.NotificationMailConsentUpdated`, read by equality and never by prefix.

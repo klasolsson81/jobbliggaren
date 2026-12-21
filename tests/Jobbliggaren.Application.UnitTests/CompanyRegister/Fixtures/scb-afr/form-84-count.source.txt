@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/juridiskaenheter/juridiskform/84/count
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: c6d626eea5854f93e7b61165d18dfc1338d819ab7aecab98429d40c39f32fcb2
+Stored byte for byte as SCB sent it.

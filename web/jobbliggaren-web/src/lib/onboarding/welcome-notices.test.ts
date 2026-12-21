@@ -44,7 +44,7 @@ describe("welcome-notices (#2404)", () => {
   it("maps the profile's five settings and reads row 8 apart from them", () => {
     const notices = persistedNoticesFromProfile({
       backgroundMatchNotificationsEnabled: true,
-      notificationMailEnabled: false,
+      notificationMailConsentEnabled: false,
       topMatchMailEnabled: true,
       matchSummaryMailEnabled: false,
       digestCadence: "Daily",

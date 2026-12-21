@@ -130,20 +130,12 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     public void UpdateNotificationConsent(bool enabled, IDateTimeProvider clock)
     {
         var now = clock.UtcNow;
-        var consentAt = Preferences.NotificationConsentAt;
-        var withdrawnAt = Preferences.NotificationConsentWithdrawnAt;
-
-        if (enabled)
-        {
-            // Stamp the first-ever opt-in once (immutable); re-consent clears the withdrawal.
-            consentAt ??= now;
-            withdrawnAt = null;
-        }
-        else if (Preferences.BackgroundMatchNotificationsEnabled)
-        {
-            // Opt-out from an enabled state — record the revocation time (Art. 7(3)).
-            withdrawnAt = now;
-        }
+        var (consentAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.BackgroundMatchNotificationsEnabled,
+            Preferences.NotificationConsentAt,
+            Preferences.NotificationConsentWithdrawnAt,
+            now);
 
         Preferences = Preferences with
         {
@@ -173,24 +165,37 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// ADR 0164 (#2107) — turns every notification mail on or off. Off is a pause: it stamps
-    /// <see cref="Preferences.NotificationMailOffAt"/> once and keeps the first stamp while it stays off; on
-    /// clears it. It never writes a consent, a mail type or the cadence (GDPR Art. 7(3): a pause is not a
-    /// withdrawal), and it is not refused while the consents are off. The same state is a no-op.
+    /// #2413 — sets the e-mail consent (opt-in, GDPR Art. 6(1)(a)/7): whether any notification mail may be sent. A
+    /// consent of its own, so it stamps its own evidence pair with the semantics of
+    /// <see cref="UpdateNotificationConsent"/>, on <see cref="Preferences.NotificationMailConsentAt"/> and
+    /// <see cref="Preferences.NotificationMailConsentWithdrawnAt"/>. It writes those and the flag and nothing else: no
+    /// purpose consent, no mail-type pause, no cadence and no bell switch, so a withdrawal keeps every delivery choice
+    /// for a later grant. <see cref="Preferences.NotificationMailConsentCarriedOverAt"/> is never written here.
     /// </summary>
-    public void SetNotificationMail(bool on, IDateTimeProvider clock)
+    public void UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock)
     {
         var now = clock.UtcNow;
-        var offAt = PauseStamp(Preferences.NotificationMailOffAt, on, now);
-        if (offAt == Preferences.NotificationMailOffAt)
-            return;
-        Preferences = Preferences with { NotificationMailOffAt = offAt };
+        var (consentAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.NotificationMailConsentEnabled,
+            Preferences.NotificationMailConsentAt,
+            Preferences.NotificationMailConsentWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            NotificationMailConsentEnabled = enabled,
+            NotificationMailConsentAt = consentAt,
+            NotificationMailConsentWithdrawnAt = withdrawnAt,
+        };
         UpdatedAt = now;
     }
 
     /// <summary>
-    /// ADR 0164 (#2107) — turns the Toppmatch mail on or off, with <see cref="SetNotificationMail"/>'s
-    /// semantics, on <see cref="Preferences.TopMatchMailOffAt"/> only.
+    /// ADR 0164 (#2107) — turns the Toppmatch mail on or off. Off is a pause: it stamps
+    /// <see cref="Preferences.TopMatchMailOffAt"/> once and keeps the first stamp while it stays off; on clears it. It
+    /// never writes a consent, the other mail type or the cadence (GDPR Art. 7(3): a pause is not a withdrawal), and it
+    /// is not refused while the consents are off. The same state is a no-op.
     /// </summary>
     public void SetTopMatchMail(bool on, IDateTimeProvider clock)
     {
@@ -203,7 +208,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// ADR 0164 (#2107) — turns the summary mail on or off, with <see cref="SetNotificationMail"/>'s
+    /// ADR 0164 (#2107) — turns the summary mail on or off, with <see cref="SetTopMatchMail"/>'s
     /// semantics, on <see cref="Preferences.MatchSummaryMailOffAt"/> only.
     /// </summary>
     public void SetMatchSummaryMail(bool on, IDateTimeProvider clock)
@@ -217,7 +222,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// ADR 0168 (#2130) — turns "new matches reach the bell" on or off, with <see cref="SetNotificationMail"/>'s
+    /// ADR 0168 (#2130) — turns "new matches reach the bell" on or off, with <see cref="SetTopMatchMail"/>'s
     /// semantics, on <see cref="Preferences.NotificationFeedMatchesOffAt"/> only. It decides what reaches the
     /// bell and nothing else: it never writes the background-match consent, a withdrawal, a mail pause or the
     /// other bell type, and it is not refused while the consent is off (the value is kept for when it returns).
@@ -264,7 +269,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// #2402 — turns the whole bell on or off, with <see cref="SetNotificationMail"/>'s semantics, on
+    /// #2402 — turns the whole bell on or off, with <see cref="SetTopMatchMail"/>'s semantics, on
     /// <see cref="Preferences.NotificationFeedOffAt"/> only. The three type switches keep their values while it is off.
     /// It never writes a consent, a withdrawal, a mail pause or a type switch, and it is not refused while a consent is
     /// off.
@@ -280,7 +285,7 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// #2402 — whether Good and Strong matches reach the bell, with <see cref="SetNotificationMail"/>'s semantics, on
+    /// #2402 — whether Good and Strong matches reach the bell, with <see cref="SetTopMatchMail"/>'s semantics, on
     /// <see cref="Preferences.NotificationFeedNonTopMatchesOffAt"/> only. Off keeps every match below Top out of the
     /// bell; the matches themselves, their grades and every list are untouched. It never writes the background-match
     /// consent, a withdrawal, a mail pause or another bell switch, and it is not refused while the consent is off (the
@@ -298,8 +303,8 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
 
     /// <summary>
     /// ADR 0188 (#2265) — shows or hides the default "Juniora IT-jobb" quick link in the /jobb hero, with
-    /// <see cref="SetNotificationMail"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
-    /// of three quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked
+    /// <see cref="SetTopMatchMail"/>'s semantics, on <see cref="Preferences.JuniorQuickLinkOffAt"/> only. The cap
+    /// of quick links spans this stamp and the marked recent searches, two aggregates, so it is not checked
     /// here: the handler checks <see cref="QuickLinkCap"/> before it turns the link on.
     /// </summary>
     public void SetJuniorQuickLink(bool on, IDateTimeProvider clock)
@@ -316,6 +321,14 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     private static DateTimeOffset? PauseStamp(DateTimeOffset? offAt, bool on, DateTimeOffset now) =>
         on ? null : offAt ?? now;
 
+    // The Art. 7 stamps of one consent. A grant keeps the first-ever grant's stamp (Art. 7(1) evidence) and clears the
+    // withdrawal; a withdrawal is stamped only from a granted state (Art. 7(3)), so a repeated "off" keeps the first.
+    private static (DateTimeOffset? ConsentAt, DateTimeOffset? WithdrawnAt) ConsentStamps(
+        bool enabled, bool wasEnabled, DateTimeOffset? consentAt, DateTimeOffset? withdrawnAt, DateTimeOffset now) =>
+        enabled
+            ? (consentAt ?? now, null)
+            : (consentAt, wasEnabled ? now : withdrawnAt);
+
     /// <summary>
     /// ADR 0087 D5 (#311 PR-4) — sets the SEPARATE company-follow notification consent (opt-in,
     /// GDPR Art. 6/7). A DISTINCT processing purpose from background-match notifications, so it
@@ -329,20 +342,12 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     public void UpdateFollowedCompanyNotificationConsent(bool enabled, IDateTimeProvider clock)
     {
         var now = clock.UtcNow;
-        var consentAt = Preferences.FollowedCompanyNotificationConsentAt;
-        var withdrawnAt = Preferences.FollowedCompanyNotificationConsentWithdrawnAt;
-
-        if (enabled)
-        {
-            // Stamp the first-ever opt-in once (immutable Art. 7(1)); re-consent clears the withdrawal.
-            consentAt ??= now;
-            withdrawnAt = null;
-        }
-        else if (Preferences.FollowedCompanyNotificationsEnabled)
-        {
-            // Opt-out from an enabled state — record the revocation time (Art. 7(3)).
-            withdrawnAt = now;
-        }
+        var (consentAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.FollowedCompanyNotificationsEnabled,
+            Preferences.FollowedCompanyNotificationConsentAt,
+            Preferences.FollowedCompanyNotificationConsentWithdrawnAt,
+            now);
 
         Preferences = Preferences with
         {

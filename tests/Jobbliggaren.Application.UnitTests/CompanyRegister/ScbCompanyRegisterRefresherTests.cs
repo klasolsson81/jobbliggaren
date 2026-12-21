@@ -10,7 +10,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
 /// <summary>
-/// #560 (ADR 0091) — unit test for the orchestrator's Enabled=false no-op path (DB-free). The
+/// Unit test for the orchestrator's Enabled=false no-op path (DB-free). The
 /// happy-path wiring (filter → upsert → sweep → audit + the timestamp coupling + relative-floor)
 /// needs real Postgres and is covered in <c>ScbCompanyRegisterRefresherIntegrationTests</c>.
 /// </summary>
@@ -37,7 +37,7 @@ public class ScbCompanyRegisterRefresherTests
         result.SweepSkipReason.ShouldBe("disabled");
         result.RowsUpserted.ShouldBe(0);
         result.TotalRowsFetched.ShouldBe(0);
-        // No SCB call and no DB scope when disabled → the certificate is never touched.
+        // No SCB call and no DB scope when disabled.
         source.DidNotReceive().StreamLegalEntitiesAsync(Arg.Any<ScbSyncOutcome>(), Arg.Any<CancellationToken>());
         scopeFactory.DidNotReceive().CreateScope();
     }

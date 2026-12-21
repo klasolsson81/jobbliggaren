@@ -2,9 +2,9 @@
 
 // "use client": the card holds its switches and the cadence, saves each change optimistically in its
 // own transition, reverts a refused one, shows each outcome under the control that saved, and moves
-// focus when a change removes or disables the focused control. None of that runs in a Server Component.
+// focus when a change removes the focused control. None of that runs in a Server Component.
 
-import { useId, useRef, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { DigestCadence } from "@/lib/dto/me";
@@ -12,7 +12,7 @@ import {
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
   updateMatchSummaryMailAction,
-  updateNotificationMailAction,
+  updateNotificationMailConsentAction,
   updateTopMatchMailAction,
 } from "@/lib/actions/me";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
@@ -22,36 +22,37 @@ import { Outcome } from "./write-outcome";
 import { SwitchUnit, joinIds, useControlWrite, useFocusKeeper } from "./settings-control";
 
 interface NotificationsSectionProps {
-  /** Every notification mail on, or paused (ADR 0164). A pause, never a consent. */
-  readonly initialMailEnabled: boolean;
+  /** The saved e-mail consent (#2413; default off, Art. 6(1)(a)/7), the channel every notification mail passes through. */
+  readonly initialMailConsentEnabled: boolean;
   /**
-   * The saved background-match consent (row 7). Read only: since #2402 it is given and withdrawn on Matchning, and
-   * this page only decides from it whether anything about matching renders (security V45).
+   * The saved background-match consent (row 7). Read only: it is given and withdrawn on Matchning, and this page only
+   * decides from it whether the match mails render (security V45).
    */
   readonly matchConsent: boolean;
   readonly initialTopMatchEnabled: boolean;
   readonly initialSummaryEnabled: boolean;
-  /** The saved followed-company mail consent (default off, Art. 6(1)(a)/7). */
+  /** The saved followed-company mail consent (row 8; default off, Art. 6(1)(a)/7). */
   readonly initialFollowEnabled: boolean;
   readonly initialCadence: DigestCadence;
 }
 
 /**
- * The E-postnotiser card of /mina-sidor/notiser (#1891, #2107, #2402): what is mailed and how often, and nothing else.
- * The e-mail switch first, then the match mails, the followed-company mail consent (row 8), and the cadence the summary
- * and the follow mail share (ADR 0087 D2). What reaches the bell is set in the bell itself.
+ * The E-postnotiser card of /mina-sidor/notiser (#1891, #2107, #2402, #2413): what is mailed and how often, and nothing
+ * else. What reaches the bell is set in the bell itself.
  *
- * The match mails' group renders only while the matching consent is on (security V45): it holds the Toppmatch and
- * summary switches, which render while the e-mail switch is on too, and one passive line naming where matching is
- * turned off. With the consent off, nothing on this page is about matching: no line, no link, no switch.
+ * The e-mail consent comes first with its bound text (ADR 0144 Decision 4), always renders, and is locked only by its own
+ * write. Under it: the match mails, while the e-mail consent and the matching consent are both on, with one passive line
+ * naming where matching is turned off; the followed-company mail consent (row 8); and the cadence the summary and the
+ * follow mail share (ADR 0087 D2), while a mail it paces can be sent.
  *
- * Row 8 carries its bound text (ADR 0144 Decision 4), always renders, and is locked only by its own write (security
- * V2). Hidden controls keep their saved values. The cadence renders while a mail it paces can be sent.
+ * Row 8 renders while the e-mail consent is on, while row 8 is on, and while it is pinned. Row 8's own change never
+ * clears the pin, so the switch is never unmounted by its own change. With the e-mail consent off it carries a line saying
+ * it is not sent.
  *
- * One write per control, each carrying only its own value.
+ * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
 export function NotificationsSection({
-  initialMailEnabled,
+  initialMailConsentEnabled,
   matchConsent,
   initialTopMatchEnabled,
   initialSummaryEnabled,
@@ -90,21 +91,29 @@ export function NotificationsSection({
   const cadenceUnit = useRef<HTMLDivElement>(null);
 
   const mail = useControlWrite(
-    initialMailEnabled,
-    (enabled) => updateNotificationMailAction({ enabled }),
+    initialMailConsentEnabled,
+    (enabled) => updateNotificationMailConsentAction({ enabled }),
     true,
     saves.mail,
     mailUnit,
     focus,
   );
+
+  // Row 8's pin.
+  const [pin, setPin] = useState({ mail: initialMailConsentEnabled, follow: initialFollowEnabled });
+  const pinned = pin.mail === mail.value && pin.follow;
   const follow = useControlWrite(
     initialFollowEnabled,
     (enabled) => updateFollowedCompanyNotificationConsentAction({ enabled }),
-    true,
+    (on) => mail.value || on || pinned,
     saves.follow,
     followUnit,
     focus,
   );
+  if (pin.mail !== mail.value) setPin({ mail: mail.value, follow: follow.value });
+  else if (follow.value && !pin.follow) setPin({ mail: pin.mail, follow: true });
+  const followShown = mail.value || follow.value || pinned;
+
   const matchMailsShown = mail.value && matchConsent;
   const top = useControlWrite(
     initialTopMatchEnabled,
@@ -145,15 +154,30 @@ export function NotificationsSection({
         write={mail}
         unitRef={mailUnit}
         errorId={ids.mailError}
-        label={t("notices.mailLabel")}
+        label={t("notificationMailConsent.toggleLabel")}
+        description={t("notificationMailConsent.toggleDescription")}
         className="jp-settings-group jp-settings-control jp-settings-control--master"
       />
 
-      {matchConsent && (
+      {matchMailsShown && (
         <section className="jp-settings-group" aria-labelledby={ids.matchesTitle}>
           <h3 id={ids.matchesTitle} className="jp-settings-group__title">
             {t("notices.matchesTitle")}
           </h3>
+          <SwitchUnit
+            write={top}
+            unitRef={topUnit}
+            errorId={ids.topError}
+            label={t("backgroundMatch.topMatchLabel")}
+            description={t("backgroundMatch.topMatchDescription")}
+          />
+          <SwitchUnit
+            write={summary}
+            unitRef={summaryUnit}
+            errorId={ids.summaryError}
+            label={t("backgroundMatch.summaryLabel")}
+            description={t("backgroundMatch.summaryDescription")}
+          />
           <p className="jp-settings-control__status">
             {t.rich("notices.matchOffWhere", {
               matchning: (chunks) => (
@@ -163,40 +187,24 @@ export function NotificationsSection({
               ),
             })}
           </p>
-          {matchMailsShown && (
-            <>
-              <SwitchUnit
-                write={top}
-                unitRef={topUnit}
-                errorId={ids.topError}
-                label={t("backgroundMatch.topMatchLabel")}
-                description={t("backgroundMatch.topMatchDescription")}
-              />
-              <SwitchUnit
-                write={summary}
-                unitRef={summaryUnit}
-                errorId={ids.summaryError}
-                label={t("backgroundMatch.summaryLabel")}
-                description={t("backgroundMatch.summaryDescription")}
-              />
-            </>
-          )}
         </section>
       )}
 
-      <section className="jp-settings-group" aria-labelledby={ids.followTitle}>
-        <h3 id={ids.followTitle} className="jp-settings-group__title">
-          {t("notices.followTitle")}
-        </h3>
-        <SwitchUnit
-          write={follow}
-          unitRef={followUnit}
-          errorId={ids.followError}
-          label={t("followedCompanyNotifications.toggleLabel")}
-          description={t("followedCompanyNotifications.toggleDescription")}
-          status={mail.value ? undefined : { id: ids.paused, text: t("notices.mailPaused") }}
-        />
-      </section>
+      {followShown && (
+        <section className="jp-settings-group" aria-labelledby={ids.followTitle}>
+          <h3 id={ids.followTitle} className="jp-settings-group__title">
+            {t("notices.followTitle")}
+          </h3>
+          <SwitchUnit
+            write={follow}
+            unitRef={followUnit}
+            errorId={ids.followError}
+            label={t("followedCompanyNotifications.toggleLabel")}
+            description={t("followedCompanyNotifications.toggleDescription")}
+            status={mail.value ? undefined : { id: ids.paused, text: t("notices.mailPaused") }}
+          />
+        </section>
+      )}
 
       {cadenceShown && (
         <div
@@ -213,10 +221,10 @@ export function NotificationsSection({
             value={cadence.value}
             onChange={cadence.change}
             options={cadenceOptions}
-            disabled={cadence.saving}
+            pending={cadence.saving}
           />
           <p id={ids.cadenceHint} className="jp-settings-field__hint">
-            {t("backgroundMatch.cadenceHint")}
+            {t("backgroundMatch.cadenceHint", { matching: matchConsent ? "on" : "off" })}
           </p>
           <Outcome id={ids.cadenceError} outcome={cadence.outcome} />
         </div>

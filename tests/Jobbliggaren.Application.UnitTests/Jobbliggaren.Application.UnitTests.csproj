@@ -42,6 +42,11 @@
     <EmbeddedResource Include="Taxonomy\never-proposed-skill-concepts.selection.v30.json">
       <LogicalName>Jobbliggaren.Application.UnitTests.Taxonomy.never-proposed-skill-concepts.selection.v30.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2403: SCB's answers as tools/scb-afr-recording/record.sh stored them. Test data, never
+         shipped. ScbRecordedAnswersTests reads each by the logical name below. -->
+    <EmbeddedResource Include="CompanyRegister\Fixtures\scb-afr\*.json">
+      <LogicalName>Jobbliggaren.Application.UnitTests.CompanyRegister.Fixtures.scb-afr.%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <!-- #1982 — the golden files the host sampler publishes (deploy/systemd/fixtures/observations). The

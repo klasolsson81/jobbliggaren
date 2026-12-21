@@ -3,7 +3,7 @@
  * `QuickLinkCap.MaxTotal`, pinned equal by `QuickLinkCapWireContractTests`. The web reads it only to decide whether to
  * offer an add; the API decides, and answers 409 past it.
  */
-export const QUICK_LINK_MAX = 3;
+export const QUICK_LINK_MAX = 6;
 
 /** The 409's problem title when the cap is reached (`QuickLinkCap.MaxTotalCode`, pinned by the same test). */
 export const QUICK_LINK_FULL_CODE = "QuickLink.MaxTotal";

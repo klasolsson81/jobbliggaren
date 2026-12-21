@@ -26,7 +26,7 @@ const {
 } = vi.hoisted(() => ({
   noticeMocks: {
     updateNotificationConsentAction: vi.fn(),
-    updateNotificationMailAction: vi.fn(),
+    updateNotificationMailConsentAction: vi.fn(),
     updateTopMatchMailAction: vi.fn(),
     updateMatchSummaryMailAction: vi.fn(),
     updateDigestCadenceAction: vi.fn(),

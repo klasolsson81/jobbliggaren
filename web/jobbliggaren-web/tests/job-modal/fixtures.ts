@@ -71,7 +71,7 @@ export function profile(occupationStated: boolean) {
     backgroundMatchNotificationsEnabled: false,
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: false,
-    notificationMailEnabled: true,
+    notificationMailConsentEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,
@@ -445,8 +445,25 @@ export const FOLLOWED_COMPANY = {
   organizationNumber: "5590000001",
   isProtectedIdentity: false,
   companyName: "Logikfabriken AB",
+  isCompanyNameFromRegister: false,
   followedAt: "2026-09-01T08:00:00+00:00",
   activeAdCount: 4,
   matchingAdCount: 2,
+  filter: null,
+};
+
+/**
+ * A followed company that no ad names (#2411): its name is the register's, so the handler sets
+ * `isCompanyNameFromRegister`, and with no ad of any status both counters are zero.
+ */
+export const REGISTER_NAMED_COMPANY = {
+  id: "16630000-0000-4000-8000-000000000901",
+  organizationNumber: "5590000019",
+  isProtectedIdentity: false,
+  companyName: "Västkustens Plåtslageri AB",
+  isCompanyNameFromRegister: true,
+  followedAt: "2026-09-03T08:00:00+00:00",
+  activeAdCount: 0,
+  matchingAdCount: 0,
   filter: null,
 };

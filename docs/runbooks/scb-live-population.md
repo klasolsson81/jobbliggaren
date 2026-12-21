@@ -1,469 +1,292 @@
-# Runbook — SCB company-register live population (first run)
+# Runbook: the SCB company-register sync
 
-> **Audience:** Klas (the only operator who can run this — the SCB client
-> certificate lives only on his machine). **Scope:** issue #560 / ADR 0091 —
-> the first full population of the local `company_register` replica from SCB's
-> certificate-authenticated `sokpavar` API (~1.17M legal-entity rows).
-> **Related:** `docs/runbooks/local-dev-setup.md` (base stack launch),
-> `docs/runbooks/hangfire-schema.md` (Hangfire storage/dashboard posture),
-> `docs/decisions/0091-*` (the SCB register decision), the rate-limit hardening
-> shipped alongside this runbook (senior-cto-advisor 2026-07-05).
+> **Decision record:** ADR 0198 (`docs/decisions/0198-*`), which partially supersedes ADR 0091 (a
+> local file).
+> **Scope:** the sync that fills the local
+> `company_register` replica from SCB's API-key API (`apiafr.scb.se`, header `X-API-Key`).
+> **Who runs it:** the stack-owner session, against the dev database, with a key Klas has put in a
+> file of his own. **The box does not run it** (§8) until its activation, which is a separate step
+> with its own GO.
+> **Related:** `docs/runbooks/local-dev-setup.md` (stack start, §7 trap 8),
+> `tools/scb-afr-recording/README.md` (test fixtures).
 
-This run is **cert-gated and deliberate**: `ScbRegister:Enabled` ships `false`
-so CI and every autonomous session stay dark. Turning it on and hitting SCB's
-real, metered, ban-risk API is an operator action, never automation.
+`ScbRegister:Enabled` ships `false`, so CI and every session that has not set it make no call to
+SCB. Switching it on is a deliberate act by whoever holds the key.
 
 ---
 
-## 0. What "safe" means here (read once)
+## 0. What the run does
 
-SCB caps each API-Id at **10 calls / 10 s**; a breach risks an **API-Id ban**
-(a §12 STOPP condition). Everything below is built so a healthy run cannot
-approach that ceiling and an unhealthy one fails loud instead of hammering:
+One run reads the whole register, legal form by legal form:
 
-- **Outbound throttle: 6 calls / 10 s** — a sliding-window limiter (not fixed,
-  so it cannot burst across a window boundary). That is 60 % of SCB's cap, a
-  deliberate 4-call margin above any clock-skew edge. The population client is
-  **sequential** (one SCB call in flight at a time), so this ceiling holds for
-  new calls; retries stay safe via exponential backoff + 429 fail-fast (below),
-  not by re-throttling each attempt (the limiter is Polly-outermost, so a permit
-  is taken once per call, not per retry).
-- **429 = fail fast.** A `429 Too Many Requests` is **never retried**
-  (`ScbRetryPolicy`); it trips the circuit breaker instead (persistent 429 →
-  5-min open). One 429 at 6/10 s means something is wrong upstream — **stop and
-  inspect, do not run harder** (see §6).
-- **No false deletes.** Any partial/errored run marks the outcome *truncated*,
-  which **skips the deregister sweep** — a half-fetched run can never flip the
-  untouched majority to `Deregistered`.
-- **No personnummer.** The SCB query already excludes sole traders (`Juridisk
-  form ≠ 10`); an independent `IsPersonnummerShaped` guard drops any pnr-shaped
-  org.nr before it is persisted (defense-in-depth). Verified in §5.
-- **Progress is visible.** The Worker logs a heartbeat (~every 60 s) with
-  batches / rows-so-far, so a healthy ~11 h run is never silent.
-- **No silent restarts (#688).** The SCB job carries `AutomaticRetry(Attempts
-  = 0)`: a failed run goes straight to the **Failed** state (visible via
-  `GET /api/v1/admin/jobs/failed`) instead of Hangfire's default 10 from-zero
-  retries — a from-zero retry of a ~2 h run re-spends ~8k metered SCB calls
-  per attempt. Recovery is deliberate: the next weekly cron or a manual
-  re-trigger (§4 Path B). The Worker's Hangfire storage runs with **sliding
-  invisibility** (`UseSlidingInvisibilityTimeout = true`), so a healthy long
-  run keeps its fetch lease instead of being re-fetched at the 30-min
-  invisibility ceiling. The population SQL path has explicit command timeouts
-  (120 s batch-upsert / 600 s sweep) instead of the Npgsql 30 s default.
-- **No hidden EF retry.** `EnableRetryOnFailure` is deliberately NOT wired —
-  `AppDbContext` uses no EF transient-retry execution strategy, and the
-  population store issues raw `NpgsqlCommand`s an EF strategy would not wrap
-  anyway. A transient DB blip is NOT auto-retried: resilience is
-  command-timeout headroom + fail-fast-to-Failed + a clean idempotent re-run.
+1. `api-info`, for the date of SCB's dataset.
+2. `kodtabeller/jurformkoder` and `kodtabeller/kommunkoder`: the legal forms that exist, and the
+   municipality names.
+3. `juridiskaenheter/juridiskform/{code}/count` for **every** legal form, and
+   `juridiskaenheter/count` for the register. If the legal forms' counts do not sum to the
+   register's, some entity has a legal form the table does not list, and the run is marked
+   incomplete.
+4. `juridiskaenheter/juridiskform/{code}/full`, page by page on SCB's cursor, for every legal form
+   **except 10 (natural persons), 21 (enkla bolag), 22 (partrederier) and 91 (estates)**. Of
+   those four the run asks for a count and nothing else. No request for the register unfiltered is
+   ever made.
+5. `api-info` again. A dataset date that changed during the walk marks the run incomplete.
 
-Expected duration at 6/10 s: **~11 h** (empirical — the first completed run,
-2026-07-05→06, clocked 665 min for a full-register re-fetch of 1,107,940 rows;
-the earlier
-"~1.5–3 h" estimate was wrong for a from-zero population and holds for no run,
-since every run — including the weekly steady-state refresh — is a full
-re-fetch + upsert, not incremental). Longer than at 9/10 s by design — Klas
-accepted the extra minutes in exchange for the wider margin. This
-~11 h real hold time is why `DistributedLockTimeout` is pinned to 12 h (#693,
-§6 "lock takeover").
+What keeps a run safe:
+
+- **Pace: one call every two seconds**, one call in flight at a time.
+  SCB's stated quota is 5 calls per second per key, and a key over it gets 429 with a
+  `Retry-After` of ten minutes.
+- **401, 403 and 429 stop the run on the spot.** No further call is made, none of the three is
+  retried, and the audit row carries the status as `SweepSkipReason` (`source-stopped-401` and so
+  on). A 401 or 403 means SCB no longer accepts the key; see §6.
+- **No false deregistration.** The deregister sweep runs only after a complete run. Anything that
+  makes a run incomplete (a failed legal form, a count that does not match the rows received, a row
+  of another legal form than the one asked for, a response this build does not read) skips it.
+- **Rows of forms 21 and 22 stored before they were excluded.** A table filled before
+  2026-12-15 holds them, and the table has no legal-form column to find them by. The first complete
+  run that leaves the two forms out does not refresh those rows, so its sweep marks them
+  Deregistered and its `deregistered` count includes them. Klas decided on 2026-12-15 that they are
+  deleted; the selection, the count it must match and when it runs are in ADR 0198, Amendment
+  2026-12-15, point 6.
+- **No natural persons.** Legal forms 10, 21, 22 and 91 are never requested.
+  `ScbLegalEntityFilter` drops a row whose org.nr is personnummer-shaped, whose own legal form is
+  one of the four, or whose `peOrgNr` is not a legal entity's. A run in which the filter
+  drops more rows than `ScbSweepGate.MaxFilterExclusions` does not sweep.
+- **No retry of the job.** `AutomaticRetry(Attempts = 0)`: a failed run lands in **Failed**
+  (`GET /api/v1/admin/jobs/failed`). Recovery is the next weekly run or a deliberate re-trigger.
+- **The key is never logged.** The client logs a status, a call kind and a legal form code. It logs
+  no URL, no header, and nothing of a 401 or 403 body. The `HttpClient` loggers are removed for
+  this client.
 
 ---
 
 ## 1. Preconditions
 
-1. **Certificate installed.** The A01489 client cert (`docs/scb/*.pfx`, gitignored)
-   must be imported into the Windows cert-store `CurrentUser\My` **with its
-   private key**. Verify (PowerShell):
-   ```powershell
-   Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Subject -like "*A01489*" -or $_.HasPrivateKey } |
-     Select-Object Subject, Thumbprint, NotAfter, HasPrivateKey
-   ```
-   Note the **Thumbprint** (40 hex chars) and confirm `HasPrivateKey = True` and
-   `NotAfter` is in the future. If it is not in the store, import the `.pfx`
-   (double-click → Current User → default store) and re-check.
-2. **DPIA clearance.** ADR 0091 covers this run; the register holds no
-   personnummer by design (§0, verified §5). No new PII surface.
-3. **Dev Postgres up** (Docker Compose, port 5435) and reachable — the same
-   database backs both `company_register` and the Hangfire storage.
-4. **Time / slot (#708 PR 2, senior-cto-advisor 2026-07-09):** budget ~11 h
-   uninterrupted (empirical, §0). Prefer a **Saturday run started ≥ ~06:00 UTC**
-   (after SCB's Saturday-morning update), finishing before Sunday 00:00 UTC:
-   SCB updates its API **every night except Saturday→Sunday** (per its
-   onboarding PDF, which documents no status code for rate/maintenance
-   rejections), so a Saturday start between ~06:00 and ~13:00 UTC is the only
-   slot where an ~11 h run fits without crossing a nightly update. The 2026-07-05 run's 40 transient 400s are
-   attributed by elimination to the nightly update its tail crossed — a rate
-   breach is code-excluded and would surface as 429 (§6). Still avoid
-   02:00–05:00 UTC for the DB-contention reason in point 5.
-5. **ISOLATED run (mandatory — #688).** The first live attempt failed on DB
-   contention, not SCB: the full recurring-job fleet ran against the same dev
-   Postgres and starved the population's writes. During the population window:
-   - **Sole stack-owner (CLAUDE.md §6.5):** exactly ONE Worker (the population
-     one) against the dev Postgres (port 5435) — no other CC session's
-     Worker/Api, no parallel stack.
-   - **No manual multi-job triggering** (admin backfills, snapshot re-runs,
-     ad-hoc jobs) while the population runs.
-   - **Avoid the heavy daily-backfill window 02:00–05:00 UTC** (snapshot +
-     `Backfill*` cluster). The light frequent jobs registered in the same
-     Worker (landing stats `*/5`, stream `*/10`) may co-run — the #688 command
-     timeouts absorb their brief contention and sliding invisibility prevents
-     the 30-min re-fetch: the code turns co-running light jobs from *fatal*
-     into *survivable*; the isolation rule lowers the probability. If the
-     procedural rule ever proves insufficient, the documented fallback is to
-     temporarily env-gate the other `AddOrUpdate` calls in
-     `RecurringJobRegistrar` — an operator option, not a shipped toggle
-     (senior-cto-advisor 2026-07-05, #688 Q5).
+1. **The key file exists.** Klas places the key himself, alone on one line, in a file outside every
+   repository and worktree. Check that the file exists and is not empty. Never open it, print it,
+   or pass its content on a command line.
+2. **Not during SCB's nightly update.** SCB states the API is unavailable for 30 minutes from 04:00
+   each night while its data is updated, without naming the time zone, and that the data is updated
+   every night except the night between Saturday and Sunday. Do not start a run that will be in
+   flight between 01:45 and 04:45 UTC: that covers 04:00 in UTC and in Swedish time, winter and
+   summer.
+3. **Dev Postgres up** (Docker Compose, port 5435). The same database holds `company_register` and
+   the Hangfire storage.
+4. **One stack-owner** (CLAUDE.md §6.5): exactly one Worker against the dev database, and no manual
+   triggering of other heavy jobs while the run is in flight (#688, §6).
 
 ---
 
-## 2. Configure the Worker (gitignored `appsettings.Local.json`)
+## 2. Configure the Worker
 
-Create/merge `src/Jobbliggaren.Worker/appsettings.Local.json` (gitignored —
-**never committed**; the thumbprint is not a secret but is kept out of the repo
-per ADR 0091). Only the `ScbRegister` block is population-specific; the
-connection strings are whatever your dev stack already uses (see
-`local-dev-setup.md` — typically injected via the `ConnectionStrings__Postgres`
-env override, not copied here).
+Two variables in the Worker's environment, added to the ones `local-dev-setup.md` §7 already sets:
 
-```jsonc
-{
-  "ScbRegister": {
-    "Enabled": true,
-    "CertThumbprint": "<PASTE_YOUR_40_HEX_THUMBPRINT>",
-    "CertStoreLocation": "CurrentUser"
-    // BaseUrl + SyncCadenceCron inherit appsettings.json; do not duplicate.
-  }
-}
+```bash
+export ScbRegister__Enabled=true
+export ScbRegister__ApiKey_FILE="<absolute path to the key file>"
 ```
 
-Env-override equivalent (if you prefer not to write a file):
-`ScbRegister__Enabled=true` and `ScbRegister__CertThumbprint=<thumbprint>`
-(ASP.NET wants the string `true`, not `1`).
+`ScbRegister__ApiKey_FILE` is a path. The Worker reads the file at configuration build and trims
+it. Do not set `ScbRegister__ApiKey` itself, and do not put the key in any `appsettings` file.
 
-If `Enabled=true` but `CertThumbprint` is missing, the Worker **fails loud on
-start** (by design) — it never runs cert-less.
+With `Enabled=true` the Worker refuses to start when the key is missing, when it holds a space or
+a non-ASCII character, or when `ScbRegister:BaseUrl` is set to anything but SCB's own host over
+https. Each refusal names the setting and never its value.
+
+While these variables are set, do not print the Worker's environment (`printenv`, `env`,
+`Get-ChildItem Env:`), and do not dump its options.
 
 ---
 
 ## 3. Start the stack
 
-Launch the Worker (it registers the recurring job and runs the HangfireServer
-that executes it) against the dev Postgres, exactly as in `local-dev-setup.md`.
-The Worker console is your primary monitor.
+Start the Worker as in `local-dev-setup.md` §7, with its console captured to a file outside the
+repository. That file is the run's record.
 
 - The recurring job id is **`sync-scb-company-register`**.
-- It is `DisableConcurrentExecution(4h)`-guarded (a 4 h *acquisition* wait). With
-  `DistributedLockTimeout` at 12 h (> the ~11 h runtime, #693) the lock cannot be
-  taken over mid-run, so a duplicate trigger blocks then lands `Failed` rather than
-  co-running — see §6 "lock takeover" for the pre-#693 failure mode.
-- With `Enabled=true` + a valid thumbprint you should see the cert load on start
-  and **no** `Enabled=false — no-op` line.
+- It is `DisableConcurrentExecution(4h)`-guarded: a second execution waits up to 4 h for the lock
+  and then fails. `DistributedLockTimeout` is 12 h, so a held lock is not taken over mid-run (#693).
+- With `Enabled=true` there is **no** `ScbRegister:Enabled=false, nothing to do` line (5711) when
+  the job runs.
 
-You only need the **Api** running too if you use the admin-endpoint trigger
-(Path B, §4). The cron-nudge trigger (Path A) needs the Worker alone.
+The Api is needed only for the admin trigger (§4, path B).
 
 ---
 
 ## 4. Trigger the run
 
-Two paths — pick one. For a first controlled run, **Path A** is simplest
-(Worker only, no auth).
-
-**Pre-flight (both paths — #693 lesson):** Hangfire's own catch-up can start
-the job **at Worker boot** if a cron occurrence passed while the Worker was
-down. Before any manual trigger or cron-nudge, check for an already-running
-execution:
+**First, check that no run is already in flight.** Hangfire starts a job at Worker boot when a
+cron occurrence passed while the Worker was down:
 
 ```sql
 SELECT id, statename, createdat FROM hangfire.job ORDER BY id DESC LIMIT 5;
 ```
 
-If a run is already `Processing`, do **not** nudge — on 2026-07-05 the nudge
-created the duplicate execution (§6 "lock takeover"). Post-#693 a duplicate can
-no longer co-run: it blocks on its 4 h acquisition wait and lands `Failed` —
-harmless, but a wasted slot.
+If a run is `Processing`, do not trigger another.
 
-### Path A — cron-nudge (Worker-only, simplest)
+### Path A: cron-nudge (Worker only)
 
-Set `ScbRegister:SyncCadenceCron` in `appsettings.Local.json` to a time **1–2
-minutes in the future, in UTC** (the cron is UTC; Swedish local = UTC +1 winter
-/ +2 summer). Example: if your clock says 23:47 local in summer, that is 21:47
-UTC → set `"49 21 * * *"` to fire at 21:49 UTC. Start the Worker; Hangfire fires
-the job within ~1 min of the matched minute. Watch the console (§5). After the
-run, **revert the cron** (or set `Enabled=false`) so it does not re-fire.
+Set `ScbRegister__SyncCadenceCron` to a minute one or two minutes ahead, **in UTC**, and start the
+Worker. Hangfire fires the job within about a minute of the matched minute. After the run, remove
+the override so it does not fire again the next day.
 
-### Path B — admin trigger endpoint (repeatable, needs Api + admin)
-
-Requires the Api running (shares the Hangfire storage) and an **Admin**-role
-account (grant locally by inserting into `AspNetUserRoles`; the role name is
-`Admin`). Then, authenticated as admin:
+### Path B: admin trigger (needs the Api and an Admin account)
 
 ```
 POST /api/v1/admin/jobs/recurring/sync-scb-company-register/trigger
 ```
 
-The id is on the closed allowlist (fan-out/RCE-safe); a non-allowlisted id is a
-400. The call is audited and rate-limited (AdminWritePolicy). It enqueues an
-ad-hoc run the Worker's HangfireServer picks up immediately.
+The id is on the closed allowlist. The call is audited and rate-limited.
 
-### Canary discipline (both paths)
+### Watch the start
 
-Do **not** walk away at trigger time. Watch the **first ~1–2 minutes / first
-municipality**: confirm the cert authenticated live (no TLS/auth error), **zero
-429s**, and that rows are being fetched (heartbeat advancing). Only then let it
-run to completion. If anything looks wrong, abort (§6).
+Stay with the run until its first lines are in: `started` (5710), then the client's plan line
+(5720) with the number of legal forms, how many it will walk, the register's total and the dataset
+date. A `stops here` line (5722) instead means SCB refused the key or the rate; go to §6.
 
 ---
 
-## 5. Monitor + verify
+## 5. Read the outcome
 
-### During the run
-- **Worker console** — `LogStarted` (5710), then a heartbeat (~60 s):
-  `pågår — batchar=…, upserted=…, fetched=…, förfluten min=…`. Silence for
-  minutes on end is a red flag (see §6).
-- **Api (if running):** `GET /api/v1/admin/jobs/recurring` shows the job's
-  state (`Processing` → `Succeeded`); `GET /api/v1/admin/jobs/failed` lists any
-  failure (sanitized — no PII).
+### While it runs
 
-### On completion
-- **Worker console** — `LogCompleted` (5712): `klart — upserted=…,
-  deregistered=…, excludedPnr=…, excludedInvalid=…, fetched=…, sweepApplied=…,
-  failedPartitions=…, durationMin=…`. This is the run summary; capture it.
-  `failedPartitions` (#708) counts SCB-rejected partition requests
-  (rakna/hamta non-success); each also latched the run truncated — see §6
-  "400-rejected partitions".
-- **Worker console** — `LogProtectedPartitionTails` (**5717**, #717): one WARN,
-  emitted only when the run protected an over-cap 5-digit tail —
-  `skyddade partitioner … antal=…, total otäckt svans≈… rader … Per partition
-  (kommun×SNI): …:count=…,leaves=…,tail=…`. This is the **#641 facet-sizing
-  evidence** the completion run now yields **for free** (zero extra SCB calls —
-  the over-cap `raknaforetag` counts were already taken): the per-partition
-  breakdown sizes each dense-metro tail (e.g. Sthlm×AB×`00000`), biggest first,
-  and supersedes a metered round-3 tail probe. The total is an **upper bound**
-  ("övre gräns" — a multi-SNI entity can be double-counted across cells, the #628
-  caveat), so read it as "at most N rows short". **Capture this line into the
-  session log.** It carries kommun + SNI + counts only, never an org.nr. A clean
-  run with no over-cap tail is silent (guarded on a non-empty protected set).
+- `running. batches=…, upserted=…, fetched=…, elapsedMin=…` (5715), about once a minute.
+
+### When it ends
+
+- **5719**, one line per legal form: SCB's count, the rows received, and what the filter dropped,
+  by cause. Forms 10, 21, 22 and 91 show their count and `fetched=0`.
+- **5714**, only when the extract was incomplete: the status that stopped it, failed legal forms,
+  reconciliation gaps, misrouted rows, unreadable rows.
+- **5713**, only when the sweep was skipped, with the reason.
+- **5712**, the summary: `upserted`, `deregistered`, the four `excluded…` counts, `fetched`,
+  `pages`, `sweepApplied`, `failedLegalForms`, `durationMin`.
+- **5718**, last: `planner statistics refreshed (ANALYZE company_register)`.
+
+Read the duration and the page count from the run's own 5712 line. Neither is restated here.
+
+### What to report, and what never to
+
+Report counts only: per legal form `counted` and `fetched`, the `excluded…` counts, the number of
+each HTTP status the client logged, the number of failed legal forms, the sweep decision and the
+duration. Never a row, a name or an org.nr.
+
+Two checks on the captured console file, each printing one number, and each must print 0:
+
+```bash
+# Occurrences of the key in the log. The key is read from its file inside the command.
+grep -c -F -f <(tr -d '\r\n' < "$KEY_FILE") "$LOG" || true
+# Lines holding ten digits in a row: an org.nr or a personnummer. A logger's header line
+# ("info: Some.Category[1234567890]") is left out first: other jobs' event ids are ten digits long.
+grep -v -E '^[a-z]{4}: [A-Za-z0-9_.]+\[[0-9]+\][[:space:]]*$' "$LOG" | grep -c -E '[0-9]{10}' || true
+```
+
+The Worker runs every other recurring job too, and all of them write to the same console. If the
+second check prints a number above 0, count the lines per logger before reading any of them.
+
+### If a walked legal form reports `excludedPnr` above 0
+
+Stop and report it. Legal forms other than the four excluded ones are not expected to hold
+personnummer-shaped org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the
+form to `ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
+silently is the failure this check exists to stop.
 
 ### Verification queries (psql against the dev DB)
-```sql
--- 1. Total rows — honest post-#708 expectation: ~1.07–1.11M distinct. SCB's own
---    register size is ~1.17M, but the 34 protected-partition tails (~105k rows,
---    e.g. Sthlm×AB×00000 alone counts 31,000 at SCB vs the 2000 fetch cap) are
---    structurally unfetchable until #641's 4th-rung facet — they are #641 scope,
---    not a run failure (senior-cto-advisor 2026-07-09).
-SELECT count(*) FROM company_register;
 
--- 2. Lifecycle breakdown — Active dominates; Deregistered only if the sweep ran.
+```sql
+-- 1. Rows, and the lifecycle split. Deregistered appears only when a sweep ran.
 SELECT status, count(*) FROM company_register GROUP BY status ORDER BY 2 DESC;
 
--- 3. Personnummer spot-check — MUST be 0. Mirrors IsPersonnummerShaped in ALL
---    THREE branches: not 10 chars, not all ASCII digits, or 3rd digit < '2'.
---    The middle branch is the guard's fail-safe and is easy to drop: Arabic-Indic
---    and fullwidth digits are 10 CHARACTERS and pass a naive length test. Use
---    [0-9] because it is the NARROWEST class: any deviation can then only flag
---    more rows, never fewer. (The repo's ban on \d is a .NET rule — #865, \p{Nd}
---    folds fullwidth. Asserting it of Postgres too did NOT reproduce: measured
---    2026-08-16 on the dev container, PG 18.3/en_US.utf8 (SELECT version() --
---    the container runs 18.3 even though compose declares 18.4), neither \d nor
---    [[:digit:]] matched
---    Arabic-Indic or fullwidth. The choice stands on fail-safe direction.)
---    A subset of the guard cannot detect the guard's own failure, which is what
---    this checks.
+-- 2. Personnummer check. MUST be 0. It mirrors IsPersonnummerShaped in all three branches: not
+--    ten characters, not all ASCII digits, or a third digit below '2'. [0-9] is the narrowest
+--    class, so any deviation can only flag more rows, never fewer.
 SELECT count(*) AS pnr_shaped
 FROM company_register
 WHERE organization_number !~ '^[0-9]{10}$' OR substring(organization_number, 3, 1) < '2';
 
--- 4. Durable audit row (payload carries fetched/upserted/deregistered/
---    excludedPnr/sweepApplied). audit_log is day-partitioned (ADR 0024).
-SELECT occurred_at, event_type, payload
+-- 3. The audit row. audit_log is day-partitioned (ADR 0024).
+SELECT occurred_at, payload
 FROM audit_log
 WHERE event_type = 'System.CompanyRegisterSynced'
 ORDER BY occurred_at DESC
 LIMIT 1;
 ```
 
-**Pass criteria:** count in the **~1.07–1.11M distinct** band (the honest
-post-#708 expectation, **Klas-confirmed 2026-07-09** — ~1.17M requires #641),
-query 3 returns **0**, the audit row shows
-`SweepApplied=true` with `FailedPartitionCount=0` — **those two fields are the
-real #708 completion deliverable**; the row count is a secondary indicator.
+A complete run has `SweepApplied=true`, `SweepSkipReason` null and `FailedLegalFormCount=0` in the
+audit row, and query 2 returns 0.
 
-**Reading the audit row's `FailedPartitionCount` (#708):**
-`SweepApplied=false` **with** `FailedPartitionCount > 0` = SCB rejected that many
-partition queries this run — the run is diagnosable from the log's WARN 5702
-lines, which now carry the full partition descriptor (`Kategori=[kod,…]` pairs)
-plus SCB's validator reason. `FailedPartitionCount = 0` with a skipped sweep =
-the truncation came from another latch (over-cap leaf that could not be bounded,
-reconciliation gap, envelope drift) — check `SweepSkipReason` and events
-5701/5703/5713/5714. A WARN **5716** (2-digit division coverage gap, #708) is
-OBSERVE-ONLY this run: diagnostic evidence, latches nothing, never a truncation
-cause by itself.
+### Why a sweep is skipped
 
-### Sweep floors (why the sweep may skip — this is correct)
-The deregister sweep runs only if the run completed cleanly AND persisted at least
-`FloorAbsolute` (500 000) rows AND at least `FloorRelativeRatio` (0.80) of the largest
-`RowsUpserted` in the prior runs' audit rows. A first full run clears both; a truncated or
-short run **skips the sweep** and logs `deregister-sweep SKIPPAD (<reason>)`.
-A skip is a safety feature, not an error.
+In this order, and the first that applies is the `SweepSkipReason`:
+
+| Reason | Meaning |
+|---|---|
+| `source-stopped-401`, `-403`, `-429` | SCB refused the key or the rate, and the run stopped |
+| `truncated-or-errored` | the extract was incomplete; 5714 says how |
+| `filter-exclusions-above-threshold` | the filter dropped more rows than `MaxFilterExclusions` |
+| `below-absolute-floor` | fewer rows persisted than `FloorAbsolute` (500 000) |
+| `below-relative-floor` | fewer than `FloorRelativeRatio` (0.80) of the largest prior run |
+
+A skipped sweep deregisters nothing. The rows the run did fetch are still upserted.
 
 ---
 
-## 6. Abort + escalation
+## 6. Abort and failure
 
-### Clean abort (there is no Hangfire dashboard — TD-17)
-Stop the Worker process (**Ctrl-C**). Its HangfireServer signals the job's
-CancellationToken; the refresh observes it at the next batch boundary (seconds)
-and unwinds. Because the deregister sweep only runs *after* the full stream
-completes, an aborted run **never sweeps** — no false deregistration. The job
-lands in an aborted/failed state; the next run starts fresh (the upsert is
-idempotent).
+### Clean abort
 
-### 429 escalation
-A single `429` at 6/10 s should not happen. If you see one (Worker WARN
-`SCB <endpoint> svarade 429` or the breaker opening):
-1. **Stop** (Ctrl-C). Do not re-trigger immediately.
-2. Inspect: is another process using the same API-Id? Did SCB change the cap?
-   Is the system clock skewed?
-3. Only after understanding it, consider lowering the margin further (change
-   `PermitLimit` to 5 in `DependencyInjection.cs` — a reviewed one-line change,
-   not a config knob) and re-run off-peak.
+Stop the Worker process. Its HangfireServer cancels the job, which unwinds at the next page. The
+sweep runs only after the whole walk, so an aborted run never sweeps. The next run starts from the
+beginning; the upsert is idempotent.
 
-### Known signature — 400-rejected partitions (#708, first completed run 2026-07-05→06)
-The first completed population latched truncated on **40 SCB HTTP 400s** (20
-`raknaforetag` + 20 `hamtaforetag`) against ~40 distinct deep-split query
-instances; the sweep was correctly skipped. (The register's row gap is a
-separate matter: ~105k distinct rows short of SCB's ~1.17M, dominated by the
-34 protected-partition TAILS —
-#641 scope — not by the 400'd cells, whose row cost was small.) Signature: WARN
-`5702` lines mid-run; run ends `sweepApplied=False` with `SweepSkipReason:
-truncated-or-errored` and (post-#708) `failedPartitions > 0` in the 5712
-summary + `FailedPartitionCount > 0` in the audit row. Post-#708 each 5702
-carries the partition descriptor + SCB's validator reason — **capture those
-lines**. NB: a `rakna`-rejected cell is never fetched (the planner skips
-zero-count partitions), so rakna-400s and hamta-400s are *different* cells. A
-kodtabell rejection logs as its own event `5704` (dimension failure, not a
-partition).
+### 401 or 403: SCB does not accept the key
 
-**Probe resolution (2026-07-09, #708 PR 2 — senior-cto-advisor bind):** a
-9-call Klas-delegated live probe EXCLUDED every structural cause: the suspected
-shapes (`Bransch` niva 3 `["00000"]` and `"2-siffrig bransch 1"` `["00"]`,
-Sthlm×AB, BOTH endpoints) all return HTTP 200; an over-cap `hamtaforetag`
-cleanly returns the first 2000 rows; the prefix-derived 2-digit set equals
-SCB's own kodtabell (88/88, set-diff 0 both ways); an empty-`Kod` query is
-structurally impossible in the planner. The 40 400s were **transient**,
-attributed **by elimination** to SCB's nightly update window (the run's tail
-crossed 02:00–02:50). A rate breach is ruled out: the process-wide static
-6/10 s limiter caps combined outbound no matter how many executions co-run
-(§0), and a genuine breach would surface as 429 — zero 429s were seen across
-~35k calls. The #693 co-run was therefore a confounder only: it doubled
-metered spend and ~halved throughput, and #693's fix de-risks the rerun on
-those axes (plus lock hygiene) — NOT on rate, which the limiter already
-guaranteed. Honest caveat: the 400 timestamps are lost, so the nightly-window
-attribution is by elimination, not observed timing; if the 400s in fact fell
-in the co-run window (15:55–17:04, outside any nightly window) the cause is an
-unknown transient — still with no structural shape. Both legs are covered
-cause-agnostically by PR-1's per-failure observability and the evidence-gated
-end-of-run retry (**#712**). If 400s recur: read the 5702 descriptors, check
-the run's clock window against §1 point 4, and re-run in the Saturday slot —
-do **NOT** re-open a query-shape hunt without a descriptor showing a genuinely
-rejected shape, and build #712 on completion-run `FailedPartitionCount`
-evidence, not speculation (ADR 0091 amendment #6).
+The run stops at once and every later run will stop the same way. Do not re-trigger. The key is
+Klas's: he checks it at SCB (it has a limited lifetime) and replaces the file. Nothing in the
+repository changes.
 
-**Second data point (2026-07-11 completion run) — new evidence, theory not yet
-reconciled.** The isolated Saturday run (06:30→16:53 UTC, entirely inside
-daytime, crossing neither a nightly-update window nor 02:00–05:00) landed
-**177** failed partitions (vs 40 on 2026-07-05) — `sweepApplied=False`, audit
-row `FailedPartitionCount: 177, ProtectedPartitionCount: 35`. All 177 `5702`
-descriptors carry the **identical** SCB reason `{"Message":"Ett oväntat fel
-har uppstått. Försök igen eller kontakta SCB om felet kvarstår."}` (a generic
-server-side error, not a validation-specific rejection). **82% (146/177) fall
-in Stockholms län** (kommun-prefix `01`; kommun `0180` alone = 29) — exactly
-the kommuner requiring the deepest #628 split (most simultaneous filter
-dimensions, since Stockholm has the most companies). ~94% of the failures are
-clustered in the first ~40% of the run's elapsed time. Since a run avoiding
-the nightly window entirely still saw *more* failures than the first run,
-this **weakens** (does not yet refute) the nightly-window attribution above —
-kommun-order plausibly equals both iteration order and elapsed-time order
-here, so "time-of-day" and "Stockholm's deep-split cells are
-disproportionately fragile" are confounded in a single run, not
-disentangled. Evidence only — posted to `#708` (`issuecomment-4948287799`),
-no query-shape hunt opened, no code changed; the choice between building
-#712 now (the uniform "try again" message is suggestive a retry would
-recover most), probing the Stockholm/deep-split-complexity angle, or
-re-running to see if the clustering repeats is Klas/senior-cto-advisor's to
-make, not resolved here. Full descriptor breakdown in
-`docs/sessions/2026-07-11-708-completion-run-dirty.md` (local).
+### 429: SCB refused the rate
 
-### Known failure signature — DB contention (#688, first live run 2026-07-05)
-The chain, for pattern-matching a future log: `System.TimeoutException: Timeout
-during reading attempt` (Npgsql — the then-default 30 s command timeout under
-fleet contention; the three raw population commands throw this bare and
-unwrapped) → if the timeout instead hits the run-end **EF audit write**, EF
-wraps it in `InvalidOperationException: "…likely due to a transient failure"`
-(that is the NON-retrying strategy's advisory text, not an actual retry —
-`EnableRetryOnFailure` is not wired, see §0) → the job fails
-→ Hangfire's then-default `AutomaticRetry` restarted the ~2 h run from zero
-("Retry attempt N of 10") → attempts also died at ~29.5 min elapsed = the
-30-min non-sliding invisibility ceiling re-fetching a still-running job.
-Result: 8 starts / 0 completions; register safe (truncated → sweep skipped).
+The run stops at once and is not retried. Do not re-trigger immediately. The log line carries
+SCB's `Retry-After` in seconds when SCB sent one. Find out why before running again: is another
+process using the same key, or has SCB changed its quota? Changing the pace is a reviewed
+change to `DependencyInjection.cs`, not a setting.
 
-Each leg is now closed in code: 120 s / 600 s command timeouts on the
-population path, `AutomaticRetry(Attempts = 0)`, sliding invisibility. **If
-this signature recurs post-#688, something NEW is wrong — capture the log and
-investigate; do not just re-run.** First checks: is the run isolated (§1
-point 5)? Is the dev Postgres healthy (disk, connections)? Did a heavy job
-co-run anyway?
+### A failed legal form, a gap, or a drift line
 
-### Known signature — DisableConcurrentExecution lock takeover (#693, first live run 2026-07-05)
-`[DisableConcurrentExecution]` is a distributed lock whose row carries a single `acquired`
-timestamp; Hangfire.PostgreSql has **no heartbeat renewal** for it (verified against pinned
-Hangfire.PostgreSql 1.21.1 `PostgreSqlDistributedLock` — the expiry SQL is `DELETE … WHERE
-acquired < now - DistributedLockTimeout`), so a held lock is stealable once `now > acquired +
-DistributedLockTimeout` regardless of whether the holder is alive. On the 2026-07-05 run the default
-10-min `DistributedLockTimeout` let a SECOND, operator-triggered SCB execution (job 5977, a
-cron-nudge on top of the boot catch-up 5906) acquire the SAME
-`hangfire:ScbCompanyRegisterSyncWorker.RunAsync` lock at exactly +10:00 and co-run with the
-in-flight ~11 h population. Signature:
-- a SECOND `LogStarted` (5710) `startad (population/refresh)` line mid-run while the first run keeps
-  heartbeating — both jobs in `Processing`;
-- `SELECT resource, acquired FROM hangfire.lock WHERE resource =
-  'hangfire:ScbCompanyRegisterSyncWorker.RunAsync';` shows `acquired` jumping forward to
-  ~+`DistributedLockTimeout` after the first acquisition.
+`failedLegalForms` above 0, a `reconciliationGaps` count, or a 5723 line (`is not what this build
+reads`) means SCB answered otherwise than its contract says for that call. The run goes on with
+the next legal form and does not sweep. Capture the lines, compare
+`https://apiafr.scb.se/swagger/v1/swagger.json` with the copy the build was written against, and
+open an issue before running again. A changed contract goes to dotnet-architect before any code.
 
-The co-run is SAFE (the static process-wide 6/10 s limiter caps outbound regardless of how many
-executions co-run — no ban risk; idempotent upsert; per-run `synced_at` watermark; truncation latch)
-but ~halves effective throughput (both runs walk the same municipalities minutes apart). On
-2026-07-05 the operator deleted the duplicate via Hangfire's own Deleted-state mechanics mid-run and
-the surviving run's rate doubled.
+### DB contention (#688, first live run 2026-07-05)
 
-**Post-#693** `DistributedLockTimeout` is raised to 12 h (> the real ~11 h runtime), so a duplicate
-can no longer steal the lock during a run — it blocks on its 4 h acquisition wait and then lands
-`Failed` (`AutomaticRetry(0)`). **If you EVER see two concurrent `Processing` SCB runs after #693,
-something NEW is wrong** — a second HangfireServer against the same storage, or the timeout
-regressed. Capture the `hangfire.lock` row and investigate; do not delete-and-continue. The
-operational rule still stands: NO manual multi-job triggering during the population window (§1
-point 5).
+`System.TimeoutException: Timeout during reading attempt` from Npgsql under a busy database. The
+population path has its own command timeouts (120 s per batch, 600 s for the sweep) and the job is
+not retried. If it recurs: is the run alone on the database (§1 point 4), and is the dev Postgres
+healthy?
 
-### Envelope drift
-If `fetched` is implausibly low or `excludedInvalid` is high, SCB may have
-changed the `hamtaforetag` response shape. Capture the run and
-open an issue before re-running.
+### Two SCB runs in `Processing` at once (#693)
+
+This should not be possible: `DistributedLockTimeout` is 12 h. If it happens, a second
+HangfireServer is running against the same storage, or the timeout has regressed. Capture
+`SELECT resource, acquired FROM hangfire.lock WHERE resource =
+'hangfire:ScbCompanyRegisterSyncWorker.RunAsync';` and investigate. Do not delete one and carry
+on.
 
 ---
 
 ## 7. After the run
 
-- **One-shot:** set `ScbRegister:Enabled=false` (and/or revert the Path-A cron)
-  and restart the Worker so nothing re-fires. The register keeps the populated
-  rows.
-- **Ongoing refresh:** leave `Enabled=true` with the weekly cron. The shipped
-  default is now **`0 6 * * 6`** (Saturday 06:00 UTC — **Klas-confirmed
-  2026-07-09**, #708 PR 2): the only ~11 h slot consistent with §1 point 4 that
-  crosses no nightly SCB update (every night except Sat→Sun) and clears the
-  02:00–05:00 avoid-window. It supersedes the earlier `0 3 * * 1` (Monday 03:00),
-  which was wrong on both counts — the carried #690/#693 cron question is now
-  closed. The sweep then keeps the replica in step week to week.
-- Record the `LogCompleted` summary + query results in the session log.
+- **One-shot:** unset `ScbRegister__Enabled` (and the path A cron override) and restart the
+  Worker so nothing fires again. The register keeps its rows.
+- **Ongoing refresh:** leave `Enabled=true` with the weekly cron. The shipped default is
+  **`0 6 * * 6`** (Saturday 06:00 UTC, Klas-confirmed 2026-07-09): the night between Saturday and
+  Sunday is the one SCB does not update, and the slot is clear of the 02:00–05:00 UTC window in
+  which the heavy daily jobs run.
+- Record the counts of §5 in the session log.
 
 ### Planner statistics — automatic after a sync, and after a restore VERIFY before acting
 
@@ -472,14 +295,14 @@ A completed sync now runs `ANALYZE company_register` itself, as its last step
 last line of a successful run:
 
 ```
-ScbCompanyRegisterRefresher: planerarstatistik uppdaterad (ANALYZE company_register) — 871 ms.
+ScbCompanyRegisterRefresher: planner statistics refreshed (ANALYZE company_register), 871 ms.
 ```
 
 **Failed job, 5712 present, no 5718** — the extract and the sweep completed and
 only the statistics refresh failed (the exception names `ANALYZE
 company_register`). Run the manual `ANALYZE` in step 3 below. Do **not**
-re-trigger the sync: the upsert is idempotent, but a re-run costs ~11 h and the
-full metered SCB call budget — which is why the worker carries
+re-trigger the sync: the upsert is idempotent, but a re-run spends the metered
+SCB quota again, which is why the worker carries
 `AutomaticRetry(Attempts = 0)` (#688).
 
 **Do not rely on autovacuum to cover the gaps — in the STEADY state.** Its
@@ -582,10 +405,10 @@ Three independent facts, and each alone is sufficient:
   `JobSourceIngestOptions.IngestEnabled` defaults **`true`** and is shipped off by
   the Worker's Production overlay — the two gates fail in opposite directions,
   and reasoning about one from the other is how a corpus lands unasked.
-- **The client certificate is not on the box and nothing puts it there.**
-  `ScbClientCertificateProvider` loads it from the OS certificate store
-  (`X509Store(StoreName.My, …)`, `CurrentUser` by default) and it exists only on
-  Klas's machine. The box could not authenticate to SCB with the flag on.
+- **The key is not on the box and nothing puts it there.** It exists only in a
+  file on Klas's machine, and with the flag on and no key the Worker refuses to
+  start. Putting it on the box is part of the box's activation, a step of its own
+  that needs Klas's GO (#2403).
 
 ### The three things that are easy to get wrong
 
@@ -708,9 +531,8 @@ retired (Klas 2026-08-17).**
   four weeks of register life and set it by hand. **No path in `src/` runs
   `VACUUM`** — `ScbCompanyRegisterStore.AnalyzeAsync` says *"never `VACUUM
   ANALYZE`"* in as many words — and the sync is not a weekly automatic job on dev
-  either: `ScbRegister:Enabled` is `false` in both its homes, the run is
-  cert-gated, takes ~11 h, and this runbook's preamble calls it *"an operator
-  action, never automation"*. ⚠ **That establishes no application path maintains
+  either: `ScbRegister:Enabled` is `false` in both its homes, and when this was
+  measured the run was certificate-gated and took ~11 h. ⚠ **That establishes no application path maintains
   it; it does not establish that nothing does** — see the insert-driven trigger
   named above. Dev is healthy today with a human's `VACUUM` on record a fortnight
   ago, and the box will have no such human unless this step is run.

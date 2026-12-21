@@ -111,13 +111,14 @@ public class BackgroundMatchingJobTopDirectTests
 
     // ───────────────────────────── Seeding
 
-    // A consenting JobSeeker (opt-in ON, never withdrawn) → inside the consenting set.
+    // A consenting JobSeeker (opt-in ON, never withdrawn, e-mail consent granted) → inside the consenting set.
     private static async Task<Guid> SeedConsentingSeekerAsync(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, CancellationToken ct)
     {
         var userId = Guid.NewGuid();
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(NowClock), NowClock).Value;
         seeker.UpdateNotificationConsent(enabled: true, NowClock);
+        seeker.UpdateNotificationMailConsent(enabled: true, NowClock);
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(ct);
         return userId;
@@ -604,6 +605,33 @@ public class BackgroundMatchingJobTopDirectTests
         await CreateJob(db).RunAsync(ct);
 
         var match = await ReloadMatchAsync(db, userId, oldAd, ct);
+        match.ShouldNotBeNull();
+        match.Grade.ShouldBe(NotifiableMatchGrade.Top);
+        match.NotificationStatus.ShouldBe(NotificationStatus.Pending);
+        await _emailSender.DidNotReceiveWithAnyArgs().SendMatchNotificationEmailAsync(
+            Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
+    }
+
+    // T3 (#2413): the scan runs on the match consent alone, so a withdrawn e-mail consent still gets its Top row
+    // written and left Pending for the app, and no mail.
+    [Fact]
+    public async Task RunAsync_MailConsentWithdrawn_StillWritesTheTopRow_AndMailsNothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var db = TestAppDbContextFactory.Create();
+        var userId = await SeedConsentingSeekerAsync(db, ct);
+        var seeker = await db.JobSeekers.SingleAsync(js => js.UserId == userId, ct);
+        seeker.UpdateNotificationMailConsent(enabled: false, NowClock);
+        await db.SaveChangesAsync(ct);
+        var jobAdId = await SeedActiveAdAsync(db, "Backend-utvecklare", "Acme AB", ct);
+
+        _profileBuilder.BuildFullForUserIdAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(ProfileWithOccupation());
+        StubScorer(jobAdId, TopScore());
+
+        await CreateJob(db).RunAsync(ct);
+
+        var match = await ReloadMatchAsync(db, userId, jobAdId, ct);
         match.ShouldNotBeNull();
         match.Grade.ShouldBe(NotifiableMatchGrade.Top);
         match.NotificationStatus.ShouldBe(NotificationStatus.Pending);

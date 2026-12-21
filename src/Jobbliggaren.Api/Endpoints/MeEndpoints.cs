@@ -6,12 +6,12 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands.SetDigestCadence;
 using Jobbliggaren.Application.JobSeekers.Commands.SetJuniorQuickLink;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
-using Jobbliggaren.Application.JobSeekers.Commands.SetNotificationMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNotificationConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMyProfile;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent;
 using Jobbliggaren.Application.JobSeekers.Queries.GetMyProfile;
 using Mediator;
 
@@ -62,7 +62,7 @@ public static class MeEndpoints
         // (first opt-in immutable Art. 7(1); opt-out records the Art. 7(3) withdrawal). The digest
         // cadence is not part of this contract (PUT /digest-cadence). The current state is READ via
         // GET /profile (the JobSeekerProfileDto projection) — no dedicated read endpoint.
-        // MeWritePolicy (user-owned mutation, parity /match-preferences).
+        // ConsentWritePolicy: the three consents share one bucket that no other write uses (#2413).
         group.MapPut("/background-match-notification-consent", async (
             UpdateNotificationConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -71,7 +71,7 @@ public static class MeEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // ADR 0087 D2 — the digest cadence the two notification consents share and neither owns:
         // PUT = idempotent set of {cadence}, carrying no consent value. READ via GET /profile.
@@ -94,8 +94,7 @@ public static class MeEndpoints
         // rides the JobSeekerProfileDto projection) — no dedicated read endpoint. The digest cadence
         // is SHARED with background-match (ADR 0087 D2) and set via /digest-cadence, so it is NOT
         // part of this contract. Without this endpoint the shipped follow-notification rail (PR-4)
-        // is unreachable. MeWritePolicy (user-owned mutation, parity
-        // /background-match-notification-consent).
+        // is unreachable. ConsentWritePolicy (parity /background-match-notification-consent).
         group.MapPut("/followed-company-notification-consent", async (
             UpdateFollowedCompanyNotificationConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -104,21 +103,24 @@ public static class MeEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
-        // ADR 0164 (#2107) — the e-mail pauses: every notification mail, the Toppmatch mail, and the
-        // summary. One control, one write, each an idempotent set of {enabled} that writes no consent.
-        // READ via GET /profile. MeWritePolicy (user-owned mutation, parity the consent writes).
-        group.MapPut("/notification-mail", async (
-            SetNotificationMailCommand command, IMediator mediator, CancellationToken ct) =>
+        // #2413 — the e-mail consent: whether any notification mail may be sent. PUT = idempotent set of
+        // {enabled}; the aggregate owns the consent stamping and writes this consent's own keys only. READ via
+        // GET /profile. ConsentWritePolicy.
+        group.MapPut("/notification-mail-consent", async (
+            UpdateNotificationMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(command, ct);
             return result.IsSuccess
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
+        // ADR 0164 (#2107) — the mail-type pauses: the Toppmatch mail and the summary. One control, one write,
+        // each an idempotent set of {enabled} that writes no consent. READ via GET /profile. MeWritePolicy
+        // (user-owned mutation).
         group.MapPut("/top-match-mail", async (
             SetTopMatchMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -140,7 +142,7 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // ADR 0188 (#2265) — shows or hides the junior quick link in the /jobb hero: an idempotent set of {enabled}.
-        // Turning it on over the cap of three quick links is a 409. READ via GET /profile. The route carries its own
+        // Turning it on over the cap of quick links is a 409. READ via GET /profile. The route carries its own
         // RequireAuthorization: this group authorizes per route, and MeWritePolicy gives an anonymous caller no limiter.
         group.MapPut("/junior-quick-link", async (
             SetJuniorQuickLinkCommand command, IMediator mediator, CancellationToken ct) =>

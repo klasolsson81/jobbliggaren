@@ -21,9 +21,11 @@ public sealed record JobSeekerProfileDto(
     // are deliberately NOT projected (parity BackgroundMatchNotificationsEnabled) — the UI needs
     // only the enabled flag. The digest cadence is shared (DigestCadence above, ADR 0087 D2).
     bool FollowedCompanyNotificationsEnabled,
-    // ADR 0164 (#2107) — the e-mail pauses as on/off, never their stamps (data-minimal, parity the
+    // #2413 — the e-mail consent flag (opt-in, default off), projected so the E-postnotiser switch pre-fills. Its
+    // stamps, the carried-over mark included, are not projected (data-minimal, parity the two flags above).
+    bool NotificationMailConsentEnabled,
+    // ADR 0164 (#2107) — the mail-type pauses as on/off, never their stamps (data-minimal, parity the
     // consent flags).
-    bool NotificationMailEnabled,
     bool TopMatchMailEnabled,
     bool MatchSummaryMailEnabled,
     // ADR 0188 (#2265) — whether the junior quick link shows in the /jobb hero, as on/off and never the stamp.
@@ -48,7 +50,7 @@ public sealed record JobSeekerProfileDto(
         js.Preferences.BackgroundMatchNotificationsEnabled,
         js.Preferences.DigestCadence,
         js.Preferences.FollowedCompanyNotificationsEnabled,
-        js.Preferences.NotificationMailOffAt is null,
+        js.Preferences.NotificationMailConsentEnabled,
         js.Preferences.TopMatchMailOffAt is null,
         js.Preferences.MatchSummaryMailOffAt is null,
         js.Preferences.JuniorQuickLinkOffAt is null,

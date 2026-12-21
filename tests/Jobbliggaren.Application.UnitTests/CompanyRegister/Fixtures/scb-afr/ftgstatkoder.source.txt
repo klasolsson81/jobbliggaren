@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/ftgstatkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: bf8860e4b14715e3873c5f3bdc8167d6bab8135d905398181b787b10d3ed51c8
+Stored byte for byte as SCB sent it.

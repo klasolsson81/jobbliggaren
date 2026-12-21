@@ -1211,7 +1211,7 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                     b.ToTable("recent_job_searches", null, t =>
                         {
-                            t.HasCheckConstraint("ck_recent_job_searches_quick_link_slot", "\"quick_link_slot\" BETWEEN 1 AND 3");
+                            t.HasCheckConstraint("ck_recent_job_searches_quick_link_slot", "\"quick_link_slot\" BETWEEN 1 AND 6");
                         });
                 });
 
@@ -2541,7 +2541,13 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationFeedOffAt");
 
-                            b1.Property<DateTimeOffset?>("NotificationMailOffAt");
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentAt");
+
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentCarriedOverAt");
+
+                            b1.Property<bool>("NotificationMailConsentEnabled");
+
+                            b1.Property<DateTimeOffset?>("NotificationMailConsentWithdrawnAt");
 
                             b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
 

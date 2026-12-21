@@ -6,22 +6,16 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 
 /// <summary>
-/// #560 (ADR 0091, senior-cto-advisor 2026-07-05) — pins the SCB population client's retry predicate.
-/// The load-bearing invariant: <see cref="ScbRetryPolicy.ShouldRetry"/> extends the framework's default
-/// transient handling (5xx / 408 / connection-level exceptions) but NEVER retries HTTP 429. SCB signals
-/// overload with 429; retrying it amplifies calls toward a per-API-Id ban (a §12 STOPP condition) instead
-/// of letting the circuit breaker absorb the pressure. The 429 → false case is the ban-risk-critical
-/// assertion this class exists to lock in, so it is called out both as a first-class <see cref="FactAttribute"/>
-/// and alongside the other status codes.
+/// Pins the SCB population client's retry predicate (ADR 0091): the framework's transient handling
+/// (5xx, 408, connection-level exceptions) with one exclusion, a 429, which is never retried. SCB has
+/// said the key is over its quota, and another attempt only adds to the count.
 /// </summary>
 public class ScbRetryPolicyTests
 {
     [Fact]
-    public void ShouldRetry_ReturnsFalseForHttp429_TheBanRiskExclusion()
+    public void ShouldRetry_ReturnsFalseForHttp429()
     {
-        // The single load-bearing case. Even though the framework's IsTransient would treat 429 as
-        // retryable, ScbRetryPolicy fails fast: the guard short-circuits so a persistent 429 trips the
-        // circuit breaker rather than adding rejected calls to the API-Id ban counter.
+        // The framework's IsTransient treats a 429 as retryable. ScbRetryPolicy does not.
         using var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
 
         ScbRetryPolicy.ShouldRetry(Outcome.FromResult(response)).ShouldBeFalse();
@@ -33,6 +27,8 @@ public class ScbRetryPolicyTests
     [InlineData(HttpStatusCode.RequestTimeout, true)]       // 408 → framework-transient → retry
     [InlineData(HttpStatusCode.TooManyRequests, false)]     // 429 → the deliberate exclusion → fail fast
     [InlineData(HttpStatusCode.OK, false)]                  // 200 → success is not transient → no retry
+    [InlineData(HttpStatusCode.Unauthorized, false)]        // 401 → the key was refused; another attempt changes nothing
+    [InlineData(HttpStatusCode.Forbidden, false)]           // 403 → likewise
     public void ShouldRetry_MatchesFrameworkTransientHandling_ExceptItExcludes429(
         HttpStatusCode status,
         bool expectedRetry)

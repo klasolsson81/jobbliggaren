@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/kodtabeller/jurformkoder
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: e08c3b4d6f8f4da83c7f9b3dfb40d527bc4098a15923e01380110d47a20c4935
+Stored byte for byte as SCB sent it.

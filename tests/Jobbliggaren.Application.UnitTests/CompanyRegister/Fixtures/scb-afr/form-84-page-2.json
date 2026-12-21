@@ -1,0 +1,823 @@
+{
+  "jes": [
+    {
+      "peOrgNr": "162321000065",
+      "orgNr": "2321000065",
+      "namn": "REGION KRONOBERG",
+      "postAdress": {
+        "gatuAdress": "REDUCED",
+        "coAdress": "REDUCED",
+        "postNr": "REDUCED",
+        "postOrt": "REDUCED"
+      },
+      "kommunSate": "0780",
+      "lanSate": "07",
+      "aeAnt": 40,
+      "anstKl": "15",
+      "ftgStat": "1",
+      "jurform": "84",
+      "reklamSparrTyp": 1,
+      "telefonSparrTyp": 1,
+      "epostSparrTyp": 1,
+      "startDat": "1975-12-31T23:00:00.000Z",
+      "regDat": "1973-12-31T23:00:00.000Z",
+      "expImp": "J",
+      "tel": "REDUCED",
+      "epost": "REDUCED",
+      "omsAr": 2025,
+      "omsKl": "9",
+      "agKat": "30",
+      "foretagsnamn": "",
+      "foretagsnamnAnt": 0,
+      "arbGivStat": "1",
+      "momsStat": "1",
+      "fSkattStat": "1",
+      "bolStat": "0",
+      "privPubl": "0",
+      "sektor": "131321",
+      "naringsgrenar": [
+        {
+          "rangordning": 1,
+          "naringsgren": "86102",
+          "andelProcent": 52,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 2,
+          "naringsgren": "86221",
+          "andelProcent": 14,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 3,
+          "naringsgren": "86230",
+          "andelProcent": 8,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 4,
+          "naringsgren": "84123",
+          "andelProcent": 8,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 5,
+          "naringsgren": "86999",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 6,
+          "naringsgren": "86211",
+          "andelProcent": 5,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 7,
+          "naringsgren": "84110",
+          "andelProcent": 5,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 8,
+          "naringsgren": "86940",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 9,
+          "naringsgren": "86950",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 10,
+          "naringsgren": "85592",
+          "andelProcent": 1,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 11,
+          "naringsgren": "87203",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 12,
+          "naringsgren": "52219",
+          "andelProcent": 0,
+          "avdelningsKod": "H"
+        },
+        {
+          "rangordning": 13,
+          "naringsgren": "85594",
+          "andelProcent": 0,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 14,
+          "naringsgren": "72109",
+          "andelProcent": 0,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 15,
+          "naringsgren": "86222",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 16,
+          "naringsgren": "86920",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        }
+      ]
+    },
+    {
+      "peOrgNr": "162321000073",
+      "orgNr": "2321000073",
+      "namn": "REGION KALMAR LÄN",
+      "postAdress": {
+        "gatuAdress": "REDUCED",
+        "coAdress": "REDUCED",
+        "postNr": "REDUCED",
+        "postOrt": "REDUCED"
+      },
+      "kommunSate": "0880",
+      "lanSate": "08",
+      "aeAnt": 93,
+      "anstKl": "15",
+      "ftgStat": "1",
+      "jurform": "84",
+      "reklamSparrTyp": 1,
+      "telefonSparrTyp": 1,
+      "epostSparrTyp": 1,
+      "startDat": "1975-12-31T23:00:00.000Z",
+      "regDat": "1973-12-31T23:00:00.000Z",
+      "expImp": "J",
+      "tel": "REDUCED",
+      "epost": "REDUCED",
+      "omsAr": 2025,
+      "omsKl": "9",
+      "agKat": "30",
+      "foretagsnamn": "",
+      "foretagsnamnAnt": 0,
+      "arbGivStat": "1",
+      "momsStat": "1",
+      "fSkattStat": "1",
+      "bolStat": "0",
+      "privPubl": "0",
+      "sektor": "131321",
+      "naringsgrenar": [
+        {
+          "rangordning": 1,
+          "naringsgren": "86102",
+          "andelProcent": 43,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 2,
+          "naringsgren": "86221",
+          "andelProcent": 13,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 3,
+          "naringsgren": "86211",
+          "andelProcent": 8,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 4,
+          "naringsgren": "86940",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 5,
+          "naringsgren": "86950",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 6,
+          "naringsgren": "86230",
+          "andelProcent": 5,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 7,
+          "naringsgren": "84123",
+          "andelProcent": 7,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 8,
+          "naringsgren": "86920",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 9,
+          "naringsgren": "86103",
+          "andelProcent": 3,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 10,
+          "naringsgren": "86222",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 11,
+          "naringsgren": "85592",
+          "andelProcent": 2,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 12,
+          "naringsgren": "84110",
+          "andelProcent": 2,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 13,
+          "naringsgren": "86999",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 14,
+          "naringsgren": "49310",
+          "andelProcent": 2,
+          "avdelningsKod": "H"
+        },
+        {
+          "rangordning": 15,
+          "naringsgren": "86930",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 16,
+          "naringsgren": "96102",
+          "andelProcent": 0,
+          "avdelningsKod": "T"
+        },
+        {
+          "rangordning": 17,
+          "naringsgren": "86212",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 18,
+          "naringsgren": "70200",
+          "andelProcent": 0,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 19,
+          "naringsgren": "86910",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 20,
+          "naringsgren": "68209",
+          "andelProcent": 0,
+          "avdelningsKod": "M"
+        }
+      ]
+    },
+    {
+      "peOrgNr": "162321000081",
+      "orgNr": "2321000081",
+      "namn": "REGION BLEKINGE",
+      "postAdress": {
+        "gatuAdress": "REDUCED",
+        "coAdress": "REDUCED",
+        "postNr": "REDUCED",
+        "postOrt": "REDUCED"
+      },
+      "kommunSate": "1080",
+      "lanSate": "10",
+      "aeAnt": 34,
+      "anstKl": "15",
+      "ftgStat": "1",
+      "jurform": "84",
+      "reklamSparrTyp": 1,
+      "telefonSparrTyp": 1,
+      "epostSparrTyp": 1,
+      "startDat": "1975-12-31T23:00:00.000Z",
+      "regDat": "1973-12-31T23:00:00.000Z",
+      "expImp": "J",
+      "tel": "REDUCED",
+      "epost": "REDUCED",
+      "omsAr": 2025,
+      "omsKl": "8",
+      "agKat": "30",
+      "foretagsnamn": "",
+      "foretagsnamnAnt": 0,
+      "arbGivStat": "1",
+      "momsStat": "1",
+      "fSkattStat": "1",
+      "bolStat": "0",
+      "privPubl": "0",
+      "sektor": "131321",
+      "naringsgrenar": [
+        {
+          "rangordning": 1,
+          "naringsgren": "86102",
+          "andelProcent": 55,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 2,
+          "naringsgren": "86211",
+          "andelProcent": 7,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 3,
+          "naringsgren": "86221",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 4,
+          "naringsgren": "86230",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 5,
+          "naringsgren": "86950",
+          "andelProcent": 3,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 6,
+          "naringsgren": "86103",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 7,
+          "naringsgren": "84123",
+          "andelProcent": 5,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 8,
+          "naringsgren": "81100",
+          "andelProcent": 7,
+          "avdelningsKod": "O"
+        },
+        {
+          "rangordning": 9,
+          "naringsgren": "86222",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 10,
+          "naringsgren": "70200",
+          "andelProcent": 3,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 11,
+          "naringsgren": "86940",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 12,
+          "naringsgren": "84110",
+          "andelProcent": 1,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 13,
+          "naringsgren": "84130",
+          "andelProcent": 1,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 14,
+          "naringsgren": "85592",
+          "andelProcent": 1,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 15,
+          "naringsgren": "49310",
+          "andelProcent": 1,
+          "avdelningsKod": "H"
+        },
+        {
+          "rangordning": 16,
+          "naringsgren": "84125",
+          "andelProcent": 1,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 17,
+          "naringsgren": "86212",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        }
+      ]
+    },
+    {
+      "peOrgNr": "162321000115",
+      "orgNr": "2321000115",
+      "namn": "REGION HALLAND",
+      "postAdress": {
+        "gatuAdress": "REDUCED",
+        "coAdress": "REDUCED",
+        "postNr": "REDUCED",
+        "postOrt": "REDUCED"
+      },
+      "kommunSate": "1380",
+      "lanSate": "13",
+      "aeAnt": 80,
+      "anstKl": "15",
+      "ftgStat": "1",
+      "jurform": "84",
+      "reklamSparrTyp": 1,
+      "telefonSparrTyp": 1,
+      "epostSparrTyp": 1,
+      "startDat": "1975-12-31T23:00:00.000Z",
+      "regDat": "1973-12-31T23:00:00.000Z",
+      "expImp": "J",
+      "tel": "REDUCED",
+      "epost": "REDUCED",
+      "omsAr": 2025,
+      "omsKl": "9",
+      "agKat": "30",
+      "foretagsnamn": "",
+      "foretagsnamnAnt": 0,
+      "arbGivStat": "1",
+      "momsStat": "1",
+      "fSkattStat": "1",
+      "bolStat": "0",
+      "privPubl": "0",
+      "sektor": "131321",
+      "naringsgrenar": [
+        {
+          "rangordning": 1,
+          "naringsgren": "86102",
+          "andelProcent": 42,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 2,
+          "naringsgren": "86221",
+          "andelProcent": 12,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 3,
+          "naringsgren": "86211",
+          "andelProcent": 12,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 4,
+          "naringsgren": "86230",
+          "andelProcent": 9,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 5,
+          "naringsgren": "86940",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 6,
+          "naringsgren": "84123",
+          "andelProcent": 5,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 7,
+          "naringsgren": "86222",
+          "andelProcent": 4,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 8,
+          "naringsgren": "84110",
+          "andelProcent": 4,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 9,
+          "naringsgren": "86920",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 10,
+          "naringsgren": "85592",
+          "andelProcent": 1,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 11,
+          "naringsgren": "86950",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 12,
+          "naringsgren": "85321",
+          "andelProcent": 1,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 13,
+          "naringsgren": "86999",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 14,
+          "naringsgren": "49310",
+          "andelProcent": 1,
+          "avdelningsKod": "H"
+        },
+        {
+          "rangordning": 15,
+          "naringsgren": "84124",
+          "andelProcent": 1,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 16,
+          "naringsgren": "86212",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 17,
+          "naringsgren": "86930",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 18,
+          "naringsgren": "74300",
+          "andelProcent": 0,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 19,
+          "naringsgren": "68203",
+          "andelProcent": 0,
+          "avdelningsKod": "M"
+        },
+        {
+          "rangordning": 20,
+          "naringsgren": "84125",
+          "andelProcent": 0,
+          "avdelningsKod": "P"
+        }
+      ]
+    },
+    {
+      "peOrgNr": "162321000131",
+      "orgNr": "2321000131",
+      "namn": "VÄSTRA GÖTALANDSREGIONEN",
+      "postAdress": {
+        "gatuAdress": "REDUCED",
+        "coAdress": "REDUCED",
+        "postNr": "REDUCED",
+        "postOrt": "REDUCED"
+      },
+      "kommunSate": "1487",
+      "lanSate": "14",
+      "aeAnt": 433,
+      "anstKl": "16",
+      "ftgStat": "1",
+      "jurform": "84",
+      "reklamSparrTyp": 1,
+      "telefonSparrTyp": 1,
+      "epostSparrTyp": 1,
+      "startDat": "1975-12-31T23:00:00.000Z",
+      "regDat": "1973-12-31T23:00:00.000Z",
+      "expImp": "J",
+      "tel": "REDUCED",
+      "epost": "REDUCED",
+      "omsAr": 2025,
+      "omsKl": "10",
+      "agKat": "30",
+      "foretagsnamn": "",
+      "foretagsnamnAnt": 0,
+      "arbGivStat": "1",
+      "momsStat": "1",
+      "fSkattStat": "1",
+      "bolStat": "0",
+      "privPubl": "0",
+      "sektor": "131321",
+      "naringsgrenar": [
+        {
+          "rangordning": 1,
+          "naringsgren": "86102",
+          "andelProcent": 34,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 2,
+          "naringsgren": "86221",
+          "andelProcent": 23,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 3,
+          "naringsgren": "86211",
+          "andelProcent": 7,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 4,
+          "naringsgren": "86230",
+          "andelProcent": 5,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 5,
+          "naringsgren": "86940",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 6,
+          "naringsgren": "86103",
+          "andelProcent": 6,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 7,
+          "naringsgren": "84123",
+          "andelProcent": 7,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 8,
+          "naringsgren": "86222",
+          "andelProcent": 3,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 9,
+          "naringsgren": "86920",
+          "andelProcent": 2,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 10,
+          "naringsgren": "84110",
+          "andelProcent": 4,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 11,
+          "naringsgren": "86950",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 12,
+          "naringsgren": "86212",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 13,
+          "naringsgren": "85592",
+          "andelProcent": 0,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 14,
+          "naringsgren": "86999",
+          "andelProcent": 1,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 15,
+          "naringsgren": "85321",
+          "andelProcent": 0,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 16,
+          "naringsgren": "96101",
+          "andelProcent": 0,
+          "avdelningsKod": "T"
+        },
+        {
+          "rangordning": 17,
+          "naringsgren": "91210",
+          "andelProcent": 0,
+          "avdelningsKod": "S"
+        },
+        {
+          "rangordning": 18,
+          "naringsgren": "91410",
+          "andelProcent": 0,
+          "avdelningsKod": "S"
+        },
+        {
+          "rangordning": 19,
+          "naringsgren": "72109",
+          "andelProcent": 0,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 20,
+          "naringsgren": "80090",
+          "andelProcent": 0,
+          "avdelningsKod": "O"
+        },
+        {
+          "rangordning": 21,
+          "naringsgren": "84125",
+          "andelProcent": 0,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 22,
+          "naringsgren": "90110",
+          "andelProcent": 0,
+          "avdelningsKod": "S"
+        },
+        {
+          "rangordning": 23,
+          "naringsgren": "74300",
+          "andelProcent": 0,
+          "avdelningsKod": "N"
+        },
+        {
+          "rangordning": 24,
+          "naringsgren": "84124",
+          "andelProcent": 0,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 25,
+          "naringsgren": "01191",
+          "andelProcent": 0,
+          "avdelningsKod": "A"
+        },
+        {
+          "rangordning": 26,
+          "naringsgren": "91220",
+          "andelProcent": 0,
+          "avdelningsKod": "S"
+        },
+        {
+          "rangordning": 27,
+          "naringsgren": "86930",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        },
+        {
+          "rangordning": 28,
+          "naringsgren": "85599",
+          "andelProcent": 0,
+          "avdelningsKod": "Q"
+        },
+        {
+          "rangordning": 29,
+          "naringsgren": "91110",
+          "andelProcent": 0,
+          "avdelningsKod": "S"
+        },
+        {
+          "rangordning": 30,
+          "naringsgren": "84130",
+          "andelProcent": 0,
+          "avdelningsKod": "P"
+        },
+        {
+          "rangordning": 31,
+          "naringsgren": "88993",
+          "andelProcent": 0,
+          "avdelningsKod": "R"
+        }
+      ]
+    }
+  ],
+  "pagination": {
+    "nextCursorId": 3015,
+    "limit": 5,
+    "hasMore": true
+  }
+}

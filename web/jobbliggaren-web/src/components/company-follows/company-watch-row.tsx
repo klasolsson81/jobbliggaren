@@ -37,8 +37,10 @@ interface CompanyWatchRowProps {
 
 /**
  * #311 #448 (ADR 0087 D2/D8(c)) — one followed-company row on `/foretag`. Identifies the employer by
- * `companyName` (public Platsbanken data resolved server-side). org.nr is rendered ONLY when the
- * backend supplied it (`!isProtectedIdentity && organizationNumber` — a legal-entity number); a
+ * `companyName`, resolved server-side: the employer name on the company's ads (Platsbanken), else
+ * the name in SCB's company register (#994), or a brand group's curated name. The source line a
+ * register name requires is rendered by `CompanyWatchList`, once for the list. org.nr is rendered
+ * ONLY when the backend supplied it (`!isProtectedIdentity && organizationNumber` — a legal-entity number); a
  * personnummer-shaped org.nr arrives masked (`organizationNumber` null, `isProtectedIdentity` true)
  * and is shown as a note that the organisation number is hidden, never a raw number. `activeAdCount` is public open-role
  * data (#447), surfaced even when the org.nr is masked.

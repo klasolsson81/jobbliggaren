@@ -69,6 +69,28 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
             .ToListAsync(ct);
     }
 
+    // #2413 added the e-mail consent's four keys and retired NotificationMailOffAt, so every writer before it emitted the
+    // retired key and none of the four.
+    private static readonly string[] MailConsentKeys =
+    [
+        nameof(Preferences.NotificationMailConsentEnabled),
+        nameof(Preferences.NotificationMailConsentAt),
+        nameof(Preferences.NotificationMailConsentWithdrawnAt),
+        nameof(Preferences.NotificationMailConsentCarriedOverAt),
+    ];
+
+    private const string RetiredMailPauseKey = "NotificationMailOffAt";
+
+    private static readonly string[] RetiredKeys = ["EmailNotifications", "WeeklySummary", RetiredMailPauseKey];
+
+    // The keys a writer from before #2413 emitted: the current writer's, less the e-mail consent's and less those added
+    // after that writer, plus the retired pause key.
+    private static IEnumerable<string> KeysOfAWriterBefore2413(params string[] addedSince) =>
+        typeof(Preferences).GetConstructors().Single().GetParameters()
+            .Select(parameter => parameter.Name!)
+            .Where(name => !MailConsentKeys.Contains(name) && !addedSince.Contains(name))
+            .Append(RetiredMailPauseKey);
+
     [Fact]
     public async Task LegacyRow_WithoutConsentKeys_DeserializesToConsentOff()
     {
@@ -137,19 +159,14 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
 
     // ADR 0164 (#2107) — the actor is every row written before migration AddNotificationMailPauses: its
     // writer's Preferences had no pause keys, which the current writer emits
-    // (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). All three stamps must read as null, which is
+    // (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). Both mail-type stamps must read as null, which is
     // "on", and the consents beside them must survive.
     [Fact]
     public async Task LegacyRow_WrittenBeforeAddNotificationMailPauses_ReadsEveryMailSwitchOn()
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(ct);
-        string[] pauseKeys =
-        [
-            nameof(Preferences.NotificationMailOffAt),
-            nameof(Preferences.TopMatchMailOffAt),
-            nameof(Preferences.MatchSummaryMailOffAt),
-        ];
+        string[] pauseKeys = [nameof(Preferences.TopMatchMailOffAt), nameof(Preferences.MatchSummaryMailOffAt)];
         pauseKeys.ShouldBeSubsetOf(await StoredKeysAsync(seeker.Id.Value, ct));
 
         var beforePausesJson = """
@@ -159,7 +176,6 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
 
         var prefs = await ReloadPreferencesAsync(seeker.Id, ct);
 
-        prefs.NotificationMailOffAt.ShouldBeNull();
         prefs.TopMatchMailOffAt.ShouldBeNull();
         prefs.MatchSummaryMailOffAt.ShouldBeNull();
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
@@ -194,7 +210,7 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         prefs.NotificationFeedFollowedAdsOffAt.ShouldBeNull();
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
-        prefs.NotificationMailOffAt.ShouldNotBeNull();
+        prefs.NotificationMailConsentEnabled.ShouldBeFalse("the retired pause key is no e-mail consent");
     }
 
     // ADR 0188 (#2265) - the actor is every row written before migration AddRecentJobSearchQuickLinkSlot: its writer's
@@ -211,17 +227,15 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         var beforeTheQuickLinksJson = """
             {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":true,"FollowedCompanyNotificationConsentAt":"2026-09-02T08:00:00+00:00","FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":"2026-10-11T08:00:00+00:00","TopMatchMailOffAt":null,"MatchSummaryMailOffAt":"2026-10-12T08:00:00+00:00","NotificationFeedMatchesOffAt":"2026-11-01T08:00:00+00:00","NotificationFeedFollowedAdsOffAt":null}
             """;
-        // The document is that writer's shape: every key the current one emits, less the stamps added since, the junior
-        // link's, the third bell switch's (#1663 PR 3, whose migration follows this one) and the bell's own and its grade
-        // floor's (#2402).
+        // The document is that writer's shape: the stamps added since are the junior link's, the third bell switch's
+        // (#1663 PR 3, whose migration follows this one) and the bell's own and its grade floor's (#2402).
         using var written = JsonDocument.Parse(beforeTheQuickLinksJson);
         written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
-            typeof(Preferences).GetConstructors().Single().GetParameters()
-                .Select(parameter => parameter.Name!)
-                .Where(name => name is not (nameof(Preferences.JuniorQuickLinkOffAt)
-                    or nameof(Preferences.NotificationFeedCriterionAdsOffAt)
-                    or nameof(Preferences.NotificationFeedOffAt)
-                    or nameof(Preferences.NotificationFeedNonTopMatchesOffAt))),
+            KeysOfAWriterBefore2413(
+                nameof(Preferences.JuniorQuickLinkOffAt),
+                nameof(Preferences.NotificationFeedCriterionAdsOffAt),
+                nameof(Preferences.NotificationFeedOffAt),
+                nameof(Preferences.NotificationFeedNonTopMatchesOffAt)),
             ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheQuickLinksJson, ct);
 
@@ -230,7 +244,6 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
 
         prefs.JuniorQuickLinkOffAt.ShouldBeNull();
         JobSeekerProfileDto.FromDomain(reloaded).JuniorQuickLinkEnabled.ShouldBeTrue();
-        prefs.NotificationMailOffAt.ShouldBe(new DateTimeOffset(2026, 10, 11, 8, 0, 0, TimeSpan.Zero));
         prefs.TopMatchMailOffAt.ShouldBeNull();
         prefs.MatchSummaryMailOffAt.ShouldBe(new DateTimeOffset(2026, 10, 12, 8, 0, 0, TimeSpan.Zero));
         prefs.NotificationFeedMatchesOffAt.ShouldBe(new DateTimeOffset(2026, 11, 1, 8, 0, 0, TimeSpan.Zero));
@@ -257,15 +270,13 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         var beforeTheThirdSwitchJson = """
             {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":false,"FollowedCompanyNotificationConsentAt":null,"FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":"2026-11-01T08:00:00+00:00","NotificationFeedFollowedAdsOffAt":null,"JuniorQuickLinkOffAt":null}
             """;
-        // The document is that writer's shape: every key the current one emits, less the third bell switch's stamp and the
-        // two added after it (#2402).
+        // The document is that writer's shape: the stamps added since are the third bell switch's and the two #2402 added.
         using var written = JsonDocument.Parse(beforeTheThirdSwitchJson);
         written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
-            typeof(Preferences).GetConstructors().Single().GetParameters()
-                .Select(parameter => parameter.Name!)
-                .Where(name => name is not (nameof(Preferences.NotificationFeedCriterionAdsOffAt)
-                    or nameof(Preferences.NotificationFeedOffAt)
-                    or nameof(Preferences.NotificationFeedNonTopMatchesOffAt))),
+            KeysOfAWriterBefore2413(
+                nameof(Preferences.NotificationFeedCriterionAdsOffAt),
+                nameof(Preferences.NotificationFeedOffAt),
+                nameof(Preferences.NotificationFeedNonTopMatchesOffAt)),
             ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheThirdSwitchJson, ct);
 
@@ -294,13 +305,9 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         var beforeTheMasterJson = """
             {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":false,"FollowedCompanyNotificationConsentAt":null,"FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":null,"NotificationFeedFollowedAdsOffAt":"2026-11-02T08:00:00+00:00","JuniorQuickLinkOffAt":null,"NotificationFeedCriterionAdsOffAt":null}
             """;
-        // The document is that writer's shape: every key the current one emits, less the two #2402 added.
+        // The document is that writer's shape: the stamps added since are the two #2402 added.
         using var written = JsonDocument.Parse(beforeTheMasterJson);
-        written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
-            typeof(Preferences).GetConstructors().Single().GetParameters()
-                .Select(parameter => parameter.Name!)
-                .Where(name => !newKeys.Contains(name)),
-            ignoreOrder: true);
+        written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(KeysOfAWriterBefore2413(newKeys), ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheMasterJson, ct);
 
         var prefs = await ReloadPreferencesAsync(seeker.Id, ct);
@@ -321,6 +328,72 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         (await NotificationFeedGate.FollowedAds.Apply(mine).AnyAsync(ct)).ShouldBeFalse("its own switch is off in the row");
         (await mine.AnyAsync(js => js.Preferences.NotificationFeedNonTopMatchesOffAt == null, ct)).ShouldBeTrue();
         (await mine.AnyAsync(js => js.Preferences.NotificationFeedOffAt == null, ct)).ShouldBeTrue();
+    }
+
+    // #2413 (T6) - the actor is every row written before migration AddNotificationMailConsentAndRetireMailPause: its writer's
+    // Preferences had none of the e-mail consent's keys, which the current writer emits
+    // (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). Read without that migration's carry-over, such a row holds no
+    // e-mail consent, in memory and in the gates' SQL, while both purpose consents and both mail types it holds survive.
+    [Fact]
+    public async Task LegacyRow_WrittenBeforeAddNotificationMailConsentAndRetireMailPause_ReadsNoMailConsent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeker = await SeedSeekerAsync(ct);
+        MailConsentKeys.ShouldBeSubsetOf(await StoredKeysAsync(seeker.Id.Value, ct));
+
+        var beforeTheMailConsentJson = """
+            {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-09-01T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":true,"FollowedCompanyNotificationConsentAt":"2026-09-02T08:00:00+00:00","FollowedCompanyNotificationConsentWithdrawnAt":null,"NotificationMailOffAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":null,"NotificationFeedFollowedAdsOffAt":null,"JuniorQuickLinkOffAt":null,"NotificationFeedCriterionAdsOffAt":null,"NotificationFeedOffAt":null,"NotificationFeedNonTopMatchesOffAt":null}
+            """;
+        using var written = JsonDocument.Parse(beforeTheMailConsentJson);
+        written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(KeysOfAWriterBefore2413(), ignoreOrder: true);
+        await SetRawPreferencesAsync(seeker.Id.Value, beforeTheMailConsentJson, ct);
+
+        await ShouldReadNoMailConsentAsync(seeker.Id, followConsent: true, ct);
+    }
+
+    // #2413 (T6) - the actor is every row written between ADR 0080 and TD-115 (PreTd115Row_WithRetiredFlagKeysAndConsent_
+    // DeserializesCleanly): its "EmailNotifications": true was a preference the retired flag recorded, never a consent to
+    // e-mail notices, so it reads as none.
+    [Fact]
+    public async Task PreTd115Row_WithEmailNotificationsTrue_ReadsNoMailConsent()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeker = await SeedSeekerAsync(ct);
+
+        await SetRawPreferencesAsync(
+            seeker.Id.Value,
+            """
+            {"Language":"sv","EmailNotifications":true,"WeeklySummary":true,"BackgroundMatchNotificationsEnabled":true,"DigestCadence":0,"NotificationConsentAt":"2026-06-24T03:20:00+00:00","NotificationConsentWithdrawnAt":null}
+            """,
+            ct);
+
+        await ShouldReadNoMailConsentAsync(seeker.Id, followConsent: false, ct);
+    }
+
+    private async Task ShouldReadNoMailConsentAsync(JobSeekerId id, bool followConsent, CancellationToken ct)
+    {
+        var reloaded = await ReloadSeekerAsync(id, ct);
+        var prefs = reloaded.Preferences;
+        prefs.NotificationMailConsentEnabled.ShouldBeFalse();
+        prefs.NotificationMailConsentAt.ShouldBeNull();
+        prefs.NotificationMailConsentWithdrawnAt.ShouldBeNull();
+        prefs.NotificationMailConsentCarriedOverAt.ShouldBeNull();
+        JobSeekerProfileDto.FromDomain(reloaded).NotificationMailConsentEnabled.ShouldBeFalse();
+        NotificationConsent.NotificationMail.IsSatisfiedBy(reloaded).ShouldBeFalse();
+        NotificationMail.TopMatch.IsSatisfiedBy(reloaded).ShouldBeFalse();
+        NotificationMail.MatchSummary.IsSatisfiedBy(reloaded).ShouldBeFalse();
+        NotificationMail.FollowedCompany.IsSatisfiedBy(reloaded).ShouldBeFalse();
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var mine = db.JobSeekers.Where(js => js.Id == id);
+        (await mine.Where(NotificationConsent.BackgroundMatch.Criteria).AnyAsync(ct))
+            .ShouldBeTrue("the match consent the row holds survives, so only the e-mail consent can keep the mail out");
+        (await mine.Where(NotificationConsent.FollowedCompany.Criteria).AnyAsync(ct)).ShouldBe(followConsent);
+        (await mine.Where(NotificationConsent.NotificationMail.Criteria).AnyAsync(ct)).ShouldBeFalse();
+        (await NotificationMail.TopMatch.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
+        (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
+        (await NotificationMail.FollowedCompany.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
     }
 
     // architect Nice-to-have 2 (#2107): a missing key reads as its type's CLR default, never as the
@@ -374,5 +447,17 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
             .ToList();
 
         parameterNames.ShouldBeSubsetOf(await StoredKeysAsync(seeker.Id.Value, ct));
+    }
+
+    // The writer side of every retired key's legacy test above: neither the record nor a fresh row carries one.
+    [Fact]
+    public async Task CurrentWriter_EmitsNoRetiredKey()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeker = await SeedSeekerAsync(ct);
+
+        typeof(Preferences).GetConstructors().Single().GetParameters().Select(parameter => parameter.Name!)
+            .Intersect(RetiredKeys).ShouldBeEmpty();
+        (await StoredKeysAsync(seeker.Id.Value, ct)).Intersect(RetiredKeys).ShouldBeEmpty();
     }
 }

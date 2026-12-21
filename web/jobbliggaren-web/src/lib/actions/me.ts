@@ -29,7 +29,7 @@ import {
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
   updateNotificationFeedMatches,
-  updateNotificationMail,
+  updateNotificationMailConsent,
   updateTopMatchMail,
 } from "@/lib/api/me";
 import {
@@ -43,8 +43,8 @@ import {
   type UpdateFollowedCompanyNotificationConsentInput,
   makeUpdateDigestCadenceSchema,
   type UpdateDigestCadenceInput,
-  makeUpdateNotificationMailSchema,
-  type UpdateNotificationMailInput,
+  makeUpdateNotificationMailConsentSchema,
+  type UpdateNotificationMailConsentInput,
   makeUpdateTopMatchMailSchema,
   type UpdateTopMatchMailInput,
   makeUpdateMatchSummaryMailSchema,
@@ -178,22 +178,23 @@ export async function updateDigestCadenceAction(
 }
 
 /**
- * ADR 0164 (#2107) — pauses or resumes every notification mail. A pause, never a consent: neither
- * direction writes or withdraws one (security V3). Carries only `{ enabled }`; its failures read as
- * the background-match copy, which names no purpose.
+ * #2413 — saves the e-mail consent, the channel every notification mail passes through. Switching it
+ * on is consent (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the
+ * consent stamping, and neither direction writes row 7, row 8, the mail types or the cadence. Carries
+ * only `{ enabled }`.
  */
-export async function updateNotificationMailAction(
-  input: UpdateNotificationMailInput
+export async function updateNotificationMailConsentAction(
+  input: UpdateNotificationMailConsentInput
 ): Promise<ActionResult> {
   const ts = await getTranslations("settings");
   const t = await getTranslations("validation");
-  const parsed = makeUpdateNotificationMailSchema(t).safeParse(input);
+  const parsed = makeUpdateNotificationMailConsentSchema(t).safeParse(input);
   if (!parsed.success) {
-    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+    return { success: false, error: ts("notificationMailConsent.errors.invalidInput") };
   }
 
-  const result = await updateNotificationMail({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+  const result = await updateNotificationMailConsent({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "notificationMailConsent", [MINA_SIDOR_HREF.notiser]);
 }
 
 /** ADR 0164 (#2107) — the Toppmatch mail on or off. Carries only `{ enabled }`. */
@@ -285,7 +286,7 @@ export async function updateNotificationFeedCriterionAdsAction(
 function notificationSettingOutcome(
   result: ApiResult<void>,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
-  copy: "backgroundMatch" | "followedCompanyNotifications",
+  copy: "backgroundMatch" | "followedCompanyNotifications" | "notificationMailConsent",
   revalidate: ReadonlyArray<string>
 ): ActionResult {
   switch (result.kind) {

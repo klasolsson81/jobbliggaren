@@ -12,7 +12,7 @@ interface RecentSearchListProps {
   items: ReadonlyArray<RecentJobSearchDto>;
   /** The page's h1, which takes focus when the last row is removed. It carries `tabIndex={-1}`. */
   headingId: string;
-  /** ADR 0188 (#2265): whether the junior quick link is on, which counts toward the cap of three. */
+  /** ADR 0188 (#2265): whether the junior quick link is on, which counts toward the cap. */
   juniorQuickLinkOn: boolean;
 }
 

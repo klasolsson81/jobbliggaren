@@ -145,14 +145,14 @@ public class GetMyProfileQueryHandlerTests
 
     public enum MailSwitch
     {
-        AllNotificationMail,
         TopMatchMail,
         MatchSummaryMail,
     }
 
-    // ADR 0164 (#2107) — the three mail switches project as on/off, derived from their pause stamps.
+    // ADR 0164 (#2107), #2413 — the e-mail consent projects its flag; the two mail-type switches project as on/off,
+    // derived from their pause stamps.
     [Fact]
-    public async Task Handle_WhenNoMailSwitchWasEverSet_ProjectsAllThreeOn()
+    public async Task Handle_WhenNothingWasEverSet_ProjectsNoMailConsentAndBothMailTypesOn()
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
@@ -163,26 +163,23 @@ public class GetMyProfileQueryHandlerTests
         var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
 
         result.ShouldNotBeNull();
-        result.NotificationMailEnabled.ShouldBeTrue();
+        result.NotificationMailConsentEnabled.ShouldBeFalse();
         result.TopMatchMailEnabled.ShouldBeTrue();
         result.MatchSummaryMailEnabled.ShouldBeTrue();
     }
 
     [Theory]
-    [InlineData(MailSwitch.AllNotificationMail)]
     [InlineData(MailSwitch.TopMatchMail)]
     [InlineData(MailSwitch.MatchSummaryMail)]
-    public async Task Handle_AfterASwitchIsTurnedOff_ProjectsThatSwitchOffAndTheOthersOn(MailSwitch turnedOff)
+    public async Task Handle_AfterAMailTypeIsTurnedOff_ProjectsThatTypeOffAndTheOtherAndTheConsentOn(MailSwitch turnedOff)
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
         var clock = FakeDateTimeProvider.Default;
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.UpdateNotificationMailConsent(enabled: true, clock);
         switch (turnedOff)
         {
-            case MailSwitch.AllNotificationMail:
-                seeker.SetNotificationMail(on: false, clock);
-                break;
             case MailSwitch.TopMatchMail:
                 seeker.SetTopMatchMail(on: false, clock);
                 break;
@@ -197,9 +194,40 @@ public class GetMyProfileQueryHandlerTests
         var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
 
         result.ShouldNotBeNull();
-        result.NotificationMailEnabled.ShouldBe(turnedOff != MailSwitch.AllNotificationMail);
+        result.NotificationMailConsentEnabled.ShouldBeTrue();
         result.TopMatchMailEnabled.ShouldBe(turnedOff != MailSwitch.TopMatchMail);
         result.MatchSummaryMailEnabled.ShouldBe(turnedOff != MailSwitch.MatchSummaryMail);
+    }
+
+    // The e-mail consent projects its own flag through grant, withdrawal and a second grant, whatever the match
+    // consent is.
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(1, false, true)]
+    [InlineData(2, false, false)]
+    [InlineData(3, false, true)]
+    [InlineData(0, true, false)]
+    [InlineData(1, true, true)]
+    [InlineData(2, true, false)]
+    [InlineData(3, true, true)]
+    public async Task Handle_OverTheMailConsentLifecycle_ProjectsTheMailConsentAloneOfTheMatchConsent(
+        int mailConsentWrites, bool matchConsent, bool expected)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.UpdateNotificationConsent(enabled: matchConsent, clock);
+        for (var write = 0; write < mailConsentWrites; write++)
+            seeker.UpdateNotificationMailConsent(enabled: write % 2 == 0, new FakeDateTimeProvider(clock.UtcNow.AddHours(write + 1)));
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.NotificationMailConsentEnabled.ShouldBe(expected);
+        result.BackgroundMatchNotificationsEnabled.ShouldBe(matchConsent);
     }
 
     private static GetMyProfileQueryHandler HandlerFor(IAppDbContext db, Guid userId)

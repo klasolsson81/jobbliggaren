@@ -19,9 +19,9 @@ namespace Jobbliggaren.Application.CompanyRegister.Abstractions;
 /// register is Infrastructure-internal — NEVER a <c>DbSet</c> on <c>IAppDbContext</c> — so a
 /// handler can reach it only through a port and can never join it against personnummer-lookup
 /// output. The keys handed in are the caller's OWN resolved plaintext org.nrs (the user's followed
-/// employers), NOT rows selected out of the register, and the return carries only the public
-/// legal-entity name. The register is legal-entities-only (ADR 0091: no personnummer, no sole
-/// traders), so even a personnummer-shaped key would resolve to nothing — AND the caller excludes
+/// employers), NOT rows selected out of the register, and the return carries only the name.
+/// The register holds no personnummer and no sole traders (ADR 0091), so even a
+/// personnummer-shaped key would resolve to nothing — AND the caller excludes
 /// such values before calling (a pnr-shaped watch is named by job_ads or resolves to null, so it is
 /// filtered out of the org.nr set; see ListCompanyWatchesQueryHandler), parity the list's D8(c) mask.
 /// </para>
@@ -37,8 +37,8 @@ public interface ICompanyRegisterNameReader
     /// <para>
     /// Lifecycle status is deliberately NOT filtered: a followed company that has since
     /// deregistered keeps a resolvable name — the register retains deregistered rows EXACTLY so
-    /// <c>company_watches</c> history stays resolvable (ADR 0091), and the name is public
-    /// legal-entity data. This port resolves an ALREADY-followed identity, not a discoverability
+    /// <c>company_watches</c> history stays resolvable (ADR 0091). This port resolves an
+    /// ALREADY-followed identity, not a discoverability
     /// surface, which is why it does not carry the <c>status = 'Active'</c> gate the search/browse
     /// ports do (DPIA M-D6 governs what may be SURFACED as followable, not the name of a company
     /// the user already follows).

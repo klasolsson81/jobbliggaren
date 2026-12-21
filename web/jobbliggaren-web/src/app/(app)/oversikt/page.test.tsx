@@ -66,7 +66,7 @@ function profile(hasStatedDesiredOccupation: boolean): ApiResult<JobSeekerProfil
       backgroundMatchNotificationsEnabled: false,
       digestCadence: "Weekly",
       followedCompanyNotificationsEnabled: false,
-      notificationMailEnabled: true,
+      notificationMailConsentEnabled: true,
       topMatchMailEnabled: true,
       matchSummaryMailEnabled: true,
       juniorQuickLinkEnabled: true,

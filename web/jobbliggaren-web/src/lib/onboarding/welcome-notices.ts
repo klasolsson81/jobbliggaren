@@ -2,7 +2,7 @@ import type { ActionResult } from "@/lib/actions/_action-result";
 import type { DigestCadence, JobSeekerProfileDto } from "@/lib/dto/me";
 
 /**
- * The welcome guide's Notiser step: what it shows, and what its save writes (#2404, ADR 0198).
+ * The welcome guide's Notiser step: what it shows, and what its save writes (#2404, ADR 0204).
  *
  * The step edits five settings and writes each through its own existing server action, one PUT per
  * control (ADR 0164 D5). A control is written only when it is shown and its draft differs from the
@@ -48,7 +48,7 @@ export function persistedNoticesFromProfile(
   profile: Pick<
     JobSeekerProfileDto,
     | "backgroundMatchNotificationsEnabled"
-    | "notificationMailEnabled"
+    | "notificationMailConsentEnabled"
     | "topMatchMailEnabled"
     | "matchSummaryMailEnabled"
     | "digestCadence"
@@ -58,7 +58,7 @@ export function persistedNoticesFromProfile(
   return {
     settings: {
       matchConsent: profile.backgroundMatchNotificationsEnabled,
-      mail: profile.notificationMailEnabled,
+      mail: profile.notificationMailConsentEnabled,
       topMatchMail: profile.topMatchMailEnabled,
       summaryMail: profile.matchSummaryMailEnabled,
       cadence: profile.digestCadence,

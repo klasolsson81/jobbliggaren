@@ -22,9 +22,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchScan;
 /// <b>7C consent split (bevakning-reconcile RF-7, 2026-07-12 — Klas-ratified; supersedes ADR 0087
 /// D5's scan-time consent gate):</b> creating a hit is part of the SERVICE a user requested by
 /// following the company (GDPR Art. 6(1)(b)), so the scan persists hits for EVERY active follower
-/// with NO consent predicate. The SEPARATE email opt-in
-/// (<c>FollowedCompanyNotificationsEnabled</c>, Art. 6(1)(a)) gates only the
-/// <c>DigestDispatchJob</c> email pass at DISPATCH time — never hit creation here.
+/// with NO consent predicate.
 /// </para>
 /// <para>
 /// <b>Dedicated job, NOT a fold into <c>BackgroundMatchingJob</c> (ADR 0087 D5, Alt Z — rejected):</b>

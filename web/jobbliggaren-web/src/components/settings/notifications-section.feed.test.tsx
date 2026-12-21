@@ -3,9 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // #2402: what reaches the notification bell is set in the bell itself. The e-mail page carries none of it: no bell
-// switch, no Branschbevakningar group, no read of the bell's feed (it renders outside the shell's feed provider), and,
-// with the matching consent off, nothing about matching at all (security V45). With the consent on, its group holds the
-// match mails and one passive line naming where matching is turned off, with no consent word and no button.
+// switch, no Branschbevakningar group, no read of the bell's feed (it renders outside the shell's feed provider).
+// #2413: the match mails' group, with its one passive line naming where matching is turned off, renders only while
+// the e-mail consent and the matching consent are both on. Otherwise the only words about matching on the page are
+// the e-mail consent's own bound text (security V45, design Major 6).
 
 const { mailMock, consentMock, topMock, summaryMock, followConsentMock, cadenceMock } = vi.hoisted(() => ({
   mailMock: vi.fn(),
@@ -16,7 +17,7 @@ const { mailMock, consentMock, topMock, summaryMock, followConsentMock, cadenceM
   cadenceMock: vi.fn(),
 }));
 vi.mock("@/lib/actions/me", () => ({
-  updateNotificationMailAction: mailMock,
+  updateNotificationMailConsentAction: mailMock,
   updateNotificationConsentAction: consentMock,
   updateTopMatchMailAction: topMock,
   updateMatchSummaryMailAction: summaryMock,
@@ -27,19 +28,25 @@ vi.mock("@/lib/actions/me", () => ({
 import { NotificationsSection } from "./notifications-section";
 
 const MAIL = "Få e-postnotiser";
-const TOP = "Toppmatchningar via e-post";
-const SUMMARY = "Sammanfattning via e-post";
 const WHERE = "Du stänger av matchningen under Matchning.";
 
 /** The line names Matchning as a link inside its sentence, so it is found by its whole text. */
-function whereLine(group: HTMLElement): HTMLElement {
-  return within(group).getByText((_content, element) => element?.tagName === "P" && element.textContent === WHERE);
+function maybeWhereLine(): HTMLElement | null {
+  return screen.queryByText((_content, element) => element?.tagName === "P" && element.textContent === WHERE);
+}
+
+/** The e-mail consent's description: the one element on the page whose own text may speak of matching. */
+function mailConsentDescription(): HTMLElement {
+  const id = screen.getByRole("switch", { name: MAIL }).getAttribute("aria-describedby")?.split(" ")[0];
+  const element = id === undefined ? null : document.getElementById(id);
+  if (element === null) throw new Error("The e-mail consent has no description.");
+  return element;
 }
 
 function renderSection({ mail = true, match = false }: { mail?: boolean; match?: boolean } = {}) {
   return render(
     <NotificationsSection
-      initialMailEnabled={mail}
+      initialMailConsentEnabled={mail}
       matchConsent={match}
       initialTopMatchEnabled
       initialSummaryEnabled
@@ -71,47 +78,41 @@ describe("NotificationsSection — nothing of the bell's (#2402)", () => {
   });
 });
 
-describe("NotificationsSection — the matching consent decides what renders about matching (V45)", () => {
-  it.each([true, false])("with the consent off, nothing about matching renders (mail %s)", (mail) => {
-    const { container } = renderSection({ mail, match: false });
+describe("NotificationsSection — what the page says about matching", () => {
+  it.each([
+    [true, false],
+    [false, false],
+    [false, true],
+  ])("with e-mail %s and matching %s, only the e-mail consent's text speaks of matching", (mail, match) => {
+    renderSection({ mail, match });
 
     expect(screen.queryByRole("region", { name: "Matchningar" })).not.toBeInTheDocument();
+    expect(maybeWhereLine()).not.toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
-    expect(container).not.toHaveTextContent(/matchning/i);
+    expect(screen.queryAllByText(/matchning/i)).toEqual([mailConsentDescription()]);
   });
 
-  it.each([true, false])("with the consent on, the group names where matching is turned off (mail %s)", (mail) => {
-    renderSection({ mail, match: true });
+  it("with e-mail and matching on, the group names where matching is turned off", () => {
+    renderSection({ mail: true, match: true });
 
     const group = screen.getByRole("region", { name: "Matchningar" });
-    expect(whereLine(group)).toBeVisible();
+    const line = maybeWhereLine();
+    expect(line).toBeVisible();
+    expect(group).toContainElement(line);
     expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
     expect(within(group).queryByRole("button")).not.toBeInTheDocument();
     expect(group).not.toHaveTextContent(/samtyck/i);
   });
 
-  it("with the consent on and e-mail on, the group holds the line before the two match mails", () => {
-    renderSection({ mail: true, match: true });
-
-    const group = screen.getByRole("region", { name: "Matchningar" });
-    const switches = within(group).getAllByRole("switch");
-    expect(switches.map((s) => s.getAttribute("aria-labelledby") !== null)).toEqual([true, true]);
-    expect(within(group).getByRole("switch", { name: TOP })).toBeInTheDocument();
-    expect(within(group).getByRole("switch", { name: SUMMARY })).toBeInTheDocument();
-    const line = whereLine(group);
-    expect(switches[0]!.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
-  });
-
-  it("turning e-mail off keeps the line and hides the match mails", async () => {
+  it("turning e-mail off takes the whole group away, line included, and writes nothing of matching", async () => {
     const user = userEvent.setup();
     renderSection({ mail: true, match: true });
 
     await user.click(screen.getByRole("switch", { name: MAIL }));
 
     await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false }));
-    const group = screen.getByRole("region", { name: "Matchningar" });
-    expect(within(group).queryByRole("switch")).not.toBeInTheDocument();
-    expect(whereLine(group)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Matchningar" })).not.toBeInTheDocument();
+    expect(maybeWhereLine()).not.toBeInTheDocument();
     expect(consentMock).not.toHaveBeenCalled();
   });
 });

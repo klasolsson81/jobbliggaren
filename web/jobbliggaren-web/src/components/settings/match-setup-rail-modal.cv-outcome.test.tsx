@@ -46,7 +46,7 @@ vi.mock("@/lib/actions/match-preferences", () => ({
 // The modal imports the Notiser step's server actions; this suite never saves.
 vi.mock("@/lib/actions/me", () => ({
   updateNotificationConsentAction: vi.fn(),
-  updateNotificationMailAction: vi.fn(),
+  updateNotificationMailConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),

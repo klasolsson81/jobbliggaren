@@ -1,0 +1,7 @@
+Källa: SCB
+
+Source: Statistiska centralbyrån (SCB), API för Företagsregistret (API-nyckel), https://apiafr.scb.se/v1
+Endpoint: GET /v1/api-info
+Recorded: 2026-12-15 (UTC)
+SHA-256 of the response: db46681012859260f317871638e9ae4bca551bd3c51740c5a9ed628972ac81aa
+Stored byte for byte as SCB sent it.

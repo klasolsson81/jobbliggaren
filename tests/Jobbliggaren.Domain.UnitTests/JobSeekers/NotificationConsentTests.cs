@@ -6,9 +6,9 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// The two consent specifications over the states the aggregate's own methods produce (ADR 0080,
-/// ADR 0087 D5): each follows its own consent through grant, withdrawal and a second grant, and
-/// neither is satisfied by the other consent.
+/// The three consent specifications over the states the aggregate's own methods produce (ADR 0080,
+/// ADR 0087 D5, #2413): each follows its own consent through grant, withdrawal and a second grant, and
+/// none is satisfied by another consent.
 /// </summary>
 public class NotificationConsentTests
 {
@@ -30,6 +30,7 @@ public class NotificationConsentTests
 
         NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBe(granted);
         NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeFalse();
     }
 
     [Theory]
@@ -45,6 +46,58 @@ public class NotificationConsentTests
 
         NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBe(granted);
         NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(Lifecycle.NeverGranted, false)]
+    [InlineData(Lifecycle.Granted, true)]
+    [InlineData(Lifecycle.Withdrawn, false)]
+    [InlineData(Lifecycle.GrantedAgain, true)]
+    public void NotificationMail_OverTheConsentLifecycle_IsSatisfiedOnlyWhileThatConsentIsGranted(
+        Lifecycle lifecycle, bool granted)
+    {
+        var seeker = NewSeeker();
+        Apply(lifecycle, seeker.UpdateNotificationMailConsent, fromHour: 1);
+
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBe(granted);
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeFalse();
+    }
+
+    // #2413: the e-mail consent is its own, so granting both purposes grants no e-mail, and withdrawing it
+    // leaves both purposes standing.
+    [Fact]
+    public void NotificationMail_WithdrawnWhileBothPurposeConsentsStayGranted_OnlyThePurposesAreSatisfied()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(1));
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeFalse();
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(2));
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeTrue();
+
+        seeker.UpdateNotificationMailConsent(enabled: false, Later(3));
+
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeTrue();
+        NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeTrue();
+    }
+
+    [Fact]
+    public void BothPurposeConsents_WithdrawnWhileTheMailConsentStaysGranted_OnlyTheMailConsentIsSatisfied()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
+
+        seeker.UpdateNotificationConsent(enabled: false, Later(2));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, Later(2));
+
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeTrue();
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeFalse();
     }
 
     [Fact]
@@ -75,16 +128,18 @@ public class NotificationConsentTests
 
     // Whether the account still exists is the JobSeeker query filter's to decide, not the consent's.
     [Fact]
-    public void BothSpecifications_OnASoftDeletedAccount_KeepTheConsentItHad()
+    public void EverySpecification_OnASoftDeletedAccount_KeepsTheConsentItHad()
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationConsent(enabled: true, Later(1));
         seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
 
         seeker.SoftDelete(Later(2));
 
         NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeTrue();
         NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeTrue();
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeTrue();
     }
 
     private static FakeDateTimeProvider Later(int hours) =>

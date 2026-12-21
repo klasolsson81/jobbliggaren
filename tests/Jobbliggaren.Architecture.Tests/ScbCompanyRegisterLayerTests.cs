@@ -8,7 +8,7 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// #560 (ADR 0091) — Clean-Architecture guard for the SCB company-register population channel (parity
 /// <see cref="TaxonomyAclLayerTests"/>). The ports live in Application; the replica POCO, EF config,
-/// cert client, wire DTOs, partition planner, store and orchestrator are Infrastructure-internal; the
+/// client, wire DTOs, store and orchestrator are Infrastructure-internal; the
 /// <c>company_register</c> replica is NOT a <c>DbSet</c> on <c>IAppDbContext</c> (read-model, not an
 /// aggregate — ADR 0043 / ADR 0087 D2); and the orchestrator never imports Hangfire (ADR 0023).
 /// </summary>
@@ -36,7 +36,7 @@ public class ScbCompanyRegisterLayerTests
     [Fact]
     public void CompanyRegister_infrastructure_types_are_internal_except_the_options_contract()
     {
-        // The replica POCO, EF config, wire DTOs, cert client, planner, store, orchestrator, filter and
+        // The replica POCO, EF config, wire DTOs, client, store, orchestrator, filter and
         // gate are Infrastructure-internal (ACL isolation — Application never sees the SCB wire format).
         // The ONLY public type is ScbRegisterOptions (a config contract the Worker binds).
         var publicTypes = InfrastructureAsm.GetTypes()
@@ -185,7 +185,7 @@ public class ScbCompanyRegisterLayerTests
         // docblock argues for at length. The grounds for the difference: this job makes no external
         // call, costs seconds, and is idempotent by construction (every criterion is fully recomputed
         // and REPLACED), so a retry is cheap and strictly reduces staleness — whereas the SCB refresh
-        // re-spends an ~11 h metered third-party budget per attempt.
+        // spends a metered third-party quota again on every attempt.
         MaterialisationWorkerRunAsync.GetCustomAttribute<AutomaticRetryAttribute>().ShouldBeNull(
             "the materialisation job deliberately KEEPS Hangfire's default retry; suppressing it "
             + "would be the SCB job's posture applied where its reasoning does not hold.");
@@ -233,7 +233,7 @@ public class ScbCompanyRegisterLayerTests
     {
         // Attempts = 0 is the first [AutomaticRetry] in the codebase (precedent-setting) and silently
         // catastrophic if removed: Hangfire's global default (10 attempts, exponential backoff) restarts
-        // the ~2 h metered SCB job FROM ZERO per attempt, reproducing the 8-starts/0-completions storm
+        // the metered SCB job FROM ZERO per attempt, reproducing the 8-starts/0-completions storm
         // (ADR 0032 anti-pattern precedent). OnAttemptsExceeded = Fail keeps the failed run VISIBLE in the
         // admin failed-jobs list — Delete would silently vanish it and defeat observability.
         var retry = ScbWorkerRunAsync.GetCustomAttribute<AutomaticRetryAttribute>();
@@ -246,7 +246,7 @@ public class ScbCompanyRegisterLayerTests
     [Fact]
     public void ScbCompanyRegisterSyncWorker_RunAsync_CarriesDisableConcurrentExecution4hTimeout()
     {
-        // The refresh must NEVER overlap itself: two ~2 h extracts against the same SCB throttle budget
+        // The refresh must NEVER overlap itself: two extracts against the same SCB quota
         // would race the deregister sweep's per-run synced_at watermark. 14400 s (4 h) covers the full
         // population. Hangfire.Core 1.8.23 exposes the timeout via the public TimeoutSec property, so the
         // value is pinned directly (no private-field reflection needed).

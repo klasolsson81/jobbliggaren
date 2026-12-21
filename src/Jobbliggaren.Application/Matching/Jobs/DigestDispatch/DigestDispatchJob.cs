@@ -26,7 +26,7 @@ namespace Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 /// <para>
 /// <b>The mail gate is the query gate for the STRONG-match pass:</b>
 /// <see cref="NotificationMail.MatchSummary"/> — the background-match consent the scan also reads (GDPR
-/// Art. 6/7), with neither all notification mail nor the summary paused (ADR 0164).
+/// Art. 6/7), the e-mail consent (#2413), and the summary not paused (ADR 0164).
 /// </para>
 /// <para>
 /// <b>Idempotent claim-then-send:</b> HTTP is not transactional, so per user the sequence is
@@ -51,8 +51,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 /// <b>ADR 0087 D5 (#311 PR-4) — company-follow digest pass.</b> This job ALSO dispatches
 /// <c>FollowedCompanyAdHit</c> rows (new ads from employers a user follows) via the SEPARATE
 /// <see cref="IEmailSender.SendFollowedCompanyNotificationEmailAsync"/> contract, gated by
-/// <see cref="NotificationMail.FollowedCompany"/> (the SEPARATE follow consent, with all notification
-/// mail not paused) on the SHARED cadence. The company-follow scan itself creates hits for every active
+/// <see cref="NotificationMail.FollowedCompany"/> (the SEPARATE follow consent and the e-mail consent,
+/// #2413) on the SHARED cadence. The company-follow scan itself creates hits for every active
 /// follower (7C); only this mail is gated. The
 /// follow pass is a fully INDEPENDENT second pass (its own due-set query, per-user loop, and failure
 /// isolation) — fetching/dispatching follow hits never shares state with the Strong-match pass (the

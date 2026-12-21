@@ -9,7 +9,7 @@ namespace Jobbliggaren.Application.UnitTests.CompanyRegister;
 /// The materialization RULE's truth table — <c>CommandText</c> only, no planner and no database
 /// (an unopened <see cref="NpgsqlConnection"/> can still create commands, so this costs
 /// microseconds). Infrastructure internals are tested from this project by precedent
-/// (<c>ScbPartitionPlannerTests</c>, <c>ScbCompanyRegisterClientTests</c>).
+/// (<c>ScbSweepGateTests</c>, <c>ScbLegalEntityFilterTests</c>).
 ///
 /// <para>
 /// <b>Why this instrument and not the plan guard.</b> The rule is a function of

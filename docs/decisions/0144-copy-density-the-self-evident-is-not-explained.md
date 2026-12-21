@@ -608,10 +608,49 @@ local-only, (iv) and Major M-1). Klas answered her escalation "Ja, ingen trigger
 - **Pins.** `legally-bound-copy.test.ts` pins the key whole in sv and en as row 10. `public-job-ad.test.tsx` pins its place after
   the description, its target and its text.
 
-## Amendment 2026-12-14 — #2404: row 7 signed for the welcome guide's surface, row 8 not
+## Amendment 2026-12-15 — #2413: e-mail is a consent of its own (rows 7 and 14 as now signed, and row 21)
 
-The welcome guide gets a Notiser step that carries row 7's consent switch (ADR 0198). A second surface for a bound string is a move under Decision 4, and Amendment 2026-10-11 (b) exempts only "A move of rows 7 and 8 on the page needs no new signature" under two stated conditions; the guide is not the page. `security-auditor` therefore signed it in #2404's pre-code form round on 2026-12-14; her report, `docs/reviews/2026-12-14-2404-form-security.md`, is promoted with that PR.
+ADR 0203 makes e-mail a consent of its own and retires the master pause that Amendment 2026-10-11 (b) built row 14 around (Klas 2026-12-14: "Nej, e-post ska bli eget samtycke"
+and "matchning och epost är 2 skilda saker!"). `security-auditor` signed all three strings in #2413's pre-code form round on 2026-12-14, and signed "både" in the two match mails in
+her addition of 2026-12-15; her report, `docs/reviews/2026-12-14-2413-form-security-auditor.md`, is local-only and is not promoted (it holds a line about one account's settings), so the
+signed texts are in ADR 0203 D8 and here. **Row 21 is the next free row of Decision 4** (rows 1–20 exist); the "rows 17–30" of Amendment 2026-09-28 are that amendment's own band
+table, not Decision 4 rows.
 
-- **S1: row 7 for the guide.** `settings.backgroundMatch.toggleDescription`, variant 3, sv "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och mejlar dig toppmatchningar direkt och starka i en sammanfattning. Bra matchningar visas bara i appen. Du kan stänga av det när som helst.", en "Turning this on means you consent to us matching new job ads against your profile and emailing you top matches right away and strong ones in a summary. Good matches appear only in the app. You can turn this off at any time." The strings are those of Amendment 2026-10-11 (b) and do not change. In the guide the text is rendered from the `settings` key and never copied into `matchsetup.json`, so that the evidence of consent points to one pinned text. It stands in the Notiser step as the description of the consent switch, visible without a click and in the switch's `aria-describedby`, off and on. The signature is given on the conditions of her report (W1–W8 and W13). The element set (a)–(d) of Amendment 2026-10-11 (b) is unchanged. "Du kan stänga av det när som helst" stays true because the withdrawal is made in the settings, and the guide says where: Klart's "Notiser" link and the alert's link both go to `/mina-sidor/notiser`.
-- **Row 8 is not signed for the guide.** `settings.followedCompanyNotifications.toggleDescription` ends "genom att stänga av det här", and in a guide shown once "här" points at a surface that disappears (Art. 7(3), 12(1)). A row 8 in the guide would need a variant of its own and a signature of its own. ADR 0198 keeps it out.
-- **Pins.** `match-setup-rail-modal.notices.test.tsx` pins the accessible description of the guide's consent switch to the bound string in Swedish, off and on. `legally-bound-copy.test.ts` pins row 7 whole, sv and en, as before.
+**Row 7, narrowed to matching only** (label unchanged, "Matcha nya annonser åt mig" / "Match new job ads for me"). `settings.backgroundMatch.toggleDescription`, sv "Slår du på det
+samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.", en "Turning this on means you consent to us matching
+new job ads against your profile and showing the matches in the app. You can turn this off at any time." These replace variant 3 of Amendment 2026-10-11 (b). The element set is
+(a) the consent is given by the switch, (b) the processing, matching new ads against the profile, (c) the output and where it is shown, "i appen", which covers `/matchningar` and the
+bell, and (d) it can be turned off at any time. There is **no mail word**: mail is the e-mail consent's, and two texts that claimed one scope would breach Art. 7(1) and 12(1). No fresh
+consent is required: EDPB Guidelines 05/2020 ¶58 is not triggered, because we stop using part of a consent that was given (¶57) and the mail part moves to the e-mail consent on the same
+evidence. A move of rows 7 and 8 on the page needs no new signature while their switches stay usable whatever the e-mail consent says (V2) and the strings are unchanged or row 7 is
+this variant.
+
+**Row 14, per mail type, as now signed.** The mails exist in Swedish only, so the English versions are not binding until an English template exists. Each paragraph stands after the
+call to action, in the text part and the HTML part, with ” (U+201D) on both sides of the quoted label, identical in both parts; the HTML part leaves out "i dina inställningar", ends
+the sentence at the colon and carries the link "Ändra dina inställningar" after it. The link is `{BaseUrl}/mina-sidor/notiser`, which needs a sign-in; there is no `List-Unsubscribe`.
+
+1. `EmailTemplates.MatchNotification`, Kind = Direct (the Toppmatch mail): "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och ”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:"
+2. `EmailTemplates.MatchNotification`, Kind = Digest (the summary): "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och ”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den, i dina inställningar:"
+3. `EmailTemplates.FollowedCompanyNotification`: "Du får detta för att du har slagit på ”Nya annonser via e-post” för företag du följer och för att e-postnotiser är på. Du kan ändra hur ofta du får dem, eller stänga av dem helt, i dina inställningar:"
+
+The form changes in one way from Amendment 2026-10-11 (b): matching stays in action form ("du har slagit på matchningen", as every row-7 holder has), but the e-mail consent and the type are
+in **state form** ("… är på"), because the accounts that were carried over to the e-mail consent never touched its switch themselves, and "du har slagit på e-postnotiser" would be false
+for them. Exactly one quoted label per mail, the type's own (the rule of F-V9); the e-mail consent is named without quotation marks. The cadence clause stays only in the summary and the
+follow mail. Elements (b) to (d) of that amendment are unchanged: the paragraph stands after the call to action and is never merged with the follow mail's filter disclosure. Graded as
+condition E9 of ADR 0203: row 14 verbatim, linking to the page that carries the switch, is Major if broken.
+
+**Row 21 (new): `settings.notificationMailConsent.toggleDescription`**, sv and en, whole; the label, `settings.notificationMailConsent.toggleLabel`, is "Få e-postnotiser" / "Get email
+notifications" (moved from `notices.mailLabel`) and may change without a new signature while the element set holds.
+
+- sv: "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när matchningen är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst."
+- en: "Turning this on means you consent to us emailing you top matches right away and strong matches in a summary while matching is on, and new ads from companies you follow if you have chosen that. You choose which emails you get. You can turn this off at any time."
+
+The element set is (a) the consent is given by the switch, (b) which grades and when, "direkt" and never a number (ADR 0120), strong matches in a summary and Good never mailed, (c) the
+matching condition, in state form, (d) the follow mail, in state form, (e) the delivery choice, and (f) it can be turned off at any time. It promises no mail, gives no time, does not
+mention the matching consent and never names a type switch in action form, so it is true in every state of the page and in the welcome guide. It stands under the switch without a click and
+in its `aria-describedby`, on and off, and it is **one key**: the guide renders the same key and never a copy in its own namespace (E8, Major).
+
+**Pins.** `legally-bound-copy.test.ts` pins row 7 whole, sv and en, as the narrowed text (and that it names no mail), and row 21 whole, sv and en. `notifications-section.test.tsx` pins the
+e-mail consent switch's accessible description to row 21, on and off, and that it is always rendered. `EmailTemplatesMatchNotificationTests` pins the Direct and the Digest paragraphs
+word for word in the text part and the HTML part, `EmailTemplatesFollowedCompanyNotificationTests` pins the follow paragraph the same way, and
+`NotificationMailQuotesTheSettingsPageLabelsTests` reads each mail's labels as a list of keys per mail from `settings.json` (F-V9).

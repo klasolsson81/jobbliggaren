@@ -19,7 +19,7 @@ import {
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
   updateNotificationFeedMatches,
-  updateNotificationMail,
+  updateNotificationMailConsent,
   updateTopMatchMail,
 } from "./me";
 
@@ -149,12 +149,12 @@ describe("updateNotificationConsent (ADR 0080 Vag 4 PR-6)", () => {
   });
 });
 
-// ADR 0164 (#2107): the e-mail switches. Each has its own route, and none of them is a consent's.
+// #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each has its own route.
 describe.each([
-  ["updateNotificationMail", updateNotificationMail, "/api/v1/me/notification-mail"],
+  ["updateNotificationMailConsent", updateNotificationMailConsent, "/api/v1/me/notification-mail-consent"],
   ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
   ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
-])("%s (ADR 0164)", (_name, update, path) => {
+])("%s (ADR 0164, #2413)", (_name, update, path) => {
   it("utan session → unauthorized utan backend-rundtur", async () => {
     getSessionIdMock.mockResolvedValue(null);
     const fetchMock = vi.fn();

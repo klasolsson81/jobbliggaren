@@ -7,7 +7,7 @@ import type { NoticeSettings } from "@/lib/onboarding/welcome-notices";
 import type { TaxonomyOccupationField } from "@/lib/dto/taxonomy";
 
 /**
- * #2404 / ADR 0198 — the welcome guide's Notiser step: the consent switch and its bound text, the
+ * #2404 / ADR 0204 — the welcome guide's Notiser step: the consent switch and its bound text, the
  * draft that only "Spara matchning" writes, the order of the writes and where they stop, the lock
  * while they run, the Granska mirror, the alert for a partial save, and the Done links.
  *
@@ -27,7 +27,7 @@ const { calls, prefsMock, noticeMocks, countMock } = vi.hoisted(() => {
     prefsMock: logged("preferences"),
     noticeMocks: {
       updateNotificationConsentAction: logged("consent"),
-      updateNotificationMailAction: logged("mail"),
+      updateNotificationMailConsentAction: logged("mail"),
       updateTopMatchMailAction: logged("topMatch"),
       updateMatchSummaryMailAction: logged("summary"),
       updateDigestCadenceAction: logged("cadence"),
@@ -56,7 +56,7 @@ import { MatchSetupRailModal } from "./match-setup-rail-modal";
 
 /** Row 7 of ADR 0144 D4, as `legally-bound-copy.test.ts` pins it. */
 const ROW_7_SV =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och mejlar dig toppmatchningar direkt och starka i en sammanfattning. Bra matchningar visas bara i appen. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.";
 const ROW_8_START = "Nya annonser från företag du följer visas alltid i appen.";
 
 /** A new user as the backend projects one: no consent, every pause at its default "on". */
@@ -316,7 +316,7 @@ describe("Notiser — what a save writes", () => {
     await save(user);
     await screen.findByRole("heading", { name: "Dina val är sparade" });
     expect(calls.slice(1)).toEqual(['consent {"enabled":true}']);
-    expect(noticeMocks.updateNotificationMailAction).not.toHaveBeenCalled();
+    expect(noticeMocks.updateNotificationMailConsentAction).not.toHaveBeenCalled();
   });
 
   it("diffs against the snapshot read at opening, never a later read", async () => {

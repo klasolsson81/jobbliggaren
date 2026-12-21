@@ -74,7 +74,7 @@ describe("MatchSetupLauncher", () => {
     view.rerender(<MatchSetupLauncher request="resume" data={newer} />);
     expect(latest()).toMatchObject({ open: true, persistedRemote: false, persistedSkills: ["new-saved-skill"] });
   });
-  // ADR 0198: a link in the guide closes it, marks the welcome seen and only then navigates, so the
+  // ADR 0204: a link in the guide closes it, marks the welcome seen and only then navigates, so the
   // guide does not open again on the next visit, and the dismissal's return to /oversikt never runs.
   it("leaves through a link: closes, marks the welcome seen, then pushes the link's page", async () => {
     const user = userEvent.setup();

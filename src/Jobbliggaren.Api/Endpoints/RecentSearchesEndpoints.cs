@@ -54,7 +54,7 @@ public static class RecentSearchesEndpoints
         }).RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // ADR 0188 (#2265) — a recent search as a quick link in the /jobb hero. The id only, never a body, so the capture
-        // gate stays the only way a search reaches the table. PUT marks (409 over the cap of three, or when a racing
+        // gate stays the only way a search reaches the table. PUT marks (409 over the cap, or when a racing
         // mark took the slot); DELETE unmarks and keeps the search. Both idempotent.
         group.MapPut("/{id:guid}/quick-link", async (Guid id, IMediator mediator, CancellationToken ct) =>
         {

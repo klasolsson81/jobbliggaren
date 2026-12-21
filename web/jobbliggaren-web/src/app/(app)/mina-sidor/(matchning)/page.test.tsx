@@ -51,7 +51,7 @@ const profile: JobSeekerProfileDto = {
   backgroundMatchNotificationsEnabled: false,
   digestCadence: "Weekly",
   followedCompanyNotificationsEnabled: false,
-  notificationMailEnabled: true,
+  notificationMailConsentEnabled: true,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
   juniorQuickLinkEnabled: true,
@@ -77,9 +77,9 @@ function precedes(a: Node, b: Node): boolean {
 }
 
 const MATCH = "Matcha nya annonser åt mig";
-// Row 7's bound text (ADR 0144 Decision 4), unchanged by #2402.
+// Row 7's bound text (ADR 0144 Decision 4), narrowed to matching alone by #2413.
 const MATCH_CONSENT =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och mejlar dig toppmatchningar direkt och starka i en sammanfattning. Bra matchningar visas bara i appen. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.";
 
 /**
  * Old notification mails link to bare /mina-sidor, which opens this section: the way to E-postnotiser, where

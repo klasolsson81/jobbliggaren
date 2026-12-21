@@ -65,7 +65,7 @@ import {
   updateDigestCadenceAction,
   updateMatchSummaryMailAction,
   updateNotificationConsentAction,
-  updateNotificationMailAction,
+  updateNotificationMailConsentAction,
   updateTopMatchMailAction,
 } from "@/lib/actions/me";
 import type { ActionResult } from "@/lib/actions/_action-result";
@@ -128,7 +128,7 @@ function stepFrom(step: WizardStep, delta: number): WizardStep | undefined {
   return WIZARD_STEPS[WIZARD_STEPS.indexOf(step) + delta];
 }
 
-/** The only places the guide links to. Each leaves through the host's `onLeave` (ADR 0198). */
+/** The only places the guide links to. Each leaves through the host's `onLeave` (ADR 0204). */
 export type WelcomeLeaveHref =
   | typeof MATCH_SETTINGS_HREF
   | typeof MINA_SIDOR_HREF.notiser;
@@ -201,7 +201,7 @@ interface MatchSetupRailModalProps {
  * innehåll per steg utan att skalet ändrar mått. Fri navigering (inget steg är
  * obligatoriskt). Skriver vid "Spara matchning" och aldrig innan dess
  * (propose-and-approve, ADR 0040/0071): `MatchPreferences`, och sedan de val på
- * Notiser som ändrats, ett anrop per val (ADR 0198). Sedan CV-pivot 5c (R4) försöker varje uppladdning
+ * Notiser som ändrats, ett anrop per val (ADR 0204). Sedan CV-pivot 5c (R4) försöker varje uppladdning
  * auto-promota: en ren, säker parse blir direkt ett kanoniskt CV (railens
  * förslag läser då det promotade Resume:t), en icke-ren stannar som
  * staging-artefakt (förslagen läser parsen). Railen själv skriver aldrig
@@ -433,7 +433,7 @@ export function MatchSetupRailModal({
   const noticeChips: ReadonlyArray<Option> = [
     { conceptId: "matchConsent", label: noticeChip(consentLabel, draftNotices.matchConsent) },
     ...(noticesShown.mail
-      ? [{ conceptId: "mail", label: noticeChip(tSettings("notices.mailLabel"), draftNotices.mail) }]
+      ? [{ conceptId: "mail", label: noticeChip(tSettings("notificationMailConsent.toggleLabel"), draftNotices.mail) }]
       : []),
     ...(noticesShown.topMatchMail
       ? [
@@ -750,7 +750,7 @@ export function MatchSetupRailModal({
   }
 
   // The dialog stays open while the save chain runs: a chain finished in the background would hide a
-  // refused consent or withdrawal from the user (ADR 0198).
+  // refused consent or withdrawal from the user (ADR 0204).
   function handleOpenChange(next: boolean) {
     if (!next && isSaving) return;
     onOpenChange(next);
@@ -1161,7 +1161,7 @@ export function MatchSetupRailModal({
                     </div>
                   )}
 
-                  {/* Notiser (ADR 0198): the consent first and always, with its bound text; the
+                  {/* Notiser (ADR 0204): the consent first and always, with its bound text; the
                       mail group only while it is on. Nothing here writes: the save does, and only
                       what this step shows. Hidden rows are unmounted, never hidden in place. */}
                   {step === STEP_NOTISER && (
@@ -1178,7 +1178,7 @@ export function MatchSetupRailModal({
                         <div className="jp-settings-group">
                           <div className="jp-settings-control jp-settings-control--master">
                             <ToggleRow
-                              label={tSettings("notices.mailLabel")}
+                              label={tSettings("notificationMailConsent.toggleLabel")}
                               checked={draftNotices.mail}
                               onChange={(next) => setNotice("mail", next)}
                             />
@@ -1216,7 +1216,7 @@ export function MatchSetupRailModal({
                                 options={cadenceOptions}
                               />
                               <p id={cadenceHintId} className="jp-settings-field__hint">
-                                {tSettings("backgroundMatch.cadenceHint")}
+                                {tSettings("backgroundMatch.cadenceHint", { matching: "on" })}
                               </p>
                             </div>
                           )}
@@ -1470,7 +1470,7 @@ function sendNoticeWrite(write: NoticeWrite): Promise<ActionResult> {
     case "matchConsent":
       return updateNotificationConsentAction({ enabled: write.value });
     case "mail":
-      return updateNotificationMailAction({ enabled: write.value });
+      return updateNotificationMailConsentAction({ enabled: write.value });
     case "topMatchMail":
       return updateTopMatchMailAction({ enabled: write.value });
     case "summaryMail":

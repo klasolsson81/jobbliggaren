@@ -10,6 +10,7 @@ Q8, the signed row-7 text, conditions V1–V7). Klas answered the one question t
 **Amends:** ADR 0080 (local-only): Beslut 2 (the nightly scan at ~03:20 UTC) and Beslut 4 (a Top mail "dispatched in the same
 scan run"), and its Beslut 5 by the reading in "Consent" below. A pointer goes into ADR 0080 in the main copy only. ADR 0144, by
 its Amendment of 2026-10-11 (row 7).
+**Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (2026-12-15, #2413):** a Toppmatch is mailed only while the e-mail consent holds as well; the gate sentence of the Amendment 2026-10-11 (#2107) is replaced. See "Amendment 2026-12-15 (#2413)" at the end.
 **Related:** [#2106](https://github.com/klasolsson81/jobbliggaren/issues/2106) (the issue this ADR ships under) ·
 [#1662](https://github.com/klasolsson81/jobbliggaren/issues/1662) (the notification epic) · #1664 and #1665 (the other notification
 senders, who read the pacing rule here) · ADR 0087 D5 (rows 7 and 8 are separate purposes) · ADR 0090 D3 · ADR 0124 (no
@@ -358,3 +359,13 @@ read "consent" and nothing else in the pacing, the watermark or the bound.
 - **Row 7 loses "i din matchningslista".** ADR 0144's Amendment 2026-10-11 (b) changes it to "i appen"; the "varje natt" change in the
   Consent section stands.
 - **"Out of scope", the digest's two reads, is fixed** as #2118 in the same PR as ADR 0164 (D9), as its own commits.
+
+## Amendment 2026-12-15 (#2413) — the gate holds the e-mail consent
+
+Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (ruled by `senior-cto-advisor` on 2026-12-14 on Klas's words of the same day, "Nej, e-post ska bli eget samtycke" and "matchning och epost är 2 skilda saker!"). The text above stays as the record. It changes what a sender's "consent" is and nothing else in the pacing, the watermark or the bound.
+
+- **The gate sentence of the Amendment 2026-10-11 (#2107) is no longer true.** "`NotificationMail.TopMatch` is `NotificationConsent.BackgroundMatch` ∧ no all-mail pause ∧ the Toppmatch mail not paused" is now `NotificationConsent.NotificationMail` (the e-mail consent, held by reference as the gate's channel conjunct) ∧ `NotificationConsent.BackgroundMatch` ∧ the Toppmatch mail not paused. The all-mail pause, `NotificationMailOffAt`, is retired and no longer part of any gate. `MailPacingRule` still decides only when.
+- **D5, D6 and the Consent section's V1 read through the same gate.** The due set, the check before the claim and the fence after the committed claim apply `NotificationMail.TopMatch` as before, and the fence reads the e-mail consent on the live row. A withdrawal of the e-mail consent after the claim leaves the rows Queued, as a withdrawal of row 7 does (D5). The Consent section's V3 reading extends to it: not while the e-mail consent is withdrawn, and a re-grant mails a still-due Top row within W (D6) and never an older one (ADR 0203 D6).
+- **The Consent section's reading that matching and the Toppmatch mail are one purpose under one consent (Q8) no longer holds.** Klas decided on 2026-12-14 that matching and e-mail are two things, each with its own consent. What Q8 decided for 2026-10-11 stays as the record; row 7 no longer names mail, and the mail has its own consent text (ADR 0203 D8, ADR 0144's Amendment 2026-12-15 (#2413)).
+- **The scan keeps the plain row-7 consent**, because it is not a mail, and so do the bell and `/matchningar` (ADR 0203 D10). #1664 and #1665 build their gate on `NotificationMailGate` and inherit the e-mail conjunct; a mail type the e-mail consent's text does not name needs its own consent first (ADR 0203 D9).
+- **D10's fifteen minutes, its three pins and the page's "Direkt när en ny annons kommer in."** are unchanged.

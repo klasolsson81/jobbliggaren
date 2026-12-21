@@ -57,7 +57,7 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
   }
 
   // A link in the guide leaves for its page. The welcome is marked seen before the navigation, as on
-  // every close, so the guide does not open again; it never returns to /oversikt on the way (ADR 0198).
+  // every close, so the guide does not open again; it never returns to /oversikt on the way (ADR 0204).
   function handleLeave(href: WelcomeLeaveHref) {
     setOpening((previous) => ({ ...previous, open: false }));
     startTransition(async () => {

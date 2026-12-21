@@ -41,7 +41,7 @@ public class CompanyWatchMaterialisationOptionsTests
     public void Enabled_DefaultsTrue_UnlikeScbRegisterEnabled_AndThatIsTheWholePoint()
     {
         // The two defaults are deliberately opposite. ScbRegisterOptions.Enabled guards a metered,
-        // certificate-gated call to an external authority, so OFF is its safe default. This one
+        // key-gated call to an external authority, so OFF is its safe default. This one
         // guards a local recompute over tables we already hold, so OFF would not be safe — it would
         // be Major 3 one level down: an independent trigger that is independently switched off is not
         // an independent trigger.

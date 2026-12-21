@@ -32,8 +32,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// </para>
 /// <para>
 /// <b>Per recipient:</b> claim the rows and commit, check the mail gate again on the live row (a
-/// withdrawal, a paused Toppmatch mail or all-mail pause, or an account deletion committed after the claim
-/// stops the send: Art. 7(3), Art. 17, #533, ADR 0164), read the
+/// withdrawal of either consent, a paused Toppmatch mail, or an account deletion committed after the claim
+/// stops the send: Art. 7(3), Art. 17, #533, ADR 0164, #2413), read the
 /// address, send one mail, then mark the rows Sent and commit. A row whose send did not complete stays
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
@@ -72,7 +72,7 @@ public sealed partial class TopMatchMailDispatcher(
 
         // The claim set and the display set are one query: every claimed row carries the title and
         // company it is listed with, so the mail lists exactly the rows it claims (#864). The mail gate
-        // (consent and pauses, ADR 0164) is applied here as well, so a row of a user it shuts out is
+        // (both consents and the mail-type pause, ADR 0164, #2413) is applied here as well, so a row of a user it shuts out is
         // never claimed.
         var mailable = NotificationMail.TopMatch.Apply(db.JobSeekers)
             .Select(seeker => seeker.UserId);

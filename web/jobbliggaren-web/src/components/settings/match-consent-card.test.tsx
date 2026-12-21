@@ -48,7 +48,8 @@ describe("MatchConsentCard (#2402)", () => {
     expect(screen.getByRole("switch", { name: LABEL })).toHaveAttribute("aria-checked", String(next));
   });
 
-  it("is locked only while its own write is pending", async () => {
+  // A pending switch stays focusable and ignores input (#2413, design Minor 12).
+  it("is busy only while its own write is pending, and stays focusable", async () => {
     const save = held();
     consent.mockReturnValue(save.promise);
     render(<MatchConsentCard initialEnabled={false} />);
@@ -57,10 +58,16 @@ describe("MatchConsentCard (#2402)", () => {
     await act(async () => {
       fireEvent.click(toggle);
     });
-    expect(toggle).toBeDisabled();
+    expect(toggle).toHaveAttribute("aria-disabled", "true");
+    expect(toggle).toBeEnabled();
+    await act(async () => {
+      fireEvent.click(toggle);
+    });
+    expect(consent).toHaveBeenCalledTimes(1);
+    expect(toggle).toHaveAttribute("aria-checked", "true");
 
     await act(async () => save.settle({ success: true }));
-    expect(toggle).toBeEnabled();
+    expect(toggle).not.toHaveAttribute("aria-disabled");
     expect(toggle).toHaveAttribute("aria-checked", "true");
   });
 

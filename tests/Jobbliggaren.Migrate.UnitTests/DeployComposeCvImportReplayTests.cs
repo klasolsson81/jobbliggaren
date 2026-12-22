@@ -74,7 +74,7 @@ public class DeployComposeCvImportReplayTests
     [Fact]
     public void Service_EnvironmentIsTheAppConnectionTheMasterKeyPointersAndNothingThatDumps()
     {
-        EnvironmentEntries(Block).ShouldBe(
+        ComposeMounts.SettingsUnder(Block, "environment").ShouldBe(
         [
             "<<: *migrate-app-connection",
             "FieldEncryption__Provider: Local",
@@ -85,8 +85,8 @@ public class DeployComposeCvImportReplayTests
 
         // A dump of this process would hold the master key and several users' documents. The two
         // settings are named in a comment, so the entries are what is read.
-        EnvironmentEntries(Block).ShouldNotContain(e => e.StartsWith("DOTNET_DbgEnableMiniDump", StringComparison.Ordinal));
-        EnvironmentEntries(Block).ShouldNotContain(e => e.StartsWith("DOTNET_EnableCrashReport", StringComparison.Ordinal));
+        ComposeMounts.SettingsUnder(Block, "environment").ShouldNotContain(e => e.StartsWith("DOTNET_DbgEnableMiniDump", StringComparison.Ordinal));
+        ComposeMounts.SettingsUnder(Block, "environment").ShouldNotContain(e => e.StartsWith("DOTNET_EnableCrashReport", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -94,7 +94,7 @@ public class DeployComposeCvImportReplayTests
     {
         ComposeFile.ServiceSetting(Block, "read_only").ShouldBe("true");
         ComposeFile.ListUnder(Block, "tmpfs").ShouldBe(["/tmp:size=16m"]);
-        SettingsUnder(Block, "ulimits").ShouldBe(["core: 0"]);
+        ComposeMounts.SettingsUnder(Block, "ulimits").ShouldBe(["core: 0"]);
 
         var memory = ComposeFile.ServiceSetting(Block, "mem_limit");
         memory.ShouldNotBeNull();
@@ -116,7 +116,7 @@ public class DeployComposeCvImportReplayTests
 
         // A third member would be able to reach, or be reached by, a process that holds the master key.
         ComposeMounts.ServiceNames(ComposePath)
-            .Where(name => NetworksOf(name).Contains(OwnNetwork))
+            .Where(name => ComposeMounts.NetworksOf(Compose, name).Contains(OwnNetwork))
             .Order(StringComparer.Ordinal)
             .ShouldBe([Service, "postgres"]);
     }
@@ -130,29 +130,5 @@ public class DeployComposeCvImportReplayTests
 
         ComposeMounts.Of(migrate).ShouldBeEmpty();
         string.Join('\n', migrate.Where(l => !l.TrimStart().StartsWith('#'))).ShouldNotContain("FieldEncryption");
-    }
-
-    private static List<string> NetworksOf(string service)
-    {
-        var inline = ComposeFile.ServiceSetting(Compose.ServiceBlock(service), "networks");
-        inline.ShouldNotBeNull($"`{service}` declares its networks inline; if that changed, this pin must be rewritten.");
-        inline.ShouldStartWith("[");
-        return [.. inline.Trim('[', ']').Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
-    }
-
-    private static List<string> EnvironmentEntries(IReadOnlyList<string> block) => SettingsUnder(block, "environment");
-
-    /// <summary>The `key: value` lines directly under a mapping key of the service, comments skipped.</summary>
-    private static List<string> SettingsUnder(IReadOnlyList<string> block, string key)
-    {
-        var lines = block.Where(l => !l.TrimStart().StartsWith('#') && !string.IsNullOrWhiteSpace(l)).ToList();
-        var at = lines.FindIndex(l => l.Trim() == $"{key}:");
-        at.ShouldBeGreaterThan(-1);
-
-        var keyIndent = lines[at].Length - lines[at].TrimStart().Length;
-        return [.. lines
-            .Skip(at + 1)
-            .TakeWhile(l => l.Length - l.TrimStart().Length > keyIndent)
-            .Select(l => l.Trim())];
     }
 }

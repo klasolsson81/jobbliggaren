@@ -120,6 +120,7 @@ export function toCompanyWatches(
     organizationNumber: w.organizationNumber,
     isProtectedIdentity: false,
     companyName: w.companyName,
+    isCompanyNameFromRegister: false,
     followedAt: w.followedAt,
     activeAdCount: w.activeAdCount,
     matchingAdCount: w.matchingAdCount,

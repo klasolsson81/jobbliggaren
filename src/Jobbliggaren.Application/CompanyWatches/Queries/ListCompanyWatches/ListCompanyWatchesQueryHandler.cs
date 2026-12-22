@@ -17,7 +17,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries.ListCompanyWatches;
 /// <summary>
 /// ADR 0087 D3 — list the current user's active company follows. UserId-scoped (the soft-delete
 /// query filter hides unfollowed rows). <c>company_name</c> is resolved at READ via a projection
-/// over <c>job_ads</c> (ADR 0087 D2 — never a denormalised snapshot): the most-recent ad's employer
+/// over <c>job_ads</c> (ADR 0087 D2 — never a denormalised snapshot): the employer
 /// name per org.nr. The personnummer guard (FORK C1 / D8(c)) is applied per row in the projection —
 /// a personnummer-shaped org.nr is masked (null) and flagged; the raw value never leaves this
 /// handler un-flagged.
@@ -149,10 +149,8 @@ public sealed class ListCompanyWatchesQueryHandler(
             }
         }
 
-        // Resolve each watch to the PLAINTEXT org.nr the projections key on. AB → itself; enskild → the
-        // resolved plaintext, or null when no active ad currently carries that employer.
         // EMPLOYER watches → the PLAINTEXT org.nr the projections key on (AB → itself; enskild → the
-        // token's resolved plaintext, or null when no active ad carries that employer). A BRAND_GROUP
+        // token's resolved plaintext, or null when no ad carries that employer). A BRAND_GROUP
         // watch has no single org.nr here (resolved below).
         var resolvedByWatchId = watches.ToDictionary(
             w => w.Id,
@@ -273,6 +271,7 @@ public sealed class ListCompanyWatchesQueryHandler(
                         OrganizationNumber: null,
                         IsProtectedIdentity: false,
                         CompanyName: group?.DisplayName,
+                        IsCompanyNameFromRegister: false,
                         FollowedAt: w.CreatedAt,
                         ActiveAdCount: members.Sum(m => activeAdCountByOrgNr.GetValueOrDefault(m)),
                         MatchingAdCount: matchingByOrgNr is null
@@ -285,8 +284,10 @@ public sealed class ListCompanyWatchesQueryHandler(
 
                 var isProtected = w.OrganizationNumber?.IsPersonnummerShaped() == true;
                 // #544: the projections key on the resolved PLAINTEXT org.nr (AB → itself; enskild →
-                // the token's resolved plaintext, or null when no active ad carries that employer).
+                // the token's resolved plaintext, or null when no ad carries that employer).
                 var resolved = resolvedByWatchId[w.Id];
+                var jobAdName = resolved is null ? null : nameByOrgNr.GetValueOrDefault(resolved);
+                var registerName = resolved is null ? null : registerNameByOrgNr.GetValueOrDefault(resolved);
                 return new CompanyWatchDto(
                     Id: w.Id.Value,
                     // FORK C1 / D8(c): never surface a personnummer-shaped org.nr (nor its token).
@@ -302,10 +303,9 @@ public sealed class ListCompanyWatchesQueryHandler(
                     // intent-expressing (job_ads is the primary source), NOT a live tiebreak — the
                     // filter above, not this ??, is what makes job_ads win, so swapping the operands is
                     // an equivalent mutant (test-writer 2026-07-20).
-                    CompanyName: resolved is null
-                        ? null
-                        : nameByOrgNr.GetValueOrDefault(resolved)
-                            ?? registerNameByOrgNr.GetValueOrDefault(resolved),
+                    CompanyName: jobAdName ?? registerName,
+                    // #2411: the page owes SCB's source line for exactly these rows.
+                    IsCompanyNameFromRegister: registerName is not null,
                     FollowedAt: w.CreatedAt,
                     // #447: public open-role count — surfaced even when the org.nr is masked (no PII);
                     // 0 when the employer has no active ad (or none ingested yet).

@@ -402,7 +402,7 @@ public class OrgNrRecordLoggingGuardTests
                 new CompanyBrowseDto(Sentinel, false, "Region Stockholm", "0180", null, []).ToString(),
                 "Region Stockholm"),
             (typeof(CompanyWatchDto),
-                new CompanyWatchDto(KnownId, Sentinel, false, "Region Stockholm", default, 2, 1, null,
+                new CompanyWatchDto(KnownId, Sentinel, false, "Region Stockholm", false, default, 2, 1, null,
                     Jobbliggaren.Domain.CompanyWatches.CompanyWatchTargetType.Employer, null).ToString(),
                 "Region Stockholm"),
             // #1681 (ADR 0139) — the materialisation's two org.nr carriers, both proved

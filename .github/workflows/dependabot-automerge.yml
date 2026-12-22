@@ -358,7 +358,7 @@ jobs:
       # are unaffected. That is where the alerts are counted and that is the number
       # that must reach zero. THAT GAP IS WATCHED IN PART, and not from inside this file:
       # `.github/scripts/audit-suppression-guard.sh` runs in observe-only `audit`
-      # and is consulted by `security-auditor` (her audit area 8, CLAUDE.md §9.2).
+      # and is consulted by `security-auditor` (audit area 8 in its definition, CLAUDE.md §9.6).
       # It catches three things — a stale entry, a dead override key, and an accepted
       # advisory that has entered the production set. Beslut 6's silent pin-back is
       # NOT among them and stays open: it is not detectable from the LOCKFILE, and

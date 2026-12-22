@@ -42,8 +42,7 @@ check "build ahead of main (also 'ahead')" "ahead ea769d32 8c776da8"    "$SHA_B"
 # --- in-band failures, and there are two distinct shapes ---------------------------------
 # Neither caller reports failure by exit code, and the two shapes are NOT interchangeable:
 # gh's embedded `--jq` emits EMPTY for a null result, while a standalone `jq` over `[]` emits
-# the literal string "null". worktree-reaper.sh's Conjunct 4 carries that distinction and is
-# where it is recorded. `git ls-remote` emits nothing when offline or unauthenticated. Without
+# the literal string "null". `git ls-remote` emits nothing when offline or unauthenticated. Without
 # the shape guard each compares unequal to any real SHA and the detector warns forever.
 check "gh --jq emitted empty for the build"   "not-measurable last-build" "$SHA_A" ""
 check "gh --jq emitted empty for main"        "not-measurable main-tip"   ""       "$SHA_A"

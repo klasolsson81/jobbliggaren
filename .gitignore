@@ -6,9 +6,7 @@
 .claude/backups/
 .claude/tasks/
 .claude/scheduled_tasks.lock
-# Per-worktree provenance marker (worktree-reaper, issue #673) — one per worktree
-# root, never committed; must stay ignored so it never dirties the reaper clean-check.
-# The trailing * also covers the transient .tmp.<pid> write file (atomic write + mv).
+# Left behind in older worktrees by a hook that is gone (ADR 0205).
 .jbl-worktree.json*
 
 # Environment files (dev secrets)
@@ -128,6 +126,8 @@ docs/current-work.md
 docs/current-work-archive.md
 docs/steg-tracker.md
 docs/steg-tracker-archive.md
+# Sensitive status for one issue (CLAUDE.md §1.6). Deleted when the issue closes.
+docs/handoff/
 docs/tech-debt.md
 docs/tech-debt-archive.md
 # Dev-box account credentials (#734). The tracked template is

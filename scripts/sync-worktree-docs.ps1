@@ -1,23 +1,17 @@
 #requires -Version 5
 <#
 .SYNOPSIS
-    Sync gitignored local docs (listed in .worktreeinclude) from this main
-    checkout into a freshly-created git worktree, so parallel Claude Code
-    sessions share session-state docs (current-work.md, steg-tracker.md,
-    sessions/, local reviews/, ADR 0005 and ADRs 0071+). It syncs exactly the entries in
-    .worktreeinclude and nothing else; tech-debt.md was removed from that list
-    2026-08-02 when the TD register was retired (ADR 0121 - see #1172).
+    Copy the untracked local docs listed in .worktreeinclude from this main
+    checkout into a git worktree.
 
 .DESCRIPTION
-    A fresh worktree branched from origin/main has the TRACKED files only;
-    gitignored session-state docs (ADR 0072 docs-privacy) are absent. This
-    script copies the .worktreeinclude entries into the target worktree,
-    preserving relative paths.
+    A fresh worktree has the tracked files only. Code and tracked docs cite some
+    ADRs that are gitignored; this script brings them in. A file that is tracked
+    in the worktree is never overwritten: the main checkout may be older.
 
     SAFETY: refuses to run onto the main checkout itself, and refuses any
     .worktreeinclude entry that looks like a secret (appsettings.Local,
-    .env.local, *.pem, *.pfx/.p12/.jks/.keystore/.ppk, *.tfstate). Only the
-    stack-owner main checkout runs against real secrets — see CLAUDE.md §6.5.
+    .env.local, *.pem, *.pfx/.p12/.jks/.keystore/.ppk, *.tfstate).
 
 .PARAMETER WorktreePath
     Path to the target worktree (must already exist; see `git worktree list`).
@@ -62,11 +56,6 @@ if ($dest -eq $repoRoot) { throw "Refusing to sync onto the main checkout itself
 # account's address and the K2 edge credential. It is gitignored and deliberately absent
 # from .worktreeinclude, and listing it there is what this entry stops — a listed entry
 # throws here, and a file reached by recursing a listed directory is skipped with a warning.
-# The reason listing it would be the whole failure is downstream and NOT closed here: the
-# reaper derives its rescue pathspec from .worktreeinclude directly and never calls this
-# function, so a listed credential file would become one the reaper carries into the main
-# copy. This entry closes the seeding path; the absence from .worktreeinclude is what closes
-# the rescue path.
 $secretNameFragments = @('appsettings.local', '.env.local', 'test-accounts.local', 'id_rsa', 'id_ed25519', 'id_ecdsa')
 # Extensions cover the PKCS#12 / keystore / private-key bundle shapes (.pfx, .p12, .jks,
 # .keystore, .ppk) — each CAN carry a private key, so all are secret-bearing. PUBLIC cert
@@ -91,6 +80,10 @@ $lines = Get-Content $includeFile |
     ForEach-Object { $_.Trim() } |
     Where-Object { $_ -and -not $_.StartsWith('#') }
 
+$tracked = @{}
+git -C $dest ls-files | ForEach-Object { $tracked[$_] = $true }
+if ($LASTEXITCODE -ne 0) { throw "Not a git worktree: $dest" }
+
 $copied = 0
 $skipped = 0
 foreach ($line in $lines) {
@@ -106,6 +99,7 @@ foreach ($line in $lines) {
             $skipped++
             continue
         }
+        if ($tracked.ContainsKey($rel.Replace('\', '/'))) { continue }
         $target = Join-Path $dest $rel
         $targetDir = Split-Path $target -Parent
         if (-not (Test-Path $targetDir)) { New-Item -ItemType Directory -Path $targetDir -Force | Out-Null }

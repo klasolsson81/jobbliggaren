@@ -1,10 +1,11 @@
 # Build + test pipeline (STEG 14a, BUILD.md §15.3).
 #
-# Runs on every PR and weekly on main; `on:` says why main has no run per merge.
+# Runs on every PR, and every night on main in full; `on:` says why main has no run per merge.
+# A PR runs only what its changed files can affect. The `scope` job decides that through
+# `.github/scripts/ci-scope.sh`, whose header holds the rules (ADR 0207).
 # Inga AWS-anrop, inga deploys — ren CI-validering. Deploy hanteras separat via
 # deploy-dev.yml (tag-trigger).
 #
-# Backend-sviten (`coverage`) + frontend körs som parallella jobs för snabb fail-fast.
 name: build
 
 on:
@@ -25,10 +26,11 @@ on:
   # Cost: a stacked PR redundantly re-runs its parent's commits (they are in the branch
   # anyway); `concurrency: cancel-in-progress` below caps the waste.
   pull_request:
-  # Monday 05:37 UTC, a minute no other cron here uses. This is "main's latest run" for
-  # `performance-measurement.md` §F.
+  # Every night at 02:37 UTC, a minute no other cron here uses. It runs everything, so it is
+  # what catches a check a PR skipped wrongly, and it is where the image layer cache that the
+  # PRs read is written. It is also "main's latest run" for `performance-measurement.md` §F.
   schedule:
-    - cron: '37 5 * * 1'
+    - cron: '37 2 * * *'
   workflow_dispatch:
 
 # Ren read-only — inga federation-tokens behövs i build-workflowen.
@@ -40,27 +42,42 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # THE SUITE RUNS ONCE, in `coverage`. Until 2026-09-25 a `backend` job ran the identical suite
-  # beside it — same solution, same `-c Release`, same ASPNETCORE_ENVIRONMENT, no filters, only
-  # without instrumentation — and both sat in ci.needs. The job added no gate `coverage` does not
-  # have (a failing test fails scripts/coverage.sh, which is `set -e`) and carried a hang guard of
-  # its own. Retired on #1785's CI audit; ADR 0044 Amendment 2026-09-25 holds the paired
-  # measurement. A test failure now reads out of the coverage step's log.
-  #
-  # timeout-minutes is a hang guard, not a performance budget (#1145 raised `backend`'s from 15 to 25
-  # when the suite grew into 15): 25 is a ceiling nothing should reach, not a target.
-
-  # Coverage-mätning + blockerande regressions-gate (ADR 0044, Accepted
-  # 2026-05-17). Per-lager icke-regression-ratchet — golv = floor(uppmätt
-  # baseline − 2.0pp), pinnade av senior-cto-advisor mot baseline @ HEAD
-  # 98b6f17. The suite's only run (see above), in ci.needs. Durations are deliberately NOT
-  # restated here: ADR 0044's amendments of 2026-08-02 (#1145) and 2026-09-25 (#1785) hold the
-  # dated, paired measurements; measure again rather than trust a numeral copied to a second place.
-  coverage:
-    environment: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'sixlabors-main-build' || 'sixlabors-pr-build' }}
-    name: coverage (.NET 10)
+  # What this change can affect. Its outputs are the only thing that may skip a job below.
+  scope:
+    name: scope
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 5
+    outputs:
+      integration: ${{ steps.scope.outputs.integration }}
+      web: ${{ steps.scope.outputs.web }}
+      image_dotnet: ${{ steps.scope.outputs.image_dotnet }}
+      image_web: ${{ steps.scope.outputs.image_web }}
+      image_caddy: ${{ steps.scope.outputs.image_caddy }}
+      images: ${{ steps.scope.outputs.images }}
+    steps:
+      # Depth 2: the merge commit and its two parents, which is all the diff needs.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 2
+
+      - name: Decide
+        id: scope
+        run: bash .github/scripts/ci-scope.sh diff | tee -a "$GITHUB_OUTPUT"
+
+  # THE SUITE RUNS ONCE, in parts: `backend-fast` and the four legs of `integration`. How it is
+  # divided, and why no test can fall between two parts, is in the header of scripts/ci-tests.sh.
+  # `coverage` joins the parts' measurements and holds the gate (ADR 0044, ADR 0207).
+  #
+  # timeout-minutes is a hang guard, not a performance budget.
+
+  # Runs for every change. The architecture, unit and Migrate tests read files in web/, deploy/,
+  # docs/ and .github/, so there is no change they cannot fail for.
+  backend-fast:
+    environment: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'sixlabors-main-build' || 'sixlabors-pr-build' }}
+    name: backend fast (architecture + unit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -80,10 +97,95 @@ jobs:
           restore-keys: |
             nuget-${{ runner.os }}-
 
-      - name: Coverage (test + ReportGenerator, first-party-filtrerad)
+      - name: Tests (fast)
         env:
           SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
-        run: bash scripts/coverage.sh
+        run: bash scripts/ci-tests.sh fast
+
+      # Raw coverage for the `coverage` job, and a CTRF report with a duration per test.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-results-fast
+          path: artifacts/tests
+          retention-days: 14
+
+  integration:
+    needs: scope
+    if: needs.scope.outputs.integration == 'true'
+    environment: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'sixlabors-main-build' || 'sixlabors-pr-build' }}
+    name: integration (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [api-1, api-2, api-3, worker]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+
+      # What a skip rests on: these tests run without the files that cannot select them.
+      - name: Remove what this job does not declare
+        run: bash .github/scripts/ci-scope.sh prune integration
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Cache NuGet
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', 'Directory.Packages.props', 'global.json') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
+
+      - name: Tests (${{ matrix.part }})
+        env:
+          SIXLABORS_LICENSE_KEY: ${{ secrets.SIXLABORS_LICENSE_KEY }}
+        run: bash scripts/ci-tests.sh ${{ matrix.part }}
+
+      # Raw coverage for the `coverage` job, and a CTRF report with a duration per test.
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: test-results-${{ matrix.part }}
+          path: artifacts/tests
+          retention-days: 14
+
+  # Joins the parts and holds the blocking floor per layer. Skipped with `integration`: without
+  # a change in src/ or tests/ there is no coverage to lose.
+  coverage:
+    name: coverage (.NET 10)
+    needs: [scope, backend-fast, integration]
+    if: needs.scope.outputs.integration == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          global-json-file: global.json
+
+      - name: Download the parts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: test-results-*
+          path: artifacts/coverage/raw
+
+      - name: Coverage report (ReportGenerator, first-party-filtrerad)
+        run: |
+          dotnet tool restore
+          bash scripts/coverage-report.sh "$(bash scripts/ci-tests.sh parts)"
 
       - name: Upload coverage report
         if: always()
@@ -110,7 +212,7 @@ jobs:
         run: |
           set -euo pipefail
           summary=artifacts/coverage/Summary.json
-          [[ -f "$summary" ]] || { echo "::error::Summary.json saknas — testkörningen i föregående steg föll eller avbröts; läs dess logg"; exit 1; }
+          [[ -f "$summary" ]] || { echo "::error::Summary.json saknas — rapportsteget ovan föll; läs dess logg"; exit 1; }
           fail=0
 
           check() {
@@ -157,6 +259,8 @@ jobs:
 
   frontend:
     name: frontend (Next.js 16)
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -165,6 +269,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # What a skip rests on: this job runs without the files that cannot select it.
+      - name: Remove what this job does not declare
+        working-directory: .
+        run: bash .github/scripts/ci-scope.sh prune web
 
       # pnpm-version pinnad — pnpm-lock.yaml är lockfileVersion 9.0 (pnpm 9.x).
       - name: Setup pnpm
@@ -196,31 +305,9 @@ jobs:
       - name: Typecheck
         run: pnpm exec tsc --noEmit
 
-      # #1053: the production build is a BLOCKING check. Until now `pnpm build`
-      # ran only in `lighthouse` and `playwright e2e`, both `continue-on-error`,
-      # so a broken production build reported success, `ci` went green, and an
-      # `automerge` label landed it. Same defect class as #877 / #861 / #1048:
-      # an absent signal reads as success.
-      #
-      # It lives HERE, not in its own job, on purpose:
-      #   - the .NET job (then `backend`; since 2026-09-25 `coverage`, through
-      #     scripts/coverage.sh) runs restore -> build -> test in ONE job. This job
-      #     is its analogue and was the only one missing the build; that
-      #     asymmetry IS the defect #1053 reported.
-      #   - a separate job would make a FIFTH copy of the pnpm/Node setup block
-      #     (frontend / lighthouse / audit / e2e already carry it), and drift
-      #     between those copies is silent.
-      #   - it costs nothing observable. Measured 2026-07-26 across six runs:
-      #     `coverage` is the critical path at ~913 s, this job ~275 s, and
-      #     `pnpm build` ~31 s cold (24-38 s, 7 observations). 275 -> 306 s
-      #     against 913 s leaves `ci` wall-clock unchanged.
-      # Placed BEFORE Vitest (~207 s) so a broken build reports red at ~75 s
-      # instead of ~285 s — mirroring the .NET job's build-before-test order.
-      #
-      # NOTE: this does NOT close the `next dev` class (#1059). Both jobs that
-      # build, build for PRODUCTION, and `pnpm build` was measurably green WITH
-      # that bug. That invariant is enforced by the `"use server"` export-shape
-      # rule in eslint.config.mjs, which rides the `Lint` step above.
+      # #1053: the production build is a BLOCKING check. `lighthouse` and `e2e.yml` build too,
+      # and neither can block. It does NOT close the `next dev` class (#1059): that invariant is
+      # the `"use server"` export-shape rule in eslint.config.mjs, in the `Lint` step above.
       - name: Build (production)
         run: pnpm build
 
@@ -232,6 +319,41 @@ jobs:
       # lives in this blocking job because `e2e.yml` is observe-only. It needs the production build above and nothing else.
       - name: Public job page smoke (ADR 0165)
         run: node scripts/public-job-smoke.mjs
+
+  # Beside `frontend` and not after it: Vitest is two thirds of the web time.
+  vitest:
+    name: vitest
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web/jobbliggaren-web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      # What a skip rests on: this job runs without the files that cannot select it.
+      - name: Remove what this job does not declare
+        working-directory: .
+        run: bash .github/scripts/ci-scope.sh prune web
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: web/jobbliggaren-web/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
 
       - name: Test (Vitest)
         run: pnpm test
@@ -339,6 +461,10 @@ jobs:
       # ur ett fixturfel.
       - name: git-version (diagnostik — golvet grindas av fixtur 1)
         run: git --version
+
+      # Which checks a change may skip, and which skips `ci` accepts.
+      - name: ci-scope (fixtures)
+        run: bash .github/scripts/ci-scope.test.sh
 
       - name: is-pure-base-merge (fixturer)
         run: bash .github/scripts/is-pure-base-merge.test.sh
@@ -692,6 +818,8 @@ jobs:
   # are measured with no seeded stack.
   lighthouse:
     name: lighthouse (observe-only)
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     # Sized for the REAL collect load this fix restores: install + build +
     # (URLs in lighthouserc.json) × numberOfRuns:3 Lighthouse-körningar; the
@@ -804,6 +932,8 @@ jobs:
   # av perf-test-writer-agenten (steg 4). Observe-only — exit 0 ovillkorligt.
   loadtest:
     name: loadtest (observe-only)
+    needs: scope
+    if: needs.scope.outputs.integration == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     continue-on-error: true
@@ -1042,6 +1172,8 @@ jobs:
   # CVE-inventering.
   images:
     name: images (docker build + trivy)
+    needs: scope
+    if: needs.scope.outputs.images == 'true'
     environment: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'sixlabors-main-build' || 'sixlabors-pr-build' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -1060,19 +1192,31 @@ jobs:
       # `no-cache-filters` at all, and that its own reader saw every row before saying so.
       matrix:
         include:
-          - { name: api, context: ".", file: "src/Jobbliggaren.Api/Dockerfile", nocache: "runtime" }
-          - { name: worker, context: ".", file: "src/Jobbliggaren.Worker/Dockerfile", nocache: "runtime" }
-          - { name: migrate, context: ".", file: "src/Jobbliggaren.Migrate/Dockerfile", nocache: "runtime" }
-          - { name: web, context: "web/jobbliggaren-web", file: "web/jobbliggaren-web/Dockerfile", nocache: "runtime" }
-          - { name: caddy, context: "deploy/caddy", file: "deploy/caddy/Dockerfile", nocache: "runtime" }
+          - { name: api, area: image_dotnet, context: ".", file: "src/Jobbliggaren.Api/Dockerfile", nocache: "runtime" }
+          - { name: worker, area: image_dotnet, context: ".", file: "src/Jobbliggaren.Worker/Dockerfile", nocache: "runtime" }
+          - { name: migrate, area: image_dotnet, context: ".", file: "src/Jobbliggaren.Migrate/Dockerfile", nocache: "runtime" }
+          - { name: web, area: image_web, context: "web/jobbliggaren-web", file: "web/jobbliggaren-web/Dockerfile", nocache: "runtime" }
+          - { name: caddy, area: image_caddy, context: "deploy/caddy", file: "deploy/caddy/Dockerfile", nocache: "runtime" }
     steps:
+      # A job-level `if` cannot read the matrix, so a leg this change cannot affect ends here.
+      - name: Not affected
+        if: needs.scope.outputs[matrix.area] != 'true'
+        run: echo "This change cannot affect the image. The nightly run on main builds it."
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: needs.scope.outputs[matrix.area] == 'true'
         with:
           ref: ${{ github.sha }}
 
+      - name: Remove what this image does not declare
+        if: needs.scope.outputs[matrix.area] == 'true'
+        run: bash .github/scripts/ci-scope.sh prune ${{ matrix.area }}
+
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: needs.scope.outputs[matrix.area] == 'true'
 
       - name: Build ${{ matrix.name }}
+        if: needs.scope.outputs[matrix.area] == 'true'
         env:
           SIXLABORS_LICENSE_KEY: ${{ (matrix.name == 'api' || matrix.name == 'worker' || matrix.name == 'migrate') && secrets.SIXLABORS_LICENSE_KEY || '' }}
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -1083,7 +1227,9 @@ jobs:
           load: true
           tags: jobbliggaren-${{ matrix.name }}:ci
           cache-from: type=gha,scope=${{ matrix.name }}
-          cache-to: type=gha,scope=${{ matrix.name }},mode=max
+          # Written on main only. A PR's entries are readable by that PR alone, and together they
+          # pushed the repository over the cache limit, which evicts everyone's.
+          cache-to: ${{ github.ref == 'refs/heads/main' && format('type=gha,scope={0},mode=max', matrix.name) || '' }}
           no-cache-filters: ${{ matrix.nocache }}
           secret-envs: |
             sixlabors_license=SIXLABORS_LICENSE_KEY
@@ -1098,10 +1244,11 @@ jobs:
       # The shipped config runs with its TLS issuer swapped to Caddy's internal CA; nothing leaves
       # the runner.
       - name: Edge modes (caddy)
-        if: matrix.name == 'caddy'
+        if: matrix.name == 'caddy' && needs.scope.outputs[matrix.area] == 'true'
         run: bash deploy/caddy/edge-modes.test.sh jobbliggaren-caddy:ci
 
       - name: Trivy ${{ matrix.name }}
+        if: needs.scope.outputs[matrix.area] == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: jobbliggaren-${{ matrix.name }}:ci
@@ -1112,17 +1259,18 @@ jobs:
 
   ci:
     name: ci
-    needs: [frontend, coverage, scripts, images]
+    needs: [scope, frontend, vitest, backend-fast, integration, coverage, scripts, images]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - name: Verify all jobs passed
-        run: |
-          if [[ "${{ needs.frontend.result }}" != "success" ]] || \
-             [[ "${{ needs.coverage.result }}" != "success" ]] || \
-             [[ "${{ needs.scripts.result }}" != "success" ]] || \
-             [[ "${{ needs.images.result }}" != "success" ]]; then
-            echo "One or more jobs failed"
-            exit 1
-          fi
-          echo "All jobs passed"
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          sparse-checkout: .github/scripts
+
+      # A skipped job passes only when `scope` decided that its area is not affected.
+      - name: Verify every job
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: bash .github/scripts/ci-scope.sh verdict

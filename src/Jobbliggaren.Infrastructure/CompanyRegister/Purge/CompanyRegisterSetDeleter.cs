@@ -1,4 +1,3 @@
-using System.Data.Common;
 using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Infrastructure.Auditing;
@@ -28,26 +27,20 @@ internal sealed class CompanyRegisterSetDeleter
     private readonly string _connectionString;
     private readonly IDateTimeProvider _clock;
     private readonly Func<AppDbContext, CompanyRegisterRowsDeleted, CancellationToken, Task> _recordAudit;
-    private readonly Func<DbConnection, DbTransaction, CancellationToken, Task>? _betweenCountAndDelete;
 
     public CompanyRegisterSetDeleter(string appConnectionString)
-        : this(appConnectionString, new DateTimeProvider(), RecordThroughTheSystemAuditorAsync, betweenCountAndDelete: null)
+        : this(appConnectionString, new DateTimeProvider(), RecordThroughTheSystemAuditorAsync)
     {
     }
 
-    /// <param name="betweenCountAndDelete">A test's way to break, from inside the transaction, the
-    /// invariant the table lock gives: that the DELETE affects what was just counted. Production
-    /// passes none.</param>
     internal CompanyRegisterSetDeleter(
         string appConnectionString,
         IDateTimeProvider clock,
-        Func<AppDbContext, CompanyRegisterRowsDeleted, CancellationToken, Task> recordAudit,
-        Func<DbConnection, DbTransaction, CancellationToken, Task>? betweenCountAndDelete)
+        Func<AppDbContext, CompanyRegisterRowsDeleted, CancellationToken, Task> recordAudit)
     {
         _connectionString = CompanyRegisterSetSql.WritingConnectionString(appConnectionString);
         _clock = clock;
         _recordAudit = recordAudit;
-        _betweenCountAndDelete = betweenCountAndDelete;
     }
 
     public async Task<CompanyRegisterSetOutcome> DeleteAsync(
@@ -118,9 +111,6 @@ internal sealed class CompanyRegisterSetDeleter
             if (CompanyRegisterSetGate.RefuseDelete(matched, syncedAfterCutoff, expectedCount) is { } refusal)
                 return outcome with { Reason = refusal };
 
-            if (_betweenCountAndDelete is not null)
-                await _betweenCountAndDelete(connection, npgsqlTransaction, cancellationToken).ConfigureAwait(false);
-
             long affected;
             long active;
             long deregistered;
@@ -157,7 +147,7 @@ internal sealed class CompanyRegisterSetDeleter
                 CompletedAt: completedAt);
 
             await _recordAudit(db, deleted, cancellationToken).ConfigureAwait(false);
-            await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+            await transaction.CommitAsync(CancellationToken.None).ConfigureAwait(false);
         }
 
         // The deletion is committed. From here nothing may turn it into a failure.

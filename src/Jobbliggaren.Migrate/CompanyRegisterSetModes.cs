@@ -101,7 +101,7 @@ internal static class CompanyRegisterSetModes
                     inputs.ExpectedCount(),
                     inputs.Path,
                     cancellationToken),
-            Export =>
+            Export when inputs.Kind == CompanyRegisterSetKind.OrgNrBeginningWith1 =>
                 CompanyRegisterSetOperations.ExportBeginningWith1Async(
                     inputs.AppConnectionString,
                     inputs.ExportNotSyncedAfter(),

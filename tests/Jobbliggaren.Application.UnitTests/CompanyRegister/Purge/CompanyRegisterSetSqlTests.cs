@@ -112,6 +112,10 @@ public class CompanyRegisterSetSqlTests
         }
     }
 
+    [Fact]
+    public void TheDeletion_CarriesTheCutoffInItsOwnStatement() =>
+        CompanyRegisterSetSql.DeleteSet.ShouldContain("synced_at <= @cutoff");
+
     // K10: the group number of the estates' set is a constant of the statement's text, the one the
     // parser's rule uses, and never an input.
     [Fact]

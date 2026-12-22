@@ -74,7 +74,7 @@ internal static class CompanyRegisterSetSql
         "LOCK TABLE public.company_register IN SHARE ROW EXCLUSIVE MODE NOWAIT;";
 
     internal const string CountDeletable = """
-        SELECT count(*) FILTER (WHERE synced_at <= @cutoff),
+        SELECT count(*),
                count(*) FILTER (WHERE synced_at > @cutoff)
         FROM public.company_register
         WHERE organization_number = ANY(@set);

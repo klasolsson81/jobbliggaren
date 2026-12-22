@@ -1,10 +1,10 @@
-using System.Data.Common;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Infrastructure.CompanyRegister.Purge;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.IntegrationTests.Common;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using Shouldly;
 using static Jobbliggaren.Worker.IntegrationTests.CompanyRegister.CompanyRegisterSetLab;
@@ -147,11 +147,11 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         var before = await _lab.ReadRegisterAsync(Ct);
         var path = _lab.WriteSet("set", runs.Dropped);
 
-        var outcome = await Deleter().DeleteAsync(Forms, path, 5, expectedCount: 4, T0, Ct);
+        var outcome = await Deleter().DeleteAsync(Forms, path, 5, expectedCount: 5, T0, Ct);
 
         outcome.Result.ShouldBe(CompanyRegisterSetResult.Refused);
         outcome.Reason.ShouldBe(CompanyRegisterSetRefusal.RowsSyncedAfterCutoff);
-        outcome.Matched.ShouldBe(4);
+        outcome.Matched.ShouldBe(5);
         outcome.SyncedAfterCutoff.ShouldBe(1);
         await AssertNothingChangedAsync(before);
     }
@@ -180,7 +180,7 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
     }
 
     [Fact]
-    public async Task Delete_RefusesAMalformedFile_BeforeItOpensAConnection()
+    public async Task Delete_RefusesAMalformedFile_AndDeletesNothing()
     {
         await _lab.ResetAsync(Ct);
         var runs = await _lab.SeedTwoRunsAsync(dropped: 3, kept: 2, Ct);
@@ -197,7 +197,21 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         await AssertNothingChangedAsync(before);
     }
 
-    // SystemEventAuditor rethrows a failure of its write. The stand-in throws where it would.
+    [Fact]
+    public async Task Delete_RefusesAnExpectedCountBelowOne()
+    {
+        await _lab.ResetAsync(Ct);
+        var runs = await _lab.SeedTwoRunsAsync(dropped: 5, kept: 3, Ct);
+        var before = await _lab.ReadRegisterAsync(Ct);
+        var path = _lab.WriteSet("set", runs.Dropped);
+
+        await Should.ThrowAsync<ArgumentOutOfRangeException>(
+            () => Deleter().DeleteAsync(Forms, path, 5, expectedCount: 0, T0, Ct));
+
+        await AssertNothingChangedAsync(before);
+    }
+
+    // The database refuses the audit row, and the auditor production builds has to pass that on.
     [Fact]
     public async Task AFailedAuditWrite_Propagates_AndTheDeletionIsRolledBack()
     {
@@ -205,21 +219,81 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         var runs = await _lab.SeedTwoRunsAsync(dropped: 5, kept: 3, Ct);
         var before = await _lab.ReadRegisterAsync(Ct);
         var path = _lab.WriteSet("set", runs.Dropped);
-        var deleter = new CompanyRegisterSetDeleter(
-            _lab.ConnectionString,
-            new DateTimeProvider(),
-            (_, _, _) => throw new InvalidOperationException("The audit write failed."),
-            betweenCountAndDelete: null);
 
-        await Should.ThrowAsync<InvalidOperationException>(() => deleter.DeleteAsync(Forms, path, 5, 5, T0, Ct));
+        await _lab.ExecuteAsync("""
+            CREATE FUNCTION public.refuse_audit_row() RETURNS trigger LANGUAGE plpgsql AS
+            $f$ BEGIN RAISE EXCEPTION 'refused by the test'; END $f$;
+            CREATE TRIGGER refuse_audit_row BEFORE INSERT ON public.audit_log
+            FOR EACH ROW EXECUTE FUNCTION public.refuse_audit_row();
+            """, Ct);
+        try
+        {
+            await Should.ThrowAsync<DbUpdateException>(() => Deleter().DeleteAsync(Forms, path, 5, 5, T0, Ct));
+        }
+        finally
+        {
+            await _lab.ExecuteAsync("DROP FUNCTION public.refuse_audit_row() CASCADE;", CancellationToken.None);
+        }
 
         await AssertNothingChangedAsync(before);
     }
 
+    // The trigger runs at COMMIT and refuses only when it sees the audit row, so the row was written by
+    // then; that it is gone afterwards shows it was written in the deletion's own transaction.
+    [Fact]
+    public async Task AFailedCommit_LeavesNeitherTheDeletionNorItsAuditRow()
+    {
+        await _lab.ResetAsync(Ct);
+        var runs = await _lab.SeedTwoRunsAsync(dropped: 5, kept: 3, Ct);
+        var before = await _lab.ReadRegisterAsync(Ct);
+        var path = _lab.WriteSet("set", runs.Dropped);
+
+        await _lab.ExecuteAsync($"""
+            CREATE FUNCTION public.refuse_commit() RETURNS trigger LANGUAGE plpgsql AS
+            $f$ BEGIN
+                IF EXISTS (SELECT 1 FROM public.audit_log WHERE event_type = '{CompanyRegisterSetLab.DeletedEventType}') THEN
+                    RAISE EXCEPTION 'refused by the test';
+                END IF;
+                RETURN NULL;
+            END $f$;
+            CREATE CONSTRAINT TRIGGER refuse_commit AFTER DELETE ON public.company_register
+            DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION public.refuse_commit();
+            """, Ct);
+        try
+        {
+            await Should.ThrowAsync<PostgresException>(() => Deleter().DeleteAsync(Forms, path, 5, 5, T0, Ct));
+        }
+        finally
+        {
+            await _lab.ExecuteAsync("DROP FUNCTION public.refuse_commit() CASCADE;", CancellationToken.None);
+        }
+
+        await AssertNothingChangedAsync(before);
+    }
+
+    // Program.cs cancels the run's token at Ctrl-C and at process exit.
+    [Fact]
+    public async Task ACancellationAfterTheAuditWrite_DoesNotStopTheCommit_AndTheOutcomeSaysDeleted()
+    {
+        await _lab.ResetAsync(Ct);
+        var runs = await _lab.SeedTwoRunsAsync(dropped: 5, kept: 3, Ct);
+        var path = _lab.WriteSet("set", runs.Dropped);
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var deleter = new CompanyRegisterSetDeleter(
+            _lab.ConnectionString,
+            new DateTimeProvider(),
+            (_, _, _) => cts.CancelAsync());
+
+        var outcome = await deleter.DeleteAsync(Forms, path, 5, 5, T0, cts.Token);
+
+        outcome.Result.ShouldBe(CompanyRegisterSetResult.Deleted);
+        (await _lab.CountWhereOrgNrInAsync("company_register", runs.Dropped, Ct)).ShouldBe(0);
+    }
+
     // DECLARED UNREACHABLE: the table lock excludes every other writer between the count and the
-    // DELETE, and no path in src/ deletes a row of the register inside this transaction. The hook breaks
-    // that invariant from inside the transaction, and this asserts only that the deletion then degrades
-    // safely: it refuses and nothing it did is committed.
+    // DELETE, and no migration puts a trigger on the register. The trigger here keeps one row from being
+    // deleted, and this asserts only that the deletion then degrades safely: it refuses and nothing it
+    // did is committed.
     [Fact]
     public async Task ADeleteThatAffectsOtherThanWasCounted_IsRolledBack_AndWritesNoAuditRow()
     {
@@ -230,10 +304,23 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         var deleter = new CompanyRegisterSetDeleter(
             _lab.ConnectionString,
             new DateTimeProvider(),
-            (_, _, _) => throw new InvalidOperationException("Not reached: the deletion refuses first."),
-            betweenCountAndDelete: (connection, transaction, ct) => DeleteOneAsync(connection, transaction, runs.Dropped[0], ct));
+            (_, _, _) => throw new InvalidOperationException("Not reached: the deletion refuses first."));
 
-        var outcome = await deleter.DeleteAsync(Forms, path, 5, 5, T0, Ct);
+        CompanyRegisterSetOutcome outcome;
+        await _lab.ExecuteAsync($"""
+            CREATE FUNCTION public.keep_one_row() RETURNS trigger LANGUAGE plpgsql AS
+            $f$ BEGIN IF OLD.organization_number = '{runs.Dropped[0]}' THEN RETURN NULL; END IF; RETURN OLD; END $f$;
+            CREATE TRIGGER keep_one_row BEFORE DELETE ON public.company_register
+            FOR EACH ROW EXECUTE FUNCTION public.keep_one_row();
+            """, Ct);
+        try
+        {
+            outcome = await deleter.DeleteAsync(Forms, path, 5, 5, T0, Ct);
+        }
+        finally
+        {
+            await _lab.ExecuteAsync("DROP FUNCTION public.keep_one_row() CASCADE;", CancellationToken.None);
+        }
 
         outcome.Result.ShouldBe(CompanyRegisterSetResult.Refused);
         outcome.Reason.ShouldBe(CompanyRegisterSetRefusal.AffectedDiffersFromExpected);
@@ -400,14 +487,5 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
     {
         (await _lab.ReadRegisterAsync(Ct)).ShouldBe(before);
         (await _lab.ReadDeletionAuditRowsAsync(Ct)).ShouldBeEmpty();
-    }
-
-    private static async Task DeleteOneAsync(DbConnection connection, DbTransaction transaction, string orgNr, CancellationToken ct)
-    {
-        await using var command = connection.CreateCommand();
-        command.Transaction = transaction;
-        command.CommandText = "DELETE FROM public.company_register WHERE organization_number = @orgNr;";
-        command.Parameters.Add(new NpgsqlParameter("orgNr", orgNr));
-        (await command.ExecuteNonQueryAsync(ct)).ShouldBe(1);
     }
 }

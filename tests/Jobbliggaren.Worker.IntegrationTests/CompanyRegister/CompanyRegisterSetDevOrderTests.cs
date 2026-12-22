@@ -52,22 +52,22 @@ public sealed class CompanyRegisterSetDevOrderTests(WorkerTestFixture fixture) :
         (await measurer.MeasureAsync(forms, formsPath, 5, T1, Ct)).Matched.ShouldBe(0);
 
         // The estates: the group-1 rows no later run delivered.
-        var exportedEstates = await exporter.ExportBeginningWith1Async(T1, expectedCount: 4, estatesPath, Ct);
+        var exportedEstates = await exporter.ExportBeginningWith1Async(T0, expectedCount: 4, estatesPath, Ct);
         exportedEstates.Result.ShouldBe(CompanyRegisterSetResult.Exported);
         exportedEstates.LatestSyncedAt.ShouldBe(T2);
         CompanyRegisterSet.Read(estatesPath, 4, estates).Set.ShouldNotBeNull().OrganizationNumbers.ShouldBe(runs.Estates);
 
-        var estatesBefore = await measurer.MeasureAsync(estates, estatesPath, 4, T1, Ct);
+        var estatesBefore = await measurer.MeasureAsync(estates, estatesPath, 4, T0, Ct);
         estatesBefore.Matched.ShouldBe(4);
         estatesBefore.MatchedDeregistered.ShouldBe(4);
         estatesBefore.SyncedAfterCutoff.ShouldBe(0);
         estatesBefore.BeginningWith1OutsideSet.ShouldBe(runs.Redelivered.Length);
 
-        var deletedEstates = await deleter.DeleteAsync(estates, estatesPath, 4, expectedCount: 4, T1, Ct);
+        var deletedEstates = await deleter.DeleteAsync(estates, estatesPath, 4, expectedCount: 4, T0, Ct);
         deletedEstates.Result.ShouldBe(CompanyRegisterSetResult.Deleted);
         deletedEstates.RowsDeleted.ShouldBe(4);
 
-        var estatesAfter = await measurer.MeasureAsync(estates, estatesPath, 4, T1, Ct);
+        var estatesAfter = await measurer.MeasureAsync(estates, estatesPath, 4, T0, Ct);
         estatesAfter.Matched.ShouldBe(0);
         estatesAfter.BeginningWith1OutsideSet.ShouldBe(runs.Redelivered.Length);
 

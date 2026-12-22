@@ -905,7 +905,7 @@ the operation must find.
 | 0 | `Exported`, `Measured`, `Deleted` | Done. After `Deleted`, read `vacuumed`: `false` means the rows are gone and the table was not vacuumed by this run. |
 | 3 | `Refused` | A condition did not hold; `reason` names it. Nothing was written. Do not change a number to make it pass: stop and ask Klas with the counts. |
 | 4 | `LockNotAvailable` | Another session held the table (a sync, ANALYZE, autovacuum). Nothing was written. Run it again. |
-| 1 | `Failed` | `errorType` names the exception. Nothing is committed unless the line says `Deleted`. |
+| 1 | `Failed` | `errorType` names the exception. |
 
 A deletion refuses when a row of the set was synced after the cutoff (a later run fetched that
 organisation number again, so the row is no longer one of these), when the rows it would delete
@@ -929,7 +929,7 @@ either is printed.
 - **On the box** a file is in a directory on `/run` (`findmnt -no FSTYPE /run` says `tmpfs`), mode
   `0700`, mounted into the container as one read-only file, for its step only.
 - **Each dev copy outlives its box step**: until 40 days after its box deletion, the time a backup
-  of the box taken before the deletion can still hold the rows (`backup-restore.md` §1). Those
+  of the box taken before the deletion can still hold the rows (`backup-restore.md` §4 Retention). Those
   dates and the directory have one home, the SCB entry of
   `docs/runbooks/gdpr-processing-register.md`; its reader is Klas.
 

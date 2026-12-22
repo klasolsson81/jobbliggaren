@@ -1,5 +1,4 @@
 using System.Globalization;
-using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
@@ -23,8 +22,7 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyRegister;
 /// <para>The state the operations exist for is the one complete runs leave: a first run at
 /// <see cref="T0"/> stores the rows of every form, a later run at <see cref="T1"/> fetches only the
 /// forms it still fetches and marks the rest Deregistered, so those keep the stamp <see cref="T0"/>.
-/// That is the state on the box after the forms 21 and 22 stopped being fetched. The estates' set
-/// (organisation numbers in group 1) is the rows of that group a later complete run did not deliver,
+/// The estates' set (organisation numbers in group 1) is the rows of that group a later complete run did not deliver,
 /// so their <c>synced_at</c> is an earlier run's (<see cref="SeedEstatesAsync"/>, and
 /// <see cref="SeedThreeRunsAsync"/> for both sets on one table).</para>
 ///
@@ -151,7 +149,7 @@ internal sealed class CompanyRegisterSetLab : IDisposable
     }
 
     /// <summary>
-    /// Both sets on one table, as on the box: a complete run at <see cref="T0"/> stores the estates
+    /// Both sets on one table: a complete run at <see cref="T0"/> stores the estates
     /// and every row still delivered; a complete run at <see cref="T1"/> stores the forms 21 and 22 and
     /// every row still delivered, so the estates are Deregistered at <see cref="T0"/>; a complete run
     /// at <see cref="T2"/> no longer fetches the two forms, so their rows are Deregistered at
@@ -235,13 +233,6 @@ internal sealed class CompanyRegisterSetLab : IDisposable
         var watch = CompanyWatch.Follow(Guid.NewGuid(), OrganizationNumber.Create(orgNr).Value, new FixedClock(T1)).Value;
         db.CompanyWatches.Add(watch);
         await db.SaveChangesAsync(ct);
-    }
-
-    /// <summary>The audit row a deletion writes, through the auditor production builds.</summary>
-    internal async Task RecordThroughTheSystemAuditorAsync(SystemAuditEvent evt, CancellationToken ct)
-    {
-        await using var scope = _fixture.Services.CreateAsyncScope();
-        await scope.ServiceProvider.GetRequiredService<ISystemEventAuditor>().RecordAsync(evt, ct);
     }
 
     internal async Task<IReadOnlyList<RegisterRow>> ReadRegisterAsync(CancellationToken ct)

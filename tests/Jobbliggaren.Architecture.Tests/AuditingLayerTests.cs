@@ -277,10 +277,10 @@ public class AuditingLayerTests
             // of its own for each row. It is not a job and takes no scope's services; the replay's own
             // container registers no auditor (CvImportReplayCompositionTests).
             "CvImportReplayAuditTrail",
-            // #2403 (ADR 0198 Amendment 2026-12-15 point 6) — the deletion of the stored rows of legal
-            // forms 21 and 22 builds the auditor by hand on the context that holds its transaction, so
-            // its one System.CompanyRegisterRowsDeleted row commits with the DELETE or not at all. It
-            // is reached from the Migrate modes only (CompanyRegisterSetBoundaryTests).
+            // #2403 (ADR 0198 Amendment 2026-12-15 (2)) — the deletion of stored rows by set file
+            // builds the auditor by hand on the context that holds its transaction, so its one
+            // System.CompanyRegisterRowsDeleted row commits with the DELETE or not at all. It is
+            // reached from the Migrate modes only (CompanyRegisterSetBoundaryTests).
             "CompanyRegisterSetDeleter",
         };
         var unauthorized = consumers.Where(c => !allowed.Contains(c)).ToList();

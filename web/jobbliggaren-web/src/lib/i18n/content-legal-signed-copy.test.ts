@@ -171,6 +171,16 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
 ];
 
+// SCB's advertising block (#2403). security-auditor ruled this wording (2026-12-15); the published text is a condition
+// for the register sync's activation.
+const SCB_ADVERTISING_BLOCK: ReadonlyArray<{ key: string; sv: string; en: string }> = [
+  {
+    key: "terms.sections.4.paragraphs.3",
+    sv: "Uppgifterna om företag kommer från SCB:s företagsregister, där ett företag kan ha reklamspärr, det vill säga ha avsagt sig marknadsföring via post, e-post och telefon. Eftersom vi inte visar vilka företag som har reklamspärr får du inte använda uppgifterna för att marknadsföra varor eller tjänster till företagen via post, e-post eller telefon.",
+    en: "The company data comes from Statistics Sweden's business register, where a company can have an advertising block, meaning that it has opted out of marketing by post, email and telephone. Because we do not show which companies have an advertising block, you may not use the data to market goods or services to the companies by post, email or telephone.",
+  },
+];
+
 const WITHDRAWN_BY_BACKUP_VERSIONING: ReadonlyArray<{ catalogue: unknown; locale: string; claim: string }> = [
   { catalogue: sv, locale: "sv", claim: "Efter nästa lyckade nattliga säkerhetskopiering går dina krypterade uppgifter därför inte heller att läsa i de äldre kopiorna." },
   { catalogue: sv, locale: "sv", claim: "Dina övriga uppgifter finns kvar i kopiorna av databasen tills dessa har raderats." },
@@ -246,6 +256,13 @@ describe("content-legal backup recipient and retention (#197)", () => {
 
   it.each(WITHDRAWN_BY_BACKUP_VERSIONING)("$locale no longer says \"$claim\"", ({ catalogue, claim }) => {
     expect(JSON.stringify(catalogue)).not.toContain(claim);
+  });
+});
+
+describe("content-legal SCB advertising block (#2403)", () => {
+  it.each(SCB_ADVERTISING_BLOCK)("$key stands whole in sv and en", ({ key, sv: s, en: e }) => {
+    expect(read(sv, key)).toBe(s);
+    expect(read(en, key)).toBe(e);
   });
 });
 

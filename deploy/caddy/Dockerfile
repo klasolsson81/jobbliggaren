@@ -64,15 +64,21 @@ FROM caddy:2-builder-alpine AS build
 #
 # klauspost/compress is raised again for CVE-2026-116591 (HIGH, in its zstd package), fixed in
 # v1.20.2. Trivy measured v1.18.7 in the published image on 2026-12-11.
+#
+# Trivy measured two more HIGH in this build's binary on 2026-12-21: chi v5.2.5
+# (GHSA-rjr7-jggh-pgcp, client IP spoofing through its RealIP middleware), fixed in v5.3.0, and
+# x/net v0.62.0 (CVE-2026-97044, a denial of service), fixed in v0.64.0. chi's v5 root carries Go
+# files, so it binds as is.
 RUN mkdir -p /out \
     && xcaddy build v2.11.4 \
       --output /out/caddy \
       --with golang.org/x/text@v0.39.0 \
       --with google.golang.org/grpc@v1.83.2 \
       --with golang.org/x/crypto/bcrypt@v0.55.0 \
-      --with golang.org/x/net/http2@v0.62.0 \
+      --with golang.org/x/net/http2@v0.64.0 \
       --with github.com/klauspost/compress@v1.20.2 \
-      --with github.com/go-jose/go-jose/v4@v4.1.6
+      --with github.com/go-jose/go-jose/v4@v4.1.6 \
+      --with github.com/go-chi/chi/v5@v5.3.0
 
 FROM caddy:2-alpine AS runtime
 

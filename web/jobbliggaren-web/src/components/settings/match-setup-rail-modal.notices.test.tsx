@@ -330,6 +330,16 @@ describe("Matchning och e-post — the rail and Granska mirror the step", () => 
     expect(railItem(STEP)).toHaveTextContent("Båda av");
   });
 
+  it("opens every step at its top, however far down the last one was scrolled", async () => {
+    const user = userEvent.setup();
+    renderModal(BOTH_ON);
+    const body = () => document.querySelector<HTMLElement>(".jp-wizard__body")!;
+    await user.click(railItem("Granska"));
+    body().scrollTop = 134;
+    await user.click(railItem(STEP));
+    expect(body().scrollTop).toBe(0);
+  });
+
   it("follows a change made through Ändra", async () => {
     const user = userEvent.setup();
     renderModal(BOTH_ON);

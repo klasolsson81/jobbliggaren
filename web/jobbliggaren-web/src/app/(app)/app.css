@@ -1201,12 +1201,11 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   border-radius: 0;
 }
 
-/* While the save chain runs (#2404, ADR 0204) the rail rows, Tillbaka, Hoppa över, Ändra and the
+/* While the save chain runs (#2404, ADR 0204) the rail rows, Tillbaka, Ändra and the
    primary button are aria-disabled, never disabled: a focused control that turns disabled drops
    focus to <body> (DESIGN.md §6, #1391). The look is .jp-btn[aria-disabled="true"]'s. */
 .jp-wizard--rail [data-slot="button"][aria-disabled="true"],
 .jp-wizard--rail .jp-wizard__railitem[aria-disabled="true"],
-.jp-wizard--rail .jp-wizard__skip[aria-disabled="true"],
 .jp-wizard--rail .jp-wizard__editlink[aria-disabled="true"] {
   opacity: 0.55;
   cursor: not-allowed;
@@ -1579,6 +1578,9 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   }
   .jp-wizard__mobileprog {
     display: flex;
+  }
+  .jp-wizard__stepcounter {
+    text-wrap: balance;
   }
   .jp-wizard__stepcounter-name {
     display: inline;

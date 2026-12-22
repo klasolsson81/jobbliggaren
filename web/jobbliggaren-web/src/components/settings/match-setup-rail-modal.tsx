@@ -134,7 +134,6 @@ function stepFrom(step: WizardStep, delta: number): WizardStep | undefined {
   return WIZARD_STEPS[WIZARD_STEPS.indexOf(step) + delta];
 }
 
-/** The only places the guide links to. Each leaves through the host's `onLeave` (ADR 0204). */
 export type WelcomeLeaveHref =
   | typeof MATCH_SETTINGS_HREF
   | typeof MINA_SIDOR_HREF.notiser;
@@ -189,10 +188,6 @@ interface MatchSetupRailModalProps {
    * is: a default of "off" would show a user who has consented a switch that says otherwise.
    */
   readonly persistedNotices: PersistedNotices;
-  /**
-   * Leaves the guide for one of its links. The host closes the dialog, marks the welcome seen and
-   * then navigates, so a link never brings the guide back on the next visit.
-   */
   readonly onLeave: (href: WelcomeLeaveHref) => void;
   /** Starta på ett visst steg (default Start). */
   readonly initialStep?: RailStep;
@@ -585,7 +580,6 @@ export function MatchSetupRailModal({
   // "Hoppa över det här steget" (Yrken till Matchning och e-post) går framåt utan att röra draften.
   // På Start stänger "Gör det senare" utan att spara (skip är aldrig destruktivt).
   function onSkip() {
-    if (isSaving) return;
     if (step === STEP_START) {
       onOpenChange(false);
       return;
@@ -895,7 +889,7 @@ export function MatchSetupRailModal({
                 )}
               </div>
 
-              <div className="jp-wizard__body">
+              <div key={step} className="jp-wizard__body">
                 <section role="group" aria-label={currentTitle(step)}>
                   {step === STEP_START && (
                     <div className="jp-wizard__start">
@@ -1203,7 +1197,6 @@ export function MatchSetupRailModal({
                     type="button"
                     className="jp-wizard__skip"
                     onClick={onSkip}
-                    aria-disabled={isSaving || undefined}
                   >
                     {step === STEP_START
                       ? t("nav.gorSenare")

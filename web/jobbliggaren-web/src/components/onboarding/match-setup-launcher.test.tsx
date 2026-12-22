@@ -106,6 +106,13 @@ describe("MatchSetupLauncher", () => {
     expect(replace).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
   });
+  it("leaves through a link also when the mark fails", async () => {
+    const user = userEvent.setup();
+    markSeen.mockRejectedValue(new Error("offline"));
+    render(<MatchSetupLauncher request="welcome" data={data} />);
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    await vi.waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/mina-sidor/notiser"));
+  });
   it("preserves the opening's data and mounted receipt when profile revalidation removes eligibility", async () => {
     const user = userEvent.setup();
     const view = render(<MatchSetupLauncher request="resume" data={data} />);

@@ -10,6 +10,15 @@ cmd=$(jq -er '.tool_input.command // ""' 2>/dev/null) || {
 }
 [ -n "$cmd" ] || exit 0
 
+# The body of a heredoc is text and not commands, unless a shell reads it.
+cmd=$(printf '%s\n' "$cmd" | tr -d '\r' | awk '
+  end != "" { line = $0; sub(/^\t+/, "", line); if (line == end) end = ""; else if (shell) print; next }
+  { print }
+  match($0, /<<-?[ \t]*["\047]?[A-Za-z_][A-Za-z0-9_]*/) {
+    end = substr($0, RSTART, RLENGTH); gsub(/[^A-Za-z0-9_]/, "", end)
+    shell = ($0 ~ /(^|[;&|( \t\/])(ba|z|da)?sh([ \t]|$)/)
+  }')
+
 # One line per command position: newlines and separators start a new command.
 # `bare` drops quoted text, so a commit message or a remote ssh command does not match.
 # `flat` unquotes text without separators, so rm -rf "/" still matches.
@@ -23,7 +32,7 @@ block() {
 }
 has() { printf '%s' "$1" | grep -qiE -- "$2"; }
 
-start='(^|[;&|({])[[:space:]]*'
+start='(^|[;&|({])[[:space:]]*((timeout([[:space:]]+(-[^[:space:]]+|[0-9.]+[smhd]?))+|env|nohup|time|command|xargs([[:space:]]+-[^[:space:]]+)*)[[:space:]]+)*'
 end='([[:space:];&|)}]|$)'
 
 # The root, a drive, the home folder, the user folders, Windows or the main copy itself,
@@ -53,7 +62,7 @@ has "$bare" "(iex|Invoke-Expression)[^;|]*(iwr|irm|Invoke-WebRequest|Invoke-Rest
   && block "downloading a script straight into a shell"
 
 git="${start}git([[:space:]]+(-C|-c)[[:space:]]+[^[:space:]]+)*[[:space:]]+"
-has "$bare" "${git}push([[:space:]][^;&|]*)?[[:space:]](--force|--force-with-lease(=[^[:space:]]*)?|-f|\+[^[:space:]]+)${end}" \
+has "$bare" "${git}push([[:space:]][^;&|]*)?[[:space:]](--force|--force-with-lease(=[^[:space:]]*)?|-[a-z]*f[a-z]*|\+[^[:space:]]+)${end}" \
   && block "force push"
 has "$bare" "${git}reset[[:space:]][^;&|]*--hard[[:space:]]+(origin|upstream)/" && block "hard reset to a remote branch"
 has "$bare" "${git}clean[[:space:]]+[^;&|]*-[a-z]*f" && ! has "$bare" "${git}clean[[:space:]]+[^;&|]*(-[a-z]*n|--dry-run)" \

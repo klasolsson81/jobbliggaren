@@ -11,17 +11,18 @@ everything in it is given as environment variables in the shell that starts the 
 ```bash
 # Values come from the MAIN checkout's gitignored files — never echo them.
 PW=$(grep -E '^POSTGRES_PASSWORD_DEV=' C:/DOTNET-UTB/JobbPilot/.env | head -1 | cut -d= -f2- | tr -d '\r')
-MK=$(sed -n 's/.*"LocalMasterKeyBase64"\s*:\s*"\([^"]*\)".*/\1/p' C:/DOTNET-UTB/JobbPilot/src/Jobbliggaren.Api/appsettings.Local.json)
-PEPPER=$(sed -n 's/.*"PepperBase64"\s*:\s*"\([^"]*\)".*/\1/p' C:/DOTNET-UTB/JobbPilot/src/Jobbliggaren.Api/appsettings.Local.json)
+LOCAL=C:/DOTNET-UTB/JobbPilot/src/Jobbliggaren.Api/appsettings.Local.json
+key() { jq -er "$1" "$LOCAL" | tr -d '\r'; }
 export ConnectionStrings__Postgres="Host=localhost;Port=5435;Database=jobbliggaren;Username=jobbliggaren;Password=$PW"
-export FieldEncryption__Provider=Local
-export FieldEncryption__LocalMasterKeyBase64="$MK"   # required for BOTH Api and Worker
-# The Api refuses to start without the pepper. It must also be the main copy's value.
-export AuditPseudonymization__PepperBase64="$PEPPER"
+# The Api and the Worker both refuse to start without these four.
+export FieldEncryption__LocalMasterKeyBase64="$(key .FieldEncryption.LocalMasterKeyBase64)"
+export AuditPseudonymization__PepperBase64="$(key .AuditPseudonymization.PepperBase64)"
+export CompanyWatchPseudonymization__PepperBase64="$(key .CompanyWatchPseudonymization.PepperBase64)"
+export CvReviewFingerprintPseudonymization__PepperBase64="$(key .CvReviewFingerprintPseudonymization.PepperBase64)"
 ```
 
-- **The master key must be the main copy's.** It wrapped every existing user key, and a new
-  one cannot open them. Never echo the values, and never save them in a file.
+- **The master key and the peppers must be the main copy's.** The master key wrapped every
+  existing user key, and a new one cannot open them. Never echo the values, and never save them in a file.
 - The `${...}` placeholder in `appsettings.Development.json` is not expanded: without
   `ConnectionStrings__Postgres` the start fails with 28P01.
 - A running Api or Worker locks its own `bin/`. Stop both before committing C# changes.

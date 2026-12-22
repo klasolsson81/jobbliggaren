@@ -957,7 +957,7 @@ jobs:
       # audit at auto-merge*. Delivering findings into a channel this repo has
       # already certified as unread would build the empty signal, so the guard is
       # not the alarm: it is the always-current measurement `security-auditor`
-      # consults, per its own trigger list and CLAUDE.md §9.2
+      # consults, per its own trigger list and CLAUDE.md §9.6
       # (senior-cto-advisor 2026-07-30).
       #
       # TWO AUDIT FILES, both with the ignore list REMOVED, and neither taken in

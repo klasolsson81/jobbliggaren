@@ -39,7 +39,7 @@ a moment. Add first, and remove in a later release.
 - Names in `snake_case`: `ix_<table>_<columns>`, `uq_`, `fk_`, `ck_`. Time is
   `timestamp with time zone`.
 - Personal data: decide retention and soft delete (`deleted_at` with a query filter), and
-  make sure the erasure cascade reaches it.
+  make sure `AccountHardDeleter` reaches it. `ErasureCascadeRegistry` is the recruiter's path.
 - Concurrency uses the system column `xmin` as a token. Never add a `row_version` column.
 - `NOT NULL` on a table with rows needs a default or a backfill first.
 - Computed columns: `HasComputedColumnSql(..., stored: true)`. Written as raw SQL, the model

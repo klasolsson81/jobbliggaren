@@ -21,8 +21,10 @@ line and kind.
 
 ## Areas
 
-1. **Personal data.** Purpose, legal basis, minimisation, retention, and erasure: does the
-   Art. 17 cascade reach a new column or table (`ErasureCascadeRegistry`)? High-sensitivity
+1. **Personal data.** Purpose, legal basis, minimisation, retention, and erasure. A user's own
+   data goes when the account does (`AccountHardDeleter`, guarded by
+   `AccountHardDeleteCascadeFitnessTests`). A recruiter's request is another path
+   (`ErasureCascadeRegistry`). Does each reach a new column or table? High-sensitivity
    fields are encrypted through `IDataKeyProvider`. A new kind of data needs a row in the
    processing register and maybe a policy change, which is Klas's to approve. An organisation
    number of a sole trader is a personnummer. Referees in a CV and recruiters in an ad are

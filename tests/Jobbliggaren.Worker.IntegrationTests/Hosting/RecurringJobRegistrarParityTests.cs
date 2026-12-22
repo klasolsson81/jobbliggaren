@@ -211,6 +211,40 @@ public class RecurringJobRegistrarParityTests
     }
 
     [Fact]
+    public async Task StartAsync_TheRegisterSyncRunsWeeklyByDefault_SoTheCardsOverdueLimitMeansOneMissedRunAndADay()
+    {
+        // #2403. The card calls the register row overdue after 8 days: one cadence of this cron plus a day. The options
+        // carry the shipped default, never a literal here; compose sets no other cadence (DeployComposeScbRegisterTests).
+        var manager = Substitute.For<IRecurringJobManager>();
+        var registrar = new RecurringJobRegistrar(
+            manager,
+            Options.Create(new ScbRegisterOptions()),
+            Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
+            Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
+            Options.Create(new CompanyWatchCriterionScanOptions()),
+            Options.Create(new ClassifyJuniorJobAdsOptions()),
+            NullLogger<RecurringJobRegistrar>.Instance);
+
+        await registrar.StartAsync(CancellationToken.None);
+
+        var call = manager.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IRecurringJobManager.AddOrUpdate))
+            .Single(c => (string)c.GetArguments()[0]! == RecurringJobIds.SyncScbCompanyRegister);
+        // Minute and hour fixed, any day of the month, any month, one weekday: a period of exactly seven days.
+        var fields = ((string)call.GetArguments()[2]!).Split(' ');
+        fields.Length.ShouldBe(5);
+        int.TryParse(fields[0], out _).ShouldBeTrue();
+        int.TryParse(fields[1], out _).ShouldBeTrue();
+        fields[2..4].ShouldBe(["*", "*"]);
+        fields[4].ShouldBe("6"); // Saturday
+        var period = TimeSpan.FromDays(7);
+
+        ServiceObservationLimits.CompanyRegisterOverdueAfter.ShouldBe(period + TimeSpan.FromDays(1));
+        // Two periods fit in the window, so a single missed week reads as overdue and never as nothing recorded.
+        ServiceObservationLimits.CompanyRegisterWindow.ShouldBeGreaterThan(2 * period);
+    }
+
+    [Fact]
     public async Task StartAsync_FeedsTheMaterialisationJobItsOwnCron_AndItsOwnWorkerType()
     {
         // #1681 (ADR 0139) — Major 3's REAL home. The id-parity tests above deliberately read only the

@@ -1,7 +1,7 @@
 # ADR 0198 — The company register's weekly SCB sync reads SCB's API-key API one legal form at a time on SCB's cursor: ADR 0091's certificate channel, quota basis, exclusion set and count-then-slice traversal are replaced, a 401, 403 or 429 stops the whole run, and what the guards cannot see is named
 
 **Date:** 2026-12-15
-**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-15 (#2403): the form of the advertising-block information is decided; see the Amendment on it, after that one. Amended 2026-12-22 (#2403): stored rows are deleted by set file; see *Amendment 2026-12-15 (2)* at the end.
+**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-15 (#2403): the form of the advertising-block information is decided; see the Amendment on it, after that one. Amended 2026-12-22 (#2403): stored rows are deleted by set file; see *Amendment 2026-12-15 (2)*. Amended 2026-12-22 (#2403): what the box needs before the sync is switched on there; see *Amendment 2026-12-22* at the end.
 **Deciders:** Klas Olsson (controller and product owner: issue #2403, and the SCB terms he accepted at the BankID registration on 2026-09-30 and supplied in the chat on 2026-12-14) ·
 `senior-cto-advisor` (plan-round verdicts 0–9 and the addendum of 2026-12-14, `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`; verdict 8 chose this form; report-only, local and gitignored) ·
 `security-auditor` (the plan read with conditions B1–B6 and M1–M6, `docs/reviews/2026-12-14-2403-plan-security-auditor.md`; the answer on the count paths, `docs/reviews/2026-12-14-2403-plan-security-auditor-b2-clarification.md`; the terms review, `docs/reviews/2026-12-14-2403-terms-review-security-auditor.md`; all local and gitignored) ·
@@ -381,7 +381,13 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
    - Table, measured 2026-12-22 before the deletions: 1 205 452 rows. Afterwards 1 195 236 rows.
    - Member rows without a register row, measured 2026-12-22 before the deletions: 0. Afterwards 0, both directly after the deletions and after the materialisation of 2026-12-22.
 
-10. **Box**, entered per set when done: the date; the frozen copy's last stamp as read on the box; set size; matched, of them Active; deleted; member rows without a register row after the next materialisation. No box step has been run as of 2026-12-22. A box step also needs an `ops`-profile compose service that mounts one file read-only; the PR that carries this amendment does not add it, since it changes nothing under `deploy/`.
+10. **Box**, entered per set when done: the date; the frozen copy's last stamp as read on the box; set size; matched, of them Active; deleted; member rows without a register row after the next materialisation. A box step runs in the `ops`-profile compose service `company-register-set` (PR #2440).
+
+    Both sets were deleted on 2026-12-22, 17:14 to 17:15 UTC, each after Klas had confirmed its measured count. The frozen copy's last stamp, read on the box: `2026-07-11 06:30:07.183651+00`.
+    - (a) Set size 8 046; matched 7 973 (6 855 Active, 1 118 Deregistered); deleted 7 973; afterwards matched 0. One audit row, run id `be22e539-19aa-40c2-aab9-6679a5ff0caf`, and the table vacuumed.
+    - (b) Set size 2 170; matched 2 170 (2 070 Active, 100 Deregistered); deleted 2 170; afterwards matched 0. 313 rows beginning with 1 are outside the set and stay (point 1). One audit row, run id `143bf6d5-0d37-4d0a-a56e-262d2cce7451`, and the table vacuumed.
+    - Table: 1 066 938 rows before, 1 056 795 after.
+    - Member rows without a register row: 0 directly afterwards. **Owed:** the same check after the materialisation of 2026-12-23 05:30 UTC.
 
 ### Implementation
 
@@ -390,3 +396,31 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 - The sync still never hard-deletes (ADR 0091 D7). The Purge is the one place `company_register` is hard-deleted from. Its audit row: ADR 0035, amendment 2026-12-22.
 - The boundary is pinned by `CompanyRegisterSetBoundaryTests` (who reaches the Purge, which file may delete from the register, no logging surface), `ScbCompanyRegisterLayerTests` (the public types) and `AuditingLayerTests` (the auditor's consumers).
 - The tool checks the counts it is given. That every row of (b) is found on the box (point 3) is a step of the procedure, not of the code.
+
+---
+
+## Amendment 2026-12-22 — what the box needs before the sync is switched on there (#2403)
+
+**Status:** Accepted 2026-12-22 (amendment to ADR 0198). It answers D12's first bullet, "The box's activation", and supersedes, in D8, "Nothing under `deploy/` changes in this change and no key is on the box; how the box would hold it is the activation's (D12)" and, in the Context's point 5, "Nothing under `deploy/` changes and no key is on the box". ADR 0198 remains **Accepted**.
+**Source:** Klas's GO for this change and, in advance and conditional on every other condition, for the activation (2026-12-15, session of #2403). `security-auditor`'s condition M4 (`docs/reviews/2026-12-14-2403-plan-security-auditor.md`), `senior-cto-advisor`'s verdict 6 (`docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`) and `dotnet-architect`'s design of the visible surface (`docs/reviews/2026-12-22-2403-activation-channel-dotnet-architect.md`); all local and gitignored.
+
+1. **A merge switches nothing on.** The switch, the key's pointer and its expiry date are three lines in the box's `deploy/.env`. The compose defaults are `false` and empty, and with no line set the Worker makes no call and reads no key. `DeployComposeScbRegisterTests` pins the defaults.
+2. **The key's placement.** The key reaches the worker alone, as a file on `tmpfs` in the directory only the worker mounts, through the `_FILE` seam of D8. It is never in the secrets that api shares, and never a value in `.env` or in an environment. Klas types it at the inject script's prompt. The script asks for it only when the box is configured for it or when he asks for the prompt, says nothing about what was typed, and asks again after a reboot. Its `--check` fails when the box is configured for a key that is not there.
+3. **Expiry.** The key is valid for two years from its issue. The date's home is the key's row in `docs/runbooks/master-key-ops.md` §2, with Klas as reader. Renewal and what is done on a suspected exposure are `docs/runbooks/scb-live-population.md` §10.
+4. **A sync that stops is visible to Klas.** A run that ended badly, a run that has not been completed when it should have been, and an approaching expiry are shown and warned about on `/admin`. The design, its limits and what it does not reach are ADR 0159, Amendment 2026-12-22. Nothing is sent to him.
+5. **The conditions from outside the code**, as they stand on 2026-12-22:
+   - A key issued to a person may run on a rented server: SCB has answered yes, by e-mail to Klas on 2026-09-30. He holds the e-mail (stated by him 2026-12-15).
+   - SCB is an independent controller for the disclosure and no processor of ours: confirmed by Klas as controller on 2026-12-15. This answers the pending confirmation in D11.
+   - The DPIA addendum: approved by Klas on 2026-12-15 and signed by `security-auditor`. This answers D12's last bullet.
+   - The form of the advertising-block information: one paragraph in the terms of use, live on 2026-12-22 (the amendment on it above).
+   - The source line on `/foretag/bevakade`: delivered in PR #2433 (#2411).
+   - **Inside the EU** (D11, terms line 60): the server is a Netcup virtual server in Nuremberg (`docs/runbooks/backup-restore.md`). Read on the box on 2026-12-22: the hardware vendor is `netcup`, and its outbound traffic is seen as German and enters the nearest network edge in Frankfurt. The backup bucket is in Scaleway's region `fr-par` (`backup-restore.md` §4).
+6. **The first run on the box**, entered when it has been made: the date of the switch; the run's completion time; rows upserted and deregistered; the four exclusion counts, the misrouted rows and the failed forms; the personnummer check; the member check after the next materialisation. As of this amendment the sync has not been switched on.
+
+### What stays open
+
+- The first run on the box has no earlier run to be compared with, so the relative floor does not guard it (D6 and ADR 0091's floors). The absolute floor, the completeness checks and the filter gate do.
+- The Worker's memory during a run is not measured in a container with the box's limit.
+- That SCB withdraws a key on request, and how, is not tried.
+
+The procedure, with the pre-flight's conditions and how each is measured, is `docs/runbooks/scb-live-population.md` §10 and is not repeated here.

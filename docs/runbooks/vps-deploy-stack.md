@@ -1075,9 +1075,13 @@ rows can stay: they match only this app's subject ids.
 `/run/jobbliggaren/api-secrets`, which only api mounts. Placing, rotating and removing it are `admin-email.md`'s, not this
 section's.
 
-**The DMARC mailbox password** (#1981 PR 4a, ADR 0185) is the one worker-only secret, in
+**The DMARC mailbox password** (#1981 PR 4a, ADR 0185) is a worker-only secret, in
 `/run/jobbliggaren/worker-secrets`, which only the worker mounts. Placing, rotating and removing it, and the egress rule it
 needs, are `admin-email.md`'s too.
+
+**SCB's register API key** (#2403, ADR 0198) is the other worker-only secret, in the same directory. Placing, renewing and
+removing it, and switching the sync on and off, are `scb-live-population.md` §10's. It needs no egress rule of its own:
+`jbl-egress` already allows TCP 443 (`vps-base-hardening.md` §6.3).
 
 ## 3e. Image retention (#2016, ADR 0149)
 

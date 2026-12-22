@@ -9,7 +9,7 @@ namespace Jobbliggaren.Application.UnitTests.Admin.ServiceObservations;
 
 /// <summary>
 /// The handler is a function of the reader, the clock and the options (#1982, ADR 0159), and what leaves it is made of
-/// states, instants, one count and three limits. The wire tests serialise the DTO the way the Api does
+/// states, instants, one count, one date and the limits. The wire tests serialise the DTO the way the Api does
 /// (<c>JsonSerializerDefaults.Web</c>) and pin the key set per state, so a field that is added to a row by accident
 /// fails here before it reaches a browser.
 /// </summary>
@@ -27,12 +27,17 @@ public sealed class GetServiceObservationQueryHandlerTests
     private static ServiceObservationSnapshot Healthy() => new(
         SourceSample.Of(Now.AddSeconds(-4), new WorkerObservation(true, Now.AddSeconds(-9), Now.AddHours(-1))),
         SourceSample.Of(Now.AddSeconds(-4), true),
-        SourceSample.Of(Now.AddSeconds(-4), new ImportObservation(new StreamImportRun(Now.AddMinutes(-6), 1))));
+        SourceSample.Of(Now.AddSeconds(-4), new ImportObservation(new StreamImportRun(Now.AddMinutes(-6), 1))),
+        SourceSample.Of(Now.AddSeconds(-4), new CompanyRegisterObservation(
+            new CompanyRegisterRun(Now.AddDays(-2), CompanyRegisterRunOutcome.SweepWithheld))));
+
+    private static IOptions<CompanyRegisterObservationOptions> RegisterOn() => Options.Create(
+        new CompanyRegisterObservationOptions { SyncEnabled = "true", KeyExpiresAt = "2028-09-30" });
 
     private static async Task<JsonElement> WireAsync(ServiceObservationSnapshot snapshot)
     {
         var handler = new GetServiceObservationQueryHandler(
-            new FixedReader(snapshot), new MutableClock(Now), Options.Create(new ServiceObservationOptions()));
+            new FixedReader(snapshot), new MutableClock(Now), Options.Create(new ServiceObservationOptions()), RegisterOn());
         var dto = await handler.Handle(new GetServiceObservationQuery(), TestContext.Current.CancellationToken);
         return JsonSerializer.SerializeToElement(dto, Web);
     }
@@ -49,7 +54,7 @@ public sealed class GetServiceObservationQueryHandlerTests
     public async Task Handle_JudgesTheNewestSnapshotAgainstTheInjectedClock()
     {
         var handler = new GetServiceObservationQueryHandler(
-            new FixedReader(Healthy()), new MutableClock(Now), Options.Create(new ServiceObservationOptions()));
+            new FixedReader(Healthy()), new MutableClock(Now), Options.Create(new ServiceObservationOptions()), RegisterOn());
 
         var dto = await handler.Handle(new GetServiceObservationQuery(), TestContext.Current.CancellationToken);
 
@@ -57,6 +62,8 @@ public sealed class GetServiceObservationQueryHandlerTests
         dto.BackgroundJobs.State.ShouldBe(WorkerProcessState.Alive);
         dto.VolatileStore.State.ShouldBe(VolatileStoreState.Reachable);
         dto.JobImport.State.ShouldBe(StreamImportState.Recorded);
+        dto.CompanyRegister.State.ShouldBe(CompanyRegisterSyncState.Recorded);
+        dto.CompanyRegisterKey.State.ShouldBe(CompanyRegisterKeyState.Valid);
     }
 
     [Fact]
@@ -64,7 +71,7 @@ public sealed class GetServiceObservationQueryHandlerTests
     {
         var handler = new GetServiceObservationQueryHandler(
             new FixedReader(Healthy()), new MutableClock(Now),
-            Options.Create(new ServiceObservationOptions { SampleIntervalSeconds = 10, StaleAfterSeconds = 45 }));
+            Options.Create(new ServiceObservationOptions { SampleIntervalSeconds = 10, StaleAfterSeconds = 45 }), RegisterOn());
 
         var dto = await handler.Handle(new GetServiceObservationQuery(), TestContext.Current.CancellationToken);
 
@@ -78,10 +85,13 @@ public sealed class GetServiceObservationQueryHandlerTests
 
         Names(body).ShouldBe([
             "staleAfterSeconds", "workerAliveWithinSeconds", "importOverdueAfterSeconds",
-            "backgroundJobs", "volatileStore", "jobImport"]);
+            "companyRegisterOverdueAfterSeconds",
+            "backgroundJobs", "volatileStore", "jobImport", "companyRegister", "companyRegisterKey"]);
         Names(body.GetProperty("backgroundJobs")).ShouldBe(["state", "sampledAt", "heartbeatAt"]);
         Names(body.GetProperty("volatileStore")).ShouldBe(["state", "sampledAt"]);
         Names(body.GetProperty("jobImport")).ShouldBe(["state", "sampledAt", "lastRunAt", "errors"]);
+        Names(body.GetProperty("companyRegister")).ShouldBe(["state", "sampledAt", "lastRunAt", "outcome"]);
+        Names(body.GetProperty("companyRegisterKey")).ShouldBe(["state", "expiresAt"]);
     }
 
     [Fact]
@@ -96,6 +106,9 @@ public sealed class GetServiceObservationQueryHandlerTests
         body.GetProperty("staleAfterSeconds").GetInt32().ShouldBe(120);
         body.GetProperty("workerAliveWithinSeconds").GetInt32().ShouldBe(120);
         body.GetProperty("importOverdueAfterSeconds").GetInt32().ShouldBe(1500);
+        body.GetProperty("companyRegister").GetProperty("outcome").GetString().ShouldBe("SweepWithheld");
+        body.GetProperty("companyRegisterKey").GetProperty("expiresAt").GetString().ShouldBe("2028-09-30");
+        body.GetProperty("companyRegisterOverdueAfterSeconds").GetInt32().ShouldBe(691_200);
     }
 
     [Fact]
@@ -103,7 +116,7 @@ public sealed class GetServiceObservationQueryHandlerTests
     {
         var body = await WireAsync(ServiceObservationSnapshot.NotSampled());
 
-        foreach (var row in new[] { "backgroundJobs", "volatileStore", "jobImport" })
+        foreach (var row in new[] { "backgroundJobs", "volatileStore", "jobImport", "companyRegister" })
         {
             var element = body.GetProperty(row);
             element.GetProperty("state").GetString().ShouldBe("Unknown");
@@ -122,7 +135,7 @@ public sealed class GetServiceObservationQueryHandlerTests
         foreach (var forbidden in new[]
                  {
                      "reason", "message", "description", "server", "queue", "workers", "latency", "ping", "payload",
-                     "source", "fetched", "aggregate", "exception", "Platsbanken", "JobTech", "redis", "hangfire",
+                     "source", "fetched", "aggregate", "exception", "Platsbanken", "JobTech", "redis", "hangfire", "floor", "threshold", "apiafr",
                  })
         {
             text.ShouldNotContain(forbidden, Case.Insensitive);
@@ -132,7 +145,8 @@ public sealed class GetServiceObservationQueryHandlerTests
     [Fact]
     public void Dto_ReadAtIsNotPartOfTheBody_ItTravelsInTheObservationHeader()
     {
-        var dto = ServiceStatusEvaluator.Evaluate(Healthy(), Now, new ServiceObservationOptions());
+        var dto = ServiceStatusEvaluator.Evaluate(
+            Healthy(), Now, new ServiceObservationOptions(), new CompanyRegisterObservationOptions());
 
         JsonSerializer.SerializeToElement(dto, Web).TryGetProperty("readAt", out _).ShouldBeFalse();
     }

@@ -51,9 +51,12 @@ export function servicesFixture(): ServicesObservationDto {
     staleAfterSeconds: 120,
     workerAliveWithinSeconds: 120,
     importOverdueAfterSeconds: 1500,
+    companyRegisterOverdueAfterSeconds: 691_200,
     backgroundJobs: { state: "Alive", sampledAt, heartbeatAt: "2026-10-08T09:59:20Z" },
     volatileStore: { state: "Reachable", sampledAt },
     jobImport: { state: "Recorded", sampledAt, lastRunAt: "2026-10-08T09:50:00Z", errors: 0 },
+    companyRegister: { state: "Off", sampledAt: null, lastRunAt: null, outcome: null },
+    companyRegisterKey: { state: "NotWatched", expiresAt: null },
   };
 }
 

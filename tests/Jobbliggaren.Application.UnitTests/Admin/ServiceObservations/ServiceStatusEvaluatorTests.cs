@@ -24,10 +24,12 @@ public sealed class ServiceStatusEvaluatorTests
     private static ServiceObservationSnapshot Snapshot(
         SourceSample<WorkerObservation>? worker = null,
         SourceSample<bool>? store = null,
-        SourceSample<ImportObservation>? import = null) => new(
+        SourceSample<ImportObservation>? import = null,
+        SourceSample<CompanyRegisterObservation>? register = null) => new(
             worker ?? SourceSample.Missing<WorkerObservation>(),
             store ?? SourceSample.Missing<bool>(),
-            import ?? SourceSample.Missing<ImportObservation>());
+            import ?? SourceSample.Missing<ImportObservation>(),
+            register ?? SourceSample.Missing<CompanyRegisterObservation>());
 
     /// <summary>
     /// A Worker sample taken <paramref name="sampleAge"/> before "now", by a sampler whose first successful read of the
@@ -51,7 +53,19 @@ public sealed class ServiceStatusEvaluatorTests
             new ImportObservation(runAge is { } age ? new StreamImportRun(Now - age, errors) : null));
 
     private static ServiceObservationDto Evaluate(ServiceObservationSnapshot snapshot) =>
-        ServiceStatusEvaluator.Evaluate(snapshot, Now, Options);
+        ServiceStatusEvaluator.Evaluate(snapshot, Now, Options, new CompanyRegisterObservationOptions());
+
+    private static ServiceObservationDto EvaluateRegister(
+        SourceSample<CompanyRegisterObservation>? register, string? enabled = "true", string? keyExpiresAt = "2028-09-30") =>
+        ServiceStatusEvaluator.Evaluate(
+            Snapshot(register: register), Now, Options,
+            new CompanyRegisterObservationOptions { SyncEnabled = enabled, KeyExpiresAt = keyExpiresAt });
+
+    private static SourceSample<CompanyRegisterObservation> Register(
+        TimeSpan? runAge, CompanyRegisterRunOutcome outcome = CompanyRegisterRunOutcome.Complete, TimeSpan? sampleAge = null) =>
+        SourceSample.Of(
+            Now - (sampleAge ?? TimeSpan.FromSeconds(10)),
+            new CompanyRegisterObservation(runAge is { } age ? new CompanyRegisterRun(Now - age, outcome) : null));
 
     // ── The limits the page words itself from ──────────────────────────────────────────────
 
@@ -213,7 +227,8 @@ public sealed class ServiceStatusEvaluatorTests
             import: Import(TimeSpan.FromMinutes(2), sampleAge: age));
 
         var dto = ServiceStatusEvaluator.Evaluate(
-            snapshot, Now, new ServiceObservationOptions { SampleIntervalSeconds = 10, StaleAfterSeconds = 45 });
+            snapshot, Now, new ServiceObservationOptions { SampleIntervalSeconds = 10, StaleAfterSeconds = 45 },
+            new CompanyRegisterObservationOptions());
 
         dto.StaleAfterSeconds.ShouldBe(45);
         (dto.BackgroundJobs.State != WorkerProcessState.Unknown).ShouldBe(judged);
@@ -345,5 +360,104 @@ public sealed class ServiceStatusEvaluatorTests
 
         ServiceObservationLimits.WorkerAliveWithin.ShouldBeGreaterThanOrEqualTo(
             TimeSpan.FromSeconds(2 * (hangfireHeartbeatSeconds + ceiling)));
+    }
+
+    // ── The company register's weekly sync (#2403) ─────────────────────────────────────────
+
+    // The released default: compose hands the Api "false" and an empty date.
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("false")]
+    [InlineData("False")]
+    public void Register_TheSyncSwitchedOff_IsOffAndItsKeyIsNotWatched_WhateverElseIsStated(string? enabled)
+    {
+        var dto = EvaluateRegister(Register(TimeSpan.FromDays(300)), enabled, keyExpiresAt: "2020-01-01");
+
+        dto.CompanyRegister.ShouldBe(CompanyRegisterServiceDto.Off);
+        dto.CompanyRegisterKey.ShouldBe(CompanyRegisterKeyDto.NotWatched);
+    }
+
+    // The Worker's own reader refuses to start on such a value, so the row can say neither on nor off.
+    [Theory]
+    [InlineData("yes")]
+    [InlineData("1")]
+    public void Register_ASwitchThatIsNeitherTrueNorFalse_IsUnknown(string enabled)
+    {
+        var dto = EvaluateRegister(register: null, enabled);
+
+        dto.CompanyRegister.ShouldBe(CompanyRegisterServiceDto.Unknown);
+        dto.CompanyRegisterKey.ShouldBe(CompanyRegisterKeyDto.NotWatched);
+    }
+
+    [Theory]
+    [InlineData(0, CompanyRegisterSyncState.Recorded)]
+    [InlineData(8 * 86_400, CompanyRegisterSyncState.Recorded)]
+    [InlineData((8 * 86_400) + 1, CompanyRegisterSyncState.Overdue)]
+    public void Register_TheOverdueLimitIsEightDays(int runAgeSeconds, CompanyRegisterSyncState expected)
+    {
+        var row = EvaluateRegister(Register(TimeSpan.FromSeconds(runAgeSeconds), CompanyRegisterRunOutcome.Incomplete)).CompanyRegister;
+
+        row.State.ShouldBe(expected);
+        row.LastRunAt.ShouldBe(Now.AddSeconds(-runAgeSeconds));
+        row.Outcome.ShouldBe(CompanyRegisterRunOutcome.Incomplete);
+        row.SampledAt.ShouldBe(Now.AddSeconds(-10));
+    }
+
+    [Fact]
+    public void Register_NoCompletedRunInTheWindow_IsNoneRecorded()
+    {
+        EvaluateRegister(Register(runAge: null)).CompanyRegister
+            .ShouldBe(CompanyRegisterServiceDto.NoneRecorded(Now.AddSeconds(-10)));
+    }
+
+    [Fact]
+    public void Register_ASampleThatIsMissingOldOrFromTheFuture_IsUnknown_AndTheKeyIsStillJudged()
+    {
+        var missing = SourceSample.Missing<CompanyRegisterObservation>();
+        var old = Register(TimeSpan.FromDays(1), sampleAge: TimeSpan.FromSeconds(121));
+        var future = Register(TimeSpan.FromDays(1), sampleAge: TimeSpan.FromSeconds(-6));
+
+        foreach (var sample in new[] { missing, old, future })
+        {
+            var dto = EvaluateRegister(sample, keyExpiresAt: "2026-10-09");
+
+            dto.CompanyRegister.ShouldBe(CompanyRegisterServiceDto.Unknown);
+            dto.CompanyRegisterKey.State.ShouldBe(CompanyRegisterKeyState.Expired);
+        }
+    }
+
+    [Fact]
+    public void Register_ARunThatFinishedInTheFuture_IsUnknown()
+    {
+        EvaluateRegister(Register(TimeSpan.FromSeconds(-6))).CompanyRegister.ShouldBe(CompanyRegisterServiceDto.Unknown);
+    }
+
+    // "Now" is 2026-10-10. 90 days later is 2027-01-08.
+    [Theory]
+    [InlineData("2026-10-09", CompanyRegisterKeyState.Expired)]
+    [InlineData("2026-10-10", CompanyRegisterKeyState.Expired)]
+    [InlineData("2026-10-11", CompanyRegisterKeyState.ExpiresSoon)]
+    [InlineData("2027-01-08", CompanyRegisterKeyState.ExpiresSoon)]
+    [InlineData("2027-01-09", CompanyRegisterKeyState.Valid)]
+    public void RegisterKey_IsJudgedByTheUtcDate(string expiresAt, CompanyRegisterKeyState expected)
+    {
+        var key = EvaluateRegister(Register(TimeSpan.FromDays(1)), keyExpiresAt: expiresAt).CompanyRegisterKey;
+
+        key.State.ShouldBe(expected);
+        key.ExpiresAt.ShouldBe(DateOnly.ParseExact(expiresAt, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("nextyear")]
+    [InlineData("2028-9-30")]
+    [InlineData("30/09/2028")]
+    [InlineData("2028-09-31")]
+    public void RegisterKey_ADateThatIsNotOne_IsNotStated_NeverNoExpiry(string? expiresAt)
+    {
+        EvaluateRegister(Register(TimeSpan.FromDays(1)), keyExpiresAt: expiresAt).CompanyRegisterKey
+            .ShouldBe(CompanyRegisterKeyDto.NotStated);
     }
 }

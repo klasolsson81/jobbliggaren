@@ -102,6 +102,9 @@ public class ServiceObservationBoundaryTests
         TokensOf(schema, "workerStateSchema").ShouldBe(Enum.GetNames<WorkerProcessState>().Order(StringComparer.Ordinal));
         TokensOf(schema, "volatileStoreStateSchema").ShouldBe(Enum.GetNames<VolatileStoreState>().Order(StringComparer.Ordinal));
         TokensOf(schema, "jobImportStateSchema").ShouldBe(Enum.GetNames<StreamImportState>().Order(StringComparer.Ordinal));
+        TokensOf(schema, "companyRegisterStateSchema").ShouldBe(Enum.GetNames<CompanyRegisterSyncState>().Order(StringComparer.Ordinal));
+        TokensOf(schema, "companyRegisterOutcomeSchema").ShouldBe(Enum.GetNames<CompanyRegisterRunOutcome>().Order(StringComparer.Ordinal));
+        TokensOf(schema, "companyRegisterKeyStateSchema").ShouldBe(Enum.GetNames<CompanyRegisterKeyState>().Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -113,6 +116,8 @@ public class ServiceObservationBoundaryTests
         KeysOf(schema, "backgroundJobsSchema = z").ShouldBe(WireNames(typeof(WorkerServiceDto)));
         KeysOf(schema, "volatileStoreSchema = z").ShouldBe(WireNames(typeof(VolatileStoreServiceDto)));
         KeysOf(schema, "jobImportSchema = z").ShouldBe(WireNames(typeof(JobImportServiceDto)));
+        KeysOf(schema, "companyRegisterSchema = z").ShouldBe(WireNames(typeof(CompanyRegisterServiceDto)));
+        KeysOf(schema, "companyRegisterKeySchema = z").ShouldBe(WireNames(typeof(CompanyRegisterKeyDto)));
     }
 
     private static IEnumerable<string> TokensOf(string schema, string name)

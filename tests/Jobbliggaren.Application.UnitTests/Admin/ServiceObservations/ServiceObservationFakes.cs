@@ -87,3 +87,22 @@ internal sealed class ScriptedImportRecords : IImportRunRecords
         return Throws is { } ex ? throw ex : Task.FromResult(Latest);
     }
 }
+
+/// <summary>
+/// Stands in for <c>SqlCompanyRegisterRunRecords</c>, which is tested against a real audit log written by the real
+/// auditor. It keeps every bound it was asked with, and answers as the query does: a run before the bound is not returned.
+/// </summary>
+internal sealed class ScriptedRegisterRecords : ICompanyRegisterRunRecords
+{
+    public CompanyRegisterRun? Recorded { get; set; }
+
+    public Exception? Throws { get; set; }
+
+    public List<DateTimeOffset> AskedNotBefore { get; } = [];
+
+    public Task<CompanyRegisterRun?> LatestRunAsync(DateTimeOffset notBefore, CancellationToken cancellationToken)
+    {
+        AskedNotBefore.Add(notBefore);
+        return Throws is { } ex ? throw ex : Task.FromResult(Recorded is { } run && run.CompletedAt >= notBefore ? run : null);
+    }
+}

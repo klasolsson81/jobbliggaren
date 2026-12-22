@@ -2,10 +2,14 @@ import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { OverviewObservation } from "@/lib/admin/overview";
 import {
+  formatRegisterLimit,
   formatServiceLimit,
+  newestServiceSample,
   servicesRegion,
   toServicesReading,
+  type AdminCompanyRegisterReading,
   type AdminJobImportReading,
+  type AdminRegisterKeyReading,
   type AdminServicesReading,
   type AdminVolatileStoreReading,
   type AdminWorkerReading,
@@ -18,8 +22,8 @@ import { AdminRegionLine } from "./admin-region-line";
 import { AdminUnknown } from "./admin-unknown";
 
 /**
- * The Tjänster card's body (#1982, ADR 0150 D2): the Worker, the temporary store and the job ad import, each its own
- * row and its own state. No row is worded as working and none is coloured as healthy, because nothing here verifies
+ * The Tjänster card's body (#1982, ADR 0150 D2): the Worker, the temporary store, the job ad import and the company
+ * register's weekly sync with its key's expiry (#2403), each its own row and its own state. No row is worded as working and none is coloured as healthy, because nothing here verifies
  * function: a positive state is a plain observation with its time, a state that needs attention reads in the
  * warning form with its words carrying it, and an undetermined row is an en-dash with one quiet line.
  *
@@ -41,7 +45,7 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
   // The region was sampled, yet no row is left to show: the page withdrew every one as too old. "Senaste uppgiften
   // visas" would then be false, so a failed refresh says that the data could not be fetched instead.
   const allWithdrawn = region.kind === "loaded" && region.sampledAt !== undefined && services !== null
-    && [services.backgroundJobs, services.volatileStore, services.jobImport].every((row) => row.kind === "unknown");
+    && newestServiceSample(services) === null;
 
   const warn = (text: ReactNode) => <span className="jp-admin-warning">{text}</span>;
   // The visible words say it, so the dash is not also spoken as "Uppgift saknas".
@@ -116,6 +120,47 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
     }
   }
 
+  function companyRegister(row: AdminCompanyRegisterReading, overdueAfterSeconds: number): ReactNode {
+    switch (row.kind) {
+      case "off":
+        return t("register.off");
+      case "recorded":
+      case "overdue": {
+        const shortfall = row.shortfall ? <><br />{warn(t(`register.${row.shortfall}`))}</> : null;
+        return at(row.lastRunAt, (time) => row.kind === "recorded" ? (
+          <>{withWholeInstant(t("register.recorded", { time }), time)}{age(row.lastRunAt)}{shortfall}</>
+        ) : (
+          <>
+            {warn(withWholeInstant(
+              t("register.overdue", { time, limit: formatRegisterLimit(format, overdueAfterSeconds) }), time,
+            ))}
+            {shortfall}
+          </>
+        ));
+      }
+      case "noneRecorded":
+        return warn(t("register.noneRecorded"));
+      case "unknown":
+        return undetermined;
+    }
+  }
+
+  /** The key's line under the run. It is judged by date alone, so it stays when the run could not be determined. */
+  function registerKey(key: AdminRegisterKeyReading): ReactNode {
+    switch (key.kind) {
+      case "notWatched":
+        return null;
+      case "notStated":
+        return <><br />{warn(t("register.keyNotStated"))}</>;
+      case "valid":
+        return <><br />{withWholeInstant(t("register.keyExpires", { date: key.expiresAt }), key.expiresAt)}</>;
+      case "expiresSoon":
+        return <><br />{warn(withWholeInstant(t("register.keyExpires", { date: key.expiresAt }), key.expiresAt))}</>;
+      case "expired":
+        return <><br />{warn(withWholeInstant(t("register.keyExpired", { date: key.expiresAt }), key.expiresAt))}</>;
+    }
+  }
+
   return (
     <div className="jp-admincard__body">
       <dl className="jp-admindl">
@@ -123,6 +168,14 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
         <Row label={t("volatileStore")}>{services ? store(services.volatileStore) : <AdminUnknown />}</Row>
         <Row label={t("jobImport")}>
           {services ? jobImport(services.jobImport, services.importOverdueAfterSeconds) : <AdminUnknown />}
+        </Row>
+        <Row label={t("companyRegister")}>
+          {services ? (
+            <>
+              {companyRegister(services.companyRegister, services.companyRegisterOverdueAfterSeconds)}
+              {registerKey(services.companyRegisterKey)}
+            </>
+          ) : <AdminUnknown />}
         </Row>
       </dl>
       {region.kind !== "loaded" ? <AdminRegionLine quiet kind={region.kind} /> : null}

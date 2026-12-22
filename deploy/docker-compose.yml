@@ -424,6 +424,12 @@ services:
       # DeployComposeHostBridgeTests pins that this value and the mount target stay the same path.
       # NOT passed to `worker`: it reads nothing from the host bridge.
       HostBridge__Directory: /run/observations
+      # #2403, ADR 0159 — what the admin Tjänster card needs to judge the SCB register sync: whether it is on, from
+      # the variable the worker reads, and the day its key expires (master-key-ops.md §2). Neither is a secret and
+      # neither configures anything; no `ScbRegister__` key and no key file reaches api. The defaults read as "off".
+      # Pinned by DeployComposeScbRegisterTests.
+      CompanyRegisterObservation__SyncEnabled: ${SCB_REGISTER_ENABLED:-false}
+      CompanyRegisterObservation__KeyExpiresAt: ${SCB_REGISTER_KEY_EXPIRES_AT:-}
     volumes:
       - *app-secrets-entry
       # Writable, unlike the secrets mount: the keyring is written by the app, not injected.
@@ -548,6 +554,14 @@ services:
       # default and never `:?`: a blank pointer leaves the ingestion not configured, never a refused start. Pinned
       # by DeployComposeDmarcMailboxTests; the inject-first order is in deploy/.env.example.
       Dmarc__Mailbox__Password_FILE: ${DMARC_MAILBOX_PASSWORD_FILE:-}
+      # The SCB register sync (#2403, ADR 0198 D8). THIS FILE DOES NOT TURN IT ON: with neither variable in
+      # `.env` the worker gets `false` and a blank pointer, which is the state it had without these lines. The
+      # key is the worker's alone: inline and never in an anchor, which api would merge too, and its file lies
+      # in the worker-only mount below. The pointer is never a literal path and never `:?`, because
+      # EnvFileSecretsConfiguration throws on a path it cannot read. Pinned by DeployComposeScbRegisterTests;
+      # the procedure is docs/runbooks/scb-live-population.md §10.
+      ScbRegister__Enabled: ${SCB_REGISTER_ENABLED:-false}
+      ScbRegister__ApiKey_FILE: ${SCB_REGISTER_API_KEY_FILE:-}
     volumes:
       - *app-secrets-entry
       - type: bind
@@ -556,9 +570,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      # #1981 PR 4 — the DMARC mailbox password's directory, mounted into the worker and no other service, and never
-      # a parent or child of another bind source; DeployComposeDmarcMailboxTests pins both. `create_host_path: false`
-      # for the reason api's read-key mount gives. Its absence still never stops the worker: jobbliggaren-reconcile.sh
+      # #1981 PR 4 — the directory of the worker-only secrets (the DMARC mailbox password and the SCB key), mounted
+      # into the worker and no other service, and never a parent or child of another bind source;
+      # DeployComposeDmarcMailboxTests pins both. `create_host_path: false` for the reason api's read-key mount gives. Its absence still never stops the worker: jobbliggaren-reconcile.sh
       # creates it empty before every apply, the tmpfiles line at every boot, and the injection on every run.
       - type: bind
         source: /run/jobbliggaren/worker-secrets

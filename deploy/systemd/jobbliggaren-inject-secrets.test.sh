@@ -1616,10 +1616,11 @@ echo "-- the mailbox password's injection: under its pointer or its switch, owne
 # answers 5151:5252 for the worker image — deliberately unlike the api's 4242:4343 above.
 mailbox_lib() {
   local sut_copy lib="$TMPROOT/mailbox-lib.sh" name
-  local -a names=(log die has_usable_content env_value dmarc_mailbox_password_required write_secret inject_dmarc_mailbox_password)
+  local -a names=(log die has_usable_content env_value dmarc_mailbox_password_required scb_register_switch
+    scb_register_key_required write_secret place_worker_secret inject_dmarc_mailbox_password inject_scb_register_key)
   sut_copy=$(make_sut_copy)
   {
-    grep -E '^readonly (ENV_FILE|WORKER_SECRETS_DIR|DMARC_MAILBOX_PASSWORD|DIR_MODE|SECRETS_DIR_OWNER)=' "$sut_copy"
+    grep -E '^readonly (ENV_FILE|WORKER_SECRETS_DIR|DMARC_MAILBOX_PASSWORD|SCB_REGISTER_API_KEY|DIR_MODE|SECRETS_DIR_OWNER)=' "$sut_copy"
     for name in "${names[@]}"; do
       fn_source "$sut_copy" "$name"
     done
@@ -1630,7 +1631,7 @@ mailbox_lib() {
   for name in "${names[@]}"; do
     grep -q "^$name() {" "$lib" || { echo "FIXTURE BROKEN: $name() was not found in the SUT" >&2; exit 1; }
   done
-  [ "$(grep -c '^readonly ' "$lib")" -eq 5 ] || { echo "FIXTURE BROKEN: a constant was not found in the SUT" >&2; exit 1; }
+  [ "$(grep -c '^readonly ' "$lib")" -eq 6 ] || { echo "FIXTURE BROKEN: a constant was not found in the SUT" >&2; exit 1; }
   printf '%s' "$lib"
 }
 run_mailbox_injection() {   # run_mailbox_injection <stdin> [VAR=value...]
@@ -1734,11 +1735,169 @@ else
 fi
 
 # `-s` keeps the typed password off the terminal, which no fixture without a terminal can observe; held at the source.
-if fn_source "$SUT" inject_dmarc_mailbox_password | grep -qxF '  read -rs value'; then
-  pass=$((pass + 1)); echo "  ok   the mailbox password is read with read -rs"
+if fn_source "$SUT" place_worker_secret | grep -qxF '  read -rs value'; then
+  pass=$((pass + 1)); echo "  ok   the worker's own secrets are read with read -rs"
 else
-  fail=$((fail + 1)); echo "  FAIL the mailbox password is not read with read -rs" >&2
+  fail=$((fail + 1)); echo "  FAIL the worker's own secrets are not read with read -rs" >&2
 fi
+
+echo "-- SCB's register key is conditional on its pointer or the sync's switch, in the worker's own directory (#2403)"
+readonly SCB_KEY_FILE="ScbRegister__ApiKey"
+readonly SCB_POINTER="SCB_REGISTER_API_KEY_FILE=/run/worker-secrets/$SCB_KEY_FILE"
+readonly SCB_ON="SCB_REGISTER_ENABLED=true"
+# Shaped like a key and derived from nothing: the injection refuses a value the worker would not accept.
+readonly SEEDED_SCB_KEY="seeded-fixture-key-0000"
+readonly INJECTED_SCB_KEY="typed-fixture-key-1111"
+seed_scb_box() {   # seed_scb_box <none|dir|key|blank> [env line...]
+  local placed="$1"
+  shift
+  seed_delivering_box
+  [ $# -eq 0 ] || printf '%s\n' "$@" >> "$ENV_FIXTURE"
+  [ "$placed" = none ] && return 0
+  mkdir -p "$WORKER_SECRETS"
+  chmod 0710 "$WORKER_SECRETS" 2>/dev/null || true
+  case "$placed" in
+  key) printf '%s' "$SEEDED_SCB_KEY" > "$WORKER_SECRETS/$SCB_KEY_FILE" ;;
+  blank) : > "$WORKER_SECRETS/$SCB_KEY_FILE" ;;
+  esac
+  return 0
+}
+
+# THE DARK DEFAULT: the released script on a box whose .env was not touched says nothing about SCB and asks nothing.
+seed_scb_box none
+run_check || true
+if ! grep -qiE "scb|worker-secrets" "$TMPROOT/out"; then
+  pass=$((pass + 1)); echo "  ok   a box with neither line is asked for nothing about SCB"
+else
+  fail=$((fail + 1)); echo "  FAIL a box without the SCB lines was asked about SCB" >&2
+  sed 's/^/       /' "$TMPROOT/out" >&2
+fi
+if [ "$MODE_ENFORCED" = "yes" ]; then
+  expect_check 0 "and that box is a pass"
+  for value in "" false False; do
+    seed_scb_box none "SCB_REGISTER_API_KEY_FILE=" "SCB_REGISTER_ENABLED=$value"
+    expect_check 0 "a blank pointer with SCB_REGISTER_ENABLED='$value' is a pass"
+  done
+else
+  skipped=$((skipped + 4))
+  echo "  SKIP the four sync-off passes: this filesystem does not honour chmod."
+fi
+
+seed_scb_box dir "$SCB_POINTER"
+run_check || true
+assert_output_has "MISSING: $WORKER_SECRETS/$SCB_KEY_FILE" "the pointer alone demands the key, with the sync still off"
+assert_output_has "$WORKER_REFUSES" "and names the consequence"
+assert_output_lacks "$PASSWORD_FILE" "and the mailbox password, whose pointer is unset, is not demanded with it"
+
+seed_scb_box dir "$SCB_ON"
+run_check || true
+assert_output_has "MISSING: $WORKER_SECRETS/$SCB_KEY_FILE" "the switch alone demands the key"
+assert_output_has "MISSING: SCB_REGISTER_API_KEY_FILE is unset" "and the pointer it cannot reach the worker without"
+
+seed_scb_box none "$SCB_POINTER" "$SCB_ON"
+run_check || true
+assert_output_has "MISSING: $WORKER_SECRETS (directory does not exist)" "after a reboot emptied tmpfs, the directory is named"
+
+seed_mailbox_box password
+run_check || true
+assert_output_lacks "$SCB_KEY_FILE" "the mailbox pointer does not demand the SCB key"
+
+for value in 1 yes on; do
+  seed_scb_box key "$SCB_POINTER" "SCB_REGISTER_ENABLED=$value"
+  run_check || true
+  assert_output_has "INVALID: SCB_REGISTER_ENABLED" "'$value' is a value the worker cannot parse, and is reported"
+done
+
+seed_scb_box dir "$SCB_POINTER" "$SCB_ON"
+printf '%s' "$SEEDED_SCB_KEY" > "$SECRETS/$SCB_KEY_FILE"
+mkdir -p "$API_SECRETS"
+printf '%s' "$SEEDED_SCB_KEY" > "$API_SECRETS/$SCB_KEY_FILE"
+run_check || true
+assert_output_has "MISSING: $WORKER_SECRETS/$SCB_KEY_FILE" "the key in the shared or the api-only directory does not satisfy the check"
+
+if [ "$MODE_ENFORCED" = "yes" ]; then
+  seed_scb_box blank "$SCB_POINTER"
+  expect_check 1 "a blank key file with the sync off is a failure on the fault surface"
+  assert_output_has "BLANK: $WORKER_SECRETS/$SCB_KEY_FILE" "and is named"
+  assert_output_lacks "$WORKER_REFUSES" "but never as a refused worker start"
+
+  seed_scb_box blank "$SCB_POINTER" "$SCB_ON"
+  expect_check 1 "a blank key file with the sync on is a failure"
+  assert_output_has "$WORKER_REFUSES" "and there it does refuse the worker start"
+  assert_stops_worker_alone "and stops the worker alone"
+
+  # The state between the injection and the switch: the key is reachable and nothing calls SCB.
+  seed_scb_box key "$SCB_POINTER"
+  expect_check 0 "the pointer with its key, and the sync off, is a pass"
+  assert_output_lacks "$SEEDED_SCB_KEY" "and no line carries the value"
+else
+  skipped=$((skipped + 8))
+  echo "  SKIP the blank and placed key cases: this filesystem does not honour chmod."
+fi
+
+run_scb_injection() {   # run_scb_injection <stdin> [VAR=value...]
+  local input="$1" lib got=0
+  shift
+  lib=$(mailbox_lib)
+  printf '%s\n' "$input" | env -u JBL_INJECT_SCB_REGISTER -u JBL_TEST_RESOLVE_FAILS "$@" PATH="/usr/bin:/bin" \
+    bash -c 'set -euo pipefail; source "$1"; inject_scb_register_key' _ "$lib" >"$TMPROOT/out" 2>&1 || got=$?
+  printf '%s' "$got"
+}
+readonly SCB_PROMPT="Value for $SCB_KEY_FILE"
+scb_written_is() { [ -f "$WORKER_SECRETS/$SCB_KEY_FILE" ] && cmp -s <(printf '%s' "$1") "$WORKER_SECRETS/$SCB_KEY_FILE"; }
+
+seed_scb_box none
+got=$(run_scb_injection "never-read")
+if [ "$got" -eq 0 ] && ! grep -qF "$SCB_PROMPT" "$TMPROOT/out" && ! grep -qF "RESOLVE" "$TMPROOT/out" \
+  && [ ! -e "$WORKER_SECRETS/$SCB_KEY_FILE" ]; then
+  pass=$((pass + 1)); echo "  ok   the sync off and no switch: no prompt, no measurement, nothing written"
+else
+  fail=$((fail + 1)); echo "  FAIL the SCB key was prompted for, measured or written with its gate off (exit $got)" >&2
+  sed 's/^/       /' "$TMPROOT/out" >&2
+fi
+assert_output_has "JBL_INJECT_SCB_REGISTER=1" "and the switch that places it ahead of the .env edit is named"
+
+# Each of the three gates prompts by itself. The last two are the re-injection after a reboot.
+for gate in "JBL_INJECT_SCB_REGISTER=1" "$SCB_POINTER" "$SCB_ON"; do
+  if [ "${gate%%=*}" = JBL_INJECT_SCB_REGISTER ]; then
+    seed_scb_box none
+    got=$(run_scb_injection "$INJECTED_SCB_KEY" "$gate")
+  else
+    seed_scb_box none "$gate"
+    got=$(run_scb_injection "$INJECTED_SCB_KEY")
+  fi
+  assert_output_has "$SCB_PROMPT (worker only): " "${gate%%=*} prompts for the key"
+  if [ "$got" -eq 0 ] && scb_written_is "$INJECTED_SCB_KEY" && [ ! -e "$SECRETS/$SCB_KEY_FILE" ] \
+    && [ ! -e "$API_SECRETS/$SCB_KEY_FILE" ]; then
+    pass=$((pass + 1)); echo "  ok   and writes exactly the bytes typed, in the worker's own directory alone"
+  else
+    fail=$((fail + 1)); echo "  FAIL the SCB key was not written as typed (exit $got)" >&2
+    sed 's/^/       /' "$TMPROOT/out" >&2
+  fi
+done
+assert_output_has "RESOLVE jobbliggaren-worker" "the ids are measured from the worker image"
+assert_output_has "INSTALL -m 0400 -o 5151 -g 5252 /dev/null $WORKER_SECRETS/$SCB_KEY_FILE" "the file is 0400 for the worker's uid"
+assert_output_has "wrote $SCB_KEY_FILE (mode 0400, owner 5151:5252)" "and the line it prints carries no length"
+assert_output_lacks "$INJECTED_SCB_KEY" "and no line carries the value"
+assert_output_lacks "chars" "and no line counts its characters"
+
+seed_scb_box key "$SCB_POINTER"
+run_scb_injection "never-read" >/dev/null
+assert_output_lacks "$SCB_PROMPT" "a key already in place is not prompted for again"
+assert_output_has "$SCB_KEY_FILE already present — skipping (remove the file first to replace it)" "and the run says how to replace it"
+
+# What the worker's options would refuse is refused at the prompt, and the refusal repeats none of it.
+for typed in "   " "too-short" "has a space inside it" "$(printf 'x%.0s' {1..513})"; do
+  seed_scb_box none
+  got=$(run_scb_injection "$typed" JBL_INJECT_SCB_REGISTER=1)
+  if [ "$got" -eq 1 ] && grep -qF "REFUSING: $SCB_KEY_FILE" "$TMPROOT/out" && ! grep -qF -- "$typed" "$TMPROOT/out" \
+    && [ ! -e "$WORKER_SECRETS/$SCB_KEY_FILE" ]; then
+    pass=$((pass + 1)); echo "  ok   an unusable key of ${#typed} characters is refused, unwritten and unrepeated"
+  else
+    fail=$((fail + 1)); echo "  FAIL an unusable key of ${#typed} characters was not refused cleanly (exit $got)" >&2
+    sed 's/^/       /' "$TMPROOT/out" >&2
+  fi
+done
 
 python3 -I - "$script_dir" "$TMPROOT" <<'PYLOCK'
 import fcntl

@@ -51,3 +51,65 @@ public enum StreamImportState
 
     Unknown,
 }
+
+/// <summary>
+/// What the audit log holds of the weekly SCB company-register sync (#2403, ADR 0159 Amendment 2026-12-22). A run
+/// that throws writes no record, so it shows here only as time passing; the failed-jobs row carries the failure itself.
+/// </summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CompanyRegisterSyncState>))]
+public enum CompanyRegisterSyncState
+{
+    /// <summary>The sync is switched off. Never a warning.</summary>
+    Off,
+
+    /// <summary>The newest completed run is at most <see cref="ServiceObservationLimits.CompanyRegisterOverdueAfter"/> old.</summary>
+    Recorded,
+
+    /// <summary>A completed run is recorded inside the window and it is older than that.</summary>
+    Overdue,
+
+    /// <summary>No completed run inside the window: also what a sync that was just switched on reads until its first run.</summary>
+    NoneRecorded,
+
+    /// <summary>The source could not be read or is too old to judge, or the switch is neither true nor false.</summary>
+    Unknown,
+}
+
+/// <summary>How a completed run ended. The audit log's own reason token never reaches the wire.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CompanyRegisterRunOutcome>))]
+public enum CompanyRegisterRunOutcome
+{
+    /// <summary>The whole register was read and the deregister sweep ran.</summary>
+    Complete,
+
+    /// <summary>SCB answered 401 or 403: the key is expired, revoked or not accepted.</summary>
+    KeyRefused,
+
+    /// <summary>SCB answered 429.</summary>
+    RateLimited,
+
+    /// <summary>Some of the register was not read.</summary>
+    Incomplete,
+
+    /// <summary>The register was read, and a safety limit withheld the deregister sweep.</summary>
+    SweepWithheld,
+}
+
+/// <summary>Where the SCB key's stated expiry date stands. The date is typed by an operator; the key itself is never in this process.</summary>
+[JsonConverter(typeof(JsonStringEnumConverter<CompanyRegisterKeyState>))]
+public enum CompanyRegisterKeyState
+{
+    /// <summary>The sync is not on, so no key is in use.</summary>
+    NotWatched,
+
+    /// <summary>The sync is on and no readable date is stated.</summary>
+    NotStated,
+
+    /// <summary>More than <see cref="ServiceObservationLimits.CompanyRegisterKeyNoticeDays"/> days remain.</summary>
+    Valid,
+
+    ExpiresSoon,
+
+    /// <summary>The stated day has come.</summary>
+    Expired,
+}

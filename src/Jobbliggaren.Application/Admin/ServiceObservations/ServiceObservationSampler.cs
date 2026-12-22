@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 namespace Jobbliggaren.Application.Admin.ServiceObservations;
 
 /// <summary>
-/// Reads the three service sources once per <see cref="SampleAsync"/> call and keeps the newest outcome of each as
+/// Reads the four service sources once per <see cref="SampleAsync"/> call and keeps the newest outcome of each as
 /// an immutable snapshot (<see cref="IServiceObservationReader"/>). The admin query judges the snapshot against
 /// the API's clock when it is read; nothing is judged here.
 ///
@@ -20,9 +20,10 @@ namespace Jobbliggaren.Application.Admin.ServiceObservations;
 /// <para>
 /// <b>Honesty.</b> A source that throws or exceeds its timeout becomes <see cref="SourceSample.Missing{T}"/>
 /// for that tick, and only that row: the others are read all the same. The previous value is never carried
-/// forward as new. The one thing carried across ticks is the newest heartbeat this process has seen, and only
+/// forward as new. The newest heartbeat this process has seen is carried across ticks, and only
 /// as evidence of life with its own time: a Worker that stopped gracefully removes its record, and the last
-/// sign of life it gave remains true. Only the exception's type name reaches a log line: a driver message can
+/// sign of life it gave remains true. The newest register run is kept for the same reason and with its own time: it
+/// lets every tick after the first read an hour of the audit log and not the whole window. Only the exception's type name reaches a log line: a driver message can
 /// embed a connection string. Definitions: <c>docs/runbooks/admin-service-observations.md</c>.
 /// </para>
 /// </summary>
@@ -30,17 +31,22 @@ public sealed partial class ServiceObservationSampler(
     IWorkerHeartbeatSource worker,
     IVolatileStoreProbe volatileStore,
     IImportRunRecords imports,
+    ICompanyRegisterRunRecords registerRuns,
     IDateTimeProvider clock,
     IOptions<ServiceObservationOptions> options,
+    IOptions<CompanyRegisterObservationOptions> registerOptions,
     ILogger<ServiceObservationSampler> logger) : IServiceObservationReader, IServiceObservationSampler
 {
     private const string WorkerSource = "worker-heartbeat";
     private const string VolatileStoreSource = "volatile-store";
     private const string ImportSource = "import-run";
+    private const string CompanyRegisterSource = "company-register-run";
 
     private ServiceObservationSnapshot _current = ServiceObservationSnapshot.NotSampled();
     private DateTimeOffset? _newestHeartbeat;
     private DateTimeOffset? _workerWatchedSince;
+    private CompanyRegisterRun? _newestRegisterRun;
+    private DateTimeOffset? _registerReadAt;
 
     public ServiceObservationSnapshot Current => Volatile.Read(ref _current);
 
@@ -58,8 +64,45 @@ public sealed partial class ServiceObservationSampler(
                 return new ImportObservation(await imports.LatestStreamRunAsync(JobSource.Platsbanken, notBefore, token));
             },
             cancellationToken);
+        var registerSample = await TakeCompanyRegisterAsync(cancellationToken);
 
-        Volatile.Write(ref _current, new ServiceObservationSnapshot(workerSample, storeSample, importSample));
+        Volatile.Write(
+            ref _current, new ServiceObservationSnapshot(workerSample, storeSample, importSample, registerSample));
+    }
+
+    private async Task<SourceSample<CompanyRegisterObservation>> TakeCompanyRegisterAsync(CancellationToken cancellationToken)
+    {
+        if (registerOptions.Value.SyncIsOn() is not true)
+        {
+            return SourceSample.Missing<CompanyRegisterObservation>();
+        }
+
+        // The first successful read covers the window; each later one starts an overlap before the previous one. A
+        // failed read does not move the mark. A clock that stepped back makes the mark useless, so the window is read.
+        var askedAt = clock.UtcNow;
+        var windowStart = askedAt - ServiceObservationLimits.CompanyRegisterWindow;
+        var notBefore = _registerReadAt is { } last && last <= askedAt
+            && last - ServiceObservationLimits.CompanyRegisterReadOverlap > windowStart
+                ? last - ServiceObservationLimits.CompanyRegisterReadOverlap
+                : windowStart;
+
+        var sample = await TakeAsync(
+            CompanyRegisterSource,
+            async token => new CompanyRegisterObservation(await registerRuns.LatestRunAsync(notBefore, token)),
+            cancellationToken);
+        if (sample is not { SampledAt: { } sampledAt, Value: { } read })
+        {
+            return SourceSample.Missing<CompanyRegisterObservation>();
+        }
+
+        _registerReadAt = askedAt;
+        _newestRegisterRun = read.Latest ?? _newestRegisterRun;
+        if (_newestRegisterRun is { } kept && kept.CompletedAt < windowStart)
+        {
+            _newestRegisterRun = null;
+        }
+
+        return SourceSample.Of(sampledAt, new CompanyRegisterObservation(_newestRegisterRun));
     }
 
     private SourceSample<WorkerObservation> TakeWorker()

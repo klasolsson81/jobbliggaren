@@ -149,6 +149,12 @@ readonly SCALEWAY_READ_SECRET_KEY="Email__ScalewayRead__SecretKey"
 readonly WORKER_SECRETS_DIR=/run/jobbliggaren/worker-secrets
 readonly DMARC_MAILBOX_PASSWORD="Dmarc__Mailbox__Password"
 
+# SCB'S REGISTER API KEY IS THE worker's ALONE TOO, IN THE SAME DIRECTORY (#2403, ADR 0198 D8). The worker's
+# weekly register sync is its one user. It is personal to Klas and he is the one who places it. Two .env lines
+# demand it, SCB_REGISTER_API_KEY_FILE and SCB_REGISTER_ENABLED; the condition's one home is
+# scb_register_key_required below.
+readonly SCB_REGISTER_API_KEY="ScbRegister__ApiKey"
+
 # THE EXPIRY LEAD TIME, AND WHY AN EXPIRY CHECK EXISTS AT ALL (#183 E4, security-auditor Major 3).
 # Scaleway caps an API key's life at one year and there is no instance-role equivalent, so the
 # SecretKey above is long-lived by construction and dies on a DATE. Nothing on this box would
@@ -350,6 +356,24 @@ dmarc_mailbox_password_required() {
   [[ -n "$(env_value DMARC_MAILBOX_PASSWORD_FILE)" ]]
 }
 
+# The sync's switch as the worker reads it. `bool.Parse` takes true and false in any case and throws on anything
+# else, "1" and "yes" included, before the host is built; compose turns an unset or blank value into false.
+scb_register_switch() {
+  case "$(env_value SCB_REGISTER_ENABLED | tr '[:upper:]' '[:lower:]')" in
+    "" | false) printf 'off' ;;
+    true)       printf 'on' ;;
+    *)          printf 'unknown' ;;
+  esac
+}
+
+# Two conditions, each a refused worker start without the file: (1) the pointer is set, and
+# EnvFileSecretsConfiguration throws on a path it cannot read; (2) the sync is on, and AddScbCompanyRegister
+# throws without a usable key.
+scb_register_key_required() {
+  [[ -n "$(env_value SCB_REGISTER_API_KEY_FILE)" ]] && return 0
+  [[ "$(scb_register_switch)" == "on" ]]
+}
+
 # THE ABSENCE DETECTORS, AND THERE ARE TWO OF THEM — ONE PER SET, ONE PER OWNER (#1329).
 #
 # `--check` answers for everything api and worker read: the crypto secrets, their directory, and
@@ -397,9 +421,9 @@ if [[ "${1:-}" == "--check" ]]; then
   # (#1735). The `missing` summary names api AND worker, and the worker has no delivery rule.
   api_refuses=0
 
-  # TWO MORE FLAGS, for the worker's DMARC mailbox password (#1981 PR 4) and for api_refuses's reason: no
+  # TWO MORE FLAGS, for the worker's own secrets (#1981 PR 4, #2403) and for api_refuses's reason: no
   # summary above is true of them. A wrong directory or an absent file stops the worker ALONE, and a blank
-  # file stops nothing: the worker starts and reads no mailbox.
+  # file whose job is not switched on stops nothing.
   worker_refuses=0
   worker_unread=0
 
@@ -724,35 +748,38 @@ if [[ "${1:-}" == "--check" ]]; then
     fi
   fi
 
-  # The DMARC mailbox password, in the worker's own directory. The directory's mode and an absent file each stop
-  # the worker; a blank file does not, because the reader stores it as "" and the worker starts misconfigured.
-  # The owner is posture, held to the same constant. What is read of the file is whether it exists and whether
+  # The worker's own directory, which holds the DMARC mailbox password and the SCB key. The directory's mode and
+  # an absent file each stop the worker; a blank file does not in itself, because the reader stores it as "".
+  # The owner is posture, held to the same constant. What is read of a file is whether it exists and whether
   # it is blank, never its value, its length or anything derived from it. Nothing here touches the network:
-  # a login from root would use the credential outside its one holder.
-  if dmarc_mailbox_password_required; then
+  # a login or a call from root would use the credential outside its one holder.
+  if dmarc_mailbox_password_required || scb_register_key_required; then
     if [[ ! -d "$WORKER_SECRETS_DIR" ]]; then
       log "MISSING: $WORKER_SECRETS_DIR (directory does not exist) — required because ${ENV_FILE} has"
-      log "         DMARC_MAILBOX_PASSWORD_FILE set. worker refuses to START. Re-run this script without"
-      log "         arguments to create it and inject the mailbox password."
+      log "         DMARC_MAILBOX_PASSWORD_FILE, SCB_REGISTER_API_KEY_FILE or SCB_REGISTER_ENABLED=true set."
+      log "         worker refuses to START. Re-run this script without arguments to create it and inject"
+      log "         what it is missing."
       worker_refuses=1
     else
       worker_dir_mode=$(stat -c '%a' "$WORKER_SECRETS_DIR" 2>/dev/null || echo "?")
       if [[ "$worker_dir_mode" != "${DIR_MODE#0}" ]]; then
         log "WRONG MODE: $WORKER_SECRETS_DIR is $worker_dir_mode, expected ${DIR_MODE#0} — the worker's group"
-        log "            cannot traverse it, so worker refuses to START on the mailbox password's pointer."
+        log "            cannot traverse it, so worker refuses to START on the pointer into it."
         worker_refuses=1
       fi
       if ! worker_dir_uid=$(stat -c '%u' "$WORKER_SECRETS_DIR" 2>/dev/null); then
         log "CANNOT ANSWER: $WORKER_SECRETS_DIR exists but its owner could not be read, so whether root"
-        log "               still owns the directory holding the mailbox password is unknown."
+        log "               still owns the directory holding the worker's own secrets is unknown."
         posture=1
       elif [[ "$worker_dir_uid" != "$SECRETS_DIR_OWNER" ]]; then
         log "WRONG OWNER: $WORKER_SECRETS_DIR is owned by uid $worker_dir_uid, expected $SECRETS_DIR_OWNER (root)."
-        log "             worker still reads the password; the wrong owner can SUBSTITUTE it. Repair the directory only:"
+        log "             worker still reads its files; the wrong owner can SUBSTITUTE them. Repair the directory only:"
         log "               sudo chown ${SECRETS_DIR_OWNER}:$(stat -c '%g' "$WORKER_SECRETS_DIR") $WORKER_SECRETS_DIR"
         posture=1
       fi
-      if [[ ! -f "${WORKER_SECRETS_DIR}/${DMARC_MAILBOX_PASSWORD}" ]]; then
+      if ! dmarc_mailbox_password_required; then
+        :
+      elif [[ ! -f "${WORKER_SECRETS_DIR}/${DMARC_MAILBOX_PASSWORD}" ]]; then
         log "MISSING: ${WORKER_SECRETS_DIR}/${DMARC_MAILBOX_PASSWORD} — required because ${ENV_FILE} has"
         log "         DMARC_MAILBOX_PASSWORD_FILE set. worker refuses to START. Re-run this script"
         log "         without arguments to inject it."
@@ -763,7 +790,35 @@ if [[ "${1:-}" == "--check" ]]; then
         log "       without arguments, which prompts for the password again."
         worker_unread=1
       fi
+      if ! scb_register_key_required; then
+        :
+      elif [[ ! -f "${WORKER_SECRETS_DIR}/${SCB_REGISTER_API_KEY}" ]]; then
+        log "MISSING: ${WORKER_SECRETS_DIR}/${SCB_REGISTER_API_KEY} — required because ${ENV_FILE} has"
+        log "         SCB_REGISTER_API_KEY_FILE or SCB_REGISTER_ENABLED=true set. worker refuses to START."
+        log "         Klas re-runs this script without arguments to inject it."
+        worker_refuses=1
+      elif ! has_usable_content "${WORKER_SECRETS_DIR}/${SCB_REGISTER_API_KEY}"; then
+        log "BLANK: ${WORKER_SECRETS_DIR}/${SCB_REGISTER_API_KEY} holds nothing the reader keeps. Klas re-runs"
+        log "       this script without arguments, which prompts for the key again."
+        if [[ "$(scb_register_switch)" == "on" ]]; then
+          log "       The sync is on, so worker refuses to START without a key."
+          worker_refuses=1
+        else
+          worker_unread=1
+        fi
+      fi
     fi
+  fi
+
+  # The SCB sync's two .env lines. The switch is read outside the block above, since a value the worker cannot
+  # parse stops it whether or not a key is placed.
+  if [[ "$(scb_register_switch)" == "unknown" ]]; then
+    log "INVALID: SCB_REGISTER_ENABLED in ${ENV_FILE} is neither true nor false. worker refuses to START on it."
+    worker_refuses=1
+  elif [[ "$(scb_register_switch)" == "on" && -z "$(env_value SCB_REGISTER_API_KEY_FILE)" ]]; then
+    log "MISSING: SCB_REGISTER_API_KEY_FILE is unset in ${ENV_FILE} while SCB_REGISTER_ENABLED=true. The key can"
+    log "         be injected and worker will still refuse to START: without the pointer it never reaches it."
+    worker_refuses=1
   fi
 
   # THIS SUMMARY USED TO PRESCRIBE THE ONE REMEDY, and it stopped being the one remedy when
@@ -790,13 +845,13 @@ if [[ "${1:-}" == "--check" ]]; then
   fi
 
   if [[ $worker_refuses -ne 0 && $missing -eq 0 ]]; then
-    log "The mailbox password line above stops worker: it will crash-loop by design, and every job it runs"
-    log "stops with it. api never reads the password."
+    log "The worker's own line above stops worker: it will crash-loop by design, and every job it runs"
+    log "stops with it. api reads neither the file nor the setting."
   fi
 
   if [[ $worker_unread -ne 0 ]]; then
-    log "The BLANK line above is NOT a crash-loop: worker starts and runs every job, and its DMARC run"
-    log "reads no mailbox. It exits non-zero because the pointer says the mailbox is to be read, and"
+    log "The BLANK line above is NOT a crash-loop: worker starts, and only the job that needs the file does"
+    log "nothing. It exits non-zero because the pointer says the file is to be read, and"
     log "systemctl --failed is this box's only fault surface."
   fi
 
@@ -1134,6 +1189,41 @@ complete one"
 }
 inject_scaleway_read_key "$uid" "$gid"
 
+# What the worker alone reads, one file at a time, into its own directory. The owner is measured from the WORKER
+# image. No line carries the value or its length.
+place_worker_secret() {  # place_worker_secret <name>
+  local name="$1" value ids_out
+  local -a worker_ids
+  ids_out=$(resolve_runtime_ids jobbliggaren-worker) || die "the worker image's runtime ids could not be
+measured — ${name} is not written, and its directory is left as it was"
+  mapfile -t worker_ids <<<"$ids_out"
+  [[ "${worker_ids[0]:-}" =~ ^[0-9]+$ && "${worker_ids[1]:-}" =~ ^[0-9]+$ ]] \
+    || die "the ids measured from the worker image are not numeric: '${worker_ids[*]}'"
+  log "container runtime ids measured from the worker image: uid=${worker_ids[0]} gid=${worker_ids[1]}"
+
+  install -d -m "$DIR_MODE" -o "$SECRETS_DIR_OWNER" -g "${worker_ids[1]}" "$WORKER_SECRETS_DIR"
+  if has_usable_content "${WORKER_SECRETS_DIR}/${name}"; then
+    log "${name} already present — skipping (remove the file first to replace it)"
+    return 0
+  fi
+
+  printf 'Value for %s (worker only): ' "$name" >&2
+  read -rs value
+  printf '\n' >&2
+  [[ -n "${value//[[:space:]]/}" ]] || die "${name} was empty or whitespace-only — nothing
+written, and the run is aborted so a partially injected directory is never mistaken for a
+complete one"
+  # The shape ScbRegisterOptions.IsUsableApiKey accepts, refused here with the operator at the keyboard rather
+  # than as a worker that does not start. The message says what is allowed and nothing about what was typed.
+  if [[ "$name" == "$SCB_REGISTER_API_KEY" ]]; then
+    [[ "$value" =~ ^[A-Za-z0-9._~+/=-]{16,512}$ ]] || die "${name} is not a key the worker accepts: 16 to 512
+characters, each a letter, a digit or one of . _ ~ + / = -  — nothing written"
+  fi
+
+  write_secret "$WORKER_SECRETS_DIR" "${worker_ids[0]}" "${worker_ids[1]}" "$name" "$value" unmeasured
+  unset value
+}
+
 # The DMARC mailbox password, with the same discipline, into the worker's own directory, owned by the ids
 # measured from the WORKER image: the worker is the file's one reader. JBL_INJECT_DMARC_MAILBOX places it
 # before the .env edit that would otherwise refuse the next worker start; the order is in deploy/.env.example.
@@ -1141,8 +1231,6 @@ inject_scaleway_read_key "$uid" "$gid"
 # empty and closed when nothing is placed, because the worker's mount of it carries create_host_path: false.
 # An existing directory is left as it is unless the password is placed.
 inject_dmarc_mailbox_password() {
-  local value ids_out
-  local -a worker_ids
   if ! dmarc_mailbox_password_required && [[ "${JBL_INJECT_DMARC_MAILBOX:-}" != "1" ]]; then
     [[ -d "$WORKER_SECRETS_DIR" ]] || install -d -m 0700 "$WORKER_SECRETS_DIR"
     log "No DMARC_MAILBOX_PASSWORD_FILE is set in ${ENV_FILE} — the mailbox password is not prompted for."
@@ -1150,30 +1238,23 @@ inject_dmarc_mailbox_password() {
     log "re-run with JBL_INJECT_DMARC_MAILBOX=1."
     return 0
   fi
-  ids_out=$(resolve_runtime_ids jobbliggaren-worker) || die "the worker image's runtime ids could not be
-measured — the mailbox password is not written, and its directory is left as it was"
-  mapfile -t worker_ids <<<"$ids_out"
-  [[ "${worker_ids[0]:-}" =~ ^[0-9]+$ && "${worker_ids[1]:-}" =~ ^[0-9]+$ ]] \
-    || die "the ids measured from the worker image are not numeric: '${worker_ids[*]}'"
-  log "container runtime ids measured from the worker image: uid=${worker_ids[0]} gid=${worker_ids[1]}"
-
-  install -d -m "$DIR_MODE" -o "$SECRETS_DIR_OWNER" -g "${worker_ids[1]}" "$WORKER_SECRETS_DIR"
-  if has_usable_content "${WORKER_SECRETS_DIR}/${DMARC_MAILBOX_PASSWORD}"; then
-    log "${DMARC_MAILBOX_PASSWORD} already present — skipping (remove the file first to replace it)"
-    return 0
-  fi
-
-  printf 'Value for %s (worker only): ' "$DMARC_MAILBOX_PASSWORD" >&2
-  read -rs value
-  printf '\n' >&2
-  [[ -n "${value//[[:space:]]/}" ]] || die "${DMARC_MAILBOX_PASSWORD} was empty or whitespace-only — nothing
-written, and the run is aborted so a partially injected directory is never mistaken for a
-complete one"
-
-  write_secret "$WORKER_SECRETS_DIR" "${worker_ids[0]}" "${worker_ids[1]}" "$DMARC_MAILBOX_PASSWORD" "$value" unmeasured
-  unset value
+  place_worker_secret "$DMARC_MAILBOX_PASSWORD"
 }
 inject_dmarc_mailbox_password
+
+# SCB's register key, with the same discipline and into the same directory. JBL_INJECT_SCB_REGISTER places it
+# before the .env edit that would otherwise refuse the next worker start; the pointer or the switch alone also
+# prompts, which is what lists it after a reboot. The order is in docs/runbooks/scb-live-population.md §10.
+inject_scb_register_key() {
+  if ! scb_register_key_required && [[ "${JBL_INJECT_SCB_REGISTER:-}" != "1" ]]; then
+    log "The SCB register sync is off in ${ENV_FILE} and no SCB_REGISTER_API_KEY_FILE is set — its key is not"
+    log "prompted for. To place it BEFORE setting either, which is the order that avoids a refused worker"
+    log "start, re-run with JBL_INJECT_SCB_REGISTER=1."
+    return 0
+  fi
+  place_worker_secret "$SCB_REGISTER_API_KEY"
+}
+inject_scb_register_key
 
 # ---------------------------------------------------------------------------------------------
 # The host-only secrets (#197). Same prompt discipline, different destination and a root owner:

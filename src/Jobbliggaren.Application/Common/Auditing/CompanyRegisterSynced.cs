@@ -42,7 +42,11 @@ public sealed record CompanyRegisterSynced(
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt)
     : SystemAuditEvent(
-        EventType: "System.CompanyRegisterSynced",
+        EventType: EventTypeName,
         AggregateType: "System.CompanyRegisterSync",
         AggregateId,
-        OccurredAt);
+        OccurredAt)
+{
+    /// <summary>The persisted event type, shared by the writer and both readers.</summary>
+    public const string EventTypeName = "System.CompanyRegisterSynced";
+}

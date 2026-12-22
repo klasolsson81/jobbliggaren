@@ -1,3 +1,4 @@
+using System.Globalization;
 using Jobbliggaren.Application.Admin.ServiceObservations.Queries.GetServiceObservation;
 
 namespace Jobbliggaren.Application.Admin.ServiceObservations;
@@ -16,7 +17,10 @@ namespace Jobbliggaren.Application.Admin.ServiceObservations;
 public static class ServiceStatusEvaluator
 {
     public static ServiceObservationDto Evaluate(
-        ServiceObservationSnapshot snapshot, DateTimeOffset readAt, ServiceObservationOptions options)
+        ServiceObservationSnapshot snapshot,
+        DateTimeOffset readAt,
+        ServiceObservationOptions options,
+        CompanyRegisterObservationOptions registerOptions)
     {
         var staleAfter = TimeSpan.FromSeconds(options.StaleAfterSeconds);
 
@@ -25,9 +29,12 @@ public static class ServiceStatusEvaluator
             options.StaleAfterSeconds,
             (int)ServiceObservationLimits.WorkerAliveWithin.TotalSeconds,
             (int)ServiceObservationLimits.ImportOverdueAfter.TotalSeconds,
+            (int)ServiceObservationLimits.CompanyRegisterOverdueAfter.TotalSeconds,
             Worker(snapshot, readAt, staleAfter),
             VolatileStore(snapshot, readAt, staleAfter),
-            Import(snapshot, readAt, staleAfter));
+            Import(snapshot, readAt, staleAfter),
+            CompanyRegister(snapshot, readAt, staleAfter, registerOptions),
+            CompanyRegisterKey(readAt, registerOptions));
     }
 
     private static WorkerServiceDto Worker(ServiceObservationSnapshot snapshot, DateTimeOffset readAt, TimeSpan staleAfter)
@@ -110,6 +117,63 @@ public static class ServiceStatusEvaluator
         return age > ServiceObservationLimits.ImportOverdueAfter
             ? JobImportServiceDto.Overdue(sampledAt, run.CompletedAt, run.Errors)
             : JobImportServiceDto.Recorded(sampledAt, run.CompletedAt, run.Errors);
+    }
+
+    private static CompanyRegisterServiceDto CompanyRegister(
+        ServiceObservationSnapshot snapshot,
+        DateTimeOffset readAt,
+        TimeSpan staleAfter,
+        CompanyRegisterObservationOptions options)
+    {
+        if (options.SyncIsOn() is false)
+        {
+            return CompanyRegisterServiceDto.Off;
+        }
+
+        // A switch that is neither true nor false was never sampled either, so it falls out as Unknown here.
+        var sample = snapshot.CompanyRegister;
+        if (!Judgeable(sample, readAt, staleAfter, out var sampledAt) || sample.Value is not { } observation)
+        {
+            return CompanyRegisterServiceDto.Unknown;
+        }
+
+        if (observation.Latest is not { } run)
+        {
+            return CompanyRegisterServiceDto.NoneRecorded(sampledAt);
+        }
+
+        var age = readAt - run.CompletedAt;
+        if (age < -ServiceObservationLimits.FutureTolerance)
+        {
+            return CompanyRegisterServiceDto.Unknown;
+        }
+
+        return age > ServiceObservationLimits.CompanyRegisterOverdueAfter
+            ? CompanyRegisterServiceDto.Overdue(sampledAt, run.CompletedAt, run.Outcome)
+            : CompanyRegisterServiceDto.Recorded(sampledAt, run.CompletedAt, run.Outcome);
+    }
+
+    // Judged apart from the run, so an audit log that cannot be read never hides an expiry.
+    private static CompanyRegisterKeyDto CompanyRegisterKey(DateTimeOffset readAt, CompanyRegisterObservationOptions options)
+    {
+        if (options.SyncIsOn() is not true)
+        {
+            return CompanyRegisterKeyDto.NotWatched;
+        }
+
+        if (!DateOnly.TryParseExact(
+                options.KeyExpiresAt, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var expiresAt))
+        {
+            return CompanyRegisterKeyDto.NotStated;
+        }
+
+        var daysLeft = expiresAt.DayNumber - DateOnly.FromDateTime(readAt.UtcDateTime).DayNumber;
+        return daysLeft switch
+        {
+            <= 0 => CompanyRegisterKeyDto.Expired(expiresAt),
+            <= ServiceObservationLimits.CompanyRegisterKeyNoticeDays => CompanyRegisterKeyDto.ExpiresSoon(expiresAt),
+            _ => CompanyRegisterKeyDto.Valid(expiresAt),
+        };
     }
 
     private static bool Judgeable<T>(

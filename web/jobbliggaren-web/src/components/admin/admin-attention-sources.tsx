@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { backupAttention, servicesAttention, type ServiceRaised, type ServiceRow } from "@/lib/admin/attention";
 import type { AwaitingObservation, OverviewObservation } from "@/lib/admin/overview";
-import { formatServiceLimit } from "@/lib/admin/service-observation";
+import { formatRegisterLimit, formatServiceLimit } from "@/lib/admin/service-observation";
 import type { BackupObservationData } from "@/lib/dto/admin-overview";
 import type { ServicesObservationDto } from "@/lib/dto/admin-services";
 import { formatDateTime } from "@/lib/i18n/format";
@@ -62,6 +62,7 @@ export function ServicesAttentionLines({ observation, now }: {
   }
 
   const limit = formatServiceLimit(format, attention.importOverdueAfterSeconds);
+  const registerLimitSeconds = attention.companyRegisterOverdueAfterSeconds;
 
   /**
    * The warning as its card words it, with the instant it carries, which the line keeps whole as the card does; null
@@ -85,6 +86,23 @@ export function ServicesAttentionLines({ observation, now }: {
         return { state: t("services.import.noneRecorded") };
       case "errors":
         return { state: t("services.import.errors", { count: line.count }) };
+      case "registerOverdue": {
+        const time = formatDateTime(format, line.lastRunAt, "\u00A0");
+        const days = formatRegisterLimit(format, registerLimitSeconds);
+        return time === null ? null : { state: t("services.register.overdue", { time, limit: days }), time };
+      }
+      case "registerNoneRecorded":
+        return { state: t("services.register.noneRecorded") };
+      case "keyRefused":
+      case "rateLimited":
+      case "incomplete":
+      case "sweepWithheld":
+      case "keyNotStated":
+        return { state: t(`services.register.${line.kind}`) };
+      case "keyExpiresSoon":
+        return { state: t("services.register.keyExpires", { date: line.expiresAt }), time: line.expiresAt };
+      case "keyExpired":
+        return { state: t("services.register.keyExpired", { date: line.expiresAt }), time: line.expiresAt };
     }
   }
 

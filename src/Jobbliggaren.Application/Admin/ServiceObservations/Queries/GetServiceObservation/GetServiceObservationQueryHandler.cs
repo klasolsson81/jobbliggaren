@@ -11,8 +11,10 @@ namespace Jobbliggaren.Application.Admin.ServiceObservations.Queries.GetServiceO
 public sealed class GetServiceObservationQueryHandler(
     IServiceObservationReader reader,
     IDateTimeProvider clock,
-    IOptions<ServiceObservationOptions> options) : IQueryHandler<GetServiceObservationQuery, ServiceObservationDto>
+    IOptions<ServiceObservationOptions> options,
+    IOptions<CompanyRegisterObservationOptions> registerOptions) : IQueryHandler<GetServiceObservationQuery, ServiceObservationDto>
 {
     public ValueTask<ServiceObservationDto> Handle(GetServiceObservationQuery query, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(ServiceStatusEvaluator.Evaluate(reader.Current, clock.UtcNow.ToUniversalTime(), options.Value));
+        ValueTask.FromResult(ServiceStatusEvaluator.Evaluate(
+            reader.Current, clock.UtcNow.ToUniversalTime(), options.Value, registerOptions.Value));
 }

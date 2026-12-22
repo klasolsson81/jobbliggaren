@@ -19,6 +19,8 @@ internal static class ServiceObservationRegistration
             .Bind(configuration.GetSection(ServiceObservationOptions.SectionName))
             .ValidateDataAnnotations()
             .ValidateOnStart();
+        services.AddOptions<CompanyRegisterObservationOptions>()
+            .Bind(configuration.GetSection(CompanyRegisterObservationOptions.SectionName));
         services.AddSingleton<IWorkerHeartbeatSource, HangfireWorkerHeartbeatSource>();
         services.AddSingleton<IVolatileStoreProbe, ReadinessVolatileStoreProbe>();
         services.AddSingleton<ServiceObservationSampler>();

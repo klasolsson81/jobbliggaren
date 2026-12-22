@@ -4,7 +4,10 @@ import type { ServicesObservationDto } from "@/lib/dto/admin-services";
 import type { AwaitingObservation, OverviewObservation } from "./overview";
 import {
   servicesAt,
+  type AdminCompanyRegisterReading,
   type AdminJobImportReading,
+  type AdminRegisterKeyReading,
+  type AdminRegisterShortfall,
   type AdminVolatileStoreReading,
   type AdminWorkerReading,
 } from "./service-observation";
@@ -37,13 +40,13 @@ export function backupAttention(observation: AwaitingObservation<BackupObservati
   return { kind: "read", raised, timerUnknown: timer.state === "unknown" };
 }
 
-export type ServiceRow = "backgroundJobs" | "volatileStore" | "jobImport";
+export type ServiceRow = "backgroundJobs" | "volatileStore" | "jobImport" | "companyRegister";
 
-const SERVICE_ROWS: ReadonlyArray<ServiceRow> = ["backgroundJobs", "volatileStore", "jobImport"];
+const SERVICE_ROWS: ReadonlyArray<ServiceRow> = ["backgroundJobs", "volatileStore", "jobImport", "companyRegister"];
 
 /**
  * One line per warning the Tjänster card shows, keyed by its row and kind: an overdue import run with errors raises
- * both its overdue line and its errors line, as the card shows both.
+ * both its overdue line and its errors line, as the card shows both. The register's key is lines of the register's row.
  */
 export type ServiceRaised =
   | { readonly row: "backgroundJobs"; readonly kind: "silent"; readonly heartbeatAt: string }
@@ -51,7 +54,12 @@ export type ServiceRaised =
   | { readonly row: "volatileStore"; readonly kind: "unreachable" }
   | { readonly row: "jobImport"; readonly kind: "overdue"; readonly lastRunAt: string }
   | { readonly row: "jobImport"; readonly kind: "noneRecorded" }
-  | { readonly row: "jobImport"; readonly kind: "errors"; readonly count: number };
+  | { readonly row: "jobImport"; readonly kind: "errors"; readonly count: number }
+  | { readonly row: "companyRegister"; readonly kind: "registerOverdue"; readonly lastRunAt: string }
+  | { readonly row: "companyRegister"; readonly kind: "registerNoneRecorded" }
+  | { readonly row: "companyRegister"; readonly kind: AdminRegisterShortfall }
+  | { readonly row: "companyRegister"; readonly kind: "keyNotStated" }
+  | { readonly row: "companyRegister"; readonly kind: "keyExpiresSoon" | "keyExpired"; readonly expiresAt: string };
 
 export type ServicesAttention =
   | { readonly kind: "unread"; readonly why: "failed" | "loading" }
@@ -61,6 +69,7 @@ export type ServicesAttention =
       readonly undetermined: ReadonlyArray<ServiceRow>;
       /** The overdue row's limit, which its line words as the card does. */
       readonly importOverdueAfterSeconds: number;
+      readonly companyRegisterOverdueAfterSeconds: number;
     };
 
 function workerRaised(row: AdminWorkerReading): ReadonlyArray<ServiceRaised> {
@@ -79,6 +88,28 @@ function importRaised(row: AdminJobImportReading): ReadonlyArray<ServiceRaised> 
   return row.kind === "overdue" ? [{ row: "jobImport", kind: "overdue", lastRunAt: row.lastRunAt }, ...errors] : errors;
 }
 
+function registerRaised(row: AdminCompanyRegisterReading): ReadonlyArray<ServiceRaised> {
+  if (row.kind === "noneRecorded") return [{ row: "companyRegister", kind: "registerNoneRecorded" }];
+  if (row.kind !== "recorded" && row.kind !== "overdue") return [];
+  const shortfall: ReadonlyArray<ServiceRaised> = row.shortfall ? [{ row: "companyRegister", kind: row.shortfall }] : [];
+  return row.kind === "overdue"
+    ? [{ row: "companyRegister", kind: "registerOverdue", lastRunAt: row.lastRunAt }, ...shortfall] : shortfall;
+}
+
+function registerKeyRaised(key: AdminRegisterKeyReading): ReadonlyArray<ServiceRaised> {
+  switch (key.kind) {
+    case "notWatched":
+    case "valid":
+      return [];
+    case "notStated":
+      return [{ row: "companyRegister", kind: "keyNotStated" }];
+    case "expiresSoon":
+      return [{ row: "companyRegister", kind: "keyExpiresSoon", expiresAt: key.expiresAt }];
+    case "expired":
+      return [{ row: "companyRegister", kind: "keyExpired", expiresAt: key.expiresAt }];
+  }
+}
+
 /**
  * The Tjänster card's warnings at `now`, read as the card reads them: a row the page has kept past the API's limit is
  * withdrawn (`servicesAt`), so it is undetermined here too and never raises a line from an old verdict.
@@ -88,9 +119,16 @@ export function servicesAttention(observation: OverviewObservation<ServicesObser
   const services = servicesAt(observation.data, now);
   return {
     kind: "read",
-    raised: [...workerRaised(services.backgroundJobs), ...storeRaised(services.volatileStore), ...importRaised(services.jobImport)],
+    raised: [
+      ...workerRaised(services.backgroundJobs),
+      ...storeRaised(services.volatileStore),
+      ...importRaised(services.jobImport),
+      ...registerRaised(services.companyRegister),
+      ...registerKeyRaised(services.companyRegisterKey),
+    ],
     undetermined: SERVICE_ROWS.filter((row) => services[row].kind === "unknown"),
     importOverdueAfterSeconds: services.importOverdueAfterSeconds,
+    companyRegisterOverdueAfterSeconds: services.companyRegisterOverdueAfterSeconds,
   };
 }
 

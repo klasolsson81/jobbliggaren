@@ -7,9 +7,9 @@ using Mediator;
 namespace Jobbliggaren.Api.Endpoints;
 
 /// <summary>
-/// The services card's observations (#1982): the Worker's sign of life, the volatile Redis and the newest recorded
-/// stream-import run. The request never touches a source; it reads the sampler's newest result from memory and
-/// judges it against the API clock (ADR 0159). One call carries all three rows, each with its own state, so one
+/// The services card's observations (#1982): the Worker's sign of life, the volatile Redis, the newest recorded
+/// stream-import run, and the SCB register sync with its key's expiry (#2403). The request never touches a source; it reads the sampler's newest result from memory and
+/// judges it against the API clock (ADR 0159). One call carries every row, each with its own state, so one
 /// failing source never blanks the others.
 /// </summary>
 public static class AdminServiceObservationEndpoints

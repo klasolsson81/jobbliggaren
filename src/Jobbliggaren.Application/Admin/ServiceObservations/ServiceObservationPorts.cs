@@ -48,3 +48,16 @@ public interface IImportRunRecords
 
 /// <summary>A recorded stream run: when it finished and how many of its events failed. Fetched is not here: its zero is ambiguous.</summary>
 public sealed record StreamImportRun(DateTimeOffset CompletedAt, int Errors);
+
+/// <summary>What the audit log holds of the SCB company-register sync (#2403).</summary>
+public interface ICompanyRegisterRunRecords
+{
+    /// <summary>
+    /// The newest completed run that finished at or after <paramref name="notBefore"/>, or null when there is none.
+    /// The bound comes from the caller's clock, never from the database's.
+    /// </summary>
+    Task<CompanyRegisterRun?> LatestRunAsync(DateTimeOffset notBefore, CancellationToken cancellationToken);
+}
+
+/// <summary>A completed register run: when it finished and how it ended.</summary>
+public sealed record CompanyRegisterRun(DateTimeOffset CompletedAt, CompanyRegisterRunOutcome Outcome);

@@ -173,19 +173,22 @@ public sealed class HangfireWorkerHeartbeatSourceTests : IAsyncLifetime
         var snapshot = new ServiceObservationSnapshot(
             SourceSample.Of(sampledAt, new WorkerObservation(reading.HasRecords, reading.NewestHeartbeat, sampledAt.AddHours(-1))),
             SourceSample.Missing<bool>(),
-            SourceSample.Missing<ImportObservation>());
+            SourceSample.Missing<ImportObservation>(),
+            SourceSample.Missing<CompanyRegisterObservation>());
         var options = new ServiceObservationOptions();
+        var register = new CompanyRegisterObservationOptions();
 
         // Now: a sign of life seconds old.
-        ServiceStatusEvaluator.Evaluate(snapshot, sampledAt, options).BackgroundJobs.State.ShouldBe(WorkerProcessState.Alive);
+        ServiceStatusEvaluator.Evaluate(snapshot, sampledAt, options, register).BackgroundJobs.State.ShouldBe(WorkerProcessState.Alive);
 
         // Ten minutes on, with the process killed and the sampler still running: the record stays, its heartbeat does not move.
         var killedSampledAt = sampledAt.AddMinutes(10);
         var later = new ServiceObservationSnapshot(
             SourceSample.Of(killedSampledAt, new WorkerObservation(reading.HasRecords, reading.NewestHeartbeat, sampledAt.AddHours(-1))),
             SourceSample.Missing<bool>(),
-            SourceSample.Missing<ImportObservation>());
-        var verdict = ServiceStatusEvaluator.Evaluate(later, killedSampledAt, options).BackgroundJobs;
+            SourceSample.Missing<ImportObservation>(),
+            SourceSample.Missing<CompanyRegisterObservation>());
+        var verdict = ServiceStatusEvaluator.Evaluate(later, killedSampledAt, options, register).BackgroundJobs;
         verdict.State.ShouldBe(WorkerProcessState.Silent);
         verdict.HeartbeatAt.ShouldBe(reading.NewestHeartbeat);
     }

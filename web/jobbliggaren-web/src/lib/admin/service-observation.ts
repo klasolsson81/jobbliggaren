@@ -32,14 +32,34 @@ export type AdminJobImportReading =
   | ({ readonly kind: "noneRecorded" } & Sampled)
   | Unknown;
 
+/** How a completed register run fell short; a complete one says nothing of its ending. */
+export type AdminRegisterShortfall = "keyRefused" | "rateLimited" | "incomplete" | "sweepWithheld";
+
+/** `off` is the sync's switch, not an observation, so it carries no sample time and is never withdrawn as old. */
+export type AdminCompanyRegisterReading =
+  | { readonly kind: "off" }
+  | ({ readonly kind: "recorded"; readonly lastRunAt: string; readonly shortfall: AdminRegisterShortfall | null } & Sampled)
+  | ({ readonly kind: "overdue"; readonly lastRunAt: string; readonly shortfall: AdminRegisterShortfall | null } & Sampled)
+  | ({ readonly kind: "noneRecorded" } & Sampled)
+  | Unknown;
+
+/** The SCB key's stated expiry (`yyyy-MM-dd`), judged by the API's date; `notWatched` while the sync is not on. */
+export type AdminRegisterKeyReading =
+  | { readonly kind: "notWatched" }
+  | { readonly kind: "notStated" }
+  | { readonly kind: "valid" | "expiresSoon" | "expired"; readonly expiresAt: string };
+
 export interface AdminServicesReading {
   readonly backgroundJobs: AdminWorkerReading;
   readonly volatileStore: AdminVolatileStoreReading;
   readonly jobImport: AdminJobImportReading;
+  readonly companyRegister: AdminCompanyRegisterReading;
+  readonly companyRegisterKey: AdminRegisterKeyReading;
   /** The limit the API applied, so a row the page keeps is withdrawn by the same rule. */
   readonly staleAfterMs: number;
   /** The age past which the API calls the import overdue; the overdue row words it. */
   readonly importOverdueAfterSeconds: number;
+  readonly companyRegisterOverdueAfterSeconds: number;
 }
 
 const UNKNOWN: Unknown = { kind: "unknown" };
@@ -65,19 +85,48 @@ function jobImport({ state, sampledAt, lastRunAt, errors }: ServicesObservationD
   return { kind: state === "Recorded" ? "recorded" : "overdue", lastRunAt, errors, sampledAt };
 }
 
+const SHORTFALLS = {
+  Complete: null,
+  KeyRefused: "keyRefused",
+  RateLimited: "rateLimited",
+  Incomplete: "incomplete",
+  SweepWithheld: "sweepWithheld",
+} as const satisfies Record<NonNullable<ServicesObservationDto["companyRegister"]["outcome"]>, AdminRegisterShortfall | null>;
+
+function companyRegister(
+  { state, sampledAt, lastRunAt, outcome }: ServicesObservationDto["companyRegister"],
+): AdminCompanyRegisterReading {
+  if (state === "Off") return { kind: "off" };
+  if (state === "Unknown" || sampledAt === null) return UNKNOWN;
+  if (state === "NoneRecorded") return { kind: "noneRecorded", sampledAt };
+  if (lastRunAt === null || outcome === null) return UNKNOWN;
+  return { kind: state === "Recorded" ? "recorded" : "overdue", lastRunAt, shortfall: SHORTFALLS[outcome], sampledAt };
+}
+
+const KEY_KINDS = { Valid: "valid", ExpiresSoon: "expiresSoon", Expired: "expired" } as const;
+
+function companyRegisterKey({ state, expiresAt }: ServicesObservationDto["companyRegisterKey"]): AdminRegisterKeyReading {
+  if (state === "NotWatched") return { kind: "notWatched" };
+  if (state === "NotStated" || expiresAt === null) return { kind: "notStated" };
+  return { kind: KEY_KINDS[state], expiresAt };
+}
+
 export function toServicesReading(dto: ServicesObservationDto): AdminServicesReading {
   return {
     backgroundJobs: worker(dto.backgroundJobs),
     volatileStore: volatileStore(dto.volatileStore),
     jobImport: jobImport(dto.jobImport),
+    companyRegister: companyRegister(dto.companyRegister),
+    companyRegisterKey: companyRegisterKey(dto.companyRegisterKey),
     staleAfterMs: dto.staleAfterSeconds * 1000,
     importOverdueAfterSeconds: dto.importOverdueAfterSeconds,
+    companyRegisterOverdueAfterSeconds: dto.companyRegisterOverdueAfterSeconds,
   };
 }
 
 function sampledRows(services: AdminServicesReading): ReadonlyArray<Sampled> {
-  return [services.backgroundJobs, services.volatileStore, services.jobImport]
-    .flatMap((row) => (row.kind === "unknown" ? [] : [row]));
+  return [services.backgroundJobs, services.volatileStore, services.jobImport, services.companyRegister]
+    .flatMap((row) => (row.kind === "unknown" || row.kind === "off" ? [] : [row]));
 }
 
 /** True when the page holds `row` longer than the limit the API applied, judged by the row's own sample. */
@@ -92,12 +141,13 @@ function isOld(row: Sampled, staleAfterMs: number, now: number): boolean {
  */
 export function withdrawOldServiceRows(services: AdminServicesReading, now: number): AdminServicesReading {
   const old = (row: Sampled) => isOld(row, services.staleAfterMs, now);
-  const { backgroundJobs: heartbeat, volatileStore: store, jobImport: run } = services;
+  const { backgroundJobs: heartbeat, volatileStore: store, jobImport: run, companyRegister: register } = services;
   return {
     ...services,
     backgroundJobs: heartbeat.kind !== "unknown" && old(heartbeat) ? UNKNOWN : heartbeat,
     volatileStore: store.kind !== "unknown" && old(store) ? UNKNOWN : store,
     jobImport: run.kind !== "unknown" && old(run) ? UNKNOWN : run,
+    companyRegister: register.kind !== "unknown" && register.kind !== "off" && old(register) ? UNKNOWN : register,
   };
 }
 
@@ -132,6 +182,13 @@ export function servicesRegion(services: AdminServicesReading, now?: number): Ad
 export function servicesAt(dto: ServicesObservationDto, now: number | undefined): AdminServicesReading {
   const services = toServicesReading(dto);
   return now !== undefined && now > 0 ? withdrawOldServiceRows(services, now) : services;
+}
+
+/** The register's limit as the card words it, in days and kept on one line ("8 dygn"). */
+export function formatRegisterLimit(format: JpFormatter, seconds: number): string {
+  return format.number(seconds / 86_400, {
+    style: "unit", unit: "day", unitDisplay: "long", maximumFractionDigits: 1, roundingMode: "floor",
+  }).replaceAll(" ", "\u00A0");
 }
 
 /** A limit as the card words it, with the number and its unit kept on one line ("25 minuter"). */

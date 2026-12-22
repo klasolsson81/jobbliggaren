@@ -26,17 +26,22 @@ public sealed record WorkerObservation(bool HasRecords, DateTimeOffset? NewestHe
 /// <summary>What the import row stands on: the newest recorded stream run inside the window, or none.</summary>
 public sealed record ImportObservation(StreamImportRun? Latest);
 
-/// <summary>The newest tick, immutable.</summary>
+/// <summary>What the company-register row stands on: the newest completed run inside the window, or none.</summary>
+public sealed record CompanyRegisterObservation(CompanyRegisterRun? Latest);
+
+/// <summary>The newest tick, immutable. The register sample is missing for as long as the sync is not switched on.</summary>
 public sealed record ServiceObservationSnapshot(
     SourceSample<WorkerObservation> Worker,
     SourceSample<bool> VolatileStore,
-    SourceSample<ImportObservation> Import)
+    SourceSample<ImportObservation> Import,
+    SourceSample<CompanyRegisterObservation> CompanyRegister)
 {
     /// <summary>Before the first tick has finished: nothing is known.</summary>
     public static ServiceObservationSnapshot NotSampled() => new(
         SourceSample.Missing<WorkerObservation>(),
         SourceSample.Missing<bool>(),
-        SourceSample.Missing<ImportObservation>());
+        SourceSample.Missing<ImportObservation>(),
+        SourceSample.Missing<CompanyRegisterObservation>());
 }
 
 /// <summary>Where the admin query reads the newest sample. It never samples.</summary>

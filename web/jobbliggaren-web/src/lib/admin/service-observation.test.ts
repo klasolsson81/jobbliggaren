@@ -20,9 +20,12 @@ const dto = (patch: Partial<ServicesObservationDto> = {}): ServicesObservationDt
   staleAfterSeconds: 120,
   workerAliveWithinSeconds: 120,
   importOverdueAfterSeconds: 1500,
+  companyRegisterOverdueAfterSeconds: 691_200,
   backgroundJobs: { state: "Alive", sampledAt: SAMPLED, heartbeatAt: HEARTBEAT },
   volatileStore: { state: "Reachable", sampledAt: SAMPLED },
   jobImport: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: RUN, errors: 0 },
+  companyRegister: { state: "Off", sampledAt: null, lastRunAt: null, outcome: null },
+  companyRegisterKey: { state: "NotWatched", expiresAt: null },
   ...patch,
 });
 
@@ -31,6 +34,10 @@ const allUnknown = (): Partial<ServicesObservationDto> => ({
   volatileStore: { state: "Unknown", sampledAt: null },
   jobImport: { state: "Unknown", sampledAt: null, lastRunAt: null, errors: null },
 });
+
+const REGISTER_RUN = "2026-10-10T06:11:00+00:00";
+const registerRow = (patch: Partial<ServicesObservationDto["companyRegister"]> = {}): ServicesObservationDto["companyRegister"] =>
+  ({ state: "Recorded", sampledAt: SAMPLED, lastRunAt: REGISTER_RUN, outcome: "Complete", ...patch });
 
 describe("toServicesReading", () => {
   it("keeps each row's verdict, the instants it rests on and its sample time", () => {
@@ -64,6 +71,30 @@ describe("toServicesReading", () => {
     ["Unknown", { state: "Unknown", sampledAt: null, lastRunAt: null, errors: null }, { kind: "unknown" }],
   ] as const)("maps a %s import", (_state, jobImport, expected) => {
     expect(toServicesReading(dto({ jobImport })).jobImport).toMatchObject(expected);
+  });
+
+  it.each([
+    ["Off", registerRow({ state: "Off", sampledAt: null, lastRunAt: null, outcome: null }), { kind: "off" }],
+    ["Recorded", registerRow(), { kind: "recorded", lastRunAt: REGISTER_RUN, shortfall: null, sampledAt: SAMPLED }],
+    ["KeyRefused", registerRow({ outcome: "KeyRefused" }), { kind: "recorded", lastRunAt: REGISTER_RUN, shortfall: "keyRefused", sampledAt: SAMPLED }],
+    ["Overdue", registerRow({ state: "Overdue", outcome: "Incomplete" }), { kind: "overdue", lastRunAt: REGISTER_RUN, shortfall: "incomplete", sampledAt: SAMPLED }],
+    ["NoneRecorded", registerRow({ state: "NoneRecorded", lastRunAt: null, outcome: null }), { kind: "noneRecorded", sampledAt: SAMPLED }],
+    ["Unknown", registerRow({ state: "Unknown", sampledAt: null, lastRunAt: null, outcome: null }), { kind: "unknown" }],
+    // Unreachable through the schema; the mapper still reads it as undetermined.
+    ["a Recorded row without an outcome", registerRow({ outcome: null }), { kind: "unknown" }],
+  ] as const)("maps a register row: %s", (_state, companyRegister, expected) => {
+    expect(toServicesReading(dto({ companyRegister })).companyRegister).toEqual(expected);
+  });
+
+  it.each([
+    [{ state: "NotWatched", expiresAt: null }, { kind: "notWatched" }],
+    [{ state: "NotStated", expiresAt: null }, { kind: "notStated" }],
+    [{ state: "Valid", expiresAt: "2028-09-30" }, { kind: "valid", expiresAt: "2028-09-30" }],
+    [{ state: "ExpiresSoon", expiresAt: "2028-09-30" }, { kind: "expiresSoon", expiresAt: "2028-09-30" }],
+    [{ state: "Expired", expiresAt: "2028-09-30" }, { kind: "expired", expiresAt: "2028-09-30" }],
+    [{ state: "Valid", expiresAt: null }, { kind: "notStated" }],
+  ] as const)("maps the register key %j", (companyRegisterKey, expected) => {
+    expect(toServicesReading(dto({ companyRegisterKey })).companyRegisterKey).toEqual(expected);
   });
 
   it("lets each row stand alone: one undetermined row leaves the others as they are", () => {
@@ -111,6 +142,16 @@ describe("withdrawOldServiceRows", () => {
     expect(rows.volatileStore).toEqual({ kind: "unknown" });
     expect(rows.jobImport).toEqual({ kind: "unknown" });
     expect(rows.staleAfterMs).toBe(120_000);
+  });
+
+  it("withdraws an old register run, but neither the switched-off row nor the key, which rest on no sample", () => {
+    const companyRegisterKey = { state: "Expired", expiresAt: "2026-10-01" } as const;
+    const on = withdrawOldServiceRows(toServicesReading(dto({ companyRegister: registerRow({ outcome: "KeyRefused" }), companyRegisterKey })), T0 + 121_000);
+    const off = withdrawOldServiceRows(toServicesReading(dto()), T0 + 121_000);
+
+    expect(on.companyRegister).toEqual({ kind: "unknown" });
+    expect(on.companyRegisterKey).toEqual({ kind: "expired", expiresAt: "2026-10-01" });
+    expect(off.companyRegister).toEqual({ kind: "off" });
   });
 
   it.each([

@@ -389,10 +389,11 @@ for (const width of [1280, 1920, 3440, 390]) {
     await page.setViewportSize({ width, height: 1200 });
     await page.goto("/admin");
     const services = card(page, "Tjänster");
-    await expect(services.getByRole("term")).toHaveText(["Worker", "Tillfälligt lager", "Annonsimport"]);
+    await expect(services.getByRole("term")).toHaveText(["Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret"]);
     await expect(serviceRow(page, "Worker")).toContainText(/^Senaste livstecken \d{4}-\d\d-\d\d\u00A0\d\d:\d\d \(för \d+ sekunder sedan\)$/);
     await expect(serviceRow(page, "Tillfälligt lager")).toHaveText("Svarar");
     await expect(serviceRow(page, "Annonsimport")).toContainText(/^Senaste körning \d{4}-\d\d-\d\d\u00A0\d\d:\d\d \(för \d+ minuter sedan\)$/);
+    await expect(serviceRow(page, "Företagsregistret")).toHaveText("Synken är avstängd");
     await expect(services).toContainText("Uppgift från");
     await expect(services.locator(".jp-admin-warning")).toHaveCount(0);
     await expect(services).not.toContainText(/Fungerar|Kommer snart|0 fel|Platsbanken|JobTech/);
@@ -420,6 +421,38 @@ for (const [scenario, label, words] of [
   });
 }
 
+const REGISTER = "Företagsregistret";
+const RUN = String.raw`Senaste körning \d{4}-\d\d-\d\d\u00A0\d\d:\d\d`;
+for (const [scenario, warnings] of [
+  ["registerOn", []],
+  ["registerWithheld", ["En säkerhetsgräns stoppade avregistreringen"]],
+  ["registerOverdue", [new RegExp(`^${RUN}, äldre än 8\u00A0dygn$`), "SCB nekade nyckeln", /^SCB-nyckeln gick ut \d{4}-\d\d-\d\d$/]],
+  ["registerNone", ["Ingen avslutad körning de senaste 15 dygnen", "SCB-nyckelns slutdatum saknas"]],
+  ["registerKeySoon", [/^SCB-nyckeln går ut snart: \d{4}-\d\d-\d\d$/]],
+] as const) for (const width of [1280, 390]) {
+  test(`the register's row says ${scenario}, and the attention card repeats its warnings, at ${width}px (#2403)`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1200 });
+    harness.overviewEmpty = true;
+    harness.overviewServices = scenario;
+    await page.goto("/admin");
+    const row = serviceRow(page, REGISTER);
+    await expect(row.locator(".jp-admin-warning")).toHaveText([...warnings]);
+    await expect(row).toContainText(scenario === "registerNone" ? "slutdatum saknas" : "SCB-nyckeln");
+    await expect(card(page, "Kräver uppmärksamhet").getByRole("link").filter({ hasText: /^Företagsregistret: / }))
+      .toHaveCount(warnings.length);
+    await expect(alerts(page)).toHaveCount(0);
+    await verify(page, `services-${scenario}`);
+  });
+}
+
+test("the register's row at its longest, in the dark theme (#2403)", async ({ page }) => {
+  harness.overviewServices = "registerOverdue";
+  await page.goto("/admin");
+  await expect(serviceRow(page, REGISTER).locator(".jp-admin-warning")).toHaveCount(3);
+  await page.evaluate(() => { document.documentElement.dataset.theme = "dark"; });
+  await verify(page, "services-registerOverdue-dark");
+});
+
 test("the Tjänster card with every row in need of attention, in both themes", async ({ page }) => {
   harness.overviewServices = "warnings";
   await page.goto("/admin");
@@ -432,11 +465,11 @@ test("the Tjänster card with every row in need of attention, in both themes", a
 });
 
 for (const width of [1280, 390]) {
-  test(`a sampler that could judge nothing leaves three undetermined rows and no sample time at ${width}px`, async ({ page }) => {
+  test(`a sampler that could judge nothing leaves four undetermined rows and no sample time at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1200 });
     harness.overviewServices = "unknown";
     await page.goto("/admin");
-    for (const label of ["Worker", "Tillfälligt lager", "Annonsimport"])
+    for (const label of ["Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret"])
       await expect(serviceRow(page, label)).toHaveText("– Kunde inte avgöras");
     await expect(card(page, "Tjänster")).not.toContainText("Uppgift från");
     await expect(card(page, "Tjänster").locator(".jp-admin-warning")).toHaveCount(0);
@@ -450,7 +483,7 @@ for (const width of [1280, 390]) {
     harness.overviewReads.services = "error";
     await page.goto("/admin");
     await expect(card(page, "Tjänster")).toContainText("Uppgifterna kunde inte hämtas");
-    await expect(card(page, "Tjänster").getByText("–", { exact: true })).toHaveCount(3);
+    await expect(card(page, "Tjänster").getByText("–", { exact: true })).toHaveCount(4);
     await expect(card(page, "Server")).toContainText("23,4 %");
     await expect(card(page, "Användare totalt").getByRole("link", { name: "5", exact: true })).toBeVisible();
     await verify(page, "services-failed");
@@ -576,7 +609,7 @@ test("the attention card says which host sources it could not read, and raises n
   await page.goto("/admin");
   const attention = card(page, "Kräver uppmärksamhet");
   await expect(attention).toContainText("BackupUppgifterna kunde inte hämtas");
-  for (const row of ["Worker", "Tillfälligt lager", "Annonsimport"]) await expect(attention).toContainText(`${row}Kunde inte avgöras`);
+  for (const row of ["Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret"]) await expect(attention).toContainText(`${row}Kunde inte avgöras`);
   await expect(attention).toHaveAttribute("data-state", "unknown");
   await expect(attention).not.toContainText("Inget kräver uppmärksamhet");
   await verify(page, "attention-unread");

@@ -73,6 +73,13 @@ describe("the attention card beside the Backup and Tjänster cards (#2084)", () 
     [{ jobImport: { state: "Overdue", sampledAt: SAMPLED, lastRunAt: "2026-10-08T09:20:00Z", errors: 0 } }, "Annonsimport: Senaste körning 2026-10-08\u00A011:20, äldre än 25\u00A0minuter"],
     [{ jobImport: { state: "NoneRecorded", sampledAt: SAMPLED, lastRunAt: null, errors: null } }, "Annonsimport: Ingen körning registrerad"],
     [{ jobImport: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: "2026-10-08T09:50:00Z", errors: 3 } }, "Annonsimport: 3 fel i körningen"],
+    [{ companyRegister: { state: "Overdue", sampledAt: SAMPLED, lastRunAt: "2026-09-26T06:11:00Z", outcome: "Complete" } },
+      "Företagsregistret: Senaste körning 2026-09-26\u00A008:11, äldre än 8\u00A0dygn"],
+    [{ companyRegister: { state: "NoneRecorded", sampledAt: SAMPLED, lastRunAt: null, outcome: null } }, "Företagsregistret: Ingen avslutad körning de senaste 15\u00A0dygnen"],
+    [{ companyRegister: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: "2026-10-03T06:11:00Z", outcome: "KeyRefused" } }, "Företagsregistret: SCB nekade nyckeln"],
+    [{ companyRegisterKey: { state: "NotStated", expiresAt: null } }, "Företagsregistret: SCB-nyckelns slutdatum saknas"],
+    [{ companyRegisterKey: { state: "ExpiresSoon", expiresAt: "2026-12-24" } }, "Företagsregistret: SCB-nyckeln går ut snart: 2026-12-24"],
+    [{ companyRegisterKey: { state: "Expired", expiresAt: "2026-10-01" } }, "Företagsregistret: SCB-nyckeln gick ut 2026-10-01"],
   ] as const)("raises the edge and words %j as the Tjänster card does", (patch, name) => {
     show(withServices(patch));
 

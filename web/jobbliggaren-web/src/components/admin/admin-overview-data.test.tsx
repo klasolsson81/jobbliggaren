@@ -114,7 +114,7 @@ describe("admin overview observed data", () => {
   describe("the Tjänster card from the services observation (#1982)", () => {
     const services = () => card("Tjänster");
 
-    it("shows the three rows with their own times and ages, and the time the sources were sampled", () => {
+    it("shows every row with their own times and ages, and the time the sources were sampled", () => {
       render(<AdminOverview observations={overviewSnapshotFixture()} now={NOW} />);
 
       expect(services()).toHaveTextContent("WorkerSenaste livstecken 2026-10-08 11:59 (för 40 sekunder sedan)");
@@ -153,7 +153,7 @@ describe("admin overview observed data", () => {
     it("says a failed source failed without a row value, and a source still loading as loading", () => {
       const { unmount } = render(<AdminOverview observations={{ ...overviewSnapshotFixture(), services: { kind: "failed" } }} now={NOW} />);
       expect(services()).toHaveTextContent("Uppgifterna kunde inte hämtas");
-      expect(within(services()).getAllByText("–")).toHaveLength(3);
+      expect(within(services()).getAllByText("–")).toHaveLength(4);
       expect(within(card("Användare totalt")).getByRole("link", { name: "12" })).toBeInTheDocument();
       expect(card("Server")).toHaveTextContent("5,0 %");
       unmount();

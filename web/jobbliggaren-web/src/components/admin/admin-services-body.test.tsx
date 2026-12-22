@@ -14,9 +14,12 @@ const dto = (patch: Partial<ServicesObservationDto> = {}): ServicesObservationDt
   staleAfterSeconds: 120,
   workerAliveWithinSeconds: 120,
   importOverdueAfterSeconds: 1500,
+  companyRegisterOverdueAfterSeconds: 691_200,
   backgroundJobs: { state: "Alive", sampledAt: SAMPLED, heartbeatAt: HEARTBEAT },
   volatileStore: { state: "Reachable", sampledAt: SAMPLED },
   jobImport: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: RUN, errors: 0 },
+  companyRegister: { state: "Off", sampledAt: null, lastRunAt: null, outcome: null },
+  companyRegisterKey: { state: "NotWatched", expiresAt: null },
   ...patch,
 });
 
@@ -32,10 +35,10 @@ function expectNoHealthClaim(container: HTMLElement) {
 }
 
 describe("AdminServicesBody with every row positive", () => {
-  it("names the three rows in order", () => {
+  it("names the four rows in order", () => {
     renderBody();
 
-    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["Worker", "Tillfälligt lager", "Annonsimport"]);
+    expect(screen.getAllByRole("term").map((term) => term.textContent)).toEqual(["Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret"]);
   });
 
   it("states each positive observation with its time and age, in normal ink and without a health claim", () => {
@@ -136,7 +139,7 @@ describe("AdminServicesBody with rows that need attention", () => {
 
     const line = within(row("Annonsimport")).getByText(words);
     expect(line).toHaveClass("jp-admin-warning");
-    expect(line.previousElementSibling?.tagName).toBe("BR");
+    expect(line.parentElement).toHaveClass("block", "mt-1");
   });
 
   it.each(["Recorded", "Overdue"] as const)("never says '0 fel' for a %s run without errors", (state) => {
@@ -149,6 +152,71 @@ describe("AdminServicesBody with rows that need attention", () => {
     const { container } = renderBody({ jobImport: { state: "Overdue", sampledAt: SAMPLED, lastRunAt: RUN, errors: 4 } });
 
     expect(container.textContent).not.toMatch(/Platsbanken|JobTech/);
+  });
+});
+
+/** The register's weekly run: Saturday 08:11 in Stockholm, a little under six hours before `SAMPLED`. */
+const REGISTER_RUN = "2026-10-10T06:11:00+00:00";
+const registerRow = (patch: Partial<ServicesObservationDto["companyRegister"]> = {}): Partial<ServicesObservationDto> =>
+  ({ companyRegister: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: REGISTER_RUN, outcome: "Complete", ...patch } });
+const registerKey = (state: ServicesObservationDto["companyRegisterKey"]["state"], expiresAt: string | null): Partial<ServicesObservationDto> =>
+  ({ companyRegisterKey: { state, expiresAt } });
+
+describe("AdminServicesBody and the company register (#2403)", () => {
+  it("says only that the sync is switched off, quietly, while it is", () => {
+    const { container } = renderBody();
+
+    expect(row("Företagsregistret")).toHaveTextContent(/^Synken är avstängd$/);
+    expect(container.querySelector(".jp-admin-warning")).toBeNull();
+  });
+
+  it("states a complete run and a valid key without a warning or a health claim", () => {
+    const { container } = renderBody({ ...registerRow(), ...registerKey("Valid", "2028-09-30") });
+
+    expect(row("Företagsregistret")).toHaveTextContent(/^Senaste körning 2026-10-10 08:11 \(för 6 timmar sedan\)SCB-nyckeln går ut 2028-09-30$/);
+    expect(container.querySelector(".jp-admin-warning")).toBeNull();
+    expectNoHealthClaim(container);
+  });
+
+  it.each([
+    ["KeyRefused", "SCB nekade nyckeln"],
+    ["RateLimited", "SCB stoppade körningen efter för många anrop"],
+    ["Incomplete", "Delar av registret hämtades inte"],
+    ["SweepWithheld", "En säkerhetsgräns stoppade avregistreringen"],
+  ] as const)("adds a warning line to a run that ended as %s", (outcome, words) => {
+    renderBody(registerRow({ outcome }));
+
+    const line = within(row("Företagsregistret")).getByText(words);
+    expect(line).toHaveClass("jp-admin-warning");
+    expect(line.parentElement).toHaveClass("block", "mt-1");
+    expect(row("Företagsregistret")).toHaveTextContent("Senaste körning 2026-10-10 08:11");
+  });
+
+  it("says an overdue run with its time and the limit in days, and how it ended", () => {
+    renderBody(registerRow({ state: "Overdue", lastRunAt: "2026-10-01T06:11:00+00:00", outcome: "KeyRefused" }));
+
+    const [overdue, ending] = row("Företagsregistret").querySelectorAll(".jp-admin-warning");
+    expect(overdue).toHaveTextContent(/^Senaste körning 2026-10-01 08:11, äldre än 8 dygn$/);
+    expect(overdue?.textContent).toContain("8\u00A0dygn");
+    expect(ending).toHaveTextContent("SCB nekade nyckeln");
+  });
+
+  it("says that no completed run is recorded, in the warning form, and invents no time", () => {
+    renderBody(registerRow({ state: "NoneRecorded", lastRunAt: null, outcome: null }));
+
+    expect(within(row("Företagsregistret")).getByText("Ingen avslutad körning de senaste 15 dygnen")).toHaveClass("jp-admin-warning");
+    expect(row("Företagsregistret")).toHaveTextContent(/^\D*15\D*$/);
+  });
+
+  it.each([
+    ["NotStated", null, "SCB-nyckelns slutdatum saknas"],
+    ["ExpiresSoon", "2026-12-24", "SCB-nyckeln går ut snart: 2026-12-24"],
+    ["Expired", "2026-10-01", "SCB-nyckeln gick ut 2026-10-01"],
+  ] as const)("says a %s key in the warning form, also when the run could not be determined", (state, expiresAt, words) => {
+    renderBody({ ...registerRow({ state: "Unknown", sampledAt: null, lastRunAt: null, outcome: null }), ...registerKey(state, expiresAt) });
+
+    expect(row("Företagsregistret").querySelector(".jp-admin-warning")).toHaveTextContent(words);
+    expect(row("Företagsregistret")).toHaveTextContent("Kunde inte avgöras");
   });
 });
 
@@ -273,11 +341,11 @@ describe("AdminServicesBody in the region's other states", () => {
     [{ kind: "unavailable" } as const, "Kommer snart"],
     [{ kind: "failed" } as const, "Uppgifterna kunde inte hämtas"],
     [{ kind: "loading" } as const, "Hämtar uppgifter"],
-  ])("keeps the three rows unknown and says %o", (region, text) => {
+  ])("keeps the four rows unknown and says %o", (region, text) => {
     const { container } = render(<AdminServicesBody region={region} />);
 
     expect(container).toHaveTextContent(text);
-    for (const label of ["Worker", "Tillfälligt lager", "Annonsimport"]) {
+    for (const label of ["Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret"]) {
       expect(row(label)).toHaveTextContent(/^–Uppgift saknas$/);
     }
     expect(container.querySelector("time")).toBeNull();

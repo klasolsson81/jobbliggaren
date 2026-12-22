@@ -204,7 +204,7 @@ export interface AdminOverviewRegions {
   readonly logins: AdminValueRegion<AdminLogins>;
   /** Up to 90 days; the period shows its tail. */
   readonly trend: AdminValueRegion<ReadonlyArray<AdminTrendDay>>;
-  /** Three rows of their own (#1982): a value region, so a loaded card always holds all three. */
+  /** Rows of their own (#1982): a value region, so a loaded card always holds every one. */
   readonly services: AdminValueRegion<AdminServicesReading>;
   readonly server: AdminValueRegion<AdminServerReading>;
   readonly backup: AdminValueRegion<AdminBackupStatus>;

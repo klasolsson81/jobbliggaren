@@ -69,6 +69,7 @@
       "backgroundJobs": "Worker",
       "volatileStore": "Tillfälligt lager",
       "jobImport": "Annonsimport",
+      "companyRegister": "Företagsregistret",
       "unknown": "Kunde inte avgöras",
       "worker": {
         "alive": "Senaste livstecken {time}",
@@ -84,6 +85,20 @@
         "overdue": "Senaste körning {time}, äldre än {limit}",
         "noneRecorded": "Ingen körning registrerad",
         "errors": "{count, plural, one {# fel} other {# fel}} i körningen"
+      },
+      "register": {
+        "off": "Synken är avstängd",
+        "recorded": "Senaste körning {time}",
+        "overdue": "Senaste körning {time}, äldre än {limit}",
+        "noneRecorded": "Ingen avslutad körning de senaste 15\u00a0dygnen",
+        "keyRefused": "SCB nekade nyckeln",
+        "rateLimited": "SCB stoppade körningen efter för många anrop",
+        "incomplete": "Delar av registret hämtades inte",
+        "sweepWithheld": "En säkerhetsgräns stoppade avregistreringen",
+        "keyNotStated": "SCB-nyckelns slutdatum saknas",
+        "keyExpires": "SCB-nyckeln går ut {date}",
+        "keyExpiresSoon": "SCB-nyckeln går ut snart: {date}",
+        "keyExpired": "SCB-nyckeln gick ut {date}"
       },
       "stale": "Uppgiften är äldre än {limit}."
     },

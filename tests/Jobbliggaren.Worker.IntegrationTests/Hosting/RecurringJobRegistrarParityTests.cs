@@ -5,6 +5,7 @@ using Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchCriterionScan;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Infrastructure.CompanyRegister;
 using Jobbliggaren.Worker.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -208,6 +209,47 @@ public class RecurringJobRegistrarParityTests
         cron.ShouldBe("*/10 * * * *");
         var cadence = TimeSpan.FromMinutes(int.Parse(cron.Split(' ')[0].Replace("*/", "", StringComparison.Ordinal), System.Globalization.CultureInfo.InvariantCulture));
         ServiceObservationLimits.ImportOverdueAfter.ShouldBe((2 * cadence) + TimeSpan.FromMinutes(5));
+    }
+
+    [Fact]
+    public async Task StartAsync_TheRegisterSyncRunsWeeklyByDefault_SoTheCardsOverdueLimitMeansOneMissedRunAndADay()
+    {
+        // #2403. The card calls the register row overdue after 8 days: one cadence of this cron plus a day. The options
+        // are bound from the Worker's own settings files; compose sets no other cadence (DeployComposeScbRegisterTests).
+        var shipped = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddJsonFile("appsettings.Production.json", optional: false)
+            .Build();
+        shipped["ScbRegister:SyncCadenceCron"].ShouldNotBeNullOrWhiteSpace();
+        var register = shipped.GetSection("ScbRegister").Get<ScbRegisterOptions>().ShouldNotBeNull();
+        var manager = Substitute.For<IRecurringJobManager>();
+        var registrar = new RecurringJobRegistrar(
+            manager,
+            Options.Create(register),
+            Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
+            Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
+            Options.Create(new CompanyWatchCriterionScanOptions()),
+            Options.Create(new ClassifyJuniorJobAdsOptions()),
+            NullLogger<RecurringJobRegistrar>.Instance);
+
+        await registrar.StartAsync(CancellationToken.None);
+
+        var call = manager.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IRecurringJobManager.AddOrUpdate))
+            .Single(c => (string)c.GetArguments()[0]! == RecurringJobIds.SyncScbCompanyRegister);
+        // Minute and hour fixed, any day of the month, any month, one weekday: a period of exactly seven days.
+        var fields = ((string)call.GetArguments()[2]!).Split(' ');
+        fields.Length.ShouldBe(5);
+        int.TryParse(fields[0], out _).ShouldBeTrue();
+        int.TryParse(fields[1], out _).ShouldBeTrue();
+        fields[2..4].ShouldBe(["*", "*"]);
+        fields[4].ShouldBe("6"); // Saturday
+        var period = TimeSpan.FromDays(7);
+
+        ServiceObservationLimits.CompanyRegisterOverdueAfter.ShouldBe(period + TimeSpan.FromDays(1));
+        // Two periods fit in the window, so a single missed week reads as overdue and never as nothing recorded.
+        ServiceObservationLimits.CompanyRegisterWindow.ShouldBeGreaterThan(2 * period);
     }
 
     [Fact]

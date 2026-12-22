@@ -15,7 +15,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Admin;
 /// <summary>
 /// The services sampler's composition (#1982): every key has a default, a bad value stops the API at start instead of
 /// producing a sampler that calls every row stale, and everything is a singleton so that <c>ValidateScopes</c> has
-/// nothing to refuse. No web host: only the registration, with the two ports it does not compose (the SQL source, which
+/// nothing to refuse. No web host: only the registration, with the ports it does not compose (the SQL sources, which
 /// <c>AddInfrastructure</c> registers, and Hangfire's <c>JobStorage</c>) given stand-ins.
 /// </summary>
 public sealed class ServiceObservationRegistrationTests
@@ -29,6 +29,7 @@ public sealed class ServiceObservationRegistrationTests
         services.AddLogging();
         services.AddSingleton(Substitute.For<IDateTimeProvider>());
         services.AddSingleton(Substitute.For<IImportRunRecords>());
+        services.AddSingleton(Substitute.For<ICompanyRegisterRunRecords>());
         services.AddSingleton(Substitute.For<Hangfire.JobStorage>());
         services.AddSingleton(Substitute.For<HealthCheckService>());
         services.AddServiceObservation(configuration);
@@ -75,6 +76,24 @@ public sealed class ServiceObservationRegistrationTests
 
         Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IStartupValidator>().Validate());
         Should.Throw<OptionsValidationException>(() => provider.GetRequiredService<IOptions<ServiceObservationOptions>>().Value);
+    }
+
+    // The switch and the date are the Worker's settings, typed into .env by hand. A value the Worker refuses to start on
+    // must not take the Api down with it.
+    [Theory]
+    [InlineData("true", "2028-09-30", true)]
+    [InlineData("false", "", false)]
+    [InlineData("yes", "nextyear", null)]
+    public void AddServiceObservation_TheRegisterSettings_AreReadAsTypedAndNeverRefuseTheStart(
+        string enabled, string expires, bool? on)
+    {
+        using var provider = Provider(
+            ("CompanyRegisterObservation:SyncEnabled", enabled), ("CompanyRegisterObservation:KeyExpiresAt", expires));
+
+        Should.NotThrow(() => provider.GetRequiredService<IStartupValidator>().Validate());
+        var options = provider.GetRequiredService<IOptions<CompanyRegisterObservationOptions>>().Value;
+        options.SyncIsOn().ShouldBe(on);
+        options.KeyExpiresAt.ShouldBe(expires);
     }
 
     [Fact]

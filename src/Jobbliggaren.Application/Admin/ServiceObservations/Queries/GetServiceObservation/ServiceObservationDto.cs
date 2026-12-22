@@ -4,7 +4,7 @@ namespace Jobbliggaren.Application.Admin.ServiceObservations.Queries.GetServiceO
 
 /// <summary>
 /// What the admin overview receives for the services card, and the whole of it: states, instants, a count of
-/// failed events and the three limits as numbers. No server name, queue, worker count, health-check text,
+/// failed events, one stated date and the limits as numbers. No server name, queue, worker count, health-check text,
 /// latency, audit payload, source name, fetched count or reason ever reaches this type; a test pins the
 /// serialised key set. <c>ReadAt</c> is the API clock at the request and travels in the observation header,
 /// not in the body.
@@ -14,9 +14,12 @@ public sealed record ServiceObservationDto(
     int StaleAfterSeconds,
     int WorkerAliveWithinSeconds,
     int ImportOverdueAfterSeconds,
+    int CompanyRegisterOverdueAfterSeconds,
     WorkerServiceDto BackgroundJobs,
     VolatileStoreServiceDto VolatileStore,
-    JobImportServiceDto JobImport);
+    JobImportServiceDto JobImport,
+    CompanyRegisterServiceDto CompanyRegister,
+    CompanyRegisterKeyDto CompanyRegisterKey);
 
 /// <summary>
 /// The Worker row as a closed union: a state with a time carries it, a state without one carries none. Unknown
@@ -110,4 +113,67 @@ public sealed record JobImportServiceDto
         new(StreamImportState.NoneRecorded, sampledAt, null, null);
 
     public static JobImportServiceDto Unknown { get; } = new(StreamImportState.Unknown, null, null, null);
+}
+
+/// <summary>The company-register row as a closed union. Off and Unknown carry no time and no outcome.</summary>
+public sealed record CompanyRegisterServiceDto
+{
+    private CompanyRegisterServiceDto(
+        CompanyRegisterSyncState state, DateTimeOffset? sampledAt, DateTimeOffset? lastRunAt, CompanyRegisterRunOutcome? outcome)
+    {
+        State = state;
+        SampledAt = sampledAt;
+        LastRunAt = lastRunAt;
+        Outcome = outcome;
+    }
+
+    public CompanyRegisterSyncState State { get; }
+
+    /// <summary>When the audit log was read. Present in Recorded, Overdue and NoneRecorded.</summary>
+    public DateTimeOffset? SampledAt { get; }
+
+    /// <summary>When the newest completed run finished. Present in Recorded and Overdue.</summary>
+    public DateTimeOffset? LastRunAt { get; }
+
+    /// <summary>How that run ended. Present in Recorded and Overdue.</summary>
+    public CompanyRegisterRunOutcome? Outcome { get; }
+
+    public static CompanyRegisterServiceDto Off { get; } = new(CompanyRegisterSyncState.Off, null, null, null);
+
+    public static CompanyRegisterServiceDto Recorded(
+        DateTimeOffset sampledAt, DateTimeOffset lastRunAt, CompanyRegisterRunOutcome outcome) =>
+        new(CompanyRegisterSyncState.Recorded, sampledAt, lastRunAt, outcome);
+
+    public static CompanyRegisterServiceDto Overdue(
+        DateTimeOffset sampledAt, DateTimeOffset lastRunAt, CompanyRegisterRunOutcome outcome) =>
+        new(CompanyRegisterSyncState.Overdue, sampledAt, lastRunAt, outcome);
+
+    public static CompanyRegisterServiceDto NoneRecorded(DateTimeOffset sampledAt) =>
+        new(CompanyRegisterSyncState.NoneRecorded, sampledAt, null, null);
+
+    public static CompanyRegisterServiceDto Unknown { get; } = new(CompanyRegisterSyncState.Unknown, null, null, null);
+}
+
+/// <summary>The SCB key's stated expiry as a closed union. The date is present in Valid, ExpiresSoon and Expired.</summary>
+public sealed record CompanyRegisterKeyDto
+{
+    private CompanyRegisterKeyDto(CompanyRegisterKeyState state, DateOnly? expiresAt)
+    {
+        State = state;
+        ExpiresAt = expiresAt;
+    }
+
+    public CompanyRegisterKeyState State { get; }
+
+    public DateOnly? ExpiresAt { get; }
+
+    public static CompanyRegisterKeyDto NotWatched { get; } = new(CompanyRegisterKeyState.NotWatched, null);
+
+    public static CompanyRegisterKeyDto NotStated { get; } = new(CompanyRegisterKeyState.NotStated, null);
+
+    public static CompanyRegisterKeyDto Valid(DateOnly expiresAt) => new(CompanyRegisterKeyState.Valid, expiresAt);
+
+    public static CompanyRegisterKeyDto ExpiresSoon(DateOnly expiresAt) => new(CompanyRegisterKeyState.ExpiresSoon, expiresAt);
+
+    public static CompanyRegisterKeyDto Expired(DateOnly expiresAt) => new(CompanyRegisterKeyState.Expired, expiresAt);
 }

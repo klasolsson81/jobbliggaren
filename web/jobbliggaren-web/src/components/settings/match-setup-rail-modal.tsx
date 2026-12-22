@@ -4,7 +4,7 @@
 // (1000×648) som ersätter det gamla fem-modal-flödet (välkomst + CV-upload + "CV
 // inläst" + wizard-steg). Håller klient-only steg-state (0..7), draft för fem
 // dimensioner (yrke/kompetens/ort/anställningsform + per-yrke-erfarenhet) och för
-// Notiser-stegets fem val, en render-tids seed-flagga från persisterad SSOT,
+// valen under Matchning och e-post, en render-tids seed-flagga från persisterad SSOT,
 // programmatisk fokus-flytt till stegrubriken vid stegbyte (WCAG 2.4.3), inline
 // CV-upload på Start-steget, en live träffräknare (useDraftMatchCount) och en
 // useTransition runt sparkedjan. URL ändras ALDRIG mid-flöde (ephemer formulär-
@@ -18,11 +18,9 @@
 // globals.css (.jp-wizard--rail ...), aldrig genom att ändra sektionerna.
 
 import {
-  useId,
   useRef,
   useState,
   useTransition,
-  type MouseEvent,
   type ReactNode,
 } from "react";
 import Link from "next/link";
@@ -36,8 +34,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { ToggleRow } from "@/components/ui/toggle-row";
-import { Segment, type SegmentOption } from "@/components/ui/segment";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 import { BrandMarkSvg } from "@/components/brand/brand-mark-svg";
 import { keepHostOpenWhileSearchHasText } from "@/components/occupation-search/keep-host-open";
@@ -49,6 +45,7 @@ import { OccupationSection } from "./occupation-section";
 import { SkillSection } from "./skill-section";
 import { RegionMunicipalityCascade } from "./region-municipality-cascade";
 import { FacetSection } from "./facet-section";
+import { WelcomeNoticesStep } from "./welcome-notices-step";
 import {
   flattenOccupationGroups,
   groupsForSelected,
@@ -70,19 +67,28 @@ import {
 } from "@/lib/actions/me";
 import type { ActionResult } from "@/lib/actions/_action-result";
 import { assertNever } from "@/lib/dto/_helpers";
-import type { DigestCadence } from "@/lib/dto/me";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
+import { onPlainNav } from "@/lib/nav/modified-click";
 import {
-  advanceBaseline,
+  CADENCE_LABEL_KEY,
+  NOTICE_CONTROLS,
+  NOTICE_LABEL_KEY,
+  failureOf,
   noticeVisibility,
-  planNoticeWrites,
-  runNoticeWrites,
-  seedNoticeDraft,
+  openLedger,
+  planSave,
+  runSave,
+  settle,
+  type NoticeControl,
   type NoticeSettings,
   type NoticeWrite,
   type PersistedNotices,
+  type SaveControl,
+  type SaveFailure,
+  type SaveLedger,
 } from "@/lib/onboarding/welcome-notices";
+import { reloadIfStaleBuild } from "@/lib/stale-build/stale-build-reload";
 import { useDraftMatchCount } from "@/lib/hooks/use-draft-match-count";
 import type {
   TaxonomyOccupationField,
@@ -96,14 +102,14 @@ import {
 } from "@/lib/job-ads/ort-selection";
 
 // Steg-index (0..7). 0 Start, 1 Yrken, 2 Kompetenser, 3 Orter, 4 Anställningsform,
-// 5 Notiser, 6 Granska, 7 Klart-läget (efter Spara). Railens rader är stegen
+// 5 Matchning och e-post, 6 Granska, 7 Klart-läget (efter Spara). Railens rader är stegen
 // 0..6; 7 är enbart bekräftelse-läget.
 const STEP_START = 0;
 const STEP_YRKEN = 1;
 const STEP_KOMPETENSER = 2;
 const STEP_ORTER = 3;
 const STEP_FORMER = 4;
-const STEP_NOTISER = 5;
+const STEP_MATCHNING_EPOST = 5;
 const STEP_GRANSKA = 6;
 const STEP_DONE = 7;
 
@@ -114,7 +120,7 @@ const RAIL_STEPS = [
   STEP_KOMPETENSER,
   STEP_ORTER,
   STEP_FORMER,
-  STEP_NOTISER,
+  STEP_MATCHNING_EPOST,
   STEP_GRANSKA,
 ] as const;
 
@@ -136,8 +142,7 @@ export type WelcomeLeaveHref =
 /** The save's outcome. Done is reached only when every write it planned was confirmed. */
 type SaveState =
   | { readonly kind: "idle" }
-  | { readonly kind: "prefsRefused"; readonly error: string }
-  | { readonly kind: "noticesRefused"; readonly error: string }
+  | { readonly kind: "failed"; readonly failure: SaveFailure }
   | { readonly kind: "done" };
 
 /** Rail-radens visuella tillstånd — härleds ur position, inte innehåll. */
@@ -180,7 +185,7 @@ interface MatchSetupRailModalProps {
   /** CV-importflödets route (tom-state-länken i yrkes-sektionen). */
   readonly importCvHref: string;
   /**
-   * The saved notice settings, read when the guide opens. Required for the reason `persistedRemote`
+   * The saved consents and mail settings, read when the guide opens. Required for the reason `persistedRemote`
    * is: a default of "off" would show a user who has consented a switch that says otherwise.
    */
   readonly persistedNotices: PersistedNotices;
@@ -199,9 +204,9 @@ interface MatchSetupRailModalProps {
  * Match-setup-rail-modal (epik #526, förslag 2a). EN Radix-Dialog med fast
  * storlek: en steglista (rail) till vänster + huvudyta till höger som byter
  * innehåll per steg utan att skalet ändrar mått. Fri navigering (inget steg är
- * obligatoriskt). Skriver vid "Spara matchning" och aldrig innan dess
- * (propose-and-approve, ADR 0040/0071): `MatchPreferences`, och sedan de val på
- * Notiser som ändrats, ett anrop per val (ADR 0204). Sedan CV-pivot 5c (R4) försöker varje uppladdning
+ * obligatoriskt). Skriver vid "Spara dina val" och aldrig innan dess
+ * (propose-and-approve, ADR 0040/0071): `MatchPreferences` och de val under
+ * Matchning och e-post som ändrats, ett anrop per val (ADR 0204). Sedan CV-pivot 5c (R4) försöker varje uppladdning
  * auto-promota: en ren, säker parse blir direkt ett kanoniskt CV (railens
  * förslag läser då det promotade Resume:t), en icke-ren stannar som
  * staging-artefakt (förslagen läser parsen). Railen själv skriver aldrig
@@ -229,8 +234,7 @@ export function MatchSetupRailModal({
   onCloseAutoFocus,
 }: MatchSetupRailModalProps) {
   const t = useTranslations("matchsetup");
-  // The settings page's own strings, word for word: row 7 is bound text (ADR 0144 D4), and every
-  // control keeps one name on both surfaces.
+  // The settings pages' own strings: every control keeps one name on every surface.
   const tSettings = useTranslations("settings");
   const tEnum = useTranslations("jobads.enums");
   const collator = new Intl.Collator(useLocale());
@@ -311,18 +315,9 @@ export function MatchSetupRailModal({
   // kompetenserna på nytt). Bara meningsfull när ett CV är uppladdat.
   const [skillRemountKey, setSkillRemountKey] = useState(0);
 
-  // Notiser: the draft the step edits, and the baseline a save diffs it against. The baseline is the
-  // snapshot read when the guide opened, and only this session's confirmed writes move it — never a
-  // later read, which could turn a withdrawal made in another tab back into a consent (ADR 0146).
-  const [draftNotices, setDraftNotices] = useState<NoticeSettings>(() =>
-    seedNoticeDraft(persistedNotices),
-  );
-  const [noticeBaseline, setNoticeBaseline] = useState<NoticeSettings>(
-    persistedNotices.settings,
-  );
-  // The last preferences payload this opening confirmed, so a retry after a refused notice write
-  // does not spend a rate-limit token resending what is already saved.
-  const [confirmedPreferences, setConfirmedPreferences] = useState<string | null>(null);
+  // Matchning och e-post: the draft the step edits, and what the save knows is stored (ADR 0204).
+  const [draftNotices, setDraftNotices] = useState<NoticeSettings>(persistedNotices.settings);
+  const [ledger, setLedger] = useState<SaveLedger>(() => openLedger(persistedNotices.settings));
 
   const [saveState, setSaveState] = useState<SaveState>({ kind: "idle" });
   const [isSaving, startSaving] = useTransition();
@@ -350,9 +345,8 @@ export function MatchSetupRailModal({
     setHasUploadedCv(false);
     setUploadedFileName(null);
     setSkillRemountKey(0);
-    setDraftNotices(seedNoticeDraft(persistedNotices));
-    setNoticeBaseline(persistedNotices.settings);
-    setConfirmedPreferences(null);
+    setDraftNotices(persistedNotices.settings);
+    setLedger(openLedger(persistedNotices.settings));
     setSaveState({ kind: "idle" });
   }
   if (!open && seededFor) {
@@ -405,90 +399,57 @@ export function MatchSetupRailModal({
   const orterCount = ortChips.length;
   const formerCount = draftEmployment.length;
 
-  // The step renders, Granska mirrors and the save writes from the same predicate.
-  const noticesShown = noticeVisibility(draftNotices);
-  const matchMailOn =
-    draftNotices.matchConsent &&
-    draftNotices.mail &&
-    (draftNotices.topMatchMail || draftNotices.summaryMail);
-  const cadenceOptions: ReadonlyArray<SegmentOption<DigestCadence>> = [
-    { value: "Daily", label: tSettings("backgroundMatch.cadenceDaily") },
-    { value: "Weekly", label: tSettings("backgroundMatch.cadenceWeekly") },
-  ];
-  const cadenceLabelId = useId();
-  const cadenceHintId = useId();
-
   function setNotice<K extends keyof NoticeSettings>(control: K, value: NoticeSettings[K]) {
     setDraftNotices((prev) => ({ ...prev, [control]: value }));
   }
 
-  /** One Granska chip per shown control, in the step's order: its name and its state. */
-  function noticeChip(label: string, on: boolean) {
-    return t("granska.noticeChip", {
-      label,
-      value: on ? t("granska.on") : t("granska.off"),
-    });
+  function noticeValue(control: NoticeControl): string {
+    if (control === "cadence") return tSettings(CADENCE_LABEL_KEY[draftNotices.cadence]);
+    return draftNotices[control] ? t("granska.on") : t("granska.off");
   }
-  const consentLabel = tSettings("backgroundMatch.toggleLabel");
-  const noticeChips: ReadonlyArray<Option> = [
-    { conceptId: "matchConsent", label: noticeChip(consentLabel, draftNotices.matchConsent) },
-    ...(noticesShown.mail
-      ? [{ conceptId: "mail", label: noticeChip(tSettings("notificationMailConsent.toggleLabel"), draftNotices.mail) }]
-      : []),
-    ...(noticesShown.topMatchMail
-      ? [
-          {
-            conceptId: "topMatchMail",
-            label: noticeChip(
-              tSettings("backgroundMatch.topMatchLabel"),
-              draftNotices.topMatchMail,
-            ),
-          },
-        ]
-      : []),
-    ...(noticesShown.summaryMail
-      ? [
-          {
-            conceptId: "summaryMail",
-            label: noticeChip(
-              tSettings("backgroundMatch.summaryLabel"),
-              draftNotices.summaryMail,
-            ),
-          },
-        ]
-      : []),
-    ...(noticesShown.cadence
-      ? [
-          {
-            conceptId: "cadence",
-            label: t("granska.noticeChip", {
-              label: tSettings("backgroundMatch.cadenceLabel"),
-              value:
-                cadenceOptions.find((option) => option.value === draftNotices.cadence)?.label ??
-                "",
-            }),
-          },
-        ]
-      : []),
-  ];
 
-  /** Sends a link click through `onLeave`. Modifier and middle clicks keep the browser's own behaviour. */
-  function leaveVia(href: WelcomeLeaveHref) {
-    return (event: MouseEvent<HTMLAnchorElement>) => {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.shiftKey ||
-        event.altKey
-      ) {
-        return;
-      }
-      event.preventDefault();
-      onLeave(href);
+  // One Granska chip per control the step shows, in the step's order: its name and its state.
+  const noticesShown = noticeVisibility(draftNotices);
+  const noticeChips: ReadonlyArray<Option> = NOTICE_CONTROLS.filter(
+    (control) => noticesShown[control],
+  ).map((control) => ({
+    conceptId: control,
+    label: t("granska.noticeChip", {
+      label: tSettings(NOTICE_LABEL_KEY[control]),
+      value: noticeValue(control),
+    }),
+  }));
+
+  function choiceName(control: SaveControl): string {
+    return control === "preferences"
+      ? t("granska.choicePreferences")
+      : t("granska.choice", { label: tSettings(NOTICE_LABEL_KEY[control]) });
+  }
+
+  /** A link out of the guide. A plain click leaves through `onLeave`; a modified one is the browser's. */
+  function leaveLink(href: WelcomeLeaveHref) {
+    return function LeaveLink(chunks: ReactNode) {
+      return (
+        <Link
+          href={href}
+          className={TEXT_LINK}
+          onClick={(event) =>
+            onPlainNav(event, () => {
+              event.preventDefault();
+              onLeave(href);
+            })
+          }
+        >
+          {chunks}
+        </Link>
+      );
     };
   }
+  // Where each consent is changed afterwards, in Klart and in the alert.
+  const changeElsewhere = t.rich("changeElsewhere", {
+    matchning: leaveLink(MATCH_SETTINGS_HREF),
+    notiser: leaveLink(MINA_SIDOR_HREF.notiser),
+  });
 
   function focusTitle() {
     // Flytta fokus till stegrubriken EFTER commit (WCAG 2.4.3). queueMicrotask
@@ -508,8 +469,10 @@ export function MatchSetupRailModal({
 
   // The one way the user moves between steps. While the save chain runs nothing moves, so the receipt
   // describes the draft the chain planned from; the chain's own step to Done calls goToStep directly.
+  // Moving clears the alert: it names choices in a draft the user is about to change.
   function navigate(next: WizardStep | undefined) {
     if (isSaving || next === undefined) return;
+    setSaveState({ kind: "idle" });
     goToStep(next);
   }
 
@@ -578,23 +541,23 @@ export function MatchSetupRailModal({
       },
       employmentTypes: { preferredEmploymentTypes: [...draftEmployment] },
     };
-    const preferencesKey = JSON.stringify(preferences);
-    const plan = planNoticeWrites(draftNotices, noticeBaseline);
+    const plan = planSave(draftNotices, JSON.stringify(preferences), ledger);
     setSaveState({ kind: "idle" });
     startSaving(async () => {
-      if (preferencesKey !== confirmedPreferences) {
-        const result = await updateMatchPreferencesAction(preferences);
-        if (!result.success) {
-          // No notice write runs after a refused preferences write.
-          setSaveState({ kind: "prefsRefused", error: result.error });
-          return;
-        }
-        setConfirmedPreferences(preferencesKey);
+      const run = await runSave(plan, (write) =>
+        write.control === "preferences"
+          ? updateMatchPreferencesAction(preferences)
+          : sendNoticeWrite(write),
+      );
+      setLedger((prev) => settle(prev, run));
+      // A page from a previous build: the document is being replaced (ADR 0148 D8), so no alert.
+      // After the whole chain, so that every withdrawal has been attempted.
+      if (run.some((outcome) => outcome.kind === "threw" && reloadIfStaleBuild(outcome.cause))) {
+        return;
       }
-      const run = await runNoticeWrites(plan, sendNoticeWrite);
-      setNoticeBaseline((prev) => advanceBaseline(prev, run.confirmed));
-      if (run.refused !== null) {
-        setSaveState({ kind: "noticesRefused", error: run.refused.error });
+      const failure = failureOf(run);
+      if (failure !== null) {
+        setSaveState({ kind: "failed", failure });
         return;
       }
       setSaveState({ kind: "done" });
@@ -619,7 +582,7 @@ export function MatchSetupRailModal({
     if (step > STEP_START && step <= STEP_GRANSKA) navigate(stepFrom(step, -1));
   }
 
-  // "Hoppa över det här steget" (Yrken till Notiser) går framåt utan att röra draften.
+  // "Hoppa över det här steget" (Yrken till Matchning och e-post) går framåt utan att röra draften.
   // På Start stänger "Gör det senare" utan att spara (skip är aldrig destruktivt).
   function onSkip() {
     if (isSaving) return;
@@ -643,8 +606,8 @@ export function MatchSetupRailModal({
         return t("rail.step.orter");
       case STEP_FORMER:
         return t("rail.step.former");
-      case STEP_NOTISER:
-        return t("rail.step.notiser");
+      case STEP_MATCHNING_EPOST:
+        return t("rail.step.matchningEpost");
       case STEP_GRANSKA:
         return t("rail.step.granska");
       default:
@@ -663,7 +626,7 @@ export function MatchSetupRailModal({
       case STEP_KOMPETENSER:
       case STEP_ORTER:
       case STEP_FORMER:
-      case STEP_NOTISER:
+      case STEP_MATCHNING_EPOST:
         return railLabel(current);
       default:
         return assertNever(current);
@@ -685,8 +648,8 @@ export function MatchSetupRailModal({
         return t("orter.intro");
       case STEP_FORMER:
         return t("former.intro");
-      // Notiser has no intro: its heading, its labels and row 7 already say what happens.
-      case STEP_NOTISER:
+      // No intro: the heading, the labels and the two bound texts already say what happens.
+      case STEP_MATCHNING_EPOST:
       case STEP_GRANSKA:
         return null;
       default:
@@ -734,14 +697,13 @@ export function MatchSetupRailModal({
           : passed
             ? t("rail.meta.allaFormer")
             : t("rail.meta.ejIfyllt");
-      case STEP_NOTISER:
-        return draftNotices.matchConsent
-          ? matchMailOn
-            ? t("rail.meta.paMedEpost")
-            : t("rail.meta.paUtanEpost")
-          : passed
-            ? t("rail.meta.av")
-            : t("rail.meta.ejIfyllt");
+      case STEP_MATCHNING_EPOST:
+        // The two consents and nothing else: a state, never a promise of mail.
+        if (draftNotices.matchConsent) {
+          return draftNotices.mailConsent ? t("rail.meta.badaPa") : t("rail.meta.matchningPa");
+        }
+        if (draftNotices.mailConsent) return t("rail.meta.epostPa");
+        return passed ? t("rail.meta.badaAv") : t("rail.meta.ejIfyllt");
       case STEP_GRANSKA:
         return saved ? t("rail.meta.sparad") : t("rail.meta.aterstar");
       default:
@@ -884,26 +846,7 @@ export function MatchSetupRailModal({
                     {t("done.title")}
                   </DialogTitle>
                   <DialogDescription className="jp-wizard__done-body">
-                    {t.rich("done.body", {
-                      matchning: (chunks) => (
-                        <Link
-                          href={MATCH_SETTINGS_HREF}
-                          className={TEXT_LINK}
-                          onClick={leaveVia(MATCH_SETTINGS_HREF)}
-                        >
-                          {chunks}
-                        </Link>
-                      ),
-                      notiser: (chunks) => (
-                        <Link
-                          href={MINA_SIDOR_HREF.notiser}
-                          className={TEXT_LINK}
-                          onClick={leaveVia(MINA_SIDOR_HREF.notiser)}
-                        >
-                          {chunks}
-                        </Link>
-                      ),
-                    })}
+                    {t("done.body")} {changeElsewhere}
                   </DialogDescription>
                 </div>
               </div>
@@ -1161,68 +1104,12 @@ export function MatchSetupRailModal({
                     </div>
                   )}
 
-                  {/* Notiser (ADR 0204): the consent first and always, with its bound text; the
-                      mail group only while it is on. Nothing here writes: the save does, and only
-                      what this step shows. Hidden rows are unmounted, never hidden in place. */}
-                  {step === STEP_NOTISER && (
-                    <>
-                      <div className="jp-settings-group jp-settings-control">
-                        <ToggleRow
-                          label={consentLabel}
-                          description={tSettings("backgroundMatch.toggleDescription")}
-                          checked={draftNotices.matchConsent}
-                          onChange={(next) => setNotice("matchConsent", next)}
-                        />
-                      </div>
-                      {noticesShown.mail && (
-                        <div className="jp-settings-group">
-                          <div className="jp-settings-control jp-settings-control--master">
-                            <ToggleRow
-                              label={tSettings("notificationMailConsent.toggleLabel")}
-                              checked={draftNotices.mail}
-                              onChange={(next) => setNotice("mail", next)}
-                            />
-                          </div>
-                          {noticesShown.topMatchMail && (
-                            <div className="jp-settings-control">
-                              <ToggleRow
-                                label={tSettings("backgroundMatch.topMatchLabel")}
-                                description={tSettings("backgroundMatch.topMatchDescription")}
-                                checked={draftNotices.topMatchMail}
-                                onChange={(next) => setNotice("topMatchMail", next)}
-                              />
-                            </div>
-                          )}
-                          {noticesShown.summaryMail && (
-                            <div className="jp-settings-control">
-                              <ToggleRow
-                                label={tSettings("backgroundMatch.summaryLabel")}
-                                description={tSettings("backgroundMatch.summaryDescription")}
-                                checked={draftNotices.summaryMail}
-                                onChange={(next) => setNotice("summaryMail", next)}
-                              />
-                            </div>
-                          )}
-                          {noticesShown.cadence && (
-                            <div className="jp-settings-field jp-settings-control">
-                              <span id={cadenceLabelId} className="jp-settings-field__label">
-                                {tSettings("backgroundMatch.cadenceLabel")}
-                              </span>
-                              <Segment
-                                aria-labelledby={cadenceLabelId}
-                                aria-describedby={cadenceHintId}
-                                value={draftNotices.cadence}
-                                onChange={(next) => setNotice("cadence", next)}
-                                options={cadenceOptions}
-                              />
-                              <p id={cadenceHintId} className="jp-settings-field__hint">
-                                {tSettings("backgroundMatch.cadenceHint", { matching: "on" })}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </>
+                  {step === STEP_MATCHNING_EPOST && (
+                    <WelcomeNoticesStep
+                      draft={draftNotices}
+                      followMailConsent={persistedNotices.followMailConsent}
+                      onChange={setNotice}
+                    />
                   )}
 
                   {step === STEP_GRANSKA && (
@@ -1264,15 +1151,14 @@ export function MatchSetupRailModal({
                         empty={t("granska.emptyFormer")}
                       />
                       {/* A mirror of the step: one chip per control it shows, never a summary
-                          of what the choices mean. The consent chip is always there. */}
+                          of what the choices mean. The two consents are always there. */}
                       <ReviewGroup
-                        idSuffix="notiser"
-                        caption={t("granska.captionNotiser")}
+                        idSuffix="matchning-epost"
+                        caption={t("granska.captionMatchningEpost")}
                         editLabel={t("granska.edit")}
-                        onEdit={() => navigate(STEP_NOTISER)}
+                        onEdit={() => navigate(STEP_MATCHNING_EPOST)}
                         locked={isSaving}
                         chips={noticeChips}
-                        empty={noticeChip(consentLabel, false)}
                       />
                     </div>
                   )}
@@ -1342,33 +1228,20 @@ export function MatchSetupRailModal({
                     t("nav.nasta")
                   )}
                 </Button>
-                {saveState.kind === "prefsRefused" && (
+                {/* The first refusal's own reason, then every planned write that is not confirmed.
+                    With a consent or a mail choice among them, where those are changed. */}
+                {saveState.kind === "failed" && (
                   <p
                     role="alert"
                     className="jp-wizard__error text-body-sm text-danger-600"
                   >
-                    {saveState.error}
-                  </p>
-                )}
-                {/* The preferences are saved and a notice write was refused: what is saved, the
-                    action's own reason and remedy, and where the choices can still be made. */}
-                {saveState.kind === "noticesRefused" && (
-                  <p
-                    role="alert"
-                    className="jp-wizard__error text-body-sm text-danger-600"
-                  >
-                    {t("granska.noticesFailed")} {saveState.error}{" "}
-                    {t.rich("granska.noticesElsewhere", {
-                      notiser: (chunks) => (
-                        <Link
-                          href={MINA_SIDOR_HREF.notiser}
-                          className={TEXT_LINK}
-                          onClick={leaveVia(MINA_SIDOR_HREF.notiser)}
-                        >
-                          {chunks}
-                        </Link>
-                      ),
+                    {saveState.failure.error ?? tSettings("matchPrefs.errors.network")}{" "}
+                    {t("granska.notSaved", {
+                      choices: format.list(saveState.failure.unconfirmed.map(choiceName)),
                     })}
+                    {saveState.failure.unconfirmed.some((control) => control !== "preferences") && (
+                      <> {changeElsewhere}</>
+                    )}
                   </p>
                 )}
               </div>
@@ -1409,7 +1282,8 @@ function ReviewGroup({
   /** The save chain is running: "Ändra" is announced unavailable and its handler does nothing. */
   readonly locked: boolean;
   readonly chips: ReadonlyArray<{ readonly conceptId: string; readonly label: string }>;
-  readonly empty: string;
+  /** Shown for a group with no chips. A group that always has one leaves it out. */
+  readonly empty?: string;
 }) {
   const headId = `match-rail-review-${idSuffix}`;
   return (
@@ -1443,7 +1317,7 @@ function ReviewGroup({
 }
 
 /**
- * The primary button's label while the save runs: "Sparar…" in place of "Spara matchning", with
+ * The primary button's label while the save runs: "Sparar…" in place of "Spara dina val", with
  * both kept in one grid cell so the button keeps its width (DESIGN.md §6). The form not shown is
  * hidden from sight and from the accessible name.
  */
@@ -1469,7 +1343,7 @@ function sendNoticeWrite(write: NoticeWrite): Promise<ActionResult> {
   switch (write.control) {
     case "matchConsent":
       return updateNotificationConsentAction({ enabled: write.value });
-    case "mail":
+    case "mailConsent":
       return updateNotificationMailConsentAction({ enabled: write.value });
     case "topMatchMail":
       return updateTopMatchMailAction({ enabled: write.value });

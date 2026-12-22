@@ -2,7 +2,7 @@
 
 // Owns the opening snapshot, focus return and dismissal transition.
 import { useRef, useState, useTransition, type ComponentProps } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   MatchSetupRailModal,
   type WelcomeLeaveHref,
@@ -24,6 +24,7 @@ interface MatchSetupLauncherProps {
 
 export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
   const router = useRouter();
+  const hasRequestQuery = useSearchParams().has("matchsetup");
   const [, startTransition] = useTransition();
   const openerRef = useRef<HTMLElement | null>(null);
   const readyRequest = data === null ? null : request;
@@ -49,9 +50,10 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
     setOpening((previous) => ({ ...previous, open: next }));
     if (!next) {
       startTransition(async () => {
+        // Sets a cookie, so its response already carries the page read anew.
         await markSetupWelcomeSeen();
-        router.replace("/oversikt", { scroll: false });
-        router.refresh();
+        // Only the resume link's query needs a navigation: without it the same link opens nothing again.
+        if (hasRequestQuery) router.replace("/oversikt", { scroll: false });
       });
     }
   }

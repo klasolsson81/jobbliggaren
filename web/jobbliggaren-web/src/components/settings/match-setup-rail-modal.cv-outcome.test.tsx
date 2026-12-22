@@ -43,7 +43,7 @@ vi.mock("@/lib/actions/match-preferences", () => ({
   searchSkillsAction: skillSearchMock,
   suggestSkillsFromParsedResumeAction: skillSuggestMock,
 }));
-// The modal imports the Notiser step's server actions; this suite never saves.
+// The modal imports the matching and e-mail step's server actions; this suite never saves.
 vi.mock("@/lib/actions/me", () => ({
   updateNotificationConsentAction: vi.fn(),
   updateNotificationMailConsentAction: vi.fn(),
@@ -146,7 +146,7 @@ function renderModal() {
       persistedNotices={{
         settings: {
           matchConsent: false,
-          mail: true,
+          mailConsent: false,
           topMatchMail: true,
           summaryMail: true,
           cadence: "Weekly",

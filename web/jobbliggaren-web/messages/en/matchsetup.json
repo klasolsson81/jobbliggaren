@@ -12,7 +12,7 @@
       "kompetenser": "Skills",
       "orter": "Locations",
       "former": "Employment type",
-      "notiser": "Notifications",
+      "matchningEpost": "Matching and email",
       "granska": "Review"
     },
     "meta": {
@@ -27,9 +27,10 @@
       "aterstar": "Remaining",
       "sparad": "Saved",
       "valda": "{count, plural, one {# selected} other {# selected}}",
-      "av": "Off",
-      "paUtanEpost": "On, no email",
-      "paMedEpost": "On, with email"
+      "badaAv": "Both off",
+      "matchningPa": "Matching on",
+      "epostPa": "Email on",
+      "badaPa": "Both on"
     }
   },
   "counter": {
@@ -80,7 +81,7 @@
     "captionKompetenser": "SKILLS",
     "captionOrter": "LOCATIONS",
     "captionFormer": "EMPLOYMENT TYPE",
-    "captionNotiser": "NOTIFICATIONS",
+    "captionMatchningEpost": "MATCHING AND EMAIL",
     "emptyYrken": "No occupations, we match broadly",
     "emptyKomp": "No skills selected",
     "emptyOrter": "Whole country",
@@ -88,18 +89,20 @@
     "noticeChip": "{label}: {value}",
     "on": "On",
     "off": "Off",
-    "noticesFailed": "Your preferences are saved, but not your choices under Notifications.",
-    "noticesElsewhere": "You can also make these choices under <notiser>Notifications on My pages</notiser>."
+    "choice": "“{label}”",
+    "choicePreferences": "your preferences",
+    "notSaved": "Not saved: {choices}."
   },
   "done": {
     "title": "Your choices are saved",
-    "body": "New matches appear under Jobs and are counted on the Overview. You can change your choices at any time under <matchning>Matching</matchning> and <notiser>Notifications</notiser> on My pages."
+    "body": "New matches appear under Jobs and are counted on the Overview."
   },
+  "changeElsewhere": "You can change your choices at any time under <matchning>Matching</matchning> and <notiser>Email notifications</notiser> on My pages.",
   "nav": {
     "tillbaka": "Back",
     "nasta": "Next",
     "fortsatt": "Continue",
-    "spara": "Save matching",
+    "spara": "Save your choices",
     "sparar": "Saving…",
     "stang": "Close",
     "hoppaOver": "Skip this step",

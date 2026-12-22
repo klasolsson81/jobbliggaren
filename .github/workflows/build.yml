@@ -363,7 +363,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test (Vitest)
-        run: pnpm test --shard=${{ matrix.half }}/2
+        run: pnpm exec vitest run --shard=${{ matrix.half }}/2
 
   # Fixture-tester för de bash-skript som CI, merge-/hygien-kontrollerna och **deployen på
   # lådan** själva kör. **Räkna dem med `ls .github/scripts/*.test.sh deploy/systemd/*.test.sh .claude/hooks/*.test.sh`

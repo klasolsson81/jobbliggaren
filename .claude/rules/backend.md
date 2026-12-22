@@ -52,6 +52,9 @@ that breaks one is fixed, or the reason stands in the PR.
   the table is read-only between runs and a column of it reaches a `WHERE`, join,
   `ORDER BY`, `GROUP BY` or `DISTINCT`. Skip it only where `last_autoanalyze` shows that
   autovacuum does the work. Example: `ScbCompanyRegisterStore.AnalyzeAsync`.
+- `RuleForEach` skips null elements, and JSON lets them in: add a `NotNull` rule per element.
+- Npgsql writes only offset 0 to `timestamptz`. The InMemory provider does not show the error.
+- Dropping a column drops its indexes without a word in the migration. Recreate them.
 
 ## 5. Never
 

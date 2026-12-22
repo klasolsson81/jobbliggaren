@@ -28,10 +28,19 @@ strings (use `next-intl` and `messages/sv/`), palette defaults or hex values ins
 design tokens, gradients, glow or glassmorphism beyond the exceptions in `DESIGN.md` §3,
 radius over 8px except pills and badges.
 
+## Traps
+
+- Unlayered CSS (every `.jp-*` rule) beats a Tailwind utility on the same element, without a
+  warning. Change the rule, or add a variant beside it in `globals.css`.
+- React 19 resets an uncontrolled form after every action, a failed one too. Seed the fields
+  from what the action returns, as in `add-note-form.tsx`.
+- The lockfile is written with pnpm 9 (`packageManager`), never 10.
+
 ## 8. Before the review
 
 - Render the states the change touches: empty, loading, error and receipt, on desktop and
   mobile, in every colour theme a user can reach. See `docs/runbooks/frontend-visual-verification.md`.
+- Measure the rendered page on a production build (`pnpm build && pnpm start`), not `pnpm dev`.
 - Works by keyboard, visible focus, WCAG 2.1 AA contrast. Lighthouse above 90 on the page.
 
 ## 10. Swedish copy

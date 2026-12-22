@@ -17,6 +17,7 @@ paths:
 - **A file the box reads from its git checkout is in no image:** the compose file and the
   systemd units. The box refuses a release whose compose file differs, until its checkout is
   advanced (`docs/runbooks/vps-deploy-stack.md` §3b). Identity migrations are §3c.
+- `git pull` on the box is therefore a deploy: the timer then applies what it held back.
 - No advance passes a Redis ACL change before the escrow step with Klas in that runbook.
 - `automerge` and `agents-done` are explained in the header of `label-automerge.yml`. The
   only required check is `ci`.
@@ -36,6 +37,8 @@ paths:
   compose file injects it, and the API refuses to start without it.
 - `infra/terraform/` records the AWS stack that has been torn down. It is not live
   configuration, so do not repair it.
+- A new compose service gets its own network to each peer, as `api-postgres` does.
+- A `*_FILE` variable in the compose file is a path inside the container, not on the box.
 - Shell scripts keep LF endings, and `deploy/systemd/*.sh` keep their executable bit in the
   index. The development database is on port 5435, the test database on 5433.
 

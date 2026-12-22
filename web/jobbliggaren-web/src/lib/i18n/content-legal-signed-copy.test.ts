@@ -171,8 +171,6 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
 ];
 
-// SCB's advertising block (#2403). security-auditor ruled this wording (2026-12-15); the published text is a condition
-// for the register sync's activation.
 const SCB_ADVERTISING_BLOCK: ReadonlyArray<{ key: string; sv: string; en: string }> = [
   {
     key: "terms.sections.4.paragraphs.3",

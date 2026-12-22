@@ -318,7 +318,7 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 
 ## Amendment 2026-12-15 — the advertising-block information is one paragraph in the terms of use (#2403)
 
-**Status:** Accepted 2026-12-15 (amendment to ADR 0198), entered 2026-12-22. It supersedes what point 3 names and nothing else; ADR 0198 remains **Accepted**. The text above is not edited, except for the pointer on the Status line.
+**Status:** Accepted 2026-12-15 (amendment to ADR 0198), entered 2026-12-22. It supersedes what point 2 names and nothing else; ADR 0198 remains **Accepted**. The text above is not edited, except for the pointer on the Status line.
 **Source:** `security-auditor`'s re-ruling of 2026-12-15 (`docs/reviews/2026-12-15-2403-reklamsparr-form-security-auditor.md`, local and gitignored) and Klas's answer the same day to its yes-or-no question: "Ja, lägg in stycket".
 
 1. **The decision.** Major 2 of the terms review stands with its grade and is closed by one paragraph in the terms of use, section "Vem som äger vad" (en: "Who owns what"), directly after the job-ads paragraph:
@@ -327,17 +327,15 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 
    Nothing is added on the list surfaces, the source lines or the privacy policy. `security-auditor` withdrew her recommendation of option A (a mark per company). The flag stays internal (DPIA #560 C-D3).
 
-2. **Why it reaches every recipient.** The surfaces that show register data require a signed-in account, and an account is created by accepting the terms.
-
-3. **What it supersedes.**
+2. **What it supersedes.**
    - The state cell of D11's advertising-block row.
    - In D12, "the form of the advertising-block information (D11)" among what the activation needs: it now reads "the paragraph live on the box".
    - The last sentence of D7 ("How the register's users are informed on onward distribution is open (D11).").
    - In D12, "The order of the steps": the choice no longer gates the activation, because it is made. The paragraph being live gates it.
 
-4. **Conditions.** `security-auditor`'s: the paragraph is in the terms version live on the box before the activation run, and `TermsAcceptance.CurrentTermsVersion` and the terms' "Senast uppdaterad" are set to the PR's merge date. By the question's own wording, Klas's yes also means that he judges the change not "mer betydande" under the terms' change clause, so users get no notice.
+3. **Conditions.** `security-auditor`'s: the paragraph is in the terms version live on the box before the activation run, and `TermsAcceptance.CurrentTermsVersion` and the terms' "Senast uppdaterad" are set to the PR's merge date. By the question's own wording, Klas's yes also means that he judges the change not "mer betydande" under the terms' change clause, so users get no notice.
 
-5. **What pins it.** `web/jobbliggaren-web/src/lib/i18n/content-legal-signed-copy.test.ts` (both languages, the whole paragraph) and `TermsAcceptanceVersionsMatchPublishedPolicyTests` (the version against the published date).
+4. **What pins it.** `web/jobbliggaren-web/src/lib/i18n/content-legal-signed-copy.test.ts` (both languages, the whole paragraph) and `TermsAcceptanceVersionsMatchPublishedPolicyTests` (the version against the published date).
 
 ### References
 

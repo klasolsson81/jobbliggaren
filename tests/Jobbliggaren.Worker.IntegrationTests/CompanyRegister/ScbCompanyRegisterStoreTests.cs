@@ -179,6 +179,57 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
         (await store.GetMaxObservedRowsUpsertedAsync(days: 90, ct)).ShouldBeNull();
     }
 
+    // #2403 (ADR 0198; security-auditor K6): the sweep's relative floor is the largest RowsUpserted of
+    // the recent sync runs. A deletion of stored rows is no sync run, and its audit row must neither
+    // stand in for one nor raise the floor. Both rows are written through the auditor production uses.
+    [Fact]
+    public async Task GetMaxObservedRowsUpserted_IgnoresACompanyRegisterRowsDeletedRow()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var recent = DateTimeOffset.UtcNow.AddDays(-1);
+        await using var ctx = await FreshContextAsync(ct);
+        var auditor = ctx.Scope.ServiceProvider.GetRequiredService<ISystemEventAuditor>();
+        var store = new ScbCompanyRegisterStore(ctx.Db);
+
+        await auditor.RecordAsync(
+            new CompanyRegisterRowsDeleted(
+                AggregateId: Guid.NewGuid(),
+                OccurredAt: recent,
+                Ground: CompanyRegisterRowsDeleted.GroundLegalForms21And22,
+                RowsDeleted: 8000,
+                RowsDeletedActive: 0,
+                RowsDeletedDeregistered: 8000,
+                ExpectedCount: 8000,
+                SetSize: 8000,
+                NotSyncedAfter: recent.AddDays(-7),
+                StartedAt: recent,
+                CompletedAt: recent),
+            ct);
+
+        (await store.GetMaxObservedRowsUpsertedAsync(days: 90, ct)).ShouldBeNull();
+
+        await auditor.RecordAsync(
+            new CompanyRegisterSynced(
+                AggregateId: Guid.NewGuid(),
+                OccurredAt: recent,
+                RowsUpserted: 1000,
+                RowsDeregistered: 0,
+                RowsExcludedPersonnummerShaped: 0,
+                RowsExcludedInvalid: 0,
+                RowsExcludedLegalForm: 0,
+                RowsExcludedNaturalPersonIdentity: 0,
+                TotalRowsFetched: 1000,
+                SweepApplied: true,
+                SweepSkipReason: null,
+                FailedLegalFormCount: 0,
+                RowsMisrouted: 0,
+                StartedAt: recent,
+                CompletedAt: recent),
+            ct);
+
+        (await store.GetMaxObservedRowsUpsertedAsync(days: 90, ct)).ShouldBe(1000);
+    }
+
     private async Task<ScopedContext> FreshContextAsync(CancellationToken ct)
     {
         var scope = _fixture.Services.CreateAsyncScope();
@@ -189,7 +240,8 @@ public class ScbCompanyRegisterStoreTests(WorkerTestFixture fixture)
         // so a sibling's audit row leaks into the "no prior run" assertion under
         // certain suite orders (audit_log is day-partitioned; a scoped DELETE routes across partitions).
         await db.Database.ExecuteSqlRawAsync(
-            "DELETE FROM audit_log WHERE event_type = 'System.CompanyRegisterSynced';", ct);
+            "DELETE FROM audit_log WHERE event_type IN ('System.CompanyRegisterSynced', 'System.CompanyRegisterRowsDeleted');",
+            ct);
         return new ScopedContext(scope, db);
     }
 

@@ -281,7 +281,7 @@ JobTech, SCB and taxonomy inputs cross an external boundary. Review destinations
 redirects, response bounds, URLs and rendering. JobTechPayloadSanitizer filters
 allowed keys; retained free text may still contain PII. Its name is no retention
 or privacy guarantee. Product CV/matching logic is deterministic; no product LLM
-integration is authorized by development-time use of Codex.
+integration is authorized by development-time use of an AI coding agent.
 
 DMARC aggregate reports (ADR 0185) are an internet-facing input into the Worker:
 anyone can mail `dmarc@jobbliggaren.se`, and a report is the sender's statement,
@@ -459,7 +459,7 @@ decision; `.github/scripts/package-retention-guard.sh` refuses one in
 
 Root on the box is the remaining boundary. Since ADR 0154 the box is production.
 Whoever holds the operator key has root, and every agent process on the workstation can use it —
-CC, Codex and their subagents alike. Root already guards personal data about people other than
+Claude Code and its subagents alike. Root already guards personal data about people other than
 Klas: recruiters in `job_ads`, and sole traders, whose organisation number is their personnummer.
 `security-auditor`'s finding on that stands as recorded, with its remedy (a separate production
 host) withdrawn by Klas. What an agent may read there is CLAUDE.md §9.2's read rule.

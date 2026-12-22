@@ -317,16 +317,19 @@ jobs:
           fi
           echo "alla $(git ls-files 'deploy/systemd/*.sh' | wc -l) skript är 100755"
 
-      # AGENTS.md-budgeten är blockerande: Codex trunkerar TYST över sitt kombinerade
-      # tak, så överskridande måste falla här (ADR 0135 Decision 2).
-      - name: AGENTS.md byte budget (blocking, ADR 0135)
-        run: bash .github/scripts/agents-md-budget-guard.sh
+      # CLAUDE.md is loaded into every session, so its length is a cost on all work (ADR 0205).
+      - name: CLAUDE.md is under 200 lines (blocking, ADR 0205)
+        run: |
+          n=$(wc -l < CLAUDE.md)
+          echo "CLAUDE.md: $n lines"
+          if [ "$n" -ge 200 ]; then
+            echo "::error::CLAUDE.md has $n lines, and the limit is 199. Move area rules to .claude/rules/."
+            exit 1
+          fi
 
-      # Mängdparitet .claude/agents + .claude/skills ↔ .codex/agents: en Codex-panel
-      # får inte tyst sakna en granskare eller en kanonisk spec (ADR 0135 Amendment 2).
-      # Text-hemmet förblir ETT.
-      - name: Codex agent set parity (blocking, ADR 0135 Am.2)
-        run: bash .github/scripts/codex-agent-parity-guard.sh
+      # The PreToolUse guard that stops destructive commands in Claude Code sessions.
+      - name: guard-bash (fixtures)
+        run: bash .claude/hooks/guard-bash.test.sh
 
       # Diagnostik, INGEN grind — `git --version` avslutar alltid 0. Predikatets
       # golv (git >= 2.38, för `merge-tree --write-tree`) grindas av fixtur 1:
@@ -660,14 +663,10 @@ jobs:
       - name: rclone-invocation-guard (fixturer + det riktiga trädet)
         run: bash .github/scripts/rclone-invocation-guard.test.sh
 
-      # The predicate behind close-out step FOUR (CLAUDE.md §6.5). `release-images.yml` has no
-      # push trigger, and over ~79 h on 2026-08-30 its schedule delivered 11 of ~79 expected
-      # runs (#1592) — three merged PRs sat unbuilt. The detector in `worktree-reaper.sh` is the
-      # answer, and a detector that stays quiet when it should speak is exactly the
-      # green-silent-inert shape it exists to abolish. Hence a pure predicate with its own
-      # fixture suite: both of its inputs report failure IN BAND, so a missing shape guard gives
-      # a permanent false alarm rather than an error.
-      - name: main-ahead-of-images (the close-out dispatch predicate)
+      # `release-images.yml` has no push trigger and its schedule is unreliable, so a merge can sit
+      # unbuilt. `session-start.sh` reports it through this predicate. Both of its inputs report
+      # failure as text, so a missing shape check would give a permanent false alarm.
+      - name: main-ahead-of-images (fixtures)
         run: bash .claude/hooks/main-ahead-of-images.test.sh
 
   # ---------------------------------------------------------------------------
@@ -958,7 +957,7 @@ jobs:
       # audit at auto-merge*. Delivering findings into a channel this repo has
       # already certified as unread would build the empty signal, so the guard is
       # not the alarm: it is the always-current measurement `security-auditor`
-      # consults, per its own trigger list and CLAUDE.md §9.2
+      # consults, per its own trigger list and CLAUDE.md §9.6
       # (senior-cto-advisor 2026-07-30).
       #
       # TWO AUDIT FILES, both with the ignore list REMOVED, and neither taken in

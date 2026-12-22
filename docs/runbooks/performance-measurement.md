@@ -416,7 +416,7 @@ The assertions are in the job's summary, as one table for the bytes and one for 
 - **Per PR.** The session that owns a PR touching `web/jobbliggaren-web/` reads the `resource-summary:*`
   assertions before setting `agents-done`.
   - A byte assertion that fails on the PR head and passes on main's latest run is a regression under
-    AGENTS.md §2.5. Fix it, or STOPP with a justification.
+    CLAUDE.md §2.5. Fix it, or give the reason in the PR.
   - LCP, CLS and TBT are not read per PR, because of D0 above.
 - **Monthly.** Klas, or a session he names, reads main's latest completed run
   (`gh run list --workflow build.yml --branch main --status completed --limit 1`), and dispatches one with

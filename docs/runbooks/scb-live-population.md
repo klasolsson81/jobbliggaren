@@ -966,7 +966,7 @@ The file names are `company-register-forms-21-22.set` and
 `company-register-org-nr-beginning-with-1.set`. For (a) the cutoff of steps 2 and 3 is the stamp;
 for (b) it is the export's cutoff.
 
-Then confirm the audit row by a count, never by reading it (CLAUDE.md §9.2 (b)):
+Then confirm the audit row by a count, never by reading it (CLAUDE.md §9.2):
 
 ```sql
 SELECT count(*) FROM audit_log

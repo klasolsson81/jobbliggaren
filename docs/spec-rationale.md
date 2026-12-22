@@ -1,5 +1,8 @@
 # Spec rationale — derivations, incidents and dated measurements
 
+> **Frozen 2026-12-22 (ADR 0205).** History behind the rules as they were before the reform. Many of
+> them no longer exist. Nothing is added here.
+>
 > **Non-normative.** Every rule lives in `CLAUDE.md` (and, after the interop split, the
 > shared spec file it names). This file carries the derivations, incident history and
 > dated measurements those rules used to carry inline — moved out verbatim 2026-08-22

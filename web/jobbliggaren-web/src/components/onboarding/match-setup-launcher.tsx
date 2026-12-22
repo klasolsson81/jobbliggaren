@@ -2,15 +2,19 @@
 
 // Owns the opening snapshot, focus return and dismissal transition.
 import { useRef, useState, useTransition, type ComponentProps } from "react";
-import { useRouter } from "next/navigation";
-import { MatchSetupRailModal } from "@/components/settings/match-setup-rail-modal";
+import { useRouter, useSearchParams } from "next/navigation";
+import {
+  MatchSetupRailModal,
+  type WelcomeLeaveHref,
+} from "@/components/settings/match-setup-rail-modal";
 import { markSetupWelcomeSeen } from "@/lib/onboarding/setup-welcome-actions";
 
 export type MatchSetupData = Pick<ComponentProps<typeof MatchSetupRailModal>,
   "occupationFields" | "regions" | "employmentTypes" |
   "persistedOccupationGroups" | "persistedRegions" | "persistedMunicipalities" |
   "persistedRemote" | "persistedEmploymentTypes" | "persistedSkills" |
-  "persistedSkillGroups" | "persistedOccupationExperience" | "importCvHref"
+  "persistedSkillGroups" | "persistedOccupationExperience" | "importCvHref" |
+  "persistedNotices"
 > & { readonly resumeStep: 0 | 1 };
 
 interface MatchSetupLauncherProps {
@@ -20,6 +24,7 @@ interface MatchSetupLauncherProps {
 
 export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
   const router = useRouter();
+  const hasRequestQuery = useSearchParams().has("matchsetup");
   const [, startTransition] = useTransition();
   const openerRef = useRef<HTMLElement | null>(null);
   const readyRequest = data === null ? null : request;
@@ -45,11 +50,20 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
     setOpening((previous) => ({ ...previous, open: next }));
     if (!next) {
       startTransition(async () => {
+        // Sets a cookie, so its response already carries the page read anew.
         await markSetupWelcomeSeen();
-        router.replace("/oversikt", { scroll: false });
-        router.refresh();
+        // Only the resume link's query needs a navigation: without it the same link opens nothing again.
+        if (hasRequestQuery) router.replace("/oversikt", { scroll: false });
       });
     }
+  }
+
+  function handleLeave(href: WelcomeLeaveHref) {
+    setOpening((previous) => ({ ...previous, open: false }));
+    startTransition(async () => {
+      await markSetupWelcomeSeen().catch(() => undefined);
+      router.push(href);
+    });
   }
 
   function handleCloseAutoFocus(event: Event) {
@@ -70,6 +84,7 @@ export function MatchSetupLauncher({ request, data }: MatchSetupLauncherProps) {
       open={opening.open}
       initialStep={opening.initialStep}
       onOpenChange={handleOpenChange}
+      onLeave={handleLeave}
       onOpenAutoFocus={() => {
         const active = document.activeElement;
         openerRef.current = active instanceof HTMLElement ? active : null;

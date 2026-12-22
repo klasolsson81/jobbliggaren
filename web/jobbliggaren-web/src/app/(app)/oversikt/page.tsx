@@ -18,6 +18,7 @@ import { getTaxonomyTree } from "@/lib/api/taxonomy";
 import { resolveSkillLabels } from "@/lib/api/skills";
 import { hasSeenSetupWelcome } from "@/lib/onboarding/setup-welcome";
 import { getSetupState, hasSavedMatchingChoices } from "@/lib/onboarding/setup-state";
+import { persistedNoticesFromProfile } from "@/lib/onboarding/welcome-notices";
 import { OversiktPage } from "@/components/oversikt/oversikt-page";
 import { MatchSetupLauncher } from "@/components/onboarding/match-setup-launcher";
 import type { Metadata } from "next";
@@ -210,6 +211,7 @@ export default async function OversiktRoute({
           persistedSkillGroups,
           persistedOccupationExperience: setupProfile.preferredOccupationExperience,
           importCvHref: IMPORT_CV_HREF,
+          persistedNotices: persistedNoticesFromProfile(setupProfile),
           resumeStep: hasSavedMatchingChoices(setupProfile) ? 1 : 0,
         } : null}
       />

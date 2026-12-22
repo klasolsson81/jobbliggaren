@@ -43,6 +43,14 @@ vi.mock("@/lib/actions/match-preferences", () => ({
   searchSkillsAction: skillSearchMock,
   suggestSkillsFromParsedResumeAction: skillSuggestMock,
 }));
+// The modal imports the matching and e-mail step's server actions; this suite never saves.
+vi.mock("@/lib/actions/me", () => ({
+  updateNotificationConsentAction: vi.fn(),
+  updateNotificationMailConsentAction: vi.fn(),
+  updateTopMatchMailAction: vi.fn(),
+  updateMatchSummaryMailAction: vi.fn(),
+  updateDigestCadenceAction: vi.fn(),
+}));
 vi.mock("@/lib/hooks/use-draft-match-count", () => ({
   useDraftMatchCount: () => countMock(),
 }));
@@ -135,6 +143,17 @@ function renderModal() {
       persistedSkills={[]}
       persistedOccupationExperience={[]}
       importCvHref="/cv/importera"
+      persistedNotices={{
+        settings: {
+          matchConsent: false,
+          mailConsent: false,
+          topMatchMail: true,
+          summaryMail: true,
+          cadence: "Weekly",
+        },
+        followMailConsent: false,
+      }}
+      onLeave={vi.fn()}
     />,
   );
 }

@@ -87,4 +87,10 @@ describe("legally bound copy (ADR 0144 Decision 4)", () => {
     expect(read(sv, "settings.backgroundMatch.toggleDescription")).not.toMatch(/mejl|e-?post|mail/i);
     expect(read(en, "settings.backgroundMatch.toggleDescription")).not.toMatch(/mail/i);
   });
+
+  // #2404: the welcome guide reads rows 7 and 21 from `settings`, so it can hold no wording of its own.
+  it("the welcome guide's own catalogue holds no consent sentence", () => {
+    expect(JSON.stringify(sv.matchsetup)).not.toMatch(/samtyck/i);
+    expect(JSON.stringify(en.matchsetup)).not.toMatch(/consent/i);
+  });
 });

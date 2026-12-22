@@ -1201,6 +1201,29 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   border-radius: 0;
 }
 
+/* While the save chain runs (#2404, ADR 0204) the rail rows, Tillbaka, Ändra and the
+   primary button are aria-disabled, never disabled: a focused control that turns disabled drops
+   focus to <body> (DESIGN.md §6, #1391). The look is .jp-btn[aria-disabled="true"]'s. */
+.jp-wizard--rail [data-slot="button"][aria-disabled="true"],
+.jp-wizard--rail .jp-wizard__railitem[aria-disabled="true"],
+.jp-wizard--rail .jp-wizard__editlink[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.jp-wizard--rail .jp-wizard__railitem[aria-disabled="true"]:not([data-state="active"]):hover {
+  background: transparent;
+}
+/* "Sparar…" keeps the primary button's width: both labels share one grid cell. */
+.jp-wizard--rail .jp-wizard__busylabel {
+  display: inline-grid;
+}
+.jp-wizard--rail .jp-wizard__busylabel > span {
+  grid-area: 1 / 1;
+}
+.jp-wizard--rail .jp-wizard__busylabel > [aria-hidden="true"] {
+  visibility: hidden;
+}
+
 /* ── Steg 1 Start: pitch + CV-dropzon / "CV inläst"-platta ── */
 .jp-wizard__start {
   display: flex;
@@ -1555,6 +1578,9 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   }
   .jp-wizard__mobileprog {
     display: flex;
+  }
+  .jp-wizard__stepcounter {
+    text-wrap: balance;
   }
   .jp-wizard__stepcounter-name {
     display: inline;

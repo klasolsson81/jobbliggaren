@@ -35,7 +35,7 @@ ADR 0019 (`v*-dev`, `v*-rc*`, `v*`) är historik: `deploy-dev.yml`:s trigger tog
       assertion-rader (enligt `performance-measurement.md` §F) läses inför
       release: High/Critical-CVE eller en fallerande byte-budget noteras och bedöms
       (åtgärda eller medvetet acceptera + motivera).
-- [ ] **Inga öppna Klas-STOPP-flaggor** i `docs/current-work.md`.
+- [ ] **Inget som väntar på Klas** (CLAUDE.md §12) i öppna PR:er eller i issuens lägeskommentar.
 - [ ] **Öppna issues märkta `P0`/`P1`/`mvp` mot release-scope** genomgångna (GitHub Issues)
       — varje launch-blocker löst eller medvetet deferrad med motiv. Issues märkta
       `mvp` är de som krävs för riktiga användare (etikettens regel: CLAUDE.md §6.5). (TD-registret retirerades
@@ -2548,9 +2548,7 @@ rollback avslöjar ett arkitekturellt problem (CLAUDE.md §8 punkt 9).
 
 ## 6. Efter release (docs-synk)
 
-- [ ] `docs/current-work.md` — status uppdaterad (CLAUDE.md §1.5).
-- [ ] Session-logg i `docs/sessions/` om release var en egen session.
-- [ ] `docs/steg-tracker.md` om STEG flyttat status.
+- [ ] Issuens lägeskommentar är uppdaterad (CLAUDE.md §1.6).
 - [ ] Den applicerade releasens commit och sekvens noterad (`--status`) så nästa release vet senaste
       prod-state.
 

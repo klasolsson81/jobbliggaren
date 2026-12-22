@@ -4,7 +4,7 @@
 > jobbansökningshanterare byggd som civic utility. Täcker teknikstack,
 > systemarkitektur, domänmodell, API, datamodell, deterministiska CV-/matchnings-
 > motorer, säkerhet och infrastruktur. Systemdokument:
-> [`AGENTS.md`](./AGENTS.md), [`CLAUDE.md`](./CLAUDE.md), [`DESIGN.md`](./DESIGN.md)
+> [`CLAUDE.md`](./CLAUDE.md), [`DESIGN.md`](./DESIGN.md)
 
 ---
 
@@ -2053,10 +2053,9 @@ AI-provider-anrop, inga icke-deterministiska evals):
 ADR:er lagras i `docs/decisions/` och namnges `NNNN-slug.md`. Den **auktoritativa
 listan (SSOT)** över alla registrerade och planerade ADRs — med status, datum och
 korsreferenser — underhålls i **[`docs/decisions/README.md`](./docs/decisions/README.md)**
-(av `docs-keeper`-agenten). Denna bilaga duplicerar inte indexet; se README:n för
-aktuell uppsättning. Nya ADRs skapas via `/new-adr` (adr-keeper); nästa lediga
-nummer hämtas ur indexet.
+i samma PR som ADR:en. Denna bilaga duplicerar inte indexet; se README:n för
+aktuell uppsättning. Nästa lediga nummer hämtas ur indexet.
 
 ---
 
-**Slut på BUILD.md.** Nästa läsning: [`AGENTS.md`](./AGENTS.md) för kodningsstandarder, [`CLAUDE.md`](./CLAUDE.md) för Claude-Code-flödet och [`DESIGN.md`](./DESIGN.md) för design-specifikation.
+**Slut på BUILD.md.** Nästa läsning: [`CLAUDE.md`](./CLAUDE.md) och `.claude/rules/` för kodningsstandarder och arbetssätt, och [`DESIGN.md`](./DESIGN.md) för design-specifikation.

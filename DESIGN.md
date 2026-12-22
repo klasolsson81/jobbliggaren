@@ -56,7 +56,7 @@ Filosofi-sammanfattningar finns i denna fil. Fullständiga specer med tokens, va
 | Svensk copy, microcopy, felkoder, locale | `.claude/skills/jobbpilot-design-copy/SKILL.md` | error-messages, microcopy-library, locale-formatting |
 | Tillgänglighet (WCAG 2.1 AA) | `.claude/skills/jobbpilot-design-a11y/SKILL.md` | wcag-criteria, screen-reader-testing, testing-tools |
 
-**Drift-skydd:** Sammanfattningarna §3–§9 är kurerade från skills-innehåll. När en skill uppdateras verifierar `docs-keeper` att relevant sammanfattning i denna fil fortfarande är i synk. Detta görs automatiskt vid session-end.
+**Drift-skydd:** Sammanfattningarna §3–§9 är kurerade från skills-innehåll. När en skill uppdateras rättas sammanfattningen här i samma PR.
 
 ---
 

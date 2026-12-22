@@ -276,3 +276,15 @@ det slutgiltiga VPS-`MIGRATE_SSL_MODE`-värdet (`Disable` på privat bridge vs i
 4. **SIGTERM is handled in the mode** (`PosixSignalRegistration`), not by the dispatch. It cancels the signal and the run's token, so the run can stop and write its end audit row; without it .NET ends the process after its exit handlers.
 5. **Env contract additions** (the `_FILE` seam as for the other modes): `MIGRATE_APP_CONNECTION_STRING` (as for `schema`); `FieldEncryption__Provider`, `FieldEncryption__LocalMasterKeyBase64` and `FieldEncryption__LocalMasterKeyId`; and `CV_REPLAY_RELEASE_COMMIT`, the run's one argument (7 to 40 hexadecimal characters, not a secret, never echoed).
 6. **Started by one compose service only:** `cv-import-replay` under profile `ops`, never by `up` or the reconcile. `migrate`, the `schema` service, stays without any mount.
+
+## Amendment 2026-12-22 — three company-register set modes (#2403, ADR 0198)
+
+**Status:** Accepted (amendment to ADR 0033). The substance is ADR 0198, Amendment 2026-12-15 (2); this section records only what the mode dispatch gains. It decides no run: every run on the box needs Klas's own GO.
+
+1. **Three modes.** `Program.cs` dispatches `export-company-register-set`, `measure-company-register-set` and `delete-company-register-set` to `CompanyRegisterSetModes`, and `MigrateLog.UsageError` names them. The export writes a set file, the measurement counts what a set file reaches, and the deletion deletes the rows it names.
+2. **Separate verbs.** Measuring and deleting are different modes, so that no run deletes because a variable was left set. The deletion has no default for the number of rows it must find, and neither has the export.
+3. **A line contract in place of `MigrateLog`.** Each run writes one line to stdout, `JBL_COMPANY_REGISTER_SET <json>`, of counts, timestamps and fixed strings, and no log line. Of an exception only the type name is printed.
+4. **Exit codes.** 0 for `Exported`, `Measured` and `Deleted`; 1 for `Failed`, and for a line that could not be written; 3 for `Refused`; 4 for `LockNotAvailable`.
+5. **One public facade.** Migrate has no `InternalsVisibleTo` from Infrastructure. The modes call `CompanyRegisterSetOperations`, the one entry point of `CompanyRegister.Purge`, and see only that namespace's public types.
+6. **Env contract additions.** `MIGRATE_APP_CONNECTION_STRING` (the `_FILE` seam as for the other modes). All three modes require `COMPANY_REGISTER_SET_KIND` and `COMPANY_REGISTER_SET_PATH`. `COMPANY_REGISTER_SET_STAMP`, `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER`, `COMPANY_REGISTER_SET_EXPECTED_COUNT` and `COMPANY_REGISTER_SET_SIZE` are read per mode, as `docs/runbooks/scb-live-population.md` §9 lists them.
+7. **No compose service.** Nothing under `deploy/` changes. A run on the box needs an `ops`-profile service that mounts one file read-only, which does not exist yet.

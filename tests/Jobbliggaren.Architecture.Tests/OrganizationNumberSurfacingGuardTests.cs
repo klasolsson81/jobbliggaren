@@ -165,6 +165,15 @@ public class OrganizationNumberSurfacingGuardTests
         "src/Jobbliggaren.Infrastructure/CompanyRegister/CompanyWatchCriterionMaterialiser.cs",
         "src/Jobbliggaren.Infrastructure/JobAds/RecruiterErasureMatchQuery.cs",
         "src/Jobbliggaren.Application/JobAds/Commands/EraseRecruiterAds/EraseRecruiterAdsCommandHandler.cs",
+        // #2403 (ADR 0198) — the deletion of stored rows by set file. Every one of these files holds
+        // the org.nrs: the set reads them from the set file, the export from the register, the measurer
+        // and the deleter hold the set, and the statements bind it. None of them logs at all, which
+        // CompanyRegisterSetBoundaryTests holds fail-closed; this token scan is the second line.
+        "src/Jobbliggaren.Infrastructure/CompanyRegister/Purge/CompanyRegisterSet.cs",
+        "src/Jobbliggaren.Infrastructure/CompanyRegister/Purge/CompanyRegisterSetExporter.cs",
+        "src/Jobbliggaren.Infrastructure/CompanyRegister/Purge/CompanyRegisterSetMeasurer.cs",
+        "src/Jobbliggaren.Infrastructure/CompanyRegister/Purge/CompanyRegisterSetDeleter.cs",
+        "src/Jobbliggaren.Infrastructure/CompanyRegister/Purge/CompanyRegisterSetSql.cs",
     ];
 
     /// <summary>

@@ -1,7 +1,7 @@
 # ADR 0198 — The company register's weekly SCB sync reads SCB's API-key API one legal form at a time on SCB's cursor: ADR 0091's certificate channel, quota basis, exclusion set and count-then-slice traversal are replaced, a 401, 403 or 429 stops the whole run, and what the guards cannot see is named
 
 **Date:** 2026-12-15
-**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-15 (#2403): the form of the advertising-block information is decided; see the Amendment on it, after that one.
+**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-15 (#2403): the form of the advertising-block information is decided; see the Amendment on it, after that one. Amended 2026-12-22 (#2403): stored rows are deleted by set file; see *Amendment 2026-12-15 (2)* at the end.
 **Deciders:** Klas Olsson (controller and product owner: issue #2403, and the SCB terms he accepted at the BankID registration on 2026-09-30 and supplied in the chat on 2026-12-14) ·
 `senior-cto-advisor` (plan-round verdicts 0–9 and the addendum of 2026-12-14, `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`; verdict 8 chose this form; report-only, local and gitignored) ·
 `security-auditor` (the plan read with conditions B1–B6 and M1–M6, `docs/reviews/2026-12-14-2403-plan-security-auditor.md`; the answer on the count paths, `docs/reviews/2026-12-14-2403-plan-security-auditor-b2-clarification.md`; the terms review, `docs/reviews/2026-12-14-2403-terms-review-security-auditor.md`; all local and gitignored) ·
@@ -341,3 +341,52 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 
 - [#2403](https://github.com/klasolsson81/jobbliggaren/issues/2403), which stays open until the activation.
 - `docs/reviews/2026-12-15-2403-reklamsparr-form-security-auditor.md` (local, gitignored).
+
+---
+
+## Amendment 2026-12-15 (2) — stored rows deleted by set file: legal forms 21 and 22, and the rows beginning with 1 that no run since 2026-07-11 has delivered (#2403)
+
+**Status:** Accepted 2026-12-22 (amendment to ADR 0198); the heading is named for 2026-12-15, the date of the decisions. It supersedes, in point 5 of Amendment 2026-12-15, for the rows deleted here, the words "so a followed one keeps a resolvable name" and the sentences "On the box nothing happens until activation." and "Its first activated complete run sweeps them likewise."; in point 6 of Amendment 2026-12-15, the Box bullet's last sentence ("The deletion happens at the box's activation and needs Klas's GO.") and, in its third bullet, the words "which are still open and unchanged". In D12's bullet "Rows already in the table" it supersedes "and they remain" and the last sentence, for the rows of point 3(b) only. Nothing else; ADR 0198 remains **Accepted**.
+**Source:** Klas, 2026-12-15. Forms 21 and 22: "(a) Direkt efter dev", answering `security-auditor`'s escalation in `docs/reviews/2026-12-15-2432-pr-security-auditor-recheck.md`, and "GO" for building the deletion and running it in dev. Rows beginning with 1: asked "Ska de avregistrerade raderna som börjar på 1 raderas, eller ligga kvar?", he answered "Radera" (escalation 3 of `docs/reviews/2026-12-14-2403-plan-security-auditor.md`). On the scope, Klas, 2026-12-22: asked "Ska sessionen radera de 2 170 som SCB inte längre levererar, eller alla 2 376?", he answered "Radera de 2 170". The procedure is `security-auditor`'s (`docs/reviews/2026-12-15-2403-deletion-plan-security-auditor.md` and `docs/reviews/2026-12-15-2403-deletion-plan-security-auditor-estates.md`). The review files named here are local and gitignored.
+
+1. **Two sets.** Two kinds of stored row are deleted, each by its own set file, its own deletion and its own audit row. (a) The rows of legal forms 21 and 22 (point 6 of Amendment 2026-12-15). (b) The rows whose org.nr begins with 1, the group number the numbering gives estates, that no run since 2026-07-11 has delivered. The table stores no legal form, so the group number is the only key, and it is not SCB's classification: in dev 3 of the 2 170 rows of (b) are not named as an estate, and the decision covers them. The ground of (b): an estate is not an employer, and the reason the sync does not request form 91 holds equally against keeping its rows. Rows beginning with 1 that a run still delivers come under a walked legal form, none is named as an estate, and they are kept (dev, 2026-12-15: 107 Active, 206 Deregistered).
+
+2. **When.** On the box each set is deleted as a step of its own directly after its dev deletion, not at the activation. Until then the rows are in the frozen copy of 2026-07-11, and those Active there are shown to signed-in users on `/foretag/sok` and in a Branschbevakning's company list. Each step needs Klas's GO and his confirmation of the count measured on the box.
+
+3. **Selection.** In dev each set is exported once, org.nr only, to a set file of its own.
+   - (a) The rows still stamped `2026-12-15 07:16:09.399899+00` after a complete run at the amended head (the code of Amendment 2026-12-15). The export refuses unless they are exactly the expected count and none is Active.
+   - (b) The rows whose org.nr begins with 1 (a constant in code) and whose `synced_at` is not later than the frozen copy's last stamp, which dev also holds. The export refuses unless they are exactly the expected count, none is Active, and that stamp is earlier than the table's latest.
+
+   Every deletion, in dev and on the box, selects the rows whose org.nr is in the set and whose `synced_at` is not later than a cutoff: in dev the stamp of (a) or of (b), on the box the frozen copy's last stamp. A run refuses and deletes nothing when a row of the set is stamped later than the cutoff, when the rows it would delete differ from the expected count, or when the rows deleted differ from it. A set file whose lines do not fit its kind is refused whole: every line of (b) begins with 1, and no line of (a) does. On the box every row of (b) must be found, since each was in dev's table when the frozen copy was made from it; for (a) a lower count is expected, since rows SCB registered after 2026-07-11 were never in that copy.
+
+4. **Record.** One line of counts on stdout; when it deletes, one `System.CompanyRegisterRowsDeleted` audit row in the same transaction: counts, the run's timestamps, the selector, the cutoff and the ground of its set, never an org.nr, a name or a digest.
+
+5. **The set files.** The file of (a) is personal data, since neither form is a legal person. The file of (b) is handled as personal data: an estate is a legal person and the deceased is outside the GDPR (recital 27), but its name is usually the deceased's and its members are living persons, and whether a row relates to them is not settled. Neither file is printed, committed or written into a chat, issue or PR; the two machines' copies are compared by digest inside one command that prints only whether they match. In dev both are in one directory of their own under the controller's profile, outside every repository, temporary, synced and escrow folder, readable by his account alone. On the box each is on `tmpfs` for its step only.
+
+6. **Why the dev copies outlive the box steps.** Backups of the box taken before a box deletion hold its rows until they expire, within about 40 days (`backup-restore.md` §4 Retention), and after a restore from one the set is the only way to find them. Each dev copy is deleted 40 days after its box deletion. Those dates and the directory have one home, the SCB entry of `docs/runbooks/gdpr-processing-register.md`; reader: Klas.
+
+7. **Not reached.**
+   - (a) Those backups, as in 6.
+   - (b) Rows of forms 21 and 22 that left SCB's dataset between 2026-07-11 and the dev run: neither a stamp nor the group number singles them out, so they are in neither set, and D12's bullet "Rows already in the table" stays open for them.
+   - (c) A smart watch's members until its next materialisation; afterwards no member may lack a register row, and that is verified.
+   - (d) Follows (`company_watches`), which are the users' own; a followed row of either set loses its register name.
+   - (e) No log line carries a row.
+   - (f) Rows beginning with 1 that a run still delivers (point 1).
+
+8. **What an exact count cannot see.** For (a), a row of another form that left SCB's dataset between the run of 2026-12-15 07:16 and the run at the amended head, and a row of the two forms that changed form between them, would cancel: the set would hold the first and not the second. For (b), the group number stands in for the legal form, as point 1 says. Both are named, as D10 names what the guards cannot see.
+
+9. **Dev.** The complete run at the amended head (`48b0dffef`, 2026-12-15 16:29 UTC) upserted 1 179 236 rows, with the sweep applied, 0 failed forms and 0 misrouted rows.
+   - (a) Measured 2026-12-22, before the deletion: 8 046 rows stamped `2026-12-15 07:16:09.399899+00`, 0 of them Active. On 2026-12-22, at head `b7ddf9e99`: exported 8 046 (the set size), matched through the file 8 046, deleted 8 046, afterwards matched 0; one audit row, and the table vacuumed.
+   - (b) Cutoff `2026-07-11 06:30:07.183651+00`. Measured 2026-12-22, before the deletion: 2 483 rows begin with 1; of them 2 170 are not later than the cutoff, 0 of those Active and 2 167 named as an estate, and 313 are later than the cutoff. On 2026-12-22, at head `b7ddf9e99`, after (a) was finished: exported 2 170 (the set size), matched through the file 2 170, deleted 2 170, afterwards matched 0; one audit row, and the table vacuumed. Beginning with 1 afterwards: 313 rows, all later than the cutoff (107 Active, 206 Deregistered).
+   - Table, measured 2026-12-22 before the deletions: 1 205 452 rows. Afterwards 1 195 236 rows.
+   - Member rows without a register row, measured 2026-12-22 before the deletions: 0. Afterwards 0, both directly after the deletions and after the materialisation of 2026-12-22.
+
+10. **Box**, entered per set when done: the date; the frozen copy's last stamp as read on the box; set size; matched, of them Active; deleted; member rows without a register row after the next materialisation. No box step has been run as of 2026-12-22. A box step also needs an `ops`-profile compose service that mounts one file read-only; the PR that carries this amendment does not add it, since it changes nothing under `deploy/`.
+
+### Implementation
+
+- `Jobbliggaren.Migrate` has three modes, `export-company-register-set`, `measure-company-register-set` and `delete-company-register-set` (ADR 0033, amendment 2026-12-22). The procedure is `docs/runbooks/scb-live-population.md` §9.
+- `Jobbliggaren.Infrastructure.CompanyRegister.Purge` has six public types, its contract with Migrate: `CompanyRegisterSetOperations`, `CompanyRegisterSetKind`, `CompanyRegisterSetOutcome`, `CompanyRegisterSetOperation`, `CompanyRegisterSetResult` and `CompanyRegisterSetRefusal`. Everything else in it is internal.
+- The sync still never hard-deletes (ADR 0091 D7). The Purge is the one place `company_register` is hard-deleted from. Its audit row: ADR 0035, amendment 2026-12-22.
+- The boundary is pinned by `CompanyRegisterSetBoundaryTests` (who reaches the Purge, which file may delete from the register, no logging surface), `ScbCompanyRegisterLayerTests` (the public types) and `AuditingLayerTests` (the auditor's consumers).
+- The tool checks the counts it is given. That every row of (b) is found on the box (point 3) is a step of the procedure, not of the code.

@@ -46,7 +46,7 @@ public class ScbCompanyRegisterLayerTests
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        // Three entries, and the allowlist is CLOSED — a new public type in this namespace fails the
+        // The allowlist is CLOSED — a new public type in this namespace fails the
         // build until a human puts it here on purpose. #1681 (ADR 0139) added the second:
         // CompanyWatchMaterialisationOptions is a config contract the Worker binds, exactly like its
         // neighbour, and it is a SEPARATE section precisely so the materialisation job does not
@@ -56,13 +56,24 @@ public class ScbCompanyRegisterLayerTests
         // #1682 (ADR 0141) added the third on the same ground: OccupationDivisionProfileOptions is the
         // profile job's own section (own cron, own Enabled), and its POCOs, configurations, store,
         // builder and query stay internal under this assertion.
+        // #2403 (ADR 0198 Amendment 2026-12-15 (2), ADR 0033 amendment) added the six of the Purge: its
+        // contract with Jobbliggaren.Migrate, which has no InternalsVisibleTo by design. They are one
+        // entry point, its kind, and its outcome with that outcome's vocabularies. Who may reach them
+        // is pinned by CompanyRegisterSetBoundaryTests.ThePurge_IsReachedFromTheMigrateModesAndFromNoHost,
+        // and everything else in the Purge stays internal under this assertion.
         publicTypes.ShouldBe(
             [
                 "Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchMaterialisationOptions",
                 "Jobbliggaren.Infrastructure.CompanyRegister.OccupationDivisionProfileOptions",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetKind",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetOperation",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetOperations",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetOutcome",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetRefusal",
+                "Jobbliggaren.Infrastructure.CompanyRegister.Purge.CompanyRegisterSetResult",
                 "Jobbliggaren.Infrastructure.CompanyRegister.ScbRegisterOptions",
             ],
-            $"only the three options contracts may be public in {InfraCompanyRegisterNs}.*; found: {string.Join(", ", publicTypes)}");
+            $"only the options contracts and the Purge's contract with Migrate may be public in {InfraCompanyRegisterNs}.*; found: {string.Join(", ", publicTypes)}");
     }
 
     [Fact]

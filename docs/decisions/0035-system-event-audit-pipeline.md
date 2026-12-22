@@ -265,3 +265,13 @@ Avvisat. Bryter audit-bypass-disciplinen från ADR 0024 D3. `IAuditTrailEraser` 
 3. **The start row is fail-closed, where §6 is best-effort.** §6 leans on Hangfire's automatic retry, and the replay has none: `SystemEventAuditor` rethrows, so a start row that cannot be written ends the run as `Failed` before anything personal is read. The end row is written after the last owner's scope has closed, under its own 5 s limit and never under the run's token; if it cannot be written the run's totals are not reported.
 4. **A residual §6 did not have.** SIGKILL, an out-of-memory kill and a stack overflow leave only the start row.
 5. **No critical log line from the auditor.** Its logger in the replay is a null logger, by design (ADR 0197, D7), so the failure surfaces as an exception type name in the run line and not as a log line.
+
+## Amendment 2026-12-22 — the auditor is consumed in a deletion's own transaction (#2403, ADR 0198)
+
+**Status:** Accepted (amendment to ADR 0035). The substance is ADR 0198, Amendment 2026-12-15 (2); this section records what changes for the port and for §6's semantics.
+
+1. **Composed by hand.** `CompanyRegisterSetDeleter` (Infrastructure, `CompanyRegister.Purge`), which `Jobbliggaren.Migrate delete-company-register-set` reaches, builds its own `AppDbContext` and its own `SystemEventAuditor`, with the run id as correlation id. No container registers either for it. §7's architecture test gains one Infrastructure entry (`AuditingLayerTests`).
+2. **The row is in the deletion's transaction, where §6 is best-effort.** The auditor writes on the context that holds the transaction the DELETE runs in, and the commit comes after. A deletion cannot be committed without its row, nor the row without its deletion: if the row cannot be written, the deletion is rolled back.
+3. **One event, one row per deletion.** `System.CompanyRegisterRowsDeleted`, under aggregate type `System.CompanyRegisterRowsDeletion`, with the run id as aggregate id. A refused run and a measurement write no row. `CompletedAt` is taken before the commit, since the row is written inside the transaction it records.
+4. **Counts only.** Beside the run id and timestamps, the payload holds counts, the cutoff and fixed strings. It never holds an org.nr, a name, a digest, a path or an operator.
+5. **No critical log line from the auditor.** Its logger here is a null logger too, so a failure surfaces as an exception type name in the run line.

@@ -47,8 +47,8 @@ What keeps a run safe:
   2026-12-15 holds them, and the table has no legal-form column to find them by. The first complete
   run that leaves the two forms out does not refresh those rows, so its sweep marks them
   Deregistered and its `deregistered` count includes them. Klas decided on 2026-12-15 that they are
-  deleted; the selection, the count it must match and when it runs are in ADR 0198, Amendment
-  2026-12-15, point 6.
+  deleted; the decision is in ADR 0198, Amendment 2026-12-15, point 6, the procedure and what was
+  measured in its Amendment 2026-12-15 (2), and the commands in §9 below.
 - **No natural persons.** Legal forms 10, 21, 22 and 91 are never requested.
   `ScbLegalEntityFilter` drops a row whose org.nr is personnummer-shaped, whose own legal form is
   one of the four, or whose `peOrgNr` is not a legal entity's. A run in which the filter
@@ -860,3 +860,206 @@ runbook checks only that the box has an index the shape can use.
 Query (a) is the one worth keeping: it is the only check that distinguishes "the
 data arrived" from "the search still works", and those two are exactly what
 `--data-only` decouples.
+
+---
+
+## 9. Deleting stored rows by set file (ADR 0198, Amendment 2026-12-15 (2))
+
+Klas decided on 2026-12-15 that two kinds of stored row are deleted instead of kept as
+`Deregistered`:
+
+- **(a) `legal-forms-21-22`**: the rows of legal forms 21 and 22, stored before the sync stopped
+  fetching them (§0).
+- **(b) `org-nr-beginning-with-1`**: the rows whose org.nr begins with 1, the group number the
+  numbering gives estates, that no run since 2026-07-11 has delivered. Rows beginning with 1 that
+  a run still delivers come under a walked legal form and are kept.
+
+The table has no legal-form column. Each kind is therefore found once, in dev, by what a complete
+run at the amended head leaves on its rows, and from then on by a **set file** of their
+organisation numbers. Dev deletes through the file as well, so the dev run is a rehearsal of the
+box's path. What was measured is in the amendment, not here.
+
+### The three modes
+
+Each is a one-argument mode of `Jobbliggaren.Migrate` and prints exactly one line,
+`JBL_COMPANY_REGISTER_SET {…}`: counts, timestamps and fixed strings. It writes no log line, and
+of an exception only the type name.
+
+| Mode | Does | Needs, besides the kind and the path |
+|---|---|---|
+| `export-company-register-set` | Writes the set file. (a): the rows whose `synced_at` equals the stamp. (b): the rows beginning with 1 whose `synced_at` is not later than the cutoff, and only when the table holds a later stamp. Refuses unless the rows are exactly the expected count and none is Active. Read-only session; never replaces a file; refuses a path inside a git tree. | `COMPANY_REGISTER_SET_EXPECTED_COUNT`; (a) `COMPANY_REGISTER_SET_STAMP`; (b) `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+| `measure-company-register-set` | Counts what the file reaches: matched rows, Active and Deregistered, rows synced after the cutoff when one is stated, the table's latest `synced_at`, rows of `company_watch_criterion_members`, and for (b) the rows beginning with 1 that are not in the set. Read-only session; writes nothing. | `COMPANY_REGISTER_SET_SIZE`; optional `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+| `delete-company-register-set` | In one transaction: locks the table, counts, deletes the rows of the set not synced after the cutoff, and writes the audit row `System.CompanyRegisterRowsDeleted` with the ground of its kind. Then a plain `VACUUM`. | `COMPANY_REGISTER_SET_SIZE`, `COMPANY_REGISTER_SET_EXPECTED_COUNT`, `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+
+Every mode requires `COMPANY_REGISTER_SET_KIND` (`legal-forms-21-22` or `org-nr-beginning-with-1`)
+and `COMPANY_REGISTER_SET_PATH`, and reads the connection string from
+`MIGRATE_APP_CONNECTION_STRING` or `MIGRATE_APP_CONNECTION_STRING_FILE`. The kind alone decides
+the export's selection, what a line of the file may be (every line of (b) begins with 1, no line
+of (a) does) and the audit row's ground. An export given the other kind's variable refuses. The
+two instants are written exactly as the lines print them, `yyyy-MM-ddTHH:mm:ss.ffffff+00:00`.
+`SIZE` is the number of lines the file is stated to have; `EXPECTED_COUNT` is the number of rows
+the operation must find.
+
+| Exit | Result | Meaning |
+|---|---|---|
+| 0 | `Exported`, `Measured`, `Deleted` | Done. After `Deleted`, read `vacuumed`: `false` means the rows are gone and the table was not vacuumed by this run. |
+| 3 | `Refused` | A condition did not hold; `reason` names it. Nothing was written. Do not change a number to make it pass: stop and ask Klas with the counts. |
+| 4 | `LockNotAvailable` | Another session held the table (a sync, ANALYZE, autovacuum). Nothing was written. Run it again. |
+| 1 | `Failed` | `errorType` names the exception. Nothing is committed unless the line says `Deleted`. |
+
+A deletion refuses when a row of the set was synced after the cutoff (a later run fetched that
+organisation number again, so the row is no longer one of these), when the rows it would delete
+are not the expected count, or when the rows deleted are not.
+
+### The set files
+
+The file of (a) is personal data, since neither form is a legal person. The file of (b) is
+handled as personal data; the amendment's point 5 says why. The rules are the same for both.
+Neither file is printed, committed, or written into a chat, an issue or a PR, and no digest of
+either is printed.
+
+- **Never against a set file:** `Get-Content`, `cat`, `head`, `diff`, an editor.
+  `Measure-Object -Line` is allowed, since it gives a count.
+- **In dev** both live in one directory of their own directly under the user profile: outside
+  every repository and worktree, `%TEMP%`, `C:\tmp`, OneDrive and the escrow directory. Inherited
+  access is removed, only Klas's account has access, and the directory carries the "not content
+  indexed" attribute. Measure before the first write: `icacls <dir>` shows that one account and no
+  `CodexSandbox*` entry, `attrib <dir>` shows `I`, and the path is not under `$env:OneDrive`. After
+  each export, measure `icacls <file>` and `attrib <file>` on the file itself.
+- **On the box** a file is in a directory on `/run` (`findmnt -no FSTYPE /run` says `tmpfs`), mode
+  `0700`, mounted into the container as one read-only file, for its step only.
+- **Each dev copy outlives its box step**: until 40 days after its box deletion, the time a backup
+  of the box taken before the deletion can still hold the rows (`backup-restore.md` §1). Those
+  dates and the directory have one home, the SCB entry of
+  `docs/runbooks/gdpr-processing-register.md`; its reader is Klas.
+
+### In dev
+
+Preconditions, all counts: a complete run at the amended head (§5: `sweepApplied=True`,
+`failedLegalForms=0`, and `RowsMisrouted` 0 in its audit row), the Worker stopped, no run in
+between, and the counts the amendment lists hold; if one differs, stop and ask Klas. Directly before each export, check
+that the table's latest stamp is still that run's. One set's four steps are finished before the
+next set's export begins. From the stack-owner's worktree, with the dev connection string in the
+environment (never printed):
+
+```bash
+export MIGRATE_APP_CONNECTION_STRING="$ConnectionStrings__Postgres"
+export COMPANY_REGISTER_SET_KIND="<kind>"
+export COMPANY_REGISTER_SET_PATH="<set directory>/<file of the kind>"
+
+# 1. Export. (a) by the stamp the amendment names:
+COMPANY_REGISTER_SET_STAMP="<stamp>" COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- export-company-register-set
+#    (b) by the cutoff: the latest stamp before the first run at the ADR 0198 head.
+COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<cutoff>" COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- export-company-register-set
+
+# 2. Measure through the file: matched = <count>, matchedActive = 0, syncedAfterCutoff = 0.
+COMPANY_REGISTER_SET_SIZE=<count> COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<stamp or cutoff>" \
+  dotnet run --project src/Jobbliggaren.Migrate -- measure-company-register-set
+
+# 3. Delete through the file.
+COMPANY_REGISTER_SET_SIZE=<count> COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<stamp or cutoff>" \
+  dotnet run --project src/Jobbliggaren.Migrate -- delete-company-register-set
+
+# 4. Measure again: matched = 0.
+COMPANY_REGISTER_SET_SIZE=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- measure-company-register-set
+```
+
+The file names are `company-register-forms-21-22.set` and
+`company-register-org-nr-beginning-with-1.set`. For (a) the cutoff of steps 2 and 3 is the stamp;
+for (b) it is the export's cutoff.
+
+Then confirm the audit row by a count, never by reading it (CLAUDE.md §9.2 (b)):
+
+```sql
+SELECT count(*) FROM audit_log
+WHERE event_type = 'System.CompanyRegisterRowsDeleted' AND aggregate_id = '<runId of the line>';
+```
+
+It is 1. When both sets are done, the table's row count is the one the amendment gives. Then the
+member check, which needs no set file:
+
+```sql
+SELECT count(*) FROM company_watch_criterion_members m
+WHERE NOT EXISTS (SELECT 1 FROM company_register r WHERE r.organization_number = m.organization_number);
+```
+
+It is taken before the deletions and is 0 then, and it must be 0 again after the next
+materialisation of the smart watches (daily, 05:30 UTC). If it is not, stop and ask Klas.
+
+### On the box — per set, one step of its own, with Klas's GO and his confirmation of the count
+
+Each step follows its dev deletion directly and is not part of the activation. **It cannot be run
+yet:** it needs an `ops`-profile compose service that mounts the one file read-only, and the PR
+that built the modes changed nothing under `deploy/`. `docker compose run -v` on the `migrate`
+service is not the way: the compose file rejects it. Every command below is a one-off box write
+except the measurements, and none runs without Klas's GO at that time.
+
+1. **Copy** the file machine to machine into the `/run` directory, never through a clipboard, a
+   chat or a repository. **Compare** the two copies from Git Bash, inside one command that prints
+   only whether they match:
+
+   ```bash
+   sha256sum "<dev file>" | cut -d' ' -f1 | ssh jp-vps 'read -r h; printf "%s  %s\n" "$h" "<box file>" | sha256sum -c --status && echo MATCH || echo MISMATCH'
+   ```
+
+   A MISMATCH is answered by copying the file again, never by printing a digest.
+
+2. **Measure** with `SIZE` = the `setSize` the dev export printed, which the amendment records; a
+   copy cut short is refused by that number. The line gives `matched`, `matchedActive`,
+   `matchedDeregistered`, `latestSyncedAt`, `memberRows` and, for (b), `beginningWith1OutsideSet`.
+   Take the member check of the dev section as well: 0.
+   - `latestSyncedAt` must be the frozen copy's vintage (§8: 2026-07-11 06:30Z), and for (b) equal
+     to the dev cutoff to the microsecond. A later stamp means the box has synced, and then the
+     premise of neither set holds: stop.
+   - For (b) `matched` must equal the set's size, since every row of (b) was in dev's table when
+     the frozen copy was made from it. Any other number: no GO question, stop and put the counts
+     to Klas. For (a) `matched` may be lower: a company registered after 2026-07-11 was never in
+     the copy.
+3. **Ask Klas**, per set, stating: what the set is and its size (for (b) also how many of its rows
+   are named as an estate in dev, and that his "Radera" covered the rest); the matched rows, split
+   into Active, which are shown to signed-in users on `/foretag/sok` today, and Deregistered; the
+   cutoff, `latestSyncedAt`; the member rows through the set and the members without a register
+   row; for (b) the rows beginning with 1 that stay on the box, and why; and that the dev file is
+   kept until this date + 40 days, that the box's backups hold the rows as long, and that a
+   restore is followed by the deletion again with his GO.
+4. **Delete** with `EXPECTED_COUNT` = the `matched` Klas confirmed and `NOT_SYNCED_AFTER` = that
+   cutoff. On the box the cutoff is the table's maximum, so the cutoff condition fires only if a
+   sync ran between the measurement and the deletion, which is what it is there to catch.
+5. **Measure again**: `matched` = 0. Confirm the audit row by the count of the dev section.
+6. **Remove the box's copy** of the file and its directory, now that `matched` = 0 is measured.
+   Confirm that no dump of the register is left from the copy of 2026-08-17, printing only present
+   or absent: `/tmp/company_register.dump` on the box, and in dev `tmp/company_register.dump` and
+   the Postgres container's `/tmp`.
+7. **Enter** the measured counts in the amendment's last point, and in the processing register's
+   SCB entry the counts and the dev file's deletion date. After the next materialisation take the
+   member check on the box again: 0, or stop and ask Klas.
+
+### After a restore of the box
+
+A main artefact made before a box deletion still holds that set's rows (`backup-restore.md` §1).
+Before the stack is opened after a restore from one, run steps 1 to 6 for each such set, with the
+expected count the amendment recorded for the box. Another count means stop. Each run is a box
+write and needs Klas's GO.
+
+### What the deletion does not reach
+
+- **Backups of the box** taken before a box deletion: about 40 days, as above.
+- **Rows of forms 21 and 22 that left SCB's dataset between 2026-07-11 and the dev run.** Neither
+  a stamp nor the group number singles them out, so they are in neither set; on the box they stay
+  as the frozen copy has them, and ADR 0198 D12 stays open for them. Their number cannot be
+  measured.
+- **Rows beginning with 1 that a run still delivers.** They come under a walked legal form and are
+  kept.
+- **Smart-watch member rows** until the next materialisation, which removes them; the tool deletes
+  none, since `member_count` would then be wrong.
+- **Follows** (`company_watches`) are the users' own and are not touched. A followed company of
+  either set loses its register name and falls back to the ad's employer name, or has none.
+- **Dev backups:** no scheduled backup of the dev database is known; ad hoc dumps are not measured.
+- **Logs:** the sync logs no row and the modes log nothing. The box's log lines from July are
+  neither read nor claimed about.
+
+`occupation_division_profiles` and the ad-hit tables are not copies of the register.

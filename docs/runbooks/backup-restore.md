@@ -109,6 +109,16 @@ Retention; Klas accepted the bound on 2026-12-05), and
 neither the split dump nor any other design closes it. It is disclosed here because the
 alternative is a runbook that reads as if it did.
 
+**Rows deleted from the register by set file (ADR 0198, Amendment 2026-12-15 (2)).** Two sets of
+rows were deleted from the box's `company_register`: the rows of legal forms 21 and 22, and the
+rows beginning with 1 that no run since 2026-07-11 had delivered. A main artefact made before a
+box deletion still holds that set's rows, and restoring one brings them back. Before the stack is
+opened after such a restore, run each such deletion again from its set file
+(`scb-live-population.md` §9, "After a restore of the box"); each run is a box write and needs
+Klas's GO. The amendment records each box deletion's date and count; the SCB entry of
+`gdpr-processing-register.md` records where the set files are and the day after which no such
+artefact remains.
+
 ---
 
 ## 2. Files, units, and install

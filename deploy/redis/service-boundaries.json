@@ -30,6 +30,10 @@
       "postgres"
     ],
     [
+      "company-register-set",
+      "postgres"
+    ],
+    [
       "api",
       "redis-persistent"
     ],

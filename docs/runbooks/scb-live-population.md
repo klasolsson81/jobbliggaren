@@ -992,24 +992,55 @@ materialisation of the smart watches (daily, 05:30 UTC). If it is not, stop and 
 
 ### On the box — per set, one step of its own, with Klas's GO and his confirmation of the count
 
-Each step follows its dev deletion directly and is not part of the activation. **It cannot be run
-yet:** it needs an `ops`-profile compose service that mounts the one file read-only, and the PR
-that built the modes changed nothing under `deploy/`. `docker compose run -v` on the `migrate`
-service is not the way: the compose file rejects it. Every command below is a one-off box write
-except the measurements, and none runs without Klas's GO at that time.
+Each step follows its dev deletion directly and is not part of the activation. It runs in the
+compose service `company-register-set` (`ops` profile, `deploy/docker-compose.yml`), which mounts one
+file, `/run/jobbliggaren/company-register-set/company-register.set`, read-only; both kinds use that
+name, one at a time. If the file is missing, the container does not start. `docker compose run -v` on
+the `migrate` service is not the way: the compose file rejects it. Every command below is a one-off
+box write except the measurements, and none runs without Klas's GO at that time.
+
+**Before the first run:** `sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status`
+says `consistent` for a release that carries the service. The service has a bridge of its own,
+`br-jp-15`, and the reconcile that brings it recreates the Postgres container, once. Whether the
+host's forwarding policy needs a rule for that bridge is read on the box first, and a rule is a box
+write with Klas's own GO (`redis-service-boundaries.md`, "Network integration"). A run that cannot
+reach Postgres ends as `Failed`.
 
 1. **Copy** the file machine to machine into the `/run` directory, never through a clipboard, a
-   chat or a repository. **Compare** the two copies from Git Bash, inside one command that prints
-   only whether they match:
+   chat or a repository. First the user and group the container runs as, two numbers:
 
    ```bash
-   sha256sum "<dev file>" | cut -d' ' -f1 | ssh jp-vps 'read -r h; printf "%s  %s\n" "$h" "<box file>" | sha256sum -c --status && echo MATCH || echo MISMATCH'
+   ssh jp-vps 'sudo flock /run/jobbliggaren-reconcile.lock /opt/jobbliggaren/deploy/systemd/jobbliggaren-runtime-ids.sh ghcr.io/klasolsson81/jobbliggaren-migrate:applied'
+   ```
+
+   Then the directory and the copy, from Git Bash. Without `CREATED`, stop: `/run` is not tmpfs, or
+   the directory is left from an earlier step and is removed first (6):
+
+   ```bash
+   ssh jp-vps '[ "$(findmnt -no FSTYPE /run)" = tmpfs ] && sudo mkdir -m 0700 /run/jobbliggaren/company-register-set && echo CREATED'
+   ssh jp-vps 'sudo sh -c "umask 077; cd /run/jobbliggaren/company-register-set && dd of=company-register.set status=none && chown <uid>:<gid> company-register.set && chmod 0400 company-register.set"' < "<dev file>"
+   ```
+
+   **Compare** the two copies, inside one command that prints only whether they match:
+
+   ```bash
+   sha256sum "<dev file>" | cut -d' ' -f1 | ssh jp-vps 'read -r h; printf "%s  %s\n" "$h" /run/jobbliggaren/company-register-set/company-register.set | sudo sha256sum -c --status && echo MATCH || echo MISMATCH'
    ```
 
    A MISMATCH is answered by copying the file again, never by printing a digest.
 
-2. **Measure** with `SIZE` = the `setSize` the dev export printed, which the amendment records; a
-   copy cut short is refused by that number. The line gives `matched`, `matchedActive`,
+2. **Measure**, on the box:
+
+   ```bash
+   sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+     -e COMPANY_REGISTER_SET_KIND=<kind> \
+     -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
+     -e COMPANY_REGISTER_SET_SIZE=<setSize> \
+     company-register-set measure-company-register-set
+   ```
+
+   `SIZE` is the `setSize` the dev export printed, which the amendment records; a copy cut short is
+   refused by that number. The line gives `matched`, `matchedActive`,
    `matchedDeregistered`, `latestSyncedAt`, `memberRows` and, for (b), `beginningWith1OutsideSet`.
    Take the member check of the dev section as well: 0.
    - `latestSyncedAt` must be the frozen copy's vintage (§8: 2026-07-11 06:30Z), and for (b) equal
@@ -1027,10 +1058,28 @@ except the measurements, and none runs without Klas's GO at that time.
    kept until this date + 40 days, that the box's backups hold the rows as long, and that a
    restore is followed by the deletion again with his GO.
 4. **Delete** with `EXPECTED_COUNT` = the `matched` Klas confirmed and `NOT_SYNCED_AFTER` = that
-   cutoff. On the box the cutoff is the table's maximum, so the cutoff condition fires only if a
+   cutoff, written as the measurement printed it:
+
+   ```bash
+   sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+     -e COMPANY_REGISTER_SET_KIND=<kind> \
+     -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
+     -e COMPANY_REGISTER_SET_SIZE=<setSize> \
+     -e COMPANY_REGISTER_SET_EXPECTED_COUNT=<matched> \
+     -e COMPANY_REGISTER_SET_NOT_SYNCED_AFTER=<latestSyncedAt> \
+     company-register-set delete-company-register-set
+   ```
+
+   On the box the cutoff is the table's maximum, so the cutoff condition fires only if a
    sync ran between the measurement and the deletion, which is what it is there to catch.
-5. **Measure again**: `matched` = 0. Confirm the audit row by the count of the dev section.
-6. **Remove the box's copy** of the file and its directory, now that `matched` = 0 is measured.
+5. **Measure again** with the command of 2: `matched` = 0. Confirm the audit row by the count of the
+   dev section.
+6. **Remove the box's copy** of the file and its directory, now that `matched` = 0 is measured:
+
+   ```bash
+   sudo rm /run/jobbliggaren/company-register-set/company-register.set && sudo rmdir /run/jobbliggaren/company-register-set
+   ```
+
    Confirm that no dump of the register is left from the copy of 2026-08-17, printing only present
    or absent: `/tmp/company_register.dump` on the box, and in dev `tmp/company_register.dump` and
    the Postgres container's `/tmp`.

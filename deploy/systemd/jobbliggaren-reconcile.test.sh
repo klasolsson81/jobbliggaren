@@ -239,7 +239,7 @@ if [ "$1" = compose ]; then
     "--format json")
       # A real model carries values interpolated from .env; the sentinel under migrate stands for them.
       # A service compose would build has no `image` key at all.
-      awk '($1 != "migrate-rewrap" && $1 != "cv-import-replay") || p' p="$profile" "$REG/compose-images" |
+      awk '($1 != "migrate-rewrap" && $1 != "cv-import-replay" && $1 != "company-register-set") || p' p="$profile" "$REG/compose-images" |
         awk 'BEGIN { printf "{\"name\": \"jobbliggaren-prod\", \"services\": {" }
           { img = ($2 == "") ? "" : sprintf("\"image\": \"%s\"", $2)
             env = ($1 == "migrate") ? "\"environment\": {\"POSTGRES_MASTER_PASSWORD\": \"SECRET-IN-COMPOSE-MODEL\"}" : ""
@@ -290,6 +290,7 @@ if [ "$1" = compose ]; then
       [ "$redis_only" -eq 0 ] || [[ $svc == redis || $svc == redis-volatile ]] || continue
       [ "$svc" = migrate-rewrap ] && continue
       [ "$svc" = cv-import-replay ] && continue
+      [ "$svc" = company-register-set ] && continue
       [ -f "$REG/up-skips-$svc" ] && continue
       id=$(cat "$REG/local/$(key "$img")" 2>/dev/null) || { echo "No such image: $img" >&2; exit 1; }
       printf '%s' "$id" >"$REG/running/$svc"
@@ -445,6 +446,7 @@ worker $PREFIX-worker:applied
 migrate $PREFIX-migrate:applied
 migrate-rewrap $PREFIX-migrate:applied
 cv-import-replay $PREFIX-migrate:applied
+company-register-set $PREFIX-migrate:applied
 postgres postgres:18.3
 redis redis:8.6-alpine
 redis-volatile redis:8.6-alpine
@@ -681,7 +683,7 @@ check '! said "POSTGRES_APP_PASSWORD" && ! said "sha-1234567"' "and no line of .
 check '! grep -q "^pull" "$REG/docker-calls"' "and it refused before any network call"
 
 echo "-- the compose binding (before any network call)"
-for broken in "api $PREFIX-api:latest" "migrate-rewrap $PREFIX-api:applied" "cv-import-replay postgres:18.3" "api $PREFIX-web:applied"; do
+for broken in "api $PREFIX-api:latest" "migrate-rewrap $PREFIX-api:applied" "cv-import-replay postgres:18.3" "company-register-set $PREFIX-worker:applied" "api $PREFIX-web:applied"; do
   reset
   release "$SHA1" 10 >/dev/null
   channel "$(cat "$REG/tags/$(key "$RELEASE:sha-$SHA1")")"

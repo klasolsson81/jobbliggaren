@@ -15,9 +15,8 @@ invariants). Where this runbook and an ADR disagree, the ADR wins and this file 
 
 ## 1. What the stack is
 
-Nine services start with the Compose project (`deploy/docker-compose.yml`), plus a tenth,
-`migrate-rewrap`, which carries `profiles: ["ops"]` and therefore never starts with `up` —
-it is invoked by hand for the master-key re-wrap (M-3). All images are pulled from GHCR;
+Nine services start with the Compose project (`deploy/docker-compose.yml`). Three more carry
+`profiles: ["ops"]` and therefore never start with `up`; they are invoked by hand. All images are pulled from GHCR;
 nothing is built on the box, which is capacity condition 1.
 
 | Service | Role | Publishes |
@@ -32,6 +31,8 @@ nothing is built on the box, which is capacity condition 1.
 | `redis-volatile` | A Redis nothing can persist from: no AOF, no RDB, no volume, `/data` a sized tmpfs under a read-only root. Built for the login challenge's TTL-bounded keys (ADR 0142 D1). Only `api` is handed its connection string | nothing |
 | `seq` | The queryable log sink (#1175, ADR 0128). No host port and no SSH tunnel — `AllowTcpForwarding no` — so it is reachable only from inside the project network | nothing |
 | `migrate-rewrap` | `profiles: ["ops"]`, so **not started by `up`**. Operator-invoked one-shot for the master-key re-wrap; shares `migrate`'s image and the app-secrets mount | nothing |
+| `cv-import-replay` | `profiles: ["ops"]`. The counts-only replay of the CV import (`cv-import-replay.md`) | nothing |
+| `company-register-set` | `profiles: ["ops"]`. Measures or deletes stored register rows by set file (`scb-live-population.md` §9) | nothing |
 
 **Why the edge publishes wide and everything else publishes nothing.** ACME HTTP-01
 arrives on 80 and TLS-ALPN-01 on 443, both from the public internet: a loopback-bound

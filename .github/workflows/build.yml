@@ -63,6 +63,8 @@ jobs:
 
       - name: Decide
         id: scope
+        # `bash` by name turns pipefail on; without it `tee` would hide a failure.
+        shell: bash
         run: bash .github/scripts/ci-scope.sh diff | tee -a "$GITHUB_OUTPUT"
 
   # THE SUITE RUNS ONCE, in parts: `backend-fast` and the four legs of `integration`. How it is

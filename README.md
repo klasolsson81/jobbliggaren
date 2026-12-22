@@ -178,12 +178,15 @@ public subset is indexed in [`docs/decisions/README.md`](docs/decisions/README.m
 merging requires the `ci` aggregate in
 [`.github/workflows/build.yml`](.github/workflows/build.yml)
 ([ADR 0065](docs/decisions/0065-pr-flow-restoration-with-ci-gate.md)). It passes only
-when all of these pass:
+when every job the change can affect passes
+([ADR 0207](docs/decisions/0207-a-change-runs-only-the-checks-it-can-affect-and-main-runs-everything-every-night.md)):
 
 | Job | What it checks |
 |---|---|
-| `frontend` | ESLint, a CSS token guard, `tsc --noEmit`, the production build and Vitest |
-| `coverage` | Every .NET test project, followed by a per-layer coverage floor |
+| `frontend`, `vitest` | ESLint, a CSS token guard, `tsc --noEmit`, the production build and Vitest |
+| `backend-fast` | Architecture, domain, application and migration tests, for every change |
+| `integration` | The API and Worker tests against real PostgreSQL and Redis, in four parallel parts |
+| `coverage` | Joins the parts and holds a per-layer coverage floor |
 | `scripts` | Fixture tests for the CI, merge and deployment scripts, plus configuration guards |
 | `images` | Docker builds of every deployable image and a Trivy scan |
 

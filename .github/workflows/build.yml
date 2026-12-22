@@ -320,13 +320,18 @@ jobs:
       - name: Public job page smoke (ADR 0165)
         run: node scripts/public-job-smoke.mjs
 
-  # Beside `frontend` and not after it: Vitest is two thirds of the web time.
+  # Beside `frontend` and not after it, in two halves: Vitest is most of the web time. Vitest
+  # divides the files it finds itself, so none can fall between the halves.
   vitest:
-    name: vitest
+    name: vitest (${{ matrix.half }}/2)
     needs: scope
     if: needs.scope.outputs.web == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        half: [1, 2]
     defaults:
       run:
         working-directory: web/jobbliggaren-web
@@ -356,7 +361,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test (Vitest)
-        run: pnpm test
+        run: pnpm test --shard=${{ matrix.half }}/2
 
   # Fixture-tester för de bash-skript som CI, merge-/hygien-kontrollerna och **deployen på
   # lådan** själva kör. **Räkna dem med `ls .github/scripts/*.test.sh deploy/systemd/*.test.sh .claude/hooks/*.test.sh`

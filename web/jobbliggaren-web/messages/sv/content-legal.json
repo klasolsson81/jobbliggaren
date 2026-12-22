@@ -256,7 +256,7 @@
       "description": "Användarvillkor för Jobbliggaren, en kostnadsfri tjänst för att söka jobb och hålla ordning på dina ansökningar. Byggd på Arbetsförmedlingens öppna data."
     },
     "title": "Användarvillkor",
-    "updated": "Senast uppdaterad: 2026-12-05",
+    "updated": "Senast uppdaterad: 2026-12-22",
     "intro": "De här användarvillkoren gäller för din användning av Jobbliggaren. Jobbliggaren är en kostnadsfri tjänst som hjälper dig att söka och hålla ordning på dina jobbansökningar, byggd på öppna jobbdata från Arbetsförmedlingens JobTech (Platsbanken). Genom att skapa ett konto och använda tjänsten godkänner du villkoren nedan. Hur vi behandlar dina personuppgifter beskrivs i integritetspolicyn, och vilka kakor vi använder beskrivs i cookiepolicyn.",
     "sections": [
       {
@@ -299,7 +299,8 @@
         "paragraphs": [
           "Jobbliggaren som tjänst, inklusive programvaran, källkoden, gränssnittet, namnet och varumärket Jobbliggaren, tillhör Klas Olsson eller dess licensgivare. Att du använder tjänsten ger dig inte någon rätt till detta utöver vad som behövs för att använda Jobbliggaren på vanligt sätt.",
           "Det innehåll du själv lägger upp, till exempel ditt cv och dina ansökningstexter, är och förblir ditt. Du behåller alla rättigheter till det. Du ger oss en begränsad rätt att behandla innehållet för två ändamål: dels för att driva tjänsten åt dig, till exempel lagra, visa och matcha det mot annonser, dels, för en cv-fil du har laddat upp, för att hitta och rätta fel i cv-importen på det sätt som beskrivs i integritetspolicyn. Den rätten gäller bara så länge det behövs för att leverera tjänsten till dig och upphör när du raderar innehållet eller ditt konto. Vi använder inte ditt innehåll för något annat än de två ändamålen, och vi säljer det inte vidare.",
-          "Jobbannonserna kommer från Arbetsförmedlingens öppna data via JobTech (Platsbanken). De uppgifterna tillhör sina respektive källor och tillhandahålls som öppna data av Arbetsförmedlingen. Jobbliggaren ansvarar inte för innehållet i enskilda annonser och kan inte garantera att en annons är aktuell, korrekt eller fortfarande gäller. Det är arbetsgivaren eller den som publicerat annonsen som ansvarar för dess innehåll."
+          "Jobbannonserna kommer från Arbetsförmedlingens öppna data via JobTech (Platsbanken). De uppgifterna tillhör sina respektive källor och tillhandahålls som öppna data av Arbetsförmedlingen. Jobbliggaren ansvarar inte för innehållet i enskilda annonser och kan inte garantera att en annons är aktuell, korrekt eller fortfarande gäller. Det är arbetsgivaren eller den som publicerat annonsen som ansvarar för dess innehåll.",
+          "Uppgifterna om företag kommer från SCB:s företagsregister, där ett företag kan ha reklamspärr, det vill säga ha avsagt sig marknadsföring via post, e-post och telefon. Eftersom vi inte visar vilka företag som har reklamspärr får du inte använda uppgifterna för att marknadsföra varor eller tjänster till företagen via post, e-post eller telefon."
         ]
       },
       {

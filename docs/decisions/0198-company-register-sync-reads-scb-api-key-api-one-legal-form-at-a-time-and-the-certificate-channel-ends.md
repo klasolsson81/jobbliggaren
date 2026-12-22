@@ -1,7 +1,7 @@
 # ADR 0198 — The company register's weekly SCB sync reads SCB's API-key API one legal form at a time on SCB's cursor: ADR 0091's certificate channel, quota basis, exclusion set and count-then-slice traversal are replaced, a 401, 403 or 429 stops the whole run, and what the guards cannot see is named
 
 **Date:** 2026-12-15
-**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-22 (#2403): stored rows are deleted by set file; see *Amendment 2026-12-15 (2)* at the end.
+**Status:** Accepted 2026-12-15, for the design and for the code at the head named under *Measured against*. The recording and the measured dev run of 2026-12-15 are entered under *Measured values*. The ADR does not activate the sync on the production box (D12). Amended 2026-12-15 (#2403): legal forms 21 and 22 join the excluded set; see the Amendment at the end. Amended 2026-12-15 (#2403): the form of the advertising-block information is decided; see the Amendment on it, after that one. Amended 2026-12-22 (#2403): stored rows are deleted by set file; see *Amendment 2026-12-15 (2)* at the end.
 **Deciders:** Klas Olsson (controller and product owner: issue #2403, and the SCB terms he accepted at the BankID registration on 2026-09-30 and supplied in the chat on 2026-12-14) ·
 `senior-cto-advisor` (plan-round verdicts 0–9 and the addendum of 2026-12-14, `docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`; verdict 8 chose this form; report-only, local and gitignored) ·
 `security-auditor` (the plan read with conditions B1–B6 and M1–M6, `docs/reviews/2026-12-14-2403-plan-security-auditor.md`; the answer on the count paths, `docs/reviews/2026-12-14-2403-plan-security-auditor-b2-clarification.md`; the terms review, `docs/reviews/2026-12-14-2403-terms-review-security-auditor.md`; all local and gitignored) ·
@@ -313,6 +313,34 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
 - [#2403](https://github.com/klasolsson81/jobbliggaren/issues/2403), which stays open until the box's activation · PR #2415 (the swap, merged as `ee0be30a0`) · the PR for this amendment.
 - `docs/reviews/2026-12-15-2403-pr-security-auditor.md` (local, gitignored).
 - `src/Jobbliggaren.Infrastructure/CompanyRegister/ScbExcludedLegalForms.cs`.
+
+---
+
+## Amendment 2026-12-15 — the advertising-block information is one paragraph in the terms of use (#2403)
+
+**Status:** Accepted 2026-12-15 (amendment to ADR 0198), entered 2026-12-22. It supersedes what point 2 names and nothing else; ADR 0198 remains **Accepted**. The text above is not edited, except for the pointer on the Status line.
+**Source:** `security-auditor`'s re-ruling of 2026-12-15 (`docs/reviews/2026-12-15-2403-reklamsparr-form-security-auditor.md`, local and gitignored) and Klas's answer the same day to its yes-or-no question: "Ja, lägg in stycket".
+
+1. **The decision.** Major 2 of the terms review stands with its grade and is closed by one paragraph in the terms of use, section "Vem som äger vad" (en: "Who owns what"), directly after the job-ads paragraph:
+
+   > Uppgifterna om företag kommer från SCB:s företagsregister, där ett företag kan ha reklamspärr, det vill säga ha avsagt sig marknadsföring via post, e-post och telefon. Eftersom vi inte visar vilka företag som har reklamspärr får du inte använda uppgifterna för att marknadsföra varor eller tjänster till företagen via post, e-post eller telefon.
+
+   Nothing is added on the list surfaces, the source lines or the privacy policy. `security-auditor` withdrew her recommendation of option A (a mark per company). The flag stays internal (DPIA #560 C-D3).
+
+2. **What it supersedes.**
+   - The state cell of D11's advertising-block row.
+   - In D12, "the form of the advertising-block information (D11)" among what the activation needs: it now reads "the paragraph live on the box".
+   - The last sentence of D7 ("How the register's users are informed on onward distribution is open (D11).").
+   - In D12, "The order of the steps": the choice no longer gates the activation, because it is made. The paragraph being live gates it.
+
+3. **Conditions.** `security-auditor`'s: the paragraph is in the terms version live on the box before the activation run, and `TermsAcceptance.CurrentTermsVersion` and the terms' "Senast uppdaterad" are set to the PR's merge date. By the question's own wording, Klas's yes also means that he judges the change not "mer betydande" under the terms' change clause, so users get no notice.
+
+4. **What pins it.** `web/jobbliggaren-web/src/lib/i18n/content-legal-signed-copy.test.ts` (both languages, the whole paragraph) and `TermsAcceptanceVersionsMatchPublishedPolicyTests` (the version against the published date).
+
+### References
+
+- [#2403](https://github.com/klasolsson81/jobbliggaren/issues/2403), which stays open until the activation.
+- `docs/reviews/2026-12-15-2403-reklamsparr-form-security-auditor.md` (local, gitignored).
 
 ---
 

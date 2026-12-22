@@ -20,6 +20,10 @@ paths:
 - No advance passes a Redis ACL change before the escrow step with Klas in that runbook.
 - `automerge` and `agents-done` are explained in the header of `label-automerge.yml`. The
   only required check is `ci`.
+- **Reading the box (§9.2).** Fine: the journals of the box's own units (`jobbliggaren-*`),
+  health, sizes, schema, counts, image and migration ids. Container logs, Seq and the log
+  archive can carry personal data, so print a count or a line known to hold none. Never a
+  row from an account table, `audit_log` or `hangfire`, a Redis key or a backup dump.
 - Never print `.env` or a container's environment. Read one non-secret key by name.
 - A recruiter in `job_ads` and a sole trader in `company_register` are people too: counts
   only, no rows. A count per employer can point at one person.

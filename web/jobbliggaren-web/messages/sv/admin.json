@@ -90,13 +90,14 @@
         "off": "Synken är avstängd",
         "recorded": "Senaste körning {time}",
         "overdue": "Senaste körning {time}, äldre än {limit}",
-        "noneRecorded": "Ingen avslutad körning registrerad",
+        "noneRecorded": "Ingen avslutad körning de senaste 15\u00a0dygnen",
         "keyRefused": "SCB nekade nyckeln",
         "rateLimited": "SCB stoppade körningen efter för många anrop",
-        "incomplete": "Hela registret hämtades inte",
-        "sweepWithheld": "Inga företag avregistrerades: en säkerhetsgräns stoppade det",
+        "incomplete": "Delar av registret hämtades inte",
+        "sweepWithheld": "En säkerhetsgräns stoppade avregistreringen",
         "keyNotStated": "SCB-nyckelns slutdatum saknas",
         "keyExpires": "SCB-nyckeln går ut {date}",
+        "keyExpiresSoon": "SCB-nyckeln går ut snart: {date}",
         "keyExpired": "SCB-nyckeln gick ut {date}"
       },
       "stale": "Uppgiften är äldre än {limit}."

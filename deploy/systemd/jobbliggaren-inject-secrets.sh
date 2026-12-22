@@ -820,6 +820,12 @@ if [[ "${1:-}" == "--check" ]]; then
     log "         be injected and worker will still refuse to START: without the pointer it never reaches it."
     worker_refuses=1
   fi
+  if [[ -n "$(env_value SCB_REGISTER_API_KEY_FILE)" \
+    && "$(env_value SCB_REGISTER_API_KEY_FILE)" != "/run/worker-secrets/${SCB_REGISTER_API_KEY}" ]]; then
+    log "INVALID: SCB_REGISTER_API_KEY_FILE in ${ENV_FILE} is not /run/worker-secrets/${SCB_REGISTER_API_KEY}."
+    log "         worker refuses to START on a path it cannot read."
+    worker_refuses=1
+  fi
 
   # THIS SUMMARY USED TO PRESCRIBE THE ONE REMEDY, and it stopped being the one remedy when
   # the mail branch above gained lines injection cannot fix — an INVALID provider value and an
@@ -846,7 +852,7 @@ if [[ "${1:-}" == "--check" ]]; then
 
   if [[ $worker_refuses -ne 0 && $missing -eq 0 ]]; then
     log "The worker's own line above stops worker: it will crash-loop by design, and every job it runs"
-    log "stops with it. api reads neither the file nor the setting."
+    log "stops with it."
   fi
 
   if [[ $worker_unread -ne 0 ]]; then

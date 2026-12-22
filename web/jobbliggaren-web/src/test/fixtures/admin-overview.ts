@@ -42,7 +42,7 @@ export function hostFixture(): HostObservationDto {
 }
 
 /**
- * The three service rows as the API sends them, sampled 30 s before `OVERVIEW_TIME`: a Worker heartbeat 10 s before
+ * The service rows as the API sends them, sampled 30 s before `OVERVIEW_TIME`: a Worker heartbeat 10 s before
  * the sample, a store that answers, and an import run at 11:50 Stockholm time without errors.
  */
 export function servicesFixture(): ServicesObservationDto {

@@ -1808,6 +1808,11 @@ for value in 1 yes on; do
   assert_output_has "INVALID: SCB_REGISTER_ENABLED" "'$value' is a value the worker cannot parse, and is reported"
 done
 
+seed_scb_box key "${SCB_POINTER%__ApiKey}_ApiKey"
+run_check || true
+assert_output_has "INVALID: SCB_REGISTER_API_KEY_FILE" "a pointer to another path is reported, with the key in place"
+assert_output_has "$WORKER_REFUSES" "and names the consequence"
+
 seed_scb_box dir "$SCB_POINTER" "$SCB_ON"
 printf '%s' "$SEEDED_SCB_KEY" > "$SECRETS/$SCB_KEY_FILE"
 mkdir -p "$API_SECRETS"

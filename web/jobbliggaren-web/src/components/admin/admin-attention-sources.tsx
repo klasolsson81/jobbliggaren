@@ -100,7 +100,7 @@ export function ServicesAttentionLines({ observation, now }: {
       case "keyNotStated":
         return { state: t(`services.register.${line.kind}`) };
       case "keyExpiresSoon":
-        return { state: t("services.register.keyExpires", { date: line.expiresAt }), time: line.expiresAt };
+        return { state: t("services.register.keyExpiresSoon", { date: line.expiresAt }), time: line.expiresAt };
       case "keyExpired":
         return { state: t("services.register.keyExpired", { date: line.expiresAt }), time: line.expiresAt };
     }

@@ -243,8 +243,8 @@ beginning; the upsert is idempotent.
 ### 401 or 403: SCB does not accept the key
 
 The run stops at once and every later run will stop the same way. Do not re-trigger. The key is
-Klas's: he checks it at SCB (it has a limited lifetime) and replaces the file. Nothing in the
-repository changes.
+Klas's: he checks it at SCB (it has a limited lifetime) and replaces the file (on the box: §10).
+Nothing in the repository changes.
 
 ### 429: SCB refused the rate
 
@@ -1130,7 +1130,7 @@ counts, times and settings (CLAUDE.md §9.2).
 
 ### Pre-flight
 
-Klas is shown every row, measured, before the switch is set (step 5 below). A row that does not hold
+Klas is shown every row, measured, before the key is placed (step 2 below). A row that does not hold
 stops the activation.
 
 | # | Condition | Measured by | Must read |
@@ -1165,7 +1165,7 @@ q "SELECT pg_size_pretty(pg_total_relation_size('company_register'))"
 ### Switching it on
 
 **When:** on a Friday, or on a Saturday well before 06:00 UTC. Until the first run has completed the
-card warns "Ingen avslutad körning registrerad", so an earlier day only makes that warning longer.
+card warns "Ingen avslutad körning de senaste 15 dygnen", so an earlier day only makes that warning longer.
 
 1. **Advance the checkout** to the release and run the reconcile (`vps-deploy-stack.md` §3b).
 2. ⛔ **Only Klas, in his own terminal:** place the key at the prompt
@@ -1183,13 +1183,13 @@ card warns "Ingen avslutad körning registrerad", so an earlier day only makes t
    ```bash
    sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-inject-secrets.sh --check
    ```
-5. **The switch,** once the pre-flight is shown and complete: add the third line, and run `--check`
-   again.
+5. **The switch:** add the third line, and run `--check` again.
 6. **Recreate `worker` and `api`** under the reconcile lock. Never `docker restart`, which does not
-   re-read `.env`.
+   re-read `.env`, and never without `--force-recreate`, which leaves the Worker on its old key when only
+   the file has changed.
 
    ```bash
-   sudo flock /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggaren/deploy && /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status && docker compose -f docker-compose.yml up -d --pull never worker api'
+   sudo flock /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggaren/deploy && /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status && docker compose -f docker-compose.yml up -d --pull never --force-recreate worker api'
    ```
 7. **Read back:** both containers `(healthy)`, and `true` from
 
@@ -1200,9 +1200,15 @@ card warns "Ingen avslutad körning registrerad", so an earlier day only makes t
    Klas opens `/admin`. The row "Företagsregistret" no longer says that the sync is switched off, and
    it does not say that the key's date is missing.
 
-**If the Worker does not come up,** set `SCB_REGISTER_ENABLED=false` and repeat step 6 at once: every
-background job stands still while it is down. A count above 0 of `ScbRegister:ApiKey` in the
-Worker's log means that the key is missing or has the wrong shape.
+**If the Worker does not come up,** count first, since the next recreate empties the log. Above 0
+means that the key or its pointer is the cause:
+
+```bash
+sudo docker logs jobbliggaren-worker 2>&1 | grep -cE 'ScbRegister(:ApiKey|__ApiKey_FILE)'
+```
+
+Then remove the pointer line, set `SCB_REGISTER_ENABLED=false` and repeat step 6 at once: every
+background job stands still while the Worker is down.
 
 ### The first run
 
@@ -1211,7 +1217,7 @@ never so that it is in flight between 01:45 and 04:45 UTC (§1). A run in dev to
 (2026-12-15). A recreate or a release that lands during a run stops it, so nothing is merged or
 recreated around it.
 
-While it runs, with `<start>` as the time it began:
+While it runs, with `<start>` as the time it began, written as `2026-12-26T06:00:00Z`:
 
 ```bash
 q "SELECT count(*) FROM company_register WHERE synced_at >= '<start>'"
@@ -1284,8 +1290,8 @@ the next run.
 
 **Renewal:**
 
-1. Klas registers for a new key in SCB's portal, with BankID, as he did for the present one. Whether
-   the old key goes on working beside the new one is not known.
+1. Klas gets a new key from SCB. What SCB requires for that, and whether the old key goes on working
+   beside the new one, is not known, so he asks SCB when the warning comes.
 2. With no run in flight, the old file is removed, since the script skips a file that is there, and
    he places the new key at once (step 2 above).
 3. The new date is written in `SCB_REGISTER_KEY_EXPIRES_AT` and in the row in `master-key-ops.md`, in
@@ -1295,6 +1301,5 @@ the next run.
 
 **Suspected exposure** (the value in a chat, a transcript, a log, a commit or a file it does not
 belong in, or a suspected intrusion on the box or in the worker image): the same day, the sync is
-switched off and the key is taken off the box as above, and Klas has SCB withdraw it. That has not
-been tried. The portal takes registrations; if it does not withdraw a key, he asks SCB directly. Then
-a renewal.
+switched off and the key is taken off the box as above, and Klas has SCB withdraw it. How SCB does
+that is not known. Then a renewal.

@@ -5,6 +5,7 @@ using Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchCriterionScan;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Infrastructure.CompanyRegister;
 using Jobbliggaren.Worker.Hosting;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using NSubstitute;
@@ -214,11 +215,18 @@ public class RecurringJobRegistrarParityTests
     public async Task StartAsync_TheRegisterSyncRunsWeeklyByDefault_SoTheCardsOverdueLimitMeansOneMissedRunAndADay()
     {
         // #2403. The card calls the register row overdue after 8 days: one cadence of this cron plus a day. The options
-        // carry the shipped default, never a literal here; compose sets no other cadence (DeployComposeScbRegisterTests).
+        // are bound from the Worker's own settings files; compose sets no other cadence (DeployComposeScbRegisterTests).
+        var shipped = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddJsonFile("appsettings.Production.json", optional: false)
+            .Build();
+        shipped["ScbRegister:SyncCadenceCron"].ShouldNotBeNullOrWhiteSpace();
+        var register = shipped.GetSection("ScbRegister").Get<ScbRegisterOptions>().ShouldNotBeNull();
         var manager = Substitute.For<IRecurringJobManager>();
         var registrar = new RecurringJobRegistrar(
             manager,
-            Options.Create(new ScbRegisterOptions()),
+            Options.Create(register),
             Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
             Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
             Options.Create(new CompanyWatchCriterionScanOptions()),

@@ -266,7 +266,7 @@ that no row is ever "ok" holds for the new row too.
 - **The key** (`companyRegisterKey`). Judged by its expiry date alone, with a warning from 90 days before. It is judged apart from the run, so an audit log that cannot be read never
   hides an expiry.
 - **Carried evidence.** The newest run this process has seen is kept across ticks, as the Worker's heartbeat is in D3, so only the first read after a start covers 15 days.
-- **The Api is told two settings**, whether the sync is on and the key's date, both from the `.env` line the Worker's own setting comes from. This departs from s2, where the Api cannot read
+- **The Api is told two settings**, whether the sync is on and the key's date. This departs from s2, where the Api cannot read
   whether ingestion is on: a register row without the switch would warn about a sync that is meant to be off. The key itself never reaches the Api.
 - **D8.** It said that the release was image only, and that a diff under `deploy/` was a STOPP back to the CTO. Both spoke of the PR that shipped this ADR. This change has such a diff, on
   verdict 6 and Klas's GO for the activation change.

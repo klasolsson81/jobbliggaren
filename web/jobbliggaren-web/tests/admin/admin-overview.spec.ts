@@ -425,10 +425,10 @@ const REGISTER = "Företagsregistret";
 const RUN = String.raw`Senaste körning \d{4}-\d\d-\d\d\u00A0\d\d:\d\d`;
 for (const [scenario, warnings] of [
   ["registerOn", []],
-  ["registerRefused", ["Inga företag avregistrerades: en säkerhetsgräns stoppade det"]],
+  ["registerWithheld", ["En säkerhetsgräns stoppade avregistreringen"]],
   ["registerOverdue", [new RegExp(`^${RUN}, äldre än 8\u00A0dygn$`), "SCB nekade nyckeln", /^SCB-nyckeln gick ut \d{4}-\d\d-\d\d$/]],
-  ["registerNone", ["Ingen avslutad körning registrerad", "SCB-nyckelns slutdatum saknas"]],
-  ["registerKeySoon", [/^SCB-nyckeln går ut \d{4}-\d\d-\d\d$/]],
+  ["registerNone", ["Ingen avslutad körning de senaste 15 dygnen", "SCB-nyckelns slutdatum saknas"]],
+  ["registerKeySoon", [/^SCB-nyckeln går ut snart: \d{4}-\d\d-\d\d$/]],
 ] as const) for (const width of [1280, 390]) {
   test(`the register's row says ${scenario}, and the attention card repeats its warnings, at ${width}px (#2403)`, async ({ page }) => {
     await page.setViewportSize({ width, height: 1200 });

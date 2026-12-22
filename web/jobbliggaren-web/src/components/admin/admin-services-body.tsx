@@ -48,6 +48,8 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
     && newestServiceSample(services) === null;
 
   const warn = (text: ReactNode) => <span className="jp-admin-warning">{text}</span>;
+  // A further statement in the same row, on a line of its own.
+  const below = (text: ReactNode) => <span className="mt-1 block">{text}</span>;
   // The visible words say it, so the dash is not also spoken as "Uppgift saknas".
   const undetermined = (
     <><span aria-hidden="true">{unavailable("unknownValue")}</span> <span className="jp-admindl__aside">{t("unknown")}</span></>
@@ -102,7 +104,7 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
 
   function jobImport(row: AdminJobImportReading, overdueAfterSeconds: number): ReactNode {
     // A run without errors says nothing about them: "0 fel" would read as a verdict on the import.
-    const errors = (count: number) => (count > 0 ? <><br />{warn(t("import.errors", { count }))}</> : null);
+    const errors = (count: number) => (count > 0 ? below(warn(t("import.errors", { count }))) : null);
     switch (row.kind) {
       case "recorded":
         return at(row.lastRunAt, (time) => (
@@ -126,7 +128,7 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
         return t("register.off");
       case "recorded":
       case "overdue": {
-        const shortfall = row.shortfall ? <><br />{warn(t(`register.${row.shortfall}`))}</> : null;
+        const shortfall = row.shortfall ? below(warn(t(`register.${row.shortfall}`))) : null;
         return at(row.lastRunAt, (time) => row.kind === "recorded" ? (
           <>{withWholeInstant(t("register.recorded", { time }), time)}{age(row.lastRunAt)}{shortfall}</>
         ) : (
@@ -151,13 +153,13 @@ export function AdminServicesBody({ region, refreshFailed = false, now }: {
       case "notWatched":
         return null;
       case "notStated":
-        return <><br />{warn(t("register.keyNotStated"))}</>;
+        return below(warn(t("register.keyNotStated")));
       case "valid":
-        return <><br />{withWholeInstant(t("register.keyExpires", { date: key.expiresAt }), key.expiresAt)}</>;
+        return below(withWholeInstant(t("register.keyExpires", { date: key.expiresAt }), key.expiresAt));
       case "expiresSoon":
-        return <><br />{warn(withWholeInstant(t("register.keyExpires", { date: key.expiresAt }), key.expiresAt))}</>;
+        return below(warn(withWholeInstant(t("register.keyExpiresSoon", { date: key.expiresAt }), key.expiresAt)));
       case "expired":
-        return <><br />{warn(withWholeInstant(t("register.keyExpired", { date: key.expiresAt }), key.expiresAt))}</>;
+        return below(warn(withWholeInstant(t("register.keyExpired", { date: key.expiresAt }), key.expiresAt)));
     }
   }
 

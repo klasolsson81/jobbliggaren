@@ -139,7 +139,7 @@ describe("AdminServicesBody with rows that need attention", () => {
 
     const line = within(row("Annonsimport")).getByText(words);
     expect(line).toHaveClass("jp-admin-warning");
-    expect(line.previousElementSibling?.tagName).toBe("BR");
+    expect(line.parentElement).toHaveClass("block", "mt-1");
   });
 
   it.each(["Recorded", "Overdue"] as const)("never says '0 fel' for a %s run without errors", (state) => {
@@ -181,14 +181,14 @@ describe("AdminServicesBody and the company register (#2403)", () => {
   it.each([
     ["KeyRefused", "SCB nekade nyckeln"],
     ["RateLimited", "SCB stoppade körningen efter för många anrop"],
-    ["Incomplete", "Hela registret hämtades inte"],
-    ["SweepWithheld", "Inga företag avregistrerades: en säkerhetsgräns stoppade det"],
+    ["Incomplete", "Delar av registret hämtades inte"],
+    ["SweepWithheld", "En säkerhetsgräns stoppade avregistreringen"],
   ] as const)("adds a warning line to a run that ended as %s", (outcome, words) => {
     renderBody(registerRow({ outcome }));
 
     const line = within(row("Företagsregistret")).getByText(words);
     expect(line).toHaveClass("jp-admin-warning");
-    expect(line.previousElementSibling?.tagName).toBe("BR");
+    expect(line.parentElement).toHaveClass("block", "mt-1");
     expect(row("Företagsregistret")).toHaveTextContent("Senaste körning 2026-10-10 08:11");
   });
 
@@ -204,13 +204,13 @@ describe("AdminServicesBody and the company register (#2403)", () => {
   it("says that no completed run is recorded, in the warning form, and invents no time", () => {
     renderBody(registerRow({ state: "NoneRecorded", lastRunAt: null, outcome: null }));
 
-    expect(within(row("Företagsregistret")).getByText("Ingen avslutad körning registrerad")).toHaveClass("jp-admin-warning");
-    expect(row("Företagsregistret")).not.toHaveTextContent(/\d/);
+    expect(within(row("Företagsregistret")).getByText("Ingen avslutad körning de senaste 15 dygnen")).toHaveClass("jp-admin-warning");
+    expect(row("Företagsregistret")).toHaveTextContent(/^\D*15\D*$/);
   });
 
   it.each([
     ["NotStated", null, "SCB-nyckelns slutdatum saknas"],
-    ["ExpiresSoon", "2026-12-24", "SCB-nyckeln går ut 2026-12-24"],
+    ["ExpiresSoon", "2026-12-24", "SCB-nyckeln går ut snart: 2026-12-24"],
     ["Expired", "2026-10-01", "SCB-nyckeln gick ut 2026-10-01"],
   ] as const)("says a %s key in the warning form, also when the run could not be determined", (state, expiresAt, words) => {
     renderBody({ ...registerRow({ state: "Unknown", sampledAt: null, lastRunAt: null, outcome: null }), ...registerKey(state, expiresAt) });

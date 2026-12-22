@@ -48,7 +48,7 @@ is never printed.
 
 | State | When | On the page |
 |---|---|---|
-| Off | `SCB_REGISTER_ENABLED` is not `true`. Nothing is read and nothing else is shown | "Synken är avstängd", no warning |
+| Off | `SCB_REGISTER_ENABLED` is blank or `false`. Nothing is read and nothing else is shown | "Synken är avstängd", no warning |
 | Unknown | the switch is neither true nor false, the log could not be read, the sample is too old, or the run's ending is not one this build knows | as the other rows |
 | NoneRecorded | no completed run in the last 15 days, which is also the state from the switch until the first run has completed | warning |
 | Overdue | the newest completed run is more than 8 days old | warning, with its time |
@@ -60,7 +60,7 @@ threw writes no audit row: it is in the failed-jobs line, and this row becomes O
 `scb-live-population.md` §§5, 6 and 10.
 
 **The SCB key** (`companyRegisterKey`) is judged by the date in `SCB_REGISTER_KEY_EXPIRES_AT` alone, against today's date in UTC:
-not watched while the sync is off, not stated (blank or not a date; a warning), expired (today is the date or later; a warning),
+not watched while the sync is not on, not stated (blank or not a date; a warning), expired (today is the date or later; a warning),
 expires soon (90 days or less left; a warning), or valid. **The date is believed as written.** The card cannot see the key, so a wrong
 date gives a wrong verdict; a key SCB has stopped accepting shows after the next run as refused. The date's home is
 `master-key-ops.md` §2.

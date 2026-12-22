@@ -562,6 +562,8 @@ services:
       # the procedure is docs/runbooks/scb-live-population.md §10.
       ScbRegister__Enabled: ${SCB_REGISTER_ENABLED:-false}
       ScbRegister__ApiKey_FILE: ${SCB_REGISTER_API_KEY_FILE:-}
+      # No diagnostics pipe through which a tracing tool could switch on the logging of request headers, the key's included.
+      DOTNET_EnableDiagnostics: "0"
     volumes:
       - *app-secrets-entry
       - type: bind

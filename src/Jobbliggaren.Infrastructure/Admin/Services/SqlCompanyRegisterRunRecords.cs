@@ -19,7 +19,7 @@ internal sealed class SqlCompanyRegisterRunRecords(IServiceScopeFactory scopes) 
 {
     private const int CommandTimeoutSeconds = 10;
 
-    private const string Sql = """
+    internal const string Sql = """
         SELECT occurred_at, payload->>'SweepApplied', payload->>'SweepSkipReason'
         FROM audit_log
         WHERE event_type = @eventType

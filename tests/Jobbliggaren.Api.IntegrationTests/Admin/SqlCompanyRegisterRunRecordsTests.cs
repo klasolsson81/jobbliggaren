@@ -178,14 +178,9 @@ public sealed class SqlCompanyRegisterRunRecordsTests : IAsyncLifetime
             await seed.ExecuteNonQueryAsync(Ct);
         }
 
-        await using var explain = new NpgsqlCommand("""
-            EXPLAIN (ANALYZE, BUFFERS)
-            SELECT occurred_at, payload->>'SweepApplied', payload->>'SweepSkipReason'
-            FROM audit_log
-            WHERE event_type = 'System.CompanyRegisterSynced' AND occurred_at >= @notBefore
-            ORDER BY occurred_at DESC
-            LIMIT 1
-            """, connection);
+        await using var explain = new NpgsqlCommand(
+            "EXPLAIN (ANALYZE, BUFFERS) " + SqlCompanyRegisterRunRecords.Sql, connection);
+        explain.Parameters.AddWithValue("@eventType", CompanyRegisterSynced.EventTypeName);
         explain.Parameters.AddWithValue("@notBefore", WindowStart.UtcDateTime);
         var plan = new List<string>();
         await using (var reader = await explain.ExecuteReaderAsync(Ct))

@@ -22,7 +22,15 @@ const {
   parsedSuggestMock,
   skillSearchMock,
   skillSuggestMock,
+  noticeMocks,
 } = vi.hoisted(() => ({
+  noticeMocks: {
+    updateNotificationConsentAction: vi.fn(),
+    updateNotificationMailConsentAction: vi.fn(),
+    updateTopMatchMailAction: vi.fn(),
+    updateMatchSummaryMailAction: vi.fn(),
+    updateDigestCadenceAction: vi.fn(),
+  },
   updateMock: vi.fn(),
   countMock: vi.fn(),
   cvSuggestMock: vi.fn(),
@@ -37,6 +45,9 @@ vi.mock("@/lib/actions/match-preferences", () => ({
   searchSkillsAction: skillSearchMock,
   suggestSkillsFromParsedResumeAction: skillSuggestMock,
 }));
+// The matching and e-mail step's writes. Its own behaviour is pinned in match-setup-rail-modal.notices.test.tsx;
+// here they only show that a save which never touched the step writes none of them.
+vi.mock("@/lib/actions/me", () => noticeMocks);
 vi.mock("@/lib/hooks/use-draft-match-count", () => ({
   useDraftMatchCount: () => countMock(),
 }));
@@ -97,6 +108,17 @@ const modalProps = {
   persistedSkills: [],
   persistedOccupationExperience: [],
   importCvHref: "/cv/importera",
+  persistedNotices: {
+    settings: {
+      matchConsent: false,
+      mailConsent: false,
+      topMatchMail: true,
+      summaryMail: true,
+      cadence: "Weekly",
+    },
+    followMailConsent: false,
+  },
+  onLeave: vi.fn(),
 } satisfies React.ComponentProps<typeof MatchSetupRailModal>;
 
 function renderModal(
@@ -115,6 +137,7 @@ function renderModal(
 
 beforeEach(() => {
   updateMock.mockReset();
+  for (const mock of Object.values(noticeMocks)) mock.mockReset();
   countMock.mockReset();
   countMock.mockReturnValue({ count: 42, loading: false });
   // Section auto-suggest (autoSuggestFromCv) — no-CV shapes så sektionerna inte
@@ -161,7 +184,7 @@ describe("MatchSetupRailModal — steg-navigering", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("dialog")).not.toHaveAttribute("aria-describedby");
     expect(
-      screen.getByRole("button", { name: "Spara matchning" }),
+      screen.getByRole("button", { name: "Spara dina val" }),
     ).toBeInTheDocument();
   });
 });
@@ -177,7 +200,7 @@ describe("MatchSetupRailModal — skip och stäng", () => {
 });
 
 describe("MatchSetupRailModal — ett save på slutet → Klart-läget", () => {
-  it("Spara matchning skriver railens fyra delar, utan erfarenhet, och visar Klart", async () => {
+  it("Spara dina val skriver railens fyra delar, utan erfarenhet, och visar Klart", async () => {
     updateMock.mockResolvedValue({ success: true });
     const user = userEvent.setup();
     renderModal({ persistedOccupationGroups: ["grp_backend"] });
@@ -186,7 +209,7 @@ describe("MatchSetupRailModal — ett save på slutet → Klart-läget", () => {
       .getAllByRole("button")
       .find((b) => b.textContent?.includes("Granska"));
     await user.click(granskaRail!);
-    await user.click(screen.getByRole("button", { name: "Spara matchning" }));
+    await user.click(screen.getByRole("button", { name: "Spara dina val" }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
     // Defect (a), ADR 0147: the rail edits no "Antal års erfarenhet", so its write carries no
@@ -204,9 +227,11 @@ describe("MatchSetupRailModal — ett save på slutet → Klart-läget", () => {
     // Klart-läget efter lyckad save.
     await waitFor(() =>
       expect(
-        screen.getByRole("heading", { name: "Matchningen är sparad" }),
+        screen.getByRole("heading", { name: "Dina val är sparade" }),
       ).toBeInTheDocument(),
     );
+    // The matching and e-mail step was never touched, so nothing but the preferences is written.
+    for (const mock of Object.values(noticeMocks)) expect(mock).not.toHaveBeenCalled();
     // Footer-"Stäng" finns (Radix-kryssets aria-label är också "Stäng" → getAll).
     expect(
       screen.getAllByRole("button", { name: "Stäng" }).length,
@@ -326,7 +351,7 @@ describe("#551 punkt 4 — Distans-valet överlever till MatchPreferences.Prefer
       .getAllByRole("button")
       .find((b) => b.textContent?.includes("Granska"));
     await user.click(granskaRail!);
-    await user.click(screen.getByRole("button", { name: "Spara matchning" }));
+    await user.click(screen.getByRole("button", { name: "Spara dina val" }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
     expect(updateMock.mock.calls[0]![0]).toMatchObject({
@@ -348,7 +373,7 @@ describe("#551 punkt 4 — Distans-valet överlever till MatchPreferences.Prefer
       .getAllByRole("button")
       .find((b) => b.textContent?.includes("Granska"));
     await user.click(granskaRail!);
-    await user.click(screen.getByRole("button", { name: "Spara matchning" }));
+    await user.click(screen.getByRole("button", { name: "Spara dina val" }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
     expect(updateMock.mock.calls[0]![0]).toMatchObject({

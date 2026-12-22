@@ -1032,11 +1032,11 @@ reach Postgres ends as `Failed`.
 2. **Measure**, on the box:
 
    ```bash
-   sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+   out=$(sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
      -e COMPANY_REGISTER_SET_KIND=<kind> \
      -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
      -e COMPANY_REGISTER_SET_SIZE=<setSize> \
-     company-register-set measure-company-register-set
+     company-register-set measure-company-register-set); rc=$?; [ "$rc" = 1 ] || printf "%s\n" "$out"; echo "exit=$rc"
    ```
 
    `SIZE` is the `setSize` the dev export printed, which the amendment records; a copy cut short is
@@ -1061,23 +1061,23 @@ reach Postgres ends as `Failed`.
    cutoff, written as the measurement printed it:
 
    ```bash
-   sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+   out=$(sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
      -e COMPANY_REGISTER_SET_KIND=<kind> \
      -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
      -e COMPANY_REGISTER_SET_SIZE=<setSize> \
      -e COMPANY_REGISTER_SET_EXPECTED_COUNT=<matched> \
      -e COMPANY_REGISTER_SET_NOT_SYNCED_AFTER=<latestSyncedAt> \
-     company-register-set delete-company-register-set
+     company-register-set delete-company-register-set); rc=$?; [ "$rc" = 1 ] || printf "%s\n" "$out"; echo "exit=$rc"
    ```
 
    On the box the cutoff is the table's maximum, so the cutoff condition fires only if a
    sync ran between the measurement and the deletion, which is what it is there to catch.
 5. **Measure again** with the command of 2: `matched` = 0. Confirm the audit row by the count of the
    dev section.
-6. **Remove the box's copy** of the file and its directory, now that `matched` = 0 is measured:
+6. **Remove the box's copy** of the file and its directory:
 
    ```bash
-   sudo rm /run/jobbliggaren/company-register-set/company-register.set && sudo rmdir /run/jobbliggaren/company-register-set
+   sudo rm -f /run/jobbliggaren/company-register-set/company-register.set && sudo rmdir /run/jobbliggaren/company-register-set
    ```
 
    Confirm that no dump of the register is left from the copy of 2026-08-17, printing only present

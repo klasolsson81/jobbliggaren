@@ -59,13 +59,14 @@ public class DeployComposeCompanyRegisterSetTests
     [Fact]
     public void Service_EnvironmentIsTheAppConnectionAlone_AndStatesNoValueOfARun()
     {
-        // No secret, and no COMPANY_REGISTER_SET_* value: a count or a cutoff left here would be one
-        // the next run deletes by.
+        // No COMPANY_REGISTER_SET_* value, here or in the anchor: a count or a cutoff left in the file
+        // would be one the next run deletes by.
         ComposeMounts.SettingsUnder(Block, "environment").ShouldBe(
         [
             "<<: *migrate-app-connection",
             "DOTNET_EnableDiagnostics: \"0\"",
         ]);
+        Compose.Preamble.ShouldNotContain(l => l.Contains("COMPANY_REGISTER_SET_", StringComparison.Ordinal));
     }
 
     [Fact]

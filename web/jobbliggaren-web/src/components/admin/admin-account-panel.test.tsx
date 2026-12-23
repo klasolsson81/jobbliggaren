@@ -577,7 +577,7 @@ describe("AdminAccountPanel (ADR 0150, handoff 10–12)", () => {
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.pointerDown(document.body);
     fireEvent.click(document.body);
-    expect(onClose).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
   });
 
   it("returns focus to the action that opened a confirmation the reader cancelled", async () => {

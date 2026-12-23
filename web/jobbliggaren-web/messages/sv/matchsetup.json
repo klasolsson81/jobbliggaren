@@ -12,7 +12,7 @@
       "kompetenser": "Kompetenser",
       "orter": "Orter",
       "former": "Anställningsform",
-      "matchningEpost": "Matchning och e-post",
+      "matchningEpost": "Bevakning och e-post",
       "granska": "Granska"
     },
     "meta": {
@@ -28,7 +28,7 @@
       "sparad": "Sparad",
       "valda": "{count, plural, one {# valt} other {# valda}}",
       "badaAv": "Båda av",
-      "matchningPa": "Matchning på",
+      "matchningPa": "Bevakning på",
       "epostPa": "E-post på",
       "badaPa": "Båda på"
     }
@@ -81,7 +81,7 @@
     "captionKompetenser": "KOMPETENSER",
     "captionOrter": "ORTER",
     "captionFormer": "ANSTÄLLNINGSFORM",
-    "captionMatchningEpost": "MATCHNING OCH E-POST",
+    "captionMatchningEpost": "BEVAKNING OCH E-POST",
     "emptyYrken": "Inga yrken, vi matchar brett",
     "emptyKomp": "Inga kompetenser valda",
     "emptyOrter": "Hela landet",
@@ -95,7 +95,7 @@
   },
   "done": {
     "title": "Dina val är sparade",
-    "body": "Nya matchningar dyker upp under Jobb och räknas på Översikt."
+    "body": "Annonser som matchar visas under Jobb och räknas på Översikt."
   },
   "changeElsewhere": "Du ändrar dina val när som helst under <matchning>Matchning</matchning> och <notiser>E-postnotiser</notiser> på Mina sidor.",
   "nav": {

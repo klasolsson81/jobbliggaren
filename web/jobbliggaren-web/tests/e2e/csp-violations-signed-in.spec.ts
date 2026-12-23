@@ -1,6 +1,7 @@
-import { test as base, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { loginAs, seedTestUser } from "./helpers/auth";
 import { loggedInTest } from "./helpers/session";
+import { test as base } from "./helpers/test";
 
 // ADR 0163 — the signed-in half of the nonce-CSP verification: the login flow, a client navigation
 // inside the app shell, and the CV preview (a `blob:` PDF framed in a modal; ADR 0101 Amendment

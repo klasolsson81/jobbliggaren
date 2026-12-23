@@ -54,6 +54,9 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
     private static readonly DateTimeOffset LongAgo = Now.AddDays(-30);
     private const string Kommun = "0180";
 
+    private static int _lastSni = 30000;
+    private static int _lastRangeBlock = 9;
+
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -758,12 +761,15 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
     }
 
     // Enough legal-entity companies on one SNI code to put a criterion over the breadth gate. The third digit is
-    // 8, so no generated org.nr is personnummer-shaped, and the key space is disjoint from UniqueOrgNr's.
+    // 8, so no generated org.nr is personnummer-shaped, and the key space is disjoint from UniqueOrgNr's. Each
+    // call takes the next two-digit block (from 10, clear of the "5580…" rows the materialisation tests seed), and
+    // a row that already exists fails the insert: a skipped one leaves the criterion under the gate (#2195).
     private async Task SeedRegisterRangeAsync(int count, string sni)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var prefix = "558" + sni[..2];
+        var prefix = "558" + Interlocked.Increment(ref _lastRangeBlock)
+            .ToString(System.Globalization.CultureInfo.InvariantCulture);
         await db.Database.ExecuteSqlRawAsync(
             """
             INSERT INTO company_register (
@@ -771,8 +777,7 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
                 sni_codes, reklamsparr, scb_status_raw, status, synced_at, created_at)
             SELECT {0} || lpad(i::text, 5, '0'), 'Bolag ' || i, {1}, NULL,
                    ARRAY[{2}], false, '1', 'Active', now(), now()
-            FROM generate_series(1, {3}) i
-            ON CONFLICT (organization_number) DO NOTHING;
+            FROM generate_series(1, {3}) i;
             """,
             [prefix, Kommun, sni, count], Ct);
     }
@@ -818,10 +823,12 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
             .FirstOrDefaultAsync(m => m.UserId == userId && m.JobAdId == jobAdId, Ct);
     }
 
-    // A five-digit SNI code and a legal-entity org.nr ("552" + seven digits: third digit 2) unique to the call.
+    // The next five-digit SNI code, from a series no other class in the collection uses. Counted, not drawn at
+    // random: two tests on one code see each other's companies, and so each other's ads (#2195).
     private static string UniqueSni() =>
-        (10000 + Random.Shared.Next(0, 90000)).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Interlocked.Increment(ref _lastSni).ToString(System.Globalization.CultureInfo.InvariantCulture);
 
+    // A legal-entity org.nr: "552" + seven digits, so the third digit is 2.
     private static string UniqueOrgNr() =>
         "552" + Random.Shared.Next(0, 10_000_000).ToString("D7", System.Globalization.CultureInfo.InvariantCulture);
 

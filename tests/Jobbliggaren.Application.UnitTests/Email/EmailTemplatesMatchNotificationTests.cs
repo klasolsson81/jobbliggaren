@@ -88,19 +88,19 @@ public class EmailTemplatesMatchNotificationTests
     // collapsed (MailText); the words and the punctuation stay verbatim.
 
     private const string DirectReasonPlain =
-        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
         + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:";
 
     private const string DirectReasonHtml =
-        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
         + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:";
 
     private const string DigestReasonPlain =
-        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
         + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den, i dina inställningar:";
 
     private const string DigestReasonHtml =
-        "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+        "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
         + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den:";
 
     private const string SettingsLinkText = "Ändra dina inställningar";

@@ -2529,6 +2529,8 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationConsentAt");
 
+                            b1.Property<DateTimeOffset?>("NotificationConsentLastWithdrawnAt");
+
                             b1.Property<DateTimeOffset?>("NotificationConsentWithdrawnAt");
 
                             b1.Property<DateTimeOffset?>("NotificationFeedCriterionAdsOffAt");

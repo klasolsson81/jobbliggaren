@@ -62,7 +62,8 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
     /// #2151 (ADR 0169) — <c>true</c> once the user took this match's notification out of the bell with its X.
     /// A dismissed row is also a read row (<c>ck_user_job_ad_matches_dismissed_implies_read</c>), so every count that
     /// leaves out read rows leaves it out too. Nothing sets it back, and nothing but the bell's own list reads it: the
-    /// row stays where it is for <c>/matchningar</c>, Översikt and the e-mail, and is erased with the account.
+    /// row stays where it is for <c>/matchningar</c>, Översikt and the e-mail, and is erased when the consent is
+    /// withdrawn or with the account.
     /// </summary>
     public bool DismissedFromNotificationFeed { get; private set; }
 
@@ -73,13 +74,14 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
         Guid userId,
         JobAdId jobAdId,
         NotifiableMatchGrade grade,
+        NotificationStatus notificationStatus,
         IEnumerable<string> matchedSkillConceptIds,
         DateTimeOffset createdAt) : base(id)
     {
         UserId = userId;
         JobAdId = jobAdId;
         Grade = grade;
-        NotificationStatus = NotificationStatus.Pending;
+        NotificationStatus = notificationStatus;
         _matchedSkillConceptIds.AddRange(matchedSkillConceptIds);
         CreatedAt = createdAt;
     }
@@ -93,6 +95,28 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
         Guid userId,
         JobAdId jobAdId,
         NotifiableMatchGrade grade,
+        IReadOnlyList<string> matchedSkillConceptIds,
+        IDateTimeProvider clock) =>
+        Create(userId, jobAdId, grade, NotificationStatus.Pending, matchedSkillConceptIds, clock);
+
+    /// <summary>
+    /// ADR 0208 (#2138) — creates a match that is listed but never mailed
+    /// (<see cref="NotificationStatus.Withheld"/>), for an ad that may have been mailed before the user withdrew
+    /// the consent. Same rules as <see cref="Create(Guid, JobAdId, NotifiableMatchGrade, IReadOnlyList{string}, IDateTimeProvider)"/>.
+    /// </summary>
+    public static Result<UserJobAdMatch> CreateWithheld(
+        Guid userId,
+        JobAdId jobAdId,
+        NotifiableMatchGrade grade,
+        IReadOnlyList<string> matchedSkillConceptIds,
+        IDateTimeProvider clock) =>
+        Create(userId, jobAdId, grade, NotificationStatus.Withheld, matchedSkillConceptIds, clock);
+
+    private static Result<UserJobAdMatch> Create(
+        Guid userId,
+        JobAdId jobAdId,
+        NotifiableMatchGrade grade,
+        NotificationStatus notificationStatus,
         IReadOnlyList<string> matchedSkillConceptIds,
         IDateTimeProvider clock)
     {
@@ -115,7 +139,7 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
                 $"Max {MaxMatchedSkills} matchade kompetenser per match."));
 
         var match = new UserJobAdMatch(
-            UserJobAdMatchId.New(), userId, jobAdId, grade, skills, clock.UtcNow);
+            UserJobAdMatchId.New(), userId, jobAdId, grade, notificationStatus, skills, clock.UtcNow);
         return Result.Success(match);
     }
 

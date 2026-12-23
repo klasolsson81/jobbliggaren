@@ -56,25 +56,13 @@ public enum CvImportReplaySkillsSection
     ReadResolved,
 }
 
-/// <summary>The occupation proposals now, against the list the import stored.</summary>
+/// <summary>
+/// The two classes a comparison with the stored proposals reports, for skills and for occupations (ADR 0197
+/// D6). A file in neither is not classified.
+/// </summary>
 public enum CvImportReplayTransition
 {
-    EmptyToNonEmpty,
-    NonEmptyToEmpty,
-    StayedEmpty,
-    StayedNonEmpty,
-
-    /// <summary>The import's parse row is gone, so there is nothing to compare with.</summary>
-    NoParseRow,
-}
-
-/// <summary>
-/// The two classes the skills comparison reports (security-auditor, 2026-12-14, ADR 0197 D6). A file
-/// in neither is not classified.
-/// </summary>
-public enum CvImportReplaySkillTransition
-{
-    /// <summary>The stored proposals offered a skill, and the chain proposes none now.</summary>
+    /// <summary>The stored proposals offered one, and the chain proposes none now.</summary>
     NonEmptyToEmpty,
 
     /// <summary>The import's parse row is gone, so there is nothing to compare with.</summary>

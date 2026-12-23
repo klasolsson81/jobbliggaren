@@ -7,8 +7,10 @@ namespace Jobbliggaren.Application.JobAds.Abstractions;
 /// occupation-name labels (reusing <see cref="ITaxonomyReadModel"/>, ADR 0043) and
 /// resolved up to the parent ssyk-level-4 yrkesgrupp via the committed
 /// occupation-name→ssyk-4 map (ADR 0067 C2). The engine <b>PROPOSES</b> a ranked
-/// candidate list; the user <b>CONFIRMS</b> — it never auto-selects and never
-/// persists (ADR 0040 Beslut 4, the load-bearing transparency invariant). A title
+/// candidate list; the user <b>CONFIRMS</b> — it selects nothing and never
+/// persists (ADR 0040 Beslut 4, the load-bearing transparency invariant). What is
+/// proposed from a CV is preselected in the match setup, so a caller that proposes
+/// asks <see cref="Resumes.Common.ProposableOccupations"/> first. A title
 /// with no taxonomy match yields an empty list → the UX falls to manual SSYK
 /// selection (the same confirm surface).
 /// <para>
@@ -26,7 +28,7 @@ public interface IOccupationCodeDeriver
     /// deterministically (exact occupation-name hits before stemmed-overlap
     /// candidates, then group-label Ordinal). Empty
     /// <see cref="OccupationDerivationResult.Candidates"/> ⇒ no match ⇒ manual
-    /// selection. Never throws on "no match"; never auto-selects; persists nothing.
+    /// selection. Never throws on "no match"; persists nothing.
     /// </summary>
     ValueTask<OccupationDerivationResult> DeriveAsync(
         string title, CancellationToken cancellationToken);
@@ -39,7 +41,7 @@ public interface IOccupationCodeDeriver
     /// kind — so the F4-8 import can feed the current education degree before the work history
     /// (the desired-occupation signal for a career-changer; Klas directive, overriding the
     /// per-title-only default). Blank/empty input ⇒ empty candidates; never throws on "no
-    /// match"; never auto-selects; persists nothing (ADR 0040 Beslut 4). Same PII boundary as
+    /// match"; persists nothing (ADR 0040 Beslut 4). Same PII boundary as
     /// <see cref="DeriveAsync"/> — plain strings only, no CV PII, never logged.
     /// <see cref="OccupationDerivationResult.Title"/> echoes the first non-blank title.
     /// </summary>

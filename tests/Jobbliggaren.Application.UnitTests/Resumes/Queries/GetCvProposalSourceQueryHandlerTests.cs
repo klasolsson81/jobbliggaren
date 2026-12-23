@@ -81,13 +81,15 @@ public class GetCvProposalSourceQueryHandlerTests
     }
 
     [Theory]
-    [InlineData("Teamledare", false)]
-    [InlineData("Försäljningschef", true)]
-    public async Task Handle_ShouldAnnounceOccupations_OnlyWhenAStoredOneRestsOnATrade(string matchedOn, bool expected)
+    [InlineData("Pz9M_srJ_Lc9", "Teamledare", false)]
+    [InlineData("Pz9M_srJ_Lc9", "Försäljningschef", true)]
+    [InlineData("x9mo_1VH_Rps", "Kyrkoherde", false)]
+    public async Task Handle_ShouldAnnounceOccupations_OnlyWhenAStoredOneMayBeProposed(
+        string group, string matchedOn, bool expected)
     {
         var db = TestAppDbContextFactory.Create();
         await SeedPendingAsync(
-            db, [], new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", matchedOn, 21));
+            db, [], new ProposedOccupation(group, "Påhittad etikett", matchedOn, 21));
 
         var result = await CreateSut(db).Handle(
             new GetCvProposalSourceQuery(), TestContext.Current.CancellationToken);

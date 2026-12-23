@@ -122,7 +122,7 @@
       "openImportInstead": "Open the import page instead",
       "noCvTitle": "No CV uploaded",
       "uploadCv": "Upload CV",
-      "noRole": "We could not read an occupation from your CV. You can choose occupations from the list instead.",
+      "noRole": "We have no occupation to suggest from your CV. You can choose occupations from the list instead.",
       "unauthorized": "You are not logged in. Log in and try again.",
       "error": "Could not read your CV right now. Try again in a moment.",
       "yearsLabel": "Years in the occupation",
@@ -141,7 +141,7 @@
       "added": "Added",
       "suggesting": "Reading skills from your CV…",
       "noCv": "We could not read your CV right now. You can search and add skills instead.",
-      "noSkills": "We could not read any skills from your CV. You can search and add them instead.",
+      "noSkills": "We have no skills to suggest from your CV. You can search and add them instead.",
       "unauthorized": "You are not logged in. Log in and try again.",
       "error": "Could not read your CV right now. Try again in a moment."
     },

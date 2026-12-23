@@ -822,6 +822,42 @@ senior-cto-advisor wrote it on 2026-12-15 for the driving session to put to Klas
 - His question 3 (the religious-office groups) belongs to PR Y of #2365 and is untouched here.
 - The earlier sections, the 2026-12-14 gate table and the 2026-12-06 line are not edited.
 
+## Amendment 2026-12-23 (#2365) — a religious office is never proposed from a CV, and the occupation comparison carries two members
+
+Additive. No earlier section is rewritten. This section applies *A forward rule for occupations* and the declaration rule of the Amendment of 2026-12-15 (#2418) to the first filter over the proposed occupation ids.
+
+### Klas's answer
+
+His question 3 of #2365 was whether a CV shall stop proposing religious occupations. He answered on 2026-12-23, word for word: **"Sluta föreslå dem"**. (In English: "Stop proposing them.")
+
+### The rule
+
+- `ProposableOccupations` says which occupations may be proposed from a CV. It never lets through the four groups of `ReligiousOccupationGroups` (ADR 0067, Amendment 2026-10-26): Präster, Pastorer m.fl., Diakoner, and Chefer och ledare inom trossamfund. These are the only religion-specific groups of the taxonomy, and holding one tells a faith (GDPR Art. 9(1)). What a CV proposes is preselected in the match setup.
+- Two paths derive, and both ask it: the import chain (`CvImportAnalysis`), and the latest role of a saved CV (`DeriveOccupationCodesQueryHandler`). Three reads answer with a stored proposal, and all three ask it: `GetParsedResumeOccupationsQueryHandler`, `GetCvProposalSourceQueryHandler` and `GetParsedResumeMapper`. `OccupationProposalBoundaryTests` names all five and fails on a sixth.
+- **The user's own choice is untouched.** The deriver still reads an office, so the bransch picker answers it, and the occupation search (`IOccupationSearcher`) still finds it.
+- **Stored rows are not rewritten.** An earlier import's proposal stays in its column and is left out by the reads, as for skills (K3 (A)).
+
+### The stored side, and D6
+
+The comparison for occupations now has the shape the skills comparison got on 2026-12-14, for the same reason. The cohort statement answers one yes or no per file, whether the stored list holds a group that may be proposed, with the four ids as a bound parameter. The raw emptiness of the list is not read beside it, because the two together would say of one file that it held religious offices only. `occupationTransitions` carries `nonEmptyToEmpty` and `noParseRow` and nothing else.
+
+The stored side filters the four groups and not the role names below. A stored list that rests only on such a name, and that gets nothing now, is counted in `nonEmptyToEmpty`. That is a change that makes the proposals stricter, which is what G0's occupation half is about.
+
+### The occupation boundary now has three keys
+
+- **When two lines lie across it.** When their stated commits carry different head-rule digests, different source-policy digests, or different **proposal-rule digests**.
+- **The proposal-rule digest** is the one pinned in `ProposableOccupationsTests.TheRule_IsTheRecordedOne`: SHA-256 over the four group ids and the role names without a trade (`RoleNamesWithoutATrade`, ADR 0201, Amendment 2026-12-23).
+- **It also declares #2502.** That PR took "Teamledare" out of the proposals and brought no key, which the declaration rule asks for. No run was made between the two changes, so one key covers both.
+- **A commit with no such pin counts as a different rule.** `3dbf6cfac` and every earlier commit carry none.
+- **Unchanged:** the digests are read from the repository at each line's commit and never from the box, G2 is not compared across the boundary, no figure is formed across it, and the boundary covers proposals and not years.
+
+A change of the four groups is security-auditor's to review, as a change of the never-proposed skill concepts is.
+
+### Outside this change
+
+- **No run is allowed by this section.** Every run needs Klas's own GO and the run gates stand, gate 7 among them.
+- G0's occupation half and its follow-up question are Klas's and still open.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

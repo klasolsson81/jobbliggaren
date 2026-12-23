@@ -3,6 +3,7 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Replay;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,7 +117,7 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
         var item = snapshot.WorkItems.Single(i => i.FileId == file);
         item.HasParseRow.ShouldBeFalse();
         item.StoredSkillsOffered.ShouldBeFalse();
-        item.OccupationsNonEmptyAtImport.ShouldBeFalse();
+        item.StoredOccupationsOffered.ShouldBeFalse();
     }
 
     // Rows as today's import writes them, read as they were read before the filter reached the statement.
@@ -183,7 +184,7 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
 
         record.Result.ShouldBe(CvImportReplayResult.Completed);
         record.Totals.ShouldNotBeNull().SkillTransitions.ShouldBe(
-            new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0));
+            new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0));
         // The section was read, and its one skill resolves to a concept that is never proposed.
         record.Totals.SkillsSection.ShouldBe(new CvImportReplaySkillsSectionCounts(
             NoUsableText: 0, NotFound: 0, Degraded: 0, ReadUnresolved: 1, ReadResolved: 10));
@@ -214,7 +215,7 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
 
         record.Result.ShouldBe(CvImportReplayResult.Completed);
         record.Totals.ShouldNotBeNull().SkillTransitions.ShouldBe(
-            new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
+            new CvImportReplayTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
         record.Totals.SkillsSection.ShouldBe(new CvImportReplaySkillsSectionCounts(
             NoUsableText: 0, NotFound: 0, Degraded: 0, ReadUnresolved: 1, ReadResolved: 10));
     }
@@ -238,10 +239,9 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
                 .Concat(members.SelectMany(member => new[] { FlipCase(member), " " + member, member + " " }))
                 .Distinct(StringComparer.Ordinal),
         ];
-        string[] stored = [.. probes.Select(id => _lab.SerialiseAsTheColumnDoes([new ProposedSkill(id, "Påhittad etikett")]))];
+        string[] stored = [.. probes.Select(id => _lab.SerialiseAsTheColumnDoes("_skillProposals", new List<ProposedSkill> { new(id, "Påhittad etikett") }))];
 
-        var offered = await _lab.StoredSkillsOfferedAsync(
-            probes, stored, NeverProposedSkillConceptsLoader.LoadConceptIds(), Ct);
+        var offered = await OfferedAsync(probes, stored, NeverProposedSkillConceptsLoader.LoadConceptIds());
 
         offered.Count.ShouldBe(probes.Length);
         probes.Where(id => offered[id] == neverProposed.Contains(id)).ShouldBeEmpty();
@@ -260,10 +260,10 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
         var member = concepts.First(neverProposed.Contains);
         var other = concepts.First(id => !neverProposed.Contains(id));
         string[] probes = [member, other];
-        string[] stored = [.. probes.Select(id => _lab.SerialiseAsTheColumnDoes([new ProposedSkill(id, "Påhittad etikett")]))];
+        string[] stored = [.. probes.Select(id => _lab.SerialiseAsTheColumnDoes("_skillProposals", new List<ProposedSkill> { new(id, "Påhittad etikett") }))];
 
-        var withANullAmongThem = await _lab.StoredSkillsOfferedAsync(probes, stored, new string?[] { member, null }, Ct);
-        var withNoArray = await _lab.StoredSkillsOfferedAsync(probes, stored, DBNull.Value, Ct);
+        var withANullAmongThem = await OfferedAsync(probes, stored, new string?[] { member, null });
+        var withNoArray = await OfferedAsync(probes, stored, DBNull.Value);
 
         withANullAmongThem[other].ShouldBeTrue();
         withANullAmongThem[member].ShouldBeFalse();
@@ -289,9 +289,14 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
             ("content_type", typeof(string)),
             ("has_parse_row", typeof(bool)),
             ("stored_skills_offered", typeof(bool)),
-            ("occupations_non_empty", typeof(bool)),
+            ("stored_occupations_offered", typeof(bool)),
         ]);
     }
+
+    private Task<Dictionary<string, bool>> OfferedAsync(string[] probes, string[] stored, object neverProposed) =>
+        _lab.OfferedAsync(
+            "skill_proposals", CvImportReplaySql.StoredSkillsOffered, CvImportReplaySql.NeverProposedSkillsParameter,
+            probes, stored, neverProposed, Ct);
 
     private async Task<CvImportReplayWorkItem> CohortItemOfAsync(ServiceProvider replay, ParsedResumeId parsed)
     {

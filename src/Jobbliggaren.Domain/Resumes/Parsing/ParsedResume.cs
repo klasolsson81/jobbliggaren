@@ -67,14 +67,14 @@ public sealed class ParsedResume : AggregateRoot<ParsedResumeId>
     private readonly List<ProposedOccupation> _occupationProposals = [];
 
     /// <summary>Unconfirmed SSYK proposals (F4-3 call-site, ADR 0040 Beslut 4 — the
-    /// user confirms later; never auto-selected). Non-PII.</summary>
+    /// user confirms later). Personal data, stored as plain jsonb.</summary>
     public IReadOnlyList<ProposedOccupation> OccupationProposals => _occupationProposals.AsReadOnly();
 
     private readonly List<ProposedSkill> _skillProposals = [];
 
     /// <summary>Unconfirmed JobTech skill proposals resolved from the CV at import
     /// (ADR 0079 STEG 3, ADR 0040 Beslut 4 — the user confirms later via the FE
-    /// full-replace save; never auto-selected). Non-PII (taxonomy id + label).</summary>
+    /// full-replace save). Personal data, stored as plain jsonb.</summary>
     public IReadOnlyList<ProposedSkill> SkillProposals => _skillProposals.AsReadOnly();
 
     public DateTimeOffset CreatedAt { get; private set; }

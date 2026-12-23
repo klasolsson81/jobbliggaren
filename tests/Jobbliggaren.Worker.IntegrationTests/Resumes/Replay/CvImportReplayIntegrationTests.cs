@@ -73,9 +73,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
             SkillProposalsNonEmpty: 7,
             OccupationProposalsEmpty: 0,
             OccupationProposalsNonEmpty: 12,
-            SkillTransitions: new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0),
-            OccupationTransitions: new CvImportReplayTransitionCounts(
-                EmptyToNonEmpty: 0, NonEmptyToEmpty: 0, StayedEmpty: 0, StayedNonEmpty: 12, NoParseRow: 0)));
+            SkillTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0),
+            OccupationTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0)));
         _journal.Opens.Count.ShouldBe(12);
         // The replay's own buffer of each decrypted file is zeroed once the file is done.
         _journal.Plaintexts.Count.ShouldBe(12);
@@ -216,9 +215,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var record = await _lab.RunAsync(replay, Ct);
 
         record.Totals!.Processed.ShouldBe(11);
-        record.Totals.SkillTransitions.ShouldBe(new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
-        record.Totals.OccupationTransitions.NoParseRow.ShouldBe(1);
-        record.Totals.OccupationTransitions.StayedNonEmpty.ShouldBe(10);
+        record.Totals.SkillTransitions.ShouldBe(new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
+        record.Totals.OccupationTransitions.ShouldBe(new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
     }
 
     [Fact]

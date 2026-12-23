@@ -77,19 +77,20 @@ public class JobSeekerNotificationConsentTests
     }
 
     [Fact]
-    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAtAndKeepsOriginalConsentAt()
+    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAtAndStampsTheNewGrant()
     {
+        // ADR 0208: the matches stored from now on rest on this grant, not on the withdrawn one (Art. 7(1)).
         var seeker = NewSeeker();
-        var firstEnable = Later(1);
-        seeker.UpdateNotificationConsent(enabled: true, firstEnable);
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
         seeker.UpdateNotificationConsent(enabled: false, Later(4));
 
-        seeker.UpdateNotificationConsent(enabled: true, Later(8));
+        var secondEnable = Later(8);
+        seeker.UpdateNotificationConsent(enabled: true, secondEnable);
 
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
-        prefs.NotificationConsentAt.ShouldBe(firstEnable.UtcNow);
+        prefs.NotificationConsentAt.ShouldBe(secondEnable.UtcNow);
     }
 
     [Fact]

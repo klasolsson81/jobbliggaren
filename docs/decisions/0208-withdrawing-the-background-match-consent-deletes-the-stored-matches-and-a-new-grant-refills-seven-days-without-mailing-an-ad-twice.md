@@ -27,6 +27,8 @@ i Översikt påverkas inte."
 3. **`Preferences.NotificationConsentLastWithdrawnAt` keeps the latest withdrawal across a new grant.** The deleted rows were the only
    record of what had been mailed. An ad ingested at or before this time may have been mailed, so its new row is born
    `NotificationStatus.Withheld`: listed, never mailed. An ad ingested after it cannot have been, and is mailed as on a first grant.
+   A new grant also stamps `NotificationConsentAt` anew, because every stored match then rests on it (Art. 7(1)). This departs from
+   ADR 0203 rule 3 for this consent only; the other two keep their first stamp.
 4. **A scan never advances the watermark past ads its run did not read.** The candidate read is sized from the watermarks at the start
    of the run. If a withdrawal and a new grant clear one of them after that, the user waits for the next run.
 5. **Rows left by earlier withdrawals are deleted once**, by the migration
@@ -41,8 +43,8 @@ i Översikt påverkas inte."
 - An ad from before the withdrawal that was never mailed is not mailed either. Keeping a per-ad record of mails to avoid that would
   keep the data the withdrawal is meant to delete.
 - A mail phase that has claimed a row which a withdrawal then deletes fails its next save and ends. The next run continues.
-- `Withheld` is stored by name. A release from before this one cannot read such a row, so a rollback past it has to set them to
-  `Failed` first.
+- `Withheld` is stored by name. A release from before this one cannot read such a row, so a rollback past it is not allowed: roll
+  forward or restore (`vps-deploy-stack.md` §3a).
 - Deleted rows remain in the backups until those expire, as the privacy policy says.
 
 ## Alternatives rejected

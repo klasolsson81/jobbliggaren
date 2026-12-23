@@ -29,8 +29,8 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateNotificat
 // → Result.Failure<Guid> code "JobSeeker.Unauthorized"; no JobSeeker → DomainError.NotFound code
 // "JobSeeker.NotFound".
 //
-// GDPR invariants pinned here (Art. 7): the first-ever opt-in stamps NotificationConsentAt ONCE
-// and it is IMMUTABLE evidence (a re-enable after withdrawal must NOT move it); an opt-out from
+// GDPR invariants pinned here (Art. 7): a grant from an "off" stamps NotificationConsentAt, a
+// re-grant after a withdrawal included, since the stored matches rest on it (ADR 0208); an opt-out from
 // an enabled state stamps NotificationConsentWithdrawnAt (revocation proof).
 public class UpdateNotificationConsentCommandHandlerTests
 {
@@ -139,7 +139,7 @@ public class UpdateNotificationConsentCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndDoesNotMoveConsentAt()
+    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndStampsTheNewGrant()
     {
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
@@ -159,8 +159,8 @@ public class UpdateNotificationConsentCommandHandlerTests
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
-        // The IMMUTABLE first-opt-in evidence must NOT move on re-consent (Art. 7(1)).
-        prefs.NotificationConsentAt.ShouldBe(ClockT0.UtcNow);
+        // The matches stored from now on rest on this grant (Art. 7(1), ADR 0208).
+        prefs.NotificationConsentAt.ShouldBe(ClockT2.UtcNow);
     }
 
     [Theory]

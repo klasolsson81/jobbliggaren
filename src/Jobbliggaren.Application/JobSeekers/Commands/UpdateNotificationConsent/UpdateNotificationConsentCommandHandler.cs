@@ -9,7 +9,7 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent
 /// ADR 0080 Vag 4 PR-6 — sets the current user's background-match notification consent.
 /// Mirrors <c>DeleteAccountCommandHandler</c>'s owner-scoped audited shape: loads the JobSeeker
 /// TRACKED so the <c>UnitOfWorkBehavior</c> persists the change, delegates the GDPR consent stamping
-/// to the aggregate (<c>JobSeeker.UpdateNotificationConsent</c> — first opt-in immutable, opt-out
+/// to the aggregate (<c>JobSeeker.UpdateNotificationConsent</c> — a grant is stamped, opt-out
 /// records the withdrawal time), and echoes the JobSeeker id via <see cref="Result{T}"/> so
 /// <c>AuditBehavior</c> can write the audit_log row (ADR 0022). NO AI/LLM, no PII.
 /// <para>

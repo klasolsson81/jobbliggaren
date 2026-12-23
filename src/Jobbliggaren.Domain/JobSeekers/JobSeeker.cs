@@ -122,8 +122,8 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
 
     /// <summary>
     /// ADR 0080 Vag 4 — sets the background-match notification consent (opt-in, GDPR Art.
-    /// 6/7). Invariants: enabling stamps <see cref="Preferences.NotificationConsentAt"/>
-    /// ONCE (immutable Art. 7(1) evidence) and clears the withdrawal; disabling (from
+    /// 6/7). Invariants: enabling from an "off" stamps <see cref="Preferences.NotificationConsentAt"/>
+    /// (Art. 7(1) evidence) and clears the withdrawal; a repeated "on" keeps the stamp; disabling (from
     /// enabled) stamps <see cref="Preferences.NotificationConsentWithdrawnAt"/> (Art. 7(3)
     /// revocation proof). Audit-logged via the pipeline.
     /// <para>
@@ -141,7 +141,8 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
         var (consentAt, withdrawnAt) = ConsentStamps(
             enabled,
             wasEnabled,
-            Preferences.NotificationConsentAt,
+            // The withdrawal deleted all that rested on the earlier grant, so a new grant is stamped anew (ADR 0208).
+            enabled && !wasEnabled ? null : Preferences.NotificationConsentAt,
             Preferences.NotificationConsentWithdrawnAt,
             now);
 

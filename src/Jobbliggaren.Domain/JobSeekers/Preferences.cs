@@ -11,7 +11,7 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="BackgroundMatchNotificationsEnabled"/> defaults <c>false</c> — background-match
 /// notifications require an explicit user action (the SavedSearch opt-in precedent, ADR
 /// 0039 Beslut 4). <see cref="NotificationConsentAt"/> is the Art. 7(1) consent evidence
-/// (stamped once on first opt-in, immutable); <see cref="NotificationConsentWithdrawnAt"/>
+/// (the grant in force, or the latest one while withdrawn; ADR 0208); <see cref="NotificationConsentWithdrawnAt"/>
 /// is the Art. 7(3) revocation proof (stamped on opt-out, cleared on re-consent). Mutated
 /// only via <see cref="JobSeeker.UpdateNotificationConsent"/>.
 /// </para>

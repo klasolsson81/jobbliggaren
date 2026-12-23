@@ -124,9 +124,10 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     }
 
     // security-auditor V1 (ADR 0161 D5): the dispatcher checks consent again on the live row after its
-    // claim has committed. The withdrawal is the real command's handler, committed in its own context.
+    // claim has committed. The withdrawal is the real command's handler, committed in its own context, so it deletes the
+    // claimed row as well (ADR 0208, #2138).
     [Fact]
-    public async Task RunAsync_ShouldLeaveTheTopClaimQueuedAndSendOnlyToLiveControl_WhenConsentIsWithdrawnAfterTheClaim()
+    public async Task RunAsync_ShouldSendOnlyToLiveControl_WhenConsentIsWithdrawnAfterTheClaim()
     {
         var scenario = await SeedAsync(MailArm.TopDirect);
         var withdrawal = new InterleaveAfterThePersistedClaim<bool>(scenario.Target.UserId, async ct =>
@@ -143,14 +144,14 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
         withdrawal.Outcome.ShouldBeTrue();
         SendsFor(sender, scenario.Target).ShouldBe(0);
         SendsFor(sender, scenario.Control).ShouldBe(1);
-        (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Queued");
+        (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Absent");
         (await StatusAsync(scenario, scenario.Control, Ct)).ShouldBe("Sent");
         transportTransactions.ShouldAllBe(active => !active);
 
         await RunAsync(scenario, sender, interceptor: null);
 
         SendsFor(sender, scenario.Target).ShouldBe(0);
-        (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Queued");
+        (await StatusAsync(scenario, scenario.Target, Ct)).ShouldBe("Absent");
     }
 
     // security-auditor V1 (ADR 0164, #2107; #2413 T2): the fence after the claim is each mail's gate, so a withdrawal of

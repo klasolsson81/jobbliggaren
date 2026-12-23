@@ -37,7 +37,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 const MAIL = "Få e-postnotiser";
-const MATCH = "Matcha nya annonser åt mig";
+const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Sammanfattning via e-post";
 const FOLLOW = "Nya annonser via e-post";

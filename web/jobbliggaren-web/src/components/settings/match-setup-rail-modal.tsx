@@ -4,7 +4,7 @@
 // (1000×648) som ersätter det gamla fem-modal-flödet (välkomst + CV-upload + "CV
 // inläst" + wizard-steg). Håller klient-only steg-state (0..7), draft för fem
 // dimensioner (yrke/kompetens/ort/anställningsform + per-yrke-erfarenhet) och för
-// valen under Matchning och e-post, en render-tids seed-flagga från persisterad SSOT,
+// valen under Bevakning och e-post, en render-tids seed-flagga från persisterad SSOT,
 // programmatisk fokus-flytt till stegrubriken vid stegbyte (WCAG 2.4.3), inline
 // CV-upload på Start-steget, en live träffräknare (useDraftMatchCount) och en
 // useTransition runt sparkedjan. URL ändras ALDRIG mid-flöde (ephemer formulär-
@@ -102,7 +102,7 @@ import {
 } from "@/lib/job-ads/ort-selection";
 
 // Steg-index (0..7). 0 Start, 1 Yrken, 2 Kompetenser, 3 Orter, 4 Anställningsform,
-// 5 Matchning och e-post, 6 Granska, 7 Klart-läget (efter Spara). Railens rader är stegen
+// 5 Bevakning och e-post, 6 Granska, 7 Klart-läget (efter Spara). Railens rader är stegen
 // 0..6; 7 är enbart bekräftelse-läget.
 const STEP_START = 0;
 const STEP_YRKEN = 1;
@@ -201,7 +201,7 @@ interface MatchSetupRailModalProps {
  * innehåll per steg utan att skalet ändrar mått. Fri navigering (inget steg är
  * obligatoriskt). Skriver vid "Spara dina val" och aldrig innan dess
  * (propose-and-approve, ADR 0040/0071): `MatchPreferences` och de val under
- * Matchning och e-post som ändrats, ett anrop per val (ADR 0204). Sedan CV-pivot 5c (R4) försöker varje uppladdning
+ * Bevakning och e-post som ändrats, ett anrop per val (ADR 0204). Sedan CV-pivot 5c (R4) försöker varje uppladdning
  * auto-promota: en ren, säker parse blir direkt ett kanoniskt CV (railens
  * förslag läser då det promotade Resume:t), en icke-ren stannar som
  * staging-artefakt (förslagen läser parsen). Railen själv skriver aldrig
@@ -310,7 +310,7 @@ export function MatchSetupRailModal({
   // kompetenserna på nytt). Bara meningsfull när ett CV är uppladdat.
   const [skillRemountKey, setSkillRemountKey] = useState(0);
 
-  // Matchning och e-post: the draft the step edits, and what the save knows is stored (ADR 0204).
+  // Bevakning och e-post: the draft the step edits, and what the save knows is stored (ADR 0204).
   const [draftNotices, setDraftNotices] = useState<NoticeSettings>(persistedNotices.settings);
   const [ledger, setLedger] = useState<SaveLedger>(() => openLedger(persistedNotices.settings));
 
@@ -577,7 +577,7 @@ export function MatchSetupRailModal({
     if (step > STEP_START && step <= STEP_GRANSKA) navigate(stepFrom(step, -1));
   }
 
-  // "Hoppa över det här steget" (Yrken till Matchning och e-post) går framåt utan att röra draften.
+  // "Hoppa över det här steget" (Yrken till Bevakning och e-post) går framåt utan att röra draften.
   // På Start stänger "Gör det senare" utan att spara (skip är aldrig destruktivt).
   function onSkip() {
     if (step === STEP_START) {

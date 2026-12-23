@@ -49,13 +49,13 @@ test.afterEach(() => {
 });
 
 const MAIL = "Få e-postnotiser";
-const MATCH = "Matcha nya annonser åt mig";
+const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Sammanfattning via e-post";
 const FOLLOW = "Nya annonser via e-post";
 const PAUSED = "Skickas inte medan e-postnotiser är av.";
 const CADENCE = "Hur ofta";
-const WHERE = "Du stänger av matchningen under Matchning.";
+const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
 const CONSENT_ROUTE = "PUT /api/v1/me/background-match-notification-consent";
 
 const switchNamed = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
@@ -372,7 +372,7 @@ test.describe("the match consent on Matchning", () => {
 
       await expect(page.getByRole("switch").first()).toHaveAccessibleName(MATCH);
       await expect(switchNamed(page, MATCH)).toHaveAttribute("aria-checked", String(enabled));
-      await expect(page.getByRole("region", { name: "Matchning av nya annonser" })).toBeVisible();
+      await expect(page.getByRole("region", { name: "Bevakning av nya annonser" })).toBeVisible();
       await shot(page, `matchning-consent-${enabled ? "on" : "off"}-1280`);
     });
   }

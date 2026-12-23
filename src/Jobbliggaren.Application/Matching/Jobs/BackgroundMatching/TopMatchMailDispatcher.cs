@@ -37,6 +37,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// address, send one mail, then mark the rows Sent and commit. A row whose send did not complete stays
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
+/// A withdrawal of the matching consent deletes the rows (ADR 0208), claimed ones too; a save that meets a
+/// deleted row is such a failure, and the next run continues.
 /// </para>
 /// </summary>
 public sealed partial class TopMatchMailDispatcher(

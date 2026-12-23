@@ -126,13 +126,21 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// ONCE (immutable Art. 7(1) evidence) and clears the withdrawal; disabling (from
     /// enabled) stamps <see cref="Preferences.NotificationConsentWithdrawnAt"/> (Art. 7(3)
     /// revocation proof). Audit-logged via the pipeline.
+    /// <para>
+    /// ADR 0208 (#2138): the stored matches rest on this consent alone, so the caller that withdraws it deletes them in
+    /// the same unit of work. A grant after an "off" clears <see cref="LastMatchScanAt"/>, so the next scan reaches as
+    /// far back as a first one and fills the list again. The latest withdrawal is kept in
+    /// <see cref="Preferences.NotificationConsentLastWithdrawnAt"/>, so that scan can tell the ads that may already have
+    /// been mailed.
+    /// </para>
     /// </summary>
     public void UpdateNotificationConsent(bool enabled, IDateTimeProvider clock)
     {
         var now = clock.UtcNow;
+        var wasEnabled = Preferences.BackgroundMatchNotificationsEnabled;
         var (consentAt, withdrawnAt) = ConsentStamps(
             enabled,
-            Preferences.BackgroundMatchNotificationsEnabled,
+            wasEnabled,
             Preferences.NotificationConsentAt,
             Preferences.NotificationConsentWithdrawnAt,
             now);
@@ -142,7 +150,13 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
             BackgroundMatchNotificationsEnabled = enabled,
             NotificationConsentAt = consentAt,
             NotificationConsentWithdrawnAt = withdrawnAt,
+            // The second operand is a withdrawal recorded before the kept stamp existed.
+            NotificationConsentLastWithdrawnAt = withdrawnAt
+                ?? Preferences.NotificationConsentWithdrawnAt
+                ?? Preferences.NotificationConsentLastWithdrawnAt,
         };
+        if (enabled && !wasEnabled)
+            LastMatchScanAt = null;
         UpdatedAt = now;
     }
 
@@ -361,7 +375,8 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// <summary>
     /// ADR 0080 Vag 4 (Beslut 2) — advances the Worker's scan high-water-mark. Set ATOMICALLY
     /// with the match upsert in the SAME unit of work (hard invariant — else a crash mid-scan
-    /// either re-notifies or drops matches). Monotonic: never moves backwards.
+    /// either re-notifies or drops matches). Monotonic: never moves backwards. Only a new grant of the consent
+    /// clears it (<see cref="UpdateNotificationConsent"/>).
     /// </summary>
     public void AdvanceMatchScan(DateTimeOffset scannedThrough, IDateTimeProvider clock)
     {

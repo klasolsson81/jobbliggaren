@@ -1,4 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
+using Jobbliggaren.Application.Common.Behaviors;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Domain.Common;
@@ -11,6 +13,7 @@ using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -148,6 +151,78 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
             AddressOf(withdrawn), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
     }
 
+    // ADR 0208 (#2138): the consent is withdrawn and granted again between the load and the commit. The grant cleared
+    // the watermark, and this run read its candidates only from the old one. Scanning the short read would advance the
+    // watermark past the older ads and leave the emptied list without them, so the user waits for the next run.
+    [Fact]
+    public async Task RunAsync_WhenTheConsentIsWithdrawnAndGrantedAgainMidScan_TheNextRunFillsTheListFromAllSevenDays()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await ScanEveryoneThroughAsync(Now.AddMinutes(-5), ct);
+        var olderAd = await SeedAdAsync(ct, ingestedAt: Now.AddDays(-3));
+        var newAd = await SeedAdAsync(ct);
+        var userId = await SeedConsentingSeekerAsync(ct);
+        WriteSeeker(userId, seeker => seeker.AdvanceMatchScan(Now.AddMinutes(-5), new FixedClock(Now)));
+
+        var toggles = 0;
+        var profileBuilder = Substitute.For<IMatchProfileBuilder>();
+        profileBuilder.BuildFullForUserIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                if (ci.Arg<Guid>() != userId)
+                    return EmptySsykProfile;
+                if (++toggles == 1)
+                {
+                    WithdrawConsent(userId);
+                    WriteSeeker(userId, seeker => seeker.UpdateNotificationConsent(enabled: true, new FixedClock(Now)));
+                }
+                return TopProfile;
+            });
+        var scorer = ScorerScoringTop(olderAd, newAd);
+
+        await RunJobAsync(profileBuilder, scorer, Substitute.For<IEmailSender>(), AddressesFor(userId), ct);
+
+        (await CountMatchesAsync(userId, ct)).ShouldBe(0);
+        (await ReadSeekerAsync(userId, ct)).LastMatchScanAt.ShouldBeNull();
+
+        await RunJobAsync(profileBuilder, scorer, Substitute.For<IEmailSender>(), AddressesFor(userId), ct);
+
+        (await CountMatchesAsync(userId, ct)).ShouldBe(2);
+        (await ReadSeekerAsync(userId, ct)).LastMatchScanAt.ShouldBe(ScannedThrough);
+    }
+
+    // The other order: the scan commits between the withdrawal's read and its save. The save conflicts on the seeker's
+    // row, and the replay reads again and deletes the row the scan had just written.
+    [Fact]
+    public async Task Withdrawal_WhenAScanCommitsBeforeItsSave_IsReplayed_AndDeletesTheNewRowsToo()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var adId = await SeedAdAsync(ct);
+        var userId = await SeedConsentingSeekerAsync(ct);
+
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Substitute.For<ICurrentUser>();
+        owner.UserId.Returns(userId);
+        var handler = new UpdateNotificationConsentCommandHandler(db, owner, new FixedClock(Now));
+        var behavior = new UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<Guid>>(
+            db, NullLogger<UnitOfWorkBehavior<UpdateNotificationConsentCommand, Result<Guid>>>.Instance);
+
+        var attempts = 0;
+        var result = await behavior.Handle(new UpdateNotificationConsentCommand(Enabled: false), async (command, token) =>
+        {
+            var handled = await handler.Handle(command, token);
+            if (++attempts == 1)
+                CommitAScan(userId, adId);
+            return handled;
+        }, ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        attempts.ShouldBe(2);
+        (await CountMatchesAsync(userId, ct)).ShouldBe(0);
+        (await ReadSeekerAsync(userId, ct)).Preferences.BackgroundMatchNotificationsEnabled.ShouldBeFalse();
+    }
+
     // ─────────────────────────── SUT ───────────────────────────
 
     private async Task RunJobAsync(
@@ -176,17 +251,16 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
         await job.RunAsync(ct);
     }
 
-    private static IMatchScorer ScorerScoringTop(JobAdId adId)
+    private static IMatchScorer ScorerScoringTop(params JobAdId[] adIds)
     {
         var scorer = Substitute.For<IMatchScorer>();
         scorer.ScoreFullBatchAsync(
                 Arg.Any<IReadOnlyList<JobAdId>>(),
                 Arg.Is<FullCandidateMatchProfile>(p => ReferenceEquals(p, TopProfile)),
                 Arg.Any<CancellationToken>())
-            .Returns(new Dictionary<JobAdId, FullScoredMatch>
-            {
-                [adId] = new(TopScore(), SsykIsRelated: false, [], MatchDimensionCauses.None, new FullMatchConceptEvidence(new([], []), new([], []), new([], []))),
-            });
+            .Returns(call => call.Arg<IReadOnlyList<JobAdId>>().Where(adIds.Contains).ToDictionary(
+                id => id,
+                _ => new FullScoredMatch(TopScore(), SsykIsRelated: false, [], MatchDimensionCauses.None, new FullMatchConceptEvidence(new([], []), new([], []), new([], [])))));
         return scorer;
     }
 
@@ -219,6 +293,28 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
     private void MarkMatchesSeen(Guid userId) =>
         WriteSeeker(userId, seeker => seeker.SetLastSeenMatches(Now, new FixedClock(Now)));
 
+    // What a scan commits: the match and the watermark in one save.
+    private void CommitAScan(Guid userId, JobAdId adId)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.UserJobAdMatches.Add(
+            UserJobAdMatch.Create(userId, adId, NotifiableMatchGrade.Top, [], new FixedClock(Now)).Value);
+        db.JobSeekers.Single(js => js.UserId == userId).AdvanceMatchScan(ScannedThrough, new FixedClock(Now));
+        db.SaveChanges();
+    }
+
+    // The database is shared by the collection. A consenting seeker another test left unscanned would size the run's
+    // candidate read to seven days, and the short read this test is about would not happen.
+    private async Task ScanEveryoneThroughAsync(DateTimeOffset through, CancellationToken ct)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        foreach (var seeker in await db.JobSeekers.ToListAsync(ct))
+            seeker.AdvanceMatchScan(through, new FixedClock(Now));
+        await db.SaveChangesAsync(ct);
+    }
+
     private void WriteSeeker(Guid userId, Action<JobSeeker> write)
     {
         using var scope = _fixture.Services.CreateScope();
@@ -229,7 +325,7 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
 
     // ─────────────────────────── Seeding + read-back ───────────────────────────
 
-    private async Task<JobAdId> SeedAdAsync(CancellationToken ct)
+    private async Task<JobAdId> SeedAdAsync(CancellationToken ct, DateTimeOffset? ingestedAt = null)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -245,7 +341,7 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
             facets: TestFacets.FromPayload(rawPayload),
             publishedAt: Now.AddDays(-1),
             expiresAt: Now.AddDays(60),
-            clock: new FixedClock(Now), declaredContacts: [], applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
+            clock: new FixedClock(ingestedAt ?? Now), declaredContacts: [], applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
         db.JobAds.Add(jobAd);
         await db.SaveChangesAsync(ct);
         return jobAd.Id;

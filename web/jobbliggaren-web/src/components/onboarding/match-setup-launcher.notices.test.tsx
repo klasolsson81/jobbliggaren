@@ -91,13 +91,13 @@ beforeEach(() => {
 describe("MatchSetupLauncher — a consent withdrawn in another tab while the guide is open", () => {
   it.each([
     { untouched: "matching", opened: { matching: true, mail: false }, granted: "mail", control: "Få e-postnotiser" },
-    { untouched: "mail", opened: { matching: false, mail: true }, granted: "matching", control: "Matcha nya annonser åt mig" },
+    { untouched: "mail", opened: { matching: false, mail: true }, granted: "matching", control: "Bevaka nya annonser åt mig" },
   ])("never grants $untouched again from the open guide", async ({ opened, granted, control }) => {
     const user = userEvent.setup();
     const view = render(<MatchSetupLauncher request="resume" data={read(opened)} />);
     const rail = (label: string) => screen.getByRole("button", { name: new RegExp(`^${label}`) });
 
-    await user.click(rail("Matchning och e-post"));
+    await user.click(rail("Bevakning och e-post"));
     await user.click(screen.getByRole("switch", { name: control }));
     await user.click(rail("Granska"));
     refuse.add(granted);

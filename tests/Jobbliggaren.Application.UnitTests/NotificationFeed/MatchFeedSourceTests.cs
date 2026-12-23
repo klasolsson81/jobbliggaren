@@ -91,8 +91,9 @@ public class MatchFeedSourceTests
         read.Items.ShouldHaveSingleItem().IsUnread.ShouldBeFalse();
     }
 
-    // B1 (security-auditor, #1666 form round): a withdrawal leaves the match rows in place, and the
-    // bell is a notification surface, so it must go quiet the moment consent is withdrawn.
+    // B1 (security-auditor, #1666 form round): the bell goes quiet the moment consent is withdrawn. The withdrawal
+    // deletes the rows (ADR 0208, #2138), so rows without a consent are a state the product no longer leaves behind;
+    // the aggregate alone is written here, and this asserts that the source's own gate holds without the deletion.
     [Fact]
     public async Task ReadAsync_AfterConsentIsWithdrawn_SaysNothing_ThenSpeaksAgainWhenItIsGivenBack()
     {
@@ -109,7 +110,7 @@ public class MatchFeedSourceTests
         withdrawn.UnreadCount.ShouldBe(0);
         withdrawn.AcknowledgedThrough.ShouldBeNull();
         withdrawn.Items.ShouldBeEmpty();
-        db.UserJobAdMatches.Count(m => m.UserId == userId).ShouldBe(1, "the rows stay; only the bell goes quiet");
+        db.UserJobAdMatches.Count(m => m.UserId == userId).ShouldBe(1, "the gate, not a missing row, silences the source");
 
         _seed.SetConsent(db, seeker, enabled: true, T0.AddHours(3));
         var regiven = await ReadAsync(db, userId);

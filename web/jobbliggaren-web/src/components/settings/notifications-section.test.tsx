@@ -27,7 +27,7 @@ import { NotificationsSection } from "./notifications-section";
 import type { DigestCadence } from "@/lib/dto/me";
 
 const MAIL = "Få e-postnotiser";
-const MATCH = "Matcha nya annonser åt mig";
+const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Sammanfattning via e-post";
 const FOLLOW = "Nya annonser via e-post";
@@ -38,14 +38,14 @@ const SAVED = /^Sparat \d{2}:\d{2}$/;
 
 // The e-mail consent's bound text, as security-auditor signed it (#2413).
 const MAIL_CONSENT =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när matchningen är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när bevakningen av nya annonser är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
 // Row 8's bound text (ADR 0144 Decision 4).
 const FOLLOW_CONSENT =
   "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.";
 const PAUSED = "Skickas inte medan e-postnotiser är av.";
 const TOP_TEXT = "Direkt när en ny annons kommer in.";
 const SUMMARY_TEXT = "Nya starka matchningar samlade i ett mejl.";
-const WHERE = "Du stänger av matchningen under Matchning.";
+const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
 // The cadence hint follows the matching consent (design Minor 10).
 const HINT_WITH_SUMMARY =
   "Gäller sammanfattningen och mejlen om företag du följer. De kommer på morgonen, varje dag eller på måndagar.";

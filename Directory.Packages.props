@@ -15,7 +15,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageVersion>
     <PackageVersion Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
-    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
+    <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.4" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
     <PackageVersion Include="Shouldly" Version="4.3.0" />
     <!-- NSubstitute 6.0.0 (#1163, 2026-08-02). 6.0.0 enables nullable annotations on the whole
@@ -86,7 +86,7 @@
          — undviker third-party Xabaril-dep, ~10 rader kod. -->
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
     <!-- Redis -->
-    <PackageVersion Include="StackExchange.Redis" Version="3.4.35" />
+    <PackageVersion Include="StackExchange.Redis" Version="3.6.0" />
     <PackageVersion Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.16" />
     <!-- Test — Redis container -->
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
@@ -138,8 +138,8 @@
          (Polly v8 under huven, ersätter deprecated Microsoft.Extensions.Http.Polly). -->
     <PackageVersion Include="Refit" Version="11.2.0" />
     <PackageVersion Include="Refit.HttpClientFactory" Version="11.2.0" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
-    <PackageVersion Include="WireMock.Net" Version="2.32.0" />
+    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.1.0" />
+    <PackageVersion Include="WireMock.Net" Version="2.38.0" />
     <!-- Fas 4 lokal NLP-tier (ADR 0071 Beslut 6, BUILD.md §3.1 — INLÅST Pre-4 STEG 4;
          version-pin = Fas 4 STEG 0/F4-0). Deterministisk svensk NLP, ingen AI/LLM, körs
          lokalt på VPS:en. Catalyst medvetet UTE v1 (ADR 0071 Open Question 1, CTO-dom:
@@ -238,7 +238,7 @@
          plus rotens byggfiler, och noll Amazon-importer i någon .cs under samma rötter. Lägg inte tillbaka
          ett AWSSDK-paket "bara för att"; kryptering är fortsatt Local-only (#802) och
          SecretsManager/KeyManagementService/S3/Bedrock/AWS.Logger.* var bannade redan innan. -->
-    <PackageVersion Include="SixLabors.ImageSharp" Version="4.1.3" />
+    <PackageVersion Include="SixLabors.ImageSharp" Version="4.1.4" />
     <!-- #1981 PR 4a (ADR 0185, Klas GO K2 2026-10-24; MailKit 5 per its 2026-11-22 amendment) — the Worker reads the DMARC aggregate reports sent to
          dmarc@jobbliggaren.se over IMAPS, read-only. The BCL has no IMAP client and no MIME body parser, and
          Microsoft's own SmtpClient page points to MailKit. The PackageReference lives ONLY in
@@ -253,6 +253,6 @@
          TreatWarningsAsErrors until it is pinned or bumped. GHSA-9j88-vvj5-vhgr (STARTTLS response injection),
          graded high by GitHub, affected MailKit <= 4.15.1 and is fixed in 4.16.0; the adapter connects with
          SslOnConnect only, so the STARTTLS path is never exercised either way. -->
-    <PackageVersion Include="MailKit" Version="5.0.0" />
+    <PackageVersion Include="MailKit" Version="5.2.0" />
   </ItemGroup>
 </Project>

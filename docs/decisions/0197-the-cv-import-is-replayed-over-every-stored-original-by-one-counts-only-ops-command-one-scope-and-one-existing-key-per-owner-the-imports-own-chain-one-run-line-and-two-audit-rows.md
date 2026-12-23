@@ -10,6 +10,7 @@ conditions set by `security-auditor` (her pre-code sitting on L3 and L8a of 2026
 **Amended:** 2026-12-06 (#2365 PR K, K3 (A)): what D2, D3 and D12 say about the chain's ports, the handler's constructor and the module's registrations, by the dated section at the end.
 **Amended:** 2026-12-14 (#2365, the replay comparison): what D4, D6 and D13 say about the cohort statement's skills boolean, the skills transitions and the pins, what the 2026-12-06 "D3 now" says about the stored side, and how a filtered line is read against the unfiltered 2026-12-06 line, by the dated section at the end.
 **Amended:** 2026-12-15 (#2367, ADR 0201): how a line is read across the occupation rule boundary, G0's occupation half as Klas's open question with its run gate, and what D3 and D12 say about the chain's registrations, by the dated section at the end.
+**Amended:** 2026-12-24 (#2365): Klas's answer to G0's occupation half and its follow-up question, which ends run gate 7, by the dated section at the end.
 **Related:** [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) (L8a is its measurement leg) · the base commit `d93236624` (#2371) · PR #2372 (merged 2026-12-01; the follow-up in D12 was gated on it) · #659 (the DPIA of the original-file store) · ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 (the DPIA #659 ruling) · ADR 0071 (deterministic engines, no AI) · ADR 0074 (Invariant 1, the personnummer guard) · ADR 0079 · ADR 0040 · ADR 0009 (not burdened, D3) · ADR 0154 (the merge is the deploy) · CLAUDE.md §9.2, §9.6, §12
 **Measured against:** branch `feat/2365-cv-import-replay` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/nifty-jennings-da25fb`, begun on `d93236624` and brought up to `b91debddc` (`origin/main`) before its first commit; the working tree (staged and modified files) read on 2026-12-01 before any commit of this PR existed, so no head is named. The numbers under *Evidence* are dated, and are the driving session's unless a row says otherwise.
 
@@ -857,6 +858,31 @@ A change of the four groups is security-auditor's to review, as a change of the 
 
 - **No run is allowed by this section.** Every run needs Klas's own GO and the run gates stand, gate 7 among them.
 - G0's occupation half and its follow-up question are Klas's and still open.
+
+## Amendment 2026-12-24 (#2365) — the occupation half of G0 is read against the previous run
+
+Additive. No earlier section is rewritten. Where one says that G0's occupation half or its follow-up question is open, or that gate 7 stands, this section holds instead.
+
+### Klas's answer
+
+The two questions of 2026-12-15 were put to him as one: "Ska yrkesförslagen jämföras med förra körningen, både nu och efter varje senare avsiktlig åtstramning?" He answered on 2026-12-24, word for word: **"Ja, förra körningen"**. (In English: "Yes, the previous run.") It is Ja to G0's occupation half and Ja to the follow-up question. He was told what it costs: a real fault in the occupation proposals can be hidden in the first run after a change.
+
+### The rule
+
+- **Skills are unchanged.** `skillTransitions.nonEmptyToEmpty` above zero is a regression of the release under measure. The runbook calls it G0a.
+- **Occupations.** `occupationTransitions.nonEmptyToEmpty` above the previous line's value plus A is a regression, between two lines on the same side of the occupation boundary. The runbook calls it G0b.
+- **The first line on one side of the boundary** is the new baseline and fires nothing on occupations. The third run is such a line: the head rule (#2419), the source policy (#2421) and the proposal rule (#2502, #2509) all came after the second.
+- **It covers every later change that makes the occupation proposals stricter on purpose,** as long as its PR declares the boundary by the declaration rule of the Amendment of 2026-12-15 (#2418). A narrowing that moves no digest declares nothing, and G0b reads it as a regression.
+
+### Run gates now
+
+Gate 7 ends with this section and is deleted from the runbook. There is no Nej to carry over, because both answers are Ja.
+
+### Outside this change
+
+- **No run is allowed by this section.** The answer is not a GO. Every run needs Klas's own GO, and gates 1 to 6 of the runbook stand.
+- security-auditor's standing Blocker on the replay is unchanged.
+- No replay code, record member or stored column changes.
 
 ## References
 

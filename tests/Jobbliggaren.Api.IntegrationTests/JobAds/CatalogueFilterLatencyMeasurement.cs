@@ -6,6 +6,7 @@ using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
+using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
@@ -58,7 +59,7 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
             + $"{before / 1024 / 1024} MB with one snapshot of {sampler.Current!.Count} ads");
 
         var handler = new GetPublicJobAdCatalogueQueryHandler(sampler, db, taxonomy, clock);
-        var whole = (await handler.Handle(new GetPublicJobAdCatalogueQuery(PublicJobAdFilter.None, 1), ct))
+        var whole = (await handler.Handle(new GetPublicJobAdCatalogueQuery(PublicJobAdFilter.None, JobAdSortBy.PublishedAtDesc, 1), ct))
             .ShouldBeOfType<PublicJobAdCataloguePage.Available>();
         var none = PublicJobAdFilter.None;
         var kommun = none with { Municipality = Widest(whole.Options.Municipalities) };
@@ -69,36 +70,39 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
         var every = new PublicJobAdFilter(
             kommun.Municipality, lan.Region, Remote: true, group.OccupationGroup, employment.EmploymentType, worktime.WorktimeExtent);
 
-        foreach (var (label, filter, inSql) in new (string, PublicJobAdFilter, bool)[]
+        const JobAdSortBy newest = JobAdSortBy.PublishedAtDesc;
+        const JobAdSortBy byLastDay = JobAdSortBy.ExpiresAtAsc;
+        foreach (var (label, filter, sortBy, inSql) in new (string, PublicJobAdFilter, JobAdSortBy, bool)[]
                  {
-                     ("no axis", none, true), ("kommun", kommun, true), ("län", lan, false),
-                     ("distans", none with { Remote = true }, false), ("yrkesgrupp", group, false),
-                     ("anställningsform", employment, true), ("omfattning", worktime, false), ("every axis", every, true),
+                     ("no axis", none, newest, true), ("kommun", kommun, newest, true), ("län", lan, newest, false),
+                     ("distans", none with { Remote = true }, newest, false), ("yrkesgrupp", group, newest, false),
+                     ("anställningsform", employment, newest, true), ("omfattning", worktime, newest, false), ("every axis", every, newest, true),
+                     ("no axis, by last day", none, byLastDay, true), ("anställningsform, by last day", employment, byLastDay, true),
                  })
         {
-            var query = new GetPublicJobAdCatalogueQuery(filter, 1);
+            var query = new GetPublicJobAdCatalogueQuery(filter, sortBy, 1);
             var total = (await handler.Handle(query, ct)).ShouldBeOfType<PublicJobAdCataloguePage.Available>().Rows.TotalCount;
             total.ShouldBeGreaterThan(0, $"the view '{label}' finds ads");
             var (p50, p95) = await JuniorLatencyCorpus.MeasureAsync(() => handler.Handle(query, ct).AsTask(), ct);
             var (memoryP50, memoryP95) = await JuniorLatencyCorpus.MeasureAsync(
-                () => Task.FromResult(sampler.Current!.Select(filter, 0, PublicJobAdCatalogueLimits.PageSize)), ct);
+                () => Task.FromResult(sampler.Current!.Select(filter, sortBy, clock.UtcNow, 0, PublicJobAdCatalogueLimits.PageSize)), ct);
             output.WriteLine($"{label + $" ({total} ads)",-32} handler p50 {p50,6:F1} p95 {p95,6:F1} ms, of which the "
                 + $"snapshot's filter p50 {memoryP50,5:F2} p95 {memoryP95,5:F2} ms");
             if (inSql)
-                await TimeInSqlAsync(db, label, filter, clock.UtcNow, ct);
+                await TimeInSqlAsync(db, label, filter, sortBy, clock.UtcNow, ct);
         }
     }
 
     private async Task TimeInSqlAsync(
-        AppDbContext db, string label, PublicJobAdFilter filter, DateTimeOffset now, CancellationToken ct)
+        AppDbContext db, string label, PublicJobAdFilter filter, JobAdSortBy sortBy, DateTimeOffset now, CancellationToken ct)
     {
         const int calls = 10;
         var samples = new List<double>(calls);
-        await CatalogueFilterInSql.SelectAsync(db, filter, now, 0, PublicJobAdCatalogueLimits.PageSize, ct);
+        await CatalogueFilterInSql.SelectAsync(db, filter, sortBy, now, 0, PublicJobAdCatalogueLimits.PageSize, ct);
         for (var i = 0; i < calls; i++)
         {
             var sw = Stopwatch.StartNew();
-            await CatalogueFilterInSql.SelectAsync(db, filter, now, 0, PublicJobAdCatalogueLimits.PageSize, ct);
+            await CatalogueFilterInSql.SelectAsync(db, filter, sortBy, now, 0, PublicJobAdCatalogueLimits.PageSize, ct);
             samples.Add(sw.Elapsed.TotalMilliseconds);
         }
 
@@ -131,7 +135,7 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
                occupation_group_concept_id, region_concept_id, municipality_concept_id, external_source, external_id,
                employment_type_concept_id, worktime_extent_concept_id)
             SELECT gen_random_uuid(), 'Annons ' || i, repeat('Vi söker en ny kollega. ', 44), 'https://example.com/jobb/' || i,
-              now() - ((i * 7919::bigint % {0}) || ' minutes')::interval, now(), NULL,
+              now() - ((i * 7919::bigint % {0}) || ' minutes')::interval, now(), date_trunc('day', now()) + ((2 + i % 60) || ' days')::interval,
               CASE WHEN i % {0} < {1} THEN 'Active' ELSE 'Archived' END, 'Platsbanken', 'Arbetsgivare ' || (i % 9973), r1 < 0.0151,
               ({2})[1 + floor(power(r2, 2) * cardinality({2}))::int],
               CASE WHEN r3 < 0.0182 THEN NULL ELSE ({3})[p] END,

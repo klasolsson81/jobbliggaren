@@ -7,7 +7,7 @@ import { EDGE_LOG_VERDICT as JUNIOR } from "./junior-it-edge-log-verdicts";
  * values, so they take `/junior`'s verdicts, and through them `/jobb`'s, the same objects.
  */
 export const EDGE_LOG_VERDICT: EdgeLogVerdicts = {
-  ...Object.fromEntries(Object.entries(JUNIOR).filter(([key]) => key !== "sortBy")),
+  ...JUNIOR,
   filter: {
     verdict: "kept",
     reason: "Says that the filter form was opened. Its one value is `on`, so it carries no user content.",

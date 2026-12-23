@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 using Shouldly;
 
@@ -9,7 +10,7 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// The public catalogue's wire (ADR 0176). The web parses each page with strict schemas, so a member the API adds or
 /// drops would answer every catalogue page with a 500, and only in production: the smoke runs against a stub that does
-/// not know the API. These hold the web's keys equal to the API's: the row to <see cref="PublicJobAdSummaryDto"/>, the
+/// not know the API. These hold the web's keys equal to the API's: the row to <see cref="PublicJobAdListRowDto"/>, the
 /// page to the five members <see cref="PagedResult{T}"/> serialises, and the answer to its rows and options (#2394).
 /// </summary>
 public class PublicJobAdCatalogueBoundaryTests
@@ -17,22 +18,22 @@ public class PublicJobAdCatalogueBoundaryTests
     [Fact]
     public void TheWebRowSchemaHasExactlyTheKeysOfTheRow()
     {
-        var schema = WebSource("src", "lib", "dto", "public-job-ad-catalogue.ts");
+        var schema = WebSource("src", "lib", "dto", "public-job-ad-list-row.ts");
 
-        ObjectKeysAfter(schema, "publicJobAdSummarySchema = z").ShouldBe(
-            CamelCased(typeof(PublicJobAdSummaryDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+        ObjectKeysAfter(schema, "publicJobAdListRowSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdListRowDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
     }
 
     [Fact]
     public void TheWebPageSchemaIsTheStrictFiveKeyPagedResult()
     {
         var schema = WebSource("src", "lib", "dto", "public-job-ad-catalogue.ts");
-        schema.ShouldContain("pagedResultWithTotalPages(publicJobAdSummarySchema).strict()",
+        schema.ShouldContain("pagedResultWithTotalPages(publicJobAdListRowSchema).strict()",
             customMessage: "the page schema is no longer the strict five-key form; update this test with it.");
 
         var helpers = WebSource("src", "lib", "dto", "_helpers.ts");
         ObjectKeysAfter(helpers, "export function pagedResultWithTotalPages").ShouldBe(
-            CamelCased(typeof(PagedResult<PublicJobAdSummaryDto>).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+            CamelCased(typeof(PagedResult<PublicJobAdListRowDto>).GetProperties().Select(p => p.Name)), ignoreOrder: true);
     }
 
     // #2394: the options are the schema /junior reads, held to the API's by PublicJuniorItJobAdsBoundaryTests.

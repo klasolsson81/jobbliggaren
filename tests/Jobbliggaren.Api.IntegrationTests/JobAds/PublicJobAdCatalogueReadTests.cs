@@ -5,6 +5,7 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Listing;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Domain.JobAds;
@@ -108,24 +109,28 @@ public sealed class PublicJobAdCatalogueReadTests(SharedPostgresFixture postgres
         page.Items.Select(r => r.Id).ShouldBe([open]);
     }
 
-    // A filter costs the database nothing more: the count and the options come from the snapshot (ADR 0064, rule (d)).
+    // A filter or the other order costs the database nothing more: the count, the order and the options come from the snapshot (ADR 0064, rule (d)).
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Page_TheContentRead_SendsThePageIdsAsOneArrayParameter_AndCarriesThePublicationPredicate(bool filtered)
+    [InlineData(false, JobAdSortBy.PublishedAtDesc)]
+    [InlineData(true, JobAdSortBy.PublishedAtDesc)]
+    [InlineData(false, JobAdSortBy.ExpiresAtAsc)]
+    [InlineData(true, JobAdSortBy.ExpiresAtAsc)]
+    public async Task Page_TheContentRead_SendsThePageIdsAsOneArrayParameter_AndCarriesThePublicationPredicate(
+        bool filtered, JobAdSortBy sortBy)
     {
         await AddAsync(Imported("Ett", Now.AddDays(-1), null, remote: true));
         await AddAsync(Imported("Två", Now.AddDays(-2), null));
         var sampler = await SampledAsync();
         _commands.Clear();
 
-        var page = await PageAsync(sampler, 1, PublicJobAdFilter.None with { Remote = filtered });
+        var page = await PageAsync(sampler, 1, PublicJobAdFilter.None with { Remote = filtered }, sortBy);
 
         page.TotalCount.ShouldBe(filtered ? 1 : 2);
         var content = _commands.Texts.ShouldHaveSingleItem();
         content.ShouldContain("= ANY (");
         content.ShouldContain("external_source");
         content.ShouldContain("expires_at");
+        content.ShouldNotContain("ORDER BY", Case.Insensitive, "the order is the snapshot's");
         content.ShouldNotContain("raw_payload", Case.Insensitive, "the content read projects a narrow row, never the entity");
         content.ShouldNotContain("description", Case.Insensitive);
     }
@@ -138,15 +143,16 @@ public sealed class PublicJobAdCatalogueReadTests(SharedPostgresFixture postgres
         return sampler;
     }
 
-    private async Task<Application.Common.PagedResult<PublicJobAdSummaryDto>> PageAsync(
-        IListedJobAdSnapshotReader reader, int page, PublicJobAdFilter? filter = null)
+    private async Task<Application.Common.PagedResult<PublicJobAdListRowDto>> PageAsync(
+        IListedJobAdSnapshotReader reader, int page, PublicJobAdFilter? filter = null,
+        JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc)
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
         var taxonomy = Substitute.For<ITaxonomyReadModel>();
         taxonomy.GetTreeAsync(Arg.Any<CancellationToken>()).Returns(new TaxonomyTreeDto([], [], [], []));
         var answer = await new GetPublicJobAdCatalogueQueryHandler(reader, db, taxonomy, _clock)
-            .Handle(new GetPublicJobAdCatalogueQuery(filter ?? PublicJobAdFilter.None, page), Ct);
+            .Handle(new GetPublicJobAdCatalogueQuery(filter ?? PublicJobAdFilter.None, sortBy, page), Ct);
         return answer.ShouldBeOfType<PublicJobAdCataloguePage.Available>().Rows;
     }
 

@@ -4,19 +4,18 @@ import { PublicJobAdFilterForm } from "@/components/job-ads/public-job-ad-filter
 import { PublicJobAdFilterSelect } from "@/components/job-ads/public-job-ad-filter-select";
 import type { PublicJobAdOption, PublicJobAdOptions } from "@/lib/dto/public-job-ad-options";
 import type { FilterAxis } from "@/lib/job-ads/job-ad-url-contract";
-import { DEFAULT_JUNIOR_IT_ORDER } from "@/lib/job-ads/junior-it-params";
 import { FILTER_FORM_PARAM } from "@/lib/job-ads/public-catalogue-url";
 import { PUBLIC_FILTER_LISTS, type PublicFilterListName, type PublicFilterQuery } from "@/lib/job-ads/public-filter-lists";
-import { hasPublicFilter, WHOLE_PUBLIC_LIST } from "@/lib/job-ads/public-list-query";
+import { DEFAULT_PUBLIC_LIST_ORDER, hasPublicFilter, WHOLE_PUBLIC_LIST } from "@/lib/job-ads/public-list-query";
 
 const SWEDISH = new Intl.Collator("sv");
 
 /**
- * A public list's filters (#2297, #2394; ADR 0190 D1 items 3 and 4): one GET form inside a native `<details>`, which stays out
+ * A public list's filters and order (#2297, #2394; ADR 0190 D1 items 3 and 4): one GET form inside a native `<details>`, which stays out
  * of the way on a small screen until it is wanted. A choice applies without a button (`PublicJobAdFilterForm`). Without
  * JavaScript the form submits with the button inside `<noscript>`. Ort groups län, kommun and distans, which the list
  * adds together, as `/jobb` does; yrkesgrupp, anställningsform and omfattning narrow it. Every change starts again from
- * the first page, since the form carries no page. `/junior` also has an order to choose; the catalogue has one order.
+ * the first page, since the form carries no page.
  *
  * An option is shown with its number of ads; an option no ad carries is left out unless it is the one chosen, which
  * then reads "(0)" and stays selectable, so the next submission keeps it. Options are in Swedish alphabetical order, so
@@ -51,8 +50,7 @@ export function PublicJobAdFilters({
   const tHero = useTranslations("jobads.ui.heroFilters");
 
   const { href } = PUBLIC_FILTER_LISTS[list];
-  const hasOrder = query.sortBy !== undefined;
-  const summary = hasOrder ? t("summaryWithOrder") : t("summary");
+  const summary = t("summary");
 
   if (options === null) {
     return (
@@ -120,17 +118,15 @@ export function PublicJobAdFilters({
         {select("occupationGroup", tDimension("yrkesgrupp"), tDimension("all"), options.occupationGroups)}
         {select("employmentType", tDimension("anstallningsform"), tDimension("all"), options.employmentTypes)}
         {select("worktimeExtent", tDimension("omfattning"), tDimension("all"), options.worktimeExtents)}
-        {hasOrder && (
-          <div className="jp-sortfield">
-            <label htmlFor={`${list}-sort`} className="jp-sortfield__label">
-              {tToolbar("sortLabel")}
-            </label>
-            <PublicJobAdFilterSelect id={`${list}-sort`} name="sortBy">
-              <option value={DEFAULT_JUNIOR_IT_ORDER}>{tToolbar("sortPublishedDesc")}</option>
-              <option value="ExpiresAtAsc">{tToolbar("sortExpiresAsc")}</option>
-            </PublicJobAdFilterSelect>
-          </div>
-        )}
+        <div className="jp-sortfield">
+          <label htmlFor={`${list}-sort`} className="jp-sortfield__label">
+            {tToolbar("sortLabel")}
+          </label>
+          <PublicJobAdFilterSelect id={`${list}-sort`} name="sortBy">
+            <option value={DEFAULT_PUBLIC_LIST_ORDER}>{tToolbar("sortPublishedDesc")}</option>
+            <option value="ExpiresAtAsc">{tToolbar("sortExpiresAsc")}</option>
+          </PublicJobAdFilterSelect>
+        </div>
       </div>
       <noscript>
         <div className="jp-public-filters__actions">
@@ -152,7 +148,7 @@ export function PublicJobAdFilters({
 
 /** The whole list, in the order the visitor chose. */
 export function clearedHref(list: PublicFilterListName, query: PublicFilterQuery): `/${string}` {
-  return PUBLIC_FILTER_LISTS[list].href({ ...query, ...WHOLE_PUBLIC_LIST, filterForm: false });
+  return PUBLIC_FILTER_LISTS[list].href({ ...query, ...WHOLE_PUBLIC_LIST, sortBy: query.sortBy, filterForm: false });
 }
 
 function shown(options: readonly PublicJobAdOption[], chosen: string | null): PublicJobAdOption[] {

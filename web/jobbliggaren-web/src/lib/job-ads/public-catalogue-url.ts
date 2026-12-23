@@ -1,6 +1,6 @@
 import { absoluteUrl } from "@/lib/site-url";
 import {
-  hasPublicFilter,
+  hasPublicChoice,
   isSameView,
   parsePublicListParams,
   publicListHref,
@@ -17,8 +17,8 @@ export const PUBLIC_CATALOGUE_PATH = "/lediga-jobb" as const;
 /**
  * The key that asks for the filter form on the whole list, `filter=on` (#2394). Production's options are about 290
  * kommuner and 390 occupation groups, which put the page over ADR 0045's document budget, so the whole list is sent
- * without them and fetches this view when the visitor opens the filters. A view with a chosen filter always has the form
- * and leaves the key out.
+ * without them and fetches this view when the visitor opens the filters. A view with a chosen filter or the other
+ * order always has the form and leaves the key out.
  */
 export const FILTER_FORM_PARAM = "filter" as const;
 const FILTER_FORM_VALUE = "on";
@@ -44,16 +44,16 @@ export function parsePublicCatalogueParams(params: RawParams): PublicListParams<
 
 /** Whether the view carries the filter form with its options. */
 export function showsFilterForm(query: PublicCatalogueQuery): boolean {
-  return query.filterForm || hasPublicFilter(query);
+  return query.filterForm || hasPublicChoice(query);
 }
 
 /**
- * A catalogue view's address on the site (#2394): the chosen filter or `filter=on`, then `?sida=n` from page 2. The
+ * A catalogue view's address on the site (#2394): the chosen filter and order or `filter=on`, then `?sida=n` from page 2. The
  * pager, the filter form, the `sida=1` redirect, the canonical and the sitemap entry all come from here, so they cannot
  * differ.
  */
 export function publicCatalogueViewHref(query: PublicCatalogueQuery): `/${string}` {
-  const asksForForm = query.filterForm && !hasPublicFilter(query);
+  const asksForForm = query.filterForm && !hasPublicChoice(query);
   return publicListHref(PUBLIC_CATALOGUE_PATH, query, asksForForm ? { [FILTER_FORM_PARAM]: FILTER_FORM_VALUE } : {});
 }
 
@@ -69,8 +69,8 @@ export function publicCatalogueUrl(page: number): string {
 
 /**
  * Whether search engines may index this view: every page of the whole catalogue and nothing else (ADR 0166 trigger 12,
- * ADR 0176 D14 trigger 1). A filtered view and `filter=on` are `noindex` with no canonical, and so is a member the query
- * gains later, on any value but its default.
+ * ADR 0176 D14 trigger 1). A filtered view, the other order (#2513) and `filter=on` are `noindex` with no canonical, and so
+ * is a member the query gains later, on any value but its default.
  */
 export function isIndexableCatalogueView(query: PublicCatalogueQuery): boolean {
   return isSameView({ ...query, page: WHOLE_CATALOGUE.page }, WHOLE_CATALOGUE);

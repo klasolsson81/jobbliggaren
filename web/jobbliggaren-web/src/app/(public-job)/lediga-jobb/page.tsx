@@ -16,13 +16,13 @@ interface PageProps {
 }
 
 /**
- * The public catalogue, `/lediga-jobb` (ADR 0176): every listed ad, newest first, 20 to a page, narrowed by the six
- * public filters (#2394). One page for everyone: it reads no cookie and no session. Only the keys
+ * The public catalogue, `/lediga-jobb` (ADR 0176): every listed ad, 20 to a page, newest first or by last
+ * application day (#2513), narrowed by the six public filters (#2394). One page for everyone: it reads no cookie and no session. Only the keys
  * `parsePublicCatalogueParams` names are read; every other parameter is ignored and kept out of the canonical. `sida=1` is a
  * 308 to the same view without it, and a value that cannot be one of the keys' is a 404 without asking the API.
  *
- * Every page of the whole catalogue is `index, follow` with its own canonical. A filtered view is `noindex, follow` with
- * no canonical, so the filters add no address to a search engine.
+ * Every page of the whole catalogue is `index, follow` with its own canonical. A view with a filter or
+ * the other order is `noindex, follow` with no canonical, so neither adds an address to a search engine.
  *
  * One read per render (`getPublicJobAdCatalogue` is wrapped in `cache()` and shared with `generateMetadata`). A page
  * the API does not have is a real 404; every other outcome throws and is a 5xx, so an outage never reads as a page

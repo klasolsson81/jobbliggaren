@@ -739,3 +739,24 @@ Klas decided the filters on 2026-11-22 ("Ja, som en egen PR efter /junior-filtre
 **D14.** Trigger 1 has fired and is answered above. It now reads: *a sort, search, employer or further filter parameter on the catalogue, more than one value on an axis, or a filtered view that is indexed.*
 
 **Alternatives.** Filtering in SQL per request was rejected on the measurement (ADR 0064). Sending the options on every page, or only once instead of in both the markup and the payload, was rejected on weight: the best of those was 34 kB.
+
+## Amendment 2026-12-23 (#2513) — D3, D5, D9, F4 and D14: the row shows the last application day, and the list has a second order
+
+D1–D14 and the earlier amendments stand and nothing above is rewritten. The legal re-take is ADR 0166's amendment of the same date.
+
+- **D5, the row has seven members.** `ExpiresAt` joins the six. D5 kept it out of the row; a visitor who chooses among ads needs to know how long they have, and `/junior` has shown it since ADR 0186. The catalogue and `/junior` now answer one type, `PublicJobAdListRowDto`, and the web renders all three public lists with one component, `PublicJobAdList`. An ad without a last day shows none.
+- **The related section keeps six members.** `PublicJobAdSummaryDto` is now that section's own type and lies in its slice. A member added to the catalogue's row therefore no longer reaches the job page.
+- **F4, the order.** Newest first is still the default. F4's rejection of the last application day as *the* order stands, for its own reasons. As a choice the visitor makes, with ads that have no last day placed last, neither reason holds. The orders are `/junior`'s two (`PublicJobAdListOrders`), and the key is `sortBy`, as on `/jobb`.
+- **D3, the snapshot.** Its one read also takes each ad's last publication day. Both orders are built once per snapshot, so a request sorts nothing, and the database still gets one statement per page: the page's own rows by primary key (ADR 0064, rule (d)). A tie keeps the read's id order.
+- **D3, ads that ended since the read are skipped.** Many ads end at the same midnight, and they stand first in the new order. The per-request read drops an ended ad, so without this the first pages would have been empty every night until the next snapshot. The handler's `now` therefore leaves them out of the page, the count and the options' counts, in both orders. `CatalogueFilterParityTests` compares both orders at the read and six minutes after it.
+- **D9, the lede** no longer names an order, because the page can be in either. It names the source and says that the list is updated continuously. The meta description follows it.
+- **D8, `noindex`.** A view in the second order is not the whole list in its default form, so `isIndexableCatalogueView` refuses it without an edit: `noindex, follow` and no canonical.
+- **The form** is the one `/junior` uses, now always with "Sortera", and the disclosure is named "Filtrera och sortera" on both pages.
+
+**The measurement** (`CatalogueFilterLatencyMeasurement`, developer machine, 2026-12-23, the corpus of ADR 0064's amendment of the same date): the whole list by last day takes the handler 1.5 ms at p50 and 2.6 ms at p95, against 2.0 and 2.9 ms newest first. One anställningsform (30 526 ads) by last day takes 5.3 and 9.3 ms. The same two views in SQL had a median of 201 and 188 ms. One read of the listed set took 538 ms, once per five minutes.
+
+**D14.** Trigger 1 has fired for the sort and is answered above. It now reads: *an order beyond newest first and earliest last application day first, a search, an employer or a further filter parameter on the catalogue, more than one value on an axis, or a view with a filter or the second order that is indexed.*
+
+**Alternative.** Sorting in SQL per request was rejected on rule (d): it would be a query over the whole listed set per request, and the measurement above has it at 188 to 201 ms against 2 to 5 ms from the snapshot.
+
+ADR 0176 remains **Accepted**.

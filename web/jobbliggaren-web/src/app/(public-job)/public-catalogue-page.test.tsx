@@ -52,6 +52,7 @@ const row = (n: number, overrides: Partial<Record<string, string | null>> = {}) 
   municipalityName: "Umeå",
   regionName: "Västerbottens län",
   publishedAt: "2026-10-01T08:00:00Z",
+  expiresAt: "2026-10-31T22:59:59Z",
   ...overrides,
 });
 
@@ -110,7 +111,7 @@ beforeEach(() => {
 });
 
 describe("the public catalogue page", () => {
-  it("names itself with the one label the header and footer use, and leads with source and order", async () => {
+  it("names itself with the one label the header and footer use, and leads with the source", async () => {
     getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1), row(2)], 41));
     render(await PublicCataloguePage(props()));
 
@@ -143,7 +144,7 @@ describe("the public catalogue page", () => {
 
   it("renders a row per ad as an h2 with one plain anchor to the job page, the company and the place", async () => {
     getPublicJobAdCatalogue.mockResolvedValue(
-      pageOf([row(1), row(2, { municipalityName: null }), row(3, { municipalityName: null, regionName: null })], 41)
+      pageOf([row(1), row(2, { municipalityName: null, expiresAt: null }), row(3, { municipalityName: null, regionName: null })], 41)
     );
     render(await PublicCataloguePage(props()));
 
@@ -159,6 +160,8 @@ describe("the public catalogue page", () => {
       expect(within(li).getByText(row(i + 1).companyName)).toBeInTheDocument();
       expect(li.querySelector("time")).toHaveAttribute("datetime", row(i + 1).publishedAt);
     }
+    expect(rows[0]!.textContent).toContain(`${sv.publicjob.catalogue.lastApplication} 31 okt. 2026`);
+    expect(rows[1]!.textContent, "an ad without a last day shows none").not.toContain(sv.publicjob.catalogue.lastApplication);
     expect(within(rows[0]!).getByText("Umeå")).toBeInTheDocument();
     expect(within(rows[1]!).getByText("Västerbottens län")).toBeInTheDocument();
     expect(within(rows[2]!).queryByText(/län|Umeå/)).toBeNull();
@@ -299,7 +302,7 @@ describe("the public catalogue's filters (#2394)", () => {
     expect(router.replace).toHaveBeenCalledTimes(1);
   });
 
-  it("offers the six filters in a plain GET form with no order, whose own key keeps the form after the last clear", async () => {
+  it("offers the six filters and the order in a plain GET form, whose own key keeps the form after the last clear", async () => {
     getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1)], 42270));
     const { container } = render(await PublicCataloguePage(filteredBy({ filter: "on" })));
 
@@ -315,6 +318,11 @@ describe("the public catalogue's filters (#2394)", () => {
       "occupationGroup",
       "employmentType",
       "worktimeExtent",
+      "sortBy",
+    ]);
+    expect(optionsIn("Sortera")).toEqual([
+      ["PublishedAtDesc", sv.jobads.ui.toolbar.sortPublishedDesc],
+      ["ExpiresAtAsc", sv.jobads.ui.toolbar.sortExpiresAsc],
     ]);
     expect(container.querySelector("details")).toHaveAttribute("open");
     expect(screen.queryByRole("link", { name: sv.publicjob.filters.clear })).toBeNull();
@@ -370,6 +378,38 @@ describe("the public catalogue's filters (#2394)", () => {
     expect(router.replace).toHaveBeenLastCalledWith("/lediga-jobb?filter=on", { scroll: false });
   });
 
+  it("sorts by the last day to apply: asks the API, opens the form, and keeps the order in the pager and past a clear", async () => {
+    getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1)], 100, 2));
+    const { container, unmount } = render(await PublicCataloguePage(filteredBy({ sortBy: "ExpiresAtAsc", sida: "2" })));
+
+    expect(getPublicJobAdCatalogue).toHaveBeenCalledWith(query({ sortBy: "ExpiresAtAsc", page: 2 }));
+    expect(container.querySelector("details")).toHaveAttribute("open");
+    expect(screen.getByLabelText<HTMLSelectElement>("Sortera").value).toBe("ExpiresAtAsc");
+    // An order is not a filter, so there is nothing to clear.
+    expect(screen.queryByRole("link", { name: sv.publicjob.filters.clear })).toBeNull();
+    const pager = within(screen.getByRole("navigation"));
+    expect(pager.getByRole("link", { name: /Nästa/ })).toHaveAttribute("href", "/lediga-jobb?sortBy=ExpiresAtAsc&sida=3");
+    unmount();
+
+    render(await PublicCataloguePage(filteredBy({ sortBy: "ExpiresAtAsc", municipality: GBG, sida: "2" })));
+    expect(screen.getByRole("link", { name: sv.publicjob.filters.clear })).toHaveAttribute(
+      "href",
+      "/lediga-jobb?sortBy=ExpiresAtAsc"
+    );
+  });
+
+  it("applies the order by itself, and keeps the form when the default comes back", async () => {
+    getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1)], 100));
+    const { rerender } = render(await PublicCataloguePage(filteredBy({ filter: "on" })));
+
+    fireEvent.change(screen.getByLabelText("Sortera"), { target: { value: "ExpiresAtAsc" } });
+    expect(router.push).toHaveBeenLastCalledWith("/lediga-jobb?sortBy=ExpiresAtAsc", { scroll: false });
+
+    rerender(await PublicCataloguePage(filteredBy({ sortBy: "ExpiresAtAsc" })));
+    fireEvent.change(screen.getByLabelText("Sortera"), { target: { value: "PublishedAtDesc" } });
+    expect(router.replace).toHaveBeenLastCalledWith("/lediga-jobb?filter=on", { scroll: false });
+  });
+
   it("moves focus on a page turn within a filtered view, and not when the filter changes", async () => {
     getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1)], 200, 5));
     const { rerender } = render(await PublicCataloguePage(filteredBy({ filter: "on", sida: "5" })));
@@ -410,11 +450,11 @@ describe("the public catalogue's filters (#2394)", () => {
     expect(container.querySelector("form")).toBeNull();
   });
 
-  it("sends sida=1 on with the filter kept, and ignores a key it does not read", async () => {
+  it("sends sida=1 on with the filter and the order kept, and ignores a key it does not read", async () => {
     await expect(
       PublicCataloguePage(filteredBy({ municipality: GBG, sida: "1", sortBy: "ExpiresAtAsc", q: "x" }))
     ).rejects.toMatchObject({
-      digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/lediga-jobb\?municipality=PVZL_BQT_XtL;308;/),
+      digest: expect.stringMatching(/^NEXT_REDIRECT;replace;\/lediga-jobb\?municipality=PVZL_BQT_XtL&sortBy=ExpiresAtAsc;308;/),
     });
     expect(getPublicJobAdCatalogue).not.toHaveBeenCalled();
   });
@@ -422,6 +462,8 @@ describe("the public catalogue's filters (#2394)", () => {
   const refused: ReadonlyArray<Record<string, string | string[]>> = [
     { distans: "true" },
     { filter: "open" },
+    { sortBy: "Relevance" },
+    { sortBy: ["ExpiresAtAsc", "ExpiresAtAsc"] },
     { municipality: [GBG, GBG] },
     ...FILTER_AXES.map((axis) => ({ [axis]: "Göteborg" })),
   ];
@@ -434,9 +476,9 @@ describe("the public catalogue's filters (#2394)", () => {
 });
 
 describe("the public catalogue's metadata", () => {
-  it("keeps every filtered view out of the index, with no canonical and no address in the preview", async () => {
+  it("keeps every filtered or sorted view out of the index, with no canonical and no address in the preview", async () => {
     getPublicJobAdCatalogue.mockResolvedValue(pageOf([row(1)], 100));
-    for (const [key, value] of Object.entries({ ...EVERY_FILTER, filter: "on" })) {
+    for (const [key, value] of Object.entries({ ...EVERY_FILTER, filter: "on", sortBy: "ExpiresAtAsc" })) {
       const metadata = await generateMetadata(filteredBy({ [key]: value }));
       expect(metadata.robots, key).toEqual({ index: false, follow: true });
       expect(metadata.alternates, key).toBeUndefined();

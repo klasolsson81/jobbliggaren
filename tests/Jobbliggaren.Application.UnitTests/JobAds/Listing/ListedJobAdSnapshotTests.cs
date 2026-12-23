@@ -1,4 +1,6 @@
 using Jobbliggaren.Application.JobAds.Listing;
+using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Domain.JobAds;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobAds.Listing;
@@ -95,6 +97,49 @@ public class ListedJobAdSnapshotTests
 
         snapshot.CatalogueOrder.ShouldBe([later.Id, .. inIdOrder]);
     }
+
+    [Fact]
+    public void Select_ByLastDay_IsSoonestFirst_TiesInTheReadsIdOrder_AndAdsWithoutOneLast()
+    {
+        ListedJobAdRow[] inIdOrder =
+        [
+            new(Id('1', 1), AsOf.AddDays(-1)),
+            new(Id('2', 2), AsOf.AddDays(-3), AsOf.AddDays(2)),
+            new(Id('9', 3), AsOf.AddDays(-2), AsOf.AddDays(2)),
+            new(Id('a', 4), AsOf.AddDays(-4)),
+            new(Id('f', 5), AsOf.AddDays(-5), AsOf.AddDays(1)),
+        ];
+
+        var selection = ListedJobAdSnapshot.Create(AsOf, inIdOrder)
+            .Select(PublicJobAdFilter.None, JobAdSortBy.ExpiresAtAsc, AsOf, skip: 0, take: 20);
+
+        selection.Ids.ShouldBe([Id('f', 5), Id('2', 2), Id('9', 3), Id('1', 1), Id('a', 4)]);
+        selection.Count.ShouldBe(5);
+    }
+
+    [Theory]
+    [InlineData(JobAdSortBy.PublishedAtDesc)]
+    [InlineData(JobAdSortBy.ExpiresAtAsc)]
+    public void Select_AnAdIsInItsLastInstant_AndOneTickLaterInNeitherThePageNorACount(JobAdSortBy sortBy)
+    {
+        var lastInstant = AsOf.AddMinutes(1);
+        var ending = new ListedJobAdRow(Id('1', 1), AsOf, lastInstant, Remote: true);
+        var open = new ListedJobAdRow(Id('2', 2), AsOf, Remote: true);
+        var snapshot = ListedJobAdSnapshot.Create(AsOf, [ending, open]);
+
+        var before = snapshot.Select(PublicJobAdFilter.None, sortBy, lastInstant, skip: 0, take: 20);
+        var after = snapshot.Select(PublicJobAdFilter.None, sortBy, lastInstant.AddTicks(1), skip: 0, take: 20);
+
+        before.Ids.ShouldBe([ending.Id, open.Id]);
+        (before.Count, before.Options.Remote).ShouldBe((2, 2));
+        after.Ids.ShouldBe([open.Id]);
+        (after.Count, after.Options.Remote).ShouldBe((1, 1));
+    }
+
+    [Fact]
+    public void Select_AnOrderThePublicListsDoNotOffer_Throws() =>
+        Should.Throw<ArgumentOutOfRangeException>(() => ListedJobAdSnapshot.Create(AsOf, [])
+            .Select(PublicJobAdFilter.None, JobAdSortBy.Relevance, AsOf, skip: 0, take: 20));
 
     [Fact]
     public void CatalogueOrder_HoldsExactlyTheIdsOfTheParts_AndCountIsTheirNumber()

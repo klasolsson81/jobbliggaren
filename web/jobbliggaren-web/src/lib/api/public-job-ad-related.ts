@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { env } from "@/lib/env";
 import { parseResponse } from "@/lib/dto/_helpers";
-import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-catalogue";
+import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-related";
 import { publicJobAdRelatedSchema } from "@/lib/dto/public-job-ad-related";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
 import { isValidId } from "@/lib/validation/guid";

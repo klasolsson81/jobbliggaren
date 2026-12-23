@@ -3,13 +3,13 @@ import { SITE_URL } from "@/lib/site-url";
 import { FILTER_AXES } from "./job-ad-url-contract";
 import {
   DEFAULT_JUNIOR_IT_QUERY,
-  JUNIOR_IT_ORDERS,
   isIndexableJuniorItView,
   juniorItHref,
   parseJuniorItParams,
   publicJuniorUrl,
   type JuniorItQuery,
 } from "./junior-it-params";
+import { PUBLIC_LIST_ORDERS } from "./public-list-query";
 
 const KOMMUN = "PVZL_BQT_XtL";
 const query = (changes: Partial<JuniorItQuery> = {}): JuniorItQuery => ({ ...DEFAULT_JUNIOR_IT_QUERY, ...changes });
@@ -31,7 +31,7 @@ describe("isIndexableJuniorItView", () => {
     expect(isIndexableJuniorItView(DEFAULT_JUNIOR_IT_QUERY)).toBe(true);
     for (const axis of FILTER_AXES) expect(isIndexableJuniorItView(query({ [axis]: KOMMUN })), axis).toBe(false);
     expect(isIndexableJuniorItView(query({ remote: true }))).toBe(false);
-    for (const sortBy of JUNIOR_IT_ORDERS.filter((order) => order !== "PublishedAtDesc")) {
+    for (const sortBy of PUBLIC_LIST_ORDERS.filter((order) => order !== "PublishedAtDesc")) {
       expect(isIndexableJuniorItView(query({ sortBy })), sortBy).toBe(false);
     }
     for (const page of [2, 7]) expect(isIndexableJuniorItView(query({ page })), String(page)).toBe(false);

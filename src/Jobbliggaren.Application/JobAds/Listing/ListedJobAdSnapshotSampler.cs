@@ -67,6 +67,7 @@ public sealed partial class ListedJobAdSnapshotSampler : IListedJobAdSnapshotRea
             .Select(j => new ListedJobAdRow(
                 j.Id.Value,
                 j.PublishedAt,
+                j.ExpiresAt,
                 j.MunicipalityConceptId,
                 j.RegionConceptId,
                 j.Remote,

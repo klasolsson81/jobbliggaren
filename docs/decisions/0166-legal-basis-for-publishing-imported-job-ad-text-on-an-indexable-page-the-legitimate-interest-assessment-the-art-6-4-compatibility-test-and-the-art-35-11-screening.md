@@ -2118,3 +2118,55 @@ D1–D11 and the earlier amendments stand and nothing above is rewritten. `/ledi
 Her conditions for the signature were the text changes in this amendment, Klas's yes, the ninth addendum in place, and tests for all three groups with `ci` green. All were met on 2026-12-23, with `ci` green at `643f1f48d`.
 
 ADR 0166 remains **Accepted**. This amendment is **Accepted**: approved by Klas and signed by `security-auditor` 2026-12-23.
+
+## Amendment 2026-12-23 (#2513) — the D10 re-take for the catalogue's last application day and its second order: triggers 10 and 12
+
+D1–D11 and the earlier amendments stand and nothing above is rewritten. Each row of `/lediga-jobb` shows the ad's last application day, and the list can be ordered by it, as `/junior`'s can. Trigger 10 names "a catalogue row member outside the six" and trigger 12 "a sort", so both fire, and the conclusion is withdrawn for the catalogue until it is taken again here. The job page, the sitemap, the related section, the application link and the junior list keep theirs.
+
+**What changes.**
+- The row has a seventh member, `expiresAt`: the day the source stops publishing the ad, which the page labels "Sista ansökningsdag". It is the same type as `/junior`'s row. The job page already shows the value, and so does `/junior` for its ads.
+- There are two orders: newest first, which stays the default, and earliest last application day first, with ads that have none last.
+- The listed-ad snapshot in memory also holds each ad's last publication day, because the second order is taken from it. Nothing new is stored.
+- An ad whose last day has passed since the snapshot's read is left out of the list, the count and the options' counts at once. Before, a count could hold it until the next read.
+
+**What does not change.** No free text, no employer key, no filter, option, count or order by employer, and the three groups in `OccupationGroupsWithoutPublicFilter` stay out. The row's content is read live through `JobAdPublication.IsListed`. The related section's row keeps its six members.
+
+**D4, the weights.**
+- **W1: unchanged.** A date is not free text.
+- **W2: unchanged.** The order puts no employer forward: it reads one date and nothing about who advertises. Every view in the second order is `noindex, follow` with no canonical, and the rows stay in the `data-nosnippet` block.
+- **W4: unchanged.** Title, description and preview carry no row, no date, no count and no chosen order.
+- **W5: unchanged in kind, and cheaper.** What the change adds:
+  1. The last day of every listed ad can be read in one walk of the catalogue. Before, it took one job-page read per ad, except for the ads on `/junior`. A reader who saw an ad and later misses it can tell that it left before its last day, and a saved copy of the list allows the same comparison later.
+  2. Ads that reached their last day no longer leave a gap on a page. A page with fewer rows than its count calls for therefore means that an ad left early, for whatever reason, since the snapshot's read.
+
+  What does not change: an early departure alone is not the signal, because employers also end ads early (the Amendment 2026-11-19). Nothing on the site says which cause it was, and an ended and an erased ad give the identical 410. Only a drop that is early relative to Arbetsförmedlingen carries the signal. An erased ad is absent from its page at once, and a count can hold it for at most 15 minutes. Leaving the ended ads in would empty the first pages of the second order every night and would not remove the inference. Erasures to 2026-12-07: 0. R-842-9 stays Med × Med. *Left:* the inference.
+
+**What a visitor's choice reveals.** An order says nothing about the person who chose it. The edge keeps `sortBy` in its log lines with the verdict it has for `/jobb` and `/junior`, pinned by `public-catalogue-edge-log-inventory.test.ts`.
+
+**D5, the safeguards,** each with its pin:
+- The row's members: `PublicJobAdListRowDtoContractTests`, the wire test in `PublicJobAdCatalogueEndpointTests`, and `PublicJobAdCatalogueBoundaryTests`, which holds the web's strict schema equal to the type. The related section's six: `PublicJobAdSummaryDtoContractTests` and `PublicJobAdRelatedBoundaryTests`.
+- Order, membership and counts from the snapshot, equal to the shared composition in both orders, also after ads have ended: `CatalogueFilterParityTests`.
+- No other order: `PublicJobAdListOrders`, read by the validators of both lists.
+- `noindex` by construction: `isIndexableCatalogueView` is equality with the whole list in its default order, pinned by `public-catalogue-url.test.ts`, `public-catalogue-page.test.tsx` and the HTTP smoke.
+
+**D7: no change** to the notice or the policy: neither names the row's values or the list's order.
+
+**D8: a tenth addendum to DPIA #456 §8-B,** and not a new full DPIA. The third addendum says that the catalogue carries no deadline and no sort, and the ninth that the row keeps its six values. Neither is true from the merge. R-842-9 stays Med × Med and R-842-10 Low × Med. No prior consultation with IMY is owed.
+
+**D11: not taken again.** The change publishes no ad, name or text that the catalogue does not already list.
+
+**D10. In trigger 10,** "outside the six" is replaced by *outside the seven of `PublicJobAdListRowDto` (`id`, `title`, `companyName`, `municipalityName`, `regionName`, `publishedAt`, `expiresAt`)*. The rest of trigger 10 stands. Trigger 15 keeps the related row's six.
+
+**D10. Trigger 12 is replaced by:** *Catalogue membership, order, count or an option's count from anything other than the listed-ad snapshot that serves the sitemap, within its bound, less the ads whose last publication day in that snapshot has passed at the request. Also any of these: an order other than newest first and earliest last application day first; a search; a filter on the catalogue beyond kommun, län, distans, yrkesgrupp, anställningsform and omfattning with one value each; an option, a count, a filter or an order by employer; a filter or an option for Personliga assistenter, Elevassistenter or Behandlingsassistenter och socialpedagoger m.fl., or a group taken out of `OccupationGroupsWithoutPublicFilter`; a view with a chosen filter, `filter=on` or an order other than newest first that is not `noindex`, has a canonical or is in the sitemap; a chosen value or order in the page's title, meta, OpenGraph or Twitter tags, in a store, in an analytics event or in a log, except a key that the edge keeps in its log lines under the verdict recorded for it on 2026-12-23. A place or an occupation as a path is a new public page, which is trigger 1.* The exception for the edge log states what #2394 already accepted, and widens nothing.
+
+Triggers 1, 8, 9, 11, 15, 21 and 22 were read and do not fire: no new page; the sitemap still gets ids only, from the same snapshot; content is still read live; the related row keeps its six members and the junior row its seven; and the junior list's read is unchanged.
+
+**Sign-off**
+
+**Controller approval:** Klas Olsson, 2026-12-23. Asked whether he approves the look of the page, its two changed texts, this amendment and the tenth DPIA addendum, so that the change goes to production, he answered: "Ja, jag godkänner".
+
+**Signature:** `security-auditor`, 2026-12-23, on PR [#2515](https://github.com/klasolsson81/jobbliggaren/pull/2515) at `c46a492ed` plus the text changes in her report: signs this amendment for the catalogue's seven-member row and its two orders, with D10 triggers 10 and 12 as worded here, read with the tenth addendum to DPIA #456 §8-B. Her signature of the same day for #2394 lapsed by its own words when these triggers fired. She renews it for the six filters with the three groups withheld, and renews her earlier signatures for the scopes this change leaves alone. It does not cover the Amendment 2026-10-11 (Art. 9), which remains the controller's decision; that finding keeps its grade. It lapses with any D10 trigger that fires after it.
+
+Her conditions were the text changes in this amendment, the tenth addendum in place, Klas's yes, and `ci` green at the final head. The first three were met on 2026-12-23, with `ci` green at `928b0be0e`; the merge itself waits for `ci` on the commit that adds this sign-off.
+
+ADR 0166 remains **Accepted**. This amendment is **Accepted**: approved by Klas and signed by `security-auditor` 2026-12-23.

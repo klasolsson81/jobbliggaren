@@ -43,7 +43,6 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad-filter-form.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filter-select.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filters.tsx"),
-  resolve(SRC, "components/job-ads/public-junior-it-job-ad-list.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-list.tsx"),
   resolve(SRC, "components/job-ads/strip-bounce-marker.tsx"),
   resolve(SRC, "lib/api/public-job-ad.ts"),
@@ -140,7 +139,7 @@ describe("(public-job) route group", () => {
     expect(page).toMatch(/robots: \{ index: canonical !== null, follow: true \}/);
     expect(page).toMatch(/robots: \{ index: false, follow: true \}/);
     expect(page).not.toMatch(/index: true/);
-    const rows = read(resolve(SRC, "components/job-ads/public-junior-it-job-ad-list.tsx"));
+    const rows = read(resolve(SRC, "components/job-ads/public-job-ad-list.tsx"));
     expect(rows).not.toMatch(/from "next\/link"/);
     const list = read(resolve(SRC, "components/job-ads/public-junior-it-list.tsx"));
     expect(list).toMatch(/prefetch=\{false\}/);

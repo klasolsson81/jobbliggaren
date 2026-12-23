@@ -24,6 +24,7 @@ const ROW = {
   municipalityName: "Umeå",
   regionName: "Västerbottens län",
   publishedAt: "2026-10-01T08:00:00+00:00",
+  expiresAt: null,
 };
 const ROWS = { items: [ROW], totalCount: 41, page: 2, pageSize: 20, totalPages: 3 };
 const OPTIONS = {
@@ -71,7 +72,7 @@ describe("getPublicJobAdCatalogue", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const [url, init] = fetchMock.mock.calls[0] ?? [];
-    expect(url).toBe("http://backend.test/api/v1/public/job-ads/catalogue?page=2");
+    expect(url).toBe("http://backend.test/api/v1/public/job-ads/catalogue?sortBy=PublishedAtDesc&page=2");
     expect(init?.cache).toBe("no-store");
     expect(init?.redirect).toBe("manual");
     expect(init?.signal).toBeInstanceOf(AbortSignal);
@@ -101,7 +102,7 @@ describe("getPublicJobAdCatalogue", () => {
     expect(await getPublicJobAdCatalogue(page(1))).toEqual({ kind: "unavailable" });
   });
 
-  it("reads a row with a member beyond the six as unavailable, and logs no value from it", async () => {
+  it("reads a row with a member beyond the seven as unavailable, and logs no value from it", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
     fetchMock.mockResolvedValue(json({ ...PAGE, rows: { ...ROWS, items: [{ ...ROW, description: SENTINEL_NAME }] } }));
 
@@ -120,7 +121,7 @@ describe("getPublicJobAdCatalogue", () => {
     expect(await getPublicJobAdCatalogue(page(1))).toEqual({ kind: "unavailable" });
   });
 
-  it("sends the chosen filter with the page, distans as remote=true, and nothing for an axis without a value (#2394)", async () => {
+  it("sends the chosen filter with the order and the page, distans as remote=true, and nothing for an axis without a value (#2394)", async () => {
     fetchMock.mockResolvedValue(json(PAGE));
     await getPublicJobAdCatalogue({
       occupationGroup: "Q5DF_juj_8do",
@@ -129,11 +130,12 @@ describe("getPublicJobAdCatalogue", () => {
       employmentType: "PFZr_Syz_cUq",
       worktimeExtent: "6YE1_gAC_R2G",
       remote: true,
+      sortBy: "ExpiresAtAsc",
       page: 2,
     });
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe(
-      "http://backend.test/api/v1/public/job-ads/catalogue?page=2&occupationGroup=Q5DF_juj_8do&region=CifL_Rzy_Mku" +
+      "http://backend.test/api/v1/public/job-ads/catalogue?sortBy=ExpiresAtAsc&page=2&occupationGroup=Q5DF_juj_8do&region=CifL_Rzy_Mku" +
         "&employmentType=PFZr_Syz_cUq&worktimeExtent=6YE1_gAC_R2G&remote=true"
     );
   });

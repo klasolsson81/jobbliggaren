@@ -12,12 +12,12 @@
   "notices": {
     "mailPaused": "Not sent while email notifications are off.",
     "matchesTitle": "Matches",
-    "matchOffWhere": "You turn matching off under <matchning>Matching</matchning>.",
+    "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>.",
     "followTitle": "Companies you follow"
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",
-    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and strong matches in a summary while matching is on, and new ads from companies you follow if you have chosen that. You choose which emails you get. You can turn this off at any time.",
+    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and strong matches in a summary while the watch for new job ads is on, and new ads from companies you follow if you have chosen that. You choose which emails you get. You can turn this off at any time.",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",
@@ -26,8 +26,8 @@
     }
   },
   "backgroundMatch": {
-    "toggleLabel": "Match new job ads for me",
-    "toggleDescription": "Turning this on means you consent to us matching new job ads against your profile and showing the matches in the app. You can turn this off at any time.",
+    "toggleLabel": "Watch new job ads for me",
+    "toggleDescription": "Turning this on means you consent to us matching new job ads against your profile, saving the ones that fit in the list My matches and showing them under Notifications. You can turn this off at any time, and the list is then deleted right away. The number of matching job ads on the Overview is not affected.",
     "topMatchLabel": "Top matches by email",
     "topMatchDescription": "Right away when a new job ad arrives.",
     "summaryLabel": "Summary by email",
@@ -63,7 +63,7 @@
     "action": "Log out"
   },
   "matchConsent": {
-    "title": "Matching new job ads"
+    "title": "Watching new job ads"
   },
   "matchPrefs": {
     "title": "Matching",

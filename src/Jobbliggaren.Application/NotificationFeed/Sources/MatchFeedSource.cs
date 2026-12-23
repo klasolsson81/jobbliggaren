@@ -15,7 +15,7 @@ namespace Jobbliggaren.Application.NotificationFeed.Sources;
 ///
 /// <para>
 /// <b>Who gets this source (ADR 0162 D6, security V1):</b> match rows are produced under the background-match
-/// consent, and a withdrawal leaves them in place. The bell is a notification surface, so it reads this source only
+/// consent, and a withdrawal deletes them (ADR 0208). The gate stands on its own beside that: the source is read only
 /// while <see cref="NotificationFeedGate.Matches"/> holds: the consent AND the user's own switch for matches. Without
 /// either the source says nothing and reads no row. The gate is the source's, not the set's: <c>/matchningar</c> and
 /// the count keep reading the rows (security-auditor, #1666 form round).

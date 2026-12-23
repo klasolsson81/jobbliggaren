@@ -77,19 +77,20 @@ public class JobSeekerNotificationConsentTests
     }
 
     [Fact]
-    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAtAndKeepsOriginalConsentAt()
+    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_ClearsWithdrawnAtAndStampsTheNewGrant()
     {
+        // ADR 0208: the matches stored from now on rest on this grant, not on the withdrawn one (Art. 7(1)).
         var seeker = NewSeeker();
-        var firstEnable = Later(1);
-        seeker.UpdateNotificationConsent(enabled: true, firstEnable);
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
         seeker.UpdateNotificationConsent(enabled: false, Later(4));
 
-        seeker.UpdateNotificationConsent(enabled: true, Later(8));
+        var secondEnable = Later(8);
+        seeker.UpdateNotificationConsent(enabled: true, secondEnable);
 
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
-        prefs.NotificationConsentAt.ShouldBe(firstEnable.UtcNow);
+        prefs.NotificationConsentAt.ShouldBe(secondEnable.UtcNow);
     }
 
     [Fact]
@@ -285,5 +286,65 @@ public class JobSeekerNotificationConsentTests
 
         seeker.LastSeenMatchesAt.ShouldBe(at.UtcNow);
         seeker.UpdatedAt.ShouldBe(updatedAfterFirst, "equal watermark is a no-op — no spurious UpdatedAt churn");
+    }
+
+    // ---------------------------------------------------------------
+    // ADR 0208 (#2138) — the kept withdrawal and the cleared scan watermark
+    // ---------------------------------------------------------------
+
+    [Fact]
+    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_KeepsTheWithdrawalAsTheLatestOne()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.Preferences.NotificationConsentLastWithdrawnAt.ShouldBeNull();
+
+        seeker.UpdateNotificationConsent(enabled: false, Later(4));
+        seeker.Preferences.NotificationConsentLastWithdrawnAt.ShouldBe(Later(4).UtcNow);
+
+        seeker.UpdateNotificationConsent(enabled: true, Later(8));
+        seeker.Preferences.NotificationConsentWithdrawnAt.ShouldBeNull();
+        seeker.Preferences.NotificationConsentLastWithdrawnAt.ShouldBe(Later(4).UtcNow);
+
+        seeker.UpdateNotificationConsent(enabled: true, Later(9));
+        seeker.Preferences.NotificationConsentLastWithdrawnAt.ShouldBe(Later(4).UtcNow);
+    }
+
+    [Fact]
+    public void UpdateNotificationConsent_SecondWithdrawal_MovesTheLatestWithdrawal()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateNotificationConsent(enabled: false, Later(2));
+        seeker.UpdateNotificationConsent(enabled: true, Later(3));
+
+        seeker.UpdateNotificationConsent(enabled: false, Later(5));
+
+        seeker.Preferences.NotificationConsentLastWithdrawnAt.ShouldBe(Later(5).UtcNow);
+    }
+
+    [Fact]
+    public void UpdateNotificationConsent_ReEnableAfterWithdrawal_ClearsTheScanWatermark()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.AdvanceMatchScan(Later(2).UtcNow, Later(2));
+        seeker.UpdateNotificationConsent(enabled: false, Later(4));
+
+        seeker.UpdateNotificationConsent(enabled: true, Later(8));
+
+        seeker.LastMatchScanAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void UpdateNotificationConsent_EnableWhenAlreadyEnabled_KeepsTheScanWatermark()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.AdvanceMatchScan(Later(2).UtcNow, Later(2));
+
+        seeker.UpdateNotificationConsent(enabled: true, Later(3));
+
+        seeker.LastMatchScanAt.ShouldBe(Later(2).UtcNow);
     }
 }

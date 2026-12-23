@@ -235,11 +235,12 @@ public class JobSeekerNotificationMailConsentTests
         after.NotificationMailConsentCarriedOverAt.ShouldBeNull();
     }
 
-    // T4: the helper the three consents share leaves rows 7 and 8 with the stamps they had before #2413.
+    // T4: each purpose consent keeps its own stamps through the helper the three consents share. They differ in one: a
+    // new grant after a withdrawal is stamped anew for the background match (ADR 0208), not for the followed companies.
     [Theory]
     [MemberData(nameof(EveryLifecycleStateAndDirectionWithItsStamps))]
     public void EitherPurposeConsent_ThroughTheSharedStampHelper_KeepsItsOwnArt7Semantics(
-        Lifecycle before, bool enabled, int? consentAtHour, int? withdrawnAtHour)
+        Lifecycle before, bool enabled, int? matchConsentAtHour, int? followConsentAtHour, int? withdrawnAtHour)
     {
         var seeker = NewSeeker();
         Apply(before, seeker.UpdateNotificationConsent, fromHour: 1);
@@ -249,28 +250,27 @@ public class JobSeekerNotificationMailConsentTests
         seeker.UpdateNotificationConsent(enabled, act);
         seeker.UpdateFollowedCompanyNotificationConsent(enabled, act);
 
-        var consentAt = consentAtHour is { } granted ? Later(granted).UtcNow : (DateTimeOffset?)null;
-        var withdrawnAt = withdrawnAtHour is { } withdrawn ? Later(withdrawn).UtcNow : (DateTimeOffset?)null;
+        static DateTimeOffset? At(int? hour) => hour is { } h ? Later(h).UtcNow : null;
         var prefs = seeker.Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBe(enabled);
         prefs.FollowedCompanyNotificationsEnabled.ShouldBe(enabled);
-        prefs.NotificationConsentAt.ShouldBe(consentAt);
-        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(consentAt);
-        prefs.NotificationConsentWithdrawnAt.ShouldBe(withdrawnAt);
-        prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(withdrawnAt);
+        prefs.NotificationConsentAt.ShouldBe(At(matchConsentAtHour));
+        prefs.FollowedCompanyNotificationConsentAt.ShouldBe(At(followConsentAtHour));
+        prefs.NotificationConsentWithdrawnAt.ShouldBe(At(withdrawnAtHour));
+        prefs.FollowedCompanyNotificationConsentWithdrawnAt.ShouldBe(At(withdrawnAtHour));
     }
 
     // The lifecycle runs from hour 1 (grant 1, withdrawal 2, second grant 3) and the act is at hour 8.
-    public static TheoryData<Lifecycle, bool, int?, int?> EveryLifecycleStateAndDirectionWithItsStamps() => new()
+    public static TheoryData<Lifecycle, bool, int?, int?, int?> EveryLifecycleStateAndDirectionWithItsStamps() => new()
     {
-        { Lifecycle.NeverGranted, false, null, null },
-        { Lifecycle.NeverGranted, true, 8, null },
-        { Lifecycle.Granted, false, 1, 8 },
-        { Lifecycle.Granted, true, 1, null },
-        { Lifecycle.Withdrawn, false, 1, 2 },
-        { Lifecycle.Withdrawn, true, 1, null },
-        { Lifecycle.GrantedAgain, false, 1, 8 },
-        { Lifecycle.GrantedAgain, true, 1, null },
+        { Lifecycle.NeverGranted, false, null, null, null },
+        { Lifecycle.NeverGranted, true, 8, 8, null },
+        { Lifecycle.Granted, false, 1, 1, 8 },
+        { Lifecycle.Granted, true, 1, 1, null },
+        { Lifecycle.Withdrawn, false, 1, 1, 2 },
+        { Lifecycle.Withdrawn, true, 8, 1, null },
+        { Lifecycle.GrantedAgain, false, 3, 1, 8 },
+        { Lifecycle.GrantedAgain, true, 3, 1, null },
     };
 
     // D6: a withdrawal keeps every delivery choice, so a later grant brings the mail types back as the user left them.

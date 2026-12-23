@@ -83,12 +83,13 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
 
     private static readonly string[] RetiredKeys = ["EmailNotifications", "WeeklySummary", RetiredMailPauseKey];
 
-    // The keys a writer from before #2413 emitted: the current writer's, less the e-mail consent's and less those added
-    // after that writer, plus the retired pause key.
+    // The keys a writer from before #2413 emitted: the current writer's, less the e-mail consent's, less the kept
+    // withdrawal (#2138) and less those added after that writer, plus the retired pause key.
     private static IEnumerable<string> KeysOfAWriterBefore2413(params string[] addedSince) =>
         typeof(Preferences).GetConstructors().Single().GetParameters()
             .Select(parameter => parameter.Name!)
-            .Where(name => !MailConsentKeys.Contains(name) && !addedSince.Contains(name))
+            .Where(name => !MailConsentKeys.Contains(name) && !addedSince.Contains(name)
+                && name != nameof(Preferences.NotificationConsentLastWithdrawnAt))
             .Append(RetiredMailPauseKey);
 
     [Fact]

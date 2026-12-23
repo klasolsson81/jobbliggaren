@@ -43,4 +43,12 @@ public enum NotificationStatus
     /// </para>
     /// </summary>
     Failed,
+
+    /// <summary>
+    /// ADR 0208 (#2138) — listed, never mailed. The row's ad came in before the user last withdrew the
+    /// consent, so it may have been mailed already, and the row that would have said so was deleted with the
+    /// withdrawal. Terminal from birth: the dispatch queries read <see cref="Pending"/> only. Like
+    /// <see cref="Failed"/> it says nothing about the match, which the in-app surfaces show as any other.
+    /// </summary>
+    Withheld,
 }

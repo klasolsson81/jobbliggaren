@@ -121,6 +121,11 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Testing.Extensions.CodeCoverage"
         versions: ["18.9.0"]
+      # 9.0.0 is the last MIT release; its release notes say later ones need a commercial
+      # licence. `versions` also suppresses security updates: an advisory then shows as an
+      # alert only. LIFT WHEN a later version's licence has been read and accepted.
+      - dependency-name: "Ardalis.SmartEnum"
+        versions: [">9.0.0"]
       # The runtime-aligned families. Their next major either targets only the next TFM or
       # requires the next major's abstractions: #2308 (Microsoft.Extensions 11.0.0) failed with NU1109 (measured
       # 2026-11-22).

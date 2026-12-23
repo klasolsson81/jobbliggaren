@@ -1,5 +1,6 @@
-import { test as anonymousTest, expect, errors } from "@playwright/test";
+import { expect, errors } from "@playwright/test";
 import { loggedInTest } from "./helpers/session";
+import { test as anonymousTest } from "./helpers/test";
 
 const RUN_ID = Date.now();
 const test = loggedInTest(RUN_ID);

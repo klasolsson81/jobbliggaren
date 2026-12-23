@@ -4,8 +4,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Api.IntegrationTests.NotificationFeed;
 using Jobbliggaren.Domain.Auditing;
 using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -263,5 +265,44 @@ public class NotificationConsentEndpointTests(ApiFactory factory)
         prefs.NotificationConsentAt.ShouldBeNull();
         prefs.DigestCadence.ShouldBe(DigestCadence.Weekly);
         (await ReadAuditEntriesAsync(jobSeekerId, ct)).Count.ShouldBe(auditBefore.Count);
+    }
+
+    // ADR 0208 (#2138, GDPR Art. 17(1)(b)) — the withdrawal as a user makes it: the rows are gone from the table, and the
+    // list, the count and the bell are empty with them.
+    [Fact]
+    public async Task PUT_consent_disable_deletes_the_stored_matches_from_every_surface_that_read_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(ConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var other = Guid.NewGuid();
+        foreach (var owner in new[] { userId, userId, other })
+        {
+            var ad = await NotificationFeedTestSeed.SeedAdAsync(_factory, "Roll", ct);
+            await NotificationFeedTestSeed.SeedMatchAsync(
+                _factory, owner, ad, NotifiableMatchGrade.Top, NotificationFeedTestSeed.Base, ct);
+        }
+
+        (await _client.GetFromJsonAsync<JsonElement>("/api/v1/me/matches", ct)).GetArrayLength().ShouldBe(2);
+
+        (await _client.PutAsJsonAsync(ConsentPath, new { enabled = false }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        (await CountMatchRowsAsync(userId, ct)).ShouldBe(0);
+        (await CountMatchRowsAsync(other, ct)).ShouldBe(1);
+        (await _client.GetFromJsonAsync<JsonElement>("/api/v1/me/matches", ct)).GetArrayLength().ShouldBe(0);
+        (await _client.GetFromJsonAsync<JsonElement>("/api/v1/me/new-match-count", ct))
+            .GetProperty("count").GetInt32().ShouldBe(0);
+        (await _client.GetFromJsonAsync<JsonElement>(NotificationFeedTestSeed.FeedPath, ct))
+            .GetProperty("items").GetArrayLength().ShouldBe(0);
+        (await ReadPreferencesAsync(userId, ct)).NotificationConsentLastWithdrawnAt.ShouldNotBeNull();
+    }
+
+    private async Task<int> CountMatchRowsAsync(Guid userId, CancellationToken ct)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.UserJobAdMatches.CountAsync(match => match.UserId == userId, ct);
     }
 }

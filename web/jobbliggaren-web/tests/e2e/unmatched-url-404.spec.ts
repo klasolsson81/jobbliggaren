@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/test";
 
 /**
  * Guards the one property no unit test can cross (#1488): what a LOGGED-OUT request

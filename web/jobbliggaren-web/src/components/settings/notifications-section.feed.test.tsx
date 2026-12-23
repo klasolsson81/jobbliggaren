@@ -28,7 +28,7 @@ vi.mock("@/lib/actions/me", () => ({
 import { NotificationsSection } from "./notifications-section";
 
 const MAIL = "Få e-postnotiser";
-const WHERE = "Du stänger av matchningen under Matchning.";
+const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
 
 /** The line names Matchning as a link inside its sentence, so it is found by its whole text. */
 function maybeWhereLine(): HTMLElement | null {

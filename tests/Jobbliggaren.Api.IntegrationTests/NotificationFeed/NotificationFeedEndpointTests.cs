@@ -161,8 +161,9 @@ public class NotificationFeedEndpointTests(ApiFactory factory)
         Source(feed, "FollowedCompanyAd").ShouldBe(new FeedSource("FollowedCompanyAd", 1, Base.AddMinutes(4)));
     }
 
-    // B1 (security-auditor, #1666 form round; ADR 0080 Beslut 5): the bell is a notification surface,
-    // and a withdrawal leaves the match rows in place.
+    // B1 (security-auditor, #1666 form round; ADR 0080 Beslut 5): the bell is a notification surface. The aggregate
+    // alone is written here, without the deletion that the command makes (ADR 0208, #2138), so this shows the source's
+    // own gate. NotificationConsentEndpointTests covers the withdrawal as a user makes it.
     [Fact]
     public async Task Withdrawing_background_match_consent_silences_the_match_source_and_granting_it_restores_it()
     {
@@ -178,7 +179,7 @@ public class NotificationFeedEndpointTests(ApiFactory factory)
         Source(silenced, "Match").ShouldBe(new FeedSource("Match", 0, null));
         silenced.Items.ShouldNotContain(i => i.Kind == "Match");
         (await CountAsync(client, "/api/v1/me/new-match-count", ct))
-            .ShouldBe(1, "the rows stay; only the bell goes quiet");
+            .ShouldBe(1, "the gate, not a missing row, silences the source");
 
         await SetBackgroundMatchConsentAsync(userId, enabled: true, ct);
         var restored = await GetFeedAsync(client, ct);

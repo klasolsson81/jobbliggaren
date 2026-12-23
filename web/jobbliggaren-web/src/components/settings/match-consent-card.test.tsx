@@ -9,8 +9,8 @@ const { consent } = vi.hoisted(() => ({ consent: vi.fn() }));
 vi.mock("@/lib/actions/me", () => ({ updateNotificationConsentAction: consent }));
 import { MatchConsentCard } from "./match-consent-card";
 
-const LABEL = "Matcha nya annonser åt mig";
-const TITLE = "Matchning av nya annonser";
+const LABEL = "Bevaka nya annonser åt mig";
+const TITLE = "Bevakning av nya annonser";
 
 beforeEach(() => {
   consent.mockReset();

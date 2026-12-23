@@ -115,18 +115,18 @@ internal static partial class EmailTemplates
         // #2413 migration carried over was never switched on by hand), and only the summary mentions how often.
         var reasonPlain = direct
             ? """
-              Du får detta för att du har slagit på matchningen och för att både e-postnotiser och
+              Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och
               ”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:
               """
             : """
-              Du får detta för att du har slagit på matchningen och för att både e-postnotiser och
+              Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och
               ”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den, i dina
               inställningar:
               """;
         var reasonHtml = direct
-            ? "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+            ? "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
               + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:"
-            : "Du får detta för att du har slagit på matchningen och för att både e-postnotiser och "
+            : "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
               + "”Sammanfattning via e-post” är på. Du kan ändra hur ofta du får den, eller stänga av den:";
 
         return new EmailContent(

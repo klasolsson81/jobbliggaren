@@ -12,12 +12,12 @@
   "notices": {
     "mailPaused": "Skickas inte medan e-postnotiser är av.",
     "matchesTitle": "Matchningar",
-    "matchOffWhere": "Du stänger av matchningen under <matchning>Matchning</matchning>.",
+    "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>.",
     "followTitle": "Företag du följer"
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",
-    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när matchningen är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när bevakningen av nya annonser är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
@@ -26,8 +26,8 @@
     }
   },
   "backgroundMatch": {
-    "toggleLabel": "Matcha nya annonser åt mig",
-    "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.",
+    "toggleLabel": "Bevaka nya annonser åt mig",
+    "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.",
     "topMatchLabel": "Toppmatchningar via e-post",
     "topMatchDescription": "Direkt när en ny annons kommer in.",
     "summaryLabel": "Sammanfattning via e-post",
@@ -63,7 +63,7 @@
     "action": "Logga ut"
   },
   "matchConsent": {
-    "title": "Matchning av nya annonser"
+    "title": "Bevakning av nya annonser"
   },
   "matchPrefs": {
     "title": "Matchning",

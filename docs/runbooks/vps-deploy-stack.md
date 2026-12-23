@@ -317,6 +317,11 @@ whose e-mail consent is off. Measured
 2026-12-15 on local Docker Compose v5.8.1 with the pre-migration image at `b41c9f980`; the
 box's v5.4.0 is not measured, so the caveat above holds.
 
+**`MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that contains
+`20261223074449_KeepLastMatchConsentWithdrawalAndPurgeWithdrawnMatches`** (ADR 0208): the older
+code cannot read a `Withheld` row, leaves the match rows in place when the consent is withdrawn,
+and can mail the same ads again after a new grant. Roll forward or restore.
+
 **Exit 4 today means an unexplained fork.** No migration squash or re-baseline has ever been
 performed in this repo, so a diverged history has no innocent explanation: stop, establish the
 cause, and write **nothing** to `__EFMigrationsHistory` until it is established. A deliberate

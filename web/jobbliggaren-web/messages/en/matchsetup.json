@@ -12,7 +12,7 @@
       "kompetenser": "Skills",
       "orter": "Locations",
       "former": "Employment type",
-      "matchningEpost": "Matching and email",
+      "matchningEpost": "Watch and email",
       "granska": "Review"
     },
     "meta": {
@@ -28,7 +28,7 @@
       "sparad": "Saved",
       "valda": "{count, plural, one {# selected} other {# selected}}",
       "badaAv": "Both off",
-      "matchningPa": "Matching on",
+      "matchningPa": "Watch on",
       "epostPa": "Email on",
       "badaPa": "Both on"
     }
@@ -81,7 +81,7 @@
     "captionKompetenser": "SKILLS",
     "captionOrter": "LOCATIONS",
     "captionFormer": "EMPLOYMENT TYPE",
-    "captionMatchningEpost": "MATCHING AND EMAIL",
+    "captionMatchningEpost": "WATCH AND EMAIL",
     "emptyYrken": "No occupations, we match broadly",
     "emptyKomp": "No skills selected",
     "emptyOrter": "Whole country",
@@ -95,7 +95,7 @@
   },
   "done": {
     "title": "Your choices are saved",
-    "body": "New matches appear under Jobs and are counted on the Overview."
+    "body": "Job ads that match appear under Jobs and are counted on the Overview."
   },
   "changeElsewhere": "You can change your choices at any time under <matchning>Matching</matchning> and <notiser>Email notifications</notiser> on My pages.",
   "nav": {

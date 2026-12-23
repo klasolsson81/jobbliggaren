@@ -34,7 +34,7 @@ public sealed record TermsAcceptance
     public const string CurrentTermsVersion = "2026-12-22";
 
     /// <summary>The "Senast uppdaterad" date of the published privacy policy (<c>privacy.updated</c>).</summary>
-    public const string CurrentPrivacyPolicyVersion = "2026-12-15";
+    public const string CurrentPrivacyPolicyVersion = "2026-12-23";
 
     public DateTimeOffset AcceptedAt { get; }
     public string TermsVersion { get; }

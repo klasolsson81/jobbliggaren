@@ -9,7 +9,7 @@ import { updateNotificationConsentAction } from "@/lib/actions/me";
 import { SwitchUnit, useControlWrite, useFocusKeeper } from "./settings-control";
 
 /**
- * Row 7 on Matchning (#2402): the background-match consent, "Matcha nya annonser åt mig", as the first group of the
+ * Row 7 on Matchning (#2402): the background-match consent, "Bevaka nya annonser åt mig", as the first group of the
  * page with its own heading and its own write (security V46, keeping ADR 0164's V2). It renders on the profile read
  * alone, never behind the taxonomy, the degraded card or the profile's content, and is never part of the match
  * profile's save; no profile control depends on it. Its bound text (ADR 0144 Decision 4) describes the switch, and the

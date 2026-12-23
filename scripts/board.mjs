@@ -10,7 +10,8 @@
 //
 // size, from first commit to merge: S up to 1 hour, M 1 to 3, L 3 to 8, XL more than a day.
 // start is the model and effort to start the session with (CLAUDE.md §9.3), "Opus High" for
-// example. ultracode is for many independent parts that can be examined in parallel.
+// example. Choose it by how hard the work is, whatever the plan includes: Fable is for work
+// larger than one sitting. ultracode is for many independent parts examined in parallel.
 //
 // Nothing here changes the order within a column: Klas owns it. A GitHub that cannot be
 // reached is one line and exit 0, so the session's real work goes on.
@@ -24,8 +25,8 @@ const PROJECT = 4;
 const TEXT_FIELD = 'Kort sagt';
 const TEXT_MAX = 120;
 const SIZES = ['S', 'M', 'L', 'XL'];
-const STARTS = ['Sonnet Low', 'Sonnet Medium', 'Opus Medium', 'Opus High', 'Opus XHigh', 'Fable Medium',
-  'Startas inte'];
+const STARTS = ['Sonnet Low', 'Sonnet Medium', 'Opus Medium', 'Opus High', 'Opus XHigh',
+  'Fable Medium', 'Fable High', 'Fable XHigh', 'Startas inte'];
 // column, how many cards `list` prints
 const LISTED = [['Pågår', 5], ['Väntar på dig', 4], ['Härnäst', 10]];
 // The owner's comments only: the status comment and the last three.

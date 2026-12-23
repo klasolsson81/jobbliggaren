@@ -54,49 +54,50 @@ public class CvImportReplayRecordTests
             "Processed:Int32",
             "SkillProposalsEmpty:Int32",
             "SkillProposalsNonEmpty:Int32",
-            "SkillTransitions:CvImportReplaySkillTransitionCounts",
+            "SkillTransitions:CvImportReplayTransitionCounts",
             "SkillsSection:CvImportReplaySkillsSectionCounts",
             "SkippedNoKey:Int32",
         ]);
         Members(typeof(CvImportReplaySkillsSectionCounts)).ShouldBe(
             ["Degraded:Int32", "NoUsableText:Int32", "NotFound:Int32", "ReadResolved:Int32", "ReadUnresolved:Int32"]);
-        Members(typeof(CvImportReplayTransitionCounts)).ShouldBe(
-        [
-            "EmptyToNonEmpty:Int32", "NoParseRow:Int32", "NonEmptyToEmpty:Int32", "StayedEmpty:Int32",
-            "StayedNonEmpty:Int32",
-        ]);
-        Members(typeof(CvImportReplaySkillTransitionCounts)).ShouldBe(["NoParseRow:Int32", "NonEmptyToEmpty:Int32"]);
+        Members(typeof(CvImportReplayTransitionCounts)).ShouldBe(["NoParseRow:Int32", "NonEmptyToEmpty:Int32"]);
     }
 
-    // What is stored for skills reaches the totals through NonEmptyToEmpty and through no other member
-    // (security-auditor's P1, 2026-12-14). The member pins above cannot see an existing member given a
-    // new meaning; this does.
+    // What is stored, for skills and for occupations, reaches the totals through its own NonEmptyToEmpty and
+    // through no other member (security-auditor's P1, 2026-12-14). The member pins above cannot see an
+    // existing member given a new meaning; this does.
     [Fact]
-    public void Totals_TheStoredSkillsSide_ReachesNonEmptyToEmptyAndNothingElse()
+    public void Totals_EachStoredSide_ReachesItsNonEmptyToEmptyAndNothingElse()
     {
         var owner = JobSeekerId.New();
         bool[] yesNo = [false, true];
         var shapes =
             (from hasParseRow in yesNo
              from skillsNow in yesNo
-             from occupationsAtImport in yesNo
              from occupationsNow in yesNo
-             select (hasParseRow, skillsNow, occupationsAtImport, occupationsNow)).ToList();
+             select (hasParseRow, skillsNow, occupationsNow)).ToList();
 
-        CvImportReplayTotals TotalsWith(bool storedSkillsOffered) => CvImportReplayTotals.From(
+        CvImportReplayTotals TotalsWith(bool skills, bool occupations) => CvImportReplayTotals.From(
             ReplayTestData.Accounting(shapes.Count),
             [.. shapes.Select(s => (
-                ReplayTestData.Item(owner, s.hasParseRow, storedSkillsOffered && s.hasParseRow, s.occupationsAtImport),
+                ReplayTestData.Item(owner, s.hasParseRow, skills && s.hasParseRow, occupations && s.hasParseRow),
                 (CvImportReplayFileOutcome?)ReplayTestData.Processed(
                     s.skillsNow ? CvImportReplaySkillsSection.ReadResolved : CvImportReplaySkillsSection.NotFound,
                     s.skillsNow,
                     s.occupationsNow)))]);
 
-        var offeredNowhere = TotalsWith(storedSkillsOffered: false);
-        var offeredEverywhere = TotalsWith(storedSkillsOffered: true);
+        var offeredNowhere = TotalsWith(skills: false, occupations: false);
 
         offeredNowhere.SkillTransitions.NonEmptyToEmpty.ShouldBe(0);
-        offeredEverywhere.ShouldBe(offeredNowhere with
+        offeredNowhere.OccupationTransitions.NonEmptyToEmpty.ShouldBe(0);
+        TotalsWith(skills: false, occupations: true).ShouldBe(offeredNowhere with
+        {
+            OccupationTransitions = offeredNowhere.OccupationTransitions with
+            {
+                NonEmptyToEmpty = shapes.Count(s => s.hasParseRow && !s.occupationsNow),
+            },
+        });
+        TotalsWith(skills: true, occupations: false).ShouldBe(offeredNowhere with
         {
             SkillTransitions = offeredNowhere.SkillTransitions with
             {
@@ -122,7 +123,7 @@ public class CvImportReplayRecordTests
         };
 
         CvImportReplayTotals.From(ReplayTestData.Accounting(1), files).SkillTransitions
-            .ShouldBe(new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
+            .ShouldBe(new CvImportReplayTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 0));
     }
 
     // One count per class: a class without a count, or a count without a class, fails here.
@@ -133,8 +134,6 @@ public class CvImportReplayRecordTests
             .ShouldBe(Names(typeof(CvImportReplaySkillsSectionCounts)));
         Enum.GetNames<CvImportReplayTransition>().Order(StringComparer.Ordinal)
             .ShouldBe(Names(typeof(CvImportReplayTransitionCounts)));
-        Enum.GetNames<CvImportReplaySkillTransition>().Order(StringComparer.Ordinal)
-            .ShouldBe(Names(typeof(CvImportReplaySkillTransitionCounts)));
         Enum.GetNames<CvImportReplayFileStage>().ShouldBe(["Processed", "FailedOpen", "FailedAnalysis", "TimedOut"]);
         Enum.GetNames<CvImportReplayResult>().ShouldBe(["Completed", "BelowFloor", "Failed"]);
     }
@@ -213,7 +212,7 @@ public class CvImportReplayRecordTests
         root.GetProperty("totals").GetProperty("processed").GetInt32().ShouldBe(10);
         Keys(root.GetProperty("totals").GetProperty("skillTransitions")).ShouldBe(["noParseRow", "nonEmptyToEmpty"]);
         Keys(root.GetProperty("totals").GetProperty("occupationTransitions")).ShouldBe(
-            ["emptyToNonEmpty", "noParseRow", "nonEmptyToEmpty", "stayedEmpty", "stayedNonEmpty"]);
+            ["noParseRow", "nonEmptyToEmpty"]);
         root.GetProperty("totals").GetProperty("skillsSection").GetProperty("readResolved").GetInt32().ShouldBe(10);
     }
 

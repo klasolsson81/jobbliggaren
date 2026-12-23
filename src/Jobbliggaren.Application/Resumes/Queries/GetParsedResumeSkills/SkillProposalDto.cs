@@ -2,8 +2,8 @@ namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills;
 
 /// <summary>
 /// A CV-resolved JobTech skill proposal surfaced to the FE (ADR 0079 STEG 3): a taxonomy
-/// concept-id + its preferred (canonical) label for the skill chip. Non-PII (taxonomy metadata
-/// only). A READ-projection of the persisted-flat Domain <c>ProposedSkill</c> — the FE pre-adds
+/// concept-id + its preferred (canonical) label for the skill chip. Personal data: it says
+/// what the owner can do. A READ-projection of the persisted-flat Domain <c>ProposedSkill</c> — the FE pre-adds
 /// these as removable chips (propose-and-approve), the user confirms by saving the full-replace
 /// MatchPreferences.PreferredSkills set.
 /// <para>

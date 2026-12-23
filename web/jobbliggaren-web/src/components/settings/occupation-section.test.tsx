@@ -347,7 +347,7 @@ describe("OccupationSection — CV-förslag pre-addas som chips", () => {
     cvSuggestMock.mockResolvedValue({ kind: "noRole" } satisfies CvSuggestResult);
     render(<HostHarness autoSuggestFromCv />);
     expect(
-      await screen.findByText(/Vi kunde inte läsa ett yrke ur ditt CV/)
+      await screen.findByText(/Vi har inget yrke att föreslå utifrån ditt CV/)
     ).toBeInTheDocument();
   });
 

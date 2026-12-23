@@ -139,7 +139,7 @@ export async function suggestOccupationsFromCvAction(): Promise<CvSuggestResult>
  * freshly-uploaded `parsed_resume` (the wizard receives its `parsedResumeId` from the welcome
  * upload). Distinct from {@link suggestOccupationsFromCvAction}, which reads the promoted
  * `Resume`'s `latestRole` — one denormalised string, against the union over education and
- * experience the import itself derived from. This reads the non-PII
+ * experience the import itself derived from. This reads the
  * `occupation_proposals` already derived at import — no DEK, no CV-PII egress (the backend
  * projects the jsonb column).
  *
@@ -248,7 +248,7 @@ export type SkillSuggestResult =
  * STEG 3 / ADR 0079 (Beslut 1) — CV skill proposals sourced from a SPECIFIC
  * freshly-uploaded `parsed_resume` (the welcome / just-uploaded path), parallel
  * to {@link suggestOccupationsFromParsedResumeAction}. Reads the owner-scoped,
- * non-PII `/skills` projection (no DEK, no CV-PII egress — the backend projects
+ * `/skills` projection (no DEK, no CV-PII egress — the backend projects
  * the resolved concept-ids/labels). Maps to the SAME {@link SkillSuggestResult}
  * union: an empty list → `noRole` (CV read, no skill resolvable — honest, not a
  * failure); a missing/cross-user/discarded artifact → `noCv` (404 from the

@@ -4,8 +4,8 @@ import type { OccupationProposalDto } from "@/lib/dto/parsed-resume";
 /**
  * Yrkesgruppsförslag (F4-9, ADR 0040). RSC. DISPLAY-ONLY i F1 — derive/confirm-
  * flödet är STEG B-2 (ingen bekräfta-action här). Visas endast när listan inte
- * är tom (caller-gatad). Förslagen är obekräftade och aldrig auto-valda — copy:n
- * gör det tydligt att användaren bekräftar yrke i ett senare steg.
+ * är tom (caller-gatad). Förslagen är obekräftade: guiden förväljer dem, och
+ * användaren tar bort eller sparar dem där.
  */
 export function OccupationProposals({
   proposals,

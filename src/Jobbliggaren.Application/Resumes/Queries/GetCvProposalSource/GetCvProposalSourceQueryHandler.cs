@@ -1,6 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
@@ -76,7 +76,7 @@ public sealed class GetCvProposalSourceQueryHandler(
                 p.Id,
                 p.SourceFileName,
                 p.Status == ParsedResumeStatus.Promoted,
-                p.Occupations.Any(o => !RoleNamesWithoutATrade.Contains(o.MatchedOn)),
+                p.Occupations.Any(ProposableOccupations.MayPropose),
                 p.Skills.Any(s => !neverProposedSkills.Contains(s.ConceptId))))
             .ToList();
 

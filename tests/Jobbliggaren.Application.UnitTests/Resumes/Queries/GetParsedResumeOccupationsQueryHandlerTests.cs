@@ -87,14 +87,15 @@ public class GetParsedResumeOccupationsQueryHandlerTests
         result.ShouldBeNull();
     }
 
-    // A proposal stored before #2369. The one that rests on a trade stays.
+    // Proposals stored before #2369 and before #2365's rule. The one that may be proposed stays.
     [Fact]
-    public async Task Handle_ShouldLeaveOutAStoredProposal_ThatRestsOnARoleNameWithoutATrade()
+    public async Task Handle_ShouldLeaveOutTheStoredProposals_ThatMayNotBeProposed()
     {
         var db = TestAppDbContextFactory.Create();
         var parsed = await SeedOwnedAsync(db, _userId,
         [
             new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", "Teamledare", 21),
+            new ProposedOccupation("x9mo_1VH_Rps", "Chefer och ledare inom trossamfund", "Kyrkoherde", 4),
             new ProposedOccupation("shkw_ojo_UL2", "Fordonsmontörer", "Fordonsmontör", 21),
         ]);
 

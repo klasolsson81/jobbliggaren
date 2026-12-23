@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Replay;
 using Jobbliggaren.Application.Resumes.Replay.Abstractions;
 using Jobbliggaren.Domain.JobSeekers;
@@ -16,14 +17,15 @@ namespace Jobbliggaren.Infrastructure.Resumes.Replay;
 /// Reads the cohort in a scope of its own, closed before the first owner's scope is opened. Raw SQL
 /// over jsonb, so it lives behind the Application port (AGENTS.md §2.1). No aggregate is materialised.
 ///
-/// <para>The stored skill proposals are judged inside the statement against the never-proposed concept
-/// ids, which this reader binds. One yes/no per file comes back: the raw emptiness of the stored list is
-/// not read beside it, because the two together would say of one file that it held such concepts
-/// only.</para>
+/// <para>The stored skill and occupation proposals are judged inside the statement against the
+/// never-proposed ids, which this reader binds. One yes/no of each comes back per file: the raw emptiness
+/// of a stored list is not read beside it, because the two together would say of one file that it held
+/// never-proposed ones only.</para>
 /// </summary>
 internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImportReplayCohort
 {
-    private readonly string[] _neverProposed = NeverProposedSkillConceptsLoader.LoadConceptIds();
+    private readonly string[] _neverProposedSkills = NeverProposedSkillConceptsLoader.LoadConceptIds();
+    private readonly string[] _neverProposedOccupations = [.. ProposableOccupations.NeverProposedGroups];
 
     public async Task<CvImportReplayCohortSnapshot> ReadAsync(CancellationToken cancellationToken)
     {
@@ -34,7 +36,8 @@ internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImp
         command.CommandText = CvImportReplaySql.Cohort;
         command.AddParameter(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
         command.AddParameter(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
-        command.AddParameter(CvImportReplaySql.NeverProposedParameter, _neverProposed);
+        command.AddParameter(CvImportReplaySql.NeverProposedSkillsParameter, _neverProposedSkills);
+        command.AddParameter(CvImportReplaySql.NeverProposedOccupationsParameter, _neverProposedOccupations);
 
         int cohort = 0, pnrFlagged = 0, discardedParse = 0, ownerMissing = 0, ownerDeleting = 0;
         var items = new List<CvImportReplayWorkItem>();
@@ -62,7 +65,7 @@ internal sealed class CvImportReplayCohort(IServiceScopeFactory scopes) : ICvImp
                             reader.GetString(3),
                             hasParseRow: reader.GetBoolean(4),
                             storedSkillsOffered: reader.GetBoolean(5),
-                            occupationsNonEmptyAtImport: reader.GetBoolean(6)));
+                            storedOccupationsOffered: reader.GetBoolean(6)));
                         break;
                     default:
                         throw new InvalidOperationException("The cohort read returned an exclusion it does not know.");

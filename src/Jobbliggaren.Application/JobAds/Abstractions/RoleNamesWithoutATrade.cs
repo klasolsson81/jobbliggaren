@@ -12,7 +12,7 @@ namespace Jobbliggaren.Application.JobAds.Abstractions;
 /// </summary>
 public static class RoleNamesWithoutATrade
 {
-    private static readonly FrozenSet<string> Names =
+    internal static FrozenSet<string> Names { get; } =
         FrozenSet.Create(StringComparer.OrdinalIgnoreCase, "Teamledare");
 
     public static bool Contains(string occupationName) => Names.Contains(occupationName);

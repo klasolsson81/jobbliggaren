@@ -191,7 +191,7 @@ public static class ResumesEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
-        // The owner's non-PII SSYK occupation proposals for a PendingReview or Promoted parsed
+        // The owner's SSYK occupation proposals for a PendingReview or Promoted parsed
         // CV (F4-8), derived deterministically at import and stored as plain jsonb. Drives the
         // match-setup wizard's CV-suggest for a freshly-uploaded CV. Projects the jsonb
         // column ONLY — never reads/decrypts the CV-PII (PII-minimisation, CTO Variant B
@@ -205,7 +205,7 @@ public static class ResumesEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
-        // The owner's non-PII JobTech skill proposals for a PendingReview or Promoted parsed
+        // The owner's JobTech skill proposals for a PendingReview or Promoted parsed
         // CV (ADR 0079 STEG 3), resolved deterministically at import and stored as plain
         // jsonb. Drives the match-setup skill section's CV-suggest for a freshly-uploaded
         // CV. Projects the jsonb column ONLY — never reads/decrypts

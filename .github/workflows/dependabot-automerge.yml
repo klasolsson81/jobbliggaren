@@ -62,8 +62,8 @@ jobs:
       #
       # **INGET DOCKER-EKOSYSTEM ÄR MED**, och regeln är enkel nog att inte behöva ett
       # undantag: en image-bump auto-mergas inte, därför att ingenting läser den image som
-      # ändras. Mätt 2026-08-04 — `ci` bygger ingen Dockerfile (enda byggaren är
-      # `deploy-dev.yml`, HISTORICAL och `workflow_dispatch`-only mot riven infra), och den
+      # ändras. Mätt 2026-08-04 — `ci` bygger ingen Dockerfile (enda byggaren var
+      # `deploy-dev.yml`, AWS-flödet mot riven infra, sedan raderat), och den
       # blockerande vuln-scannen nedan läser .NET- och npm-träden, aldrig en container-image.
       # En docker-PR hade alltså auto-mergats med grön `ci` som aldrig rört filen, en vakuös
       # vuln-gate och ingen människa.

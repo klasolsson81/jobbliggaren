@@ -169,9 +169,8 @@
 > ej provisionerat (ADR 0050 Sekvensering: Hetzner sist, vid MVP före
 > beta-testare). Tag-baserad AWS-deploy (`v*-dev`/`v*-rc*`/`v*`) refererar
 > **avvecklad infra** — den AWS-baserade stacken är **riven** (ADR 0066,
-> 2026-05-26), inte pausad; deploy-workflowsen (`deploy-dev.yml` m.fl.) är
-> bevarade som reversibilitets-/historik-mekanik (ADR 0066 Beslut 1 + ADR
-> 0069 D3) och `deploy-dev.yml`:s auto-trigger är borttagen 2026-06-28.
+> 2026-05-26), inte pausad; deploy-workflowen `deploy-dev.yml` är raderad
+> 2026-12-23.
 
 | Miljö | Syfte | Deployment | Status |
 |-------|-------|-----------|--------|
@@ -1677,17 +1676,16 @@ byggt:
 > (DNS/CDN/proxy)** — är **beslutat i ADR 0050 (Accepted 2026-06-08)** och
 > beskrivs nedan.
 >
-> `infra/terraform/` (den tidigare AWS-stacken) + `deploy-dev.yml` refererar **avvecklad infra** —
+> `infra/terraform/` (den tidigare AWS-stacken) refererar **avvecklad infra** —
 > den AWS-baserade dev-stacken (ECS/ECR/RDS/Redis) är **riven** 2026-05-26
 > (ADR 0066, commit `a1d9abd`), inte pausad; bara prod-baseline (~$2/mån: Route 53,
 > KMS, CloudTrail, IAM) kvarstår. Filerna är **bevarade som reversibilitets-/
 > historik-mekanik** (ADR 0066 Beslut 1 + ADR 0069 D3) och retireras via egen
-> teardown-ADR/PR vid Hetzner-cutover, inte i en städ-PR. `deploy-dev.yml`:s
-> auto-trigger (`push: tags v*-dev`) är **borttagen** 2026-06-28 så den inte kan
-> köra mot riven infra; endast manuell `workflow_dispatch` kvarstår.
+> teardown-ADR/PR vid Hetzner-cutover, inte i en städ-PR. `deploy-dev.yml` är
+> **raderad** 2026-12-23 (Klas: AWS används inte längre).
 >
 > **#808 (2026-07-25):** `rds-ca-bundle-check.yml` är **raderad**. Till skillnad från
-> `deploy-dev.yml` var den inte passiv historik utan ett **aktivt månadsjobb** (cron
+> dåvarande `deploy-dev.yml` var den inte passiv historik utan ett **aktivt månadsjobb** (cron
 > `0 3 1 * *`, `issues: write`) som hämtade en AWS-upstream-URL och **öppnade ett
 > GitHub-issue** vid drift — mot en CA-bundle för en RDS-instans som revs 2026-05-26.
 > Den kunde alltså fila spöken i backloggen. `infra/certs/rds-global-bundle.pem`
@@ -1895,8 +1893,8 @@ den. Lådans reconcile-unit applicerar varje timme den record som `dev`-kanalen 
 andra låda.
 
 **Historiskt (deploy — refererar avvecklad AWS-infra):**
-Tag-baserad AWS-deploy (`deploy-dev.yml` m.fl.) refererar den **rivna** AWS-dev-stacken
-(ADR 0066, 2026-05-26) — avvecklad, inte pausad; auto-triggern är borttagen 2026-06-28.
+Den tag-baserade AWS-deployen (`deploy-dev.yml`) gick mot den AWS-dev-stack som revs
+2026-05-26 (ADR 0066). Workflowen är raderad 2026-12-23.
 
 ### 15.4 Deployment-strategi (ADR 0050)
 

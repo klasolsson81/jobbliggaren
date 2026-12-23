@@ -67,6 +67,35 @@ public class OccupationProposalBoundaryTests
             ]);
     }
 
+    // A stored list is read through the aggregate's property or, in a projection, through its field by name. A
+    // read that answers with a type of its own, or with a count, fails here.
+    [Fact]
+    public void Only_the_three_reads_read_a_stored_list_and_all_three_ask()
+    {
+        const string aggregate = "Jobbliggaren.Domain.Resumes.Parsing.ParsedResume";
+        const string mapping = "Jobbliggaren.Infrastructure.Persistence.Configurations.ParsedResumeConfiguration";
+
+        var readers = TypesWhere(instruction => instruction.Operand switch
+            {
+                MethodReference reference => reference.Name == "get_OccupationProposals"
+                    && reference.DeclaringType.FullName == aggregate,
+                string text => text == "_occupationProposals",
+                _ => false,
+            })
+            .Except([aggregate, mapping])
+            // A migration's model snapshot names the mapped field and reads no row.
+            .Where(type => !type.StartsWith("Jobbliggaren.Infrastructure.Persistence.Migrations.", StringComparison.Ordinal))
+            .ToList();
+
+        readers.ShouldBe(
+        [
+            "Jobbliggaren.Application.Resumes.Queries.GetCvProposalSource.GetCvProposalSourceQueryHandler",
+            "Jobbliggaren.Application.Resumes.Queries.GetParsedResume.GetParsedResumeMapper",
+            "Jobbliggaren.Application.Resumes.Queries.GetParsedResumeOccupations.GetParsedResumeOccupationsQueryHandler",
+        ]);
+        readers.ShouldBeSubsetOf(Asking);
+    }
+
     // Everyone else asks MayPropose. The replay applies the rule inside the database, so it needs the ids.
     [Fact]
     public void Only_the_replays_cohort_reads_the_never_proposed_groups()
@@ -78,7 +107,10 @@ public class OccupationProposalBoundaryTests
 
     // The outermost types that name such a method, sorted, so a call inside an async method's state machine or
     // a lambda counts for the type that wrote it. A method group counts as a call.
-    private static List<string> TypesThat(Func<MethodReference, bool> names)
+    private static List<string> TypesThat(Func<MethodReference, bool> names) =>
+        TypesWhere(instruction => instruction.Operand is MethodReference reference && names(reference));
+
+    private static List<string> TypesWhere(Func<Instruction, bool> holds)
     {
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var assembly in ProductionAssemblies.All)
@@ -88,7 +120,7 @@ public class OccupationProposalBoundaryTests
                 .Where(type => type.Methods
                     .Where(method => method.HasBody)
                     .SelectMany(method => method.Body.Instructions)
-                    .Any(instruction => instruction.Operand is MethodReference reference && names(reference)))
+                    .Any(holds))
                 .Select(type => Outermost(type).FullName));
         }
 

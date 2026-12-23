@@ -1,4 +1,5 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./helpers/test";
 
 // #1744, #2397 (ADR 0142 D8). Needs an api that registers Google: e2e.yml gives it a fake client.
 

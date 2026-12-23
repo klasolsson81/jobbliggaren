@@ -18,6 +18,7 @@
 // globals.css (.jp-wizard--rail ...), aldrig genom att ändra sektionerna.
 
 import {
+  useEffect,
   useRef,
   useState,
   useTransition,
@@ -34,6 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 import { BrandMarkSvg } from "@/components/brand/brand-mark-svg";
 import { keepHostOpenWhileSearchHasText } from "@/components/occupation-search/keep-host-open";
@@ -59,7 +61,7 @@ import {
 import { formatNumber } from "@/lib/i18n/format";
 import { useFocusAfterCommit } from "@/lib/hooks/use-focus-after-commit";
 import {
-  readCvProposalSourceAction,
+  readCvProposalKindsAction,
   updateMatchPreferencesAction,
 } from "@/lib/actions/match-preferences";
 import {
@@ -345,6 +347,16 @@ export function MatchSetupRailModal({
   };
   const [cv, setCv] = useState<GuideCv | null>(openingCv);
   const [added, setAdded] = useState<AddedProposals>(NOTHING_ADDED);
+  // An upload may finish long after it began, in a handler from that earlier render: it reads what has been
+  // added since from here.
+  const addedRef = useRef(added);
+  useEffect(() => {
+    addedRef.current = added;
+  }, [added]);
+  // Counts the uploads made in the guide. The state mounts the sections anew for the new CV; the ref lets a
+  // read begun for the CV before it see that its answer is no longer wanted.
+  const [cvVersion, setCvVersion] = useState(0);
+  const cvVersionRef = useRef(0);
   // The upload form shown under the plate, for a user who wants another CV than the one found.
   const [replacingCv, setReplacingCv] = useState(false);
   const cvPlateRef = useRef<HTMLParagraphElement | null>(null);
@@ -574,6 +586,14 @@ export function MatchSetupRailModal({
     return occupations === "none" && skills === "none" ? t("start.proposalsNone") : null;
   }
 
+  /** A section's answer may arrive after another CV was uploaded. Then it is about the wrong one. */
+  function isCurrentCv(): boolean {
+    return cvVersionRef.current === cvVersion;
+  }
+
+  const nothingRead =
+    cv?.proposals?.occupations === "none" && cv.proposals.skills === "none";
+
   function openReplaceCv() {
     setReplacingCv(true);
     focusAfterCommit(() => replaceCvRef.current?.querySelector("input"));
@@ -583,13 +603,16 @@ export function MatchSetupRailModal({
   // stored on the import row, and the reads admit both to their owner.
   function handleCvUploaded(outcome: UploadOutcome, fileName?: string) {
     // The earlier CV's proposals leave with it. What the user added themself stays.
-    const dropped = new Set([...(added.occupations ?? []), ...(added.skills ?? [])]);
+    const { occupations, skills } = addedRef.current;
+    const dropped = new Set([...(occupations ?? []), ...(skills ?? [])]);
     setDraftOccupations((prev) => prev.filter((id) => !dropped.has(id)));
     setDraftSkills((prev) => prev.filter((id) => !dropped.has(id)));
     setDraftOccupationExperience((prev) =>
       Object.fromEntries(Object.entries(prev).filter(([id]) => !dropped.has(id))),
     );
     setAdded(NOTHING_ADDED);
+    cvVersionRef.current += 1;
+    setCvVersion(cvVersionRef.current);
     setCv({
       parsedResumeId: outcome.parsedResumeId,
       occupationImportId: outcome.parsedResumeId,
@@ -605,16 +628,15 @@ export function MatchSetupRailModal({
 
   async function readUploadedProposals(parsedResumeId: string) {
     // A failed read leaves `proposals` null: the plate stands without a line about them.
-    const source = await readCvProposalSourceAction().catch(() => null);
-    if (source?.parsedResumeId !== parsedResumeId) return;
+    const kinds = await readCvProposalKindsAction(parsedResumeId).catch(() => null);
+    if (kinds === null) return;
     setCv((prev) =>
       prev?.parsedResumeId === parsedResumeId
         ? {
             ...prev,
-            fileName: prev.fileName ?? source.sourceFileName,
             proposals: {
-              occupations: partProposals(source.hasOccupationProposals, false),
-              skills: partProposals(source.hasSkillProposals, false),
+              occupations: partProposals(kinds.occupations, false),
+              skills: partProposals(kinds.skills, false),
             },
           }
         : prev,
@@ -769,7 +791,7 @@ export function MatchSetupRailModal({
     switch (index) {
       case STEP_START:
         if (cv === null) return t("rail.meta.frivilligtCv");
-        return cv.isSaved ? t("rail.meta.cvSparat") : t("rail.meta.cvInlast");
+        return cv.isSaved ? t("rail.meta.cvSparat") : t("rail.meta.cvUppladdat");
       case STEP_YRKEN:
         return yrkenCount > 0
           ? t("rail.meta.valda", { count: yrkenCount })
@@ -1047,14 +1069,23 @@ export function MatchSetupRailModal({
                           </p>
                         </div>
                       ) : (
-                        <div className="jp-wizard__cvdone">
+                        <div
+                          className={cn(
+                            "jp-wizard__cvdone",
+                            nothingRead && "jp-wizard__cvdone--info",
+                          )}
+                        >
                           <span
                             className="jp-wizard__cvdone-badge"
                             aria-hidden="true"
                           >
-                            <Check size={13} strokeWidth={3} />
+                            {nothingRead ? (
+                              <Info size={13} strokeWidth={3} />
+                            ) : (
+                              <Check size={13} strokeWidth={3} />
+                            )}
                           </span>
-                          <div>
+                          <div className="min-w-0">
                             <p
                               ref={cvPlateRef}
                               tabIndex={-1}
@@ -1064,13 +1095,13 @@ export function MatchSetupRailModal({
                                 ? t(
                                     cv.isSaved
                                       ? "start.cvSavedTitle"
-                                      : "start.cvDoneTitle",
+                                      : "start.cvUploadedTitle",
                                     { filename: cv.fileName }
                                   )
                                 : t(
                                     cv.isSaved
                                       ? "rail.meta.cvSparat"
-                                      : "rail.meta.cvInlast"
+                                      : "rail.meta.cvUppladdat"
                                   )}
                             </p>
                             {/* In place before its text: after an upload the line arrives
@@ -1087,7 +1118,17 @@ export function MatchSetupRailModal({
                       )}
                       {cv !== null &&
                         (replacingCv ? (
-                          <div ref={replaceCvRef}>
+                          <div ref={replaceCvRef} className="jp-wizard__upload">
+                            <div>
+                              <h4 className="jp-wizard__upload-title">
+                                {t("start.replaceCv")}
+                              </h4>
+                              <p className="jp-wizard__upload-body">
+                                {proposesFromCv("occupations") || proposesFromCv("skills")
+                                  ? t("start.replaceBody")
+                                  : t("start.uploadBody")}
+                              </p>
+                            </div>
                             <CvUploadForm
                               onUploaded={handleCvUploaded}
                               autoUpload
@@ -1122,26 +1163,31 @@ export function MatchSetupRailModal({
                         </InfoNote>
                       )}
                       <OccupationSection
+                        key={`match-rail-occ-${cvVersion}`}
                         occupationFields={occupationFields}
                         selected={draftOccupations}
                         onToggle={(id) =>
                           setDraftOccupations((prev) => toggle(prev, id))
                         }
-                        onReplace={(next) => setDraftOccupations(next)}
+                        onReplace={(next) => {
+                          if (isCurrentCv()) setDraftOccupations(next);
+                        }}
                         onClear={() => setDraftOccupations([])}
                         importCvHref={importCvHref}
                         idPrefix="match-rail-occ"
                         experienceByConceptId={draftOccupationExperience}
                         onExperienceChange={onOccupationExperienceChange}
-                        onSeedExperience={seedOccupationExperience}
+                        onSeedExperience={(seed) => {
+                          if (isCurrentCv()) seedOccupationExperience(seed);
+                        }}
                         // From the import when there is one, otherwise from the saved CV's
                         // latest role: a saved import's proposals are swept after 30 days.
                         autoSuggestFromCv
                         parsedResumeId={cv?.occupationImportId}
                         suggestionsSettled={suggestionsSettled("occupations")}
-                        onSuggestionsAdded={(occupations) =>
-                          setAdded((prev) => ({ ...prev, occupations }))
-                        }
+                        onSuggestionsAdded={(occupations) => {
+                          if (isCurrentCv()) setAdded((prev) => ({ ...prev, occupations }));
+                        }}
                         onCvUploaded={handleCvUploaded}
                       />
                     </>
@@ -1180,9 +1226,11 @@ export function MatchSetupRailModal({
                         </div>
                       )}
                       <SkillSection
-                        key={`match-rail-skill-${skillRemountKey}`}
+                        key={`match-rail-skill-${cvVersion}-${skillRemountKey}`}
                         selected={draftSkills}
-                        onReplace={(next) => setDraftSkills(next)}
+                        onReplace={(next) => {
+                          if (isCurrentCv()) setDraftSkills(next);
+                        }}
                         onClear={() => setDraftSkills([])}
                         idPrefix="match-rail-skill"
                         initialGroups={allSkillGroups}
@@ -1190,9 +1238,9 @@ export function MatchSetupRailModal({
                         autoSuggestFromCv
                         parsedResumeId={cv?.parsedResumeId}
                         suggestionsSettled={suggestionsSettled("skills")}
-                        onSuggestionsAdded={(skills) =>
-                          setAdded((prev) => ({ ...prev, skills }))
-                        }
+                        onSuggestionsAdded={(skills) => {
+                          if (isCurrentCv()) setAdded((prev) => ({ ...prev, skills }));
+                        }}
                       />
                     </>
                   )}

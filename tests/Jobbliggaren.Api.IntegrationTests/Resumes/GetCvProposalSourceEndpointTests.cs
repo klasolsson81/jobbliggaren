@@ -4,6 +4,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.Resumes;
@@ -40,10 +44,10 @@ public class GetCvProposalSourceEndpointTests(ApiFactory factory)
 
     /// <summary>A CV the import saves at once, with occupation and skill proposals.</summary>
     private static async Task<(string ParsedResumeId, string ResumeId)> ImportSavedCvAsync(
-        HttpClient client, CancellationToken ct)
+        HttpClient client, CancellationToken ct, string fileName = "sparat.docx")
     {
         var body = await ImportAsync(
-            client, CvDocxFixtures.ConfidentSwedishDeveloperCv(), CvDocxFixtures.ContentType, "sparat.docx", ct);
+            client, CvDocxFixtures.ConfidentSwedishDeveloperCv(), CvDocxFixtures.ContentType, fileName, ct);
         body.GetProperty("outcome").GetString().ShouldBe("Promoted");
         return (body.GetProperty("parsedResumeId").GetString()!, body.GetProperty("resumeId").GetString()!);
     }
@@ -112,19 +116,64 @@ public class GetCvProposalSourceEndpointTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task The_latest_upload_wins_and_a_discarded_one_gives_way_to_the_one_before()
+    public async Task The_latest_cv_wins_and_a_deleted_one_gives_way_to_the_one_before()
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await NewAuthedClientAsync(ct);
         var (saved, _) = await ImportSavedCvAsync(client, ct);
-        var later = await ImportUnreadableCvAsync(client, ct);
+        var (later, laterResumeId) = await ImportSavedCvAsync(client, ct, "nyare.docx");
 
         (await GetSourceAsync(client, ct)).GetProperty("parsedResumeId").GetString().ShouldBe(later);
 
-        var discard = await client.PostAsync($"/api/v1/resumes/parsed/{later}/discard", content: null, ct);
-        discard.IsSuccessStatusCode.ShouldBeTrue();
+        var delete = await client.DeleteAsync($"/api/v1/resumes/{laterResumeId}", ct);
+        delete.IsSuccessStatusCode.ShouldBeTrue();
 
         (await GetSourceAsync(client, ct)).GetProperty("parsedResumeId").GetString().ShouldBe(saved);
+    }
+
+    [Fact]
+    public async Task A_later_file_that_could_not_be_read_does_not_hide_a_saved_cv()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await NewAuthedClientAsync(ct);
+        var (saved, _) = await ImportSavedCvAsync(client, ct);
+        await ImportUnreadableCvAsync(client, ct);
+
+        (await GetSourceAsync(client, ct)).GetProperty("parsedResumeId").GetString().ShouldBe(saved);
+    }
+
+    [Fact]
+    public async Task An_older_file_left_in_review_does_not_return_when_the_saved_cvs_import_is_swept()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await NewAuthedClientAsync(ct);
+        await ImportUnreadableCvAsync(client, ct);
+        var (saved, _) = await ImportSavedCvAsync(client, ct);
+
+        // The retention sweep hard-deletes a promoted import after 30 days and one in review after 90.
+        var savedId = new ParsedResumeId(Guid.Parse(saved));
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var swept = await db.ParsedResumes.IgnoreQueryFilters()
+                .Where(p => p.Id == savedId).ExecuteDeleteAsync(ct);
+            swept.ShouldBe(1);
+        }
+
+        (await GetSourceAsync(client, ct)).ValueKind.ShouldBe(JsonValueKind.Null);
+    }
+
+    [Fact]
+    public async Task A_discarded_import_is_no_source()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await NewAuthedClientAsync(ct);
+        var pending = await ImportUnreadableCvAsync(client, ct);
+
+        var discard = await client.PostAsync($"/api/v1/resumes/parsed/{pending}/discard", content: null, ct);
+        discard.IsSuccessStatusCode.ShouldBeTrue();
+
+        (await GetSourceAsync(client, ct)).ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

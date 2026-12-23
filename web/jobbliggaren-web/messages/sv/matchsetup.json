@@ -17,7 +17,7 @@
     },
     "meta": {
       "frivilligtCv": "Frivilligt CV",
-      "cvInlast": "CV inläst",
+      "cvUppladdat": "CV uppladdat",
       "cvSparat": "CV sparat",
       "ejIfyllt": "Ej ifyllt",
       "allaYrken": "Alla yrken",
@@ -46,12 +46,13 @@
     "uploadTitle": "Ladda upp ditt CV så fyller vi i förslag åt dig",
     "uploadBody": "Max 10 MB.",
     "noCv": "<b>Fortsätt utan CV</b>",
-    "cvDoneTitle": "CV inläst: {filename}",
+    "cvUploadedTitle": "CV uppladdat: {filename}",
     "cvSavedTitle": "CV sparat: {filename}",
     "proposalsBoth": "Du får förslag på yrken och kompetenser i stegen.",
     "proposalsOccupations": "Du får förslag på yrken i stegen.",
     "proposalsSkills": "Du får förslag på kompetenser i stegen.",
     "proposalsNone": "Vi kunde inte läsa några yrken eller kompetenser ur ditt CV. Du väljer dem själv i stegen.",
+    "replaceBody": "Förslagen från det förra CV:t byts ut. Max 10 MB.",
     "replaceCv": "Ladda upp ett annat CV"
   },
   "yrken": {

@@ -81,7 +81,10 @@ interface OccupationSectionProps {
   readonly suggestionsSettled?: boolean;
   /** The group ids the proposals added to the draft, those already chosen left out. */
   readonly onSuggestionsAdded?: (conceptIds: ReadonlyArray<string>) => void;
-  /** A CV was uploaded inside this section, so the host's other steps can propose from it too. */
+  /**
+   * A CV was uploaded inside this section. A host that takes it owns the CV: it hands back the new
+   * `parsedResumeId` with a new key, and the section then proposes as it mounts.
+   */
   readonly onCvUploaded?: (outcome: UploadOutcome, fileName?: string) => void;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): erfarenhets-overlayn (draft) per
@@ -220,8 +223,11 @@ export function OccupationSection({
   // Inline-uppladdning klar. Parsen är förslagskällan i BÅDA utfallen — läsningen
   // släpper igenom en promotad parse till dess ägare.
   function handleCvUploaded(outcome: UploadOutcome, fileName?: string) {
-    onCvUploaded?.(outcome, fileName);
     setUploadOpen(false);
+    if (onCvUploaded) {
+      onCvUploaded(outcome, fileName);
+      return;
+    }
     setLocalParsedId(outcome.parsedResumeId);
     runCvSuggest(outcome.parsedResumeId);
   }

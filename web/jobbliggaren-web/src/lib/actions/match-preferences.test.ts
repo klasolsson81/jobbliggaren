@@ -7,13 +7,8 @@ import svValidation from "../../../messages/sv/validation.json";
 
 // getResumes + deriveOccupations är server-only-BFF:er; mocka dem så vi kan
 // driva alla diskriminerade grenar utan backend/Bearer-session.
-const {
-  getResumesMock,
-  getParsedResumeOccupationsMock,
-  deriveOccupationsMock,
-  getCvProposalSourceMock,
-} = vi.hoisted(() => ({
-    getCvProposalSourceMock: vi.fn(),
+const { getResumesMock, getParsedResumeOccupationsMock, deriveOccupationsMock } =
+  vi.hoisted(() => ({
     getResumesMock: vi.fn(),
     getParsedResumeOccupationsMock: vi.fn(),
     deriveOccupationsMock: vi.fn(),
@@ -21,7 +16,6 @@ const {
 vi.mock("@/lib/api/resumes", () => ({
   getResumes: getResumesMock,
   getParsedResumeOccupations: getParsedResumeOccupationsMock,
-  getCvProposalSource: getCvProposalSourceMock,
 }));
 vi.mock("@/lib/api/occupation-derive", () => ({
   deriveOccupations: deriveOccupationsMock,
@@ -61,7 +55,7 @@ import {
   suggestOccupationsFromParsedResumeAction,
   searchSkillsAction,
   suggestSkillsFromParsedResumeAction,
-  readCvProposalSourceAction,
+  readCvProposalKindsAction,
 } from "./match-preferences";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
 
@@ -88,21 +82,22 @@ function resume(over: Partial<ResumeListItemDto>): ResumeListItemDto {
   };
 }
 
-describe("readCvProposalSourceAction (#2369)", () => {
-  it("hands back the source, and null for every failed read", async () => {
-    const source = {
-      parsedResumeId: VALID_ID,
-      sourceFileName: "cv.pdf",
-      isSaved: true,
-      hasOccupationProposals: true,
-      hasSkillProposals: false,
-    };
-    getCvProposalSourceMock.mockResolvedValueOnce({ kind: "ok", data: source });
-    expect(await readCvProposalSourceAction()).toEqual(source);
-    for (const kind of ["unauthorized", "error", "rateLimited"]) {
-      getCvProposalSourceMock.mockResolvedValueOnce({ kind });
-      expect(await readCvProposalSourceAction()).toBeNull();
-    }
+describe("readCvProposalKindsAction (#2369)", () => {
+  it("says which kinds the import holds", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [{}] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toEqual({ occupations: true, skills: false });
+    expect(getParsedResumeOccupationsMock).toHaveBeenLastCalledWith(VALID_ID);
+    expect(getParsedResumeSkillsMock).toHaveBeenLastCalledWith(VALID_ID);
+  });
+
+  it("is null, never 'none', when either list could not be read", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "error" });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "rateLimited" });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
   });
 });
 

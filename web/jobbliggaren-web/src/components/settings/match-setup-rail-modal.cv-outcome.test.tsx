@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
   TaxonomyOccupationField,
@@ -31,9 +31,9 @@ const {
   parsedSuggestMock,
   skillSearchMock,
   skillSuggestMock,
-  readSourceMock,
+  readKindsMock,
 } = vi.hoisted(() => ({
-  readSourceMock: vi.fn(),
+  readKindsMock: vi.fn(),
   updateMock: vi.fn(),
   countMock: vi.fn(),
   cvSuggestMock: vi.fn(),
@@ -47,7 +47,7 @@ vi.mock("@/lib/actions/match-preferences", () => ({
   suggestOccupationsFromParsedResumeAction: parsedSuggestMock,
   searchSkillsAction: skillSearchMock,
   suggestSkillsFromParsedResumeAction: skillSuggestMock,
-  readCvProposalSourceAction: readSourceMock,
+  readCvProposalKindsAction: readKindsMock,
 }));
 // The modal imports the matching and e-mail step's server actions; this suite never saves.
 vi.mock("@/lib/actions/me", () => ({
@@ -72,6 +72,12 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
+const { pendingUpload } = vi.hoisted(() => ({
+  pendingUpload: {
+    current: null as ((outcome: UploadOutcome, fileName?: string) => void) | null,
+  },
+}));
+
 // Stubbad uppladdningsform: två knappar, ett utfall var, och filfältet som guiden sätter fokus i.
 //
 // `UploadOutcome` importeras som TYP från produktionsmodulen i stället för att skrivas av
@@ -84,7 +90,9 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
     onUploaded,
   }: {
     onUploaded: (outcome: UploadOutcome, fileName?: string) => void;
-  }) => (
+  }) => {
+    pendingUpload.current = onUploaded;
+    return (
     <div>
       <input type="file" aria-label="stub-file" />
       <button
@@ -115,7 +123,8 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
         stub-pending
       </button>
     </div>
-  ),
+    );
+  },
 }));
 
 import { MatchSetupRailModal } from "./match-setup-rail-modal";
@@ -182,13 +191,13 @@ beforeEach(() => {
   skillSearchMock.mockResolvedValue({ success: true, options: [] });
   skillSuggestMock.mockResolvedValue({ kind: "noCv" });
   for (const mock of [cvSuggestMock, parsedSuggestMock, skillSuggestMock]) mock.mockClear();
-  readSourceMock.mockReset().mockResolvedValue(null);
+  readKindsMock.mockReset().mockResolvedValue(null);
 });
 
 describe("MatchSetupRailModal — bekräftelse-plattan efter uppladdning (#1060)", () => {
   it("säger SPARAT när uppladdningen befordrades", async () => {
     // Efter att förords-grinden retirerats sparas den vanliga uppladdningen direkt.
-    // "CV inläst" underdriver då det som hänt, på just den skärm vars hela uppgift är
+    // "CV uppladdat" underdriver då det som hänt, på just den skärm vars hela uppgift är
     // att berätta vad som hände — och #1060 filades för att produkten sa mindre än den
     // gjort.
     const user = userEvent.setup();
@@ -197,10 +206,10 @@ describe("MatchSetupRailModal — bekräftelse-plattan efter uppladdning (#1060)
     await user.click(screen.getByRole("button", { name: "stub-promoted" }));
 
     expect(screen.getByText("CV sparat: anna-cv.pdf")).toBeInTheDocument();
-    expect(screen.queryByText("CV inläst: anna-cv.pdf")).not.toBeInTheDocument();
+    expect(screen.queryByText("CV uppladdat: anna-cv.pdf")).not.toBeInTheDocument();
   });
 
-  it("säger INLÄST när uppladdningen blockerades — fortfarande sant om den", async () => {
+  it("säger UPPLADDAT när uppladdningen blockerades — fortfarande sant om den", async () => {
     // Motbevisningen som gör raden ovan meningsfull: en grön "sparat"-assertion ensam
     // skulle passera lika bra på en platta som alltid säger sparat. VARFÖR den
     // blockerades ägs av PR C (D6), inte av den här grenen.
@@ -209,7 +218,7 @@ describe("MatchSetupRailModal — bekräftelse-plattan efter uppladdning (#1060)
 
     await user.click(screen.getByRole("button", { name: "stub-pending" }));
 
-    expect(screen.getByText("CV inläst: anna-cv.pdf")).toBeInTheDocument();
+    expect(screen.getByText("CV uppladdat: anna-cv.pdf")).toBeInTheDocument();
     expect(screen.queryByText("CV sparat: anna-cv.pdf")).not.toBeInTheDocument();
   });
 });
@@ -321,10 +330,10 @@ describe("MatchSetupRailModal — a CV uploaded outside this opening (#2369)", (
     expect(skillSuggestMock).toHaveBeenCalledWith("p-0");
   });
 
-  it("calls a CV that waits for review read, not saved", () => {
+  it("calls a CV that waits for review uploaded, not saved", () => {
     renderModal({ cvProposalSource: source({ isSaved: false }) });
 
-    expect(screen.getByText("CV inläst: tidigare.pdf")).toBeInTheDocument();
+    expect(screen.getByText("CV uppladdat: tidigare.pdf")).toBeInTheDocument();
   });
 
   it.each([
@@ -434,9 +443,47 @@ describe("MatchSetupRailModal — a CV uploaded inside the Yrken step (#2369)", 
 });
 
 describe("MatchSetupRailModal — another CV uploaded over the first (#2369)", () => {
+  // The footer stays usable during an upload. The stub's button, kept after its form is gone, is that upload.
+  async function startUploadThenGoTo(user: User, step: string) {
+    await user.click(screen.getByRole("button", { name: "Ladda upp ett annat CV" }));
+    const finishUpload = pendingUpload.current!;
+    await goTo(user, step);
+    return () => act(async () => finishUpload({ kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1" }, "anna-cv.pdf"));
+  }
+
+  it("proposes from the new CV in the step that is open when the upload finishes", async () => {
+    proposalsFromEveryImport();
+    const user = userEvent.setup();
+    renderModal({ cvProposalSource: source() });
+    const finishUpload = await startUploadThenGoTo(user, "Yrken");
+    await waitFor(() => expect(chip("Backendutvecklare")).toBeInTheDocument());
+
+    await finishUpload();
+
+    await waitFor(() => expect(chip("Testare")).toBeInTheDocument());
+    expect(chip("Backendutvecklare")).toBeNull();
+  });
+
+  it("ignores the first CV's proposals when they arrive after the new CV", async () => {
+    proposalsFromEveryImport();
+    let answerFirst: (result: unknown) => void = () => {};
+    parsedSuggestMock.mockImplementationOnce(
+      () => new Promise((resolve) => { answerFirst = resolve; }),
+    );
+    const user = userEvent.setup();
+    renderModal({ cvProposalSource: source() });
+    const finishUpload = await startUploadThenGoTo(user, "Yrken");
+    await finishUpload();
+
+    await act(async () => answerFirst({ kind: "candidates", candidates: [BACKEND] }));
+
+    await waitFor(() => expect(chip("Testare")).toBeInTheDocument());
+    expect(chip("Backendutvecklare")).toBeNull();
+  });
+
   it("swaps the first CV's proposals for the new one's, and keeps the skills the user had", async () => {
     proposalsFromEveryImport();
-    readSourceMock.mockResolvedValue(source({ parsedResumeId: "p-1" }));
+    readKindsMock.mockResolvedValue({ occupations: true, skills: true });
     const user = userEvent.setup();
     renderModal({
       cvProposalSource: source(),
@@ -470,16 +517,15 @@ describe("MatchSetupRailModal — another CV uploaded over the first (#2369)", (
   it.each([
     ["cannot be read", async () => null],
     ["throws", async () => { throw new Error("stale build"); }],
-    ["is another import's", async () => source({ parsedResumeId: "p-9" })],
   ])("says nothing about proposals when the answer %s", async (_case, read) => {
-    readSourceMock.mockImplementation(read);
+    readKindsMock.mockImplementation(read);
     const user = userEvent.setup();
     renderModal();
 
     await user.click(screen.getByRole("button", { name: "stub-promoted" }));
 
     expect(screen.getByText("CV sparat: anna-cv.pdf")).toBeInTheDocument();
-    await waitFor(() => expect(readSourceMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(readKindsMock).toHaveBeenCalledTimes(1));
     expect(screen.queryByText(/i stegen\.$/)).toBeNull();
   });
 });

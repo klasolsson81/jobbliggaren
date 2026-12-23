@@ -6,14 +6,9 @@ import { getSessionId } from "@/lib/auth/session";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { authedFetch } from "@/lib/http/authed-fetch";
 import { deriveOccupations } from "@/lib/api/occupation-derive";
-import {
-  getCvProposalSource,
-  getResumes,
-  getParsedResumeOccupations,
-} from "@/lib/api/resumes";
+import { getResumes, getParsedResumeOccupations } from "@/lib/api/resumes";
 import { getParsedResumeSkills, searchSkills } from "@/lib/api/skills";
 import type { OccupationCandidate } from "@/lib/dto/match-preferences";
-import type { CvProposalSource } from "@/lib/dto/parsed-resume";
 import type { SkillGroup } from "@/lib/dto/skills";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
 import {
@@ -176,12 +171,18 @@ export async function suggestOccupationsFromParsedResumeAction(
 }
 
 /**
- * #2369 — what the CV just uploaded in the guide proposes, read once so the guide can say it. Null when
- * there is no such import and when it could not be read: the guide then says nothing about proposals.
+ * #2369 — which kinds of proposal the CV just uploaded in the guide holds, so the guide can say it. Null
+ * when either list could not be read: the guide then says nothing about proposals.
  */
-export async function readCvProposalSourceAction(): Promise<CvProposalSource | null> {
-  const result = await getCvProposalSource();
-  return result.kind === "ok" ? result.data : null;
+export async function readCvProposalKindsAction(
+  parsedResumeId: string
+): Promise<{ occupations: boolean; skills: boolean } | null> {
+  const [occupations, skills] = await Promise.all([
+    getParsedResumeOccupations(parsedResumeId),
+    getParsedResumeSkills(parsedResumeId),
+  ]);
+  if (occupations.kind !== "ok" || skills.kind !== "ok") return null;
+  return { occupations: occupations.data.length > 0, skills: skills.data.length > 0 };
 }
 
 export type SkillSearchResult =

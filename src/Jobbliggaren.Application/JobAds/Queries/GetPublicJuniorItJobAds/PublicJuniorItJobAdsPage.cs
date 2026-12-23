@@ -19,7 +19,7 @@ public abstract record PublicJuniorItJobAdsPage
     /// read's instant. It is the same for every filter, order and page; which view may be indexed is the web's rule.</param>
     public sealed record Available(
         PagedResult<PublicJuniorItJobAdDto> Rows,
-        PublicJuniorItOptionsDto Options,
+        PublicJobAdOptionsDto Options,
         bool FloorHolds) : PublicJuniorItJobAdsPage;
 
     /// <summary>The page lies past the list's last page.</summary>

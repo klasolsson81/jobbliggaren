@@ -7,6 +7,7 @@ import {
   type PublicJobAdCataloguePage,
 } from "@/lib/dto/public-job-ad-catalogue";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
+import { writeApiFilter, type PublicListQuery } from "@/lib/job-ads/public-list-query";
 
 const PUBLIC_CATALOGUE_TIMEOUT_MS = 5_000;
 
@@ -19,15 +20,23 @@ export type PublicJobAdCatalogueResult =
   | { readonly kind: "notFound" }
   | { readonly kind: "unavailable" };
 
+/** One catalogue page for a validated query (#2394): the page, then the chosen filter. Nothing else the visitor sent travels. */
+export function getPublicJobAdCatalogue(query: PublicListQuery): Promise<PublicJobAdCatalogueResult> {
+  const search = new URLSearchParams({ page: String(query.page) });
+  writeApiFilter(search, query);
+  return readPublicJobAdCatalogue(search.toString());
+}
+
 /**
- * One catalogue page, once per render. `cache()` collapses `generateMetadata` and the page into one call; the client
- * address is relayed through `forwardedHeaders()` so the per-IP budget sees the visitor, and nothing else is relayed;
- * `no-store` keeps an erased ad from being served stale. The API's 404 (past the last page) and 400 (outside the cap)
- * are both a 404 for the page. Nothing here logs a title, a company or an id.
+ * Once per render. `cache()` compares its arguments by identity, so it is keyed by the request's query string and
+ * collapses `generateMetadata` and the page into one call. The client address is relayed through `forwardedHeaders()` so
+ * the per-IP budget sees the visitor, and nothing else is relayed; `no-store` keeps an erased ad from being served stale.
+ * The API's 404 (past the last page, or a value the list does not offer) and 400 (outside the cap) are both a 404 for the
+ * page. Nothing here logs: not a title, a company, an id, or a value the visitor chose.
  */
-export const getPublicJobAdCatalogue = cache(async (page: number): Promise<PublicJobAdCatalogueResult> => {
+const readPublicJobAdCatalogue = cache(async (search: string): Promise<PublicJobAdCatalogueResult> => {
   try {
-    const res = await fetch(`${env.BACKEND_URL}/api/v1/public/job-ads/catalogue?page=${page}`, {
+    const res = await fetch(`${env.BACKEND_URL}/api/v1/public/job-ads/catalogue?${search}`, {
       method: "GET",
       headers: await forwardedHeaders(),
       cache: "no-store",

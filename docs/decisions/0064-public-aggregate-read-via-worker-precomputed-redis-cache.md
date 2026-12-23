@@ -359,6 +359,33 @@ trigger 16, so a change of class is a re-take of that ADR, not a choice made her
 
 **What does NOT change:** Variant B's architecture, Beslut (a), (b) and (c), the four existing legs of (d), and the ban on in-handler cache-aside: the read is never cached. No supersession: ADR 0064 remains **Accepted**.
 
+## Amendment 2026-12-23 (#2394, ADR 0176) — rule (d): the catalogue's filtered count and option counts are answered in memory from the snapshot, never by an aggregate over the corpus per request
+
+*(Section language: English per CLAUDE.md §1, matching the amendments above.)*
+
+**The class.** `/lediga-jobb` takes six public filters. A filtered count, and the number of ads behind each option, are recurring reads of the whole listed set that are the same for every reader of a view, so they are in the class this rule precomputes. They are too many views to precompute one by one. What is precomputed is the set they are answered from: the listed-ad snapshot, whose one read per interval now also takes each ad's six filter codes. The handler makes one pass over that snapshot in memory. It sends the database one statement, the page's own rows (at most 20, by primary key), as before the filters.
+
+**What the third class does not cover.** The amendment of 2026-11-22 allows a per-request aggregate over a selection bounded by one occupation field. The catalogue's selection is the whole listed set, so that class does not hold it.
+
+**The measurement** (`CatalogueFilterLatencyMeasurement`, developer machine, 2026-12-23; the corpus is the box's totals of the same day, 256 194 ads of any status and 47 086 listed). The SQL column is the same answer as six statements per request through the shared composition.
+
+| View | Ads | Handler p50 / p95, ms | Of which the filter p50, ms | The same view in SQL, median / max, ms |
+|---|---|---|---|---|
+| the whole list | 47 086 | 2.2 / 3.4 | 0.00 | 281 / 299 |
+| one kommun | 6 916 | 5.0 / 13.4 | 2.37 | 89 / 104 |
+| one län | 11 871 | 4.4 / 5.6 | 2.68 | not taken |
+| distans | 698 | 4.0 / 5.4 | 2.23 | not taken |
+| one yrkesgrupp | 2 398 | 3.7 / 5.0 | 1.94 | not taken |
+| one anställningsform | 30 635 | 4.4 / 5.3 | 2.69 | 216 / 339 |
+| one omfattning | 36 673 | 4.8 / 7.4 | 2.79 | not taken |
+| a value on every axis | 342 | 4.3 / 8.2 | 2.12 | 95 / 173 |
+
+One read of the listed set took 380 ms, once per five minutes. ADR 0045 class (a) is 300 ms at p95: the handler is far inside it, and the SQL form is at or over it with one reader and no load.
+
+**Return conditions.** The question is taken again if the filter's rules in memory and in SQL stop agreeing (`CatalogueFilterParityTests` compares 144 filters on Postgres), if an axis is added, or if the handler goes over class (a) in the `LoggingBehavior` data.
+
+**What does NOT change:** Variant B's architecture, Beslut (a), (b) and (c), the four existing legs of (d), and the ban on in-handler cache-aside. No supersession: ADR 0064 remains **Accepted**.
+
 ## Referenser
 
 - CLAUDE.md §2.3 (CQRS — read-DTO ut, ingen Domain-objekt över gränsen), §3.3 (DTO = `record class`), §3.6 (`.AsNoTracking()` default + projektion), §5.4 (säkerhet — anonym DoS-yta), §8 punkt 9 (ADR = DoD vid arkitekturbeslut)

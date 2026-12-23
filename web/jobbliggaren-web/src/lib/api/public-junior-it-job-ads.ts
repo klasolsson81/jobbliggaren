@@ -7,8 +7,8 @@ import {
   type PublicJuniorItJobAdsPage,
 } from "@/lib/dto/public-junior-it-job-ads";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
-import { FILTER_AXES } from "@/lib/job-ads/job-ad-url-contract";
 import type { JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+import { writeApiFilter } from "@/lib/job-ads/public-list-query";
 
 const PUBLIC_JUNIOR_IT_TIMEOUT_MS = 5_000;
 
@@ -28,11 +28,7 @@ export type PublicJuniorItJobAdsResult =
  */
 export function getPublicJuniorItJobAds(query: JuniorItQuery): Promise<PublicJuniorItJobAdsResult> {
   const search = new URLSearchParams({ sortBy: query.sortBy, page: String(query.page) });
-  for (const axis of FILTER_AXES) {
-    const value = query[axis];
-    if (value !== null) search.set(axis, value);
-  }
-  if (query.remote) search.set("remote", "true");
+  writeApiFilter(search, query);
   return readPublicJuniorItJobAds(search.toString());
 }
 

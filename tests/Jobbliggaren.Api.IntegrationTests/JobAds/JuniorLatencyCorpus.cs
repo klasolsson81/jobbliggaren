@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text;
 using Jobbliggaren.Application.JobAds.Junior;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds.Junior;
@@ -312,7 +313,7 @@ internal static class JuniorLatencyCorpus
     private static double Percentile(List<double> sorted, double p) =>
         sorted[Math.Clamp((int)Math.Ceiling(p * sorted.Count) - 1, 0, sorted.Count - 1)];
 
-    private static string Widest(IReadOnlyList<PublicJuniorItOptionDto> options)
+    private static string Widest(IReadOnlyList<PublicJobAdOptionDto> options)
     {
         options.ShouldNotBeEmpty("an axis with no option has no widest value");
         return options.OrderByDescending(o => o.Count).ThenBy(o => o.ConceptId, StringComparer.Ordinal).First().ConceptId;

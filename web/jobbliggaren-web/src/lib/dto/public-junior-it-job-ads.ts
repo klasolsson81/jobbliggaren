@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isValidId } from "@/lib/validation/guid";
 import { pagedResultWithTotalPages, readableInstantSchema } from "./_helpers";
-import { CONCEPT_ID_PATTERN } from "./job-ads";
+import { publicJobAdOptionsSchema } from "./public-job-ad-options";
 
 /**
  * One row of the open junior IT list (`GET /api/v1/public/job-ads/junior`, ADR 0186): the catalogue row's six members
@@ -23,32 +23,6 @@ export const publicJuniorItJobAdSchema = z
 export type PublicJuniorItJobAd = z.infer<typeof publicJuniorItJobAdSchema>;
 
 /**
- * One option on one axis (#2297): a taxonomy concept, its name and the listed junior IT ads behind it. A chosen value
- * that no ad carries comes back with a count of 0.
- */
-export const publicJuniorItOptionSchema = z
-  .object({
-    conceptId: z.string().regex(CONCEPT_ID_PATTERN),
-    name: z.string(),
-    count: z.number().int().nonnegative(),
-  })
-  .strict();
-export type PublicJuniorItOption = z.infer<typeof publicJuniorItOptionSchema>;
-
-/** The options of the five valued axes, each counted under the other axes, and the number of distans ads. */
-export const publicJuniorItOptionsSchema = z
-  .object({
-    municipalities: z.array(publicJuniorItOptionSchema),
-    regions: z.array(publicJuniorItOptionSchema),
-    occupationGroups: z.array(publicJuniorItOptionSchema),
-    employmentTypes: z.array(publicJuniorItOptionSchema),
-    worktimeExtents: z.array(publicJuniorItOptionSchema),
-    remote: z.number().int().nonnegative(),
-  })
-  .strict();
-export type PublicJuniorItOptions = z.infer<typeof publicJuniorItOptionsSchema>;
-
-/**
  * One page of the filtered list, the options, and whether the whole list meets the floor for indexing (ADR 0166, the
  * Amendment 2026-11-22). The floor's outcome is required: an answer without it is unreadable, so the page is an outage
  * and never `index`.
@@ -56,7 +30,7 @@ export type PublicJuniorItOptions = z.infer<typeof publicJuniorItOptionsSchema>;
 export const publicJuniorItJobAdsPageSchema = z
   .object({
     rows: pagedResultWithTotalPages(publicJuniorItJobAdSchema).strict(),
-    options: publicJuniorItOptionsSchema,
+    options: publicJobAdOptionsSchema,
     floorHolds: z.boolean(),
   })
   .strict();

@@ -6,18 +6,24 @@ namespace Jobbliggaren.Application.JobAds.Listing;
 /// The listed set as one read saw it (ADR 0174, ADR 0176): the ids of every ad <see cref="JobAdPublication.IsListed"/>
 /// admitted at <see cref="AsOf"/>, in two views of that one read. The sitemap's parts hold the ids in id order; the
 /// catalogue's order holds the same ids newest first. Immutable and replaced whole, so the stamp and both views always
-/// come from the same read. It holds ids only: no publication date is kept once the order is built.
+/// come from the same read. Beside the ids it holds the taxonomy codes the catalogue filters on (#2394): no publication
+/// date once the order is built, no ad text and no employer.
 /// </summary>
 public sealed class ListedJobAdSnapshot
 {
     private readonly IReadOnlyList<Guid>[] _parts;
     private readonly IReadOnlyList<Guid> _catalogue;
+    private readonly ListedJobAdFilterIndex _index;
+    private readonly PublicJobAdOptionCounts _wholeListsOptions;
 
-    private ListedJobAdSnapshot(DateTimeOffset asOf, IReadOnlyList<Guid>[] parts, IReadOnlyList<Guid> catalogue)
+    private ListedJobAdSnapshot(
+        DateTimeOffset asOf, IReadOnlyList<Guid>[] parts, IReadOnlyList<Guid> catalogue, ListedJobAdFilterIndex index)
     {
         AsOf = asOf;
         _parts = parts;
         _catalogue = catalogue;
+        _index = index;
+        _wholeListsOptions = index.Select(PublicJobAdFilter.None, skip: 0, take: 0).Options;
     }
 
     /// <summary>The instant the read passed to <see cref="JobAdPublication.IsListed"/>.</summary>
@@ -43,15 +49,27 @@ public sealed class ListedJobAdSnapshot
         foreach (var row in rowsInIdOrder)
             parts[ListedJobAdPartition.PartOf(row.Id, ListedJobAdSnapshotLimits.PartCount) - 1].Add(row.Id);
 
-        var catalogue = rowsInIdOrder
-            .OrderByDescending(row => row.PublishedAt)
-            .Select(row => row.Id)
-            .ToArray();
+        var newestFirst = rowsInIdOrder.OrderByDescending(row => row.PublishedAt).ToArray();
+        var catalogue = Array.AsReadOnly(Array.ConvertAll(newestFirst, row => row.Id));
 
         return new ListedJobAdSnapshot(
             asOf,
             Array.ConvertAll(parts, IReadOnlyList<Guid> (part) => part.AsReadOnly()),
-            Array.AsReadOnly(catalogue));
+            catalogue,
+            new ListedJobAdFilterIndex(catalogue, newestFirst));
+    }
+
+    /// <summary>
+    /// A page of the catalogue under <paramref name="filter"/>, newest first, with the filtered count and the options'
+    /// counts. The whole list is a slice of <see cref="CatalogueOrder"/> and its options are counted once per snapshot.
+    /// </summary>
+    public ListedJobAdSelection Select(PublicJobAdFilter filter, int skip, int take)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+
+        return filter == PublicJobAdFilter.None
+            ? new ListedJobAdSelection(Count, [.. _catalogue.Skip(skip).Take(take)], _wholeListsOptions)
+            : _index.Select(filter, skip, take);
     }
 
     /// <summary>The ids of one part, numbered from 1, in id order.</summary>
@@ -74,8 +92,19 @@ public sealed class ListedJobAdSnapshot
         && now - AsOf <= ListedJobAdSnapshotLimits.MaxAge;
 }
 
-/// <summary>One listed ad as the snapshot's read projects it: its id, and the date that orders the catalogue.</summary>
-public readonly record struct ListedJobAdRow(Guid Id, DateTimeOffset PublishedAt);
+/// <summary>
+/// One listed ad as the snapshot's read projects it: its id, the date that orders the catalogue, and the codes it is
+/// filtered on. An ad the source gives no code on an axis has null there.
+/// </summary>
+public readonly record struct ListedJobAdRow(
+    Guid Id,
+    DateTimeOffset PublishedAt,
+    string? MunicipalityConceptId = null,
+    string? RegionConceptId = null,
+    bool Remote = false,
+    string? OccupationGroupConceptId = null,
+    string? EmploymentTypeConceptId = null,
+    string? WorktimeExtentConceptId = null);
 
 /// <summary>
 /// Where the sitemap and the catalogue read the newest snapshot. It never reads the database; null is "no read has

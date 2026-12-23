@@ -19,12 +19,16 @@
 import { spawn } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import assert from "node:assert/strict";
 import {
   AD,
   APPLICATION_PAGE,
   ID,
   catalogue,
+  CATALOGUE_AXIS_VALUES,
+  CATALOGUE_EMPTY_PLACE,
+  CATALOGUE_OPTIONS,
   catalogueRow,
   freePort,
   JUNIOR_AXIS_VALUES,
@@ -37,6 +41,7 @@ import {
   relatedRow,
   seen,
   startStub,
+  WITHHELD_GROUPS,
 } from "./public-job-stub.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -83,6 +88,12 @@ const JUNIOR_EVERY_AXIS =
   `occupationGroup=${JUNIOR_AXIS_VALUES.occupationGroup}&region=${JUNIOR_AXIS_VALUES.region}` +
   `&municipality=${JUNIOR_PLACES[1].conceptId}&employmentType=${JUNIOR_AXIS_VALUES.employmentType}` +
   `&worktimeExtent=${JUNIOR_AXIS_VALUES.worktimeExtent}`;
+/** One value on every catalogue axis, in the same order (#2394). */
+const CATALOGUE_KOMMUN = CATALOGUE_OPTIONS.municipalities[0].conceptId;
+const CATALOGUE_EVERY_AXIS =
+  `occupationGroup=${CATALOGUE_AXIS_VALUES.occupationGroup}&region=${CATALOGUE_AXIS_VALUES.region}` +
+  `&municipality=${CATALOGUE_KOMMUN}&employmentType=${CATALOGUE_AXIS_VALUES.employmentType}` +
+  `&worktimeExtent=${CATALOGUE_AXIS_VALUES.worktimeExtent}`;
 const RELATED = [1, 2, 3, 4, 5].map(relatedRow);
 
 /** The `<head>` of a page and what follows it, so a tag can be placed: metadata must sit in the head (M5). */
@@ -549,7 +560,8 @@ try {
     assert.equal(calls[0].headers["x-forwarded-for"], CLIENT_IP);
     assert.equal(calls[0].headers.cookie, undefined);
     assert.equal(calls[0].headers.authorization, undefined);
-    console.log(`       (document size of /lediga-jobb: ${Buffer.byteLength(res.body)} bytes)`);
+    const bytes = Buffer.from(res.body);
+    console.log(`       (document size of /lediga-jobb: ${bytes.length} bytes, ${gzipSync(bytes).length} gzipped)`);
   });
 
   await check("the catalogue keeps the count, the list and the pager in one data-nosnippet block, and its rows link the job pages", async () => {
@@ -619,6 +631,109 @@ try {
     assert.equal(res.status, 404);
     assert.match(res.headers.get("cache-control") ?? "", /no-store/);
     assert.match(res.body, /<meta name="robots" content="noindex"/);
+  });
+
+  await check("the whole catalogue is sent without the filter form, with one nofollow link to the view that has it (#2394)", async () => {
+    catalogue.mode = "ok";
+    const res = await get(origin, "/lediga-jobb?sida=2");
+    assert.doesNotMatch(res.body, /<form[^>]*action="\/lediga-jobb"/);
+    assert.doesNotMatch(res.body, /<option/);
+    for (const value of [CATALOGUE_KOMMUN, CATALOGUE_AXIS_VALUES.occupationGroup]) {
+      assert.ok(!res.body.includes(value), "no option in the markup, and none in the payload after it");
+    }
+    assert.deepEqual(res.body.match(/<a [^>]*href="\/lediga-jobb\?filter=on[^>]*>/g), [
+      '<a href="/lediga-jobb?filter=on" rel="nofollow" class="jp-public-filters__clear">',
+    ]);
+  });
+
+  await check("filter=on is the whole catalogue with its filters in a GET form inside the nosnippet block, noindex, with no withheld group", async () => {
+    catalogue.mode = "ok";
+    const res = await get(origin, "/lediga-jobb?filter=on");
+    assert.equal(res.status, 200);
+    assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
+    assert.doesNotMatch(res.body, /<link rel="canonical"/);
+    const block = /<div data-nosnippet[^>]*>([\s\S]*?)<\/main>/.exec(res.body);
+    const form = /<form[^>]*action="\/lediga-jobb"[^>]*>([\s\S]*?)<\/form>/.exec(block?.[1] ?? "");
+    assert.ok(form, "the form is inside the block, whose counts are not quoted");
+    assert.match(form[0], /^<form[^>]*method="get"/);
+    assert.equal((form[1].match(/<button/g) ?? []).length, 1, "one button in the form");
+    assert.match(form[1], /<noscript>(?:(?!<\/noscript>)[\s\S])*<button type="submit"/, "the button sits in <noscript>");
+    const offered = [...CATALOGUE_OPTIONS.municipalities, ...CATALOGUE_OPTIONS.regions, ...CATALOGUE_OPTIONS.occupationGroups]
+      .concat(CATALOGUE_OPTIONS.employmentTypes, CATALOGUE_OPTIONS.worktimeExtents)
+      .filter((option) => option.count > 0);
+    for (const option of offered) assert.ok(form[1].includes(`value="${option.conceptId}"`), option.name);
+    assert.ok(!form[1].includes(CATALOGUE_EMPTY_PLACE.conceptId), "a kommun with no ad is left out");
+    assert.doesNotMatch(form[1], /name="sortBy"/);
+    const bytes = Buffer.from(res.body);
+    console.log(`       (document size of /lediga-jobb?filter=on: ${bytes.length} bytes, ${gzipSync(bytes).length} gzipped)`);
+  });
+
+  await check("a filtered catalogue view is noindex and follow with no canonical, and passes the filter and nothing else to the API", async () => {
+    catalogue.mode = "ok";
+    seen.length = 0;
+    const res = await get(origin, `/lediga-jobb?${CATALOGUE_EVERY_AXIS}&distans=on&sida=2&q=x&employer=5560125790&sortBy=ExpiresAtAsc`);
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
+    assert.doesNotMatch(res.body, /<link rel="canonical"/);
+    assert.doesNotMatch(res.body, /<meta property="og:url"/);
+    assert.deepEqual(
+      catalogueCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()),
+      [`page=2&${CATALOGUE_EVERY_AXIS}&remote=true`]
+    );
+    const head = /<head>([\s\S]*?)<\/head>/.exec(res.body)?.[1] ?? "";
+    for (const tag of head.match(/<(title|meta)[^>]*>[^<]*/g) ?? []) {
+      assert.ok(!tag.includes(CATALOGUE_OPTIONS.municipalities[0].name), tag);
+    }
+  });
+
+  await check("sida=1 on a filtered catalogue view is a 308 to the same view without it, with no read", async () => {
+    seen.length = 0;
+    const res = await get(origin, `/lediga-jobb?municipality=${CATALOGUE_KOMMUN}&sida=1&utm_source=x`);
+    assert.equal(res.status, 308);
+    const target = new URL(res.headers.get("location") ?? "", origin);
+    assert.equal(target.pathname + target.search, `/lediga-jobb?municipality=${CATALOGUE_KOMMUN}`);
+    assert.equal(catalogueCalls().length, 0);
+  });
+
+  await check("a catalogue filter value that is malformed is a real 404 with no read, and one the API does not offer is one after it", async () => {
+    catalogue.mode = "ok";
+    for (const [query, reads] of [
+      ["?distans=true", 0],
+      ["?filter=x", 0],
+      ["?municipality=G%C3%B6teborg", 0],
+      [`?municipality=${CATALOGUE_KOMMUN}&municipality=${CATALOGUE_KOMMUN}`, 0],
+      ["?occupationGroup=okand_grupp", 1],
+      [`?occupationGroup=${WITHHELD_GROUPS[0]}`, 1],
+    ]) {
+      seen.length = 0;
+      const res = await get(origin, `/lediga-jobb${query}`);
+      assert.equal(res.status, 404, query);
+      assert.match(res.body, /<meta name="robots" content="noindex"/, query);
+      assert.equal(catalogueCalls().length, reads, query);
+    }
+  });
+
+  await check("a catalogue filter no ad matches is a 200 with the filters, the value's (0) and one way to clear them, noindex", async () => {
+    catalogue.mode = "ok";
+    const res = await get(origin, `/lediga-jobb?municipality=${CATALOGUE_EMPTY_PLACE.conceptId}`);
+    assert.equal(res.status, 200);
+    assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
+    assert.match(res.body, new RegExp(`<option value="${CATALOGUE_EMPTY_PLACE.conceptId}"[^>]*>${CATALOGUE_EMPTY_PLACE.name} \\(0\\)</option>`));
+    assert.equal(res.body.match(/href="\/lediga-jobb" class="jp-btn/g)?.length, 1, "one clear link, to the whole list");
+    assert.doesNotMatch(res.body, /class="jp-job__rowlink"/);
+  });
+
+  await check("an empty catalogue is a 200 with the empty state and no form", async () => {
+    catalogue.mode = "empty";
+    try {
+      const res = await get(origin, "/lediga-jobb");
+      assert.equal(res.status, 200);
+      assert.doesNotMatch(res.body, /<form[^>]*action="\/lediga-jobb"/);
+      assert.doesNotMatch(res.body, /data-nosnippet/);
+    } finally {
+      catalogue.mode = "ok";
+    }
   });
 
   for (const mode of ["outage", "budget", "unavailable", "timeout"]) {

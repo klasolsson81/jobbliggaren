@@ -4,7 +4,6 @@ import { FILTER_AXES } from "./job-ad-url-contract";
 import {
   DEFAULT_JUNIOR_IT_QUERY,
   JUNIOR_IT_ORDERS,
-  hasJuniorItFilter,
   isIndexableJuniorItView,
   juniorItHref,
   parseJuniorItParams,
@@ -54,15 +53,6 @@ describe("isIndexableJuniorItView", () => {
       const parsed = parseJuniorItParams(params);
       expect(parsed.kind === "query" && isIndexableJuniorItView(parsed.query), JSON.stringify(params)).toBe(true);
     }
-  });
-});
-
-describe("hasJuniorItFilter", () => {
-  it("is true with a value on any axis or distans, and not for the order or the page", () => {
-    expect(hasJuniorItFilter(DEFAULT_JUNIOR_IT_QUERY)).toBe(false);
-    expect(hasJuniorItFilter(query({ sortBy: "ExpiresAtAsc", page: 3 }))).toBe(false);
-    for (const axis of FILTER_AXES) expect(hasJuniorItFilter(query({ [axis]: KOMMUN })), axis).toBe(true);
-    expect(hasJuniorItFilter(query({ remote: true }))).toBe(true);
   });
 });
 

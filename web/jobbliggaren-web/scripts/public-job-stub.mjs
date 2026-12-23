@@ -10,14 +10,17 @@
  * PR 1b), an ended and an erased one (both 410), an unknown
  * one, the budget (429), an outage (500), and the two races where the render's read disagrees with the probe's. It
  * answers the sitemap's parts in a mode a check sets: the ids, an outage, the budget, its own 503, ids in the wrong case,
- * or an answer held past the web's timeout. It answers the catalogue's pages in a mode too: three pages of rows, a page
- * past the end, the budget, its own 503, an outage, or an answer held past the web's timeout. It answers the related ads
+ * or an answer held past the web's timeout. It answers the catalogue's pages in a mode too: three pages of rows with
+ * production's number of options on each axis (#2394), a kommun with no ad, an unknown or withheld value and a page past
+ * the end (the API's 404), an empty catalogue, the budget, its own 503, an outage, or an answer held past the web's
+ * timeout. It answers the related ads
  * in a mode too: five rows under the listed ad and none under the one without a kommun, the budget, an outage, a row
  * with a member beyond the six, or an answer held past the web's 2-second timeout. It answers the open junior IT list
  * (ADR 0186, #2297) in a mode too: three pages of rows with the box's number of options on each axis, filtered by
  * kommun, a known kommun with no ad, an unknown value (the API's 404), an empty list, the budget or an outage. Any other
  * path is a 401.
  */
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 
 export const ID = {
@@ -107,20 +110,87 @@ export const catalogueRow = (n) => ({
   regionName: "Västerbottens län",
   publishedAt: "2026-10-01T08:00:00+00:00",
 });
+/**
+ * The catalogue's options at production size, so a measured page carries the form real visitors load (#2394): every
+ * kommun, län and occupation group the API can offer, by the names in the taxonomy file it is seeded from. The three
+ * withheld groups are `OccupationGroupsWithoutPublicFilter`'s. The counts are made up, and no kommun but the first two
+ * has a row here; Ödeshög carries none at all.
+ */
+const TAXONOMY = JSON.parse(
+  readFileSync(new URL("../../../src/Jobbliggaren.Infrastructure/Taxonomy/taxonomy-snapshot.json", import.meta.url), "utf8").replace(/^\uFEFF/, "")
+);
+export const WITHHELD_GROUPS = ["sq3e_WVv_Fjd", "XW9L_tA9_WaX", "BWwk_fYX_S5B"];
+const EMPTY_KOMMUN = "Ödeshög";
+const counted = ({ conceptId, label }, i) => ({ conceptId, name: label, count: label === EMPTY_KOMMUN ? 0 : 1 + ((i * 37) % 900) });
+const uniqueById = (concepts) => [...new Map(concepts.map((c) => [c.conceptId, c])).values()];
+export const CATALOGUE_OPTIONS = {
+  municipalities: uniqueById(TAXONOMY.regions.flatMap((r) => r.municipalities)).map(counted),
+  regions: TAXONOMY.regions.map(counted),
+  occupationGroups: uniqueById(TAXONOMY.occupationFields.flatMap((f) => f.occupationGroups))
+    .filter((g) => !WITHHELD_GROUPS.includes(g.conceptId))
+    .map(counted),
+  employmentTypes: [
+    ["PFZr_Syz_cUq", "Vanlig anställning"],
+    ["kpPX_CNN_gDU", "Tillsvidareanställning (inkl. eventuell provanställning)"],
+    ["1paU_aCR_nGn", "Behovsanställning"],
+    ["sTu5_NBQ_udq", "Tidsbegränsad anställning"],
+    ["Jh8f_q9J_pbJ", "Sommarjobb / feriejobb"],
+    ["EBhX_Qm2_8eX", "Säsongsanställning"],
+    ["gro4_cWF_6D7", "Vikariat"],
+  ].map(([conceptId, label], i) => counted({ conceptId, label }, i)),
+  worktimeExtents: [
+    ["6YE1_gAC_R2G", "Heltid"],
+    ["947z_JGS_Uk2", "Deltid"],
+  ].map(([conceptId, label], i) => counted({ conceptId, label }, i)),
+  remote: 710,
+};
+export const CATALOGUE_EMPTY_PLACE = CATALOGUE_OPTIONS.municipalities.find((m) => m.name === EMPTY_KOMMUN);
+/** One value on every catalogue axis but kommun, which the checks choose themselves. */
+export const CATALOGUE_AXIS_VALUES = {
+  region: CATALOGUE_OPTIONS.regions[0].conceptId,
+  occupationGroup: CATALOGUE_OPTIONS.occupationGroups[0].conceptId,
+  employmentType: CATALOGUE_OPTIONS.employmentTypes[0].conceptId,
+  worktimeExtent: CATALOGUE_OPTIONS.worktimeExtents[0].conceptId,
+};
+const NO_OPTIONS = { municipalities: [], regions: [], occupationGroups: [], employmentTypes: [], worktimeExtents: [], remote: 0 };
 /** How the stub answers a catalogue page; a check sets it, and the checks reset it to "ok". */
 export const catalogue = { mode: "ok" };
 
+/** The API's NoSuchValue: a value its taxonomy does not know, or does not offer as a filter, is a 404 before any read. */
+function namesUnknownValue(url, options) {
+  return [
+    ["municipality", options.municipalities],
+    ["region", options.regions],
+    ["occupationGroup", options.occupationGroups],
+    ["employmentType", options.employmentTypes],
+    ["worktimeExtent", options.worktimeExtents],
+  ].some(([axis, values]) => {
+    const chosen = url.searchParams.get(axis);
+    return chosen !== null && !values.some((v) => v.conceptId === chosen);
+  });
+}
+
 function answerCatalogue(url, res, send) {
   const page = Number(url.searchParams.get("page"));
-  const pages = Math.ceil(CATALOGUE_TOTAL / 20);
   switch (catalogue.mode) {
     case "ok": {
       if (!Number.isInteger(page) || page < 1) return send(400, "{}");
-      if (page > pages) return send(404, "");
+      if (namesUnknownValue(url, CATALOGUE_OPTIONS)) return send(404, "");
+      const total = url.searchParams.get("municipality") === CATALOGUE_EMPTY_PLACE.conceptId ? 0 : CATALOGUE_TOTAL;
+      const pages = Math.ceil(total / 20);
+      if (page > Math.max(1, pages)) return send(404, "");
       const from = (page - 1) * 20 + 1;
-      const items = Array.from({ length: Math.min(20, CATALOGUE_TOTAL - from + 1) }, (_, i) => catalogueRow(from + i));
-      return send(200, JSON.stringify({ items, totalCount: CATALOGUE_TOTAL, page, pageSize: 20, totalPages: pages }));
+      const items = Array.from({ length: Math.min(20, total - from + 1) }, (_, i) => catalogueRow(from + i));
+      return send(
+        200,
+        JSON.stringify({ rows: { items, totalCount: total, page, pageSize: 20, totalPages: pages }, options: CATALOGUE_OPTIONS })
+      );
     }
+    case "empty":
+      return send(
+        200,
+        JSON.stringify({ rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 }, options: NO_OPTIONS })
+      );
     case "budget":
       return send(429, "{}", { "retry-after": "9" });
     case "unavailable":
@@ -253,17 +323,7 @@ function answerJunior(url, send) {
       const known = junior.mode === "atFloor" ? JUNIOR_PLACES_AT_FLOOR : JUNIOR_PLACES;
       const places = kommun === JUNIOR_EMPTY_PLACE.conceptId ? [...known, JUNIOR_EMPTY_PLACE] : known;
       const options = juniorOptions(places);
-      // The API's NoSuchValue: a value its taxonomy does not know is a 404, before any read.
-      for (const [axis, values] of [
-        ["municipality", options.municipalities],
-        ["region", options.regions],
-        ["occupationGroup", options.occupationGroups],
-        ["employmentType", options.employmentTypes],
-        ["worktimeExtent", options.worktimeExtents],
-      ]) {
-        const chosen = url.searchParams.get(axis);
-        if (chosen !== null && !values.some((v) => v.conceptId === chosen)) return send(404, "");
-      }
+      if (namesUnknownValue(url, options)) return send(404, "");
       const place = kommun === null ? null : places.find((p) => p.conceptId === kommun);
       const total = kommun === null ? places.reduce((sum, p) => sum + p.count, 0) : place.count;
       const pages = Math.max(1, Math.ceil(total / 20));

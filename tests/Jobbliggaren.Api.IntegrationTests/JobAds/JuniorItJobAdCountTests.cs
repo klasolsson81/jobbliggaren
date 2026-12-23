@@ -1,5 +1,6 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
 using Shouldly;
@@ -58,7 +59,7 @@ public sealed class JuniorItJobAdCountTests(SharedPostgresFixture postgres) : IA
 
         var list = await ShouldAgreeAsync(expected: 4, placesSum: 2);
         list.Rows.Items.Select(r => r.Id).ShouldBe([placed, unplaced, unnamed, decidedJunior], ignoreOrder: true);
-        list.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2)]);
+        list.Options.Municipalities.ShouldBe([new PublicJobAdOptionDto(Stockholm, "Stockholm", 2)]);
     }
 
     [Fact]

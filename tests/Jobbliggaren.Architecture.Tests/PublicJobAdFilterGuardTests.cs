@@ -42,7 +42,7 @@ public class PublicJobAdFilterGuardTests
         "Jobbliggaren.Application.JobAds.Queries.GetListedJobAdIds.GetListedJobAdIdsQueryHandler",
         "Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue.GetPublicJobAdCatalogueQueryHandler",
         "Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds.GetPublicJuniorItJobAdsQueryHandler",
-        "Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds.PublicJuniorItVocabulary",
+        "Jobbliggaren.Application.JobAds.Queries.PublicJobAdVocabulary",
     ];
 
     private static readonly string[] SignedInOnly =

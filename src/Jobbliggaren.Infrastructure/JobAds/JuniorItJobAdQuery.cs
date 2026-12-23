@@ -55,7 +55,7 @@ internal sealed class JuniorItJobAdQuery(AppDbContext db, JobAdSearchTextResolve
             .ToListAsync(cancellationToken);
     }
 
-    public async ValueTask<JuniorItOptionCounts> CountOptionsAsync(
+    public async ValueTask<PublicJobAdOptionCounts> CountOptionsAsync(
         DateTimeOffset now, PublicJobAdFilter filter, CancellationToken cancellationToken)
     {
         var criteria = filter.ToJuniorItCriteria();
@@ -78,22 +78,22 @@ internal sealed class JuniorItJobAdQuery(AppDbContext db, JobAdSearchTextResolve
         var groups = await JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), byGroup, now)
             .Where(j => j.OccupationGroupConceptId != null)
             .GroupBy(j => j.OccupationGroupConceptId!)
-            .Select(g => new JuniorItOptionCount(g.Key, g.Count()))
+            .Select(g => new PublicJobAdOptionCount(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
 
         var employmentTypes = await JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), byEmployment, now)
             .Where(j => j.EmploymentTypeConceptId != null)
             .GroupBy(j => j.EmploymentTypeConceptId!)
-            .Select(g => new JuniorItOptionCount(g.Key, g.Count()))
+            .Select(g => new PublicJobAdOptionCount(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
 
         var worktimeExtents = await JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), byWorktime, now)
             .Where(j => j.WorktimeExtentConceptId != null)
             .GroupBy(j => j.WorktimeExtentConceptId!)
-            .Select(g => new JuniorItOptionCount(g.Key, g.Count()))
+            .Select(g => new PublicJobAdOptionCount(g.Key, g.Count()))
             .ToListAsync(cancellationToken);
 
-        return new JuniorItOptionCounts(
+        return new PublicJobAdOptionCounts(
             Municipalities: SumBy(places.Select(p => (p.MunicipalityConceptId, p.Count))),
             Regions: SumBy(places.Select(p => (p.RegionConceptId, p.Count))),
             Remote: places.Where(p => p.Remote).Sum(p => p.Count),
@@ -110,9 +110,9 @@ internal sealed class JuniorItJobAdQuery(AppDbContext db, JobAdSearchTextResolve
             .AnyAsync(cancellationToken);
     }
 
-    private static List<JuniorItOptionCount> SumBy(IEnumerable<(string? ConceptId, int Count)> rows) =>
+    private static List<PublicJobAdOptionCount> SumBy(IEnumerable<(string? ConceptId, int Count)> rows) =>
         rows.Where(r => r.ConceptId is not null)
             .GroupBy(r => r.ConceptId!, StringComparer.Ordinal)
-            .Select(g => new JuniorItOptionCount(g.Key, g.Sum(r => r.Count)))
+            .Select(g => new PublicJobAdOptionCount(g.Key, g.Sum(r => r.Count)))
             .ToList();
 }

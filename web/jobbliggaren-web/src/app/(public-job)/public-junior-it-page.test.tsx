@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createFormatter, createTranslator } from "next-intl";
 import sv from "../../../messages/sv";
-import { ANNOUNCE_GAP_MS, SETTLE_MS } from "@/components/job-ads/public-junior-it-filter-form";
+import { ANNOUNCE_GAP_MS, SETTLE_MS } from "@/components/job-ads/public-job-ad-filter-form";
 import type { PublicJuniorItJobAdsResult } from "@/lib/api/public-junior-it-job-ads";
-import type { PublicJuniorItOptions } from "@/lib/dto/public-junior-it-job-ads";
+import type { PublicJobAdOptions } from "@/lib/dto/public-job-ad-options";
 import { FILTER_AXES } from "@/lib/job-ads/job-ad-url-contract";
 import { DEFAULT_JUNIOR_IT_QUERY, publicJuniorUrl, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
 
@@ -75,7 +75,7 @@ const placesAtFloor = [
   { conceptId: STHLM, name: "Stockholm", count: 60 },
 ];
 
-const optionsOf = (municipalities: typeof places, changes: Partial<PublicJuniorItOptions> = {}): PublicJuniorItOptions => ({
+const optionsOf = (municipalities: typeof places, changes: Partial<PublicJobAdOptions> = {}): PublicJobAdOptions => ({
   municipalities,
   regions: [],
   occupationGroups: [],
@@ -85,7 +85,7 @@ const optionsOf = (municipalities: typeof places, changes: Partial<PublicJuniorI
   ...changes,
 });
 
-const EVERY_AXIS: Partial<PublicJuniorItOptions> = {
+const EVERY_AXIS: Partial<PublicJobAdOptions> = {
   regions: [
     { conceptId: VG, name: "Västra Götalands län", count: 20 },
     { conceptId: "CifL_Rzy_Mku", name: "Stockholms län", count: 39 },
@@ -106,7 +106,7 @@ const pageOf = (
   page = 1,
   placeList = places,
   floorHolds = false,
-  options: Partial<PublicJuniorItOptions> = {}
+  options: Partial<PublicJobAdOptions> = {}
 ) => ({
   kind: "ok" as const,
   page: {
@@ -174,12 +174,12 @@ describe("the junior IT list page", () => {
     ]);
 
     expect(optionsIn("Län")).toEqual([
-      ["", sv.publicjob.junior.filters.chooseRegion],
+      ["", sv.publicjob.filters.chooseRegion],
       ["CifL_Rzy_Mku", "Stockholms län (39)"],
       [VG, "Västra Götalands län (20)"],
     ]);
     expect(optionsIn("Kommun")).toEqual([
-      ["", sv.publicjob.junior.filters.chooseMunicipality],
+      ["", sv.publicjob.filters.chooseMunicipality],
       [GBG, "Göteborg (20)"],
       [STHLM, "Stockholm (39)"],
     ]);
@@ -208,7 +208,7 @@ describe("the junior IT list page", () => {
     render(await PublicJuniorItPage(props()));
 
     const place = screen.getByRole("group", { name: "Ort" });
-    expect(place).toHaveAccessibleDescription(sv.publicjob.junior.filters.placeHint);
+    expect(place).toHaveAccessibleDescription(sv.publicjob.filters.placeHint);
     expect(within(place).getByLabelText("Län")).toBeInTheDocument();
     expect(within(place).getByLabelText("Kommun")).toBeInTheDocument();
     expect(within(place).getByRole("checkbox")).toBeInTheDocument();
@@ -219,7 +219,7 @@ describe("the junior IT list page", () => {
     const { container } = render(await PublicJuniorItPage(props()));
 
     expect(container.querySelector("details")).not.toHaveAttribute("open");
-    expect(screen.queryByRole("link", { name: sv.publicjob.junior.filters.clear })).toBeNull();
+    expect(screen.queryByRole("link", { name: sv.publicjob.filters.clear })).toBeNull();
   });
 
   it("opens the filters on the deadline order alone, which has nothing to clear", async () => {
@@ -227,7 +227,7 @@ describe("the junior IT list page", () => {
     const { container } = render(await PublicJuniorItPage(props({ sortBy: "ExpiresAtAsc" })));
 
     expect(container.querySelector("details")).toHaveAttribute("open");
-    expect(screen.queryByRole("link", { name: sv.publicjob.junior.filters.clear })).toBeNull();
+    expect(screen.queryByRole("link", { name: sv.publicjob.filters.clear })).toBeNull();
   });
 
   it("passes every chosen value to the API, keeps each chosen in the form, and clears them to the chosen order", async () => {
@@ -266,7 +266,7 @@ describe("the junior IT list page", () => {
     expect((screen.getByLabelText("Omfattning") as HTMLSelectElement).value).toBe(HELTID);
     expect((screen.getByRole("checkbox") as HTMLInputElement).checked).toBe(true);
     expect((screen.getByLabelText(sv.jobads.ui.toolbar.sortLabel) as HTMLSelectElement).value).toBe("ExpiresAtAsc");
-    expect(screen.getByRole("link", { name: sv.publicjob.junior.filters.clear })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: sv.publicjob.filters.clear })).toHaveAttribute(
       "href",
       "/junior?sortBy=ExpiresAtAsc"
     );
@@ -631,7 +631,7 @@ describe("the junior IT list page", () => {
     expect(container.querySelector("details")).toHaveAttribute("open");
     expect(optionsIn("Kommun")).toContainEqual([GBG, "Göteborg (0)"]);
     expect((screen.getByLabelText("Kommun") as HTMLSelectElement).value).toBe(GBG);
-    const clear = screen.getAllByRole("link", { name: sv.publicjob.junior.filters.clear });
+    const clear = screen.getAllByRole("link", { name: sv.publicjob.filters.clear });
     expect(clear).toHaveLength(1);
     expect(clear[0]).toHaveAttribute("href", "/junior?sortBy=ExpiresAtAsc");
     expect(container.querySelector(".jp-results-count")).toBeNull();

@@ -4,7 +4,9 @@ using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Listing;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
+using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
@@ -137,8 +139,10 @@ public sealed class PublicJobAdCatalogueReadTests(SharedPostgresFixture postgres
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-        var answer = await new GetPublicJobAdCatalogueQueryHandler(reader, db, Substitute.For<ITaxonomyReadModel>(), _clock)
-            .Handle(new GetPublicJobAdCatalogueQuery(page), Ct);
+        var taxonomy = Substitute.For<ITaxonomyReadModel>();
+        taxonomy.GetTreeAsync(Arg.Any<CancellationToken>()).Returns(new TaxonomyTreeDto([], [], [], []));
+        var answer = await new GetPublicJobAdCatalogueQueryHandler(reader, db, taxonomy, _clock)
+            .Handle(new GetPublicJobAdCatalogueQuery(PublicJobAdFilter.None, page), Ct);
         return answer.ShouldBeOfType<PublicJobAdCataloguePage.Available>().Rows;
     }
 

@@ -63,21 +63,27 @@
       "title": "Sidan finns inte",
       "body": "Listan över lediga jobb har ingen sådan sida.",
       "toCatalogue": "Till lediga jobb"
+    },
+    "emptyFiltered": {
+      "title": "Inga lediga jobb med de valda filtren just nu"
     }
+  },
+  "filters": {
+    "summary": "Filtrera",
+    "summaryWithOrder": "Filtrera och sortera",
+    "placeHint": "Länet, kommunen och distansjobben du väljer läggs ihop i listan.",
+    "chooseRegion": "Välj län",
+    "chooseMunicipality": "Välj kommun",
+    "option": "{name} ({count, number})",
+    "clear": "Rensa filtren",
+    "show": "Visa filtren",
+    "loading": "Hämtar filtren"
   },
   "junior": {
     "title": "Juniora IT-jobb",
     "metaTitle": "Juniora IT-jobb – lediga jobb för dig som är ny inom IT",
     "lede": "Juniortjänster, traineeprogram och IT-jobb utan krav på erfarenhet.",
     "metaDescription": "Lediga juniora IT-jobb just nu, till exempel som junior systemutvecklare, utvecklare eller testare, traineeprogram och jobb utan krav på tidigare erfarenhet. Annonserna kommer från Platsbanken och listan uppdateras löpande.",
-    "filters": {
-      "summary": "Filtrera och sortera",
-      "placeHint": "Länet, kommunen och distansjobben du väljer läggs ihop i listan.",
-      "chooseRegion": "Välj län",
-      "chooseMunicipality": "Välj kommun",
-      "option": "{name} ({count, number})",
-      "clear": "Rensa filtren"
-    },
     "count": "{count, plural, one {ledigt jobb} other {lediga jobb}}",
     "lastApplication": "Sista ansökningsdag",
     "empty": {

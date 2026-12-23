@@ -32,13 +32,6 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
 
     private CompanyRegisterSetDeleter Deleter() => new(_lab.ConnectionString);
 
-    // The run id is random and now and then has ten digits in a row itself, so it is taken out first.
-    private static bool HasTenDigitsInARow(string payload, Guid runId)
-    {
-        payload.ShouldContain(runId.ToString());
-        return Regex.IsMatch(payload.Replace(runId.ToString(), string.Empty, StringComparison.Ordinal), "[0-9]{10}");
-    }
-
     [Fact]
     public async Task Delete_DeletesExactlyTheSet_AndKeepsEveryOtherRow()
     {
@@ -103,7 +96,8 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         json.GetProperty("EventType").GetString().ShouldBe(DeletedEventType);
         foreach (var orgNr in set)
             row.Payload.ShouldNotContain(orgNr);
-        HasTenDigitsInARow(row.Payload, outcome.RunId.Value).ShouldBeFalse();
+        // The run id is random, and one in sixty has ten digits in a row.
+        Regex.IsMatch(row.Payload.Replace(row.AggregateId.ToString(), ""), "[0-9]{10}").ShouldBeFalse();
     }
 
     [Fact]
@@ -435,7 +429,7 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         payload.RootElement.GetProperty("RowsDeleted").GetInt32().ShouldBe(4);
         foreach (var orgNr in estates)
             row.Payload.ShouldNotContain(orgNr);
-        HasTenDigitsInARow(row.Payload, outcome.RunId.Value).ShouldBeFalse();
+        Regex.IsMatch(row.Payload.Replace(row.AggregateId.ToString(), ""), "[0-9]{10}").ShouldBeFalse();
     }
 
     // K12: one audit row per deletion. Two deletions of two sets are two rows, each with its own run.

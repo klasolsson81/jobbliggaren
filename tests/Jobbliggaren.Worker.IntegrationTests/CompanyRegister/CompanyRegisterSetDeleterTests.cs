@@ -96,7 +96,8 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         json.GetProperty("EventType").GetString().ShouldBe(DeletedEventType);
         foreach (var orgNr in set)
             row.Payload.ShouldNotContain(orgNr);
-        Regex.IsMatch(row.Payload, "[0-9]{10}").ShouldBeFalse();
+        // The run id is random, and one in sixty has ten digits in a row.
+        Regex.IsMatch(row.Payload.Replace(row.AggregateId.ToString(), ""), "[0-9]{10}").ShouldBeFalse();
     }
 
     [Fact]
@@ -428,7 +429,7 @@ public sealed class CompanyRegisterSetDeleterTests(WorkerTestFixture fixture) : 
         payload.RootElement.GetProperty("RowsDeleted").GetInt32().ShouldBe(4);
         foreach (var orgNr in estates)
             row.Payload.ShouldNotContain(orgNr);
-        Regex.IsMatch(row.Payload, "[0-9]{10}").ShouldBeFalse();
+        Regex.IsMatch(row.Payload.Replace(row.AggregateId.ToString(), ""), "[0-9]{10}").ShouldBeFalse();
     }
 
     // K12: one audit row per deletion. Two deletions of two sets are two rows, each with its own run.

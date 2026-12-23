@@ -7,6 +7,7 @@ using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Memory;
+using SixLabors.ImageSharp.Metadata.Profiles.Icc;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
@@ -75,6 +76,8 @@ public sealed class FeedbackScreenshotNormalizer : IFeedbackScreenshotNormalizer
             image.Metadata.IccProfile = null;
             image.Metadata.XmpProfile = null;
             image.Metadata.IptcProfile = null;
+            // The PNG encoder reads this one even with SkipMetadata, and throws on a matrix it cannot write.
+            image.Metadata.CicpProfile = null;
 
             using var output = new BoundedPngStream();
             await image.SaveAsync(output, new PngEncoder
@@ -85,8 +88,9 @@ public sealed class FeedbackScreenshotNormalizer : IFeedbackScreenshotNormalizer
             }, cancellationToken);
             return Result.Success(new NormalizedFeedbackScreenshot(output.ToArray(), image.Width, image.Height));
         }
+        // InvalidIccProfileException derives from Exception, not from ImageSharp's ImageFormatException.
         catch (Exception exception) when (exception is UnknownImageFormatException or InvalidImageContentException
-            or InvalidMemoryOperationException or InvalidDataException or IOException)
+            or InvalidIccProfileException or InvalidMemoryOperationException or InvalidDataException or IOException)
         {
             return InvalidScreenshot();
         }

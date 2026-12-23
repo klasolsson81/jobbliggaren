@@ -267,6 +267,29 @@ const eslintConfig = defineConfig([
       "no-console": "error",
     },
   },
+  // ── E2E: one `test`, so every navigation waits for streamed content ────────
+  // Playwright's own `test` returns from `goto` while React may still hold a
+  // hidden second copy of the page, and a page-wide locator then flakes. The
+  // reason is documented where the wait lives, in tests/e2e/helpers/test.ts.
+  {
+    files: ["tests/e2e/**/*.ts"],
+    ignores: ["tests/e2e/helpers/test.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@playwright/test",
+              importNames: ["test"],
+              message:
+                "Import `test` from tests/e2e/helpers/test.ts, or use loggedInTest: their navigations wait for streamed content.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
 
 export default eslintConfig;

@@ -1,5 +1,6 @@
-import { test as base, type BrowserContext, type Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 import { seedTestUser, loginAs } from "./auth";
+import { settleNavigations, test as base } from "./test";
 
 /**
  * A `test` whose pages are already logged in, with ONE login per spec file.
@@ -33,7 +34,7 @@ export function loggedInTest(runId: number) {
       async ({ browser }, provide) => {
         await seedTestUser(BACKEND_URL, runId);
         const context = await browser.newContext({ baseURL: BASE_URL });
-        const page = await context.newPage();
+        const page = settleNavigations(await context.newPage());
         await loginAs(page, runId);
         await page.close();
         await provide(context);
@@ -42,7 +43,7 @@ export function loggedInTest(runId: number) {
       { scope: "worker" },
     ],
     page: async ({ loggedInContext }, provide) => {
-      const page = await loggedInContext.newPage();
+      const page = settleNavigations(await loggedInContext.newPage());
       await provide(page);
       await page.close();
     },

@@ -2163,6 +2163,10 @@ Triggers 1, 8, 9, 11, 15, 21 and 22 were read and do not fire: no new page; the 
 
 **Sign-off**
 
-**Controller approval:** pending.
+**Controller approval:** Klas Olsson, 2026-12-23. Asked whether he approves the look of the page, its two changed texts, this amendment and the tenth DPIA addendum, so that the change goes to production, he answered: "Ja, jag godkänner".
 
-**Signature:** pending.
+**Signature:** `security-auditor`, 2026-12-23, on PR [#2515](https://github.com/klasolsson81/jobbliggaren/pull/2515) at `c46a492ed` plus the text changes in her report: signs this amendment for the catalogue's seven-member row and its two orders, with D10 triggers 10 and 12 as worded here, read with the tenth addendum to DPIA #456 §8-B. Her signature of the same day for #2394 lapsed by its own words when these triggers fired. She renews it for the six filters with the three groups withheld, and renews her earlier signatures for the scopes this change leaves alone. It does not cover the Amendment 2026-10-11 (Art. 9), which remains the controller's decision; that finding keeps its grade. It lapses with any D10 trigger that fires after it.
+
+Her conditions were the text changes in this amendment, the tenth addendum in place, Klas's yes, and `ci` green at the final head. The first three were met on 2026-12-23, with `ci` green at `928b0be0e`; the merge itself waits for `ci` on the commit that adds this sign-off.
+
+ADR 0166 remains **Accepted**. This amendment is **Accepted**: approved by Klas and signed by `security-auditor` 2026-12-23.

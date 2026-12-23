@@ -220,14 +220,19 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
         if (kind == "iCCP")
         {
             Array.Clear(expanded);
-            var profileBytes = new IccProfile().ToByteArray().ShouldNotBeNull();
-            BinaryPrimitives.ReadUInt32BigEndian(profileBytes.AsSpan(128, 4)).ShouldBe(0u);
-            profileBytes.CopyTo(expanded, 0);
+            FeedbackScreenshotFixtures.IccProfileWithCopyright("synthetic").ToByteArray().CopyTo(expanded, 0);
             BinaryPrimitives.WriteUInt32BigEndian(expanded.AsSpan(0, 4), (uint)expanded.Length);
         }
         var png = FeedbackScreenshotFixtures.InsertMetadata(source,
             FeedbackScreenshotFixtures.MetadataChunk(kind, "Fixture expanded metadata", expanded));
         png.Length.ShouldBeLessThan(5 * 1024 * 1024);
+        if (kind == "iCCP")
+        {
+            // The decoder itself accepts this profile, so only the size limit can refuse it.
+            using var decoded = Image.Load<Rgba32>(
+                new DecoderOptions { SegmentIntegrityHandling = SegmentIntegrityHandling.Strict }, png);
+            decoded.Metadata.IccProfile.ShouldNotBeNull();
+        }
 
         var result = await _sut.NormalizeAsync(png, Ct);
 

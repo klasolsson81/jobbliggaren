@@ -16,6 +16,8 @@ using Jobbliggaren.Application.NotificationFeed.Sources;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NSubstitute;
 using Shouldly;
@@ -319,11 +321,23 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
             await AssertRowsAsync();
         }
 
-        /// <summary>The background-match consent, through its own endpoint and nothing else.</summary>
+        /// <summary>
+        /// The background-match consent, through its own endpoint and nothing else. A withdrawal deletes the user's match
+        /// rows (ADR 0208), so the model loses them too.
+        /// </summary>
         public async Task ConsentAsync(bool enabled)
         {
             await GiveConsentAsync(client, enabled);
             Model.Consent = enabled;
+            if (!enabled)
+            {
+                foreach (var ad in Model.Ads.Values)
+                    ad.Match = null;
+                using var scope = factory.Services.CreateScope();
+                (await scope.ServiceProvider.GetRequiredService<AppDbContext>()
+                    .UserJobAdMatches.CountAsync(match => match.UserId == userId, Ct)).ShouldBe(0);
+            }
+
             _patchable = false;
             await AssertRowsAsync();
         }
@@ -594,12 +608,13 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
         await s.ReadFeedAsync();
     }
 
-    // The consent, withdrawn through its own endpoint: the follow rows speak, a click or an X writes the hits and never the
-    // match row, and the gate is the user's own (another user's consent holds nothing for this one).
+    // The consent, withdrawn through its own endpoint: the match rows are gone (ADR 0208), the follow rows speak, a click
+    // or an X writes the hits, and the gate is the user's own (another user's consent holds nothing for this one). A new
+    // grant alone brings no match row back.
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task With_the_consent_withdrawn_the_follow_rows_speak_and_no_write_reaches_a_match_row(bool onlyMatched)
+    public async Task With_the_consent_withdrawn_the_match_rows_are_gone_and_the_follow_rows_speak(bool onlyMatched)
     {
         var (other, _) = await RegisterUserAsync(factory, "one-consent-other", Ct);
         await GiveConsentAsync(other, true);

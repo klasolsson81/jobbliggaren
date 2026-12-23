@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { FILTER_AXES } from "./job-ad-url-contract";
 import {
+  hasPublicChoice,
   hasPublicFilter,
   isSameView,
   parsePublicListParams,
+  publicListApiSearch,
   publicListHref,
   WHOLE_PUBLIC_LIST,
-  writeApiFilter,
   type PublicListQuery,
 } from "./public-list-query";
 
@@ -21,28 +22,37 @@ const EVERYTHING = query({
   employmentType: "PFZr_Syz_cUq",
   worktimeExtent: "6YE1_gAC_R2G",
   remote: true,
+  sortBy: "ExpiresAtAsc",
   page: 7,
 });
 const EVERY_AXIS =
   "occupationGroup=Q5DF_juj_8do&region=CifL_Rzy_Mku&municipality=PVZL_BQT_XtL&employmentType=PFZr_Syz_cUq&worktimeExtent=6YE1_gAC_R2G";
 
 describe("hasPublicFilter", () => {
-  it("is true with a value on any axis or distans, and not for the page", () => {
+  it("is true with a value on any axis or distans, and not for the page or the order", () => {
     expect(hasPublicFilter(WHOLE_PUBLIC_LIST)).toBe(false);
-    expect(hasPublicFilter(query({ page: 3 }))).toBe(false);
+    expect(hasPublicFilter(query({ page: 3, sortBy: "ExpiresAtAsc" }))).toBe(false);
     for (const axis of FILTER_AXES) expect(hasPublicFilter(query({ [axis]: KOMMUN })), axis).toBe(true);
     expect(hasPublicFilter(query({ remote: true }))).toBe(true);
   });
 });
 
+describe("hasPublicChoice", () => {
+  it("is true with a filter or the other order, and not for the page", () => {
+    expect(hasPublicChoice(query({ page: 3 }))).toBe(false);
+    expect(hasPublicChoice(query({ remote: true }))).toBe(true);
+    expect(hasPublicChoice(query({ sortBy: "ExpiresAtAsc" }))).toBe(true);
+  });
+});
+
 describe("parsePublicListParams", () => {
-  it("reads the axes, distans and sida, and an empty value as none", () => {
+  it("reads the axes, distans, the order and sida, and an empty value as none", () => {
     expect(parsePublicListParams({})).toEqual({ kind: "query", query: WHOLE_PUBLIC_LIST });
-    expect(parsePublicListParams(Object.fromEntries([...FILTER_AXES, "distans"].map((key) => [key, ""])))).toEqual({
+    expect(parsePublicListParams(Object.fromEntries([...FILTER_AXES, "distans", "sortBy"].map((key) => [key, ""])))).toEqual({
       kind: "query",
       query: WHOLE_PUBLIC_LIST,
     });
-    expect(parsePublicListParams(Object.fromEntries(new URLSearchParams(`${EVERY_AXIS}&distans=on&sida=7`)))).toEqual({
+    expect(parsePublicListParams(Object.fromEntries(new URLSearchParams(`${EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=7`)))).toEqual({
       kind: "query",
       query: EVERYTHING,
     });
@@ -60,10 +70,8 @@ describe("parsePublicListParams", () => {
 describe("publicListHref", () => {
   it("writes the bare path for the whole list, and only what differs from it, in the contract's order with sida last", () => {
     expect(publicListHref("/lista", WHOLE_PUBLIC_LIST)).toBe("/lista");
-    expect(publicListHref("/lista", EVERYTHING)).toBe(`/lista?${EVERY_AXIS}&distans=on&sida=7`);
-    expect(publicListHref("/lista", EVERYTHING, { sortBy: "ExpiresAtAsc" })).toBe(
-      `/lista?${EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=7`
-    );
+    expect(publicListHref("/lista", EVERYTHING)).toBe(`/lista?${EVERY_AXIS}&distans=on&sortBy=ExpiresAtAsc&sida=7`);
+    expect(publicListHref("/lista", query({ page: 2 }), { filter: "on" })).toBe("/lista?filter=on&sida=2");
   });
 
   it("writes an address its own parser reads back as the same view", () => {
@@ -72,15 +80,10 @@ describe("publicListHref", () => {
   });
 });
 
-describe("writeApiFilter", () => {
-  it("writes the chosen axes and remote=true, and nothing for the whole list", () => {
-    const whole = new URLSearchParams();
-    writeApiFilter(whole, query({ page: 3 }));
-    expect(whole.toString()).toBe("");
-
-    const all = new URLSearchParams();
-    writeApiFilter(all, EVERYTHING);
-    expect(all.toString()).toBe(`${EVERY_AXIS}&remote=true`);
+describe("publicListApiSearch", () => {
+  it("writes the order and the page, then the chosen axes and remote=true", () => {
+    expect(publicListApiSearch(query({ page: 3 }))).toBe("sortBy=PublishedAtDesc&page=3");
+    expect(publicListApiSearch(EVERYTHING)).toBe(`sortBy=ExpiresAtAsc&page=7&${EVERY_AXIS}&remote=true`);
   });
 });
 

@@ -4,7 +4,7 @@ import { InformationLink } from "@/components/information/InformationLink";
 import informationStyles from "@/components/information/information.module.css";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
 import type { PublicJobAdDto } from "@/lib/dto/public-job-ad";
-import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-catalogue";
+import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-related";
 import { type CodedTaxonomyId, codedTaxonomyName, isCodedTaxonomyId } from "@/lib/i18n/coded-taxonomy";
 import { adSourceLink, applicationLinkHref } from "@/lib/job-ads/ad-source-link";
 import { buildJobPosting } from "@/lib/job-ads/job-posting-json-ld";

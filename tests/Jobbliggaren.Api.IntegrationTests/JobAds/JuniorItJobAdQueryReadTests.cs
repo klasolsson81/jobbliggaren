@@ -186,7 +186,7 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
 
         var page = await PageAsync();
 
-        page.Rows.Items.ShouldBe([new PublicJuniorItJobAdDto(
+        page.Rows.Items.ShouldBe([new PublicJobAdListRowDto(
             ad.Id.Value, "Junior utvecklare", "Exempelbolaget AB", "Stockholm", "Stockholms län", Now.AddDays(-1), Now.AddDays(10))]);
     }
 

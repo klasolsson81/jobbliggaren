@@ -20,7 +20,7 @@ namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetPublicJobAdCatalo
 /// <summary>
 /// One catalogue page (ADR 0176): membership, order and count from the snapshot, content read now through the
 /// publication predicate. Premises come from production: ads through <c>JobAd.Import</c>, lifecycle changes through
-/// <c>Erase</c>, and a snapshot built from the same (id, publication date) rows the sampler's read projects. The
+/// <c>Erase</c>, and a snapshot built from the same rows the sampler's read projects. The
 /// taxonomy port is a substitute that keeps the real adapter's contract (one row per asked id, a null label for an id
 /// the snapshot does not know, never a throw). The exact SQL set and its translation are measured on Postgres in
 /// <c>PublicJobAdCatalogueReadTests</c>.
@@ -97,7 +97,7 @@ public class GetPublicJobAdCatalogueQueryHandlerTests
         _reader.Current.Returns(ListedJobAdSnapshot.Create(
             asOf,
             ads.Select(a => new ListedJobAdRow(
-                    a.Id.Value, a.PublishedAt, a.MunicipalityConceptId, a.RegionConceptId, a.Remote,
+                    a.Id.Value, a.PublishedAt, a.ExpiresAt, a.MunicipalityConceptId, a.RegionConceptId, a.Remote,
                     a.OccupationGroupConceptId, a.EmploymentTypeConceptId, a.WorktimeExtentConceptId))
                 .OrderBy(r => r.Id.ToString("D"), StringComparer.Ordinal)
                 .ToList()));
@@ -108,9 +108,10 @@ public class GetPublicJobAdCatalogueQueryHandlerTests
             asOf,
             Enumerable.Range(0, count).Select(i => new ListedJobAdRow(Guid.NewGuid(), Now.AddMinutes(-i))).ToList()));
 
-    private ValueTask<PublicJobAdCataloguePage> HandleAsync(AppDbContext db, int page, PublicJobAdFilter? filter = null) =>
+    private ValueTask<PublicJobAdCataloguePage> HandleAsync(
+        AppDbContext db, int page, PublicJobAdFilter? filter = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc) =>
         new GetPublicJobAdCatalogueQueryHandler(_reader, db, _taxonomy, Clock)
-            .Handle(new GetPublicJobAdCatalogueQuery(filter ?? PublicJobAdFilter.None, page), CancellationToken.None);
+            .Handle(new GetPublicJobAdCatalogueQuery(filter ?? PublicJobAdFilter.None, sortBy, page), CancellationToken.None);
 
     /// <summary>A context whose every read throws: proof that an answer was given without touching the database.</summary>
     private static async Task<AppDbContext> UnreadableDbAsync()
@@ -205,7 +206,7 @@ public class GetPublicJobAdCatalogueQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_AListedPage_ReturnsTheSixValuesPerAd_NewestFirst_WithPlaceNames()
+    public async Task Handle_AListedPage_ReturnsTheSevenValuesPerAd_NewestFirst_WithPlaceNames()
     {
         await using var db = TestAppDbContextFactory.Create();
         var ads = await SeedAsync(db,
@@ -218,9 +219,9 @@ public class GetPublicJobAdCatalogueQueryHandlerTests
 
         page.Rows.Items.ShouldBe(
         [
-            new PublicJobAdSummaryDto(ads[1].Id.Value, "Nyast", "Klarna", null, "Västra Götalands län", Now.AddDays(-1)),
-            new PublicJobAdSummaryDto(ads[2].Id.Value, "Mitten", "Klarna", null, "Stockholms län", Now.AddDays(-2)),
-            new PublicJobAdSummaryDto(ads[0].Id.Value, "Äldst", "Klarna", "Stockholm", "Stockholms län", Now.AddDays(-3)),
+            new PublicJobAdListRowDto(ads[1].Id.Value, "Nyast", "Klarna", null, "Västra Götalands län", Now.AddDays(-1), Now.AddDays(10)),
+            new PublicJobAdListRowDto(ads[2].Id.Value, "Mitten", "Klarna", null, "Stockholms län", Now.AddDays(-2), null),
+            new PublicJobAdListRowDto(ads[0].Id.Value, "Äldst", "Klarna", "Stockholm", "Stockholms län", Now.AddDays(-3), null),
         ]);
         page.Rows.TotalCount.ShouldBe(3);
     }
@@ -290,6 +291,27 @@ public class GetPublicJobAdCatalogueQueryHandlerTests
         var page = (await HandleAsync(db, 1)).ShouldBeOfType<PublicJobAdCataloguePage.Available>();
 
         page.Rows.Items.Select(r => r.Title).ShouldBe(["Öppen"]);
+    }
+
+    [Fact]
+    public async Task Handle_ByLastDay_TheSoonestComesFirst_AnAdWithoutOneLast_AndAnAdThatHasEndedTakesNoPlace()
+    {
+        await using var db = TestAppDbContextFactory.Create();
+        var size = PublicJobAdCatalogueLimits.PageSize;
+        // A page's worth of ads end between the snapshot and the request, as at midnight, and would stand first.
+        var ended = Enumerable.Range(0, size).Select(i => Import($"Slut {i}", Now.AddDays(-9), Now.AddSeconds(-30), TestFacets.None));
+        var ads = await SeedAsync(db, [
+            .. ended,
+            Import("Utan dag", Now.AddDays(-1), null, TestFacets.None),
+            Import("Senare", Now.AddDays(-2), Now.AddDays(9), TestFacets.None),
+            Import("Snart", Now.AddDays(-3), Now.AddDays(1), TestFacets.None)]);
+        SnapshotOf(Now.AddMinutes(-1), ads);
+
+        var page = (await HandleAsync(db, 1, sortBy: JobAdSortBy.ExpiresAtAsc)).ShouldBeOfType<PublicJobAdCataloguePage.Available>();
+
+        page.Rows.Items.Select(r => r.Title).ShouldBe(["Snart", "Senare", "Utan dag"]);
+        page.Rows.TotalCount.ShouldBe(3);
+        page.Rows.TotalPages.ShouldBe(1);
     }
 
     [Fact]

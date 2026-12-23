@@ -109,6 +109,7 @@ export const catalogueRow = (n) => ({
   municipalityName: n % 2 === 0 ? "Umeå" : null,
   regionName: "Västerbottens län",
   publishedAt: "2026-10-01T08:00:00+00:00",
+  expiresAt: n % 4 === 0 ? null : "2026-12-10T22:59:59+00:00",
 });
 /**
  * The catalogue's options at production size, so a measured page carries the form real visitors load (#2394): every

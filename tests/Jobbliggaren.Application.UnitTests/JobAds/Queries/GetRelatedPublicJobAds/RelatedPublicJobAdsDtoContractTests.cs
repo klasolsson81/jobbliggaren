@@ -1,27 +1,24 @@
 using System.Reflection;
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 using Jobbliggaren.Application.JobAds.Queries.GetRelatedPublicJobAds;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetRelatedPublicJobAds;
 
 /// <summary>
-/// Pins the related answer's shape (ADR 0182): an envelope of exactly one member whose rows are the catalogue's
-/// six-member row, the same type and never a copy, and a query whose only input is the anchor's id.
+/// Pins the related answer's shape (ADR 0182): an envelope of exactly one member whose rows are the
+/// six-member summary, and a query whose only input is the anchor's id.
 /// </summary>
 public class RelatedPublicJobAdsDtoContractTests
 {
     [Fact]
-    public void RelatedPublicJobAdsDto_HasExactlyOneMember_TheCataloguesRowList()
+    public void RelatedPublicJobAdsDto_HasExactlyOneMember_TheSummaryRowList()
     {
         var properties = typeof(RelatedPublicJobAdsDto).GetProperties(BindingFlags.Public | BindingFlags.Instance);
 
         var items = properties.ShouldHaveSingleItem();
         items.Name.ShouldBe("Items");
-        items.PropertyType.ShouldBe(typeof(IReadOnlyList<PublicJobAdSummaryDto>),
-            "a related row is the catalogue's row (ADR 0176 D5); a row type of its own could grow a member the catalogue "
-            + "never had, which ADR 0166 D10 trigger 15 forbids.");
+        items.PropertyType.ShouldBe(typeof(IReadOnlyList<PublicJobAdSummaryDto>));
     }
 
     [Fact]

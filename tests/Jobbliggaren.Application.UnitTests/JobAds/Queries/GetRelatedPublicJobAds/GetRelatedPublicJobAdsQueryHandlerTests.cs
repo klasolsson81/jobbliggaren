@@ -1,6 +1,5 @@
 using Jobbliggaren.Application.JobAds;
 using Jobbliggaren.Application.JobAds.Abstractions;
-using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 using Jobbliggaren.Application.JobAds.Queries.GetRelatedPublicJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Application.UnitTests.Common;

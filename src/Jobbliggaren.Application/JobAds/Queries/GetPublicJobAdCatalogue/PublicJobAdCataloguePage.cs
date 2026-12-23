@@ -14,10 +14,10 @@ public abstract record PublicJobAdCataloguePage
     }
 
     /// <summary>
-    /// One page, newest first, and what the visitor can choose on each axis, each option counted under the other axes
+    /// One page in the order asked for, and what the visitor can choose on each axis, each option counted under the other axes
     /// only. A list without an ad has an available and empty page 1, a measured zero.
     /// </summary>
-    public sealed record Available(PagedResult<PublicJobAdSummaryDto> Rows, PublicJobAdOptionsDto Options)
+    public sealed record Available(PagedResult<PublicJobAdListRowDto> Rows, PublicJobAdOptionsDto Options)
         : PublicJobAdCataloguePage;
 
     /// <summary>The snapshot is fresh, and the page lies past its last page.</summary>

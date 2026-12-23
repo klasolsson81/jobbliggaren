@@ -48,13 +48,14 @@
     "body": "Försök igen om en stund."
   },
   "catalogue": {
-    "lede": "Annonser från Platsbanken, de senast publicerade först.",
+    "lede": "Annonser från Platsbanken, uppdaterade löpande.",
     "juniorLink": "Är du ny inom IT? Se <link>juniora IT-jobb</link>.",
     "count": "{count, plural, one {ledigt jobb} other {lediga jobb}}",
     "titlePaged": "{label} – sida {page, number}",
-    "metaDescription": "Bläddra bland lediga jobb från Platsbanken, de senast publicerade först. Öppna en annons för att läsa hela texten.",
+    "metaDescription": "Bläddra bland lediga jobb från Platsbanken. Listan uppdateras löpande. Öppna en annons för att läsa hela texten.",
     "published": "Publicerad",
     "location": "Ort",
+    "lastApplication": "Sista ansökningsdag",
     "empty": {
       "title": "Inga lediga jobb just nu",
       "body": "Försök igen om en stund."
@@ -69,8 +70,7 @@
     }
   },
   "filters": {
-    "summary": "Filtrera",
-    "summaryWithOrder": "Filtrera och sortera",
+    "summary": "Filtrera och sortera",
     "placeHint": "Länet, kommunen och distansjobben du väljer läggs ihop i listan.",
     "chooseRegion": "Välj län",
     "chooseMunicipality": "Välj kommun",
@@ -85,7 +85,6 @@
     "lede": "Juniortjänster, traineeprogram och IT-jobb utan krav på erfarenhet.",
     "metaDescription": "Lediga juniora IT-jobb just nu, till exempel som junior systemutvecklare, utvecklare eller testare, traineeprogram och jobb utan krav på tidigare erfarenhet. Annonserna kommer från Platsbanken och listan uppdateras löpande.",
     "count": "{count, plural, one {ledigt jobb} other {lediga jobb}}",
-    "lastApplication": "Sista ansökningsdag",
     "empty": {
       "title": "Inga juniora IT-jobb just nu",
       "body": "Titta in igen om några dagar."

@@ -19,17 +19,17 @@ internal static class CatalogueFilterInSql
 {
     /// <summary>Six statements: the count, the page and the four option counts.</summary>
     public static async Task<ListedJobAdSelection> SelectAsync(
-        AppDbContext db, PublicJobAdFilter filter, DateTimeOffset now, int skip, int take, CancellationToken ct)
+        AppDbContext db, PublicJobAdFilter filter, JobAdSortBy sortBy, DateTimeOffset now, int skip, int take, CancellationToken ct)
     {
         var criteria = filter.ToJuniorItCriteria() with { JuniorIt = false };
-        var listed = await ListedAsync(db, criteria, now, ct);
+        var (listed, text) = await ListedAsync(db, criteria, now, ct);
         var byPlace = await UnderTheOtherAxesAsync(FacetDimension.Municipality);
         var byGroup = await UnderTheOtherAxesAsync(FacetDimension.OccupationGroup);
         var byEmployment = await UnderTheOtherAxesAsync(FacetDimension.EmploymentType);
         var byWorktime = await UnderTheOtherAxesAsync(FacetDimension.WorktimeExtent);
 
         var count = await listed.CountAsync(ct);
-        var page = await listed.OrderByDescending(j => j.PublishedAt).ThenBy(j => j.Id)
+        var page = await JobAdSearchComposition.ApplySort(listed, sortBy, text)
             .Skip(skip).Take(take).Select(j => j.Id.Value).ToListAsync(ct);
         var places = await byPlace
             .GroupBy(j => new { j.MunicipalityConceptId, j.RegionConceptId, j.Remote })
@@ -44,17 +44,17 @@ internal static class CatalogueFilterInSql
             EmploymentTypes: await CountByAsync(byEmployment.GroupBy(j => j.EmploymentTypeConceptId), ct),
             WorktimeExtents: await CountByAsync(byWorktime.GroupBy(j => j.WorktimeExtentConceptId), ct)));
 
-        Task<IQueryable<JobAd>> UnderTheOtherAxesAsync(FacetDimension own) =>
-            ListedAsync(db, JobAdSearchComposition.ExcludeDimension(criteria, own), now, ct);
+        async Task<IQueryable<JobAd>> UnderTheOtherAxesAsync(FacetDimension own) =>
+            (await ListedAsync(db, JobAdSearchComposition.ExcludeDimension(criteria, own), now, ct)).Ads;
     }
 
-    private static async Task<IQueryable<JobAd>> ListedAsync(
+    private static async Task<(IQueryable<JobAd> Ads, ResolvedSearchText Text)> ListedAsync(
         AppDbContext db, JobAdFilterCriteria criteria, DateTimeOffset now, CancellationToken ct)
     {
         var resolver = SearchTextResolvers.ForJuniorList(
             db, Substitute.For<IJuniorFieldCatalog>(), Substitute.For<ITaxonomyLabelMatcher>());
-        return JobAdSearchComposition.ApplyListedFilter(
-            db.JobAds.AsNoTracking(), await resolver.ResolveAsync(criteria, ct), now);
+        var resolved = await resolver.ResolveAsync(criteria, ct);
+        return (JobAdSearchComposition.ApplyListedFilter(db.JobAds.AsNoTracking(), resolved, now), resolved.Text);
     }
 
     private static async Task<IReadOnlyList<PublicJobAdOptionCount>> CountByAsync(

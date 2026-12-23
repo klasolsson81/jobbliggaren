@@ -43,7 +43,7 @@ public sealed class GetPublicJuniorItJobAdsQueryHandler(
             taxonomy, rows.SelectMany(r => new[] { r.MunicipalityConceptId, r.RegionConceptId }), cancellationToken);
 
         var items = rows
-            .Select(r => new PublicJuniorItJobAdDto(
+            .Select(r => new PublicJobAdListRowDto(
                 r.Id,
                 r.Title,
                 r.CompanyName,
@@ -58,6 +58,6 @@ public sealed class GetPublicJuniorItJobAdsQueryHandler(
         var floorHolds = await juniorIt.MeetsFloorAsync(now, cancellationToken);
 
         return new PublicJuniorItJobAdsPage.Available(
-            new PagedResult<PublicJuniorItJobAdDto>(items, total, query.Page, pageSize), options, floorHolds);
+            new PagedResult<PublicJobAdListRowDto>(items, total, query.Page, pageSize), options, floorHolds);
     }
 }

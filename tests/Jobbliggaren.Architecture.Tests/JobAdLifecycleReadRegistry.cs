@@ -308,6 +308,9 @@ public static class JobAdLifecycleReadRegistry
                     + "out (#2158). The count handler no longer holds this read; it composes this one.")),
             ["Jobbliggaren.Application.Matching.Queries.GetMyMatches.GetMyMatchesQueryHandler.Handle"] =
                 One(Active("join JobAds where j.Status == Active — the /matchningar list (#864 PR-A gate).")),
+            ["Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences.UpdateMatchPreferencesCommandHandler.Handle"] =
+                One(Any("join JobAds on the user's stored matches — the ones a removed religious occupation gave are deleted (#2512).",
+                    reason: "an ended or erased ad keeps its occupation group, so its match still says what the choice said; nothing is presented")),
             ["Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchJob.DispatchUserDigestAsync"] =
                 One(Any("left join JobAds — the Strong digest's claim set drains every status; its display set is Active, decided in the projection (#2118).",
                     reason: "an archived or erased row must still be drained or it re-processes every run (#864); only the display is Active-gated")),

@@ -21,8 +21,11 @@ const EVERY_MS = 20_000;
 const MAX_FAILED_READS = 3;
 const MERGE_READS = 270; // 90 minutes
 const RELEASE_READS = 180; // 60 minutes
-// Mergeable with both labels, and still open: the `arm` job should have merged it by now.
+// Green `ci` with both labels, and still open. The merge state is not asked: an observe-only check
+// makes it UNSTABLE, and an open review thread makes it BLOCKED.
 const MAX_READY_READS = 15;
+// GitHub cancels a waiting release run when a newer one is queued.
+const MAX_BUILDS = 3;
 const USAGE = 'usage: follow-pr.mjs <pr> [--merge-only]';
 
 // An argument array and no shell, so nothing here depends on quoting.
@@ -44,6 +47,8 @@ function reason(error) {
   return text.split('\n').find((line) => line.trim())?.trim().slice(0, 200) ?? 'unknown error';
 }
 
+const ciOf = (pr) => pr.statusCheckRollup.find(({ name }) => name === 'ci')?.conclusion;
+
 // What stops the PR from merging by itself, or undefined while waiting is right.
 export function blockedBy(pr) {
   if (pr.state === 'CLOSED') return 'is closed without a merge';
@@ -52,9 +57,8 @@ export function blockedBy(pr) {
   if (pr.mergeStateStatus === 'BEHIND') return 'is behind main: gh pr update-branch, without --rebase';
   const missing = LABELS.filter((label) => !pr.labels.some(({ name }) => name === label));
   if (missing.length > 0) return `lacks ${missing.join(' and ')}`;
-  const failed = pr.statusCheckRollup.find(({ name, conclusion }) =>
-    name === 'ci' && conclusion && !['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(conclusion));
-  if (failed) return `has a red ci (${failed.conclusion}): gh pr checks`;
+  const ci = ciOf(pr);
+  if (ci && ci !== 'SUCCESS') return `has a red ci (${ci}): gh pr checks`;
   return undefined;
 }
 
@@ -82,9 +86,10 @@ export async function follow(number, { mergeOnly = false, gh = runGh, sleep = sl
       if (pr.state === 'MERGED') return pr.mergeCommit.oid;
       const blocked = blockedBy(pr);
       if (blocked) throw new Stop(1, `PR ${number} ${blocked}`);
-      ready = pr.mergeStateStatus === 'CLEAN' ? ready + 1 : 0;
+      ready = ciOf(pr) === 'SUCCESS' ? ready + 1 : 0;
       if (ready === MAX_READY_READS) {
-        throw new Stop(1, `PR ${number} is green with both labels but does not merge: read the arm job in label-automerge`);
+        throw new Stop(1, `PR ${number} has a green ci and both labels but does not merge (${pr.mergeStateStatus}): `
+          + 'look for an open review thread, then read the arm job in label-automerge');
       }
       if (read === 1) log(`PR ${number} is open (${pr.mergeStateStatus}), waiting for the merge`);
       await sleep(EVERY_MS);
@@ -93,6 +98,16 @@ export async function follow(number, { mergeOnly = false, gh = runGh, sleep = sl
   }
 
   async function released() {
+    for (let build = 1; build <= MAX_BUILDS; build++) {
+      const commit = await built();
+      if (commit) return commit;
+      log('that run was cancelled, most likely by a newer one: starting again');
+    }
+    throw new Stop(1, `release-images was cancelled ${MAX_BUILDS} times: gh run list --workflow release-images.yml`);
+  }
+
+  // The commit the run published, or undefined when the run was cancelled.
+  async function built() {
     const started = await call(['workflow', 'run', 'release-images.yml', '--ref', 'main']);
     const id = /\/actions\/runs\/(\d+)/.exec(started)?.[1];
     if (!id) throw new Stop(1, 'release-images was started, but gh did not name the run: gh run list --workflow release-images.yml');
@@ -100,6 +115,7 @@ export async function follow(number, { mergeOnly = false, gh = runGh, sleep = sl
     for (let read = 1; read <= RELEASE_READS; read++) {
       const run = JSON.parse(await call(['run', 'view', id, '--json', 'status,conclusion,headSha']));
       if (run.status === 'completed') {
+        if (run.conclusion === 'cancelled') return undefined;
         if (run.conclusion !== 'success') throw new Stop(1, `release-images run ${id} ended with ${run.conclusion}`);
         return run.headSha;
       }

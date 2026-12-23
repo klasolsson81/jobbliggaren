@@ -104,10 +104,24 @@ test('a check beside ci may be red: only ci is required', async () => {
   assert.equal((await followed({ prs: [red, MERGED], mergeOnly: true })).code, 0);
 });
 
-test('a PR that is ready but does not merge is said', async () => {
-  const { code, last } = await followed({ prs: [{ ...OPEN, mergeStateStatus: 'CLEAN' }] });
-  assert.equal(code, 1);
-  assert.match(last, /does not merge/);
+for (const mergeStateStatus of ['CLEAN', 'UNSTABLE', 'BLOCKED']) {
+  test(`a PR with a green ci that stays open is said (${mergeStateStatus})`, async () => {
+    const green = { ...OPEN, mergeStateStatus, statusCheckRollup: [{ name: 'ci', conclusion: 'SUCCESS' }] };
+    const { code, calls, last } = await followed({ prs: [green] });
+    assert.equal(code, 1);
+    assert.equal(calls.length, 15);
+    assert.match(last, new RegExp(`does not merge \\(${mergeStateStatus}\\)`));
+  });
+}
+
+test('a cancelled release run is started again, but not for ever', async () => {
+  const cancelled = { ...PUBLISHED, conclusion: 'cancelled' };
+  const again = await followed({ prs: [MERGED], runs: [cancelled, PUBLISHED] });
+  assert.equal(again.code, 0);
+  assert.equal(again.calls.filter((call) => call === 'workflow run').length, 2);
+  const never = await followed({ prs: [MERGED], runs: [cancelled] });
+  assert.equal(never.code, 1);
+  assert.match(never.last, /cancelled 3 times/);
 });
 
 test('waiting has an end, for the PR and for the build', async () => {

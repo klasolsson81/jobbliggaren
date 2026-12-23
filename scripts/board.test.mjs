@@ -173,6 +173,33 @@ test('list shows size, start and Ultracode, and leaves out what is not set', () 
     'Härnäst: #1 t (L, Opus High, Ultracode)\nHärnäst: #2 t (S, Sonnet Low)\nHärnäst: #3 t');
 });
 
+test('list names each open card with an empty field once, and says nothing when there is none', async () => {
+  const list = (missing) => {
+    const asked = [];
+    const gh = (_, input) => {
+      const { query } = JSON.parse(input);
+      if (query.includes('projectV2(number')) return JSON.stringify({ data: { user: { projectV2: PROJECT } } });
+      asked.push(query);
+      const node = Object.fromEntries([...query.matchAll(/([cm]\d):items/g)].map(([, alias]) =>
+        [alias, { totalCount: 0, nodes: missing[alias] ?? [] }]));
+      return JSON.stringify({ data: { node } });
+    };
+    return createBoard({ gh }).list().then((out) => ({ out, query: asked[0] }));
+  };
+  const bare = { content: { number: 8 } };
+  const half = { content: { number: 9 }, text: { text: 't' }, size: { name: 'M' } };
+
+  const { out, query } = await list({ m0: [bare], m1: [bare], m2: [bare, half], m3: [bare, half] });
+  assert.deepEqual(out.split('\n').slice(3),
+    ['Saknar uppgifter: #8 (utan Kort sagt)', 'Saknar uppgifter: #9 t (M)']);
+  for (const field of ['Kort sagt', 'Storlek', 'Rek. start', 'Ultracode']) {
+    assert.ok(query.includes(JSON.stringify(`-status:Klart no:"${field}"`)), field);
+  }
+  assert.doesNotMatch((await list({})).out, /Saknar/);
+  const many = Array.from({ length: 7 }, (_, i) => ({ content: { number: i + 1 } }));
+  assert.equal((await list({ m1: many })).out.split('\n').at(-1), 'Saknar uppgifter: +2 till');
+});
+
 test('brief reads the issue, and without a number it is the list', async () => {
   const asked = [];
   const board = {

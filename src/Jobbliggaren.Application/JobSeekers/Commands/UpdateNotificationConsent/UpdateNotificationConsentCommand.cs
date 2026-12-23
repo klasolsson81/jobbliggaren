@@ -14,7 +14,7 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent
 /// consent: the opt-in toggle (<paramref name="Enabled"/>, GDPR Art. 6(1)(a)/7 — default OFF
 /// per PR-1). The digest cadence is not part of it (<c>SetDigestCadenceCommand</c>). Owner-scoped.
 /// The Domain method <see cref="JobSeeker.UpdateNotificationConsent"/> owns the consent stamping
-/// (the first-ever opt-in is immutable Art. 7(1) evidence; an opt-out stamps the Art. 7(3)
+/// (a grant from an "off" is stamped as Art. 7(1) evidence; an opt-out stamps the Art. 7(3)
 /// withdrawal) — this command is a thin transport. NO AI/LLM, no PII (a bool).
 /// <para>
 /// <b>Required on the wire:</b> a body without <c>enabled</c> is a 400, never a bound
@@ -27,7 +27,7 @@ namespace Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent
 /// owner-scoped <c>DeleteAccount</c> / <c>SetPrimaryResume</c> JobSeeker mutations. The aggregate is
 /// the JobSeeker; the handler echoes its id via <see cref="Result{T}"/> so
 /// <see cref="ExtractAggregateId"/> can read it (the command carries no id — it is owner-scoped on
-/// the server-side UserId). The Art. 7(1)/7(3) EVIDENCE (the immutable consent-at / withdrawn-at)
+/// the server-side UserId). The Art. 7(1)/7(3) EVIDENCE (the consent-at / withdrawn-at)
 /// lives on <c>Preferences</c>; the audit row is the who/when/where trail and carries the requested
 /// <c>enabled</c>.
 /// </para>

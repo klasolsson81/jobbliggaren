@@ -322,4 +322,31 @@ public class UserJobAdMatchTests
 
     // SoftDelete + DeletedAt retired by #868 (writerless decoy axis, same disease as #821/#915) —
     // Art. 17 erasure is a HARD delete via AccountHardDeleter. No soft-delete tests remain.
+
+    // ---------------------------------------------------------------
+    // CreateWithheld — ADR 0208 (#2138): listed, never mailed
+    // ---------------------------------------------------------------
+
+    [Fact]
+    public void CreateWithheld_CreatesAMatchThatNoMailCanClaim()
+    {
+        var match = UserJobAdMatch.CreateWithheld(
+            ValidUserId, ValidJobAdId, NotifiableMatchGrade.Top, ["csharp"], Clock).Value;
+
+        match.NotificationStatus.ShouldBe(NotificationStatus.Withheld);
+        match.Grade.ShouldBe(NotifiableMatchGrade.Top);
+        match.MatchedSkillConceptIds.ShouldBe(["csharp"]);
+        match.ReadInNotificationFeed.ShouldBeFalse();
+
+        match.MarkQueued().IsFailure.ShouldBeTrue();
+        match.MarkSent(Clock).IsFailure.ShouldBeTrue();
+        match.MarkFailed().IsFailure.ShouldBeTrue();
+        match.NotificationStatus.ShouldBe(NotificationStatus.Withheld);
+        match.SentAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void CreateWithheld_WithEmptyUserId_Fails() =>
+        UserJobAdMatch.CreateWithheld(Guid.Empty, ValidJobAdId, NotifiableMatchGrade.Top, [], Clock)
+            .Error.Code.ShouldBe("UserJobAdMatch.UserIdRequired");
 }

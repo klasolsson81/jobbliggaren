@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/test";
 
 // Guards that next.config.ts actually WIRES the security headers onto responses
 // (issue #591 / epic #485) — a distinct invariant from the security-headers.ts

@@ -669,7 +669,8 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
     }
 
     // Security V40 in V19's form, on Npgsql: the positive control first, for an unread and an already-read row; then the
-    // consent is withdrawn through the production endpoint, and the rows differ from the control's only in the consent.
+    // consent is withdrawn on the aggregate alone, without the deletion the command makes (ADR 0208), so this asserts the
+    // write's own gate. The rows differ from the control's only in the consent.
     [Fact]
     public async Task Rensa_alla_clears_matches_while_the_consent_is_held_and_writes_none_once_it_is_withdrawn()
     {
@@ -690,8 +691,7 @@ public class NotificationFeedBellSettingsTests(ApiFactory factory)
         (await FlagsAsync(userId, Matches, unread)).ShouldBe([(true, true)]);
         (await FlagsAsync(userId, Matches, read)).ShouldBe([(true, true)]);
 
-        (await client.PutAsJsonAsync("/api/v1/me/background-match-notification-consent", new { enabled = false }, Ct))
-            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ConsentAsync(userId, false);
 
         (await ClearAsync(client, Matches, Base.AddMinutes(15))).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await FlagsAsync(userId, Matches, unreadAfter)).ShouldBe([(false, false)]);

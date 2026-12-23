@@ -78,6 +78,13 @@ still be internally consistent and pass. Anchoring the mode is what makes it a r
 The `__Host-` session cookie works over `http://localhost` because Chromium treats
 localhost as a secure context.
 
+## Specs import `test` from `helpers/test.ts`
+
+React keeps a hidden second copy of a streamed page for a moment after `load`, and a page-wide
+locator then resolves to two elements. The shared `test` (and `loggedInTest`) finishes a navigation
+only when that copy is gone. ESLint rejects Playwright's own `test` in `tests/e2e/`. A page a spec
+opens itself with `newPage()` needs `settleNavigations(page)`.
+
 ## Secrets in CI (env-only, never committed)
 
 - Field-encryption master key: `FieldEncryption__Provider=Local` +

@@ -76,10 +76,10 @@ function precedes(a: Node, b: Node): boolean {
   return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 }
 
-const MATCH = "Matcha nya annonser åt mig";
+const MATCH = "Bevaka nya annonser åt mig";
 // Row 7's bound text (ADR 0144 Decision 4), narrowed to matching alone by #2413.
 const MATCH_CONSENT =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
 
 /**
  * Old notification mails link to bare /mina-sidor, which opens this section: the way to E-postnotiser, where
@@ -180,7 +180,7 @@ describe("MinaSidorMatchningPage — the match consent (row 7)", () => {
     expect(consent).toBeEnabled();
     expect(consent).toHaveAccessibleDescription(MATCH_CONSENT);
     expect(precedes(consent, screen.getByTestId("match-preferences-card"))).toBe(true);
-    expect(screen.getByRole("region", { name: "Matchning av nya annonser" })).toContainElement(consent);
+    expect(screen.getByRole("region", { name: "Bevakning av nya annonser" })).toContainElement(consent);
   });
 
   // The taxonomy read fails in every test of this file, so the card is degraded; the profile holds no occupation.

@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Exceptions;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Application.UnitTests.Admin.HostObservations;
@@ -637,5 +638,62 @@ public class BackgroundMatchingJobTopDirectTests
         match.NotificationStatus.ShouldBe(NotificationStatus.Pending);
         await _emailSender.DidNotReceiveWithAnyArgs().SendMatchNotificationEmailAsync(
             Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
+    }
+
+    // ───────────────────────────── 10. The refill after a new grant (ADR 0208, #2138)
+
+    // The whole round: a mailed Top match, a withdrawal that deletes it, a new grant. The list is filled from the last
+    // seven days again. The ad from before the withdrawal is listed and not mailed a second time; the ad that came in
+    // while the consent was off was never mailed and is. The withdrawal is the real command's handler.
+    [Fact]
+    public async Task RunAsync_AfterAWithdrawalAndANewGrant_FillsTheListAgain_AndMailsNoAdTwice()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var db = TestAppDbContextFactory.Create();
+        var clock = new MutableClock(NowClock.UtcNow);
+        var userId = await SeedConsentingSeekerAsync(db, ct);
+        var old = await SeedActiveAdAsync(db, "Utvecklare", "Gammal AB", ct, clock.UtcNow.AddDays(-3));
+        var mailed = await SeedActiveAdAsync(db, "Backend-utvecklare", "Mejlad AB", ct, clock.UtcNow.AddMinutes(-10));
+        _profileBuilder.BuildFullForUserIdAsync(userId, Arg.Any<CancellationToken>())
+            .Returns(ProfileWithOccupation());
+        StubScorer(new Dictionary<JobAdId, FullMatchScore> { [old] = StrongScore(), [mailed] = TopScore() });
+        await CreateJob(db, clock).RunAsync(ct);
+        (await ReloadMatchAsync(db, userId, mailed, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+
+        clock.Advance(TimeSpan.FromHours(1));
+        await SetMatchConsentAsync(db, userId, enabled: false, clock, ct);
+        (await db.UserJobAdMatches.CountAsync(m => m.UserId == userId, ct)).ShouldBe(0);
+
+        clock.Advance(TimeSpan.FromHours(1));
+        var whileOff = await SeedActiveAdAsync(db, "Frontend-utvecklare", "Ny AB", ct, clock.UtcNow);
+        clock.Advance(TimeSpan.FromHours(1));
+        await SetMatchConsentAsync(db, userId, enabled: true, clock, ct);
+        _emailSender.ClearReceivedCalls();
+        StubScorer(new Dictionary<JobAdId, FullMatchScore>
+        {
+            [old] = StrongScore(),
+            [mailed] = TopScore(),
+            [whileOff] = TopScore(),
+        });
+        await CreateJob(db, clock).RunAsync(ct);
+
+        (await ReloadMatchAsync(db, userId, old, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Withheld);
+        (await ReloadMatchAsync(db, userId, mailed, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Withheld);
+        (await ReloadMatchAsync(db, userId, whileOff, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        await _emailSender.Received(1).SendMatchNotificationEmailAsync(
+            ToEmail,
+            Arg.Is<MatchNotificationEmail>(mail => mail.Items.Count == 1 && mail.Items[0].JobAdId == whileOff.Value),
+            Arg.Any<CancellationToken>());
+    }
+
+    private static async Task SetMatchConsentAsync(
+        Jobbliggaren.Infrastructure.Persistence.AppDbContext db, Guid userId, bool enabled, IDateTimeProvider clock,
+        CancellationToken ct)
+    {
+        var owner = Substitute.For<ICurrentUser>();
+        owner.UserId.Returns(userId);
+        (await new UpdateNotificationConsentCommandHandler(db, owner, clock)
+            .Handle(new UpdateNotificationConsentCommand(enabled), ct)).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(ct);
     }
 }

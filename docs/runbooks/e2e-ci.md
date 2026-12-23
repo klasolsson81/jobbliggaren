@@ -124,3 +124,4 @@ merge. Verify a green run on main afterwards with `gh workflow run e2e.yml --ref
 4. A single-route timeout on first navigation is typically Next dev cold-compile —
    `retries: 2` should recover it; persistent cases argue for the prod-build revisit
    above.
+<!-- ci timing probe -->

@@ -376,7 +376,7 @@ updates:
   # 2026-08-04: **no workflow invokes the compose CLI** — regenerate with
   # `grep -rnE 'docker[[:space:]]+compose|docker-compose[[:space:]]' .github/workflows/ .github/scripts/ scripts/`
   # and discard comment lines. (`scripts/` is in scope because build.yml invokes
-  # `bash scripts/coverage.sh` — a regenerator that does not cross the surface it certifies
+  # `bash scripts/ci-tests.sh` — a regenerator that does not cross the surface it certifies
   # is a guard that cannot see its own under-reach.) So a bump lands green with nothing having read it.
   #
   # THIS SENTENCE HAS BEEN WRONG THREE TIMES, so it now carries the command instead of a

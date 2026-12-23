@@ -14,7 +14,7 @@ export type MatchSetupData = Pick<ComponentProps<typeof MatchSetupRailModal>,
   "persistedOccupationGroups" | "persistedRegions" | "persistedMunicipalities" |
   "persistedRemote" | "persistedEmploymentTypes" | "persistedSkills" |
   "persistedSkillGroups" | "persistedOccupationExperience" | "importCvHref" |
-  "persistedNotices"
+  "cvProposalSource" | "persistedNotices"
 > & { readonly resumeStep: 0 | 1 };
 
 interface MatchSetupLauncherProps {

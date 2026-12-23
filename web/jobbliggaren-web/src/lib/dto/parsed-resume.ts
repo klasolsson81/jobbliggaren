@@ -259,6 +259,21 @@ export type PendingParsedResumeSummary = z.infer<
 export const pendingParsedResumeResponseSchema =
   pendingParsedResumeSummarySchema.nullable();
 
+/** The import the match setup's proposals come from (#2369): the backend's `CvProposalSourceDto`, or a
+ * literal `null` when there is none. The two flags say what the proposal reads will return. */
+export const cvProposalSourceResponseSchema = z
+  .object({
+    parsedResumeId: z.string(),
+    sourceFileName: z.string(),
+    isSaved: z.boolean(),
+    hasOccupationProposals: z.boolean(),
+    hasSkillProposals: z.boolean(),
+  })
+  .nullable();
+export type CvProposalSource = NonNullable<
+  z.infer<typeof cvProposalSourceResponseSchema>
+>;
+
 // --- CV-granska (F4-9) ------------------------------------------------------
 
 /** Renderingsprofil. Backend-validatorn är case-sensitive (`Ats`|`Visual`) — dessa

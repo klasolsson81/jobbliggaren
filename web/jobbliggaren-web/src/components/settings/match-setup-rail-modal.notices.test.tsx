@@ -117,6 +117,7 @@ function renderModal(profile: Partial<Profile> = {}) {
     persistedSkills: [],
     persistedOccupationExperience: [],
     importCvHref: "/cv/importera",
+    cvProposalSource: null,
     persistedNotices: persistedNoticesFromProfile({ ...NEW_USER, ...profile }),
     onLeave: vi.fn(),
   } satisfies Props;

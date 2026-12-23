@@ -32,7 +32,7 @@ public class SkillProposalBoundaryTests
     }
 
     [Fact]
-    public void Only_the_import_chain_its_handler_and_the_proposals_read_take_the_never_proposed_concepts()
+    public void Only_the_import_chain_its_handler_and_the_two_proposal_reads_take_the_never_proposed_concepts()
     {
         var dependency = typeof(Jobbliggaren.Application.Resumes.Abstractions.INeverProposedSkillConcepts);
 
@@ -48,6 +48,7 @@ public class SkillProposalBoundaryTests
             [
                 "Jobbliggaren.Application.Resumes.Commands.ImportResume.ImportResumeCommandHandler",
                 "Jobbliggaren.Application.Resumes.Import.CvImportAnalysis",
+                "Jobbliggaren.Application.Resumes.Queries.GetCvProposalSource.GetCvProposalSourceQueryHandler",
                 "Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills.GetParsedResumeSkillsQueryHandler",
             ]);
     }

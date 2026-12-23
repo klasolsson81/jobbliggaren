@@ -1,12 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 import type { ApiResult } from "@/lib/dto/_helpers";
+import type { CvProposalSource } from "@/lib/dto/parsed-resume";
 import type { SkillGroup } from "@/lib/dto/skills";
 import type { JobSeekerProfileDto } from "@/lib/types/me";
 import type { CriterionNewAdCounts } from "@/lib/dto/company-criteria";
 
 const getMyProfile = vi.fn<() => Promise<ApiResult<JobSeekerProfileDto>>>();
 const resolveSkillLabels = vi.fn<(ids: ReadonlyArray<string>) => Promise<ApiResult<SkillGroup[]>>>();
+const getCvProposalSource = vi.fn<() => Promise<ApiResult<CvProposalSource | null>>>();
 const launcherProps = vi.fn();
 const overviewProps = vi.fn();
 const hasSeenSetupWelcome = vi.fn();
@@ -17,6 +19,7 @@ vi.mock("@/lib/auth/session", () => ({
   getServerSession: async () => ({ email: "klas@example.se", roles: [] }),
 }));
 vi.mock("@/lib/api/me", () => ({ getMyProfile: () => getMyProfile() }));
+vi.mock("@/lib/api/resumes", () => ({ getCvProposalSource: () => getCvProposalSource() }));
 vi.mock("@/lib/api/skills", () => ({
   resolveSkillLabels: (ids: ReadonlyArray<string>) => resolveSkillLabels(ids),
 }));
@@ -97,6 +100,22 @@ describe("OversiktRoute (/oversikt) — the match-setup rail", () => {
     hasSeenSetupWelcome.mockReset().mockResolvedValue(false);
     getTaxonomyTree.mockReset().mockResolvedValue({ kind: "ok", data: { occupationFields: [], regions: [], employmentTypes: [] } });
     getCriterionNewAdCounts.mockReset().mockResolvedValue({ kind: "error" });
+    getCvProposalSource.mockReset().mockResolvedValue({ kind: "ok", data: null });
+  });
+
+  it("hands the rail the CV the user already has, and none when it cannot be read (#2369)", async () => {
+    getMyProfile.mockResolvedValue(profile(false));
+    resolveSkillLabels.mockResolvedValue({ kind: "ok", data: [] });
+    const source: CvProposalSource = {
+      parsedResumeId: "p-1", sourceFileName: "cv.pdf", isSaved: true, hasOccupationProposals: true, hasSkillProposals: true,
+    };
+    getCvProposalSource.mockResolvedValue({ kind: "ok", data: source });
+    await renderRoute("1");
+    expect(launcherProps).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ cvProposalSource: source }) }));
+
+    getCvProposalSource.mockResolvedValue({ kind: "error" });
+    await renderRoute("1");
+    expect(launcherProps).toHaveBeenLastCalledWith(expect.objectContaining({ data: expect.objectContaining({ cvProposalSource: null }) }));
   });
 
   it("resolves the saved skills to named groups and hands them to the rail (ADR 0047)", async () => {
@@ -129,6 +148,7 @@ describe("OversiktRoute (/oversikt) — the match-setup rail", () => {
 
     expect(launcherProps).toHaveBeenLastCalledWith(expect.objectContaining({ request: null, data: null }));
     expect(resolveSkillLabels).not.toHaveBeenCalled();
+    expect(getCvProposalSource).not.toHaveBeenCalled();
   });
 
   it("dismissal prevents automatic welcome but does not prevent explicit resume", async () => {

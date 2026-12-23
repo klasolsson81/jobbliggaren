@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
+using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Mediator;
@@ -89,6 +90,7 @@ public sealed class GetParsedResumeOccupationsQueryHandler(
         }
 
         return found.Proposals
+            .Where(p => !RoleNamesWithoutATrade.Contains(p.MatchedOn))
             .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
             .ToList();
     }

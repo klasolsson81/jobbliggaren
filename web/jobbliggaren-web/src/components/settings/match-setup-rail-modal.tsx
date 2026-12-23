@@ -18,6 +18,7 @@
 // globals.css (.jp-wizard--rail ...), aldrig genom att ändra sektionerna.
 
 import {
+  useEffect,
   useRef,
   useState,
   useTransition,
@@ -34,6 +35,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 import { BrandMarkSvg } from "@/components/brand/brand-mark-svg";
 import { keepHostOpenWhileSearchHasText } from "@/components/occupation-search/keep-host-open";
@@ -57,7 +59,11 @@ import {
   type SkillChip,
 } from "./match-preferences-shared";
 import { formatNumber } from "@/lib/i18n/format";
-import { updateMatchPreferencesAction } from "@/lib/actions/match-preferences";
+import { useFocusAfterCommit } from "@/lib/hooks/use-focus-after-commit";
+import {
+  readCvProposalKindsAction,
+  updateMatchPreferencesAction,
+} from "@/lib/actions/match-preferences";
 import {
   updateDigestCadenceAction,
   updateMatchSummaryMailAction,
@@ -95,6 +101,7 @@ import type {
   TaxonomyOption,
   TaxonomyRegion,
 } from "@/lib/dto/taxonomy";
+import type { CvProposalSource } from "@/lib/dto/parsed-resume";
 import type { SkillGroup } from "@/lib/dto/skills";
 import {
   DISTANS_CHIP_ID,
@@ -144,6 +151,40 @@ type SaveState =
   | { readonly kind: "failed"; readonly failure: SaveFailure }
   | { readonly kind: "done" };
 
+/**
+ * What a CV gives one step. `offered`: its proposals are, or will be, in the draft. `none`: it held
+ * none. `chosen`: the user had already saved that part, so the proposals stay out of it.
+ */
+type PartProposals = "offered" | "none" | "chosen";
+
+/** The CV the guide proposes from: found when the guide opened, or uploaded in it. */
+interface GuideCv {
+  readonly parsedResumeId: string;
+  /** The import read for occupations. Undefined: they are derived from the saved CV's latest role. */
+  readonly occupationImportId: string | undefined;
+  readonly fileName: string | null;
+  /** The import became a saved CV. False while it waits for review. */
+  readonly isSaved: boolean;
+  /** Null until it is read, and when it could not be: the guide then promises nothing. */
+  readonly proposals: {
+    readonly occupations: PartProposals;
+    readonly skills: PartProposals;
+  } | null;
+}
+
+/** The ids a CV's proposals added to the draft, per part. Null until they have been added. */
+interface AddedProposals {
+  readonly occupations: ReadonlyArray<string> | null;
+  readonly skills: ReadonlyArray<string> | null;
+}
+
+const NOTHING_ADDED: AddedProposals = { occupations: null, skills: null };
+
+function partProposals(has: boolean, alreadyChosen: boolean): PartProposals {
+  if (!has) return "none";
+  return alreadyChosen ? "chosen" : "offered";
+}
+
 /** Rail-radens visuella tillstånd — härleds ur position, inte innehåll. */
 type RailState = "done" | "active" | "upcoming";
 
@@ -183,6 +224,8 @@ interface MatchSetupRailModalProps {
   }>;
   /** CV-importflödets route (tom-state-länken i yrkes-sektionen). */
   readonly importCvHref: string;
+  /** The CV the user already has, wherever it was uploaded (#2369). Null: the guide asks for one. */
+  readonly cvProposalSource: CvProposalSource | null;
   /**
    * The saved consents and mail settings, read when the guide opens. Required for the reason `persistedRemote`
    * is: a default of "off" would show a user who has consented a switch that says otherwise.
@@ -222,6 +265,7 @@ export function MatchSetupRailModal({
   persistedSkillGroups = [],
   persistedOccupationExperience,
   importCvHref,
+  cvProposalSource,
   persistedNotices,
   onLeave,
   initialStep = STEP_START,
@@ -284,26 +328,40 @@ export function MatchSetupRailModal({
     ...discoveredSkillGroups,
   ];
 
-  // Start-steget: FÖRSLAGSKÄLLAN — id för den uppladdade parsen.
-  const [uploadedParsedId, setUploadedParsedId] = useState<string | null>(null);
-  // UI-NÄRVARON — sant så snart en uppladdning lyckats i denna session (Promoted
-  // ELLER LeftPending). Skild från förslagskällan ovan: utan denna split skulle
-  // ett auto-promotat CV visa uppladdningsformen igen (dubblett-CV-risk,
-  // code-reviewer 5c minor 1).
-  const [hasUploadedCv, setHasUploadedCv] = useState(false);
-  // Filnamnet för bekräftelse-plattan (bärs av onUploaded sedan epik
-  // #526-utökningen; null → plattan faller tillbaka på texten utan filnamn).
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
-  // #1060: plattan säger nu vad som FAKTISKT hände, inte vad som brukade hända.
-  // Innan gate-retireringen stannade nästan varje uppladdning i staging, så
-  // "CV inläst" var sant för alla; nu sparas den vanliga uppladdningen direkt
-  // och "inläst" underdriver den. Utfallet läses av — det bärs redan av
-  // onUploaded — i stället för att härledas ur uploadedParsedId === null:
-  // "saknar parse-id" är en proxy för "sparat", och en proxy som råkar stämma
-  // idag är precis vad §5:s mis-report-förbud siktar på. Blockerade
-  // uppladdningar behåller "inläst", som fortfarande är sant om dem; VARFÖR de
-  // blockerades ägs av PR C (D6), inte av den här raden.
-  const [cvWasSaved, setCvWasSaved] = useState(false);
+  const openingCv: GuideCv | null = cvProposalSource && {
+    parsedResumeId: cvProposalSource.parsedResumeId,
+    // A saved CV may have been given a role after an import that held none.
+    occupationImportId:
+      cvProposalSource.isSaved && !cvProposalSource.hasOccupationProposals
+        ? undefined
+        : cvProposalSource.parsedResumeId,
+    fileName: cvProposalSource.sourceFileName,
+    isSaved: cvProposalSource.isSaved,
+    proposals: {
+      occupations: partProposals(
+        cvProposalSource.hasOccupationProposals,
+        persistedOccupationGroups.length > 0,
+      ),
+      skills: partProposals(cvProposalSource.hasSkillProposals, persistedSkills.length > 0),
+    },
+  };
+  const [cv, setCv] = useState<GuideCv | null>(openingCv);
+  const [added, setAdded] = useState<AddedProposals>(NOTHING_ADDED);
+  // An upload may finish long after it began, in a handler from that earlier render: it reads what has been
+  // added since from here.
+  const addedRef = useRef(added);
+  useEffect(() => {
+    addedRef.current = added;
+  }, [added]);
+  // Counts the uploads made in the guide. The state mounts the sections anew for the new CV; the ref lets a
+  // read begun for the CV before it see that its answer is no longer wanted.
+  const [cvVersion, setCvVersion] = useState(0);
+  const cvVersionRef = useRef(0);
+  // The upload form shown under the plate, for a user who wants another CV than the one found.
+  const [replacingCv, setReplacingCv] = useState(false);
+  const cvPlateRef = useRef<HTMLParagraphElement | null>(null);
+  const replaceCvRef = useRef<HTMLDivElement | null>(null);
+  const focusAfterCommit = useFocusAfterCommit();
 
   // Kompetens-steget: en remount-nyckel som "Återställ förslagen" bumpar för att
   // montera om SkillSection → dess en-gångs auto-suggest kör igen (pre-addar CV-
@@ -336,9 +394,9 @@ export function MatchSetupRailModal({
       recordFromOccupationExperience(persistedOccupationExperience)
     );
     setDiscoveredSkillGroups([]);
-    setUploadedParsedId(null);
-    setHasUploadedCv(false);
-    setUploadedFileName(null);
+    setCv(openingCv);
+    setAdded(NOTHING_ADDED);
+    setReplacingCv(false);
     setSkillRemountKey(0);
     setDraftNotices(persistedNotices.settings);
     setLedger(openLedger(persistedNotices.settings));
@@ -497,22 +555,92 @@ export function MatchSetupRailModal({
     });
   }
 
+  // Asking for the proposals back also ends "chosen": the user wants them now.
   function restoreSkillSuggestions() {
+    setAdded((prev) => ({ ...prev, skills: null }));
+    setCv((prev) =>
+      prev?.proposals?.skills === "chosen"
+        ? { ...prev, proposals: { ...prev.proposals, skills: "offered" } }
+        : prev,
+    );
     setSkillRemountKey((k) => k + 1);
   }
 
+  /** The part's chips are the user's own by now, so its section adds no proposal when it mounts. */
+  function suggestionsSettled(part: keyof AddedProposals): boolean {
+    return added[part] !== null || cv?.proposals?.[part] === "chosen";
+  }
+
+  /** The step shows proposals from a CV: the import's, or those derived from the saved CV's latest role. */
+  function proposesFromCv(part: keyof AddedProposals): boolean {
+    return cv?.proposals?.[part] === "offered" || (added[part]?.length ?? 0) > 0;
+  }
+
+  // What the Start step says the CV gives. Only what the steps will show, and nothing when it is unread.
+  function proposalsLine(): string | null {
+    if (!cv?.proposals) return null;
+    const { occupations, skills } = cv.proposals;
+    if (occupations === "offered" && skills === "offered") return t("start.proposalsBoth");
+    if (occupations === "offered") return t("start.proposalsOccupations");
+    if (skills === "offered") return t("start.proposalsSkills");
+    return occupations === "none" && skills === "none" ? t("start.proposalsNone") : null;
+  }
+
+  /** A section's answer may arrive after another CV was uploaded. Then it is about the wrong one. */
+  function isCurrentCv(): boolean {
+    return cvVersionRef.current === cvVersion;
+  }
+
+  const nothingRead =
+    cv?.proposals?.occupations === "none" && cv.proposals.skills === "none";
+
+  function openReplaceCv() {
+    setReplacingCv(true);
+    focusAfterCommit(() => replaceCvRef.current?.querySelector("input"));
+  }
+
+  // The import is the proposal source whether it was saved or waits for review: its proposals are
+  // stored on the import row, and the reads admit both to their owner.
   function handleCvUploaded(outcome: UploadOutcome, fileName?: string) {
-    // Förslagskällan är parsen i BÅDA utfallen. Importen härleder yrken och kompetenser en
-    // gång och sparar dem på parse-raden; promoten soft-deletar bara den raden, den räknar
-    // inte om något. Att nolla id:t här skickade därför den auto-promotade vägen — alltså
-    // varje vanlig uppladdning — till latestRole-reservvägen för yrken och till ingen väg
-    // alls för kompetenser. Läsningarna släpper nu igenom en promotad parse till dess ägare.
-    // UI-närvaron (plattan, intro-copy, restore-knappen) bärs av hasUploadedCv och
-    // cvWasSaved, inte av det här id:t — den uppdelningen är kvar och är vad 5c skyddade.
-    setUploadedParsedId(outcome.parsedResumeId);
-    setHasUploadedCv(true);
-    setUploadedFileName(fileName ?? null);
-    setCvWasSaved(outcome.kind === "promoted");
+    // The earlier CV's proposals leave with it. What the user added themself stays.
+    const { occupations, skills } = addedRef.current;
+    const dropped = new Set([...(occupations ?? []), ...(skills ?? [])]);
+    setDraftOccupations((prev) => prev.filter((id) => !dropped.has(id)));
+    setDraftSkills((prev) => prev.filter((id) => !dropped.has(id)));
+    setDraftOccupationExperience((prev) =>
+      Object.fromEntries(Object.entries(prev).filter(([id]) => !dropped.has(id))),
+    );
+    setAdded(NOTHING_ADDED);
+    cvVersionRef.current += 1;
+    setCvVersion(cvVersionRef.current);
+    setCv({
+      parsedResumeId: outcome.parsedResumeId,
+      occupationImportId: outcome.parsedResumeId,
+      fileName: fileName ?? null,
+      isSaved: outcome.kind === "promoted",
+      proposals: null,
+    });
+    setReplacingCv(false);
+    // The form that held focus is gone. On the other steps there is no plate, and focus stays.
+    focusAfterCommit(() => cvPlateRef.current);
+    void readUploadedProposals(outcome.parsedResumeId);
+  }
+
+  async function readUploadedProposals(parsedResumeId: string) {
+    // A failed read leaves `proposals` null: the plate stands without a line about them.
+    const kinds = await readCvProposalKindsAction(parsedResumeId).catch(() => null);
+    if (kinds === null) return;
+    setCv((prev) =>
+      prev?.parsedResumeId === parsedResumeId
+        ? {
+            ...prev,
+            proposals: {
+              occupations: partProposals(kinds.occupations, false),
+              skills: partProposals(kinds.skills, false),
+            },
+          }
+        : prev,
+    );
   }
 
   function onSave() {
@@ -628,16 +756,14 @@ export function MatchSetupRailModal({
   }
 
   function currentIntro(current: RailStep): string | null {
-    // Yrken/Kompetenser: utan uppladdat CV finns inga CV-förslag → copy som inte
-    // lovar dem (design-review Major).
-    const hasCv = hasUploadedCv;
+    // Yrken and Kompetenser name the CV as the source only when proposals from it are there.
     switch (current) {
       case STEP_START:
         return t("start.intro");
       case STEP_YRKEN:
-        return hasCv ? t("yrken.intro") : t("yrken.introNoCv");
+        return proposesFromCv("occupations") ? t("yrken.intro") : t("yrken.introNoCv");
       case STEP_KOMPETENSER:
-        return hasCv ? t("komp.intro") : t("komp.introNoCv");
+        return proposesFromCv("skills") ? t("komp.intro") : t("komp.introNoCv");
       case STEP_ORTER:
         return t("orter.intro");
       case STEP_FORMER:
@@ -664,9 +790,8 @@ export function MatchSetupRailModal({
     const passed = index < step;
     switch (index) {
       case STEP_START:
-        return hasUploadedCv
-          ? t("rail.meta.cvInlast")
-          : t("rail.meta.frivilligtCv");
+        if (cv === null) return t("rail.meta.frivilligtCv");
+        return cv.isSaved ? t("rail.meta.cvSparat") : t("rail.meta.cvUppladdat");
       case STEP_YRKEN:
         return yrkenCount > 0
           ? t("rail.meta.valda", { count: yrkenCount })
@@ -910,7 +1035,7 @@ export function MatchSetupRailModal({
                         </div>
                       </div>
 
-                      {!hasUploadedCv ? (
+                      {cv === null ? (
                         <div className="jp-wizard__upload">
                           <div>
                             <h4 className="jp-wizard__upload-title">
@@ -944,34 +1069,83 @@ export function MatchSetupRailModal({
                           </p>
                         </div>
                       ) : (
-                        <div className="jp-wizard__cvdone">
+                        <div
+                          className={cn(
+                            "jp-wizard__cvdone",
+                            nothingRead && "jp-wizard__cvdone--info",
+                          )}
+                        >
                           <span
                             className="jp-wizard__cvdone-badge"
                             aria-hidden="true"
                           >
-                            <Check size={13} strokeWidth={3} />
+                            {nothingRead ? (
+                              <Info size={13} strokeWidth={3} />
+                            ) : (
+                              <Check size={13} strokeWidth={3} />
+                            )}
                           </span>
-                          <div>
-                            <p className="jp-wizard__cvdone-title">
-                              {uploadedFileName
+                          <div className="min-w-0">
+                            <p
+                              ref={cvPlateRef}
+                              tabIndex={-1}
+                              className="jp-wizard__cvdone-title"
+                            >
+                              {cv.fileName
                                 ? t(
-                                    cvWasSaved
+                                    cv.isSaved
                                       ? "start.cvSavedTitle"
-                                      : "start.cvDoneTitle",
-                                    { filename: uploadedFileName }
+                                      : "start.cvUploadedTitle",
+                                    { filename: cv.fileName }
                                   )
                                 : t(
-                                    cvWasSaved
+                                    cv.isSaved
                                       ? "rail.meta.cvSparat"
-                                      : "rail.meta.cvInlast"
+                                      : "rail.meta.cvUppladdat"
                                   )}
                             </p>
-                            <p className="jp-wizard__cvdone-body">
-                              {t("start.cvDoneBody")}
-                            </p>
+                            {/* In place before its text: after an upload the line arrives
+                                once the proposals have been read, and is then announced. */}
+                            <div role="status">
+                              {proposalsLine() !== null && (
+                                <p className="jp-wizard__cvdone-body">
+                                  {proposalsLine()}
+                                </p>
+                              )}
+                            </div>
                           </div>
                         </div>
                       )}
+                      {cv !== null &&
+                        (replacingCv ? (
+                          <div ref={replaceCvRef} className="jp-wizard__upload">
+                            <div>
+                              <h4 className="jp-wizard__upload-title">
+                                {t("start.replaceCv")}
+                              </h4>
+                              <p className="jp-wizard__upload-body">
+                                {proposesFromCv("occupations") || proposesFromCv("skills")
+                                  ? t("start.replaceBody")
+                                  : t("start.uploadBody")}
+                              </p>
+                            </div>
+                            <CvUploadForm
+                              onUploaded={handleCvUploaded}
+                              autoUpload
+                              showHelp={false}
+                            />
+                          </div>
+                        ) : (
+                          <p className="jp-wizard__nocv">
+                            <button
+                              type="button"
+                              className="jp-wizard__startlink"
+                              onClick={openReplaceCv}
+                            >
+                              {t("start.replaceCv")}
+                            </button>
+                          </p>
+                        ))}
                     </div>
                   )}
 
@@ -989,24 +1163,32 @@ export function MatchSetupRailModal({
                         </InfoNote>
                       )}
                       <OccupationSection
+                        key={`match-rail-occ-${cvVersion}`}
                         occupationFields={occupationFields}
                         selected={draftOccupations}
                         onToggle={(id) =>
                           setDraftOccupations((prev) => toggle(prev, id))
                         }
-                        onReplace={(next) => setDraftOccupations(next)}
+                        onReplace={(next) => {
+                          if (isCurrentCv()) setDraftOccupations(next);
+                        }}
                         onClear={() => setDraftOccupations([])}
                         importCvHref={importCvHref}
                         idPrefix="match-rail-occ"
                         experienceByConceptId={draftOccupationExperience}
                         onExperienceChange={onOccupationExperienceChange}
-                        onSeedExperience={seedOccupationExperience}
-                        // Alltid på (paritet gamla wizarden): med en inline-uppladdad
-                        // parsedResumeId föreslås ur staging-artefakten, annars ur
-                        // ett ev. befordrat CV (latestRole) — /cv-vägen förlorar
-                        // aldrig sitt CV-förslag.
+                        onSeedExperience={(seed) => {
+                          if (isCurrentCv()) seedOccupationExperience(seed);
+                        }}
+                        // From the import when there is one, otherwise from the saved CV's
+                        // latest role: a saved import's proposals are swept after 30 days.
                         autoSuggestFromCv
-                        parsedResumeId={uploadedParsedId ?? undefined}
+                        parsedResumeId={cv?.occupationImportId}
+                        suggestionsSettled={suggestionsSettled("occupations")}
+                        onSuggestionsAdded={(occupations) => {
+                          if (isCurrentCv()) setAdded((prev) => ({ ...prev, occupations }));
+                        }}
+                        onCvUploaded={handleCvUploaded}
                       />
                     </>
                   )}
@@ -1031,7 +1213,7 @@ export function MatchSetupRailModal({
                           <InfoNote>
                             {t.rich("komp.empty", { b: (c) => <b>{c}</b> })}
                           </InfoNote>
-                          {hasUploadedCv && (
+                          {cv !== null && cv.proposals?.skills !== "none" && (
                             <Button
                               type="button"
                               variant="secondary"
@@ -1044,15 +1226,21 @@ export function MatchSetupRailModal({
                         </div>
                       )}
                       <SkillSection
-                        key={`match-rail-skill-${skillRemountKey}`}
+                        key={`match-rail-skill-${cvVersion}-${skillRemountKey}`}
                         selected={draftSkills}
-                        onReplace={(next) => setDraftSkills(next)}
+                        onReplace={(next) => {
+                          if (isCurrentCv()) setDraftSkills(next);
+                        }}
                         onClear={() => setDraftSkills([])}
                         idPrefix="match-rail-skill"
                         initialGroups={allSkillGroups}
                         onGroupsChange={setDiscoveredSkillGroups}
                         autoSuggestFromCv
-                        parsedResumeId={uploadedParsedId ?? undefined}
+                        parsedResumeId={cv?.parsedResumeId}
+                        suggestionsSettled={suggestionsSettled("skills")}
+                        onSuggestionsAdded={(skills) => {
+                          if (isCurrentCv()) setAdded((prev) => ({ ...prev, skills }));
+                        }}
                       />
                     </>
                   )}

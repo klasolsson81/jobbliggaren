@@ -15,6 +15,8 @@ import {
   cvImprovementDtoSchema,
   cvSectionSuggestionsDtoSchema,
   pendingParsedResumeResponseSchema,
+  cvProposalSourceResponseSchema,
+  type CvProposalSource,
   type ParsedResumeDetailDto,
   type CvReviewDto,
   type CvImprovementDto,
@@ -99,6 +101,31 @@ export async function getLatestPendingParsedResume(): Promise<PendingParsedResum
     if (result.kind === "ok") return { kind: "ok", data: result.data };
     if (result.kind === "unauthorized") return { kind: "unauthorized" };
     return { kind: "error" };
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+/**
+ * #2369 — the import the match setup's proposals come from, wherever in the product the CV was uploaded
+ * (`GET /api/v1/resumes/parsed/proposal-source`). `data: null` = no such import, an ordinary answer.
+ */
+export async function getCvProposalSource(): Promise<
+  ApiResult<CvProposalSource | null>
+> {
+  const sessionId = await getSessionId();
+  if (!sessionId) return { kind: "unauthorized" };
+
+  try {
+    const res = await authedFetch(
+      sessionId,
+      "/api/v1/resumes/parsed/proposal-source"
+    );
+    return await responseToResult(
+      res,
+      cvProposalSourceResponseSchema,
+      "GET /api/v1/resumes/parsed/proposal-source"
+    );
   } catch {
     return { kind: "error" };
   }

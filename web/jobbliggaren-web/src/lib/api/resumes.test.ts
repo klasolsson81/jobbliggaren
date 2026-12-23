@@ -14,6 +14,7 @@ vi.mock("@/lib/auth/session", () => ({
 import {
   getParsedResume,
   getParsedResumeOccupations,
+  getCvProposalSource,
   getCvReview,
   getResumeReview,
   getCvImprovements,
@@ -227,6 +228,51 @@ describe("getParsedResume", () => {
   it("mappar nätverksfel → error", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("network"));
     expect(await getParsedResume(VALID_ID)).toEqual({ kind: "error" });
+  });
+});
+
+describe("getCvProposalSource (#2369)", () => {
+  const originalFetch = global.fetch;
+  beforeEach(() => {
+    getSessionIdMock.mockResolvedValue("sess-1");
+  });
+  afterEach(() => {
+    global.fetch = originalFetch;
+    getSessionIdMock.mockReset();
+  });
+
+  it("reads the caller's source, and takes a literal null as an answer", async () => {
+    const source = {
+      parsedResumeId: VALID_ID,
+      sourceFileName: "cv.pdf",
+      isSaved: true,
+      hasOccupationProposals: true,
+      hasSkillProposals: false,
+    };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(source))
+      .mockResolvedValueOnce(jsonResponse(null));
+    global.fetch = fetchMock;
+
+    expect(await getCvProposalSource()).toEqual({ kind: "ok", data: source });
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/api/v1/resumes/parsed/proposal-source");
+    expect(await getCvProposalSource()).toEqual({ kind: "ok", data: null });
+  });
+
+  it("is an error, never an empty source, when the shape is wrong or the backend is away", async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce(jsonResponse({ parsedResumeId: VALID_ID }));
+    expect(await getCvProposalSource()).toEqual({ kind: "error" });
+    global.fetch = vi.fn().mockRejectedValueOnce(new Error("ECONNREFUSED"));
+    expect(await getCvProposalSource()).toEqual({ kind: "error" });
+  });
+
+  it("asks nothing without a session", async () => {
+    getSessionIdMock.mockResolvedValue(null);
+    const fetchMock = vi.fn();
+    global.fetch = fetchMock;
+    expect(await getCvProposalSource()).toEqual({ kind: "unauthorized" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

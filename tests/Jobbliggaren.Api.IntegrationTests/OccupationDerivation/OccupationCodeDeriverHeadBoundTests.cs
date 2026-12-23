@@ -213,6 +213,38 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
         stemmed.ShouldAllBe(cited => HoldsAWholeHeadOf(fieldLexemes, cited.MatchedOn));
     }
 
+    // #2369: "Teamledare" says no trade, and the taxonomy files it under the sales and marketing managers. The
+    // rows are the exact pass, its other casing, and the stemmed pass alone and beside other titles.
+    [Theory]
+    [InlineData("Teamledare")]
+    [InlineData("TEAMLEDARE")]
+    [InlineData("Teamledare inom tillverkning")]
+    [InlineData("Operatör, tidigare teamledare och projektledare")]
+    public async Task ARoleNameWithoutATrade_ProposesNothing(string field)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        GroupOf("Teamledare").ShouldBe(GroupOf("Försäljningschef"));
+
+        var result = await NewDeriver().DeriveAsync(field, ct);
+
+        result.Candidates.ShouldBeEmpty();
+    }
+
+    // The trade beside the role name is still read, and the group is still reached by a name of its own.
+    [Theory]
+    [InlineData("Fordonsmontör, tidigare teamledare och projektledare", "Fordonsmontör")]
+    [InlineData("Försäljningschef, tidigare teamledare", "Försäljningschef")]
+    public async Task ATradeBesideARoleName_IsStillProposed(string field, string occupationName)
+    {
+        var ct = TestContext.Current.CancellationToken;
+
+        var result = await NewDeriver().DeriveAsync(field, ct);
+
+        var candidate = result.Candidates.ShouldHaveSingleItem();
+        candidate.OccupationGroupConceptId.ShouldBe(GroupOf(occupationName));
+        candidate.MatchedOn.ShouldBe(occupationName);
+    }
+
     // An exact occupation name is found by the first pass, which the head bound does not read.
     [Theory]
     [InlineData("Devops utvecklare")]

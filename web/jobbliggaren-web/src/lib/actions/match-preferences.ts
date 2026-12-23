@@ -170,6 +170,21 @@ export async function suggestOccupationsFromParsedResumeAction(
   }
 }
 
+/**
+ * #2369 — which kinds of proposal the CV just uploaded in the guide holds, so the guide can say it. Null
+ * when either list could not be read: the guide then says nothing about proposals.
+ */
+export async function readCvProposalKindsAction(
+  parsedResumeId: string
+): Promise<{ occupations: boolean; skills: boolean } | null> {
+  const [occupations, skills] = await Promise.all([
+    getParsedResumeOccupations(parsedResumeId),
+    getParsedResumeSkills(parsedResumeId),
+  ]);
+  if (occupations.kind !== "ok" || skills.kind !== "ok") return null;
+  return { occupations: occupations.data.length > 0, skills: skills.data.length > 0 };
+}
+
 export type SkillSearchResult =
   | { success: true; options: ReadonlyArray<SkillGroup> }
   | { success: false; error: string };
@@ -240,7 +255,7 @@ export type SkillSuggestResult =
  * fail-closed read). Never written (propose-and-approve, ADR 0040/0071).
  *
  * This is the ONLY skill-suggest source there is; there is no `latestRole`-style
- * fallback. Settings users without an upload use the search-add affordance.
+ * fallback. The settings dialog offers the search-add affordance instead.
  */
 export async function suggestSkillsFromParsedResumeAction(
   parsedResumeId: string

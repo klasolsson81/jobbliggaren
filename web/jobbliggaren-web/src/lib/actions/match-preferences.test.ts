@@ -55,6 +55,7 @@ import {
   suggestOccupationsFromParsedResumeAction,
   searchSkillsAction,
   suggestSkillsFromParsedResumeAction,
+  readCvProposalKindsAction,
 } from "./match-preferences";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
 
@@ -80,6 +81,25 @@ function resume(over: Partial<ResumeListItemDto>): ResumeListItemDto {
     ...over,
   };
 }
+
+describe("readCvProposalKindsAction (#2369)", () => {
+  it("says which kinds the import holds", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [{}] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toEqual({ occupations: true, skills: false });
+    expect(getParsedResumeOccupationsMock).toHaveBeenLastCalledWith(VALID_ID);
+    expect(getParsedResumeSkillsMock).toHaveBeenLastCalledWith(VALID_ID);
+  });
+
+  it("is null, never 'none', when either list could not be read", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "error" });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "rateLimited" });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
+  });
+});
 
 describe("pickPrimaryResume", () => {
   it("tom lista → null", () => {

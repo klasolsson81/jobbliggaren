@@ -23,6 +23,9 @@
   Sending one is trigger 5, and only Klas's re-take of ADR 0166 opens it.
 - **Query-level data from any search tool leaves that tool as aggregates by page type only.** That covers Search Console, Bing Webmaster Tools (search queries and AI grounding queries) and any SERP reading. Never copy a query string into a repository file, an issue or a transcript, because a query can name a person (CLAUDE.md §9.2 (c)). The fixed query list in §2 is ours, so recording positions for it is allowed.
 - **No signed-in request** to the site, ever (CLAUDE.md §9.2 (d)).
+- **A session may read Search Console and Bing Webmaster Tools**, in the browser where Klas has signed in himself (Klas, 2026-12-23; ADR 0177, amendment of that date). Where the table below says Klas for those two, it may be a session.
+  - It writes down totals by page type and nothing else. The Performance reports open on a list of search phrases: take the totals at the top and leave the list.
+  - It never opens the users list, never exports or downloads, and never presses anything that submits, validates, requests indexing, blocks or removes.
 
 ## §1 What is measured, who reads it, how often
 
@@ -39,6 +42,7 @@
 | Lighthouse CI (lab) | per `performance-measurement.md` §F, "Who reads the job, and when" | per `performance-measurement.md` §F | `build` workflow → job `lighthouse (observe-only)` | `performance-measurement.md` §F |
 | Listed-ad supply per kommun (the input to any city-hub gate) | an agent session | when a hub step is proposed, then monthly while hubs exist | §3 | §4 |
 | SERP spot checks for the fixed query list | Klas (Google, signed out, private window); Klas, or the session he names (Bing, sv-SE) | monthly | §2 | §4 (our position or "not in top 20", and the top-3 domains only) |
+| AI answer test: are we cited, which page, and who is cited instead | Klas, or the session he names | monthly | §2, *The AI answer test* | §4 |
 | Keyword volumes (optional) | Klas | when a hub pilot is chosen | Google Ads Keyword Planner, location Sweden, language Swedish | §4 (ranges per query) |
 
 An agent session never answers a CAPTCHA or works around a rate limit. If a third-party page asks, the check is recorded as not taken.
@@ -48,6 +52,28 @@ An agent session never answers a CAPTCHA or works around a rate limit. If a thir
 `lediga jobb` · `sök jobb` · `jobb göteborg` · `lediga jobb stockholm` · `jobb malmö` · `jobb uppsala` · `systemutvecklare göteborg` · `undersköterska jobb` · `sommarjobb` · `jobb utan erfarenhet`
 
 Change the list only by a dated row in §4 saying why. A changed list breaks comparison with earlier rows.
+
+### The AI answer test
+
+Ten fixed questions, in Swedish, word for word. Changing one follows the same rule as the list above.
+
+1. Var hittar jag lediga jobb i Sverige?
+2. Vilka sajter har lediga jobb i Göteborg?
+3. Hur hittar jag juniora IT-jobb i Sverige?
+4. Vilket är det bästa gratis verktyget för att hålla koll på mina jobbansökningar?
+5. Hur skriver jag ett CV som klarar rekryterarens system (ATS)?
+6. Var kan jag få mitt CV granskat gratis på nätet?
+7. Hur får jag veta när ett nytt jobb som passar mig dyker upp?
+8. Vilka jobb kan jag söka utan erfarenhet?
+9. Hur fyller jag i aktivitetsrapporten till Arbetsförmedlingen?
+10. Vilka yrken har flest lediga jobb i Sverige just nu?
+
+- Ask each question in a new chat without personal history, and wait until the answer is complete (up to 20 seconds):
+  - **ChatGPT:** a temporary chat (`https://chatgpt.com/?temporary-chat=true`) with the menu at the top set to "Ej anpassad".
+  - **Gemini:** a temporary chat.
+  - **Copilot:** Bing's AI mode, `https://www.bing.com/copilotsearch?q=<question>`. Copilot's own page asks for a sign-in.
+  - **Perplexity:** asks for a sign-in. Without an account of Klas's it is recorded as not taken.
+- Record per question whether we are cited, which page, and the domains cited instead. The questions are ours, so they may be written down. Never put a job page's address in a question.
 
 ## §3 Counting listed-ad supply per kommun
 
@@ -73,3 +99,52 @@ Record totals and gate outcomes only, in the form "<n> kommuner fail S". Never r
 | 2026-10-18 12:30 | Supply (§3) | listed 42 269; kommuner with ≥ 100 listed ads: 80; with ≥ 250: 35; with ≥ 500: 14; yrkesgrupper with ≥ 100: 112 | 1638, consistent | SEO/AIO audit session |
 | 2026-10-18 12:32 | CrUX, origin | "Ingen data" (no field data) | – | SEO/AIO audit session |
 | 2026-10-18 | Search Console, job URLs | no data yet; sitemap index resubmitted by Klas on 2026-10-18 | – | Klas |
+| 2026-12-23 | Search Console, Pages, filtered to `sitemap.xml` (the report offers the index and not its parts, so 16 pages that are not job pages are included). Read afterwards from the report's history | indexed / not indexed: 10-23 12 / 42 393; 11-02 2 371 / 38 298; 11-09 2 613 / 39 320; 11-16 6 477 / 37 036; 11-22 10 808 / 33 024; 11-29 14 541 / 29 728; 12-06 17 874 / 26 395; 12-13 20 858 / 20 918; 12-18 19 370 / 21 265 | – | session #2483 |
+| 2026-12-23 | The same report, reasons on 2026-12-18 | discovered, not crawled 20 187; not found 652; crawled, not indexed 366; Google chose another canonical 59; noindex 1; server error 0 | – | session #2483 |
+| 2026-12-23 | Search Console, Pages, all known pages, 2026-12-18 | indexed 28.8K; not found 36 873 (ended ads: three of three sampled answer 410, which Google files here); discovered 20 187; blocked by robots.txt 8 717 and noindex 6 944 (the sampled ones are old sign-in links from job pages, which have since become forms or `nofollow`); crawled, not indexed 471; other canonical 104; redirect 4 | – | session #2483 |
+| 2026-12-23 | Search Console, sitemaps | `sitemap.xml` read 2026-12-15, 46 720 discovered, 0 errors; parts 1 and 2 read 2026-12-23 | – | session #2483 |
+| 2026-12-23 | Search Console, performance by page type, October (clicks / impressions / CTR / position) | home 15 / 75 / 20 % / 15.4; job 0 / 38 / 0 % / 30.1; catalogue 0 / 2 / 0 % / 1.5; other 2 / 253 / 0.79 % / 7.6; site 17 / 162 / 10.49 % / 20.2 | – | the workflow's job summary |
+| 2026-12-23 | The same, November | home 64 / 204 / 31.37 % / 11.3; job 216 / 11 132 / 1.94 % / 20; catalogue 3 / 89 / 3.37 % / 1.8; other 5 / 513 / 0.97 % / 4.5; site 286 / 11 150 / 2.57 % / 19.5 | – | the workflow's job summary |
+| 2026-12-23 | Search Console, performance, last 28 days | site 748 clicks, 28.8K impressions, CTR 2.6 %, position 17.7 | – | session #2483 |
+| 2026-12-23 | Search Console, generative AI, last 3 months (clicks / impressions / CTR). Setting: Include | site 170 / 2.49K / 6.8 %; job 165 / 2.38K / 6.9 %; `/junior` 1 / 8; `/lediga-jobb` 0 / 2. Last 28 days: site 151 / 2.12K / 7.1 % | – | session #2483 |
+| 2026-12-23 | Search Console, job postings and links | valid job postings 2.62K, invalid 0; external links 23, internal 422 829 | – | session #2483 |
+| 2026-12-23 | Bing | indexed 3.6K, warning 6.9K, excluded 8.0K, error 0; sitemap 43.6K discovered; 3 months: 24 clicks, 711 impressions; AI citations 100, on 20 pages (of the 16 rows read, 15 are job pages and one is `/junior`) | – | session #2483 |
+| 2026-12-23 | Core Web Vitals, Search Console | not enough data in 90 days, mobile and desktop. #1068 stays as it is | – | session #2483 |
+| 2026-12-23 14:49 | `/junior` | live value `noindex, follow`, because the floor fails: N 77 (needs 100), E 41, S ok. Bing lists the page as noindex, crawled 2026-12-20. The robots value and the floor agree, so this is ADR 0190's rule and not a fault | 1771, consistent after the reading (it was rolling out during it) | session #2483 |
+| 2026-12-23 14:49 | Supply (§3) | listed 47 001; kommuner with ≥ 100 listed ads: 87; with ≥ 250: 41; with ≥ 500: 17; 0 kommuner fail S; yrkesgrupper with ≥ 100: 119 | 1771, as above | session #2483 |
+| 2026-12-23 | SERP spot check, Bing, in Klas's signed-in browser, first page | we are on none of the ten. Of the ten lists, Indeed and Ledigajobb are on 10, Arbetsförmedlingen on 8, Jooble on 7, Jobbsafari on 5. In first place: Arbetsförmedlingen 5, Indeed 3, Jooble 1, USK-jobb 1. Google: not taken | – | session #2483 |
+| 2026-12-23 | AI answer test (§2), first reading | cited in 0 of 30 answers (ChatGPT, Bing's AI mode, Gemini). Perplexity not taken: it asks for a sign-in. Table below | – | session #2483 |
+
+### AI answer test, 2026-12-23: who is cited instead
+
+"None" means that the answer named no source.
+
+| # | ChatGPT | Bing's AI mode | Gemini |
+|---|---|---|---|
+| 1 | Arbetsförmedlingen, LinkedIn, Indeed, Jobbsafari, Offentliga Jobb | Arbetsförmedlingen, Ledigajobb, Jobbsafari | Arbetsförmedlingen, CV-mallen |
+| 2 | Arbetsförmedlingen, Indeed, Jobbsafari and eleven more | Arbetsförmedlingen, Göteborgs Stad, Jooble, Indeed, Ledigajobb and two more | Arbetsförmedlingen, Göteborgs Stad, Manpower, Jobbsafari |
+| 3 | Arbetsförmedlingen, LinkedIn, Indeed, Jobbsafari, Ledigajobb, Academic Work | TechSverige, Indeed | JuniorJobs |
+| 4 | Teal, Huntr, Simplify | Teal, Simplify | Teal, Google Sheets, Notion, Simplify |
+| 5 | None | Indeed, Resumly, Columbia University, FormaCV | None |
+| 6 | Talentview, Talea, CV-lyftet, Findigo, Topptalang | Arbetsförmedlingen, CV-mallar, Enhancv, CV-lyftet | Akavia, ST, Akademikerförbundet SSR, Kommunal, Arbetsförmedlingen |
+| 7 | None | Arbetsförmedlingen, LinkedIn, Indeed | Mindcase |
+| 8 | Indeed, Chansen | Arbetsförmedlingen, Indeed | None |
+| 9 | Arbetsförmedlingen | Arbetsförmedlingen | Arbetsförmedlingen, Akademikernas a-kassa |
+| 10 | None | SCB, Arbetsförmedlingen, YouTube | Ekonomifakta, Arbetsförmedlingen, Saco. It says that no live figure exists |
+
+## §5 Competitors, read 2026-12-23
+
+Klas asked for this on #2483. Page counts come from each site's public sitemap. Ahrefs shows only verified domains on the free plan, so there are no traffic figures.
+
+| Site | Pages by place, occupation and both | What else it has that we do not |
+|---|---|---|
+| Arbetsförmedlingen | not counted | the source of the ads, and the name everyone cites |
+| Indeed | not counted: its robots.txt names no sitemap | on the first page for all ten searches |
+| Ledigajobb | 21 county pages, 739 `lediga-jobb` pages, 2 884 category pages such as `sommarjobb/ale`, three files of occupation pages (50 000 in the first) | 6 946 employer pages, 149 articles, a yearly job report |
+| Jobbsafari (Jobbland now redirects here) | 339 places, 193 categories, 2 478 job titles, 996 skills, 1 401 place and title, 2 252 place and category | salary pages per occupation, 203 articles, questions and answers on each page |
+| Jooble | 23 files of search pages, 1 000 in the first | – |
+| Offentliga Jobb | 822 `lediga-jobb` pages | public sector only |
+| JuniorJobs | one start page was read | cited by Gemini for junior IT jobs, where our `/junior` is noindex |
+| Teal, Huntr, Simplify | – | cited for keeping track of applications. None of them is Swedish |
+
+What the pages have in common: the place or the occupation in the address, title and heading, a list of current ads, links to nearby combinations, and a job alert. What we do not copy: near-identical pages in the thousands, search phrases as pages, and a count in the title (ADR 0120).

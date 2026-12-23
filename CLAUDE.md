@@ -112,10 +112,10 @@ him. Its job is the whole picture, so larger pieces go to child sessions.
 ### 9.2 Access, and what may be read
 
 Everything a session reads is sent to Anthropic. When the task needs it:
-- **Allowed:** Klas's own account live in Chrome, after he has signed in himself
-  (never sign in for him), and test accounts. On the production server: counts,
-  status, configuration without secret values, and operational logs without
-  personal data. The release steps in `docs/runbooks/vps-deploy-stack.md`.
+- **Allowed:** Klas's own account live in Chrome, and Search Console and Bing by
+  `seo-measurement.md`, once he has signed in himself (never for him). Test accounts.
+  On the production server: counts, status, configuration without secret values, logs
+  without personal data, and the release steps in `docs/runbooks/vps-deploy-stack.md`.
 - **Not until the privacy policy names Anthropic as a recipient:** other users' rows
   and pages, in any database, log, backup or admin view. Print a count instead.
 - **Never write down** an e-mail address, a secret or anything else about a user in

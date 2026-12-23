@@ -196,7 +196,7 @@ The determination rests on one invariant: **no dimension, and no page or query v
   överföringar av dina personuppgifter till länder utanför EU/EES", and `:382` says "inga verktyg som Google Analytics". A widening would put searcher data on a US runner and into a log that any
   signed-in GitHub user can read. ADR 0166 trigger 13 is what fires before that.
 - **CLAUDE.md §9.2 (c) and (f) are respected** by ruling 10 together with D1. (f) is not engaged, because no agent processes user data.
-- **No agent session opens the Search Console or Google Cloud Console UI,** through the browser pane, Claude in Chrome or Codex. The UI shows query rows and the users list, so it is the same
+- (Amended 2026-12-23, #2483: a session may read the Search Console UI. See the amendment at the end.) **No agent session opens the Search Console or Google Cloud Console UI,** through the browser pane, Claude in Chrome or Codex. The UI shows query rows and the users list, so it is the same
   channel as the API. A session may dispatch the workflow and read its summary and logs, and no response body is written anywhere it could read.
 
 ### D6 — What stays manual, what is never automated, and what is out for now (CTO rulings 7, 8 and 10)
@@ -315,3 +315,19 @@ change.
   deployment pipelines* (2026-10-13) · Search Console help, page 7687615 (no date shown) · the spam policy (2026-08-28)
 - GitHub, read 2026-10-18: the OIDC reference (no date shown) · the README and source of `google-github-actions/auth` at `7c6bc770dae815cd3e89ee6cdf493a5fab2cc093` (v3.0.0, released 2025-08-28)
 - #2090 · #2188 · #1239
+
+## Amendment 2026-12-23 (#2483) — D5: a session may read the Search Console and Bing UI
+
+**What changes.** D5's last point and D6's "stays Klas's" for Page indexing, Crawl stats, the generative-AI report and Bing. A session may now take those readings, in the browser where Klas has signed in himself.
+
+**Who decided, and why.** Klas, in chat on 2026-12-23: the ban "ÄR FEL, OCH MÅSTE UPPDATERAS". The readings of 2026-11-02 and 2026-11-23 were never taken, because only Klas could take them, and phase 2 of #2090 stood still for a month.
+
+**The bounds,** whose home is the rules at the top of `docs/runbooks/seo-measurement.md`:
+- Only totals by page type are written down. A search phrase is never copied out of the tool. The report shows phrases on screen, and a phrase can name a person, so the session takes the totals and leaves the list.
+- The users list and the Google Cloud Console stay closed to a session.
+- Nothing is exported, and nothing is pressed that submits, validates, requests indexing, blocks or removes.
+- Klas signs in. A session never does.
+
+**What does not change.** The API path, its one caller and triggers 13 and 14 of ADR 0166. A session still never calls the Search Console API. No job page address is sent to a tool (trigger 5).
+
+ADR 0177 remains **Accepted**.

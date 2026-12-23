@@ -16,10 +16,15 @@ import {
 
 const AUTO_CLOSE_MS = 8_000;
 const HOST_CLASS = "jp-admintoasthost";
+const CARD_CLASS = "jp-toast";
 
-/** True for a pointer target inside the toast, which an open dialog must not read as outside. */
+/**
+ * True for a pointer target inside the toast, which an open dialog must not read as outside.
+ * The card counts on its own: the dialog asks after the click, and a press on the close button has
+ * by then taken the card out of the host.
+ */
 export function isInAdminToast(target: EventTarget | null): boolean {
-  return target instanceof Element && target.closest(`.${HOST_CLASS}`) !== null;
+  return target instanceof Element && target.closest(`.${HOST_CLASS}, .${CARD_CLASS}`) !== null;
 }
 
 /**
@@ -59,7 +64,7 @@ function ToastCard({ toast }: { readonly toast: AdminToast }) {
 
   return (
     <div
-      className="jp-toast"
+      className={CARD_CLASS}
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       onFocus={() => setFocused(true)}

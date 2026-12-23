@@ -393,3 +393,27 @@ PR B and PR C are scoped in D5 and D9.
   type's guard independently makes its corresponding row fail: every mutation
   ran six rows with one failure. After byte-restoring the sources, the control
   ran all six rows with zero failures.
+
+## Amendment 2026-12-23 — the general years are no longer a part (#2516)
+
+**Decision (Klas, 2026-12-23).** Years of experience belong to an occupation. The Matchning card has four
+parts, and a chosen occupation's chip shows the years stated for it. They are changed under Yrken, where
+each occupation has its own field. This reverses the statement under "Where this is written down" (D10)
+that "Antal års erfarenhet" is a live part, and restores ADR 0079's amendment of 2026-06-23 (Fork B).
+
+**Why.** One number beside several occupations does not say which of them it is about. It could also
+contradict the years stated for an occupation, since the two are stored apart.
+
+**What stands.** Everything else in D1–D9. A removal on the card still sends no years, so the server keeps
+them for the occupations left (D2).
+
+**In two steps, because `web` and `api` ship as separate images.**
+
+1. The web stops reading and writing the general number. The api still accepts the `experience` part and
+   still returns `experienceYears`; no client uses them.
+2. Once step 1 is live, the api drops the part, the field and the stored values. Deleting the stored values
+   needs Klas's yes.
+
+A stored general number is never copied to an occupation: the user did not say which one it was about.
+Measured in production on 2026-12-23, totals only: 6 profiles hold a general number, 55 hold years for an
+occupation, and 2 hold both.

@@ -31,12 +31,11 @@ describe("the PATCH body: which parts it carries", () => {
       },
     ],
     ["employmentTypes", { employmentTypes: { preferredEmploymentTypes: ["et_a"] } }],
-    ["experience", { experience: { experienceYears: 5 } }],
   ])("admits %s alone", (_part, body) => {
     expect(ok(body)).toBe(true);
   });
 
-  it("admits the rail's four parts without experience", () => {
+  it("admits the rail's four parts together", () => {
     expect(
       ok({
         occupations: { preferredOccupationGroups: [], preferredOccupationExperience: [] },
@@ -64,11 +63,17 @@ describe("the PATCH body: which parts it carries", () => {
         preferredRemote: false,
         preferredEmploymentTypes: [],
         preferredSkills: [],
-        experienceYears: null,
         preferredOccupationExperience: [],
       })
     ).toBe(false);
   });
+});
+
+const yearsInOccupation = (years: number | null) => ({
+  occupations: {
+    preferredOccupationGroups: ["grp_a"],
+    preferredOccupationExperience: [{ conceptId: "grp_a", years }],
+  },
 });
 
 describe("the PATCH body: the members of a present part", () => {
@@ -85,10 +90,10 @@ describe("the PATCH body: the members of a present part", () => {
       { locations: { preferredRegions: [], preferredRemote: false } },
     ],
     ["employmentTypes without its list", { employmentTypes: {} }],
-    ["experience without experienceYears", { experience: {} }],
-    ["experience over 70 years", { experience: { experienceYears: 71 } }],
-    ["experience under 0 years", { experience: { experienceYears: -1 } }],
-    ["experience in a fraction", { experience: { experienceYears: 2.5 } }],
+    ["general years beside the occupations", { experience: { experienceYears: 5 } }],
+    ["under 0 years in an occupation", yearsInOccupation(-1)],
+    ["over 70 years in an occupation", yearsInOccupation(71)],
+    ["years in a fraction", yearsInOccupation(2.5)],
     ["a part carrying a member of another part", { skills: { preferredSkills: [], preferredRemote: true } }],
     ["a concept id outside the pattern", { skills: { preferredSkills: ["not valid!"] } }],
     [
@@ -99,8 +104,8 @@ describe("the PATCH body: the members of a present part", () => {
     expect(ok(body)).toBe(false);
   });
 
-  it("admits experience null, which clears the stated years", () => {
-    expect(ok({ experience: { experienceYears: null } })).toBe(true);
+  it.each([0, 70, null])("admits %s years in an occupation", (years) => {
+    expect(ok(yearsInOccupation(years))).toBe(true);
   });
 
   it("leaves the years overlay out when the caller leaves it out, so the server keeps them", () => {
@@ -117,16 +122,5 @@ describe("the PATCH body: the members of a present part", () => {
     });
 
     expect(parsed.data?.occupations?.preferredOccupationExperience).toEqual([]);
-  });
-
-  it("refuses a years entry outside 0..70", () => {
-    expect(
-      ok({
-        occupations: {
-          preferredOccupationGroups: ["grp_a"],
-          preferredOccupationExperience: [{ conceptId: "grp_a", years: 71 }],
-        },
-      })
-    ).toBe(false);
   });
 });

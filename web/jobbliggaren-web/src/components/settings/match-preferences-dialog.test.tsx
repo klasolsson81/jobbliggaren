@@ -64,7 +64,6 @@ const EMPTY = {
   skills: { part: "skills", skills: [], skillGroups: [] },
   locations: { part: "locations", regions: [], municipalities: [], remote: false },
   employmentTypes: { part: "employmentTypes", types: [] },
-  experience: { part: "experience", years: null },
 } satisfies Record<MatchPart, PartValue>;
 
 const FILLED = {
@@ -76,7 +75,6 @@ const FILLED = {
   },
   locations: { part: "locations", regions: ["region_sthlm"], municipalities: [], remote: false },
   employmentTypes: { part: "employmentTypes", types: ["gro4_cWF_6D7"] },
-  experience: { part: "experience", years: 5 },
 } satisfies Record<MatchPart, PartValue>;
 
 const SAVED: ActionResult = { success: true };
@@ -129,7 +127,6 @@ describe("one dialog per part (#1918 Binding 3)", () => {
     ["skills", "Kompetenser", "Spara kompetenser", "narrow"],
     ["locations", "Orter", "Spara orter", "wide"],
     ["employmentTypes", "Anställningsformer", "Spara anställningsformer", "narrow"],
-    ["experience", "Antal års erfarenhet", "Spara erfarenhet", "narrow"],
   ] as const)("%s: titled by the part, saved by name, no subheading and no lede", (part, title, save, width) => {
     renderDialog(FILLED[part]);
     const dialog = screen.getByRole("dialog", { name: title });
@@ -172,14 +169,6 @@ describe("focus on open (#1918 Binding 5)", () => {
       expect(within(dialog).getByRole("button", { name: "Rensa" })).not.toHaveFocus();
     }
   );
-
-  it("experience: the field, named by the title and without a hint (Binding 4)", () => {
-    renderDialog(FILLED.experience);
-    const field = screen.getByRole("spinbutton", { name: "Antal års erfarenhet" });
-    expect(field).toHaveFocus();
-    expect(field).toHaveValue(5);
-    expect(field).not.toHaveAttribute("aria-describedby");
-  });
 });
 
 describe("an empty part opens its picker directly", () => {
@@ -298,21 +287,6 @@ describe("save writes the part and only the part", () => {
     );
   });
 
-  it.each([
-    ["a number", "12", 12],
-    ["an emptied field, as not stated", "", null],
-  ])("Antal års erfarenhet: %s", async (_row, typed, years) => {
-    const user = userEvent.setup();
-    const { onSave } = renderDialog(FILLED.experience);
-
-    const field = screen.getByRole("spinbutton", { name: "Antal års erfarenhet" });
-    await user.clear(field);
-    if (typed !== "") await user.type(field, typed);
-    await user.click(screen.getByRole("button", { name: "Spara erfarenhet" }));
-
-    await waitFor(() => expect(onSave).toHaveBeenCalledWith({ part: "experience", years }));
-  });
-
   it("Avbryt stänger utan att skriva", async () => {
     const user = userEvent.setup();
     const { onSave, onOpenChange } = renderDialog(FILLED.skills);
@@ -354,7 +328,7 @@ describe("a refused save (#1918 Major 5)", () => {
         <MatchPreferencesDialog
           open
           onOpenChange={vi.fn()}
-          value={FILLED.experience}
+          value={FILLED.employmentTypes}
           occupationFields={occupationFields}
           regions={regions}
           employmentTypes={employmentTypes}
@@ -365,7 +339,7 @@ describe("a refused save (#1918 Major 5)", () => {
       </Boundary>
     );
 
-    await user.click(screen.getByRole("button", { name: "Spara erfarenhet" }));
+    await user.click(screen.getByRole("button", { name: "Spara anställningsformer" }));
 
     expect(await screen.findByText("Något gick fel.")).toBeInTheDocument();
     expect(onSave).toHaveBeenCalledTimes(1);
@@ -374,7 +348,7 @@ describe("a refused save (#1918 Major 5)", () => {
 
   it("shows Sparar… and disables both buttons while the write is out", async () => {
     const user = userEvent.setup();
-    const { onSave, onOpenChange } = renderDialog(FILLED.experience);
+    const { onSave, onOpenChange } = renderDialog(FILLED.employmentTypes);
     let settle: (result: ActionResult) => void = () => {};
     onSave.mockImplementation(
       () =>
@@ -383,7 +357,7 @@ describe("a refused save (#1918 Major 5)", () => {
         })
     );
 
-    await user.click(screen.getByRole("button", { name: "Spara erfarenhet" }));
+    await user.click(screen.getByRole("button", { name: "Spara anställningsformer" }));
 
     const busy = await screen.findByRole("button", { name: "Sparar…" });
     expect(busy).toBeDisabled();

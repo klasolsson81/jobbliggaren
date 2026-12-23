@@ -33,10 +33,10 @@ import {
   groupsForSelected,
   hasValues,
   labelsForSelected,
+  recordFromOccupationExperience,
   toPatch,
   withoutMembers,
   type EmploymentTypesValue,
-  type ExperienceValue,
   type LocationsValue,
   type MatchPart,
   type OccupationExperienceEntry,
@@ -66,9 +66,7 @@ const MatchPreferencesDialogLazy = dynamic(
 // dem härifrån) inte bryts; definitionen bor i match-preferences-shared.
 export { flattenOccupationGroups };
 
-/** The parts drawn as chips; Antal års erfarenhet is one value. */
-type ListPart = Exclude<MatchPart, "experience">;
-const LIST_PARTS: ReadonlyArray<ListPart> = [
+const PARTS: ReadonlyArray<MatchPart> = [
   "occupations",
   "skills",
   "locations",
@@ -81,11 +79,10 @@ interface Parts {
   readonly skills: SkillsValue;
   readonly locations: LocationsValue;
   readonly employmentTypes: EmploymentTypesValue;
-  readonly experience: ExperienceValue;
 }
 
 /** The chip members whose removal is written or waiting to be, per part. */
-type Removals = Readonly<Record<ListPart, ReadonlySet<string>>>;
+type Removals = Readonly<Record<MatchPart, ReadonlySet<string>>>;
 
 const NO_REMOVALS: Removals = {
   occupations: new Set(),
@@ -99,7 +96,6 @@ const NO_OUTCOMES: Readonly<Record<MatchPart, WriteOutcome | null>> = {
   skills: null,
   locations: null,
   employmentTypes: null,
-  experience: null,
 };
 
 const SETTLED: Promise<unknown> = Promise.resolve();
@@ -124,7 +120,7 @@ interface MatchPreferencesCardProps {
   /** #551 punkt 4: distans-axeln. */
   readonly initialRemote: boolean;
   readonly initialEmploymentTypes: ReadonlyArray<string>;
-  /** STEG 3 / ADR 0079: kompetens-axeln + erfarenhet (sparade från profilen). */
+  /** STEG 3 / ADR 0079: kompetens-axeln (sparad från profilen). */
   readonly initialSkills: ReadonlyArray<string>;
   /**
    * STEG 3 / ADR 0079 + ADR 0047 + #277: pre-resolverade GRUPPER för de sparade
@@ -136,11 +132,10 @@ interface MatchPreferencesCardProps {
    * tillbaka på id-strängen (graceful, backend droppar okända).
    */
   readonly initialSkillGroups: ReadonlyArray<SkillGroup>;
-  readonly initialExperienceYears: number | null;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): den persisterade per-yrke-
-   * erfarenhets-overlayn (gles delmängd av `initialOccupationGroups`). Förs
-   * vidare till Yrken-dialogen som pre-fill.
+   * erfarenhets-overlayn (gles delmängd av `initialOccupationGroups`). Visas på
+   * yrkets chip och förs vidare till Yrken-dialogen som pre-fill.
    */
   readonly initialOccupationExperience: ReadonlyArray<OccupationExperienceEntry>;
   /**
@@ -155,7 +150,7 @@ interface MatchPreferencesCardProps {
 const IMPORT_CV_HREF = "/cv/importera";
 
 /**
- * The Matchning card of /mina-sidor (#1918): five parts, each changed on its own through its own
+ * The Matchning card of /mina-sidor (#1918): four parts, each changed on its own through its own
  * dialog, and each write carrying only its own part (ADR 0147).
  */
 export function MatchPreferencesCard({
@@ -169,7 +164,6 @@ export function MatchPreferencesCard({
   initialEmploymentTypes,
   initialSkills,
   initialSkillGroups,
-  initialExperienceYears,
   initialOccupationExperience,
   degraded,
 }: MatchPreferencesCardProps) {
@@ -218,7 +212,6 @@ export function MatchPreferencesCard({
       remote: initialRemote,
     },
     employmentTypes: { part: "employmentTypes", types: initialEmploymentTypes },
-    experience: { part: "experience", years: initialExperienceYears },
   }));
   const partsRef = useRef(parts);
   // Not useOptimistic: its layer drops only when every pending transition has settled, so one
@@ -230,7 +223,6 @@ export function MatchPreferencesCard({
     skills: SETTLED,
     locations: SETTLED,
     employmentTypes: SETTLED,
-    experience: SETTLED,
   });
   const partButtons = useRef<Partial<Record<MatchPart, HTMLButtonElement | null>>>({});
   // One dialog instance per opening, so its draft is seeded from the part as shown then.
@@ -298,14 +290,14 @@ export function MatchPreferencesCard({
    * Hides the chip at once and writes the part without it. A refusal restores this removal's own
    * members, never a snapshot from the click, so the part again shows what the server holds.
    */
-  function removeChip(part: ListPart, members: ReadonlyArray<string>) {
+  function removeChip(part: MatchPart, members: ReadonlyArray<string>) {
     const own = new Set(members);
     setRemovals((prev) => ({ ...prev, [part]: new Set([...prev[part], ...own]) }));
     void enqueueWrite(
       part,
       () => {
         const value = withoutMembers(partsRef.current[part], own);
-        // The card renders no years, so it sends none and the server keeps them for the
+        // A removal changes no years, so it sends none and the server keeps them for the
         // occupations still chosen (ADR 0147 D2).
         const patch =
           value.part === "occupations"
@@ -347,7 +339,6 @@ export function MatchPreferencesCard({
     skills: withoutMembers(parts.skills, removals.skills),
     locations: withoutMembers(parts.locations, removals.locations),
     employmentTypes: withoutMembers(parts.employmentTypes, removals.employmentTypes),
-    experience: parts.experience,
   };
 
   // Each rendered chip carries its member-id set: most parts are 1:1
@@ -356,8 +347,18 @@ export function MatchPreferencesCard({
   const asChips = (options: ReadonlyArray<Option>): ReadonlyArray<SkillChip> =>
     options.map((o) => ({ ...o, memberConceptIds: [o.conceptId] }));
 
-  const chips: Readonly<Record<ListPart, ReadonlyArray<SkillChip>>> = {
-    occupations: asChips(labelsForSelected(shown.occupations.groups, occupationOptions)),
+  const yearsByOccupation = recordFromOccupationExperience(shown.occupations.experience);
+  const withYears = (option: Option): Option => {
+    const years = yearsByOccupation[option.conceptId] ?? null;
+    return years === null
+      ? option
+      : { ...option, detail: t("matchPrefs.occupation.yearsValue", { years }) };
+  };
+
+  const chips: Readonly<Record<MatchPart, ReadonlyArray<SkillChip>>> = {
+    occupations: asChips(
+      labelsForSelected(shown.occupations.groups, occupationOptions).map(withYears)
+    ),
     skills: groupsForSelected(shown.skills.skills, shown.skills.skillGroups),
     // Distans först (bredaste ort-valet), sedan valda län, sedan enskilda kommuner.
     locations: asChips([
@@ -375,9 +376,8 @@ export function MatchPreferencesCard({
     skills: t("matchPrefs.facetSkills"),
     locations: t("matchPrefs.facetOrter"),
     employmentTypes: t("matchPrefs.facetEmployment"),
-    experience: t("matchPrefs.experience.label"),
   };
-  const empty: Readonly<Record<ListPart, string>> = {
+  const empty: Readonly<Record<MatchPart, string>> = {
     occupations: t("matchPrefs.emptyOccupations"),
     skills: t("matchPrefs.emptySkills"),
     locations: t("matchPrefs.emptyOrter"),
@@ -388,13 +388,11 @@ export function MatchPreferencesCard({
     setDialog((prev) => ({ seq: (prev?.seq ?? 0) + 1, value: shown[part], open: true }));
   }
 
-  const years = shown.experience.years;
-
   return (
     <section className="jp-card jp-matchprefs">
       <h2 className="jp-card__title">{t("matchPrefs.title")}</h2>
 
-      {LIST_PARTS.map((part) => (
+      {PARTS.map((part) => (
         <PartGroup
           key={part}
           title={title[part]}
@@ -416,22 +414,6 @@ export function MatchPreferencesCard({
           )}
         </PartGroup>
       ))}
-
-      <PartGroup
-        title={title.experience}
-        filled={hasValues(shown.experience)}
-        outcome={outcomes.experience}
-        onEdit={() => openDialog("experience")}
-        buttonRef={(el) => {
-          partButtons.current.experience = el;
-        }}
-      >
-        <p className="text-body-sm text-text-primary">
-          {years === null
-            ? t("matchPrefs.experience.reviewEmpty")
-            : t("matchPrefs.experience.reviewValue", { years })}
-        </p>
-      </PartGroup>
 
       {dialog !== null && (
         <MatchPreferencesDialogLazy
@@ -468,8 +450,6 @@ function withPart(parts: Parts, value: PartValue): Parts {
       return { ...parts, locations: value };
     case "employmentTypes":
       return { ...parts, employmentTypes: value };
-    case "experience":
-      return { ...parts, experience: value };
   }
 }
 

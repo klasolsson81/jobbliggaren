@@ -68,7 +68,6 @@ export default async function MinaSidorMatchningPage() {
               initialEmploymentTypes={profileResult.data.preferredEmploymentTypes}
               initialSkills={profileResult.data.preferredSkills}
               initialSkillGroups={initialSkillGroups}
-              initialExperienceYears={profileResult.data.experienceYears}
               initialOccupationExperience={profileResult.data.preferredOccupationExperience}
               degraded={taxonomy === null}
             />

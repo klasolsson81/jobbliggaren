@@ -469,7 +469,7 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
   ])("maps %i to its copy and revalidates nothing", async (status, error) => {
     authedFetchMock.mockResolvedValue(new Response(null, { status }));
 
-    expect(await updateMatchPreferencesAction({ experience: { experienceYears: 2 } })).toEqual({
+    expect(await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } })).toEqual({
       success: false,
       error,
     });
@@ -479,7 +479,7 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
   it("answers a lost connection in its own copy", async () => {
     authedFetchMock.mockRejectedValue(new TypeError("fetch failed"));
 
-    expect(await updateMatchPreferencesAction({ experience: { experienceYears: 2 } })).toEqual({
+    expect(await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } })).toEqual({
       success: false,
       error: "Kunde inte nå servern. Kontrollera din nätverksanslutning.",
     });

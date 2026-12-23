@@ -4049,6 +4049,11 @@ a.jp-hero__quicklink:hover {
   min-width: 0;
   overflow-wrap: anywhere;
 }
+/* What the user stated about the choice ("5 år"): quieter than the name, and never split. */
+.jp-chip__detail {
+  color: var(--jp-ink-2);
+  white-space: nowrap;
+}
 /* Borttagnings-kontrollen: en riktig <button> med en 14px-ikon. Hover =
    danger-tint ENBART på knappen (borttagning är mild-destruktiv — ärlig
    signal). Global fokus-ring behålls. */

@@ -69,13 +69,20 @@ interface OccupationSectionProps {
    */
   readonly autoSuggestFromCv?: boolean;
   /**
-   * Fas 4 onboarding (CTO Variant B): id för det just uppladdade `parsed_resume`:t
-   * (welcome-flödet). När satt läses CV-förslaget ur den staging-artefakten
-   * (`occupation_proposals`, ingen DEK/CV-PII) i stället för ur det promotade
-   * `Resume`:ts `latestRole` — en ny användare har ännu inget promotat Resume.
-   * Utelämnat (dialog/`/cv`/`/mina-sidor`) → faller tillbaka på latestRole-vägen.
+   * The import the CV proposals are read from (`occupation_proposals`, no DEK, no CV text). Left out,
+   * they are derived from the saved CV's `latestRole`: the settings dialog, and the guide when the
+   * import is gone.
    */
   readonly parsedResumeId?: string;
+  /**
+   * The host already holds this CV's proposals in its draft, or the user has chosen without them. The
+   * section mounts anew on every visit to its step, and must not put back an occupation the user removed.
+   */
+  readonly suggestionsSettled?: boolean;
+  /** The group ids the proposals added to the draft, those already chosen left out. */
+  readonly onSuggestionsAdded?: (conceptIds: ReadonlyArray<string>) => void;
+  /** A CV was uploaded inside this section, so the host's other steps can propose from it too. */
+  readonly onCvUploaded?: (outcome: UploadOutcome, fileName?: string) => void;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): erfarenhets-overlayn (draft) per
    * yrkesgrupp-concept-id. `null` = angiven men ej specificerad / tomt fält,
@@ -124,6 +131,9 @@ export function OccupationSection({
   initialPickerOpen = false,
   autoSuggestFromCv = false,
   parsedResumeId,
+  suggestionsSettled = false,
+  onSuggestionsAdded,
+  onCvUploaded,
   experienceByConceptId,
   onExperienceChange,
   onSeedExperience,
@@ -187,6 +197,7 @@ export function OccupationSection({
           (c) => c.occupationGroupConceptId
         );
         onReplace([...new Set([...selected, ...candidateIds])]);
+        onSuggestionsAdded?.(candidateIds.filter((id) => !selected.includes(id)));
         // exp-per-occ (ADR 0079-amendment PR-4): seeda CV-härledda år in i
         // overlayn. Bär bara med kandidater som FAKTISKT har ett härlett år
         // (`approximateYears` satt — `null`/`0` är båda giltiga, undefined inte:
@@ -208,7 +219,8 @@ export function OccupationSection({
 
   // Inline-uppladdning klar. Parsen är förslagskällan i BÅDA utfallen — läsningen
   // släpper igenom en promotad parse till dess ägare.
-  function handleCvUploaded(outcome: UploadOutcome) {
+  function handleCvUploaded(outcome: UploadOutcome, fileName?: string) {
+    onCvUploaded?.(outcome, fileName);
     setUploadOpen(false);
     setLocalParsedId(outcome.parsedResumeId);
     runCvSuggest(outcome.parsedResumeId);
@@ -219,7 +231,7 @@ export function OccupationSection({
   // hydrerad; inget av det går i en Server Component. Körs EN gång (ref-vakt).
   const autoRan = useRef(false);
   useEffect(() => {
-    if (autoSuggestFromCv && !autoRan.current) {
+    if (autoSuggestFromCv && !suggestionsSettled && !autoRan.current) {
       autoRan.current = true;
       runCvSuggest();
     }

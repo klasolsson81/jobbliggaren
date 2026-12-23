@@ -48,7 +48,11 @@
     "noCv": "<b>Continue without a CV</b>",
     "cvDoneTitle": "CV read: {filename}",
     "cvSavedTitle": "CV saved: {filename}",
-    "cvDoneBody": "We have filled in suggested occupations and skills in the steps."
+    "proposalsBoth": "You get suggested occupations and skills in the steps.",
+    "proposalsOccupations": "You get suggested occupations in the steps.",
+    "proposalsSkills": "You get suggested skills in the steps.",
+    "proposalsNone": "We could not read any occupations or skills from your CV. You choose them yourself in the steps.",
+    "replaceCv": "Upload a different CV"
   },
   "yrken": {
     "intro": "Choose the occupations you are looking for. The suggestions come from your CV.",

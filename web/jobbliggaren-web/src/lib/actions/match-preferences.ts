@@ -6,9 +6,14 @@ import { getSessionId } from "@/lib/auth/session";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { authedFetch } from "@/lib/http/authed-fetch";
 import { deriveOccupations } from "@/lib/api/occupation-derive";
-import { getResumes, getParsedResumeOccupations } from "@/lib/api/resumes";
+import {
+  getCvProposalSource,
+  getResumes,
+  getParsedResumeOccupations,
+} from "@/lib/api/resumes";
 import { getParsedResumeSkills, searchSkills } from "@/lib/api/skills";
 import type { OccupationCandidate } from "@/lib/dto/match-preferences";
+import type { CvProposalSource } from "@/lib/dto/parsed-resume";
 import type { SkillGroup } from "@/lib/dto/skills";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
 import {
@@ -170,6 +175,15 @@ export async function suggestOccupationsFromParsedResumeAction(
   }
 }
 
+/**
+ * #2369 — what the CV just uploaded in the guide proposes, read once so the guide can say it. Null when
+ * there is no such import and when it could not be read: the guide then says nothing about proposals.
+ */
+export async function readCvProposalSourceAction(): Promise<CvProposalSource | null> {
+  const result = await getCvProposalSource();
+  return result.kind === "ok" ? result.data : null;
+}
+
 export type SkillSearchResult =
   | { success: true; options: ReadonlyArray<SkillGroup> }
   | { success: false; error: string };
@@ -240,7 +254,7 @@ export type SkillSuggestResult =
  * fail-closed read). Never written (propose-and-approve, ADR 0040/0071).
  *
  * This is the ONLY skill-suggest source there is; there is no `latestRole`-style
- * fallback. Settings users without an upload use the search-add affordance.
+ * fallback. The settings dialog offers the search-add affordance instead.
  */
 export async function suggestSkillsFromParsedResumeAction(
   parsedResumeId: string

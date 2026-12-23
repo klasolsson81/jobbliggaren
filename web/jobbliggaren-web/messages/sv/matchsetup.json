@@ -48,7 +48,11 @@
     "noCv": "<b>Fortsätt utan CV</b>",
     "cvDoneTitle": "CV inläst: {filename}",
     "cvSavedTitle": "CV sparat: {filename}",
-    "cvDoneBody": "Vi har fyllt i förslag på yrken och kompetenser i stegen."
+    "proposalsBoth": "Du får förslag på yrken och kompetenser i stegen.",
+    "proposalsOccupations": "Du får förslag på yrken i stegen.",
+    "proposalsSkills": "Du får förslag på kompetenser i stegen.",
+    "proposalsNone": "Vi kunde inte läsa några yrken eller kompetenser ur ditt CV. Du väljer dem själv i stegen.",
+    "replaceCv": "Ladda upp ett annat CV"
   },
   "yrken": {
     "intro": "Välj de yrken du söker. Förslagen kommer från ditt CV.",

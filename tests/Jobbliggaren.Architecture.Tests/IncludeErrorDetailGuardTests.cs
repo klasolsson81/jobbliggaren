@@ -52,9 +52,7 @@ public class IncludeErrorDetailGuardTests
     private const string IncludeErrorDetailSetter = "set_IncludeErrorDetail";
 
     /// <summary>
-    /// Committed files that can carry a connection string. <c>infra/terraform/</c> is deliberately
-    /// excluded: ADR 0066 preserved it as a record of what ran on the destroyed AWS stack, not as
-    /// live configuration (CLAUDE.md §11), so a hit there would gate on history.
+    /// Committed files that can carry a connection string.
     /// </summary>
     public static TheoryData<string> ConfigFiles =>
     [

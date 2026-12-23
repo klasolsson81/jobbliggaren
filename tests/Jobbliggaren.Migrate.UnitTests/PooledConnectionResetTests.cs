@@ -39,8 +39,6 @@ namespace Jobbliggaren.Migrate.UnitTests;
 /// <b>Scope.</b> This covers the YAML that composes the value. The IL surface — a connection
 /// string built in C# — is pinned separately in <c>PooledConnectionResetIlTests</c>, because a
 /// Mono.Cecil literal scan cannot see a YAML file and a text scan cannot see a compiled literal.
-/// <c>infra/terraform/</c> is deliberately NOT covered: ADR 0066 retired the deployed AWS stack
-/// and CLAUDE.md §11 preserves that tree as a record of what ran, not as live config.
 /// </para>
 ///
 /// <para>

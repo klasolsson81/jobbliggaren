@@ -91,6 +91,10 @@ key/mån × 2 prod-keys + CloudTrail $0 för multi-region-trail + tax). Detta ä
   förstör mer värde (re-bootstrap-kostnad, AWS-konto-stängningsprocess) än de
   sparar.
 
+> **Amendment 2026-12-23:** Terraform-trädet (`infra/`, bootstrap och prod-baseline inräknade)
+> är raderat ur repot på Klas ord: AWS används inte längre, så det finns ingen återstart att
+> bevara det för. Det finns kvar i git-historiken, senast i commit `da08c6676`.
+
 ### Beslut 2 — Skip pg_dump (data-erasure utan backup)
 
 Ingen `pg_dump` körs före destroy. Waitlist är tom (Klas-bekräftat

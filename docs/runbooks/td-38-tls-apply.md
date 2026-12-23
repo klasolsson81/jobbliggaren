@@ -1,5 +1,8 @@
 # TD-38 TLS-hardening Apply-fas Runbook
 
+> **Går inte att följa.** Databasen, Secrets Manager och `infra/` som stegen använder finns inte
+> längre (ADR 0066). Sparad som historik.
+
 **Skapad:** 2026-05-11 (Fas 1 Block A4)
 **Källa:** security-auditor Apply-fas-checklist (8 pkt)
 **Ändrar:** Api + Worker connection-strings i Secrets Manager från

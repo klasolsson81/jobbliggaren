@@ -14,7 +14,7 @@ import {
   type ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import { JUNIOR_IT_PATH, juniorItHref, parseJuniorItParams, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+import { PUBLIC_FILTER_LISTS, type PublicFilterListName, type PublicFilterQuery } from "@/lib/job-ads/public-filter-lists";
 
 /** How long a run of keyboard changes on a closed select rests before it navigates, once. */
 export const SETTLE_MS = 400;
@@ -26,14 +26,14 @@ type FilterControl = HTMLSelectElement | HTMLInputElement;
 
 interface FilterChoice {
   /** The view, with the visitor's choices over it until the navigation they started lands. */
-  chosen: JuniorItQuery;
+  chosen: PublicFilterQuery;
   choose: (control: FilterControl) => void;
 }
 
 const FilterChoiceContext = createContext<FilterChoice | null>(null);
 
 /**
- * The client half of `/junior`'s filters (#2297). A choice applies without a button, as on `/jobb` (Klas, K7,
+ * The client half of the public lists' filters (#2297, #2394). A choice applies without a button, as on `/jobb` (Klas, K7,
  * 2026-12-07). The form is read as the browser would submit it, parsed by the page's own parser and written as the
  * view's one address, first page. The page then moves there without a reload, so the control in use keeps the focus.
  * Without JavaScript the form is a plain GET form, and the server renders its button inside `<noscript>`.
@@ -47,33 +47,45 @@ const FilterChoiceContext = createContext<FilterChoice | null>(null);
  * form shut under the control in use. The status region exists before its first message (ARIA22). After each change
  * of view it is emptied and given the result's count line, since no page load announces it.
  */
-export function PublicJuniorItFilterForm({
+export function PublicJobAdFilterForm({
+  list,
   summary,
   open,
   query,
   status,
+  unsent = null,
   children,
 }: {
+  list: PublicFilterListName;
   summary: string;
   /** The server's state for a fresh load: open when a filter or a non-default order is chosen. */
   open: boolean;
   /** The validated view of the address. */
-  query: JuniorItQuery;
+  query: PublicFilterQuery;
   /** The result's count line, or the empty state's heading. */
   status: string;
+  /**
+   * Set when the view came without the form (#2394): the address of the same view with it, which opening the disclosure
+   * fetches in place, and the words shown meanwhile.
+   */
+  unsent?: { readonly href: string; readonly loading: string } | null;
+  /** The form's fields; or, with `unsent`, the link to that address for a browser without JavaScript. */
   children: ReactNode;
 }) {
+  const { path, parse, href } = PUBLIC_FILTER_LISTS[list];
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const [chosen, setChosen] = useOptimistic(query, (_current, next: JuniorItQuery) => next);
+  const [chosen, setChosen] = useOptimistic(query, (_current, next: PublicFilterQuery) => next);
   const [isOpen, setOpen] = useState(open);
-  const view = juniorItHref({ ...query, page: 1 });
+  const formToFetch = isOpen && unsent !== null ? unsent.href : null;
+  // What the list shows. Fetching the form changes the address and not the list, so it is not a change of view.
+  const view = href({ ...query, page: 1, filterForm: false });
   const [shownView, setShownView] = useState(view);
   const [message, setMessage] = useState("");
   const [toSpeak, setToSpeak] = useState<string | null>(null);
   const latest = useRef(0);
   const keyed = useRef<EventTarget | null>(null);
-  const pushed = useRef<{ control: EventTarget; href: string; landed: boolean } | null>(null);
+  const pushed = useRef<{ control: EventTarget; view: string; landed: boolean } | null>(null);
 
   if (view !== shownView) {
     setShownView(view);
@@ -82,8 +94,12 @@ export function PublicJuniorItFilterForm({
   }
 
   useEffect(() => {
-    if (pushed.current !== null && pushed.current.href === view) pushed.current.landed = true;
+    if (pushed.current !== null && pushed.current.view === view) pushed.current.landed = true;
   }, [view]);
+
+  useEffect(() => {
+    if (formToFetch !== null) router.replace(formToFetch, { scroll: false });
+  }, [formToFetch, router]);
 
   useEffect(() => {
     if (toSpeak === null) return;
@@ -107,13 +123,13 @@ export function PublicJuniorItFilterForm({
     };
   }, []);
 
-  function navigate(next: JuniorItQuery, control: EventTarget) {
-    const href = juniorItHref({ ...next, page: 1 });
+  function navigate(next: PublicFilterQuery, control: EventTarget) {
+    const target = href({ ...next, page: 1 });
     const again = pushed.current !== null && pushed.current.control === control && pushed.current.landed;
-    if (!again) pushed.current = { control, href, landed: false };
+    if (!again) pushed.current = { control, view: href({ ...next, page: 1, filterForm: false }), landed: false };
     startTransition(() => {
-      if (again) router.replace(href, { scroll: false });
-      else router.push(href, { scroll: false });
+      if (again) router.replace(target, { scroll: false });
+      else router.push(target, { scroll: false });
     });
   }
 
@@ -122,7 +138,7 @@ export function PublicJuniorItFilterForm({
     for (const [name, value] of new FormData(form)) {
       if (typeof value === "string") fields[name] = value;
     }
-    const parsed = parseJuniorItParams(fields);
+    const parsed = parse(fields);
     // Every option's id passed the API boundary's grammar and the rest are the contract's literals; were that to
     // change, the browser submits the form and the page answers for the value.
     if (parsed.kind === "noSuchPage") {
@@ -148,39 +164,43 @@ export function PublicJuniorItFilterForm({
 
   return (
     <FilterChoiceContext.Provider value={{ chosen, choose }}>
-      <details className="jp-junior-filters" open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)}>
-        <summary className="jp-junior-filters__summary">{summary}</summary>
-        <form
-          method="get"
-          action={JUNIOR_IT_PATH}
-          className="jp-junior-filters__form"
-          onKeyDown={(event) => {
-            keyed.current = event.target;
-          }}
-          onPointerDown={() => {
-            keyed.current = null;
-          }}
-          onFocus={() => {
-            pushed.current = null;
-          }}
-          onSubmit={(event) => {
-            event.preventDefault();
-            apply(event.currentTarget, event.currentTarget, false);
-          }}
-        >
-          {children}
-        </form>
+      <details className="jp-public-filters" open={isOpen} onToggle={(event) => setOpen(event.currentTarget.open)}>
+        <summary className="jp-public-filters__summary">{summary}</summary>
+        {unsent !== null ? (
+          <p className="jp-public-filters__unsent">{isOpen ? unsent.loading : children}</p>
+        ) : (
+          <form
+            method="get"
+            action={path}
+            className="jp-public-filters__form"
+            onKeyDown={(event) => {
+              keyed.current = event.target;
+            }}
+            onPointerDown={() => {
+              keyed.current = null;
+            }}
+            onFocus={() => {
+              pushed.current = null;
+            }}
+            onSubmit={(event) => {
+              event.preventDefault();
+              apply(event.currentTarget, event.currentTarget, false);
+            }}
+          >
+            {children}
+          </form>
+        )}
       </details>
       <p role="status" className="sr-only">
-        {message}
+        {formToFetch !== null ? unsent?.loading : message}
       </p>
     </FilterChoiceContext.Provider>
   );
 }
 
-/** The value a control shows and the call it makes on a change; only inside `PublicJuniorItFilterForm`. */
-export function useJuniorItFilterChoice(): FilterChoice {
+/** The value a control shows and the call it makes on a change; only inside `PublicJobAdFilterForm`. */
+export function usePublicFilterChoice(): FilterChoice {
   const choice = useContext(FilterChoiceContext);
-  if (choice === null) throw new Error("A /junior filter control is rendered outside PublicJuniorItFilterForm.");
+  if (choice === null) throw new Error("A public filter control is rendered outside PublicJobAdFilterForm.");
   return choice;
 }

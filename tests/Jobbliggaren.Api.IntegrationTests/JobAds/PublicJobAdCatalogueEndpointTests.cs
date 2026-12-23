@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Api.Hosting;
+using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.JobAds.Listing;
@@ -15,6 +16,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.JobAds;
@@ -63,7 +65,7 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task After_a_read_a_page_is_five_keys_of_six_member_rows_and_holds_only_listed_ads()
+    public async Task After_a_read_a_page_is_the_rows_and_the_options_and_holds_only_listed_ads()
     {
         await using var host = WithoutTheTimer();
         using var client = host.CreateClient();
@@ -82,10 +84,12 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        body.RootElement.EnumerateObject().Select(p => p.Name)
+        body.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(["rows", "options"], ignoreOrder: true);
+        var paged = body.RootElement.GetProperty("rows");
+        paged.EnumerateObject().Select(p => p.Name)
             .ShouldBe(["items", "totalCount", "page", "pageSize", "totalPages"], ignoreOrder: true);
-        body.RootElement.GetProperty("pageSize").GetInt32().ShouldBe(PublicJobAdCatalogueLimits.PageSize);
-        var rows = body.RootElement.GetProperty("items").EnumerateArray().ToList();
+        paged.GetProperty("pageSize").GetInt32().ShouldBe(PublicJobAdCatalogueLimits.PageSize);
+        var rows = paged.GetProperty("items").EnumerateArray().ToList();
         rows.ShouldNotBeEmpty();
         foreach (var row in rows)
         {
@@ -111,7 +115,7 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
-        body.RootElement.GetProperty("items").EnumerateArray().Select(r => r.GetProperty("id").GetString())
+        body.RootElement.GetProperty("rows").GetProperty("items").EnumerateArray().Select(r => r.GetProperty("id").GetString())
             .ShouldNotContain(ad.ToString("D"));
     }
 
@@ -155,8 +159,94 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
 
         one.StatusCode.ShouldBe(HttpStatusCode.OK);
         (await one.Content.ReadAsStringAsync(Ct))
-            .ShouldBe("""{"items":[],"totalCount":0,"page":1,"pageSize":20,"totalPages":0}""");
+            .ShouldBe("""{"rows":{"items":[],"totalCount":0,"page":1,"pageSize":20,"totalPages":0},"options":{"municipalities":[],"regions":[],"occupationGroups":[],"employmentTypes":[],"worktimeExtents":[],"remote":0}}""");
         two.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    // The ids are the taxonomy's own, as the importer stores them.
+    private const string Heltid = "6YE1_gAC_R2G";
+    private const string Deltid = "947z_JGS_Uk2";
+    private const string VanligAnstallning = "PFZr_Syz_cUq";
+    private const string PersonalAssistants = "sq3e_WVv_Fjd";
+    private const string StudentAssistants = "XW9L_tA9_WaX";
+    private const string TreatmentAssistants = "BWwk_fYX_S5B";
+
+    [Fact]
+    public async Task A_filtered_page_counts_its_own_list_and_every_option_under_the_other_axes()
+    {
+        ListedJobAdRow Row(int minutesAgo, string worktime, string employment, bool remote = false) => new(
+            Guid.NewGuid(), _clock.UtcNow.AddMinutes(-minutesAgo), Remote: remote,
+            EmploymentTypeConceptId: employment, WorktimeExtentConceptId: worktime);
+        await using var host = WithoutTheTimer(new FixedReader(ListedJobAdSnapshot.Create(
+            _clock.UtcNow,
+            [Row(1, Heltid, VanligAnstallning), Row(2, Heltid, VanligAnstallning, remote: true), Row(3, Deltid, VanligAnstallning)])));
+        using var client = host.CreateClient();
+
+        var response = await client.GetAsync($"{Route}?page=1&worktimeExtent={Heltid}&remote=true", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        body.RootElement.GetProperty("rows").GetProperty("totalCount").GetInt32().ShouldBe(1);
+        var options = body.RootElement.GetProperty("options");
+        options.GetProperty("remote").GetInt32().ShouldBe(1);
+        options.GetProperty("worktimeExtents").EnumerateArray()
+            .Select(o => (o.GetProperty("conceptId").GetString(), o.GetProperty("count").GetInt32()))
+            .ShouldBe([(Heltid, 1)]);
+        options.GetProperty("employmentTypes").EnumerateArray()
+            .Select(o => (o.GetProperty("conceptId").GetString(), o.GetProperty("count").GetInt32()))
+            .ShouldBe([(VanligAnstallning, 1)]);
+    }
+
+    [Theory]
+    [InlineData("municipality", "zzzz_zzz_zzz")]
+    [InlineData("region", "zzzz_zzz_zzz")]
+    [InlineData("occupationGroup", "zzzz_zzz_zzz")]
+    [InlineData("occupationGroup", PersonalAssistants)]
+    [InlineData("occupationGroup", StudentAssistants)]
+    [InlineData("occupationGroup", TreatmentAssistants)]
+    [InlineData("employmentType", Heltid)]
+    [InlineData("worktimeExtent", VanligAnstallning)]
+    public async Task A_value_the_list_does_not_offer_is_a_404_that_names_nothing_and_is_not_stored(string axis, string value)
+    {
+        await using var host = WithoutTheTimer(new FixedReader(ListedJobAdSnapshot.Create(_clock.UtcNow, [])));
+        using var client = host.CreateClient();
+
+        var response = await client.GetAsync($"{Route}?page=1&{axis}={value}", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        response.Headers.CacheControl.ShouldNotBeNull().NoStore.ShouldBeTrue();
+        (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(value);
+    }
+
+    // The three axis roads that end without a page: an unknown value, a malformed one and a repeated key.
+    [Fact]
+    public async Task A_chosen_value_reaches_no_log_record_and_no_body()
+    {
+        const string marker = "mark_2394_xyz";
+        var logs = new CapturingLoggerProvider();
+        await using var host = WithoutTheTimer(new FixedReader(ListedJobAdSnapshot.Create(_clock.UtcNow, [])));
+        await using var logged = host.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton<ILoggerProvider>(logs)));
+        using var client = logged.CreateClient();
+
+        foreach (var axis in new[] { "municipality", "region", "occupationGroup", "employmentType", "worktimeExtent" })
+        {
+            using var unknown = await client.GetAsync($"{Route}?page=1&{axis}={marker}", Ct);
+            using var malformed = await client.GetAsync($"{Route}?page=1&{axis}={marker}.", Ct);
+            using var twice = await client.GetAsync($"{Route}?page=1&{axis}={marker}&{axis}={marker}", Ct);
+
+            unknown.StatusCode.ShouldBe(HttpStatusCode.NotFound, axis);
+            malformed.StatusCode.ShouldBe(HttpStatusCode.BadRequest, axis);
+            twice.StatusCode.ShouldBe(HttpStatusCode.BadRequest, axis);
+            foreach (var response in new[] { unknown, malformed, twice })
+                (await response.Content.ReadAsStringAsync(Ct)).ShouldNotContain(marker, Case.Insensitive);
+        }
+
+        var records = logs.Logs.ToList();
+        records.ShouldContain(
+            log => log.AllText.Contains("GetPublicJobAdCatalogueQuery", StringComparison.Ordinal),
+            "the pipeline must have logged the query type, or the absence below proves nothing");
+        records.Where(log => log.AllText.Contains(marker, StringComparison.OrdinalIgnoreCase)).ShouldBeEmpty();
     }
 
     // The validator's road: a page outside 1..MaxPage.

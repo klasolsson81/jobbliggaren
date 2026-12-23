@@ -46,7 +46,10 @@ vi.mock("@/lib/api/public-junior-it-job-ads", () => ({
 vi.mock("@/lib/api/public-job-ad-catalogue", () => ({
   getPublicJobAdCatalogue: async () => ({
     kind: "ok",
-    page: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 },
+    page: {
+      rows: { items: [], totalCount: 0, page: 1, pageSize: 20, totalPages: 0 },
+      options: { municipalities: [], regions: [], occupationGroups: [], employmentTypes: [], worktimeExtents: [], remote: 0 },
+    },
   }),
 }));
 

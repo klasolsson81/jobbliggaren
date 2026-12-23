@@ -64,7 +64,15 @@ public sealed partial class ListedJobAdSnapshotSampler : IListedJobAdSnapshotRea
             .Where(JobAdPublication.IsListed(asOf))
             .OrderBy(j => j.Id)
             .Take(_ceiling + 1)
-            .Select(j => new ListedJobAdRow(j.Id.Value, j.PublishedAt))
+            .Select(j => new ListedJobAdRow(
+                j.Id.Value,
+                j.PublishedAt,
+                j.MunicipalityConceptId,
+                j.RegionConceptId,
+                j.Remote,
+                j.OccupationGroupConceptId,
+                j.EmploymentTypeConceptId,
+                j.WorktimeExtentConceptId))
             .ToListAsync(cancellationToken);
 
         if (rows.Count > _ceiling)

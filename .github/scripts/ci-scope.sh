@@ -32,12 +32,13 @@ is_integration_read() {
   return 1
 }
 
-# Files outside web/ that Vitest reads.
+# Files outside web/ that Vitest or the public-page smoke reads.
 is_web_read() {
   case "$1" in
     src/Jobbliggaren.Domain/Feedback/FeedbackPage.cs | \
     src/Jobbliggaren.Infrastructure/JobAds/Junior/junior-rules.data-it.v1.json | \
     src/Jobbliggaren.Infrastructure/Taxonomy/klass2-taxonomy.json | \
+    src/Jobbliggaren.Infrastructure/Taxonomy/taxonomy-snapshot.json | \
     tests/Jobbliggaren.Architecture.Tests/CaddyfileTokenScrubbingPinTests.cs) return 0 ;;
   esac
   return 1

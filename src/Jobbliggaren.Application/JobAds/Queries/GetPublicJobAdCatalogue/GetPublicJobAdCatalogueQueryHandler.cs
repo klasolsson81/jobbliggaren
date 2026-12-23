@@ -12,7 +12,7 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 
 /// <summary>
 /// One page of the public catalogue (ADR 0176). Membership, order and count come from the listed-ad snapshot that also
-/// serves the sitemap; each row's content is read now and classified again, so an ad that ended or was erased after
+/// serves the sitemap, under a filter too (#2394); each row's content is read now and classified again, so an ad that ended or was erased after
 /// the snapshot's read is absent from its page at once and is never served from memory.
 /// </summary>
 public sealed class GetPublicJobAdCatalogueQueryHandler(
@@ -28,14 +28,23 @@ public sealed class GetPublicJobAdCatalogueQueryHandler(
         if (snapshot is null || !snapshot.IsFreshAt(now))
             return new PublicJobAdCataloguePage.Unavailable();
 
+        var filter = query.Filter;
+        var vocabulary = PublicJobAdVocabulary.Of(
+            await taxonomy.GetTreeAsync(cancellationToken),
+            group => !OccupationGroupsWithoutPublicFilter.ConceptIds.Contains(group));
+        if (!vocabulary.Admits(filter))
+            return new PublicJobAdCataloguePage.NoSuchValue();
+
         const int pageSize = PublicJobAdCatalogueLimits.PageSize;
-        var lastPage = Math.Max(1, (snapshot.Count + pageSize - 1) / pageSize);
+        var selection = snapshot.Select(filter, (query.Page - 1) * pageSize, pageSize);
+        var lastPage = Math.Max(1, (selection.Count + pageSize - 1) / pageSize);
         if (query.Page > lastPage)
             return new PublicJobAdCataloguePage.NoSuchPage();
 
-        var slice = snapshot.CatalogueOrder.Skip((query.Page - 1) * pageSize).Take(pageSize).ToList();
+        var options = vocabulary.Name(selection.Options, filter);
+        var slice = selection.Ids;
         if (slice.Count == 0)
-            return Available([], snapshot.Count, query.Page);
+            return Available([], selection.Count, query.Page, options);
 
         // List<JobAdId>.Contains on the key, composed with the publication predicate, translates on Postgres:
         // PublicJobAdCatalogueReadTests (Testcontainers) is the oracle. A narrow row, never the entity, because
@@ -74,10 +83,10 @@ public sealed class GetPublicJobAdCatalogueQueryHandler(
                 r.PublishedAt))
             .ToList();
 
-        return Available(items, snapshot.Count, query.Page);
+        return Available(items, selection.Count, query.Page, options);
     }
 
     private static PublicJobAdCataloguePage.Available Available(
-        IReadOnlyList<PublicJobAdSummaryDto> items, int count, int page) =>
-        new(new PagedResult<PublicJobAdSummaryDto>(items, count, page, PublicJobAdCatalogueLimits.PageSize));
+        IReadOnlyList<PublicJobAdSummaryDto> items, int count, int page, PublicJobAdOptionsDto options) =>
+        new(new PagedResult<PublicJobAdSummaryDto>(items, count, page, PublicJobAdCatalogueLimits.PageSize), options);
 }

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Shouldly;
 
@@ -9,13 +10,14 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// The open junior IT list's wire (ADR 0186). The web parses each answer with strict schemas, so a member the API adds or
 /// drops would answer every <c>/junior</c> view with a 500, and only in production. These hold the web's keys equal to
-/// the API's: the row to <see cref="PublicJuniorItJobAdDto"/>, an option to <see cref="PublicJuniorItOptionDto"/>, the
-/// options to <see cref="PublicJuniorItOptionsDto"/> (#2297), the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>,
+/// the API's: the row to <see cref="PublicJuniorItJobAdDto"/>, an option to <see cref="PublicJobAdOptionDto"/>, the
+/// options to <see cref="PublicJobAdOptionsDto"/> (#2297), the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>,
 /// and the page to <see cref="PagedResult{T}"/>.
 /// </summary>
 public class PublicJuniorItJobAdsBoundaryTests
 {
     private static readonly string[] SchemaPath = ["src", "lib", "dto", "public-junior-it-job-ads.ts"];
+    private static readonly string[] OptionsSchemaPath = ["src", "lib", "dto", "public-job-ad-options.ts"];
 
     [Fact]
     public void TheWebRowSchemaHasExactlyTheKeysOfTheRow()
@@ -27,15 +29,15 @@ public class PublicJuniorItJobAdsBoundaryTests
     [Fact]
     public void TheWebOptionSchemaHasExactlyTheKeysOfTheOption()
     {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItOptionDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+        ObjectKeysAfter(WebSource(OptionsSchemaPath), "publicJobAdOptionSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdOptionDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
     }
 
     [Fact]
     public void TheWebOptionsSchemaHasExactlyTheKeysOfTheOptions()
     {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionsSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItOptionsDto).GetProperties()
+        ObjectKeysAfter(WebSource(OptionsSchemaPath), "publicJobAdOptionsSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdOptionsDto).GetProperties()
                 .Where(p => p.Name != "EqualityContract")
                 .Select(p => p.Name)),
             ignoreOrder: true);

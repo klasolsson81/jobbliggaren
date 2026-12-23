@@ -143,10 +143,11 @@ public static class JobAdLifecycleReadRegistry
         {
             // ════════════════════════════ ActiveOnly — the conforming reads ════════════════════════
             ["Jobbliggaren.Application.JobAds.Listing.ListedJobAdSnapshotSampler.SampleAsync"] =
-                One(Active(".Where(JobAdPublication.IsListed(asOf)).OrderBy(Id).Select((Id, PublishedAt)) — the listed "
+                One(Active(".Where(JobAdPublication.IsListed(asOf)).OrderBy(Id).Select((Id, PublishedAt, six filter codes)) — the listed "
                     + "set behind the job sitemap and the public catalogue (ADR 0174, ADR 0176). IsListed gates on "
                     + "Active, the Platsbanken provenance and the deadline, the SQL form of JobAdPublication.Classify; the "
-                    + "read projects the id and the publication date, and the snapshot keeps the ids only.")),
+                    + "read projects the id, the publication date and the codes the catalogue filters on, and the snapshot "
+                    + "keeps the ids and the codes (#2394).")),
             ["Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue.GetPublicJobAdCatalogueQueryHandler.Handle"] =
                 One(Active(".Where(typedIds.Contains(j.Id)).Where(JobAdPublication.IsListed(now)) — one page of the "
                     + "public catalogue (ADR 0176). The ids are a slice of the listed-ad snapshot; the content is read "

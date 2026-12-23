@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isValidId } from "@/lib/validation/guid";
 import { pagedResultWithTotalPages, readableInstantSchema } from "./_helpers";
+import { publicJobAdOptionsSchema } from "./public-job-ad-options";
 
 /**
  * One row of the public catalogue (`GET /api/v1/public/job-ads/catalogue`, ADR 0176 F5), and of the related section
@@ -21,6 +22,14 @@ export const publicJobAdSummarySchema = z
   .strict();
 export type PublicJobAdSummary = z.infer<typeof publicJobAdSummarySchema>;
 
-/** One catalogue page: the five keys of `PagedResult<T>` and no stamp. `totalPages` is 0 on an empty corpus. */
-export const publicJobAdCataloguePageSchema = pagedResultWithTotalPages(publicJobAdSummarySchema).strict();
+/**
+ * One catalogue page and what the visitor can filter it on (#2394): the five keys of `PagedResult<T>`, no stamp, and the
+ * options. `totalPages` is 0 on a list without an ad.
+ */
+export const publicJobAdCataloguePageSchema = z
+  .object({
+    rows: pagedResultWithTotalPages(publicJobAdSummarySchema).strict(),
+    options: publicJobAdOptionsSchema,
+  })
+  .strict();
 export type PublicJobAdCataloguePage = z.infer<typeof publicJobAdCataloguePageSchema>;

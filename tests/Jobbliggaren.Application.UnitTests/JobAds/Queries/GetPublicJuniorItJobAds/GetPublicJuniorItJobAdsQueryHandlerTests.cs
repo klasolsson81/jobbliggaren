@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Junior;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Application.UnitTests.Common;
@@ -100,7 +101,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
                     DataItRules),
             ]));
 
-        OptionsAre(new JuniorItOptionCounts([], [], 0, [], [], []));
+        OptionsAre(new PublicJobAdOptionCounts([], [], 0, [], [], []));
     }
 
     private void CountsAre(params (string? Kommun, int Count)[] counts) =>
@@ -108,9 +109,9 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
             .Returns(_ => new ValueTask<IReadOnlyList<JuniorItMunicipalityCount>>(
                 counts.Select(c => new JuniorItMunicipalityCount(c.Kommun, c.Count)).ToList()));
 
-    private void OptionsAre(JuniorItOptionCounts counts) =>
+    private void OptionsAre(PublicJobAdOptionCounts counts) =>
         _port.CountOptionsAsync(Arg.Any<DateTimeOffset>(), Arg.Any<PublicJobAdFilter>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new ValueTask<JuniorItOptionCounts>(counts));
+            .Returns(_ => new ValueTask<PublicJobAdOptionCounts>(counts));
 
     // The real adapter can only answer true over a whole list of at least the floor's number of ads, so every test that
     // stubs true also stubs counts that sum to at least that.
@@ -130,8 +131,8 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     private static List<JuniorItJobAdRow> RowsIn(string? kommun, string? lan, int count) =>
         [.. Enumerable.Range(1, count).Select(i => Row($"Junior utvecklare {i}", kommun, lan, i))];
 
-    private static List<JuniorItOptionCount> Counted(params (string ConceptId, int Count)[] counts) =>
-        [.. counts.Select(c => new JuniorItOptionCount(c.ConceptId, c.Count))];
+    private static List<PublicJobAdOptionCount> Counted(params (string ConceptId, int Count)[] counts) =>
+        [.. counts.Select(c => new PublicJobAdOptionCount(c.ConceptId, c.Count))];
 
     private ValueTask<PublicJuniorItJobAdsPage> HandleAsync(
         PublicJobAdFilter? filter = null, JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc, int page = 1) =>
@@ -243,7 +244,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     public async Task Handle_AChosenValueWithNoAd_IsAnEmptyFirstPage_WhoseOptionIsStillOffered_AndHasNoSecond()
     {
         CountsAre();
-        OptionsAre(new JuniorItOptionCounts(Counted((Stockholm, 3)), Counted((StockholmsLan, 3)), 0, [], [], []));
+        OptionsAre(new PublicJobAdOptionCounts(Counted((Stockholm, 3)), Counted((StockholmsLan, 3)), 0, [], [], []));
 
         var one = (await HandleAsync(InGoteborg)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
         var two = await HandleAsync(InGoteborg, page: 2);
@@ -251,8 +252,8 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         one.Rows.Items.ShouldBeEmpty();
         one.Rows.TotalCount.ShouldBe(0);
         one.Options.Municipalities.ShouldBe([
-            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 0),
-            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 3),
+            new PublicJobAdOptionDto(Goteborg, "Göteborg", 0),
+            new PublicJobAdOptionDto(Stockholm, "Stockholm", 3),
         ]);
         two.ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
         await ThePageWasNotReadAsync();
@@ -269,10 +270,10 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         var options = (await HandleAsync(filter)).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>().Options;
 
         options.Municipalities.ShouldBeEmpty();
-        options.Regions.ShouldBe([new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 0)]);
-        options.OccupationGroups.ShouldBe([new PublicJuniorItOptionDto(Testers, "Testare och testledare", 0)]);
-        options.EmploymentTypes.ShouldBe([new PublicJuniorItOptionDto(Temporary, "Tidsbegränsad anställning", 0)]);
-        options.WorktimeExtents.ShouldBe([new PublicJuniorItOptionDto(PartTime, "Deltid", 0)]);
+        options.Regions.ShouldBe([new PublicJobAdOptionDto(StockholmsLan, "Stockholms län", 0)]);
+        options.OccupationGroups.ShouldBe([new PublicJobAdOptionDto(Testers, "Testare och testledare", 0)]);
+        options.EmploymentTypes.ShouldBe([new PublicJobAdOptionDto(Temporary, "Tidsbegränsad anställning", 0)]);
+        options.WorktimeExtents.ShouldBe([new PublicJobAdOptionDto(PartTime, "Deltid", 0)]);
     }
 
     [Fact]
@@ -411,7 +412,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
             .. RowsIn(Solna, StockholmsLan, 2), .. RowsIn(null, null, 3), .. RowsIn(null, "reg_drifted", 1),
             .. RowsIn("mun_drifted", null, 7),
         ]);
-        OptionsAre(new JuniorItOptionCounts(
+        OptionsAre(new PublicJobAdOptionCounts(
             Municipalities: Counted((Stockholm, 2), (Goteborg, 5), (Solna, 2), ("mun_drifted", 7)),
             Regions: Counted((VastraGotalandsLan, 5), (StockholmsLan, 4), ("reg_drifted", 1)),
             Remote: 3,
@@ -423,25 +424,25 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
 
         page.Rows.TotalCount.ShouldBe(20);
         page.Options.Municipalities.ShouldBe([
-            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 5),
-            new PublicJuniorItOptionDto(Solna, "Solna", 2),
-            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2),
+            new PublicJobAdOptionDto(Goteborg, "Göteborg", 5),
+            new PublicJobAdOptionDto(Solna, "Solna", 2),
+            new PublicJobAdOptionDto(Stockholm, "Stockholm", 2),
         ]);
         page.Options.Regions.ShouldBe([
-            new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 4),
-            new PublicJuniorItOptionDto(VastraGotalandsLan, "Västra Götalands län", 5),
+            new PublicJobAdOptionDto(StockholmsLan, "Stockholms län", 4),
+            new PublicJobAdOptionDto(VastraGotalandsLan, "Västra Götalands län", 5),
         ]);
         page.Options.OccupationGroups.ShouldBe([
-            new PublicJuniorItOptionDto(Developers, "Mjukvaru- och systemutvecklare m.fl.", 16),
-            new PublicJuniorItOptionDto(Testers, "Testare och testledare", 4),
+            new PublicJobAdOptionDto(Developers, "Mjukvaru- och systemutvecklare m.fl.", 16),
+            new PublicJobAdOptionDto(Testers, "Testare och testledare", 4),
         ]);
         page.Options.EmploymentTypes.ShouldBe([
-            new PublicJuniorItOptionDto(Temporary, "Tidsbegränsad anställning", 6),
-            new PublicJuniorItOptionDto(Permanent, "Tillsvidareanställning", 14),
+            new PublicJobAdOptionDto(Temporary, "Tidsbegränsad anställning", 6),
+            new PublicJobAdOptionDto(Permanent, "Tillsvidareanställning", 14),
         ]);
         page.Options.WorktimeExtents.ShouldBe([
-            new PublicJuniorItOptionDto(PartTime, "Deltid", 1),
-            new PublicJuniorItOptionDto(FullTime, "Heltid", 17),
+            new PublicJobAdOptionDto(PartTime, "Deltid", 1),
+            new PublicJobAdOptionDto(FullTime, "Heltid", 17),
         ]);
         page.Options.Remote.ShouldBe(3);
     }
@@ -451,7 +452,7 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
     {
         CountsAre((Ostersund, 1), (Angelholm, 1), (Are, 1), (Ystad, 1));
         PageIs([.. RowsIn(Ostersund, null, 1), .. RowsIn(Angelholm, null, 1), .. RowsIn(Are, null, 1), .. RowsIn(Ystad, null, 1)]);
-        OptionsAre(new JuniorItOptionCounts(
+        OptionsAre(new PublicJobAdOptionCounts(
             Counted((Ostersund, 1), (Angelholm, 1), (Are, 1), (Ystad, 1)), [], 0, [], [], []));
 
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();

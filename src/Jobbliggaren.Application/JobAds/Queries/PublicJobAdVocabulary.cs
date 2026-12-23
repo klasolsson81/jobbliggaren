@@ -1,17 +1,15 @@
 using System.Globalization;
-using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 
-namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
+namespace Jobbliggaren.Application.JobAds.Queries;
 
 /// <summary>
-/// #2297 — the values <c>/junior</c> offers on each axis, with their names: every kommun and län of the taxonomy, the
-/// occupation groups of the enabled junior fields, and the employment types and worktime extents the taxonomy codes. A
-/// value outside these is a 404 (<see cref="PublicJuniorItJobAdsPage.NoSuchValue"/>), so a group outside the field never
-/// reaches a statement.
+/// #2297, #2394 — the values a public list offers on each axis, with their names: every kommun and län of the taxonomy, the
+/// occupation groups the list offers, and the employment types and worktime extents the taxonomy codes. A value outside
+/// these is a 404, answered before any ad is read.
 /// </summary>
-internal sealed class PublicJuniorItVocabulary
+internal sealed class PublicJobAdVocabulary
 {
     private static readonly StringComparer SwedishOrder =
         StringComparer.Create(CultureInfo.GetCultureInfo("sv-SE"), CompareOptions.None);
@@ -22,7 +20,7 @@ internal sealed class PublicJuniorItVocabulary
     private readonly IReadOnlyDictionary<string, string> _employmentTypes;
     private readonly IReadOnlyDictionary<string, string> _worktimeExtents;
 
-    private PublicJuniorItVocabulary(
+    private PublicJobAdVocabulary(
         IReadOnlyDictionary<string, string> municipalities,
         IReadOnlyDictionary<string, string> regions,
         IReadOnlyDictionary<string, string> occupationGroups,
@@ -36,12 +34,13 @@ internal sealed class PublicJuniorItVocabulary
         _worktimeExtents = worktimeExtents;
     }
 
-    public static PublicJuniorItVocabulary Of(TaxonomyTreeDto tree, IReadOnlyCollection<string> juniorGroups) => new(
+    /// <param name="offersGroup">Which of the taxonomy's occupation groups the list offers.</param>
+    public static PublicJobAdVocabulary Of(TaxonomyTreeDto tree, Func<string, bool> offersGroup) => new(
         NamesOf(tree.Regions.SelectMany(r => r.Municipalities).Select(m => (m.ConceptId, m.Label))),
         NamesOf(tree.Regions.Select(r => (r.ConceptId, r.Label))),
         NamesOf(tree.OccupationFields
             .SelectMany(f => f.OccupationGroups)
-            .Where(g => juniorGroups.Contains(g.ConceptId))
+            .Where(g => offersGroup(g.ConceptId))
             .Select(g => (g.ConceptId, g.Label))),
         NamesOf(tree.EmploymentTypes.Select(e => (e.ConceptId, e.Label))),
         NamesOf(tree.WorktimeExtents.Select(w => (w.ConceptId, w.Label))));
@@ -59,7 +58,7 @@ internal sealed class PublicJuniorItVocabulary
     /// count in the total. A chosen value no ad carries is added with a count of 0. Only for a filter
     /// <see cref="Admits"/> accepts.
     /// </summary>
-    public PublicJuniorItOptionsDto Name(JuniorItOptionCounts counts, PublicJobAdFilter filter) => new(
+    public PublicJobAdOptionsDto Name(PublicJobAdOptionCounts counts, PublicJobAdFilter filter) => new(
         Municipalities: Options(_municipalities, counts.Municipalities, filter.Municipality),
         Regions: Options(_regions, counts.Regions, filter.Region),
         OccupationGroups: Options(_occupationGroups, counts.OccupationGroups, filter.OccupationGroup),
@@ -70,16 +69,16 @@ internal sealed class PublicJuniorItVocabulary
     private static bool Offers(IReadOnlyDictionary<string, string> names, string? chosen) =>
         chosen is null || names.ContainsKey(chosen);
 
-    private static List<PublicJuniorItOptionDto> Options(
-        IReadOnlyDictionary<string, string> names, IReadOnlyList<JuniorItOptionCount> counts, string? chosen)
+    private static List<PublicJobAdOptionDto> Options(
+        IReadOnlyDictionary<string, string> names, IReadOnlyList<PublicJobAdOptionCount> counts, string? chosen)
     {
         var options = counts
             .Where(c => names.ContainsKey(c.ConceptId))
-            .Select(c => new PublicJuniorItOptionDto(c.ConceptId, names[c.ConceptId], c.Count))
+            .Select(c => new PublicJobAdOptionDto(c.ConceptId, names[c.ConceptId], c.Count))
             .ToList();
 
         if (chosen is not null && !options.Exists(o => string.Equals(o.ConceptId, chosen, StringComparison.Ordinal)))
-            options.Add(new PublicJuniorItOptionDto(chosen, names[chosen], 0));
+            options.Add(new PublicJobAdOptionDto(chosen, names[chosen], 0));
 
         return options
             .OrderBy(o => o.Name, SwedishOrder)

@@ -9,8 +9,8 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// The public catalogue's wire (ADR 0176). The web parses each page with strict schemas, so a member the API adds or
 /// drops would answer every catalogue page with a 500, and only in production: the smoke runs against a stub that does
-/// not know the API. These hold the web's keys equal to the API's: the row to <see cref="PublicJobAdSummaryDto"/>, and
-/// the page to the five members <see cref="PagedResult{T}"/> serialises.
+/// not know the API. These hold the web's keys equal to the API's: the row to <see cref="PublicJobAdSummaryDto"/>, the
+/// page to the five members <see cref="PagedResult{T}"/> serialises, and the answer to its rows and options (#2394).
 /// </summary>
 public class PublicJobAdCatalogueBoundaryTests
 {
@@ -33,6 +33,20 @@ public class PublicJobAdCatalogueBoundaryTests
         var helpers = WebSource("src", "lib", "dto", "_helpers.ts");
         ObjectKeysAfter(helpers, "export function pagedResultWithTotalPages").ShouldBe(
             CamelCased(typeof(PagedResult<PublicJobAdSummaryDto>).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+    }
+
+    // #2394: the options are the schema /junior reads, held to the API's by PublicJuniorItJobAdsBoundaryTests.
+    [Fact]
+    public void TheWebAnswerSchemaHasExactlyTheKeysOfTheAvailableArm()
+    {
+        var schema = WebSource("src", "lib", "dto", "public-job-ad-catalogue.ts");
+
+        ObjectKeysAfter(schema, "publicJobAdCataloguePageSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdCataloguePage.Available).GetProperties()
+                .Where(p => p.Name != "EqualityContract")
+                .Select(p => p.Name)),
+            ignoreOrder: true);
+        schema.ShouldContain("options: publicJobAdOptionsSchema");
     }
 
     private static IEnumerable<string> ObjectKeysAfter(string source, string anchor)

@@ -1,16 +1,12 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { PublicCataloguePageFocus } from "@/components/job-ads/public-catalogue-page-focus";
-import { clearedHref, PublicJuniorItFilters } from "@/components/job-ads/public-junior-it-filters";
+import { clearedHref, PublicJobAdFilters } from "@/components/job-ads/public-job-ad-filters";
 import { PublicJuniorItJobAdList } from "@/components/job-ads/public-junior-it-job-ad-list";
 import type { PublicJuniorItJobAdsPage } from "@/lib/dto/public-junior-it-job-ads";
 import { formatNumber } from "@/lib/i18n/format";
-import {
-  DEFAULT_JUNIOR_IT_ORDER,
-  hasJuniorItFilter,
-  juniorItHref,
-  type JuniorItQuery,
-} from "@/lib/job-ads/junior-it-params";
+import { DEFAULT_JUNIOR_IT_ORDER, juniorItHref, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+import { hasPublicFilter } from "@/lib/job-ads/public-list-query";
 
 const COUNT_ID = "junior-count";
 
@@ -30,10 +26,11 @@ const COUNT_ID = "junior-count";
  */
 export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAdsPage; query: JuniorItQuery }) {
   const t = useTranslations("publicjob.junior");
+  const tFilters = useTranslations("publicjob.filters");
   const format = useFormatter();
   const { rows } = page;
   const hasList = rows.totalCount > 0;
-  const filtered = hasJuniorItFilter(query);
+  const filtered = hasPublicFilter(query);
   const view = juniorItHref({ ...query, page: 1 });
   const countLine = `${formatNumber(format, rows.totalCount)} ${t("count", { count: rows.totalCount })}`;
 
@@ -59,7 +56,8 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
 
         {(hasList || filtered) && (
           <div data-nosnippet="">
-            <PublicJuniorItFilters
+            <PublicJobAdFilters
+              list="junior"
               options={page.options}
               query={query}
               open={filtered || query.sortBy !== DEFAULT_JUNIOR_IT_ORDER}
@@ -87,8 +85,8 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
               <div className="jp-empty">
                 <h2 className="jp-empty__title">{t("emptyFiltered.title")}</h2>
                 <p className="mt-4">
-                  <a href={clearedHref(query)} className="jp-btn jp-btn--secondary">
-                    {t("filters.clear")}
+                  <a href={clearedHref("junior", query)} className="jp-btn jp-btn--secondary">
+                    {tFilters("clear")}
                   </a>
                 </p>
               </div>

@@ -2,6 +2,7 @@ using System.Reflection;
 using Jobbliggaren.Application.Common;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
 using Shouldly;
@@ -39,23 +40,23 @@ public class PublicJuniorItJobAdDtoContractTests
     [Fact]
     public void PublicJuniorItOptionDto_SurfacesExactlyTheseThreeProperties()
     {
-        PropertiesOf(typeof(PublicJuniorItOptionDto)).ShouldBe([.. OptionProperties.Order(StringComparer.Ordinal)]);
-        TypeOf(typeof(PublicJuniorItOptionDto), "ConceptId").ShouldBe(typeof(string));
-        TypeOf(typeof(PublicJuniorItOptionDto), "Name").ShouldBe(typeof(string));
-        TypeOf(typeof(PublicJuniorItOptionDto), "Count").ShouldBe(typeof(int));
+        PropertiesOf(typeof(PublicJobAdOptionDto)).ShouldBe([.. OptionProperties.Order(StringComparer.Ordinal)]);
+        TypeOf(typeof(PublicJobAdOptionDto), "ConceptId").ShouldBe(typeof(string));
+        TypeOf(typeof(PublicJobAdOptionDto), "Name").ShouldBe(typeof(string));
+        TypeOf(typeof(PublicJobAdOptionDto), "Count").ShouldBe(typeof(int));
     }
 
     [Fact]
     public void PublicJuniorItOptionsDto_IsTheFiveAxesOptionsAndTheRemoteCount_AndNothingElse()
     {
-        PropertiesOf(typeof(PublicJuniorItOptionsDto)).ShouldBe(
+        PropertiesOf(typeof(PublicJobAdOptionsDto)).ShouldBe(
             [.. OptionsProperties.Order(StringComparer.Ordinal)],
             "never an option keyed by employer, an occupation name or a free-text term.");
 
         foreach (var axis in OptionsProperties.Where(p => p != "Remote"))
-            TypeOf(typeof(PublicJuniorItOptionsDto), axis).ShouldBe(typeof(IReadOnlyList<PublicJuniorItOptionDto>));
+            TypeOf(typeof(PublicJobAdOptionsDto), axis).ShouldBe(typeof(IReadOnlyList<PublicJobAdOptionDto>));
 
-        TypeOf(typeof(PublicJuniorItOptionsDto), "Remote").ShouldBe(typeof(int));
+        TypeOf(typeof(PublicJobAdOptionsDto), "Remote").ShouldBe(typeof(int));
     }
 
     [Fact]
@@ -64,7 +65,7 @@ public class PublicJuniorItJobAdDtoContractTests
         PropertiesOf(typeof(PublicJuniorItJobAdsPage.Available)).ShouldBe(["FloorHolds", "Options", "Rows"]);
 
         TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Rows").ShouldBe(typeof(PagedResult<PublicJuniorItJobAdDto>));
-        TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Options").ShouldBe(typeof(PublicJuniorItOptionsDto));
+        TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Options").ShouldBe(typeof(PublicJobAdOptionsDto));
         TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "FloorHolds")
             .ShouldBe(typeof(bool), "only the floor's outcome reaches the wire, never a count per employer");
     }

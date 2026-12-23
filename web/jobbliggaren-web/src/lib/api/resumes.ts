@@ -132,7 +132,7 @@ export async function getCvProposalSource(): Promise<
 }
 
 /**
- * Fas 4 onboarding (CTO Variant B 2026-06-21) — the OWNER's non-PII SSYK occupation proposals
+ * Fas 4 onboarding (CTO Variant B 2026-06-21) — the OWNER's SSYK occupation proposals
  * for a PendingReview parsed CV (`GET /api/v1/resumes/parsed/{id}/occupations`). The backend
  * PROJECTS the plain-jsonb proposals and never decrypts the CV-PII (the query is not
  * `IRequiresFieldEncryptionKey`), so this read carries no CV-PII. Lets the match-setup wizard

@@ -51,7 +51,7 @@
     "proposalsBoth": "You get suggested occupations and skills in the steps.",
     "proposalsOccupations": "You get suggested occupations in the steps.",
     "proposalsSkills": "You get suggested skills in the steps.",
-    "proposalsNone": "We could not read any occupations or skills from your CV. You choose them yourself in the steps.",
+    "proposalsNone": "We have no occupations or skills to suggest from your CV. You choose them yourself in the steps.",
     "replaceBody": "The suggestions from the previous CV are replaced. Max 10 MB.",
     "replaceCv": "Upload a different CV"
   },

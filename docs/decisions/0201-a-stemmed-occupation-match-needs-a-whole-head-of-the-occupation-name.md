@@ -270,6 +270,10 @@ Closes the item about "Teamledare" under *What survives this ADR*. The item's te
 - **Not changed:** occupations a user has already saved.
 - **The replay.** A run after this change can count fewer imports with an occupation proposal than one before it.
 
+## Amendment 2026-12-23 (#2365): the item "Thirteen office lexemes" is closed
+
+Klas answered on 2026-12-23 that a CV shall never propose a religious occupation. The filter is `ProposableOccupations`, over the output ids, and ADR 0197's amendment of the same day records it. This ADR's rule is unchanged: the deriver still reads the thirteen, for the bransch picker.
+
 ## References
 
 - **Local reports (gitignored), provenance only:** `docs/reviews/2026-12-15-2367-senior-cto-advisor.md` (the ruling) · `docs/reviews/2026-12-15-2367-precode-dotnet-architect.md` · `docs/reviews/2026-12-14-2367-measured-readings.md` · `docs/reviews/2026-12-15-2367-pr-head-measurements.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 2 and Decision 8).

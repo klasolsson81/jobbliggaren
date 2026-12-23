@@ -122,7 +122,7 @@
       "openImportInstead": "Öppna importsidan i stället",
       "noCvTitle": "Inget CV uppladdat",
       "uploadCv": "Ladda upp CV",
-      "noRole": "Vi kunde inte läsa ett yrke ur ditt CV. Du kan välja yrken i listan i stället.",
+      "noRole": "Vi har inget yrke att föreslå utifrån ditt CV. Du kan välja yrken i listan i stället.",
       "unauthorized": "Du är inte inloggad. Logga in och försök igen.",
       "error": "Kunde inte läsa ditt CV just nu. Försök igen om en stund.",
       "yearsLabel": "År i yrket",
@@ -141,7 +141,7 @@
       "added": "Tillagd",
       "suggesting": "Läser kompetenser ur ditt CV…",
       "noCv": "Vi kunde inte läsa ditt CV just nu. Du kan söka och lägga till kompetenser i stället.",
-      "noSkills": "Vi kunde inte läsa några kompetenser ur ditt CV. Du kan söka och lägga till dem i stället.",
+      "noSkills": "Vi har inga kompetenser att föreslå utifrån ditt CV. Du kan söka och lägga till dem i stället.",
       "unauthorized": "Du är inte inloggad. Logga in och försök igen.",
       "error": "Kunde inte läsa ditt CV just nu. Försök igen om en stund."
     },

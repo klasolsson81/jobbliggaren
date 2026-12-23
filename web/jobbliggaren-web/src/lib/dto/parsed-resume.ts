@@ -168,7 +168,7 @@ export const parsedContentDtoSchema = z.object({
 export type ParsedContentDto = z.infer<typeof parsedContentDtoSchema>;
 
 /** Ett obekräftat SSYK-yrkesgruppsförslag (ADR 0040 Beslut 4 — användaren
- * bekräftar nedströms, aldrig auto-valt). Icke-PII (taxonomi-id + etiketter).
+ * bekräftar nedströms). Personuppgift: det säger vad användaren har arbetat som.
  * Visas display-only i F1; derive/confirm-flödet är STEG B-2. */
 export const occupationProposalDtoSchema = z.object({
   conceptId: z.string(),

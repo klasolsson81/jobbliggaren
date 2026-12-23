@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -65,13 +66,14 @@ public sealed class CvImportAnalysis(
 
         // SSYK derivation (F4-3, Tier 1 multi-signal — Klas 2026-06-21): propose from a UNION of the CV's
         // occupation-bearing strings, education first. The user confirms later (ADR 0040 Beslut 4); an
-        // empty list means manual selection.
+        // empty list means manual selection. A religious office is dropped here and not in the deriver, which
+        // also serves the bransch picker.
         var sourceTitles = OccupationDerivationSources.Of(content);
         IReadOnlyList<OccupationCandidate> candidates = [];
         if (sourceTitles.Count > 0)
         {
             var derivation = await occupationDeriver.DeriveManyAsync(sourceTitles, cancellationToken);
-            candidates = derivation.Candidates;
+            candidates = [.. derivation.Candidates.Where(ProposableOccupations.MayPropose)];
         }
 
         // Skill resolution (ADR 0079 STEG 3): the CV's claimed skill names resolved to JobTech concept ids

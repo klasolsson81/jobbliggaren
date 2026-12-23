@@ -33,7 +33,7 @@ public sealed class CvImportReplayWorkItem(
     string contentType,
     bool hasParseRow,
     bool storedSkillsOffered,
-    bool occupationsNonEmptyAtImport)
+    bool storedOccupationsOffered)
 {
     public ResumeFileId FileId { get; } = fileId;
 
@@ -47,7 +47,9 @@ public sealed class CvImportReplayWorkItem(
     /// concepts: what the read of stored proposals offers from that row.</summary>
     public bool StoredSkillsOffered { get; } = storedSkillsOffered;
 
-    public bool OccupationsNonEmptyAtImport { get; } = occupationsNonEmptyAtImport;
+    /// <summary>The stored occupation proposals hold a group that is not one of the never-proposed
+    /// groups.</summary>
+    public bool StoredOccupationsOffered { get; } = storedOccupationsOffered;
 
     public override string ToString() => nameof(CvImportReplayWorkItem);
 }

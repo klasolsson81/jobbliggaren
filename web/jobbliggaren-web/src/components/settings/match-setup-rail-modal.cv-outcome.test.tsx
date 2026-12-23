@@ -341,7 +341,7 @@ describe("MatchSetupRailModal — a CV uploaded outside this opening (#2369)", (
     [{ hasOccupationProposals: false }, "Du får förslag på kompetenser i stegen."],
     [
       { hasOccupationProposals: false, hasSkillProposals: false },
-      "Vi kunde inte läsa några yrken eller kompetenser ur ditt CV. Du väljer dem själv i stegen.",
+      "Vi har inga förslag på yrken eller kompetenser utifrån ditt CV. Du väljer dem själv i stegen.",
     ],
   ])("promises only what the CV gave: %j", (flags, line) => {
     renderModal({ cvProposalSource: source(flags) });

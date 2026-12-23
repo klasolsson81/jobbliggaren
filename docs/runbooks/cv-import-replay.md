@@ -78,7 +78,7 @@ The totals of a completed run:
 | `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. |
 | `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. |
 | `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. |
-| `occupationTransitions` | Now against the stored occupation proposals: `emptyToNonEmpty`, `nonEmptyToEmpty`, `stayedEmpty`, `stayedNonEmpty`, and `noParseRow` where the import's parse row is gone. |
+| `occupationTransitions` | Now against the stored occupation proposals: `nonEmptyToEmpty`, and `noParseRow` where the import's parse row is gone. The stored side is behind the never-proposed filter (ADR 0197, Amendment 2026-12-23): it is non-empty only when the stored list holds at least one group that may be proposed. |
 | `skillTransitions` | `nonEmptyToEmpty` and `noParseRow` only (security-auditor's allowance under D6, 2026-12-14). The stored side is behind the never-proposed filter (K3 (A)): it is non-empty only when the stored list holds at least one concept that may be proposed. |
 
 **`nonEmptyToEmpty` above zero is a regression** of the release under measure: fix forward or revert in the same session
@@ -144,20 +144,25 @@ fires as written. Revert is the remedy once the cause is shown to be the release
 cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
 
 **The occupation boundary** (senior-cto-advisor, 2026-12-15; ADR 0197, Amendments 2026-12-15 (#2367) and (#2418)). A boundary of
-its own, beside the one above, with **two keys**. Two lines lie across it when their stated commits carry different head-rule
-digests **or** different source-policy digests. The head-rule digest is the one pinned in
+its own, beside the one above, with **three keys**. Two lines lie across it when their stated commits carry different head-rule
+digests, different source-policy digests **or** different proposal-rule digests. The head-rule digest is the one pinned in
 `OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne`; the source-policy digest is the one pinned in
-`OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` (ADR 0202). Each is read from the repository at each commit and
+`OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` (ADR 0202); the proposal-rule digest is the one pinned in
+`ProposableOccupationsTests.TheRule_IsTheRecordedOne` (ADR 0197, Amendment 2026-12-23). Each is read from the repository at each commit and
 never from the box. A commit with no artefact counts as a different rule, and a commit with no source-policy pin counts as a
 different policy: `bb1e8e325` and every earlier commit have no head-rule artefact, so every line made before the head bound lies
 across it from a line made after; `d0c4e04de` and every earlier commit have no source-policy pin, so every line made before the
-policy change lies across it from a line made after. The head-rule file carries `taxonomyVersion`, so a snapshot refresh is a
+policy change lies across it from a line made after; `3dbf6cfac` and every earlier commit have no proposal-rule pin, so every line
+made before that rule lies across it from a line made after. The head-rule file carries `taxonomyVersion`, so a snapshot refresh is a
 boundary too. "The previous line" is the previous `Completed` line, as above.
 
 - **G2 is not compared across it.** It applies again from the second line on one side of the boundary.
 - **No figure is formed across it** from `occupationTransitions`, `occupationProposalsEmpty` or `occupationProposalsNonEmpty` of
   lines on both sides, and such a figure is written down nowhere (the occupation analogue of P3; security-auditor's review of the
   rule is open on 2026-12-15).
+- **An earlier line's `occupationTransitions` `emptyToNonEmpty`, `stayedEmpty` and `stayedNonEmpty`** have no counterpart in a
+  line made after the Amendment of 2026-12-23. The fix signal for occupations is `occupationProposalsNonEmpty`, between two lines
+  on the same side.
 - **It covers proposals, not years.** The years pass is not in the replay's container, so a replay line says nothing about years.
 - **G0's occupation half** is read as Klas answers. His answer is open on 2026-12-15 (ADR 0197, Amendment 2026-12-15): until it is
   recorded, G0 stands as written and gate 7 under "Before a run" holds. Gate 7 also waits for his answer to the follow-up

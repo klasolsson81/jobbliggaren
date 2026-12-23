@@ -23,30 +23,16 @@ public static class CvImportReplayClassifier
             PersonnummerFoundNow: analysis.BodyPersonnummerMatches.Count > 0);
     }
 
-    public static CvImportReplayTransition Transition(bool hasParseRow, bool nonEmptyAtImport, bool nonEmptyNow)
+    /// <summary>
+    /// The comparison of one file, for skills or for occupations, or null for a file in neither of its two
+    /// classes. It names no third class: how many files' stored proposals offered one is counted nowhere.
+    /// </summary>
+    public static CvImportReplayTransition? Transition(bool hasParseRow, bool storedOffered, bool offeredNow)
     {
         if (!hasParseRow)
             return CvImportReplayTransition.NoParseRow;
 
-        return (nonEmptyAtImport, nonEmptyNow) switch
-        {
-            (false, true) => CvImportReplayTransition.EmptyToNonEmpty,
-            (true, false) => CvImportReplayTransition.NonEmptyToEmpty,
-            (false, false) => CvImportReplayTransition.StayedEmpty,
-            (true, true) => CvImportReplayTransition.StayedNonEmpty,
-        };
-    }
-
-    /// <summary>
-    /// The skills comparison of one file, or null for a file in neither of its two classes. It names
-    /// no third class: how many files' stored proposals offered a skill is counted nowhere.
-    /// </summary>
-    public static CvImportReplaySkillTransition? SkillTransition(bool hasParseRow, bool storedOffered, bool offeredNow)
-    {
-        if (!hasParseRow)
-            return CvImportReplaySkillTransition.NoParseRow;
-
-        return storedOffered && !offeredNow ? CvImportReplaySkillTransition.NonEmptyToEmpty : null;
+        return storedOffered && !offeredNow ? CvImportReplayTransition.NonEmptyToEmpty : null;
     }
 
     private static CvImportReplaySkillsSection SkillsSectionOf(

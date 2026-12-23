@@ -22,7 +22,7 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 /// <para>
 /// <b>PII boundary (ADR 0074 Inv. 3):</b> the input <see cref="ParsedExperience"/> carries
 /// CV-PII (Title/Organization/Period) but is only ever called inside the import DEK pipeline
-/// that already holds the warmed owner key; only the non-PII result (concept-id + an integer)
+/// that already holds the warmed owner key; only the result (concept-id + an integer)
 /// is projected onto the staging artifact (the #159 ProposedSkill precedent).
 /// </para>
 /// </summary>

@@ -118,17 +118,17 @@ public class CvImportReplayRunnerTests
         var keyless = JobSeekerId.New();
         var files = new (CvImportReplayWorkItem Item, CvImportReplayFileOutcome Outcome)[]
         {
-            // Occupations empty at import and proposed now: the fix the occupation transitions exist to see.
-            (ReplayTestData.Item(owner, storedSkillsOffered: false, occupationsAtImport: false),
+            // Nothing stored and proposed now: in neither class.
+            (ReplayTestData.Item(owner, storedSkillsOffered: false, storedOccupationsOffered: false),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.ReadResolved, skillsNow: true, occupationsNow: true)),
-            (ReplayTestData.Item(owner, storedSkillsOffered: false, occupationsAtImport: true),
+            (ReplayTestData.Item(owner, storedSkillsOffered: false, storedOccupationsOffered: true),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.ReadResolved, skillsNow: true, occupationsNow: true)),
-            // Non-empty at import, empty now: the regression.
-            (ReplayTestData.Item(owner, storedSkillsOffered: true, occupationsAtImport: true),
+            // Offered by the stored row, and proposed no longer: the regression.
+            (ReplayTestData.Item(owner, storedSkillsOffered: true, storedOccupationsOffered: true),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.NotFound, skillsNow: false, occupationsNow: false)),
-            (ReplayTestData.Item(owner, storedSkillsOffered: true, occupationsAtImport: true),
+            (ReplayTestData.Item(owner, storedSkillsOffered: true, storedOccupationsOffered: true),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.ReadResolved, skillsNow: true, occupationsNow: true)),
-            (ReplayTestData.Item(owner, storedSkillsOffered: true, occupationsAtImport: false),
+            (ReplayTestData.Item(owner, storedSkillsOffered: true, storedOccupationsOffered: false),
                 ReplayTestData.Processed(CvImportReplaySkillsSection.ReadResolved, skillsNow: true, occupationsNow: false)),
             (ReplayTestData.Item(owner), ReplayTestData.Processed(CvImportReplaySkillsSection.NotFound, false, false)),
             (ReplayTestData.Item(owner), ReplayTestData.Processed(CvImportReplaySkillsSection.Degraded, false, true)),
@@ -177,9 +177,8 @@ public class CvImportReplayRunnerTests
             SkillProposalsNonEmpty: 6,
             OccupationProposalsEmpty: 7,
             OccupationProposalsNonEmpty: 5,
-            SkillTransitions: new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 2),
-            OccupationTransitions: new CvImportReplayTransitionCounts(
-                EmptyToNonEmpty: 2, NonEmptyToEmpty: 1, StayedEmpty: 5, StayedNonEmpty: 2, NoParseRow: 2)));
+            SkillTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 2),
+            OccupationTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 1, NoParseRow: 2)));
     }
 
     [Fact]

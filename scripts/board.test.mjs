@@ -19,6 +19,7 @@ function fake({ cards, state = 'OPEN', fail } = {}) {
   const calls = [];
   let read = 0;
   const gh = (args, input) => {
+    if (args[1] === 'view') return `${state}\n`;
     if (args[0] === 'issue') {
       calls.push(args.join(' '));
       return '';
@@ -56,7 +57,7 @@ test('start sets assignee, wip and Pågår together', async () => {
 test('start adds a missing card and waits for the added-item workflow before it moves it', async () => {
   const { calls, board } = fake({ cards: [null, undefined, 'Senare'] });
   await run(['start', '7'], board);
-  assert.deepEqual(calls, ['add item', edit, 'S=o-Pågår']);
+  assert.deepEqual(calls, [edit, 'add item', 'S=o-Pågår']);
 });
 
 test('start leaves a closed issue alone', async () => {
@@ -70,6 +71,35 @@ test('start says so when the label is set but the card did not move', async () =
   const result = await run(['start', '7'], board);
   assert.equal(result.code, 0);
   assert.match(result.out, /has assignee and wip, but the card did not move: rate limited/);
+});
+
+test('start claims the issue even when the project cannot be read', async () => {
+  const calls = [];
+  const board = createBoard({
+    gh: (args) => {
+      if (args[0] === 'api') throw new Error('missing the project scope');
+      calls.push(args.slice(0, 2).join(' '));
+      return 'OPEN';
+    },
+  });
+  const result = await run(['start', '7'], board);
+  assert.deepEqual(calls, ['issue view', 'issue edit']);
+  assert.match(result.out, /has assignee and wip, but the card did not move/);
+});
+
+test('wait adds no card for a closed issue', async () => {
+  const { calls, board } = fake({ cards: [null], state: 'CLOSED' });
+  assert.match((await run(['wait', '7'], board)).out, /closed/);
+  assert.deepEqual(calls, []);
+});
+
+test('a failed issue read does not tell the session to carry on', async () => {
+  const board = createBoard({
+    gh: () => {
+      throw new Error('Could not resolve to an issue');
+    },
+  });
+  assert.match((await run(['brief', '7'], board)).out, /could not read issue #7/);
 });
 
 test('wait moves the card and keeps wip', async () => {

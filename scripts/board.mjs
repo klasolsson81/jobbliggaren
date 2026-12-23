@@ -81,6 +81,7 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
   // later, so a new card is read until that has happened, or a status set now would be undone.
   async function card(number) {
     let found = issue(number);
+    if (found.state !== 'OPEN') return found;
     if (!found.itemId) {
       graphql(
         `mutation($project:ID!,$content:ID!){
@@ -100,13 +101,16 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
     setField(itemId, project().statusField, { singleSelectOptionId: project().options[column] });
 
   return {
+    // The claim comes first and needs no project access: a board that is down must not leave
+    // the issue free for another session.
     async start(number) {
-      const found = await card(number);
-      if (found.state !== 'OPEN') return `#${number} is closed: nothing changed`;
+      const state = gh(['issue', 'view', String(number), '--repo', `${OWNER}/${REPO}`,
+        '--json', 'state', '--jq', '.state']).trim();
+      if (state !== 'OPEN') return `#${number} is closed: nothing changed`;
       gh(['issue', 'edit', String(number), '--repo', `${OWNER}/${REPO}`,
         '--add-assignee', '@me', '--add-label', 'wip']);
       try {
-        move(found.itemId, 'Pågår');
+        move((await card(number)).itemId, 'Pågår');
       } catch (error) {
         return `#${number} has assignee and wip, but the card did not move: ${reason(error)}`;
       }
@@ -182,7 +186,10 @@ export async function run(argv, board = createBoard()) {
   try {
     return { code: 0, out: await board[command](number, text?.trim()) };
   } catch (error) {
-    return { code: 0, out: `board: could not reach GitHub or the project, carry on (${reason(error)})` };
+    const failed = command === 'brief'
+      ? `could not read issue #${number}, read it with gh before going on`
+      : 'could not reach GitHub or the project, carry on';
+    return { code: 0, out: `board: ${failed} (${reason(error)})` };
   }
 }
 

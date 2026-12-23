@@ -82,12 +82,19 @@ A forgotten Identity migration breaks sign-in without an error at start.
 
 ### 8.1 Following a PR to merge and release
 
-A merge does not wake a session, and auto-merge does not update a branch. Wait with a
-background command that reads the state until the PR is merged or needs something:
+A merge does not wake a session, and auto-merge does not update a branch. When both labels are
+set, run this in the background and do not write a waiting loop of your own. It waits for the
+merge, starts the image build and waits for that too. It ends with one line that says what
+happened:
 
 ```bash
-gh pr view <N> --json state,mergeStateStatus,statusCheckRollup,labels
+node scripts/follow-pr.mjs <N>                # --merge-only: stop at the merge
 ```
+
+Read its first line before you leave it: it names the state it read. It ends with an error when
+the PR needs something, when the build fails, or when GitHub cannot be read three times in a
+row. Fix what it names and start it again. The states it reads (`gh pr view <N> --json
+state,mergeStateStatus,statusCheckRollup,labels`):
 
 | State | What to do |
 |---|---|
@@ -103,8 +110,9 @@ After the merge:
 
 1. Close the issue if it is still open. The squash commit often drops `Closes #N`. Remove
    `wip`.
-2. Build the images: `gh workflow run release-images.yml`. There is no push trigger, and the
-   hourly schedule is often dropped. Running it twice does no harm.
+2. The images are built by the script above. After a merge it did not follow, start the build:
+   `gh workflow run release-images.yml`. There is no push trigger, and the hourly schedule is
+   often dropped. Running it twice does no harm.
 3. The box applies the release by itself within about an hour. If the PR changed the compose
    file or a systemd unit, the box's checkout must be advanced first: `vps-deploy-stack.md`
    §3b, and §3c for an Identity migration.

@@ -471,6 +471,9 @@ jobs:
       - name: priority board script (fake gh)
         run: node --test scripts/board.test.mjs
 
+      - name: follow a PR to its release (fake gh)
+        run: node --test scripts/follow-pr.test.mjs
+
       # Which checks a change may skip, and which skips `ci` accepts.
       - name: ci-scope (fixtures)
         run: bash .github/scripts/ci-scope.test.sh

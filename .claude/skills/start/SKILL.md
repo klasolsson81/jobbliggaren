@@ -58,7 +58,8 @@ sign-in to Chrome. Then go on without waiting.
   final check in §9.6.
 - New or larger UI: send screenshots and wait for his yes before `automerge`. Do
   everything else meanwhile.
-- Follow the PR to merge, verify the release and check it live.
+- Follow the PR to merge with `node scripts/follow-pr.mjs <PR>` in the background, which also
+  builds the release. Then verify the release and check it live.
 - Clean up (§9.4) and drop `wip`. Save a memory only if it changes what a later
   session does.
 - Final report to Klas, at most ten lines: what users now get, what you decided,

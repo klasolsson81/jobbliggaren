@@ -2076,7 +2076,7 @@ ADR 0166 remains **Accepted** for D1–D11 for the page, and for the sitemap, th
 
 ## Amendment 2026-12-23 (#2394, ADR 0190 D1 item 4) — the D10 re-take for the catalogue's public filters: trigger 12
 
-D1–D11 and the earlier amendments stand and nothing above is rewritten. `/lediga-jobb` takes the six filters `/junior` has: kommun, län, distans, yrkesgrupp, anställningsform and omfattning, one value each. Trigger 12 names "a filter, sort, search or place parameter on the catalogue", so it fires and the conclusion is withdrawn for the catalogue until it is taken again here. The job page, the sitemap, the related section, the application link and the junior list keep theirs. **The text is proposed until Klas has approved it and `security-auditor` has signed it.** Sentences marked **[K]** are the controller's to decide.
+D1–D11 and the earlier amendments stand and nothing above is rewritten. `/lediga-jobb` takes the six filters `/junior` has: kommun, län, distans, yrkesgrupp, anställningsform and omfattning, one value each. Trigger 12 names "a filter, sort, search or place parameter on the catalogue", so it fires and the conclusion is withdrawn for the catalogue until it is taken again here. The job page, the sitemap, the related section, the application link and the junior list keep theirs. Sentences marked **[K]** are controller decisions, which Klas approved in the sign-off below.
 
 **What does not change.** The row keeps its six members. Its content is read live through `JobAdPublication.IsListed`. Membership, order and count still come from the listed-ad snapshot within its bound, and so do the new option counts. There is no free text (K3), no sort, and no filter, option or count by employer.
 
@@ -2111,5 +2111,10 @@ D1–D11 and the earlier amendments stand and nothing above is rewritten. `/ledi
 
 **Sign-off**
 
-**Controller approval:** not given yet.
-**Signature:** not given yet.
+**Controller approval:** Klas Olsson, 2026-12-23. Asked whether he approves the look of the page, that the three occupation groups cannot be filtered on, and the texts of this amendment and of the ninth DPIA addendum, so that the filters go to production, he answered: "Ja, jag godkänner".
+
+**Signature:** `security-auditor`, 2026-12-23, on PR [#2511](https://github.com/klasolsson81/jobbliggaren/pull/2511) at `7f2819c2a` plus the text changes and test pins in her report: signs this amendment for the catalogue's six filters with the three groups withheld, read with the ninth addendum to DPIA #456 §8-B, and renews her earlier signatures for the scopes this change leaves alone. It does not cover the Amendment 2026-10-11 (Art. 9), which remains the controller's decision; that finding keeps its grade. It lapses with any D10 trigger that fires after it.
+
+Her conditions for the signature were the text changes in this amendment, Klas's yes, the ninth addendum in place, and tests for all three groups with `ci` green. All were met on 2026-12-23, with `ci` green at `643f1f48d`.
+
+ADR 0166 remains **Accepted**. This amendment is **Accepted**: approved by Klas and signed by `security-auditor` 2026-12-23.

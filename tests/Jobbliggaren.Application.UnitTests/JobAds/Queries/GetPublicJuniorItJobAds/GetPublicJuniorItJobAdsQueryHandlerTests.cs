@@ -393,11 +393,11 @@ public class GetPublicJuniorItJobAdsQueryHandlerTests
         var page = (await HandleAsync()).ShouldBeOfType<PublicJuniorItJobAdsPage.Available>();
 
         page.Rows.Items.ShouldBe([
-            new PublicJuniorItJobAdDto(
+            new PublicJobAdListRowDto(
                 named.Id, "Junior utvecklare", "Exempelbolaget AB", "Stockholm", "Stockholms län", named.PublishedAt, Now.AddDays(10)),
-            new PublicJuniorItJobAdDto(
+            new PublicJobAdListRowDto(
                 drifted.Id, "Trainee", "Exempelbolaget AB", null, "Västra Götalands län", drifted.PublishedAt, null),
-            new PublicJuniorItJobAdDto(
+            new PublicJobAdListRowDto(
                 unplaced.Id, "Praktikant", "Exempelbolaget AB", null, null, unplaced.PublishedAt, null),
         ]);
     }

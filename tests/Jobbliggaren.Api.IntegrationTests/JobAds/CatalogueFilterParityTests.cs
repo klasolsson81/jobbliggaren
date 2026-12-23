@@ -16,7 +16,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 
 /// <summary>
 /// #2394 — the public catalogue filters its snapshot in memory, while <c>/jobb</c> and <c>/junior</c> filter in SQL. This
-/// holds the two equal on Postgres: for every combination of the six axes, the same ads in the same order, the same count
+/// holds the two equal on Postgres: for every combination of the six axes, in both orders (#2513), the same ads in the same order, the same count
 /// and the same count behind every option. A rule changed in <c>JobAdSearchComposition</c> and not in
 /// <c>ListedJobAdFilterIndex</c>, or the other way round, turns it red.
 /// </summary>
@@ -28,6 +28,9 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 public sealed class CatalogueFilterParityTests(SharedPostgresFixture postgres) : IAsyncLifetime
 {
     private static readonly DateTimeOffset Now = new(2026, 12, 23, 12, 0, 0, TimeSpan.Zero);
+
+    /// <summary>Inside the snapshot's age bound, and the last instant of one group of the seeded ads.</summary>
+    private static readonly DateTimeOffset Later = Now.AddMinutes(6);
 
     private static readonly (string? Kommun, string? Lan)[] Places =
         [("mun_a", "reg_a"), ("mun_b", "reg_a"), ("mun_c", "reg_b"), (null, "reg_b"), (null, null)];
@@ -77,18 +80,29 @@ public sealed class CatalogueFilterParityTests(SharedPostgresFixture postgres) :
 
         foreach (var filter in Filters())
         {
-            var expected = await CatalogueFilterInSql.SelectAsync(db, filter, Now, skip: 1, take: 7, Ct);
+            // Once at the read's instant and once when some ads have ended since, in each order.
+            foreach (var (sortBy, now) in new[]
+                     {
+                         (JobAdSortBy.PublishedAtDesc, Now), (JobAdSortBy.ExpiresAtAsc, Now),
+                         (JobAdSortBy.PublishedAtDesc, Later), (JobAdSortBy.ExpiresAtAsc, Later),
+                     })
+            {
+                var view = $"{filter} {sortBy} {now:HH:mm}";
+                var expected = await CatalogueFilterInSql.SelectAsync(db, filter, sortBy, now, skip: 1, take: 7, Ct);
 
-            var actual = snapshot.Select(filter, skip: 1, take: 7);
+                var actual = snapshot.Select(filter, sortBy, now, skip: 1, take: 7);
 
-            actual.Count.ShouldBe(expected.Count, filter.ToString());
-            actual.Ids.ShouldBe(expected.Ids, filter.ToString());
-            Sorted(actual.Options).ShouldBe(Sorted(expected.Options), filter.ToString());
-            if (actual.Count > 0 && actual.Count < snapshot.Count)
-                narrowed++;
+                actual.Count.ShouldBe(expected.Count, view);
+                actual.Ids.ShouldBe(expected.Ids, view);
+                Sorted(actual.Options).ShouldBe(Sorted(expected.Options), view);
+                if (actual.Count > 0 && actual.Count < snapshot.Count)
+                    narrowed++;
+            }
         }
 
-        narrowed.ShouldBeGreaterThan(50, "most combinations narrow the list without emptying it, or this compares nothing");
+        snapshot.Select(PublicJobAdFilter.None, JobAdSortBy.ExpiresAtAsc, Later, 0, 1).Count
+            .ShouldBeInRange(1, snapshot.Count - 1, "some ads, and not all, have ended by then");
+        narrowed.ShouldBeGreaterThan(200, "most combinations narrow the list without emptying it, or this compares nothing");
     }
 
     private static IEnumerable<PublicJobAdFilter> Filters() =>
@@ -121,12 +135,14 @@ public sealed class CatalogueFilterParityTests(SharedPostgresFixture postgres) :
                     worktimeExtentConceptId: worktimeExtent,
                     organizationNumber: null,
                     remote: remote),
-                Now.AddMinutes(-++minutes)));
+                Now.AddMinutes(-++minutes),
+                // Shared last instants and ads without one, out of step with the publication dates.
+                minutes % 4 == 0 ? null : Now.AddMinutes(minutes % 7 * 3)));
         await db.SaveChangesAsync(Ct);
         db.ChangeTracker.Clear();
     }
 
-    private JobAd Imported(JobAdFacets facets, DateTimeOffset publishedAt)
+    private JobAd Imported(JobAdFacets facets, DateTimeOffset publishedAt, DateTimeOffset? expiresAt)
     {
         var externalId = TestIds.ExternalId();
         return JobAd.Import(
@@ -139,7 +155,7 @@ public sealed class CatalogueFilterParityTests(SharedPostgresFixture postgres) :
             facets: facets,
             declaredContacts: [],
             publishedAt: publishedAt,
-            expiresAt: null,
+            expiresAt: expiresAt,
             clock: _clock,
             applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
     }

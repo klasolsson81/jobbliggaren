@@ -10,14 +10,12 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetPublicJuniorItJobAds;
 
 /// <summary>
-/// Pins the junior IT list's answer (ADR 0186) and its question (#2297). Every public instance property of the answer
+/// Pins the junior IT list's answer (ADR 0186) and its question (#2297); the row is pinned by
+/// <c>PublicJobAdListRowDtoContractTests</c>. Every public instance property of the answer
 /// reaches an unauthenticated response, so each set is exhaustive rather than a list of banned names.
 /// </summary>
-public class PublicJuniorItJobAdDtoContractTests
+public class PublicJuniorItJobAdsPageContractTests
 {
-    private static readonly string[] RowProperties =
-        ["Id", "Title", "CompanyName", "MunicipalityName", "RegionName", "PublishedAt", "ExpiresAt"];
-
     private static readonly string[] OptionProperties = ["ConceptId", "Name", "Count"];
 
     private static readonly string[] OptionsProperties =
@@ -29,13 +27,6 @@ public class PublicJuniorItJobAdDtoContractTests
             .Order(StringComparer.Ordinal)];
 
     private static Type TypeOf(Type owner, string property) => owner.GetProperty(property)!.PropertyType;
-
-    [Fact]
-    public void PublicJuniorItJobAdDto_SurfacesExactlyTheseSevenProperties() =>
-        PropertiesOf(typeof(PublicJuniorItJobAdDto)).ShouldBe(
-            [.. RowProperties.Order(StringComparer.Ordinal)],
-            "never the description or an excerpt, the link to Arbetsförmedlingen, a concept id, the org.nr or the raw "
-            + "payload.");
 
     [Fact]
     public void PublicJuniorItOptionDto_SurfacesExactlyTheseThreeProperties()
@@ -64,7 +55,7 @@ public class PublicJuniorItJobAdDtoContractTests
     {
         PropertiesOf(typeof(PublicJuniorItJobAdsPage.Available)).ShouldBe(["FloorHolds", "Options", "Rows"]);
 
-        TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Rows").ShouldBe(typeof(PagedResult<PublicJuniorItJobAdDto>));
+        TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Rows").ShouldBe(typeof(PagedResult<PublicJobAdListRowDto>));
         TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "Options").ShouldBe(typeof(PublicJobAdOptionsDto));
         TypeOf(typeof(PublicJuniorItJobAdsPage.Available), "FloorHolds")
             .ShouldBe(typeof(bool), "only the floor's outcome reaches the wire, never a count per employer");

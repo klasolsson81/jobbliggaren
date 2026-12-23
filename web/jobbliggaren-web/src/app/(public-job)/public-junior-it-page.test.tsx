@@ -152,7 +152,7 @@ describe("the junior IT list page", () => {
     expect(link).not.toHaveAttribute("data-next-link");
     expect(within(rows[0]!).getByText(SENTINEL_COMPANY)).toBeInTheDocument();
     expect(rows[0]!.querySelectorAll("time")).toHaveLength(2);
-    expect(rows[0]!.textContent).toContain(sv.publicjob.junior.lastApplication);
+    expect(rows[0]!.textContent).toContain(sv.publicjob.catalogue.lastApplication);
     expect(rows[1]!.querySelectorAll("time")).toHaveLength(1);
   });
 

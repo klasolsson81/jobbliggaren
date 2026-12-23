@@ -24,6 +24,7 @@ const MAXIMAL: PublicCatalogueQuery = {
   employmentType: "empl_aaa_bbb",
   worktimeExtent: "work_aaa_bbb",
   remote: true,
+  sortBy: "ExpiresAtAsc",
   filterForm: true,
   page: 3,
 };
@@ -52,9 +53,9 @@ const FORM_KEYS: ReadonlySet<string> = new Set(
 const EMITTED: ReadonlySet<string> = new Set([...HREF_KEYS, ...FORM_KEYS]);
 
 describe("/lediga-jobb key inventory — an edge-log verdict per emitted query key", () => {
-  it("emits the axes, distans, sida and filter from its writer, and all but sida from its form", () => {
-    expect([...HREF_KEYS]).toEqual([...FILTER_AXES, "distans", "sida", "filter"]);
-    expect([...FORM_KEYS].sort()).toEqual([...FILTER_AXES, "distans", "filter"].sort());
+  it("emits the axes, distans, sortBy, sida and filter from its writer, and all but sida from its form", () => {
+    expect([...HREF_KEYS]).toEqual([...FILTER_AXES, "distans", "sortBy", "sida", "filter"]);
+    expect([...FORM_KEYS].sort()).toEqual([...FILTER_AXES, "distans", "sortBy", "filter"].sort());
   });
 
   it("gives every emitted key a verdict, /jobb's own for all but sida and filter, and keeps none for a key it does not emit", () => {

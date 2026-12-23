@@ -468,3 +468,9 @@ ADR 0186 remains **Accepted**.
 **7. What does not change.** The seven-member row; the policy `public-job-ad-junior-it` and its bucket, which bounds one address's rate, now with a route bulkhead beside it (ADR 0190's Amendment 2026-12-06, item 3); the signed-in hop's mechanism (the Amendment 2026-11-21), whose key set item 6 and ADR 0018's Amendment 2026-12-06 record; and the registry's other entries.
 
 ADR 0186 remains **Accepted**.
+
+## Amendment 2026-12-23 (#2513, ADR 0176) — the junior row is shared with the catalogue
+
+`PublicJuniorItJobAdDto` is replaced by `PublicJobAdListRowDto`, the same seven members, because `/lediga-jobb` now shows the last application day too. The two lists also share their orders (`PublicJobAdListOrders`), the row component and the form. The wire, the page's content and the read are unchanged. ADR 0166's trigger 21 still names the seven.
+
+ADR 0186 remains **Accepted**.

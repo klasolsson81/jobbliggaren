@@ -94,8 +94,8 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
         foreach (var row in rows)
         {
             row.EnumerateObject().Select(p => p.Name).ShouldBe(
-                ["id", "title", "companyName", "municipalityName", "regionName", "publishedAt"], ignoreOrder: true,
-                "six values and nothing else: no description, no link to Arbetsförmedlingen, no deadline");
+                ["id", "title", "companyName", "municipalityName", "regionName", "publishedAt", "expiresAt"], ignoreOrder: true,
+                "seven values and nothing else: no description, no link to Arbetsförmedlingen");
             LowerCaseGuid.IsMatch(row.GetProperty("id").GetString()!).ShouldBeTrue();
         }
         rows.Select(r => r.GetProperty("id").GetString()).ShouldContain(listed.ToString("D"));
@@ -197,6 +197,33 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
             .ShouldBe([(VanligAnstallning, 1)]);
     }
 
+    [Fact]
+    public async Task The_order_by_last_day_answers_the_soonest_first_with_the_day_on_the_row()
+    {
+        await using var host = WithoutTheTimer();
+        using var client = host.CreateClient();
+        var soon = await ImportAsync(host, expiresAt: _clock.UtcNow.AddMinutes(1));
+        await SampleAsync(host);
+
+        var response = await client.GetAsync($"{Route}?page=1&sortBy=ExpiresAtAsc", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct));
+        var days = body.RootElement.GetProperty("rows").GetProperty("items").EnumerateArray()
+            .Select(r => (Id: r.GetProperty("id").GetGuid(), Day: r.GetProperty("expiresAt")))
+            .Select(r => (r.Id, Day: r.Day.ValueKind == JsonValueKind.Null ? DateTimeOffset.MaxValue : r.Day.GetDateTimeOffset()))
+            .ToList();
+        days.Select(d => d.Id).ShouldContain(soon);
+        days.Select(d => d.Day).ShouldBeInOrder();
+    }
+
+    [Theory]
+    [InlineData("Relevance")]
+    [InlineData("ExpiresAtDesc")]
+    [InlineData("nope")]
+    public Task An_order_the_list_does_not_offer_is_a_400_and_no_store(string sortBy) =>
+        IsA400WithNoStoreAsync($"?page=1&sortBy={sortBy}");
+
     [Theory]
     [InlineData("municipality", "zzzz_zzz_zzz")]
     [InlineData("region", "zzzz_zzz_zzz")]
@@ -284,7 +311,8 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
     private static Task SampleAsync(WebApplicationFactory<Program> host) =>
         host.Services.GetRequiredService<IListedJobAdSnapshotSampler>().SampleAsync(Ct);
 
-    private async Task<Guid> ImportAsync(WebApplicationFactory<Program> host, Func<JobAd, Result>? then = null)
+    private async Task<Guid> ImportAsync(
+        WebApplicationFactory<Program> host, Func<JobAd, Result>? then = null, DateTimeOffset? expiresAt = null)
     {
         using var scope = host.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -299,7 +327,7 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
             facets: TestFacets.None,
             declaredContacts: [],
             publishedAt: _clock.UtcNow.AddDays(-3),
-            expiresAt: null,
+            expiresAt: expiresAt,
             clock: _clock,
             applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
         db.JobAds.Add(jobAd);

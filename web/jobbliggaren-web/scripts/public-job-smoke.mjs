@@ -556,7 +556,7 @@ try {
     assert.equal(jsonLdBlocks(res.body).length, 0, "no structured data on a list page");
     const calls = catalogueCalls();
     assert.equal(calls.length, 1, "one read, shared by the metadata and the page");
-    assert.equal(new URL(calls[0].path, "http://stub").searchParams.toString(), "page=1");
+    assert.equal(new URL(calls[0].path, "http://stub").searchParams.toString(), "sortBy=PublishedAtDesc&page=1");
     assert.equal(calls[0].headers["x-forwarded-for"], CLIENT_IP);
     assert.equal(calls[0].headers.cookie, undefined);
     assert.equal(calls[0].headers.authorization, undefined);
@@ -595,7 +595,7 @@ try {
     assert.equal(res.status, 200);
     assert.match(res.body, /<link rel="canonical" href="[^"]*\/lediga-jobb\?sida=2"/);
     assert.match(res.body, /<title>Lediga jobb – sida 2/);
-    assert.deepEqual(catalogueCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()), ["page=2"]);
+    assert.deepEqual(catalogueCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()), ["sortBy=PublishedAtDesc&page=2"]);
   });
 
   await check("an unknown parameter is ignored and kept out of the canonical", async () => {
@@ -663,12 +663,12 @@ try {
       .filter((option) => option.count > 0);
     for (const option of offered) assert.ok(form[1].includes(`value="${option.conceptId}"`), option.name);
     assert.ok(!form[1].includes(CATALOGUE_EMPTY_PLACE.conceptId), "a kommun with no ad is left out");
-    assert.doesNotMatch(form[1], /name="sortBy"/);
+    assert.match(form[1], /name="sortBy"/);
     const bytes = Buffer.from(res.body);
     console.log(`       (document size of /lediga-jobb?filter=on: ${bytes.length} bytes, ${gzipSync(bytes).length} gzipped)`);
   });
 
-  await check("a filtered catalogue view is noindex and follow with no canonical, and passes the filter and nothing else to the API", async () => {
+  await check("a filtered catalogue view is noindex and follow with no canonical, and passes the filter, the order and nothing else to the API", async () => {
     catalogue.mode = "ok";
     seen.length = 0;
     const res = await get(origin, `/lediga-jobb?${CATALOGUE_EVERY_AXIS}&distans=on&sida=2&q=x&employer=5560125790&sortBy=ExpiresAtAsc`);
@@ -679,12 +679,27 @@ try {
     assert.doesNotMatch(res.body, /<meta property="og:url"/);
     assert.deepEqual(
       catalogueCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()),
-      [`page=2&${CATALOGUE_EVERY_AXIS}&remote=true`]
+      [`sortBy=ExpiresAtAsc&page=2&${CATALOGUE_EVERY_AXIS}&remote=true`]
     );
     const head = /<head>([\s\S]*?)<\/head>/.exec(res.body)?.[1] ?? "";
     for (const tag of head.match(/<(title|meta)[^>]*>[^<]*/g) ?? []) {
       assert.ok(!tag.includes(CATALOGUE_OPTIONS.municipalities[0].name), tag);
     }
+  });
+
+  await check("the catalogue by last application day is noindex with no canonical, carries its form, and shows the day on the rows (#2513)", async () => {
+    catalogue.mode = "ok";
+    seen.length = 0;
+    const res = await get(origin, "/lediga-jobb?sortBy=ExpiresAtAsc");
+    assert.equal(res.status, 200);
+    assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
+    assert.doesNotMatch(res.body, /<link rel="canonical"/);
+    assert.match(res.body, /<option value="ExpiresAtAsc" selected=""/);
+    assert.match(res.body, /Sista ansökningsdag (<!-- -->)?<b><time dateTime="2026-12-10T22:59:59\+00:00">10 dec\. 2026<\/time>/i);
+    assert.deepEqual(
+      catalogueCalls().map((c) => new URL(c.path, "http://stub").searchParams.toString()),
+      ["sortBy=ExpiresAtAsc&page=1"]
+    );
   });
 
   await check("sida=1 on a filtered catalogue view is a 308 to the same view without it, with no read", async () => {
@@ -701,6 +716,7 @@ try {
     for (const [query, reads] of [
       ["?distans=true", 0],
       ["?filter=x", 0],
+      ["?sortBy=Relevance", 0],
       ["?municipality=G%C3%B6teborg", 0],
       [`?municipality=${CATALOGUE_KOMMUN}&municipality=${CATALOGUE_KOMMUN}`, 0],
       ["?occupationGroup=okand_grupp", 1],

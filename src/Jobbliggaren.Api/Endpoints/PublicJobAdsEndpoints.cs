@@ -66,7 +66,8 @@ public static class PublicJobAdsEndpoints
         // 503, as for the sitemap.
         group.MapGet("/catalogue", async (
                 int page, string? municipality, string? region, string? occupationGroup, string? employmentType,
-                string? worktimeExtent, HttpContext http, IMediator mediator, CancellationToken ct, bool remote = false) =>
+                string? worktimeExtent, HttpContext http, IMediator mediator, CancellationToken ct, bool remote = false,
+                JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc) =>
             {
                 var filter = new PublicJobAdFilter(
                     Municipality: municipality,
@@ -75,7 +76,7 @@ public static class PublicJobAdsEndpoints
                     OccupationGroup: occupationGroup,
                     EmploymentType: employmentType,
                     WorktimeExtent: worktimeExtent);
-                var answer = await mediator.Send(new GetPublicJobAdCatalogueQuery(filter, page), ct);
+                var answer = await mediator.Send(new GetPublicJobAdCatalogueQuery(filter, sortBy, page), ct);
                 switch (answer)
                 {
                     case PublicJobAdCataloguePage.Available available:

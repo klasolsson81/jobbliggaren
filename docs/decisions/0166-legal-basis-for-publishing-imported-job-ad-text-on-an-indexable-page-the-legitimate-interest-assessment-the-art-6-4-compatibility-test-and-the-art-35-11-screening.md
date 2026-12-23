@@ -2121,7 +2121,7 @@ ADR 0166 remains **Accepted**. This amendment is **Accepted**: approved by Klas 
 
 ## Amendment 2026-12-23 (#2513) — the D10 re-take for the catalogue's last application day and its second order: triggers 10 and 12
 
-D1–D11 and the earlier amendments stand and nothing above is rewritten. Each row of `/lediga-jobb` shows the ad's last application day, and the list can be ordered by it, as `/junior`'s can. Trigger 10 names "a catalogue row member outside the six" and trigger 12 "a sort", so both fire, and the conclusion is withdrawn for the catalogue until it is taken again here. The job page, the sitemap, the related section, the application link and the junior list keep theirs. Sentences marked **[K]** are controller decisions.
+D1–D11 and the earlier amendments stand and nothing above is rewritten. Each row of `/lediga-jobb` shows the ad's last application day, and the list can be ordered by it, as `/junior`'s can. Trigger 10 names "a catalogue row member outside the six" and trigger 12 "a sort", so both fire, and the conclusion is withdrawn for the catalogue until it is taken again here. The job page, the sitemap, the related section, the application link and the junior list keep theirs.
 
 **What changes.**
 - The row has a seventh member, `expiresAt`: the day the source stops publishing the ad, which the page labels "Sista ansökningsdag". It is the same type as `/junior`'s row. The job page already shows the value, and so does `/junior` for its ads.
@@ -2135,7 +2135,11 @@ D1–D11 and the earlier amendments stand and nothing above is rewritten. Each r
 - **W1: unchanged.** A date is not free text.
 - **W2: unchanged.** The order puts no employer forward: it reads one date and nothing about who advertises. Every view in the second order is `noindex, follow` with no canonical, and the rows stay in the `data-nosnippet` block.
 - **W4: unchanged.** Title, description and preview carry no row, no date, no count and no chosen order.
-- **W5: unchanged in kind.** With the date on the row, a reader who saw an ad and later misses it can tell that it left before its last day. The job page has shown the same date since S2, and so gives the same inference. An early departure has several causes: the employer or the source withdraws ads before their last day, and nothing on the page says which cause it was. An erased ad is absent from the page at once, and a count can hold it for at most 15 minutes, as before.
+- **W5: unchanged in kind, and cheaper.** What the change adds:
+  1. The last day of every listed ad can be read in one walk of the catalogue. Before, it took one job-page read per ad, except for the ads on `/junior`. A reader who saw an ad and later misses it can tell that it left before its last day, and a saved copy of the list allows the same comparison later.
+  2. Ads that reached their last day no longer leave a gap on a page. A page with fewer rows than its count calls for therefore means that an ad left early, for whatever reason, since the snapshot's read.
+
+  What does not change: an early departure alone is not the signal, because employers also end ads early (the Amendment 2026-11-19). Nothing on the site says which cause it was, and an ended and an erased ad give the identical 410. Only a drop that is early relative to Arbetsförmedlingen carries the signal. An erased ad is absent from its page at once, and a count can hold it for at most 15 minutes. Leaving the ended ads in would empty the first pages of the second order every night and would not remove the inference. Erasures to 2026-12-07: 0. R-842-9 stays Med × Med. *Left:* the inference.
 
 **What a visitor's choice reveals.** An order says nothing about the person who chose it. The edge keeps `sortBy` in its log lines with the verdict it has for `/jobb` and `/junior`, pinned by `public-catalogue-edge-log-inventory.test.ts`.
 
@@ -2147,11 +2151,15 @@ D1–D11 and the earlier amendments stand and nothing above is rewritten. Each r
 
 **D7: no change** to the notice or the policy: neither names the row's values or the list's order.
 
+**D8: a tenth addendum to DPIA #456 §8-B,** and not a new full DPIA. The third addendum says that the catalogue carries no deadline and no sort, and the ninth that the row keeps its six values. Neither is true from the merge. R-842-9 stays Med × Med and R-842-10 Low × Med. No prior consultation with IMY is owed.
+
 **D11: not taken again.** The change publishes no ad, name or text that the catalogue does not already list.
 
 **D10. In trigger 10,** "outside the six" is replaced by *outside the seven of `PublicJobAdListRowDto` (`id`, `title`, `companyName`, `municipalityName`, `regionName`, `publishedAt`, `expiresAt`)*. The rest of trigger 10 stands. Trigger 15 keeps the related row's six.
 
-**D10. Trigger 12,** as #2394 wrote it, keeps its words except these: "a sort" is replaced by *an order other than newest first and earliest last application day first*, and "a view with a chosen filter or `filter=on`" by *a view with a chosen filter, `filter=on` or an order other than newest first*. Triggers 1, 11 and 21 were read and do not fire: no new page, content still read live, and the junior row's seven are the same.
+**D10. Trigger 12 is replaced by:** *Catalogue membership, order, count or an option's count from anything other than the listed-ad snapshot that serves the sitemap, within its bound, less the ads whose last publication day in that snapshot has passed at the request. Also any of these: an order other than newest first and earliest last application day first; a search; a filter on the catalogue beyond kommun, län, distans, yrkesgrupp, anställningsform and omfattning with one value each; an option, a count, a filter or an order by employer; a filter or an option for Personliga assistenter, Elevassistenter or Behandlingsassistenter och socialpedagoger m.fl., or a group taken out of `OccupationGroupsWithoutPublicFilter`; a view with a chosen filter, `filter=on` or an order other than newest first that is not `noindex`, has a canonical or is in the sitemap; a chosen value or order in the page's title, meta, OpenGraph or Twitter tags, in a store, in an analytics event or in a log, except a key that the edge keeps in its log lines under the verdict recorded for it on 2026-12-23. A place or an occupation as a path is a new public page, which is trigger 1.* The exception for the edge log states what #2394 already accepted, and widens nothing.
+
+Triggers 1, 8, 9, 11, 15, 21 and 22 were read and do not fire: no new page; the sitemap still gets ids only, from the same snapshot; content is still read live; the related row keeps its six members and the junior row its seven; and the junior list's read is unchanged.
 
 **Sign-off**
 

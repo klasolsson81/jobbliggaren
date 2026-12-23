@@ -58,6 +58,7 @@ import {
   readCvProposalKindsAction,
 } from "./match-preferences";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
+import { rememberCriteriaList } from "@/lib/api/criteria-list-memo";
 
 type UpdateInput = Parameters<typeof updateMatchPreferencesAction>[0];
 
@@ -434,6 +435,26 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
     });
     expect(revalidatePathMock).toHaveBeenCalledWith("/mina-sidor");
     expect(revalidatePathMock).toHaveBeenCalledWith("/oversikt");
+  });
+
+  it.each([
+    ["a saved write", async () => new Response(null, { status: 204 })],
+    [
+      "a write whose answer was lost",
+      async () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+  ])("drops the kept list of Branschbevakningar after %s (ADR 0209)", async (_name, answer) => {
+    const read = vi.fn(async () => ({ kind: "ok" as const, data: [] }));
+    await rememberCriteriaList("sess-current", read);
+    read.mockClear();
+    authedFetchMock.mockImplementation(answer);
+
+    await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } });
+
+    await rememberCriteriaList("sess-current", read);
+    expect(read).toHaveBeenCalledTimes(1);
   });
 
   it("sends occupations without the years key when the caller leaves it out", async () => {

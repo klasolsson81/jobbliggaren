@@ -127,7 +127,8 @@ export default async function OversiktRoute({
     // lazy klient-side — samma CTO-dom som `getCompanyWatches` ovan.
     //
     // Rutten bär en EGEN rate-limit-hink (`CompanyWatchCriteriaList`, 5 burst / 3 per minut),
-    // inte `MeListRead`, så den här sidan lägger noll tokens på den delade hinken.
+    // inte `MeListRead`, så den här sidan lägger noll tokens på den delade hinken. Ett besök inom
+    // minuten får listan som sessionen redan har (ADR 0209), så tät navigering tömmer inte hinken.
     getCompanyWatchCriteria(),
   ]);
 

@@ -66,9 +66,8 @@ describe("jobSeekerProfileSchema", () => {
     preferredMunicipalities: [],
     preferredRemote: false,
     preferredEmploymentTypes: [],
-    // STEG 3 / ADR 0079 — kompetens-axeln + erfarenhet (required; nullable int).
+    // STEG 3 / ADR 0079 — kompetens-axeln (required).
     preferredSkills: [],
-    experienceYears: null,
     // exp-per-occ (ADR 0079-amendment PR-4) — per-occupation experience overlay.
     preferredOccupationExperience: [],
   };
@@ -86,10 +85,12 @@ describe("jobSeekerProfileSchema", () => {
     }
   });
 
-  it("accepts a stated experienceYears integer", () => {
-    expect(
-      jobSeekerProfileSchema.safeParse({ ...valid, experienceYears: 5 }).success
-    ).toBe(true);
+  it("accepts a payload that still carries the general years, and drops them (#2516)", () => {
+    for (const experienceYears of [5, null]) {
+      const result = jobSeekerProfileSchema.safeParse({ ...valid, experienceYears });
+      expect(result.success).toBe(true);
+      if (result.success) expect("experienceYears" in result.data).toBe(false);
+    }
   });
 
   it("accepts a per-occupation experience overlay (years int and null)", () => {

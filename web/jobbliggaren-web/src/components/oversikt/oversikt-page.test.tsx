@@ -59,7 +59,6 @@ const baseProfile: JobSeekerProfileDto = {
   preferredRemote: false,
   preferredEmploymentTypes: [],
   preferredSkills: [],
-  experienceYears: null,
   preferredOccupationExperience: [],
 };
 

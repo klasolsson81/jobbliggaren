@@ -213,9 +213,7 @@ describe("MatchSetupRailModal — ett save på slutet → Klart-läget", () => {
     await user.click(screen.getByRole("button", { name: "Spara dina val" }));
 
     await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
-    // Defect (a), ADR 0147: the rail edits no "Antal års erfarenhet", so its write carries no
-    // `experience` part and the server keeps what is stated. Strict: an `experience` key, even
-    // undefined, fails.
+    // Strict: the rail writes these four parts and no other key, not even an undefined one.
     expect(updateMock.mock.calls[0]![0]).toStrictEqual({
       occupations: {
         preferredOccupationGroups: ["grp_backend"],

@@ -226,6 +226,7 @@ export function ChipList<T extends Option>({
               else buttons.current.delete(item.conceptId);
             }}
             label={item.label}
+            detail={item.detail}
             onRemove={() => {
               beforeRemove(ids, item.conceptId, focusAfterLast);
               onRemove(item);

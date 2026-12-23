@@ -649,8 +649,7 @@ export function MatchSetupRailModal({
       draftOccupationExperience,
       draftOccupations
     );
-    // The four parts the rail edits, in one write. It carries no `experience`, so a stated
-    // "Antal års erfarenhet" is left as stored (ADR 0147 D5, defect (a)).
+    // All four parts, in one write (ADR 0147).
     const preferences = {
       occupations: {
         preferredOccupationGroups: [...draftOccupations],

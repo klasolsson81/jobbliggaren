@@ -15,7 +15,6 @@ export function hasSavedMatchingChoices(profile: JobSeekerProfileDto): boolean {
     profile.preferredRegions.length > 0 ||
     profile.preferredMunicipalities.length > 0 ||
     profile.preferredRemote ||
-    profile.preferredEmploymentTypes.length > 0 ||
-    profile.experienceYears !== null
+    profile.preferredEmploymentTypes.length > 0
   );
 }

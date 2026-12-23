@@ -6,7 +6,6 @@
 
 import {
   type ReactNode,
-  type RefObject,
   useId,
   useLayoutEffect,
   useMemo,
@@ -31,7 +30,6 @@ import {
   recordFromOccupationExperience,
   toggle,
   type EmploymentTypesValue,
-  type ExperienceValue,
   type LocationsValue,
   type OccupationsValue,
   type PartValue,
@@ -39,7 +37,6 @@ import {
 } from "./match-preferences-shared";
 import { OccupationSection } from "./occupation-section";
 import { SkillSection } from "./skill-section";
-import { ExperienceField } from "./experience-field";
 import { FacetSection } from "./facet-section";
 import { RegionMunicipalityCascade } from "./region-municipality-cascade";
 
@@ -77,8 +74,6 @@ export function MatchPreferencesDialog(props: MatchPreferencesDialogProps) {
       return <LocationsDialog {...props} value={value} />;
     case "employmentTypes":
       return <EmploymentTypesDialog {...props} value={value} />;
-    case "experience":
-      return <ExperienceDialog {...props} value={value} />;
   }
 }
 
@@ -272,40 +267,6 @@ function EmploymentTypesDialog({
   );
 }
 
-function ExperienceDialog({
-  open,
-  onOpenChange,
-  onCloseAutoFocus,
-  value,
-  onSave,
-}: PartDialogProps<ExperienceValue>) {
-  const t = useTranslations("settings");
-  const titleId = useId();
-  const [years, setYears] = useState(value.years);
-  const fieldRef = useRef<HTMLInputElement | null>(null);
-
-  return (
-    <PartDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      onCloseAutoFocus={onCloseAutoFocus}
-      title={t("matchPrefs.experience.label")}
-      titleId={titleId}
-      saveLabel={t("matchPrefs.dialog.saveExperience")}
-      wide={false}
-      focusOnOpen={fieldRef}
-      save={() => onSave({ part: "experience", years })}
-    >
-      <ExperienceField
-        value={years}
-        onChange={setYears}
-        labelledBy={titleId}
-        inputRef={fieldRef}
-      />
-    </PartDialog>
-  );
-}
-
 /**
  * The frame every part shares: the part's name as the title, the editor as the whole body (no
  * subheading, no lede: DESIGN.md §8 rules 1–2), and the save named by the part. A refused save
@@ -320,21 +281,18 @@ function PartDialog({
   saveLabel,
   wide,
   save,
-  focusOnOpen,
   children,
 }: {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
   readonly onCloseAutoFocus: (event: Event) => void;
   readonly title: string;
-  /** Names the dialog, and the experience field through `aria-labelledby`. */
+  /** Names the dialog. */
   readonly titleId: string;
   readonly saveLabel: string;
   /** Yrken and Orter carry a two-column cascade. */
   readonly wide: boolean;
   readonly save: () => Promise<ActionResult>;
-  /** Focused on open. The title when absent. */
-  readonly focusOnOpen?: RefObject<HTMLElement | null>;
   readonly children: ReactNode;
 }) {
   const t = useTranslations("settings");
@@ -392,7 +350,7 @@ function PartDialog({
         aria-labelledby={titleId}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
-          (focusOnOpen?.current ?? titleRef.current)?.focus();
+          titleRef.current?.focus();
         }}
         onCloseAutoFocus={onCloseAutoFocus}
         onEscapeKeyDown={keepHostOpenWhileSearchHasText}

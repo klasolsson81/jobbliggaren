@@ -250,7 +250,7 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   border-radius: var(--jp-r-lg);
   box-shadow: var(--jp-shadow-modal);
 }
-/* Kompetenser, Anställningsformer and Antal års erfarenhet carry no two-column cascade (#1918). */
+/* Kompetenser and Anställningsformer carry no two-column cascade (#1918). */
 .jp-matchdialog--narrow {
   width: min(640px, 100%);
   max-width: min(640px, 100%);

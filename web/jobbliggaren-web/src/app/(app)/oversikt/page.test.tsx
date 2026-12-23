@@ -81,7 +81,6 @@ function profile(hasStatedDesiredOccupation: boolean): ApiResult<JobSeekerProfil
       preferredRemote: false,
       preferredEmploymentTypes: [],
       preferredSkills: savedSkills,
-      experienceYears: null,
       preferredOccupationExperience: [],
     },
   };
@@ -176,7 +175,6 @@ describe("OversiktRoute (/oversikt) — the match-setup rail", () => {
     { preferredMunicipalities: ["municipality_0180"] },
     { preferredRemote: true },
     { preferredEmploymentTypes: ["permanent"] },
-    { experienceYears: 0 },
   ])("resumes saved matching choices at occupations: %j", async (choices) => {
     const partial = profile(false);
     if (partial.kind !== "ok") throw new Error("Expected fixture profile");

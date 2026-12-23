@@ -69,7 +69,6 @@ function profile({ mail = false, match = false, top = true, summary = true, foll
     preferredRemote: false,
     preferredEmploymentTypes: [],
     preferredSkills: [],
-    experienceYears: null,
     preferredOccupationExperience: [],
   };
 }

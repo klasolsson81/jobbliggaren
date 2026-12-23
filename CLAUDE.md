@@ -18,6 +18,8 @@ smooth to use, without noise. Product owner and only developer: Klas Olsson.
 - `docs/decisions/`: ADRs, for architecture decisions only.
 - `docs/runbooks/`: operations. Open the one you need; do not read them all.
 - GitHub Issues: the backlog. `mvp` marks what real users need now.
+- Order: a private project (`scripts/board.mjs`). Klas owns it. A session moves only its own
+  card, `add`s each issue it files, and may suggest an order, never re-sort.
 - An issue's status is one comment in that issue, edited in place. Sensitive status goes
   in `docs/handoff/<number>.md`, which is not tracked.
 
@@ -93,10 +95,9 @@ short final report.
 
 ### 9.1 One main session per issue, on its own to the end
 
-Klas starts it with `/start 123` or a prompt. It plans, delegates, checks, releases
-and cleans up without asking, until the issue is **completely done** (§8). §12 is the
-full list of what needs him. Its job is the whole picture, so larger pieces go to
-child sessions.
+Klas starts it with `/start 123` or a prompt. It plans, delegates, checks, releases and
+cleans up without asking, until the issue is **completely done** (§8). §12 lists what needs
+him. Its job is the whole picture, so larger pieces go to child sessions.
 
 - A child session pays off when the work has its own files, takes a clear brief and
   ends in something of its own. Sequential steps in the same files belong together.

@@ -91,7 +91,7 @@
     <!-- Test — Redis container -->
     <PackageVersion Include="Testcontainers.Redis" Version="4.17.0" />
     <!-- Smart enum — state machines i domänen -->
-    <PackageVersion Include="Ardalis.SmartEnum" Version="8.2.0" />
+    <PackageVersion Include="Ardalis.SmartEnum" Version="9.0.0" />
     <!-- Hangfire — schedulerade jobb i Worker (BUILD.md §16, ADR 0023) -->
     <PackageVersion Include="Hangfire.Core" Version="1.8.25" />
     <PackageVersion Include="Hangfire.AspNetCore" Version="1.8.25" />

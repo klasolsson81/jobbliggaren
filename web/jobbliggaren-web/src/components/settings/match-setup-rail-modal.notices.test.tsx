@@ -62,9 +62,9 @@ import { MatchSetupRailModal } from "./match-setup-rail-modal";
 
 /** Rows 7 and 21 of ADR 0144 D4, as `legally-bound-copy.test.ts` pins them. */
 const ROW_7_SV =
-  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil och visar matchningarna i appen. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
 const ROW_21_SV =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när matchningen är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när bevakningen av nya annonser är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
 const CHANGE_ELSEWHERE =
   "Du ändrar dina val när som helst under Matchning och E-postnotiser på Mina sidor.";
 const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
@@ -124,7 +124,7 @@ function renderModal(profile: Partial<Profile> = {}) {
   return given;
 }
 
-const STEP = "Matchning och e-post";
+const STEP = "Bevakning och e-post";
 
 function railItem(label: string): HTMLElement {
   const item = screen
@@ -134,7 +134,7 @@ function railItem(label: string): HTMLElement {
   return item;
 }
 
-const matchingSwitch = () => screen.getByRole("switch", { name: "Matcha nya annonser åt mig" });
+const matchingSwitch = () => screen.getByRole("switch", { name: "Bevaka nya annonser åt mig" });
 const mailSwitch = () => screen.getByRole("switch", { name: "Få e-postnotiser" });
 const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar via e-post" });
 const summarySwitch = () => screen.getByRole("switch", { name: "Sammanfattning via e-post" });
@@ -157,7 +157,7 @@ async function save(user: User) {
 const done = () => screen.findByRole("heading", { name: "Dina val är sparade" });
 
 function noticeChips(): string[] {
-  const group = screen.getByRole("region", { name: "MATCHNING OCH E-POST" });
+  const group = screen.getByRole("region", { name: "BEVAKNING OCH E-POST" });
   return within(group)
     .getAllByRole("listitem")
     .map((item) => item.textContent ?? "");
@@ -199,7 +199,7 @@ beforeEach(() => {
   countMock.mockReturnValue({ count: 42, loading: false });
 });
 
-describe("Matchning och e-post — the step", () => {
+describe("Bevakning och e-post — the step", () => {
   it("sits sixth of seven, before Granska, with no intro", async () => {
     const user = userEvent.setup();
     renderModal();
@@ -290,14 +290,14 @@ describe("Matchning och e-post — the step", () => {
   });
 });
 
-describe("Matchning och e-post — the rail and Granska mirror the step", () => {
-  const M = "Matcha nya annonser åt mig";
+describe("Bevakning och e-post — the rail and Granska mirror the step", () => {
+  const M = "Bevaka nya annonser åt mig";
   const E = "Få e-postnotiser";
   const TYPES = ["Toppmatchningar via e-post", "Sammanfattning via e-post"] as const;
 
   it.each([
     { profile: {}, meta: "Båda av", chips: [`${M}: Av`, `${E}: Av`] },
-    { profile: M_ON, meta: "Matchning på", chips: [`${M}: På`, `${E}: Av`] },
+    { profile: M_ON, meta: "Bevakning på", chips: [`${M}: På`, `${E}: Av`] },
     { profile: E_ON, meta: "E-post på", chips: [`${M}: Av`, `${E}: På`] },
     {
       profile: BOTH_ON,
@@ -318,7 +318,7 @@ describe("Matchning och e-post — the rail and Granska mirror the step", () => 
     await save(user);
     expect(await done()).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toHaveAccessibleDescription(
-      `Nya matchningar dyker upp under Jobb och räknas på Översikt. ${CHANGE_ELSEWHERE}`,
+      `Annonser som matchar visas under Jobb och räknas på Översikt. ${CHANGE_ELSEWHERE}`,
     );
   });
 
@@ -344,7 +344,7 @@ describe("Matchning och e-post — the rail and Granska mirror the step", () => 
     const user = userEvent.setup();
     renderModal(BOTH_ON);
     await user.click(railItem("Granska"));
-    const group = screen.getByRole("region", { name: "MATCHNING OCH E-POST" });
+    const group = screen.getByRole("region", { name: "BEVAKNING OCH E-POST" });
     await user.click(within(group).getByRole("button", { name: /Ändra/ }));
     await user.click(daily());
     await user.click(screen.getByRole("button", { name: "Nästa" }));
@@ -352,7 +352,7 @@ describe("Matchning och e-post — the rail and Granska mirror the step", () => 
   });
 });
 
-describe("Matchning och e-post — what a save writes", () => {
+describe("Bevakning och e-post — what a save writes", () => {
   it.each([
     ["a new user", {}],
     ["a user with both on", BOTH_ON],
@@ -441,10 +441,10 @@ describe("Matchning och e-post — what a save writes", () => {
   });
 });
 
-describe("Matchning och e-post — a save that is not confirmed whole", () => {
+describe("Bevakning och e-post — a save that is not confirmed whole", () => {
   it.each([
-    ["matching withdrawn, e-mail granted", M_ON, noticeMocks.updateNotificationConsentAction, "matching false", "dina önskemål, ”Matcha nya annonser åt mig” och ”Få e-postnotiser”"],
-    ["e-mail withdrawn, matching granted", E_ON, noticeMocks.updateNotificationMailConsentAction, "mail false", "dina önskemål, ”Matcha nya annonser åt mig” och ”Få e-postnotiser”"],
+    ["matching withdrawn, e-mail granted", M_ON, noticeMocks.updateNotificationConsentAction, "matching false", "dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”"],
+    ["e-mail withdrawn, matching granted", E_ON, noticeMocks.updateNotificationMailConsentAction, "mail false", "dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”"],
   ] as const)("grants nothing after a refused withdrawal (%s)", async (_name, profile, mock, sent, listed) => {
     const user = userEvent.setup();
     refuseOnce(mock, SAVE_FAILED);
@@ -468,7 +468,7 @@ describe("Matchning och e-post — a save that is not confirmed whole", () => {
     const alert = await screen.findByRole("alert");
     expect(calls).toEqual(["matching false", "mail false"]);
     expect(alert.textContent).toBe(
-      `${reason} Det här är inte sparat: dina önskemål och ”Matcha nya annonser åt mig”. ${CHANGE_ELSEWHERE}`,
+      `${reason} Det här är inte sparat: dina önskemål och ”Bevaka nya annonser åt mig”. ${CHANGE_ELSEWHERE}`,
     );
     expect(linkNames(alert)).toEqual(BOTH_PAGES);
     expect(reloadDocument).not.toHaveBeenCalled();
@@ -529,7 +529,7 @@ describe("Matchning och e-post — a save that is not confirmed whole", () => {
     const alert = await screen.findByRole("alert");
     expect(calls).toEqual(["preferences", "matching true"]);
     expect(alert).toHaveTextContent(
-      "Det här är inte sparat: ”Matcha nya annonser åt mig” och ”Få e-postnotiser”.",
+      "Det här är inte sparat: ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”.",
     );
   });
 
@@ -540,7 +540,7 @@ describe("Matchning och e-post — a save that is not confirmed whole", () => {
     await choose(user, matchingSwitch, mailSwitch, topSwitch, summarySwitch, daily);
     await save(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Det här är inte sparat: dina önskemål, ”Matcha nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Sammanfattning via e-post” och ”Hur ofta”.",
+      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Sammanfattning via e-post” och ”Hur ofta”.",
     );
     expect(calls).toEqual(["preferences"]);
   });
@@ -582,7 +582,7 @@ describe("Matchning och e-post — a save that is not confirmed whole", () => {
 });
 
 // ADR 0148 D8: a page from a previous build. The action never ran, and the reload reads what is saved.
-describe("Matchning och e-post — a save from a stale build", () => {
+describe("Bevakning och e-post — a save from a stale build", () => {
   const stale = () => new UnrecognizedActionError('Server Action "00a89fc0" was not found on the server.');
 
   async function withdrawBothFromStalePage(user: User) {
@@ -611,13 +611,13 @@ describe("Matchning och e-post — a save from a stale build", () => {
     expect(reloadDocument).not.toHaveBeenCalled();
     expect(calls).toEqual(["matching false", "mail false"]);
     expect(alert.textContent).toBe(
-      `${NETWORK} Det här är inte sparat: dina önskemål, ”Matcha nya annonser åt mig” och ”Få e-postnotiser”. ${CHANGE_ELSEWHERE}`,
+      `${NETWORK} Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig” och ”Få e-postnotiser”. ${CHANGE_ELSEWHERE}`,
     );
     expect(linkNames(alert)).toEqual(BOTH_PAGES);
   });
 });
 
-describe("Matchning och e-post — the lock while the save runs", () => {
+describe("Bevakning och e-post — the lock while the save runs", () => {
   it("ignores closing and navigation, keeps focus on the busy primary button, and still reaches Klart", async () => {
     const user = userEvent.setup();
     let release: (result: ActionResult) => void = () => undefined;
@@ -649,7 +649,7 @@ describe("Matchning och e-post — the lock while the save runs", () => {
   });
 });
 
-describe("Matchning och e-post — the links out", () => {
+describe("Bevakning och e-post — the links out", () => {
   it("links both pages from Klart, and leaves through onLeave on an ordinary click only", async () => {
     const user = userEvent.setup();
     const given = renderModal();

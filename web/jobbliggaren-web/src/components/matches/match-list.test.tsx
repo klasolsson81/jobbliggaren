@@ -20,16 +20,16 @@ describe("MatchList (ADR 0080 Vag 4 PR-5)", () => {
   it("tom lista → honest civic nollstate-copy (#423: BÅDA opt-in-villkoren)", () => {
     render(<MatchList items={[]} />);
 
-    expect(screen.getByText("Du har inga matchningar än")).toBeInTheDocument();
+    expect(screen.getByText("Du har inga sparade matchningar")).toBeInTheDocument();
     // #423: copyn får inte påstå att bara ett angivet yrke räcker. Den måste
     // nämna BÅDA villkoren — att matchningen slås på OCH yrket — så en användare
     // på standardvägen inte tror att hen kvalificerar och väntar förgäves.
     // ADR 0080: konstatera villkoret, värva inte (ingen nudge/banner). #1891:
     // varje villkor länkar dit där det uppfylls.
     // #2402: both are set under Matchning, so the text has one link and no longer names Notiser.
-    const emptyBody = screen.getByText(/Matchningen körs löpande när du har slagit på den/);
+    const emptyBody = screen.getByText(/Listan fylls på med nya annonser när du har slagit på bevakningen/);
     expect(emptyBody).toHaveTextContent(
-      "Matchningen körs löpande när du har slagit på den och angett yrken under Matchning."
+      "Listan fylls på med nya annonser när du har slagit på bevakningen och angett yrken under Matchning."
     );
     expect(within(emptyBody).getAllByRole("link")).toHaveLength(1);
     expect(within(emptyBody).getByRole("link", { name: "Matchning" })).toHaveAttribute(

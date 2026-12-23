@@ -46,8 +46,11 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// </para>
 /// <para>
 /// <b>Cold start and re-consent:</b> the scan never reaches further back than <see cref="ColdStartDays"/>,
-/// whether the user was never scanned or turned consent back on after a long pause. The existing
-/// active corpus stays reachable through the /jobb grade filter.
+/// whether the user was never scanned or turned consent back on. A new grant clears the watermark, so the
+/// next run reads the whole reach and fills the list the withdrawal emptied (ADR 0208, #2138). An ad that came in
+/// before the latest withdrawal may have been mailed already, so its row is born
+/// <see cref="NotificationStatus.Withheld"/>: listed, never mailed. The existing active corpus stays reachable
+/// through the /jobb grade filter.
 /// </para>
 /// <para>
 /// <b>Child scope per user (#751):</b> every user's scan runs in its own DI scope, so a failed attempt's
@@ -95,6 +98,7 @@ public sealed partial class BackgroundMatchingJob(
         // runs out. The null test is explicit because providers order nulls differently.
         List<DueUser> due;
         List<CandidateAd> candidates;
+        var candidatesSince = now;
         await using (var readScope = scopeFactory.CreateAsyncScope())
         {
             var db = readScope.ServiceProvider.GetRequiredService<IAppDbContext>();
@@ -105,9 +109,11 @@ public sealed partial class BackgroundMatchingJob(
                 .Select(seeker => new DueUser(seeker.UserId, seeker.LastMatchScanAt))
                 .ToListAsync(cancellationToken);
 
+            if (due.Count > 0)
+                candidatesSince = due.Min(user => Since(user.LastMatchScanAt, floor));
             candidates = due.Count == 0
                 ? []
-                : await ReadCandidatesAsync(db, due.Min(user => Since(user.LastMatchScanAt, floor)), cancellationToken);
+                : await ReadCandidatesAsync(db, candidatesSince, cancellationToken);
         }
 
         var scanned = 0;
@@ -132,11 +138,13 @@ public sealed partial class BackgroundMatchingJob(
                 // whole. One more attempt reads the row again and re-checks consent on it.
                 try
                 {
-                    totalMatches += await ScanUserInOwnScopeAsync(user.UserId, candidates, now, cancellationToken);
+                    totalMatches += await ScanUserInOwnScopeAsync(
+                        user.UserId, candidates, candidatesSince, now, cancellationToken);
                 }
                 catch (DbUpdateConcurrencyException)
                 {
-                    totalMatches += await ScanUserInOwnScopeAsync(user.UserId, candidates, now, cancellationToken);
+                    totalMatches += await ScanUserInOwnScopeAsync(
+                        user.UserId, candidates, candidatesSince, now, cancellationToken);
                 }
             }
             catch (DbUpdateConcurrencyException)
@@ -179,7 +187,8 @@ public sealed partial class BackgroundMatchingJob(
     // Own DI scope per attempt (#751) → own IAppDbContext (and profile builder / scorer over that same
     // context), so a failed attempt's tracked entities die with it.
     private async Task<int> ScanUserInOwnScopeAsync(
-        Guid userId, IReadOnlyList<CandidateAd> candidates, DateTimeOffset now, CancellationToken ct)
+        Guid userId, IReadOnlyList<CandidateAd> candidates, DateTimeOffset candidatesSince, DateTimeOffset now,
+        CancellationToken ct)
     {
         await using var userScope = scopeFactory.CreateAsyncScope();
         var sp = userScope.ServiceProvider;
@@ -187,7 +196,7 @@ public sealed partial class BackgroundMatchingJob(
             sp.GetRequiredService<IAppDbContext>(),
             sp.GetRequiredService<IMatchProfileBuilder>(),
             sp.GetRequiredService<IMatchScorer>(),
-            userId, candidates, now, ct);
+            userId, candidates, candidatesSince, now, ct);
     }
 
     // The per-user unit. The candidate set was read once for the run; this method takes the part newer
@@ -198,6 +207,7 @@ public sealed partial class BackgroundMatchingJob(
         IMatchScorer scorer,
         Guid userId,
         IReadOnlyList<CandidateAd> candidates,
+        DateTimeOffset candidatesSince,
         DateTimeOffset now,
         CancellationToken ct)
     {
@@ -211,9 +221,15 @@ public sealed partial class BackgroundMatchingJob(
         if (!NotificationConsent.BackgroundMatch.IsSatisfiedBy(jobSeeker))
             return 0;
 
+        // The run's candidate read was sized from the watermarks it saw. A consent withdrawn and granted again since
+        // then has cleared this one, and the read does not reach that far back. Scanning would advance the watermark
+        // past ads it never saw, so the user waits for the next run, which reads far enough (ADR 0208).
         var since = Since(jobSeeker.LastMatchScanAt, now.AddDays(-ColdStartDays));
-        var newAdIds = candidates.Where(ad => ad.CreatedAt > since).Select(ad => ad.Id).ToList();
-        if (newAdIds.Count == 0)
+        if (since < candidatesSince)
+            return 0;
+
+        var newAds = candidates.Where(ad => ad.CreatedAt > since).ToDictionary(ad => ad.Id, ad => ad.CreatedAt);
+        if (newAds.Count == 0)
             return 0;
 
         var scannedThrough = now - IngestSettleWindow;
@@ -228,7 +244,7 @@ public sealed partial class BackgroundMatchingJob(
             return 0;
         }
 
-        var scores = await scorer.ScoreFullBatchAsync(newAdIds, profile, ct);
+        var scores = await scorer.ScoreFullBatchAsync(newAds.Keys.ToList(), profile, ct);
 
         // Idempotency backstop: UNIQUE(UserId, JobAdId) prevents a second row, and this skip keeps the
         // insert batch from throwing on the re-read window. Loaded client-side to avoid the
@@ -240,6 +256,7 @@ public sealed partial class BackgroundMatchingJob(
             .ToListAsync(ct))
             .ToHashSet();
 
+        var lastWithdrawnAt = jobSeeker.Preferences.NotificationConsentLastWithdrawnAt;
         var matchCount = 0;
         foreach (var (jobAdId, scored) in scores)
         {
@@ -257,7 +274,10 @@ public sealed partial class BackgroundMatchingJob(
             var evidence = scored.MatchedSkillConceptIds.Count > UserJobAdMatch.MaxMatchedSkills
                 ? scored.MatchedSkillConceptIds.Take(UserJobAdMatch.MaxMatchedSkills).ToList()
                 : scored.MatchedSkillConceptIds;
-            var created = UserJobAdMatch.Create(userId, jobAdId, notifiable, evidence, clock);
+            var mayHaveBeenMailed = lastWithdrawnAt is { } withdrawn && newAds[jobAdId] <= withdrawn;
+            var created = mayHaveBeenMailed
+                ? UserJobAdMatch.CreateWithheld(userId, jobAdId, notifiable, evidence, clock)
+                : UserJobAdMatch.Create(userId, jobAdId, notifiable, evidence, clock);
             if (created.IsSuccess)
             {
                 db.UserJobAdMatches.Add(created.Value);

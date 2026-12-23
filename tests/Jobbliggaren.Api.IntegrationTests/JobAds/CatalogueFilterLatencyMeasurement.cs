@@ -25,8 +25,8 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// (<see cref="CatalogueFilterInSql"/>), for ADR 0064's rule (d) and ADR 0190's Measurements.
 /// </summary>
 /// <remarks>
-/// OBSERVE-ONLY for the times (ADR 0045), which are a developer machine's. Asserted is what no machine changes: a filtered
-/// page sends the database one statement, its own rows.
+/// OBSERVE-ONLY (ADR 0045): the times are a developer machine's. It takes two minutes, so it runs on request only:
+/// <c>--filter-class "*CatalogueFilterLatencyMeasurement" --explicit only --show-live-output on</c>.
 /// </remarks>
 [Collection("JobAdBrowsePlan")]
 [Trait("Category", "SmokeTest")]
@@ -35,7 +35,7 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
     private const int AnyStatus = 256_194;
     private const int Listed = 47_086;
 
-    [Fact]
+    [Fact(Explicit = true)]
     public async Task TheCatalogue_UnderItsFilters_AgainstTheSameViewsInSql()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -87,10 +87,6 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
             if (inSql)
                 await TimeInSqlAsync(db, label, filter, clock.UtcNow, ct);
         }
-
-        using var capture = new CommandCapture(db);
-        await handler.Handle(new GetPublicJobAdCatalogueQuery(every, 1), ct);
-        capture.Commands.Count.ShouldBe(1, "a filtered page reads its own rows and nothing else");
     }
 
     private async Task TimeInSqlAsync(

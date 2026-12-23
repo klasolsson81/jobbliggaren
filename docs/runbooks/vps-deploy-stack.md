@@ -1933,7 +1933,3 @@ re-run all five or record none.
   publish path. It carries **no** write permission of any kind and is deliberately **not** in
   `ci`'s required set. Its intended reader is the scheduled-run failure notification; that link
   is not yet measured, and the workflow's own header says so.
-- **`infra/terraform/`** — a record of what once ran on AWS, not a starting point. Do not
-  repair its names toward the current application: it injects options #802 removed, injects
-  no master key (so a re-apply hard-fails at startup), and names Dockerfile paths that do
-  not exist.

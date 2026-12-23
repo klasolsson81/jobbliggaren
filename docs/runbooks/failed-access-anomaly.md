@@ -5,8 +5,8 @@
 > **Do not follow the procedures below expecting them to work.** The CloudWatch log group, the
 > metric filters, the SNS topic, the `aws logs start-query` steps and the ALB WAF block were all
 > torn down with the AWS dev stack. ADR 0050 states it plainly: *"Runbooken är i praktiken
-> verkningslös … varje mekanism i den revs av ADR 0066."* The Terraform modules still in
-> `infra/terraform/` are a record of what once ran, not a starting point.
+> verkningslös … varje mekanism i den revs av ADR 0066."* The Terraform modules were
+> deleted with `infra/` on 2026-12-23 and are only in the git history.
 >
 > **This is deliberately not a rewrite, and the file is kept rather than deleted** because two
 > parts of it are host-independent and still authoritative:

@@ -386,7 +386,6 @@ jobbliggaren/
 ├── perf/                                 # NBomber load tests
 ├── tools/                                # taxonomy and data-preparation tools
 ├── scripts/                              # coverage, local-setup and maintenance scripts
-├── infra/terraform/                      # retired AWS stack, kept as a record (ADR 0066)
 ├── docs/                                 # ADRs, runbooks, threat model
 ├── CLAUDE.md · .claude/                  # rules for the coding agent
 ├── BUILD.md · DESIGN.md                  # product specification and design system

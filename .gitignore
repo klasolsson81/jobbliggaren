@@ -82,7 +82,7 @@ logs/
 # IDE
 .idea/
 
-# Terraform
+# Terraform. `infra/` is gone from git, but old state and plan files can still lie in a checkout.
 **/.terraform/
 *.tfstate
 *.tfstate.*

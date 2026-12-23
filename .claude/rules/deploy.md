@@ -2,7 +2,6 @@
 paths:
   - "deploy/**"
   - ".github/**"
-  - "infra/**"
   - "docker-compose.yml"
   - "docs/runbooks/vps-*.md"
 ---
@@ -35,8 +34,6 @@ paths:
   to the API. Caddy sends HSTS (ADR 0050).
 - `ForwardedHeaders:KnownNetworks` is empty in `appsettings.Production.json` on purpose. The
   compose file injects it, and the API refuses to start without it.
-- `infra/terraform/` records the AWS stack that has been torn down. It is not live
-  configuration, so do not repair it.
 - A new compose service gets its own network to each peer, as `api-postgres` does.
 - A `*_FILE` variable in the compose file is a path inside the container, not on the box.
 - Shell scripts keep LF endings, and `deploy/systemd/*.sh` keep their executable bit in the

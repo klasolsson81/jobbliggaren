@@ -32,10 +32,8 @@ namespace Jobbliggaren.Api.Configuration;
 /// pipeline. Not injected as <c>IOptions&lt;T&gt;</c>, because the values are only read at
 /// startup. Binding it twice would be two normalisers for one rule, and the divergence
 /// has a security direction (the validation could be skipped while <c>UseHsts()</c> still
-/// registers). The preserved Terraform tree injects the OLD <c>Alb__HttpsEnabled</c>
-/// name — a record of what actually ran, not live config (ADR 0066 kept the tree; see
-/// the NOTE in <c>environments/dev/main.tf</c> and CLAUDE.md §11). Nothing injects this
-/// section anywhere today, so the value binds false in every environment.
+/// registers). Nothing injects this section anywhere today, so the value binds false in
+/// every environment.
 /// </para>
 /// </summary>
 public sealed class ReverseProxyOptions

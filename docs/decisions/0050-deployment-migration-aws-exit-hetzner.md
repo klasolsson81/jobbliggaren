@@ -659,7 +659,8 @@ reversibilitet). `AWSSDK.SecretsManager` rensas när Migrate re-homas (TD-105).
 
 > **Truth-sync 2026-12-23:** även `deploy-dev.yml` är **raderad**, tillsammans med
 > GitHub-hemligheten `AWS_DEPLOY_ROLE_ARN` (Klas 2026-12-23: "ta bort, vi kommer inte använda
-> AWS längre"). `infra/terraform/` är orörd.
+> AWS längre"). Samma dag raderades hela `infra/`, även `rds-global-bundle.pem` (Klas: "Ta bort
+> infra/"). Inget annat i repot läste mappen.
 
 > **Truth-sync 2026-07-12 (#802):** ovanstående "`AWSSDK.KeyManagementService`
 > BEHÅLLS ... ADR 0066-reversibilitet" gäller **inte längre**. Klas bekräftade

@@ -153,7 +153,7 @@
 | Logging / monitoring | console (MEL) + Seq (`Seq.Extensions.Logging`) | **Två mekanismer, inte en** (ADR 0128): Seq self-hosted på produktionslådan för sökbarhet (retention **avsedd** — en policy som sätts för hand inne i Seq, det finns ingen miljövariabel för den; **varaktigheten står i `docs/runbooks/log-sink.md` §3 steg 7, och om policyn är satt på en given låda mäts i samma fils §4** — ingetdera påstås här), plus `jobbliggaren-logship` — timrad, `age`-krypterad off-box-arkivering av journal, auditd och app-loggar till OVH `hostlogs/`. Åldersgränsen för `json-file`-lagret är fortfarande öppen — [#1170](https://github.com/klasolsson81/jobbliggaren/issues/1170) |
 | Errors | — | Sentry (EU) planerat |
 | CI | GitHub Actions (build + test + coverage, inga moln-anrop) | oförändrat |
-| IaC | `infra/terraform/` bevarad som reversibilitets-mekanik (ADR 0066 Beslut 1) | retireras via egen ADR vid Hetzner-cutover |
+| IaC | — | Docker Compose + Caddy + systemd i `deploy/` (AWS-Terraformen raderad 2026-12-23) |
 
 ### 3.3 Miljöer
 
@@ -263,10 +263,7 @@ Verifieras via ArchUnit.NET eller NetArchTest-regler i Domain.ArchitectureTests-
   /Jobbliggaren.Api.IntegrationTests    (Testcontainers + WebApplicationFactory)
   /Jobbliggaren.Architecture.Tests
   /jobbliggaren-web-tests       (Playwright e2e)
-/infra
-  /terraform
-    /modules
-    /environments
+/deploy                       (Compose, Caddy, systemd, backup)
 /docs
   /decisions                  (Architecture Decision Records — index: decisions/README.md)
   /api
@@ -1676,23 +1673,16 @@ byggt:
 > (DNS/CDN/proxy)** — är **beslutat i ADR 0050 (Accepted 2026-06-08)** och
 > beskrivs nedan.
 >
-> `infra/terraform/` (den tidigare AWS-stacken) refererar **avvecklad infra** —
-> den AWS-baserade dev-stacken (ECS/ECR/RDS/Redis) är **riven** 2026-05-26
-> (ADR 0066, commit `a1d9abd`), inte pausad; bara prod-baseline (~$2/mån: Route 53,
-> KMS, CloudTrail, IAM) kvarstår. Filerna är **bevarade som reversibilitets-/
-> historik-mekanik** (ADR 0066 Beslut 1 + ADR 0069 D3) och retireras via egen
-> teardown-ADR/PR vid Hetzner-cutover, inte i en städ-PR. `deploy-dev.yml` är
-> **raderad** 2026-12-23 (Klas: AWS används inte längre).
+> Den AWS-baserade dev-stacken (ECS/ECR/RDS/Redis) är **riven** 2026-05-26 (ADR 0066,
+> commit `a1d9abd`), inte pausad. Klas 2026-08-11: även den kvarvarande prod-baselinen är
+> riven. `deploy-dev.yml` och hela `infra/` är **raderade** 2026-12-23 (Klas: AWS används
+> inte längre) och finns bara i git-historiken.
 >
 > **#808 (2026-07-25):** `rds-ca-bundle-check.yml` är **raderad**. Till skillnad från
 > dåvarande `deploy-dev.yml` var den inte passiv historik utan ett **aktivt månadsjobb** (cron
 > `0 3 1 * *`, `issues: write`) som hämtade en AWS-upstream-URL och **öppnade ett
 > GitHub-issue** vid drift — mot en CA-bundle för en RDS-instans som revs 2026-05-26.
-> Den kunde alltså fila spöken i backloggen. `infra/certs/rds-global-bundle.pem`
-> BEHÅLLS: alla tre Dockerfiles `COPY` den fortfarande, och `.dockerignore` bär
-> avsiktliga negationer för att släppa igenom den. Dess borttagning har egen ägare
-> (#196, Hetzner-image). `infra/terraform/` är **orörd** — den retireras via
-> egen teardown-ADR/PR enligt stycket ovan, inte här.
+> Den kunde alltså fila spöken i backloggen.
 >
 > **Not om issue-länkarna (2026-08-02, PR #1173).** `TD-NNN`-markörer som pekade in i
 > det retirerade TD-registret är utbytta mot de issues som äger arbetet — i **§3, §7,
@@ -1867,8 +1857,7 @@ dokumenterad i ADR 0066 + sessions som historik.
 
 ### 15.2 IaC (ADR 0050)
 
-Befintlig AWS-Terraform under `infra/terraform/` bevarad som reversibilitets-
-mekanik (ADR 0066 Beslut 1), retireras via egen ADR/PR vid Hetzner-cutover.
+AWS-Terraformen är raderad 2026-12-23 och finns bara i git-historiken.
 Hetzner-provisioneringen är compose-centrerad (en box, Docker Compose + Caddy);
 VPS-härdnings-baseline (SSH-key-only, brandvägg, fail2ban, auto-patch, PG/Redis
 ej publika, swap/core-dump-hygien) = gate M-6, hemvist [#196](https://github.com/klasolsson81/jobbliggaren/issues/196).

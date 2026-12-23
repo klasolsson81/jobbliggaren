@@ -164,6 +164,26 @@ describe("the kept list of Branschbevakningar (ADR 0209)", () => {
     expect(listReads).toBe(1);
   });
 
+  it("gives up on a read that never answers, so the next visit asks again", async () => {
+    const limit = new AbortController();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockReturnValue(limit.signal);
+    const answering = global.fetch;
+    global.fetch = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(init.signal!.reason)),
+        ),
+    ) as unknown as typeof fetch;
+    const stalled = getCompanyWatchCriteria();
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+
+    limit.abort();
+    expect(await stalled).toEqual({ kind: "error" });
+    timeout.mockRestore();
+    global.fetch = answering;
+    expect(await getCompanyWatchCriteria()).toEqual({ kind: "ok", data: [counted] });
+  });
+
   it("does not keep a read that was under way when the write landed", async () => {
     let answerOld: (response: Response) => void = () => {};
     list = () => new Promise((resolve) => (answerOld = resolve));

@@ -42,6 +42,10 @@ const BASE = "/api/v1/me/company-watch-criteria";
 // ~100 kB on adjacent renders.
 const REFERENCE_REVALIDATE_SECONDS = 3600;
 
+// Visits that overlap share one list read (ADR 0209), so a read that never answers would hold every
+// reload with it. Past this it is an error, which is not kept.
+const LIST_READ_TIMEOUT_MS = 10_000;
+
 function authHeaders(sessionId: string): HeadersInit {
   return {
     Authorization: `Bearer ${sessionId}`,
@@ -63,7 +67,9 @@ export async function getCompanyWatchCriteria(): Promise<
 
   return rememberCriteriaList(sessionId, async () => {
     try {
-      const res = await authedFetch(sessionId, BASE);
+      const res = await authedFetch(sessionId, BASE, {
+        signal: AbortSignal.timeout(LIST_READ_TIMEOUT_MS),
+      });
       return await responseToResult(
         res,
         listCompanyWatchCriteriaResultSchema,

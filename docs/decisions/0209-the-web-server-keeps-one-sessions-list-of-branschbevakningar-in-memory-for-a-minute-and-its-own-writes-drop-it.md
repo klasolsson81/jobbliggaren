@@ -25,7 +25,8 @@ preferences, when an ad comes or goes, and when the worker counts a new criterio
    answer was, since a lost response may be a completed write. A new write path that can change a row must do the same.
 3. **Only a complete answer is kept.** A refusal or an error is not, and neither is a list with a row that is not counted
    yet: the worker counts it within a minute, and the next visit must be able to show that.
-4. **Requests that overlap share one read,** and a read that was under way when the list was dropped is not kept.
+4. **Requests that overlap share one read,** and a read that was under way when the list was dropped is not kept. A read
+   gives up after ten seconds, so one that never answers does not hold the visits after it.
 5. **At most 100 sessions are kept.** The oldest goes first, and all it costs is one read.
 6. **The limit is not raised,** and the API is not changed.
 

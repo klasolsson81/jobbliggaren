@@ -143,6 +143,33 @@ public class RecurringJobRegistrarParityTests
     }
 
     /// <summary>
+    /// #2138 (ADR 0208) — the deletion of matches whose ad has ended runs daily at 05:05 UTC, after the jobs that end ads
+    /// (03:15, 03:45) and after the reaper (04:45). The privacy policy states how long such a match is kept, so a changed
+    /// schedule is checked against that sentence.
+    /// </summary>
+    [Fact]
+    public async Task StartAsync_TheEndedAdMatchRetentionRunsDailyAt0505Utc_OnItsOwnWorker()
+    {
+        var manager = Substitute.For<IRecurringJobManager>();
+        var registrar = new RecurringJobRegistrar(
+            manager,
+            Options.Create(new ScbRegisterOptions { SyncCadenceCron = "0 6 * * 6" }),
+            Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
+            Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
+            Options.Create(new CompanyWatchCriterionScanOptions()),
+            Options.Create(new ClassifyJuniorJobAdsOptions()),
+            NullLogger<RecurringJobRegistrar>.Instance);
+
+        await registrar.StartAsync(CancellationToken.None);
+
+        var call = manager.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IRecurringJobManager.AddOrUpdate))
+            .Single(c => (string)c.GetArguments()[0]! == RecurringJobIds.EndedAdMatchRetention);
+        ((string)call.GetArguments()[2]!).ShouldBe("5 5 * * *");
+        ((Hangfire.Common.Job)call.GetArguments()[1]!).Type.ShouldBe(typeof(EndedAdMatchRetentionWorker));
+    }
+
+    /// <summary>
     /// #1981 PR 4a (ADR 0185) — the DMARC ingestion runs hourly on its own worker, which Hangfire never retries, and the
     /// twelve-month retention runs daily at 04:20 UTC. A changed retention schedule changes the retention bound.
     /// </summary>

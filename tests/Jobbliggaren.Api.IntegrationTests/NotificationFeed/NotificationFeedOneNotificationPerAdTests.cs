@@ -9,6 +9,7 @@ using Jobbliggaren.Application.CompanyWatches.Queries.ListNewCriterionAds;
 using Jobbliggaren.Application.CompanyWatches.Queries.ListNewFollowedCompanyAds;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
+using Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention;
 using Jobbliggaren.Application.NotificationFeed.Commands.DismissNotification;
 using Jobbliggaren.Application.NotificationFeed.Commands.MarkNotificationRead;
 using Jobbliggaren.Application.NotificationFeed.Queries.GetMyNotificationFeed;
@@ -19,6 +20,7 @@ using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 using static Jobbliggaren.Api.IntegrationTests.NotificationFeed.NotificationFeedTestSeed;
@@ -672,6 +674,55 @@ public class NotificationFeedOneNotificationPerAdTests(ApiFactory factory)
         await SeedMatchAsync(factory, otherId, s.Model.Ads["J"].Id, Base.AddMinutes(1), Ct);
 
         await s.ReadFeedAsync();
+    }
+
+    // #2138 (ADR 0208, Amendment 2026-12-23). An ended ad has left every source of the bell before its match is deleted, so
+    // the deletion changes neither the bell, Mina matchningar nor the counts, and the ad's follow notification, which the
+    // match row held back while the ad was active, does not take its place.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Deleting_the_match_of_an_ended_ad_changes_nothing_the_user_sees(bool onlyMatched)
+    {
+        var (client, userId) = await RegisterUserAsync(factory, "one-ended", Ct);
+        await GiveConsentAsync(client, true);
+        var watch = await SeedWatchAsync(factory, userId, onlyMatched, Ct);
+        var ended = await SeedAdAsync(factory, "Avslutad", Ct);
+        var active = await SeedAdAsync(factory, "Aktiv", Ct);
+        foreach (var ad in new[] { ended, active })
+        {
+            await SeedMatchAsync(factory, userId, ad, Base.AddMinutes(1), Ct);
+            await SeedHitAsync(factory, userId, ad, watch, Base.AddMinutes(2), Ct);
+        }
+        (await GetFeedAsync(client, Ct)).Items.Select(i => (i.Kind, i.JobAdId))
+            .ShouldBe([(Match, ended.Value), (Match, active.Value)], ignoreOrder: true);
+
+        await ArchiveAsync(factory, ended, Ct);
+        var before = await SeenAsync();
+        before.Feed.Items.Select(i => (i.Kind, i.JobAdId, i.IsUnread)).ShouldBe([(Match, active.Value, true)]);
+        Source(before.Feed, Match).UnreadCount.ShouldBe(1);
+        Source(before.Feed, Followed).UnreadCount.ShouldBe(0);
+
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            await new EndedAdMatchRetentionJob(db, NullLogger<EndedAdMatchRetentionJob>.Instance).RunAsync(Ct);
+            (await db.UserJobAdMatches.Where(m => m.UserId == userId).Select(m => m.JobAdId).ToListAsync(Ct))
+                .ShouldBe([active]);
+        }
+
+        var after = await SeenAsync();
+        after.Feed.Items.ShouldBe(before.Feed.Items);
+        after.Feed.Sources.ShouldBe(before.Feed.Sources);
+        after.Matches.ShouldBe(before.Matches);
+        after.NewMatches.ShouldBe(before.NewMatches);
+        after.NewFollowed.ShouldBe(before.NewFollowed);
+
+        async Task<(FeedBody Feed, string Matches, int NewMatches, int NewFollowed)> SeenAsync() => (
+            await GetFeedAsync(client, Ct),
+            await client.GetStringAsync("/api/v1/me/matches", Ct),
+            await CountAsync(client, "/api/v1/me/new-match-count", Ct),
+            await CountAsync(client, "/api/v1/me/followed-company-ads/new-count", Ct));
     }
 
     // Matches switched back on: the backlog mark reads a match row born while they were off, and its ad's unread follow

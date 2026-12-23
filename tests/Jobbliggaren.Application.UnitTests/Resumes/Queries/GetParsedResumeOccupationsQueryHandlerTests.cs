@@ -87,6 +87,23 @@ public class GetParsedResumeOccupationsQueryHandlerTests
         result.ShouldBeNull();
     }
 
+    // A proposal stored before #2369. The one that rests on a trade stays.
+    [Fact]
+    public async Task Handle_ShouldLeaveOutAStoredProposal_ThatRestsOnARoleNameWithoutATrade()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var parsed = await SeedOwnedAsync(db, _userId,
+        [
+            new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", "Teamledare", 21),
+            new ProposedOccupation("shkw_ojo_UL2", "Fordonsmontörer", "Fordonsmontör", 21),
+        ]);
+
+        var result = await CreateSut(db).Handle(
+            new GetParsedResumeOccupationsQuery(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull().ShouldHaveSingleItem().MatchedOn.ShouldBe("Fordonsmontör");
+    }
+
     [Fact]
     public async Task Handle_ShouldReturnNull_WhenJobSeekerNotFound()
     {

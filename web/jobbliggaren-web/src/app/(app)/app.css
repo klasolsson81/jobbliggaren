@@ -1224,7 +1224,7 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   visibility: hidden;
 }
 
-/* ── Steg 1 Start: pitch + CV-dropzon / "CV inläst"-platta ── */
+/* ── Steg 1 Start: pitch + CV-dropzon / CV-platta ── */
 .jp-wizard__start {
   display: flex;
   flex-direction: column;
@@ -1296,10 +1296,15 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   text-underline-offset: 2px;
   cursor: pointer;
 }
+@media (max-width: 768px) {
+  .jp-wizard__startlink {
+    min-height: 44px;
+  }
+}
 .jp-wizard__startlink:hover {
   color: var(--jp-accent-600);
 }
-/* "CV inläst"-plattan: success-bg + fylld grön bock-cirkel + ärlig copy. */
+/* CV-plattan: success-bg + fylld grön bock-cirkel + ärlig copy. */
 .jp-wizard__cvdone {
   display: flex;
   align-items: flex-start;
@@ -1320,14 +1325,23 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
   align-items: center;
   justify-content: center;
 }
+/* The CV held no proposals: news, not a success. */
+.jp-wizard__cvdone--info {
+  background: var(--jp-info-bg);
+}
+.jp-wizard__cvdone--info .jp-wizard__cvdone-badge {
+  background: var(--jp-info-fill);
+}
 .jp-wizard__cvdone-title {
   margin: 0;
+  /* A file name is one long word. */
+  overflow-wrap: anywhere;
   font-size: var(--text-ui);
   font-weight: var(--jp-fw-bold);
   color: var(--jp-ink-1);
 }
 .jp-wizard__cvdone-body {
-  margin: 3px 0 0;
+  margin: 6px 0 0;
   font-size: var(--text-body-sm);
   line-height: 1.5;
   color: var(--jp-ink-1);

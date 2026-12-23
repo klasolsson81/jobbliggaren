@@ -108,6 +108,7 @@ const modalProps = {
   persistedSkills: [],
   persistedOccupationExperience: [],
   importCvHref: "/cv/importera",
+  cvProposalSource: null,
   persistedNotices: {
     settings: {
       matchConsent: false,

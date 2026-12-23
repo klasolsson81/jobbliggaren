@@ -19,8 +19,9 @@ internal enum CompanyRegisterStatus
 
     /// <summary>
     /// SCB <c>Företagsstatus = 0</c> (never active) or <c>9</c> (no longer active), OR a row that
-    /// vanished from a fresh full extract (the floor-gated vanish-sweep). Never hard-deleted —
-    /// company_watches point at the org.nr and history must stay resolvable (ADR 0091).
+    /// vanished from a fresh full extract (the floor-gated vanish-sweep). Never hard-deleted by the
+    /// sync — company_watches point at the org.nr and history must stay resolvable (ADR 0091). The one
+    /// deletion is the one by set file (ADR 0198, Amendment 2026-12-15 (2)).
     /// </summary>
     Deregistered,
 }

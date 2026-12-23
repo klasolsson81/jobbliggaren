@@ -36,7 +36,7 @@ public interface IScbCompanyRegisterRefresher
 /// <param name="RowsExcludedInvalid">Rows the ingest filter dropped because the org.nr failed
 /// validation or the row carried no name.</param>
 /// <param name="RowsExcludedLegalForm">Rows the ingest filter dropped because the row's own legal
-/// form is one the register never holds.</param>
+/// form is an excluded one.</param>
 /// <param name="RowsExcludedNaturalPersonIdentity">Rows the ingest filter dropped because the row's
 /// <c>peOrgNr</c> is a natural person's.</param>
 /// <param name="TotalRowsFetched">Rows received from SCB this run.</param>

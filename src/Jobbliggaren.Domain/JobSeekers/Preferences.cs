@@ -11,9 +11,15 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="BackgroundMatchNotificationsEnabled"/> defaults <c>false</c> — background-match
 /// notifications require an explicit user action (the SavedSearch opt-in precedent, ADR
 /// 0039 Beslut 4). <see cref="NotificationConsentAt"/> is the Art. 7(1) consent evidence
-/// (stamped once on first opt-in, immutable); <see cref="NotificationConsentWithdrawnAt"/>
+/// (the grant in force, or the latest one while withdrawn; ADR 0208); <see cref="NotificationConsentWithdrawnAt"/>
 /// is the Art. 7(3) revocation proof (stamped on opt-out, cleared on re-consent). Mutated
 /// only via <see cref="JobSeeker.UpdateNotificationConsent"/>.
+/// </para>
+/// <para>
+/// <b>ADR 0208 (#2138) — the latest withdrawal, kept.</b> <see cref="NotificationConsentLastWithdrawnAt"/> is the time
+/// of the latest withdrawal of the background-match consent, and a new grant does not clear it. A withdrawal deletes
+/// the stored matches, and with them what had been mailed. An ad ingested after this time cannot have been mailed as a
+/// match before it, so this one time is enough to never mail the same ad twice. It decides no consent.
 /// </para>
 /// <para>
 /// <b>ADR 0087 D5 (#311 PR-4) — SEPARATE company-follow consent (GDPR Art. 6/7 granularity):</b>
@@ -92,6 +98,7 @@ public sealed record Preferences(
     DigestCadence DigestCadence = DigestCadence.Weekly,
     DateTimeOffset? NotificationConsentAt = null,
     DateTimeOffset? NotificationConsentWithdrawnAt = null,
+    DateTimeOffset? NotificationConsentLastWithdrawnAt = null,
     bool FollowedCompanyNotificationsEnabled = false,
     DateTimeOffset? FollowedCompanyNotificationConsentAt = null,
     DateTimeOffset? FollowedCompanyNotificationConsentWithdrawnAt = null,

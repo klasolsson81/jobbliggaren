@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./helpers/test";
 
 // ADR 0163 — the nonce CSP must break nothing the browser can see. `securitypolicyviolation` is what a
 // blocked script or frame looks like from the page, and the console says the same in prose; both are

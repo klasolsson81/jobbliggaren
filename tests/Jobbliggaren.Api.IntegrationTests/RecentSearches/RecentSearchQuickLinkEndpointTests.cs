@@ -5,6 +5,7 @@ using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Domain.Auditing;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.RecentJobSearches;
 using Jobbliggaren.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -17,8 +18,8 @@ namespace Jobbliggaren.Api.IntegrationTests.RecentSearches;
 /// ADR 0188 (#2265) — <c>PUT</c> and <c>DELETE /api/v1/me/recent-searches/{id}/quick-link</c> end to end on the wired
 /// API and real Postgres, in the form of <c>RecentSearchesTests</c>. Every search is stored the way production stores it,
 /// the capture POST, <c>POST /api/v1/me/recent-searches</c> (#2285), and every mark goes through the route. The cap
-/// is three quick links, the junior link counted while it is shown (<c>QuickLinkCap</c>); the slot a mark took is read
-/// from the table, since the list answers only whether a search is a quick link.
+/// is <c>QuickLinkCap.MaxTotal</c> quick links, the junior link counted while it is shown (<c>QuickLinkCap</c>); the
+/// slot a mark took is read from the table, since the list answers only whether a search is a quick link.
 /// </summary>
 [Collection("Api")]
 public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)
@@ -73,45 +74,39 @@ public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task PUT_quick_link_with_the_junior_link_shown_admits_two_marks_and_refuses_the_third_with_MaxTotal()
+    public async Task PUT_quick_link_with_the_junior_link_shown_admits_one_mark_fewer_than_the_cap_and_refuses_the_next_with_MaxTotal()
     {
         using var client = await SignedInClientAsync();
-        var first = await CommitSearchAsync(client, "lanketta");
-        var second = await CommitSearchAsync(client, "lanktvaa");
-        var third = await CommitSearchAsync(client, "lanktrea");
-        (await MarkAsync(client, first)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        (await MarkAsync(client, second)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var admitted = await CommitSearchesAsync(client, "lankvisad", QuickLinkCap.MaxTotal - 1);
+        var refused = await CommitSearchAsync(client, "lankvisadsist");
+        foreach (var id in admitted)
+            (await MarkAsync(client, id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        var response = await MarkAsync(client, third);
+        var response = await MarkAsync(client, refused);
 
         await ShouldBeMaxTotalAsync(response);
-        (await ListAsync(client)).Count(s => s.IsQuickLink).ShouldBe(2);
-        (await SlotOfAsync(third)).ShouldBeNull();
+        (await ListAsync(client)).Count(s => s.IsQuickLink).ShouldBe(QuickLinkCap.MaxTotal - 1);
+        (await SlotOfAsync(refused)).ShouldBeNull();
     }
 
     [Fact]
-    public async Task PUT_quick_link_with_the_junior_link_hidden_admits_three_marks_and_refuses_a_fourth_with_MaxTotal()
+    public async Task PUT_quick_link_with_the_junior_link_hidden_admits_the_cap_in_marks_and_refuses_one_more_with_MaxTotal()
     {
         using var client = await SignedInClientAsync();
         (await client.PutAsJsonAsync(JuniorLinkPath, new { enabled = false }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        Guid[] searches =
-        [
-            await CommitSearchAsync(client, "lankfyraa"),
-            await CommitSearchAsync(client, "lankfyrab"),
-            await CommitSearchAsync(client, "lankfyrac"),
-        ];
-        var fourth = await CommitSearchAsync(client, "lankfyrad");
+        var searches = await CommitSearchesAsync(client, "lankdold", QuickLinkCap.MaxTotal);
+        var oneMore = await CommitSearchAsync(client, "lankdoldsist");
         foreach (var id in searches)
             (await MarkAsync(client, id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
 
-        var response = await MarkAsync(client, fourth);
+        var response = await MarkAsync(client, oneMore);
 
         await ShouldBeMaxTotalAsync(response);
         var slots = new List<int?>();
         foreach (var id in searches)
             slots.Add(await SlotOfAsync(id));
-        slots.ShouldBe(new int?[] { 1, 2, 3 }, ignoreOrder: true);
-        (await SlotOfAsync(fourth)).ShouldBeNull();
+        slots.ShouldBe(Enumerable.Range(1, QuickLinkCap.MaxTotal).Select(slot => (int?)slot), ignoreOrder: true);
+        (await SlotOfAsync(oneMore)).ShouldBeNull();
     }
 
     [Fact]
@@ -150,11 +145,10 @@ public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)
     {
         using var client = await SignedInClientAsync();
         (await client.PutAsJsonAsync(JuniorLinkPath, new { enabled = false }, Ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        var first = await CommitSearchAsync(client, "lankfriaa");
-        var second = await CommitSearchAsync(client, "lankfriab");
-        var third = await CommitSearchAsync(client, "lankfriac");
-        var waiting = await CommitSearchAsync(client, "lankfriad");
-        foreach (var id in new[] { first, second, third })
+        var marked = await CommitSearchesAsync(client, "lankfri", QuickLinkCap.MaxTotal);
+        var second = marked[1];
+        var waiting = await CommitSearchAsync(client, "lankfrisist");
+        foreach (var id in marked)
             (await MarkAsync(client, id)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         await ShouldBeMaxTotalAsync(await MarkAsync(client, waiting));
         var freed = (await SlotOfAsync(second)).ShouldNotBeNull();
@@ -164,7 +158,7 @@ public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)
         (await ListAsync(client)).Select(s => s.Id).ShouldNotContain(second);
         (await MarkAsync(client, waiting)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await SlotOfAsync(waiting)).ShouldBe(freed);
-        (await ListAsync(client)).Count(s => s.IsQuickLink).ShouldBe(3);
+        (await ListAsync(client)).Count(s => s.IsQuickLink).ShouldBe(QuickLinkCap.MaxTotal);
     }
 
     // GDPR Art. 5(2), security-auditor's #2265 plan read Q5: each write is audited under its own name with the row's id
@@ -210,6 +204,15 @@ public sealed class RecentSearchQuickLinkEndpointTests(ApiFactory factory)
         (await client.PostAsJsonAsync("/api/v1/me/recent-searches", new { q }, Ct))
             .StatusCode.ShouldBe(HttpStatusCode.OK);
         return (await ListAsync(client)).Where(s => s.Q == q).ToList().ShouldHaveSingleItem().Id;
+    }
+
+    // Distinct searches "<stem>a", "<stem>b", … so the cap-sized fixtures follow QuickLinkCap.MaxTotal.
+    private static async Task<List<Guid>> CommitSearchesAsync(HttpClient client, string stem, int count)
+    {
+        var ids = new List<Guid>(count);
+        for (var i = 0; i < count; i++)
+            ids.Add(await CommitSearchAsync(client, $"{stem}{(char)('a' + i)}"));
+        return ids;
     }
 
     private static async Task<List<ListedSearch>> ListAsync(HttpClient client)

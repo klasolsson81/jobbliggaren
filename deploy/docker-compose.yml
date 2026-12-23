@@ -104,8 +104,8 @@ x-app-secrets-mount: &app-secrets-mount
   # without restating the path. YAML merges maps, never sequences, so `<<:` cannot do this.
   - &app-secrets-entry /run/jobbliggaren/secrets:/run/app-secrets:ro
 
-# ONE definition, three consumers: `migrate` (schema, every `up`), `migrate-rewrap` (the
-# master-key rotation, ops profile only) and `cv-import-replay` (ops profile only).
+# ONE definition, four consumers: `migrate` (schema, every `up`), `migrate-rewrap` (the
+# master-key rotation), `cv-import-replay` and `company-register-set` (all three ops profile only).
 # Duplicating the string would let host, port, database,
 # role or SSL mode drift between them — and the copy that drifts unnoticed would be the
 # rotation's, which runs once a year and is therefore discovered last. Same argument the
@@ -424,6 +424,12 @@ services:
       # DeployComposeHostBridgeTests pins that this value and the mount target stay the same path.
       # NOT passed to `worker`: it reads nothing from the host bridge.
       HostBridge__Directory: /run/observations
+      # #2403, ADR 0159 — what the admin Tjänster card needs to judge the SCB register sync: whether it is on, from
+      # the variable the worker reads, and the day its key expires (master-key-ops.md §2). Neither is a secret and
+      # neither configures anything; no `ScbRegister__` key and no key file reaches api. The defaults read as "off".
+      # Pinned by DeployComposeScbRegisterTests.
+      CompanyRegisterObservation__SyncEnabled: ${SCB_REGISTER_ENABLED:-false}
+      CompanyRegisterObservation__KeyExpiresAt: ${SCB_REGISTER_KEY_EXPIRES_AT:-}
     volumes:
       - *app-secrets-entry
       # Writable, unlike the secrets mount: the keyring is written by the app, not injected.
@@ -548,6 +554,16 @@ services:
       # default and never `:?`: a blank pointer leaves the ingestion not configured, never a refused start. Pinned
       # by DeployComposeDmarcMailboxTests; the inject-first order is in deploy/.env.example.
       Dmarc__Mailbox__Password_FILE: ${DMARC_MAILBOX_PASSWORD_FILE:-}
+      # The SCB register sync (#2403, ADR 0198 D8). THIS FILE DOES NOT TURN IT ON: with neither variable in
+      # `.env` the worker gets `false` and a blank pointer, which is the state it had without these lines. The
+      # key is the worker's alone: inline and never in an anchor, which api would merge too, and its file lies
+      # in the worker-only mount below. The pointer is never a literal path and never `:?`, because
+      # EnvFileSecretsConfiguration throws on a path it cannot read. Pinned by DeployComposeScbRegisterTests;
+      # the procedure is docs/runbooks/scb-live-population.md §10.
+      ScbRegister__Enabled: ${SCB_REGISTER_ENABLED:-false}
+      ScbRegister__ApiKey_FILE: ${SCB_REGISTER_API_KEY_FILE:-}
+      # No diagnostics pipe through which a tracing tool could switch on the logging of request headers, the key's included.
+      DOTNET_EnableDiagnostics: "0"
     volumes:
       - *app-secrets-entry
       - type: bind
@@ -556,9 +572,9 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      # #1981 PR 4 — the DMARC mailbox password's directory, mounted into the worker and no other service, and never
-      # a parent or child of another bind source; DeployComposeDmarcMailboxTests pins both. `create_host_path: false`
-      # for the reason api's read-key mount gives. Its absence still never stops the worker: jobbliggaren-reconcile.sh
+      # #1981 PR 4 — the directory of the worker-only secrets (the DMARC mailbox password and the SCB key), mounted
+      # into the worker and no other service, and never a parent or child of another bind source;
+      # DeployComposeDmarcMailboxTests pins both. `create_host_path: false` for the reason api's read-key mount gives. Its absence still never stops the worker: jobbliggaren-reconcile.sh
       # creates it empty before every apply, the tmpfiles line at every boot, and the injection on every run.
       - type: bind
         source: /run/jobbliggaren/worker-secrets
@@ -740,6 +756,48 @@ services:
     restart: "no"
     networks: [replay-postgres]
 
+  # Measures, or deletes, stored company_register rows through ONE set file of organisation numbers
+  # (#2403, ADR 0198 Amendment 2026-12-15 (2)). An operations one-shot like the two above. EVERY RUN
+  # NEEDS KLAS'S OWN GO; the commands are docs/runbooks/scb-live-population.md §9. Without a mode
+  # argument it measures, which writes nothing; a deletion names its mode.
+  #
+  # NO `COMPANY_REGISTER_SET_*` VALUE HERE: kind, path, size, expected count and cutoff are stated per
+  # run with `-e`, so no run can delete by a number left in a file.
+  #
+  # The set file is handled as personal data: one read-only file, never its directory, from a
+  # directory on tmpfs that exists for the step only. `create_host_path: false` so that a missing file
+  # refuses the start instead of becoming an empty directory.
+  #
+  # ITS OWN INTERNAL NETWORK, for the reason `cv-import-replay` has one, and at the same price: the
+  # first reconcile after this file reaches the box recreates the postgres container, once.
+  company-register-set:
+    image: ghcr.io/klasolsson81/jobbliggaren-migrate:applied
+    pull_policy: never
+    profiles: ["ops"]
+    command: ["measure-company-register-set"]
+    volumes:
+      - type: bind
+        source: /run/jobbliggaren/company-register-set/company-register.set
+        target: /run/company-register-set/company-register.set
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      <<: *migrate-app-connection
+      DOTNET_EnableDiagnostics: "0"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    mem_limit: 512m
+    memswap_limit: 512m
+    ulimits:
+      core: 0
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+    restart: "no"
+    networks: [register-set-postgres]
+
   # ==============================================================
   # Data
   # ==============================================================
@@ -818,7 +876,7 @@ services:
       - no-new-privileges:true
     logging: *logging
     restart: unless-stopped
-    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres, replay-postgres]
+    networks: [api-postgres, worker-postgres, migrate-postgres, rewrap-postgres, replay-postgres, register-set-postgres]
 
   redis:
     # BUMPING THIS TAG ALSO REQUIRES an edit to UPSTREAM_ALLOWLIST in
@@ -1028,6 +1086,11 @@ networks:
     internal: true
     driver_opts:
       com.docker.network.bridge.name: br-jp-14
+  register-set-postgres:
+    driver: bridge
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.name: br-jp-15
   api-redis:
     driver: bridge
     internal: true

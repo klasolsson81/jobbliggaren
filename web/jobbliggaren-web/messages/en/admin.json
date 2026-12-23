@@ -69,6 +69,7 @@
       "backgroundJobs": "Worker",
       "volatileStore": "Temporary store",
       "jobImport": "Job ad import",
+      "companyRegister": "Company register",
       "unknown": "Could not be determined",
       "worker": {
         "alive": "Last sign of life {time}",
@@ -84,6 +85,20 @@
         "overdue": "Last run {time}, older than {limit}",
         "noneRecorded": "No run recorded",
         "errors": "{count, plural, one {# error} other {# errors}} in the run"
+      },
+      "register": {
+        "off": "The sync is switched off",
+        "recorded": "Last run {time}",
+        "overdue": "Last run {time}, older than {limit}",
+        "noneRecorded": "No completed run in the last 15\u00a0days",
+        "keyRefused": "SCB refused the key",
+        "rateLimited": "SCB stopped the run after too many calls",
+        "incomplete": "Part of the register was not fetched",
+        "sweepWithheld": "A safety limit stopped the deregistration",
+        "keyNotStated": "The SCB key has no end date stated",
+        "keyExpires": "The SCB key expires {date}",
+        "keyExpiresSoon": "The SCB key expires soon: {date}",
+        "keyExpired": "The SCB key expired {date}"
       },
       "stale": "The observation is older than {limit}."
     },

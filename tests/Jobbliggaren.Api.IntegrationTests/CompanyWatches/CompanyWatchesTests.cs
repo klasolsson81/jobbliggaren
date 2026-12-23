@@ -210,6 +210,8 @@ public class CompanyWatchesTests(ApiFactory factory)
         var item = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == id);
         item.GetProperty("companyName").GetString().ShouldBe("Registret Bygg AB");
         item.GetProperty("organizationNumber").GetString().ShouldBe(RegisterOnlyOrgNr);
+        // #2411 — the wire name the frontend's schema reads to decide on SCB's source line.
+        item.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -231,6 +233,9 @@ public class CompanyWatchesTests(ApiFactory factory)
 
         var item = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == id);
         item.GetProperty("companyName").GetString().ShouldBe("Aktuella Namnet AB");
+        // #2411 — a register row EXISTS for this org.nr, and the flag is still false: it describes
+        // the name shown, not whether the register knows the company.
+        item.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeFalse();
     }
 
     [Fact]
@@ -250,10 +255,13 @@ public class CompanyWatchesTests(ApiFactory factory)
 
         var list = await ListAsync(ct);
 
-        list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == adId)
-            .GetProperty("companyName").GetString().ShouldBe("Annons Endast AB");
-        list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == regId)
-            .GetProperty("companyName").GetString().ShouldBe("Register Endast AB");
+        var adRow = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == adId);
+        var registerRow = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == regId);
+        adRow.GetProperty("companyName").GetString().ShouldBe("Annons Endast AB");
+        registerRow.GetProperty("companyName").GetString().ShouldBe("Register Endast AB");
+        // #2411 — the origin is per row too.
+        adRow.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeFalse();
+        registerRow.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -595,6 +603,10 @@ public class CompanyWatchesTests(ApiFactory factory)
 
         var item = list.EnumerateArray().Single(w => w.GetProperty("id").GetString() == id);
         item.GetProperty("activeAdCount").GetInt32().ShouldBe(0);
+        // #2411 — the archived ad still names the employer, so a zero count does not mean the name
+        // is the register's.
+        item.GetProperty("companyName").GetString().ShouldBe("Gamla Firman AB");
+        item.GetProperty("isCompanyNameFromRegister").GetBoolean().ShouldBeFalse();
     }
 
     // Imports a public job_ad whose raw_payload carries employer.organization_number, so the STORED

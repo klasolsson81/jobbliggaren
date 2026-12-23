@@ -71,9 +71,14 @@ export type WatchFilter = z.infer<typeof watchFilterSchema>;
  * Mirrors the backend `CompanyWatchDto`. The backend already applies the personnummer guard: a
  * sole-prop (personnummer-shaped) org.nr arrives with `organizationNumber: null` and
  * `isProtectedIdentity: true` — the raw value NEVER crosses the wire. The FE identifies the watch by
- * `companyName` (resolved server-side from public Platsbanken data) and renders org.nr only when it
- * is present (a legal-entity number). `activeAdCount` is a public open-role count (#447), carries no
- * PII, and is surfaced even when the org.nr is masked.
+ * `companyName` and renders org.nr only when it is present (a legal-entity number). `activeAdCount`
+ * is a public open-role count (#447), carries no PII, and is surfaced even when the org.nr is masked.
+ *
+ * `companyName` is resolved server-side from one of three places: the employer name on the
+ * company's ads (Platsbanken), else the name in SCB's company register (#994), or a brand group's
+ * curated name. `isCompanyNameFromRegister` is true only for the register (#2411): SCB's terms make
+ * source attribution the condition for showing register data, so the list renders the source line
+ * when any row carries it.
  *
  * `matchingAdCount` (#452, mirrors backend `CompanyWatchDto.MatchingAdCount`) is how many of the
  * employer's active ads match this user's profile at grade >= Good, computed at READ by the same
@@ -87,6 +92,8 @@ export const companyWatchSchema = z.object({
   organizationNumber: z.string().nullable(),
   isProtectedIdentity: z.boolean(),
   companyName: z.string().nullable(),
+  // Required key: an absent flag read as `false` would drop the source line without a trace.
+  isCompanyNameFromRegister: z.boolean(),
   followedAt: z.string(),
   activeAdCount: z.number().int().nonnegative(),
   matchingAdCount: z.number().int().nullable(),

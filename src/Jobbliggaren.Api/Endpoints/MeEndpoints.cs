@@ -142,7 +142,7 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // ADR 0188 (#2265) — shows or hides the junior quick link in the /jobb hero: an idempotent set of {enabled}.
-        // Turning it on over the cap of three quick links is a 409. READ via GET /profile. The route carries its own
+        // Turning it on over the cap of quick links is a 409. READ via GET /profile. The route carries its own
         // RequireAuthorization: this group authorizes per route, and MeWritePolicy gives an anonymous caller no limiter.
         group.MapPut("/junior-quick-link", async (
             SetJuniorQuickLinkCommand command, IMediator mediator, CancellationToken ct) =>

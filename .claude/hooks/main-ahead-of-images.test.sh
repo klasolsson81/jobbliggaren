@@ -3,10 +3,8 @@
 #
 # The classifier's whole job is to be quiet when it cannot measure and loud when main really is
 # ahead. Both halves fail silently if wrong — a permanent false alarm trains the reader to
-# ignore the reaper's output, and a permanent silence is the green-silent-inert shape the
-# detector was built to abolish. So each in-band failure shape gets a fixture; which shape comes
-# from which caller is recorded at worktree-reaper.sh's Conjunct 4, and the labels below follow
-# it.
+# ignore the session-start line, and a permanent silence hides an unbuilt merge. So each way
+# the callers report failure as text gets a fixture.
 #
 # Read the summary line, not the exit code after a pipe.
 set -u
@@ -44,8 +42,7 @@ check "build ahead of main (also 'ahead')" "ahead ea769d32 8c776da8"    "$SHA_B"
 # --- in-band failures, and there are two distinct shapes ---------------------------------
 # Neither caller reports failure by exit code, and the two shapes are NOT interchangeable:
 # gh's embedded `--jq` emits EMPTY for a null result, while a standalone `jq` over `[]` emits
-# the literal string "null". worktree-reaper.sh's Conjunct 4 carries that distinction and is
-# where it is recorded. `git ls-remote` emits nothing when offline or unauthenticated. Without
+# the literal string "null". `git ls-remote` emits nothing when offline or unauthenticated. Without
 # the shape guard each compares unequal to any real SHA and the detector warns forever.
 check "gh --jq emitted empty for the build"   "not-measurable last-build" "$SHA_A" ""
 check "gh --jq emitted empty for main"        "not-measurable main-tip"   ""       "$SHA_A"

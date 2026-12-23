@@ -14,8 +14,7 @@ src/Jobbliggaren.Infrastructure/TextAnalysis/swedish.stop -text
 src/Jobbliggaren.Infrastructure/TextAnalysis/english.stop -text
 
 # Shell hooks must keep LF endings (repo default is core.autocrlf=true). A CRLF `\r`
-# breaks bash `case`/`[[ ]]`/`read` matching in the worktree-reaper/session-end hooks
-# (issue #673) — pin them so checkout never converts to CRLF.
+# breaks bash `case`/`[[ ]]`/`read` matching — pin them so checkout never converts to CRLF.
 .claude/hooks/*.sh text eol=lf
 
 # The edge test runs under bash in CI and on a Windows workstation alike (#1768).
@@ -66,11 +65,6 @@ deploy/backup/* text eol=lf
 # worktree — holds the bytes git holds. `deploy/redis/healthcheck.sh`, the other bound file, is already
 # pinned by `deploy/redis/.gitattributes`.
 deploy/docker-compose.yml text eol=lf
-
-# AGENTS.md mäts i bytes av CI-vakten och läses av Codex på disk — en axel, LF (ADR 0135).
-AGENTS.md text eol=lf
-web/jobbliggaren-web/AGENTS.md text eol=lf
-.codex/agents/* text eol=lf
 
 # pnpm's lockfile binds patches by byte hash across Windows and Linux checkouts.
 web/jobbliggaren-web/patches/*.patch text eol=lf

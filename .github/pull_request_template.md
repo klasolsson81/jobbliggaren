@@ -20,18 +20,16 @@
 
 ## GDPR / säkerhet
 
-<!-- Endast fyllt i om PR:n rör PII, auth, eller AI-layer. -->
+<!-- Endast fyllt i om PR:n rör PII, auth eller hemligheter. -->
 
 - [ ] N/A
 - [ ] Ny PII lagras soft-delete-bar
 - [ ] Audit-log-event finns
-- [ ] BYOK-kodflöde reviewad
 
-## Code review
+## Granskning
 
-<!-- Länkas automatiskt av github-action code-review.yml efter bygget. -->
+<!-- Vilken slutkontroll enligt CLAUDE.md §9.6, och vad som rättades. -->
 
 ---
 
-🤖 Genererad med [Claude Code](https://code.claude.com)
-Co-Authored-By: Claude Opus 4.7 <noreply@anthropic.com>
+🤖 Generated with [Claude Code](https://claude.com/claude-code)

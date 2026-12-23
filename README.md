@@ -178,12 +178,15 @@ public subset is indexed in [`docs/decisions/README.md`](docs/decisions/README.m
 merging requires the `ci` aggregate in
 [`.github/workflows/build.yml`](.github/workflows/build.yml)
 ([ADR 0065](docs/decisions/0065-pr-flow-restoration-with-ci-gate.md)). It passes only
-when all of these pass:
+when every job the change can affect passes
+([ADR 0207](docs/decisions/0207-a-change-runs-only-the-checks-it-can-affect-and-main-runs-everything-every-night.md)):
 
 | Job | What it checks |
 |---|---|
-| `frontend` | ESLint, a CSS token guard, `tsc --noEmit`, the production build and Vitest |
-| `coverage` | Every .NET test project, followed by a per-layer coverage floor |
+| `frontend`, `vitest` | ESLint, a CSS token guard, `tsc --noEmit`, the production build and Vitest |
+| `backend-fast` | Architecture, domain, application and migration tests, for every change |
+| `integration` | The API and Worker tests against real PostgreSQL and Redis, in four parallel parts |
+| `coverage` | Joins the parts and holds a per-layer coverage floor |
 | `scripts` | Fixture tests for the CI, merge and deployment scripts, plus configuration guards |
 | `images` | Docker builds of every deployable image and a Trivy scan |
 
@@ -216,25 +219,26 @@ with `bash scripts/coverage.sh`.
 
 ## How it is built
 
-Jobbliggaren is written by one developer working with AI coding agents (Claude Code and
-Codex) under written rules. [`AGENTS.md`](AGENTS.md) holds the shared conventions and
-anti-patterns, and [`CLAUDE.md`](CLAUDE.md) holds the session and review protocol.
+Jobbliggaren is written by one developer working with an AI coding agent (Claude Code)
+under written rules. [`CLAUDE.md`](CLAUDE.md) holds the core, and
+[`.claude/rules/`](.claude/rules/) holds the rules for each area of the code.
 
 ```mermaid
 flowchart LR
     Plan["Plan and scope"] --> Code["Change on a<br/>feature branch"]
     Code --> PR["Pull request"]
-    PR --> Panel["Review agents<br/>code · security · design · architecture"]
-    Panel -->|Blocker or Major| Code
-    Panel -->|no open findings| Gate["agents-done label"]
+    PR --> Review["One final check<br/>chosen by risk"]
+    Review -->|real error| Code
+    Review -->|nothing blocking| Gate["agents-done label"]
     Gate --> CI["Required ci check"]
     CI --> Merge["Squash merge<br/>and release"]
 ```
 
-- **Review agents with a veto.** Specialised reviewers, defined in
-  [`.claude/agents/`](.claude/agents/), check each pull request within their remit.
-  Auto-merge is armed only when the `agents-done` label is present, which the session
-  sets after every mandatory reviewer has reported with no open Blocker or Major finding.
+- **Review follows risk.** Ordinary code gets one code review. Authentication, personal
+  data and external services also get a security review, and larger UI gets a design review
+  on screenshots that the developer approves ([`.claude/agents/`](.claude/agents/)).
+  Auto-merge is armed only when the `agents-done` label says that the check is done
+  ([ADR 0205](docs/decisions/0205-claude-code-works-by-one-short-rule-file-area-rules-and-one-final-check-chosen-by-risk.md)).
 - **Decisions are recorded.** Architecture decisions become ADRs, and a changed decision
   gets a new ADR or an amendment instead of a silent edit.
 - **Releases are continuous.** A release workflow builds and attests the images from
@@ -354,7 +358,7 @@ pnpm test:e2e         # Playwright
 The test projects run on Microsoft.Testing.Platform, so VSTest flags such as `--filter`
 and `--logger` are rejected. Select a project with `--project` and filter inside it after
 `--`. A suite has run when its output prints a non-zero `total:` line; an exit code alone
-does not prove it. See [`AGENTS.md` §7](AGENTS.md#7-testing).
+does not prove it. See [`CLAUDE.md` §7](CLAUDE.md#7-tests).
 
 ## Repository layout
 
@@ -384,7 +388,7 @@ jobbliggaren/
 ├── scripts/                              # coverage, local-setup and maintenance scripts
 ├── infra/terraform/                      # retired AWS stack, kept as a record (ADR 0066)
 ├── docs/                                 # ADRs, runbooks, threat model
-├── AGENTS.md · CLAUDE.md                 # rules for coding agents
+├── CLAUDE.md · .claude/                  # rules for the coding agent
 ├── BUILD.md · DESIGN.md                  # product specification and design system
 └── docker-compose.yml                    # local PostgreSQL, Redis and Seq
 ```
@@ -425,7 +429,7 @@ The threat model is in [`docs/threat-model.md`](docs/threat-model.md).
 | [`docs/threat-model.md`](docs/threat-model.md) | Threat model |
 | [`BUILD.md`](BUILD.md) | Product and technical specification |
 | [`DESIGN.md`](DESIGN.md) | Design system index |
-| [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md) | Coding conventions and the agent workflow |
+| [`CLAUDE.md`](CLAUDE.md), [`.claude/rules/`](.claude/rules/) | Coding conventions and the agent workflow |
 | [`web/jobbliggaren-web/README.md`](web/jobbliggaren-web/README.md) | Frontend notes |
 
 ## Author and license

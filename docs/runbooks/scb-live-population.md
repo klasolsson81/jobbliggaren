@@ -4,9 +4,9 @@
 > local file).
 > **Scope:** the sync that fills the local
 > `company_register` replica from SCB's API-key API (`apiafr.scb.se`, header `X-API-Key`).
-> **Who runs it:** the stack-owner session, against the dev database, with a key Klas has put in a
-> file of his own. **The box does not run it** (§8) until its activation, which is a separate step
-> with its own GO.
+> **Who runs it:** in dev the stack-owner session, against the dev database, with a key Klas has put
+> in a file of his own (§§1–7). On the box the Worker runs it once it is switched on there; until
+> then the box makes no call. Switching it on and off there, and the key, are §10.
 > **Related:** `docs/runbooks/local-dev-setup.md` (stack start, §7 trap 8),
 > `tools/scb-afr-recording/README.md` (test fixtures).
 
@@ -27,8 +27,9 @@ One run reads the whole register, legal form by legal form:
    register's, some entity has a legal form the table does not list, and the run is marked
    incomplete.
 4. `juridiskaenheter/juridiskform/{code}/full`, page by page on SCB's cursor, for every legal form
-   **except 10 (natural persons) and 91 (estates)**. Of those two the run asks for a count and
-   nothing else. No request for the register unfiltered is ever made.
+   **except 10 (natural persons), 21 (enkla bolag), 22 (partrederier) and 91 (estates)**. Of
+   those four the run asks for a count and nothing else. No request for the register unfiltered is
+   ever made.
 5. `api-info` again. A dataset date that changed during the walk marks the run incomplete.
 
 What keeps a run safe:
@@ -42,9 +43,15 @@ What keeps a run safe:
 - **No false deregistration.** The deregister sweep runs only after a complete run. Anything that
   makes a run incomplete (a failed legal form, a count that does not match the rows received, a row
   of another legal form than the one asked for, a response this build does not read) skips it.
-- **No natural persons.** Legal forms 10 and 91 are never requested. `ScbLegalEntityFilter`
-  drops a row whose org.nr is personnummer-shaped, whose own
-  legal form is 10 or 91, or whose `peOrgNr` is not a legal entity's. A run in which the filter
+- **Rows of forms 21 and 22 stored before they were excluded.** A table filled before
+  2026-12-15 holds them, and the table has no legal-form column to find them by. The first complete
+  run that leaves the two forms out does not refresh those rows, so its sweep marks them
+  Deregistered and its `deregistered` count includes them. Klas decided on 2026-12-15 that they are
+  deleted; the decision is in ADR 0198, Amendment 2026-12-15, point 6, the procedure and what was
+  measured in its Amendment 2026-12-15 (2), and the commands in §9 below.
+- **No natural persons.** Legal forms 10, 21, 22 and 91 are never requested.
+  `ScbLegalEntityFilter` drops a row whose org.nr is personnummer-shaped, whose own legal form is
+  one of the four, or whose `peOrgNr` is not a legal entity's. A run in which the filter
   drops more rows than `ScbSweepGate.MaxFilterExclusions` does not sweep.
 - **No retry of the job.** `AutomaticRetry(Attempts = 0)`: a failed run lands in **Failed**
   (`GET /api/v1/admin/jobs/failed`). Recovery is the next weekly run or a deliberate re-trigger.
@@ -149,7 +156,7 @@ date. A `stops here` line (5722) instead means SCB refused the key or the rate; 
 ### When it ends
 
 - **5719**, one line per legal form: SCB's count, the rows received, and what the filter dropped,
-  by cause. Forms 10 and 91 show their count and `fetched=0`.
+  by cause. Forms 10, 21, 22 and 91 show their count and `fetched=0`.
 - **5714**, only when the extract was incomplete: the status that stopped it, failed legal forms,
   reconciliation gaps, misrouted rows, unreadable rows.
 - **5713**, only when the sweep was skipped, with the reason.
@@ -180,9 +187,9 @@ second check prints a number above 0, count the lines per logger before reading 
 
 ### If a walked legal form reports `excludedPnr` above 0
 
-Stop and report it. Legal forms other than 10 and 91 are not expected to hold personnummer-shaped
-org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the form to
-`ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
+Stop and report it. Legal forms other than the four excluded ones are not expected to hold
+personnummer-shaped org.nrs. Do not raise `ScbSweepGate.MaxFilterExclusions` and do not add the
+form to `ScbExcludedLegalForms` without a review: both are reviewed constants, and widening either
 silently is the failure this check exists to stop.
 
 ### Verification queries (psql against the dev DB)
@@ -236,8 +243,8 @@ beginning; the upsert is idempotent.
 ### 401 or 403: SCB does not accept the key
 
 The run stops at once and every later run will stop the same way. Do not re-trigger. The key is
-Klas's: he checks it at SCB (it has a limited lifetime) and replaces the file. Nothing in the
-repository changes.
+Klas's: he checks it at SCB (it has a limited lifetime) and replaces the file (on the box: §10).
+Nothing in the repository changes.
 
 ### 429: SCB refused the rate
 
@@ -379,29 +386,23 @@ questions — run both.
 
 ---
 
-## 8. Moving the register to the box (one-time copy, no sync there)
+## 8. Moving the register to the box (the one-time copy of 2026-08-17)
 
 **Decision: option B** (`senior-cto-advisor`, 2026-08-16) — copy the populated
 replica from the local dev database to the box **once**, and run **no sync on the
-box**. This section is the procedure; §§0–7 remain the procedure for the local
-run that produces the thing being copied.
+box**. This section is the procedure for the copy; §§0–7 remain the procedure for
+the local run that produces the thing being copied. The decision's second half, no
+sync on the box, ends with the activation in §10.
 
-### Why the box does not sync — measured, not preferred
+### Why the box does not sync until it is switched on there
 
-Three independent facts, and each alone is sufficient:
-
-- **`ScbRegister` appears nowhere under `deploy/`.** Regenerate:
-  `grep -rn "ScbRegister" deploy/`. So the box takes the shipped configuration.
-- **`Enabled` is `false` in both homes** — `src/Jobbliggaren.Worker/appsettings.json`
-  and the C# property default on `ScbRegisterOptions`. Removing the key restores
-  `false`. ⚠ **Do not generalise this polarity to the other ingest gate.**
-  `JobSourceIngestOptions.IngestEnabled` defaults **`true`** and is shipped off by
-  the Worker's Production overlay — the two gates fail in opposite directions,
-  and reasoning about one from the other is how a corpus lands unasked.
-- **The key is not on the box and nothing puts it there.** It exists only in a
-  file on Klas's machine, and with the flag on and no key the Worker refuses to
-  start. Putting it on the box is part of the box's activation, a step of its own
-  that needs Klas's GO (#2403).
+- **`Enabled` is `false` in every home** — `src/Jobbliggaren.Worker/appsettings.json`,
+  the C# property default on `ScbRegisterOptions`, and the compose default
+  `${SCB_REGISTER_ENABLED:-false}`. ⚠ **Do not generalise this polarity to the other
+  ingest gate.** `JobSourceIngestOptions.IngestEnabled` defaults **`true`** and is
+  shipped off by the Worker's Production overlay.
+- **Only Klas places the key there**, and with the flag on and no usable key the
+  Worker refuses to start (§10).
 
 ### The three things that are easy to get wrong
 
@@ -635,8 +636,8 @@ VACUUM's own ring buffer rather than evicting `shared_buffers`. Regenerate:
 **3. Record the snapshot date. The copy's vintage is frozen from the moment it
 lands.**
 
-With no sync on the box the register never advances again — it is a point-in-time
-extract, not a replica. An undated register cannot be told from a current one by
+Until the sync is switched on there (§10) the box's register does not advance — it is a
+point-in-time extract, not a replica. An undated register cannot be told from a current one by
 looking at it, and the next operator has no way to recover the vintage after the
 fact.
 
@@ -647,7 +648,7 @@ did not run `sync-worktree-docs`. The vintage is the one fact a later reader
 cannot re-derive from the box: the rows carry `synced_at`, but nothing on the box
 says what that means or that it will never move again.
 
-**THE LOAD OF 2026-08-17 — what is on the box right now:**
+**THE LOAD OF 2026-08-17.** Rows deleted since are in ADR 0198, Amendment 2026-12-15 (2), point 10:
 
 | | |
 |---|---|
@@ -656,15 +657,15 @@ says what that means or that it will never move again.
 | `pnr_shaped` invariant | **0** on both sides, re-measured on the artefact moved |
 | Archive | 20 974 989 B, `sha256 5881294e…67c6f` identical on both ends |
 | **Register vintage** | **2026-07-11** — `synced_at` spans 2026-07-04 16:26Z → **2026-07-11 06:30Z**, the last completed local sync |
-| Frozen | Yes. `ScbRegister:Enabled=false` on the box by decision — recorded in `release-checklist.md` §2.6 point 3.5, in the block headed *"KLAS-BESLUT 2026-08-17 — SCB-SYNKEN PAUSAS"* (that point's heading is about the corpus GO; the SCB decision is a separate change-reason living inside it) |
-| **Re-examine when** | SCB's own API lands (expected ~2026-10), **or** the extract passes 3 months — whichever is first. Home: this table. Reader: **Klas.** Nothing detects this automatically |
+| Frozen | Until the sync is switched on (§10). `ScbRegister:Enabled=false` on the box by decision — recorded in `release-checklist.md` §2.6 point 3.5, in the block headed *"KLAS-BESLUT 2026-08-17 — SCB-SYNKEN PAUSAS"* (that point's heading is about the corpus GO; the SCB decision is a separate change-reason living inside it) |
+| Re-examined | Both conditions set for it, SCB's own API and an extract older than three months, were met by 2026-10-11. The answer is §10 |
 
 ⚠ **The two halves of the accepted margin are NOT symmetric, and only one of them
 is mere absence.** A company registered after 2026-07-11 is simply missing — the
 user sees nothing and infers nothing. A company **deregistered** after 2026-07-11
-stays `Active` **forever**: `ComposeFromWhere` always binds `status = @status` with
+stays `Active` until the first complete run on the box: `ComposeFromWhere` always binds `status = @status` with
 `Active`, and the deregister sweep (`DeregisterMissingAsync`) only runs inside a
-sync that never runs here. So a user can put a smart watch on a dead company and
+sync. Until then a user can put a smart watch on a dead company and
 get no explanation. Measured in the same pass: `synced_at` is **not** exposed in
 any UI, so nothing on screen reveals the vintage either.
 
@@ -853,3 +854,452 @@ runbook checks only that the box has an index the shape can use.
 Query (a) is the one worth keeping: it is the only check that distinguishes "the
 data arrived" from "the search still works", and those two are exactly what
 `--data-only` decouples.
+
+---
+
+## 9. Deleting stored rows by set file (ADR 0198, Amendment 2026-12-15 (2))
+
+Klas decided on 2026-12-15 that two kinds of stored row are deleted instead of kept as
+`Deregistered`:
+
+- **(a) `legal-forms-21-22`**: the rows of legal forms 21 and 22, stored before the sync stopped
+  fetching them (§0).
+- **(b) `org-nr-beginning-with-1`**: the rows whose org.nr begins with 1, the group number the
+  numbering gives estates, that no run since 2026-07-11 has delivered. Rows beginning with 1 that
+  a run still delivers come under a walked legal form and are kept.
+
+The table has no legal-form column. Each kind is therefore found once, in dev, by what a complete
+run at the amended head leaves on its rows, and from then on by a **set file** of their
+organisation numbers. Dev deletes through the file as well, so the dev run is a rehearsal of the
+box's path. What was measured is in the amendment, not here.
+
+### The three modes
+
+Each is a one-argument mode of `Jobbliggaren.Migrate` and prints exactly one line,
+`JBL_COMPANY_REGISTER_SET {…}`: counts, timestamps and fixed strings. It writes no log line, and
+of an exception only the type name.
+
+| Mode | Does | Needs, besides the kind and the path |
+|---|---|---|
+| `export-company-register-set` | Writes the set file. (a): the rows whose `synced_at` equals the stamp. (b): the rows beginning with 1 whose `synced_at` is not later than the cutoff, and only when the table holds a later stamp. Refuses unless the rows are exactly the expected count and none is Active. Read-only session; never replaces a file; refuses a path inside a git tree. | `COMPANY_REGISTER_SET_EXPECTED_COUNT`; (a) `COMPANY_REGISTER_SET_STAMP`; (b) `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+| `measure-company-register-set` | Counts what the file reaches: matched rows, Active and Deregistered, rows synced after the cutoff when one is stated, the table's latest `synced_at`, rows of `company_watch_criterion_members`, and for (b) the rows beginning with 1 that are not in the set. Read-only session; writes nothing. | `COMPANY_REGISTER_SET_SIZE`; optional `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+| `delete-company-register-set` | In one transaction: locks the table, counts, deletes the rows of the set not synced after the cutoff, and writes the audit row `System.CompanyRegisterRowsDeleted` with the ground of its kind. Then a plain `VACUUM`. | `COMPANY_REGISTER_SET_SIZE`, `COMPANY_REGISTER_SET_EXPECTED_COUNT`, `COMPANY_REGISTER_SET_NOT_SYNCED_AFTER` |
+
+Every mode requires `COMPANY_REGISTER_SET_KIND` (`legal-forms-21-22` or `org-nr-beginning-with-1`)
+and `COMPANY_REGISTER_SET_PATH`, and reads the connection string from
+`MIGRATE_APP_CONNECTION_STRING` or `MIGRATE_APP_CONNECTION_STRING_FILE`. The kind alone decides
+the export's selection, what a line of the file may be (every line of (b) begins with 1, no line
+of (a) does) and the audit row's ground. An export given the other kind's variable refuses. The
+two instants are written exactly as the lines print them, `yyyy-MM-ddTHH:mm:ss.ffffff+00:00`.
+`SIZE` is the number of lines the file is stated to have; `EXPECTED_COUNT` is the number of rows
+the operation must find.
+
+| Exit | Result | Meaning |
+|---|---|---|
+| 0 | `Exported`, `Measured`, `Deleted` | Done. After `Deleted`, read `vacuumed`: `false` means the rows are gone and the table was not vacuumed by this run. |
+| 3 | `Refused` | A condition did not hold; `reason` names it. Nothing was written. Do not change a number to make it pass: stop and ask Klas with the counts. |
+| 4 | `LockNotAvailable` | Another session held the table (a sync, ANALYZE, autovacuum). Nothing was written. Run it again. |
+| 1 | `Failed` | `errorType` names the exception. |
+
+A deletion refuses when a row of the set was synced after the cutoff (a later run fetched that
+organisation number again, so the row is no longer one of these), when the rows it would delete
+are not the expected count, or when the rows deleted are not.
+
+### The set files
+
+The file of (a) is personal data, since neither form is a legal person. The file of (b) is
+handled as personal data; the amendment's point 5 says why. The rules are the same for both.
+Neither file is printed, committed, or written into a chat, an issue or a PR, and no digest of
+either is printed.
+
+- **Never against a set file:** `Get-Content`, `cat`, `head`, `diff`, an editor.
+  `Measure-Object -Line` is allowed, since it gives a count.
+- **In dev** both live in one directory of their own directly under the user profile: outside
+  every repository and worktree, `%TEMP%`, `C:\tmp`, OneDrive and the escrow directory. Inherited
+  access is removed, only Klas's account has access, and the directory carries the "not content
+  indexed" attribute. Measure before the first write: `icacls <dir>` shows that one account and no
+  `CodexSandbox*` entry, `attrib <dir>` shows `I`, and the path is not under `$env:OneDrive`. After
+  each export, measure `icacls <file>` and `attrib <file>` on the file itself.
+- **On the box** a file is in a directory on `/run` (`findmnt -no FSTYPE /run` says `tmpfs`), mode
+  `0700`, mounted into the container as one read-only file, for its step only.
+- **Each dev copy outlives its box step**: until 40 days after its box deletion, the time a backup
+  of the box taken before the deletion can still hold the rows (`backup-restore.md` §4 Retention). Those
+  dates and the directory have one home, the SCB entry of
+  `docs/runbooks/gdpr-processing-register.md`; its reader is Klas.
+
+### In dev
+
+Preconditions, all counts: a complete run at the amended head (§5: `sweepApplied=True`,
+`failedLegalForms=0`, and `RowsMisrouted` 0 in its audit row), the Worker stopped, no run in
+between, and the counts the amendment lists hold; if one differs, stop and ask Klas. Directly before each export, check
+that the table's latest stamp is still that run's. One set's four steps are finished before the
+next set's export begins. From the stack-owner's worktree, with the dev connection string in the
+environment (never printed):
+
+```bash
+export MIGRATE_APP_CONNECTION_STRING="$ConnectionStrings__Postgres"
+export COMPANY_REGISTER_SET_KIND="<kind>"
+export COMPANY_REGISTER_SET_PATH="<set directory>/<file of the kind>"
+
+# 1. Export. (a) by the stamp the amendment names:
+COMPANY_REGISTER_SET_STAMP="<stamp>" COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- export-company-register-set
+#    (b) by the cutoff: the latest stamp before the first run at the ADR 0198 head.
+COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<cutoff>" COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- export-company-register-set
+
+# 2. Measure through the file: matched = <count>, matchedActive = 0, syncedAfterCutoff = 0.
+COMPANY_REGISTER_SET_SIZE=<count> COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<stamp or cutoff>" \
+  dotnet run --project src/Jobbliggaren.Migrate -- measure-company-register-set
+
+# 3. Delete through the file.
+COMPANY_REGISTER_SET_SIZE=<count> COMPANY_REGISTER_SET_EXPECTED_COUNT=<count> \
+  COMPANY_REGISTER_SET_NOT_SYNCED_AFTER="<stamp or cutoff>" \
+  dotnet run --project src/Jobbliggaren.Migrate -- delete-company-register-set
+
+# 4. Measure again: matched = 0.
+COMPANY_REGISTER_SET_SIZE=<count> \
+  dotnet run --project src/Jobbliggaren.Migrate -- measure-company-register-set
+```
+
+The file names are `company-register-forms-21-22.set` and
+`company-register-org-nr-beginning-with-1.set`. For (a) the cutoff of steps 2 and 3 is the stamp;
+for (b) it is the export's cutoff.
+
+Then confirm the audit row by a count, never by reading it (CLAUDE.md §9.2):
+
+```sql
+SELECT count(*) FROM audit_log
+WHERE event_type = 'System.CompanyRegisterRowsDeleted' AND aggregate_id = '<runId of the line>';
+```
+
+It is 1. When both sets are done, the table's row count is the one the amendment gives. Then the
+member check, which needs no set file:
+
+```sql
+SELECT count(*) FROM company_watch_criterion_members m
+WHERE NOT EXISTS (SELECT 1 FROM company_register r WHERE r.organization_number = m.organization_number);
+```
+
+It is taken before the deletions and is 0 then, and it must be 0 again after the next
+materialisation of the smart watches (daily, 05:30 UTC). If it is not, stop and ask Klas.
+
+### On the box — per set, one step of its own, with Klas's GO and his confirmation of the count
+
+Each step follows its dev deletion directly and is not part of the activation. It runs in the
+compose service `company-register-set` (`ops` profile, `deploy/docker-compose.yml`), which mounts one
+file, `/run/jobbliggaren/company-register-set/company-register.set`, read-only; both kinds use that
+name, one at a time. If the file is missing, the container does not start. `docker compose run -v` on
+the `migrate` service is not the way: the compose file rejects it. Every command below is a one-off
+box write except the measurements, and none runs without Klas's GO at that time.
+
+**Before the first run:** `sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status`
+says `consistent` for a release that carries the service. The service has a bridge of its own,
+`br-jp-15`, and the reconcile that brings it recreates the Postgres container, once. Whether the
+host's forwarding policy needs a rule for that bridge is read on the box first, and a rule is a box
+write with Klas's own GO (`redis-service-boundaries.md`, "Network integration"). A run that cannot
+reach Postgres ends as `Failed`.
+
+1. **Copy** the file machine to machine into the `/run` directory, never through a clipboard, a
+   chat or a repository. First the user and group the container runs as, two numbers:
+
+   ```bash
+   ssh jp-vps 'sudo flock /run/jobbliggaren-reconcile.lock /opt/jobbliggaren/deploy/systemd/jobbliggaren-runtime-ids.sh ghcr.io/klasolsson81/jobbliggaren-migrate:applied'
+   ```
+
+   Then the directory and the copy, from Git Bash. Without `CREATED`, stop: `/run` is not tmpfs, or
+   the directory is left from an earlier step and is removed first (6):
+
+   ```bash
+   ssh jp-vps '[ "$(findmnt -no FSTYPE /run)" = tmpfs ] && sudo mkdir -m 0700 /run/jobbliggaren/company-register-set && echo CREATED'
+   ssh jp-vps 'sudo sh -c "umask 077; cd /run/jobbliggaren/company-register-set && dd of=company-register.set status=none && chown <uid>:<gid> company-register.set && chmod 0400 company-register.set"' < "<dev file>"
+   ```
+
+   **Compare** the two copies, inside one command that prints only whether they match:
+
+   ```bash
+   sha256sum "<dev file>" | cut -d' ' -f1 | ssh jp-vps 'read -r h; printf "%s  %s\n" "$h" /run/jobbliggaren/company-register-set/company-register.set | sudo sha256sum -c --status && echo MATCH || echo MISMATCH'
+   ```
+
+   A MISMATCH is answered by copying the file again, never by printing a digest.
+
+2. **Measure**, on the box:
+
+   ```bash
+   out=$(sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+     -e COMPANY_REGISTER_SET_KIND=<kind> \
+     -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
+     -e COMPANY_REGISTER_SET_SIZE=<setSize> \
+     company-register-set measure-company-register-set); rc=$?; [ "$rc" = 1 ] || printf "%s\n" "$out"; echo "exit=$rc"
+   ```
+
+   `SIZE` is the `setSize` the dev export printed, which the amendment records; a copy cut short is
+   refused by that number. The line gives `matched`, `matchedActive`,
+   `matchedDeregistered`, `latestSyncedAt`, `memberRows` and, for (b), `beginningWith1OutsideSet`.
+   Take the member check of the dev section as well: 0.
+   - `latestSyncedAt` must be the frozen copy's vintage (§8: 2026-07-11 06:30Z), and for (b) equal
+     to the dev cutoff to the microsecond. A later stamp means the box has synced, and then the
+     premise of neither set holds: stop.
+   - For (b) `matched` must equal the set's size, since every row of (b) was in dev's table when
+     the frozen copy was made from it. Any other number: no GO question, stop and put the counts
+     to Klas. For (a) `matched` may be lower: a company registered after 2026-07-11 was never in
+     the copy.
+3. **Ask Klas**, per set, stating: what the set is and its size (for (b) also how many of its rows
+   are named as an estate in dev, and that his "Radera" covered the rest); the matched rows, split
+   into Active, which are shown to signed-in users on `/foretag/sok` today, and Deregistered; the
+   cutoff, `latestSyncedAt`; the member rows through the set and the members without a register
+   row; for (b) the rows beginning with 1 that stay on the box, and why; and that the dev file is
+   kept until this date + 40 days, that the box's backups hold the rows as long, and that a
+   restore is followed by the deletion again with his GO.
+4. **Delete** with `EXPECTED_COUNT` = the `matched` Klas confirmed and `NOT_SYNCED_AFTER` = that
+   cutoff, written as the measurement printed it:
+
+   ```bash
+   out=$(sudo flock /run/jobbliggaren-reconcile.lock docker compose -f /opt/jobbliggaren/deploy/docker-compose.yml --profile ops run --rm --pull never \
+     -e COMPANY_REGISTER_SET_KIND=<kind> \
+     -e COMPANY_REGISTER_SET_PATH=/run/company-register-set/company-register.set \
+     -e COMPANY_REGISTER_SET_SIZE=<setSize> \
+     -e COMPANY_REGISTER_SET_EXPECTED_COUNT=<matched> \
+     -e COMPANY_REGISTER_SET_NOT_SYNCED_AFTER=<latestSyncedAt> \
+     company-register-set delete-company-register-set); rc=$?; [ "$rc" = 1 ] || printf "%s\n" "$out"; echo "exit=$rc"
+   ```
+
+   On the box the cutoff is the table's maximum, so the cutoff condition fires only if a
+   sync ran between the measurement and the deletion, which is what it is there to catch.
+5. **Measure again** with the command of 2: `matched` = 0. Confirm the audit row by the count of the
+   dev section.
+6. **Remove the box's copy** of the file and its directory:
+
+   ```bash
+   sudo rm -f /run/jobbliggaren/company-register-set/company-register.set && sudo rmdir /run/jobbliggaren/company-register-set
+   ```
+
+   Confirm that no dump of the register is left from the copy of 2026-08-17, printing only present
+   or absent: `/tmp/company_register.dump` on the box, and in dev `tmp/company_register.dump` and
+   the Postgres container's `/tmp`.
+7. **Enter** the measured counts in the amendment's last point, and in the processing register's
+   SCB entry the counts and the dev file's deletion date. After the next materialisation take the
+   member check on the box again: 0, or stop and ask Klas.
+
+### After a restore of the box
+
+A main artefact made before a box deletion still holds that set's rows (`backup-restore.md` §1).
+Before the stack is opened after a restore from one, run steps 1 to 6 for each such set, with the
+expected count the amendment recorded for the box. Another count means stop. Each run is a box
+write and needs Klas's GO.
+
+### What the deletion does not reach
+
+- **Backups of the box** taken before a box deletion: about 40 days, as above.
+- **Rows of forms 21 and 22 that left SCB's dataset between 2026-07-11 and the dev run.** Neither
+  a stamp nor the group number singles them out, so they are in neither set; on the box they stay
+  as the frozen copy has them, and ADR 0198 D12 stays open for them. Their number cannot be
+  measured.
+- **Rows beginning with 1 that a run still delivers.** They come under a walked legal form and are
+  kept.
+- **Smart-watch member rows** until the next materialisation, which removes them; the tool deletes
+  none, since `member_count` would then be wrong.
+- **Follows** (`company_watches`) are the users' own and are not touched. A followed company of
+  either set loses its register name and falls back to the ad's employer name, or has none.
+- **Dev backups:** no scheduled backup of the dev database is known; ad hoc dumps are not measured.
+- **Logs:** the sync logs no row and the modes log nothing. The box's log lines from July are
+  neither read nor claimed about.
+
+`occupation_division_profiles` and the ad-hit tables are not copies of the register.
+
+---
+
+## 10. The sync on the box: switching it on, reading it, switching it off (#2403)
+
+Three lines in the box's `deploy/.env` decide it. Without them the Worker makes no call to SCB and
+reads no key.
+
+| Line | What it does |
+|---|---|
+| `SCB_REGISTER_API_KEY_FILE=/run/worker-secrets/ScbRegister__ApiKey` | points the Worker at the key file |
+| `SCB_REGISTER_KEY_EXPIRES_AT=<yyyy-MM-dd>` | the date `/admin` watches, from the key's row in `master-key-ops.md` §2 |
+| `SCB_REGISTER_ENABLED=true` | the switch: `worker` acts on it, `api` only shows it |
+
+**The key is Klas's.** He types it himself, at the script's prompt, in his own terminal, and nobody
+asks him for it in a chat. An agent may check that the file exists and its size, never its content.
+The file lies on `tmpfs`, in the directory only the Worker mounts. A reboot empties it, and the
+inject script then asks for the key again with the other secrets, as long as the pointer is set.
+
+Every `.env` edit and every recreate below is a box write with Klas's GO. What is read on the box is
+counts, times and settings (CLAUDE.md §9.2).
+
+### Pre-flight
+
+Klas is shown every row, measured, before the key is placed (step 2 below). A row that does not hold
+stops the activation.
+
+| # | Condition | Measured by | Must read |
+|---|---|---|---|
+| 1 | The box runs a release that carries this section | `sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status`, and `grep -c SCB_REGISTER_ENABLED /opt/jobbliggaren/deploy/docker-compose.yml` | `consistent`, above 0 |
+| 2 | Both sets of §9 are deleted | P1 | 2 |
+| 3 | No smart-watch member lacks a register row, after a materialisation (05:30 UTC) later than the deletions | the member check of §9 "In dev" | 0 |
+| 4 | The advertising-block paragraph is live | `curl -s https://jobbliggaren.se/villkor`, counting lines with "reklamspärr" | above 0 |
+| 5 | `/foretag/bevakade` carries the source line (#2411) | `sudo git -C /opt/jobbliggaren merge-base --is-ancestor 6a9eb4cb1 HEAD && echo yes` | `yes` |
+| 6 | SCB's answer on a rented server, SCB's role, the DPIA addendum, and where the server and the backup bucket are | ADR 0198, Amendment 2026-12-22, point 5 | recorded there |
+| 7 | Nothing in the table is newer than the frozen copy | P2 | `2026-07-11 06:30:07.183651+00` |
+| 8 | No run is recorded and none is in flight | P3, both queries | 0 and 0 |
+| 9 | The job is on its weekly slot | P4 | `0 6 * * 6` and the coming Saturday |
+| 10 | There is room for a new version of every row | P5, and `df -h /var/lib/docker` | free space many times the table |
+| 11 | The containers are healthy | `sudo docker ps --format '{{.Names}} {{.Status}}'` | `(healthy)` where a check exists |
+
+```bash
+q() { sudo docker exec jobbliggaren-postgres psql -U postgres -d jobbliggaren -tAc "$1" </dev/null; }
+# P1
+q "SELECT count(*) FROM audit_log WHERE event_type = 'System.CompanyRegisterRowsDeleted'"
+# P2
+q "SELECT max(synced_at) FROM company_register"
+# P3
+q "SELECT count(*) FROM audit_log WHERE event_type = 'System.CompanyRegisterSynced'"
+q "SELECT count(*) FROM hangfire.job WHERE statename = 'Processing' AND invocationdata::text LIKE '%ScbCompanyRegister%'"
+# P4
+q "SELECT max(value) FILTER (WHERE field = 'Cron'), max(value) FILTER (WHERE field = 'NextExecution') FROM hangfire.hash WHERE key = 'recurring-job:sync-scb-company-register'"
+# P5
+q "SELECT pg_size_pretty(pg_total_relation_size('company_register'))"
+```
+
+### Switching it on
+
+**When:** on a Friday, or on a Saturday well before 06:00 UTC. Until the first run has completed the
+card warns "Ingen avslutad körning de senaste 15 dygnen", so an earlier day only makes that warning longer.
+
+1. **Advance the checkout** to the release and run the reconcile (`vps-deploy-stack.md` §3b).
+2. ⛔ **Only Klas, in his own terminal:** place the key at the prompt
+   `Value for ScbRegister__ApiKey (worker only):`. Nothing is echoed, and a value that does not have
+   a key's shape is refused with nothing written.
+
+   ```bash
+   sudo JBL_INJECT_SCB_REGISTER=1 /opt/jobbliggaren/deploy/systemd/jobbliggaren-inject-secrets.sh
+   ```
+3. **The pointer and the date:** add the table's first two lines to `/opt/jobbliggaren/deploy/.env`.
+   Never before step 2, since a pointer to an absent file stops the Worker. Steps 3 to 6 are done in
+   one sitting: the hourly reconcile picks up an edited `.env` as well.
+4. **Check** that it passes:
+
+   ```bash
+   sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-inject-secrets.sh --check
+   ```
+5. **The switch:** add the third line, and run `--check` again.
+6. **Recreate `worker` and `api`** under the reconcile lock. Never `docker restart`, which does not
+   re-read `.env`, and never without `--force-recreate`, which leaves the Worker on its old key when only
+   the file has changed.
+
+   ```bash
+   sudo flock /run/jobbliggaren-reconcile.lock /bin/bash -c 'cd /opt/jobbliggaren/deploy && /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status && docker compose -f docker-compose.yml up -d --pull never --force-recreate worker api'
+   ```
+7. **Read back:** both containers `(healthy)`, and `true` from
+
+   ```bash
+   sudo docker exec jobbliggaren-worker printenv ScbRegister__Enabled
+   ```
+
+   Klas opens `/admin`. The row "Företagsregistret" no longer says that the sync is switched off, and
+   it does not say that the key's date is missing.
+
+**If the Worker does not come up,** count first, since the next recreate empties the log. Above 0
+means that the key or its pointer is the cause:
+
+```bash
+sudo docker logs jobbliggaren-worker 2>&1 | grep -cE 'ScbRegister(:ApiKey|__ApiKey_FILE)'
+```
+
+Then remove the pointer line, set `SCB_REGISTER_ENABLED=false` and repeat step 6 at once: every
+background job stands still while the Worker is down.
+
+### The first run
+
+It starts by itself at the next Saturday 06:00 UTC. Klas can start it from `/admin` instead, but
+never so that it is in flight between 01:45 and 04:45 UTC (§1). A run in dev took 10.9 minutes
+(2026-12-15). A recreate or a release that lands during a run stops it, so nothing is merged or
+recreated around it.
+
+While it runs, with `<start>` as the time it began, written as `2026-12-26T06:00:00Z`:
+
+```bash
+q "SELECT count(*) FROM company_register WHERE synced_at >= '<start>'"
+sudo docker stats --no-stream --format '{{.MemUsage}}' jobbliggaren-worker
+sudo docker logs --since '<start>' jobbliggaren-worker 2>&1 | grep -c '\[5722\]'
+```
+
+The first grows by whole batches. The second is read against the Worker's memory limit in the
+compose file, since a run has not been measured under that limit. The third is 0 as long as SCB
+has refused neither the key nor the rate.
+
+When it is over, its outcome is read as sums over the one audit row, never the row:
+
+```bash
+q "SELECT count(*), max(occurred_at),
+     count(*) FILTER (WHERE payload->>'SweepApplied' = 'true'),
+     count(*) FILTER (WHERE payload->>'SweepSkipReason' LIKE 'source-stopped-%'),
+     sum((payload->>'RowsUpserted')::int), sum((payload->>'RowsDeregistered')::int),
+     sum((payload->>'RowsExcludedPersonnummerShaped')::int), sum((payload->>'RowsExcludedInvalid')::int),
+     sum((payload->>'RowsExcludedLegalForm')::int), sum((payload->>'RowsExcludedNaturalPersonIdentity')::int),
+     sum((payload->>'RowsMisrouted')::int), sum((payload->>'FailedLegalFormCount')::int)
+   FROM audit_log WHERE event_type = 'System.CompanyRegisterSynced' AND occurred_at >= '<start>'"
+```
+
+**A complete run** reads: 1, its time, 1, 0, about as many upserted rows as dev's latest complete run
+(ADR 0198, Amendment 2026-12-15 (2), point 9), the deregistered rows, and then six zeros. Queries 1
+and 2 of §5 follow, and the personnummer check is 0. The card shows "Senaste körning" with the time
+and nothing after it. The counts are entered in ADR 0198, Amendment 2026-12-22, point 6.
+
+- The box has no earlier run to compare with, so the relative floor of §5 does not apply to the first
+  one. The absolute floor, the completeness checks and the filter gate do.
+- **No audit row an hour after the start:** the run did not complete. It threw, and is then among the
+  failed jobs on `/admin`, or it was stopped. The rows it reached are kept and it deregistered
+  nothing.
+- **Another outcome:** the table of §5 names it and §6 handles it. After a 401 or 403, switch the
+  sync off before the next Saturday.
+- **Any personnummer-shaped row,** in the sums or in the check: switch the sync off and tell Klas at
+  once.
+- The smart watches see the refreshed register after the next materialisation (05:30 UTC). The member
+  check is taken once more then: 0.
+- **Klas alone** makes §5's check that the key is not in the log, against the Worker's log on the box:
+  one number, and it is 0.
+
+### What tells Klas that something is wrong
+
+The row "Företagsregistret" and the attention list on `/admin`: a run that ended badly, no completed
+run for more than eight days, and a key with 90 days or less left. A run that threw is also in the
+failed-jobs line. The states and limits are `admin-service-observations.md` §2. **Nothing is sent**:
+he sees it when he opens the page.
+
+### Switching it off
+
+1. Set `SCB_REGISTER_ENABLED=false` in `deploy/.env`.
+2. Recreate `worker` and `api` (step 6 above). A run in flight is stopped and does not sweep.
+3. Read back `false` (step 7 above). The card says "Synken är avstängd".
+
+The register stays as the last run left it, and the job goes on firing as a no-op. To take the key
+off the box too: remove the pointer line, recreate, and only then remove the file, since a pointer
+whose file is gone stops the Worker at its next start.
+
+```bash
+sudo rm /run/jobbliggaren/worker-secrets/ScbRegister__ApiKey
+```
+
+### The key: expiry, renewal and suspected exposure
+
+**Home of the date:** the key's row in `master-key-ops.md` §2. **Reader:** Klas. `/admin` warns from
+90 days before the date. A key that SCB stops accepting earlier shows as "SCB nekade nyckeln" after
+the next run.
+
+**Renewal:**
+
+1. Klas gets a new key from SCB. What SCB requires for that, and whether the old key goes on working
+   beside the new one, is not known, so he asks SCB when the warning comes.
+2. With no run in flight, the old file is removed, since the script skips a file that is there, and
+   he places the new key at once (step 2 above).
+3. The new date is written in `SCB_REGISTER_KEY_EXPIRES_AT` and in the row in `master-key-ops.md`, in
+   the same sitting. A new date without a new key hides the expiry.
+4. `--check`, recreate, read back (steps 4, 6 and 7), and read the next Saturday's run.
+5. Klas replaces the key file on his own machine as well, for dev.
+
+**Suspected exposure** (the value in a chat, a transcript, a log, a commit or a file it does not
+belong in, or a suspected intrusion on the box or in the worker image): the same day, the sync is
+switched off and the key is taken off the box as above, and Klas has SCB withdraw it. How SCB does
+that is not known. Then a renewal.

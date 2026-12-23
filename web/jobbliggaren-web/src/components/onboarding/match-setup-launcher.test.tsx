@@ -9,8 +9,13 @@ type RailProps = ComponentProps<typeof MatchSetupRailModal>;
 const railProps = vi.fn<(props: RailProps) => void>();
 const replace = vi.fn();
 const refresh = vi.fn();
+const push = vi.fn();
 const markSeen = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh }) }));
+let search = "";
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace, refresh, push }),
+  useSearchParams: () => new URLSearchParams(search),
+}));
 vi.mock("@/lib/onboarding/setup-welcome-actions", () => ({ markSetupWelcomeSeen: () => markSeen() }));
 // Real save/Done behavior is pinned in match-setup-rail-modal.test.tsx. This stateful
 // seam exposes an unmount: the receipt must survive a server revalidation of eligibility.
@@ -23,6 +28,7 @@ vi.mock("@/components/settings/match-setup-rail-modal", async () => {
       <p>{saved ? "Done receipt" : "Open rail"}</p>
       <button onClick={() => setSaved(true)}>Save</button>
       <button onClick={() => props.onOpenChange(false)}>Close</button>
+      <button onClick={() => props.onLeave("/mina-sidor/notiser")}>Leave</button>
     </div> : null;
   } };
 });
@@ -35,10 +41,14 @@ const data: MatchSetupData = {
   persistedEmploymentTypes: ["permanent"], persistedSkills: twinPair.memberConceptIds,
   persistedSkillGroups: [twinPair], persistedOccupationExperience: [],
   importCvHref: "/cv/importera", resumeStep: 1,
+  persistedNotices: {
+    settings: { matchConsent: true, mailConsent: false, topMatchMail: true, summaryMail: false, cadence: "Daily" },
+    followMailConsent: false,
+  },
 };
 function latest(): RailProps { return railProps.mock.lastCall![0]; }
 
-beforeEach(() => { vi.clearAllMocks(); markSeen.mockResolvedValue(undefined); });
+beforeEach(() => { vi.clearAllMocks(); search = ""; markSeen.mockResolvedValue(undefined); });
 
 describe("MatchSetupLauncher", () => {
   it("resumes all saved selections at occupations, including resolved skill names", () => {
@@ -57,16 +67,51 @@ describe("MatchSetupLauncher", () => {
     const user = userEvent.setup();
     const view = render(<MatchSetupLauncher request={null} data={null} />);
     expect(screen.queryByText("Open rail")).toBeNull();
+    search = "matchsetup=1";
     view.rerender(<MatchSetupLauncher request="resume" data={data} />);
     expect(screen.getByText("Open rail")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Close" }));
     expect(markSeen).toHaveBeenCalledOnce();
     expect(replace).toHaveBeenCalledWith("/oversikt", { scroll: false });
-    expect(refresh).toHaveBeenCalledOnce();
+    expect(refresh).not.toHaveBeenCalled();
     view.rerender(<MatchSetupLauncher request={null} data={null} />);
     const newer = { ...data, persistedRemote: false, persistedSkills: ["new-saved-skill"] };
     view.rerender(<MatchSetupLauncher request="resume" data={newer} />);
     expect(latest()).toMatchObject({ open: true, persistedRemote: false, persistedSkills: ["new-saved-skill"] });
+  });
+  // ADR 0204 D8: the action's own response carries the page read anew, and each further read spends a
+  // rate-limited token of the smart-watch list.
+  it("dismissing the automatic welcome marks it seen and navigates nowhere", async () => {
+    const user = userEvent.setup();
+    render(<MatchSetupLauncher request="welcome" data={data} />);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Open rail")).toBeNull();
+    await act(async () => {});
+    expect(markSeen).toHaveBeenCalledOnce();
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+  // ADR 0204: a link in the guide closes it, marks the welcome seen and only then navigates, so the
+  // guide does not open again on the next visit, and the dismissal's return to /oversikt never runs.
+  it("leaves through a link: closes, marks the welcome seen, then pushes the link's page", async () => {
+    const user = userEvent.setup();
+    const order: string[] = [];
+    markSeen.mockImplementation(async () => { order.push("markSeen"); });
+    push.mockImplementation((href: string) => { order.push(`push ${href}`); });
+    render(<MatchSetupLauncher request="welcome" data={data} />);
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    expect(screen.queryByText("Open rail")).toBeNull();
+    await vi.waitFor(() => expect(push).toHaveBeenCalledOnce());
+    expect(order).toEqual(["markSeen", "push /mina-sidor/notiser"]);
+    expect(replace).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+  it("leaves through a link also when the mark fails", async () => {
+    const user = userEvent.setup();
+    markSeen.mockRejectedValue(new Error("offline"));
+    render(<MatchSetupLauncher request="welcome" data={data} />);
+    await user.click(screen.getByRole("button", { name: "Leave" }));
+    await vi.waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/mina-sidor/notiser"));
   });
   it("preserves the opening's data and mounted receipt when profile revalidation removes eligibility", async () => {
     const user = userEvent.setup();

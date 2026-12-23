@@ -49,7 +49,7 @@ describe("backupAttention", () => {
 
 describe("servicesAttention", () => {
   it("raises nothing and leaves nothing undetermined for three positive rows", () => {
-    expect(servicesAttention(services(), NOW)).toEqual({ kind: "read", raised: [], undetermined: [], importOverdueAfterSeconds: 1500 });
+    expect(servicesAttention(services(), NOW)).toEqual({ kind: "read", raised: [], undetermined: [], importOverdueAfterSeconds: 1500, companyRegisterOverdueAfterSeconds: 691_200 });
   });
 
   it.each([
@@ -81,6 +81,39 @@ describe("servicesAttention", () => {
     ] });
   });
 
+  const registerRun = (patch: Partial<ServicesObservationDto["companyRegister"]>): Partial<ServicesObservationDto> =>
+    ({ companyRegister: { state: "Recorded", sampledAt: SAMPLED, lastRunAt: "2026-10-03T06:11:00Z", outcome: "Complete", ...patch } });
+
+  it.each([
+    [registerRun({}), []],
+    [registerRun({ outcome: "KeyRefused" }), [{ row: "companyRegister", kind: "keyRefused" }]],
+    [registerRun({ outcome: "RateLimited" }), [{ row: "companyRegister", kind: "rateLimited" }]],
+    [registerRun({ outcome: "Incomplete" }), [{ row: "companyRegister", kind: "incomplete" }]],
+    [registerRun({ outcome: "SweepWithheld" }), [{ row: "companyRegister", kind: "sweepWithheld" }]],
+    [registerRun({ state: "Overdue" }), [{ row: "companyRegister", kind: "registerOverdue", lastRunAt: "2026-10-03T06:11:00Z" }]],
+    [registerRun({ state: "Overdue", outcome: "Incomplete" }), [
+      { row: "companyRegister", kind: "registerOverdue", lastRunAt: "2026-10-03T06:11:00Z" }, { row: "companyRegister", kind: "incomplete" },
+    ]],
+    [registerRun({ state: "NoneRecorded", lastRunAt: null, outcome: null }), [{ row: "companyRegister", kind: "registerNoneRecorded" }]],
+    [{ companyRegisterKey: { state: "Valid", expiresAt: "2028-09-30" } }, []],
+    [{ companyRegisterKey: { state: "NotStated", expiresAt: null } }, [{ row: "companyRegister", kind: "keyNotStated" }]],
+    [{ companyRegisterKey: { state: "ExpiresSoon", expiresAt: "2026-12-24" } }, [{ row: "companyRegister", kind: "keyExpiresSoon", expiresAt: "2026-12-24" }]],
+    [{ companyRegisterKey: { state: "Expired", expiresAt: "2026-10-01" } }, [{ row: "companyRegister", kind: "keyExpired", expiresAt: "2026-10-01" }]],
+  ] as const satisfies ReadonlyArray<readonly [Partial<ServicesObservationDto>, unknown]>)("raises %j as the register's row words it", (patch, raised) => {
+    expect(servicesAttention(services(patch), NOW)).toMatchObject({ kind: "read", raised, undetermined: [] });
+  });
+
+  it("names an undetermined register row and still raises its key, which rests on no sample", () => {
+    const attention = servicesAttention(services({
+      companyRegister: { state: "Unknown", sampledAt: null, lastRunAt: null, outcome: null },
+      companyRegisterKey: { state: "Expired", expiresAt: "2026-10-01" },
+    }), NOW);
+
+    expect(attention).toMatchObject({
+      raised: [{ row: "companyRegister", kind: "keyExpired", expiresAt: "2026-10-01" }], undetermined: ["companyRegister"],
+    });
+  });
+
   it("raises no errors line for a run without errors, since the card never says '0 fel'", () => {
     expect(servicesAttention(services(), NOW)).toMatchObject({ raised: [] });
   });
@@ -93,7 +126,7 @@ describe("servicesAttention", () => {
     }), NOW);
 
     expect(attention).toEqual({
-      kind: "read", raised: [], undetermined: ["backgroundJobs", "volatileStore", "jobImport"], importOverdueAfterSeconds: 1500,
+      kind: "read", raised: [], undetermined: ["backgroundJobs", "volatileStore", "jobImport"], importOverdueAfterSeconds: 1500, companyRegisterOverdueAfterSeconds: 691_200,
     });
   });
 
@@ -110,7 +143,7 @@ describe("servicesAttention", () => {
     }), PAST_LIMIT);
 
     expect(attention).toEqual({
-      kind: "read", raised: [], undetermined: ["backgroundJobs", "volatileStore", "jobImport"], importOverdueAfterSeconds: 1500,
+      kind: "read", raised: [], undetermined: ["backgroundJobs", "volatileStore", "jobImport"], importOverdueAfterSeconds: 1500, companyRegisterOverdueAfterSeconds: 691_200,
     });
   });
 
@@ -122,7 +155,8 @@ describe("servicesAttention", () => {
     }), PAST_LIMIT);
 
     expect(attention).toEqual({
-      kind: "read", raised: [{ row: "jobImport", kind: "errors", count: 2 }], undetermined: ["backgroundJobs"], importOverdueAfterSeconds: 1500,
+      kind: "read", raised: [{ row: "jobImport", kind: "errors", count: 2 }], undetermined: ["backgroundJobs"],
+      importOverdueAfterSeconds: 1500, companyRegisterOverdueAfterSeconds: 691_200,
     });
   });
 

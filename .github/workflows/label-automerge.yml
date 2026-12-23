@@ -5,10 +5,9 @@
 #   automerge    = AVSIKT. "Den här PR:en ska mergas när den är klar."
 #                  Sann redan vid `gh pr create`. Sätts av CC eller av
 #                  PR-babysittern.
-#   agents-done  = TILLSTÅND. "De obligatoriska granskarna (CLAUDE.md §9.2) har
-#                  svarat och inget Blocker/Major är oåtgärdat."
-#                  Sätts ENBART av sessionen som äger PR:en, efter att den
-#                  faktiskt väntat in dem — ibland sex granskningsrundor senare.
+#   agents-done  = TILLSTÅND. "Granskningen är klar": slutkontrollen i CLAUDE.md
+#                  §9.6 är gjord på den färdiga ändringen och inget som stoppar är
+#                  öppet. Sätts ENBART av sessionen som äger PR:en.
 #
 # Auto-merge armeras först när BÅDA sitter. Workflow:t lyssnar på båda labelarna,
 # så ordningen spelar ingen roll: den som sätts sist ser den andra och armerar.
@@ -130,7 +129,7 @@ jobs:
             contains(github.event.pull_request.labels.*.name, 'agents-done'))
         run: |
           if [ "$HAS_AGENTS_DONE" != "true" ]; then
-            echo "::notice::Armerar INTE — 'agents-done' saknas. De obligatoriska granskarna (CLAUDE.md §9.2) ska svara först; den ägande sessionen sätter labeln. (#836)"
+            echo "::notice::Armerar INTE — 'agents-done' saknas. Granskningen (CLAUDE.md §9.6) ska vara klar först; den ägande sessionen sätter labeln. (#836)"
           else
             echo "::notice::Armerar INTE — 'automerge' saknas. Sätt den när PR:en är avsedd att mergas. (#836)"
           fi
@@ -433,11 +432,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BODY: |
             **Auto-merge disabled and `agents-done` removed** — this push carries
-            content of its own, so the reviewers' answers apply to a diff that is
+            content of its own, so the review applies to a diff that is
             no longer the one merging (#836). Predicate verdict:
             `${{ steps.predicate.outputs.reason }}`.
 
-            Wait the mandatory agents in against the new head, then set
+            Check the new content (CLAUDE.md §9.6), then set
             `agents-done` again. `automerge` stays — the intent has not changed.
 
             Bringing the branch up to base does **not** cost you a round:

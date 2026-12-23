@@ -16,6 +16,9 @@
 //   Jobbliggaren.Migrate rewrap-master-key -> offline master-key rotation (ops profile, #198)
 //   Jobbliggaren.Migrate replay-cv-import -> counts-only replay of the CV import (ops profile,
 //     ADR 0197); prints one record line and no log line, see CvImportReplayMode
+//   Jobbliggaren.Migrate export-company-register-set | measure-company-register-set |
+//     delete-company-register-set -> the stored rows a set file names
+//     (ADR 0198); each prints one line of counts and no log line, see CompanyRegisterSetModes
 //
 // Saknad arg eller okänd arg -> exit 1 med usage-text.
 //
@@ -114,6 +117,8 @@ try
         "schema" => await RunSchemaAsync(log, cts.Token),
         "rewrap-master-key" => await RunRewrapMasterKeyAsync(log, cts.Token),
         CvImportReplayMode.Name => await CvImportReplayMode.RunAsync(Console.Out, cts.Token),
+        CompanyRegisterSetModes.Export or CompanyRegisterSetModes.Measure or CompanyRegisterSetModes.Delete
+            => await CompanyRegisterSetModes.RunAsync(mode, Console.Out, cts.Token),
         _ => UsageError(log),
     };
 }

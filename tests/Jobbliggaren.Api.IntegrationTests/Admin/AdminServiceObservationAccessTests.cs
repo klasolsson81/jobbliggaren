@@ -150,7 +150,8 @@ public sealed class AdminServiceObservationAccessTests(ApiFactory factory)
         var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
         Names(body).ShouldBe([
             "staleAfterSeconds", "workerAliveWithinSeconds", "importOverdueAfterSeconds",
-            "backgroundJobs", "volatileStore", "jobImport"]);
+            "companyRegisterOverdueAfterSeconds",
+            "backgroundJobs", "volatileStore", "jobImport", "companyRegister", "companyRegisterKey"]);
         Names(body.GetProperty("backgroundJobs")).ShouldBe(["state", "sampledAt", "heartbeatAt"]);
         Names(body.GetProperty("volatileStore")).ShouldBe(["state", "sampledAt"]);
         Names(body.GetProperty("jobImport")).ShouldBe(["state", "sampledAt", "lastRunAt", "errors"]);
@@ -158,6 +159,9 @@ public sealed class AdminServiceObservationAccessTests(ApiFactory factory)
         body.GetProperty("volatileStore").GetProperty("state").GetString().ShouldBe("Reachable");
         body.GetProperty("jobImport").GetProperty("state").GetString().ShouldBe("Recorded");
         body.GetProperty("jobImport").GetProperty("errors").GetInt32().ShouldBe(2);
+        // The shipped default: no setting at all, so the sync reads as off and nothing is warned about.
+        body.GetProperty("companyRegister").GetProperty("state").GetString().ShouldBe("Off");
+        body.GetProperty("companyRegisterKey").GetProperty("state").GetString().ShouldBe("NotWatched");
         // The rows were sampled 5 s before the read: their own time is not the read time, which is the header's.
         DateTimeOffset.Parse(body.GetProperty("volatileStore").GetProperty("sampledAt").GetString()!, CultureInfo.InvariantCulture)
             .ShouldBeLessThan(clock.UtcNow);
@@ -261,6 +265,7 @@ public sealed class AdminServiceObservationAccessTests(ApiFactory factory)
         factory.Services.GetRequiredService<IWorkerHeartbeatSource>().GetType().Name.ShouldBe("HangfireWorkerHeartbeatSource");
         factory.Services.GetRequiredService<IVolatileStoreProbe>().GetType().Name.ShouldBe("ReadinessVolatileStoreProbe");
         factory.Services.GetRequiredService<IImportRunRecords>().GetType().Name.ShouldBe("SqlImportRunRecords");
+        factory.Services.GetRequiredService<ICompanyRegisterRunRecords>().GetType().Name.ShouldBe("SqlCompanyRegisterRunRecords");
     }
 
     private WebApplicationFactory<Program> Scripted(Sources sources, MutableFakeDateTimeProvider clock) =>

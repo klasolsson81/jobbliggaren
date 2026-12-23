@@ -1191,7 +1191,7 @@ public static class ErasureCascadeRegistry
                 + "reasons that are independent and both pinned. (1) PROVENANCE: every value is "
                 + "copied from "
                 + "company_register, which is legal-entities-only at ingest (ADR 0091 - the sync "
-                + "never requests legal form 10 or 91 and ScbLegalEntityFilter drops any pnr-shaped "
+                + "never requests an excluded legal form and ScbLegalEntityFilter drops any pnr-shaped "
                 + "org.nr before persistence, pinned at the third-digit boundary). No user authors "
                 + "into this table at all; the only write path is the materialisation job. "
                 + "(2) THIS TABLE'S OWN GUARD: the job re-applies "

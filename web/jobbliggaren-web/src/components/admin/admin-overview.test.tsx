@@ -27,9 +27,12 @@ const LOADED: AdminOverviewRegions = {
     staleAfterSeconds: 120,
     workerAliveWithinSeconds: 120,
     importOverdueAfterSeconds: 1500,
+    companyRegisterOverdueAfterSeconds: 691_200,
     backgroundJobs: { state: "Alive", sampledAt: "2026-10-04T05:00:00Z", heartbeatAt: "2026-10-04T04:59:50Z" },
     volatileStore: { state: "Unreachable", sampledAt: "2026-10-04T05:00:00Z" },
     jobImport: { state: "Recorded", sampledAt: "2026-10-04T05:00:00Z", lastRunAt: "2026-10-04T04:50:00Z", errors: 0 },
+    companyRegister: { state: "Off", sampledAt: null, lastRunAt: null, outcome: null },
+    companyRegisterKey: { state: "NotWatched", expiresAt: null },
   })),
   server: serverRegion(toServerReading({
     staleAfterSeconds: 120,
@@ -69,7 +72,7 @@ describe("AdminOverview with its regions loaded (ADR 0150 D1/D2)", () => {
 
     const services = card("Tjänster");
     expect(within(services).getAllByRole("term").map((term) => term.textContent)).toEqual([
-      "Worker", "Tillfälligt lager", "Annonsimport",
+      "Worker", "Tillfälligt lager", "Annonsimport", "Företagsregistret",
     ]);
     expect(services).toHaveTextContent("WorkerSenaste livstecken 2026-10-04 06:59");
     expect(within(services).getByText("Svarar inte")).toHaveClass("jp-admin-warning");

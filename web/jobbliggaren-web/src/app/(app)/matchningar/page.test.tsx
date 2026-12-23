@@ -112,7 +112,7 @@ describe("/matchningar page (ADR 0080 Vag 4 PR-5)", () => {
     getMyMatches.mockResolvedValue({ kind: "ok", data: [] });
     await renderPage();
 
-    expect(screen.getByText("Du har inga matchningar än")).toBeInTheDocument();
+    expect(screen.getByText("Du har inga sparade matchningar")).toBeInTheDocument();
     expect(markMatchesSeen).toHaveBeenCalledTimes(1);
     // Tom lista → inget fönster → undefined (backend faller tillbaka på nu).
     expect(markMatchesSeen).toHaveBeenCalledWith(undefined, "sess-1");

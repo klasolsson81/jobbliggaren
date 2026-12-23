@@ -17,8 +17,8 @@ namespace Jobbliggaren.Application.Common.Auditing;
 /// personnummer-shaped.</param>
 /// <param name="RowsExcludedInvalid">Rows dropped because the org.nr failed validation or the row
 /// carried no name.</param>
-/// <param name="RowsExcludedLegalForm">Rows dropped because the row's own legal form is one the
-/// register never holds.</param>
+/// <param name="RowsExcludedLegalForm">Rows dropped because the row's own legal form is an
+/// excluded one.</param>
 /// <param name="RowsExcludedNaturalPersonIdentity">Rows dropped because the row's <c>peOrgNr</c> is a
 /// natural person's.</param>
 /// <param name="FailedLegalFormCount">Legal forms whose traversal stopped on a page. The
@@ -42,7 +42,11 @@ public sealed record CompanyRegisterSynced(
     DateTimeOffset StartedAt,
     DateTimeOffset CompletedAt)
     : SystemAuditEvent(
-        EventType: "System.CompanyRegisterSynced",
+        EventType: EventTypeName,
         AggregateType: "System.CompanyRegisterSync",
         AggregateId,
-        OccurredAt);
+        OccurredAt)
+{
+    /// <summary>The persisted event type, shared by the writer and both readers.</summary>
+    public const string EventTypeName = "System.CompanyRegisterSynced";
+}

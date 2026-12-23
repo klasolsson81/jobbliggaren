@@ -3,7 +3,8 @@
 **Date:** 2026-10-05
 **Status:** Accepted
 **Amended:** 2026-10-05 (#1960, the read rule); 2026-10-25 (#2090, the alias redirects) — see the
-Amendments at the end.
+Amendments at the end. 2026-12-22: what a session may do on and read from the box, by
+[ADR 0205](./0205-claude-code-works-by-one-short-rule-file-area-rules-and-one-final-check-chosen-by-risk.md) points 5 and 7.
 **Deciders:** Klas Olsson (decisions (1)–(4) below, 2026-10-05, in #1961's planning session) ·
 `senior-cto-advisor` (the routing: PR order, the scope of the override, the reading of A2;
 `docs/reviews/2026-10-05-1961-plan-cto.md`, local) · `dotnet-architect`

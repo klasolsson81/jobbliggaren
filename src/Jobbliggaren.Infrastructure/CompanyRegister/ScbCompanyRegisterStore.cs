@@ -1,6 +1,7 @@
 using System.Data;
 using System.Globalization;
 using System.Text.Json;
+using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -186,9 +187,10 @@ internal sealed class ScbCompanyRegisterStore(AppDbContext db)
         cmd.CommandText = """
             SELECT MAX((payload->>'RowsUpserted')::int) AS max_upserted
             FROM audit_log
-            WHERE event_type = 'System.CompanyRegisterSynced'
+            WHERE event_type = @eventType
               AND occurred_at >= now() - (@days || ' days')::interval;
             """;
+        cmd.Parameters.AddWithValue("@eventType", NpgsqlDbType.Text, CompanyRegisterSynced.EventTypeName);
         cmd.Parameters.AddWithValue("@days", NpgsqlDbType.Text, days.ToString(CultureInfo.InvariantCulture));
         var result = await cmd.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
         return result is null or DBNull ? null : Convert.ToInt32(result, CultureInfo.InvariantCulture);

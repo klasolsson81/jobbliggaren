@@ -340,7 +340,7 @@ public class RecentJobSearchTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(4)]
+    [InlineData(7)]
     [InlineData(-1)]
     public void MarkAsQuickLink_ASlotOutsideTheCap_Throws(int slot)
     {

@@ -67,7 +67,7 @@ Vid tvekan: kör loopen — den är billig.
 ### Lagring och cleanup (self-cleaning by construction)
 
 - Bilder sparas i `C:/tmp/jobbliggaren-visual/<tidsstämpel>/` — **utanför repot**
-  (aldrig under `web/` eller `docs/`; repo-renhet per CLAUDE.md §1.5).
+  (aldrig under `web/` eller `docs/`; så att inget hamnar i repot).
 - Cleanup är **inte** ett kom-ihåg-steg. `visual-verify.ts` raderar **alla**
   tidigare körningars mappar vid start av varje ny körning. Inget att städa
   manuellt, inget att glömma.
@@ -77,7 +77,7 @@ Vid tvekan: kör loopen — den är billig.
 | Nivå | Sidor | Verifiering |
 |------|-------|-------------|
 | Publika | `/`, `/logga-in`, `/logga-in/lank`, `/adressbyte`, `/vantelista` | Alltid i batchen (ingen backend krävs) |
-| Auth-gated | `/jobb`, `/ansokningar`, `/cv`, `/mina-sidor` (+ `/snabblankar`, `/notiser`, `/konto`, `/sekretess`), `/admin` (+ dess sex undersidor), `/sokningar`, `/sokningar/[id]` | Verifieras mot en **lokal Development-stack** via `visual-verify.ts` **auth-läge** (opt-in), eller live av Klas efter deploy. Går inget av dem i sessionen: noteras i STOPP-rapporten som "visuell verifiering pending" om batchen rör en auth-gated yta. |
+| Auth-gated | `/jobb`, `/ansokningar`, `/cv`, `/mina-sidor` (+ `/snabblankar`, `/notiser`, `/konto`, `/sekretess`), `/admin` (+ dess sex undersidor), `/sokningar`, `/sokningar/[id]` | Verifieras mot en **lokal Development-stack** via `visual-verify.ts` **auth-läge** (opt-in), eller live av Klas efter deploy. Går inget av dem i sessionen: sägs det i PR:en och till Klas. |
 
 Mock-session används **inte** — det verifierar inte sann render (tomma
 data-states, layout-skew från riktig data missas). Ingen Docker-up tvingas i
@@ -112,27 +112,16 @@ dialog-tillstånd och raderas i teardown.
 
 | Roll | Ansvar |
 |------|--------|
-| CC | Kör loopen efter implementation, innan STOPP-rapport. Det är ett verifieringssteg, inte ett granskningsbeslut. |
-| design-reviewer | Invokeras **mot bilderna** (inte mot diff). Detta är spärren som rotfelet kräver. |
-| Klas | Slutgodkänner bilderna i STOPP-rapporten. |
+| Sessionen som bygger | Kör loopen när ändringen är färdig, före slutkontrollen i CLAUDE.md §9.6. |
+| design-reviewer | Granskar **bilderna**, inte bara diffen, vid ny eller större UI. |
+| Klas | Ser skärmdumparna och säger ja **före merge** (CLAUDE.md §9.5). En liten rättning i ett befintligt mönster behöver det inte. |
 
-## STOPP-rapport — obligatorisk rad
+## Vad PR:en ska säga
 
-Varje STOPP-rapport för en triggande batch innehåller:
-
-```
-Visuell verifiering: <utdatakatalog>
-  — N screenshots (<ytor × viewports × färglägen — per körningens klass:
-    full matris vid strukturell trigger, kostnadsgränsens urval vid
-    tillståndstrigger>)
-  — design-reviewer-verdikt mot bilderna: <kort>
-  — auth-gated: <renderat lokalt via stub (Hur steg 0) | pending live-deploy
-    (endast strukturell auth-gated yta) | ej berört>
-  — raderas automatiskt vid nästa körning
-```
+En rad: vilka ytor, bredder och tillstånd som är renderade, och vilka som inte är det.
+Bilderna själva läggs aldrig i repot.
 
 ## Referens
 
 - senior-cto-advisor-beslut 2026-05-16 (denna runbook + `scripts/visual-verify.ts`)
-- CLAUDE.md §1.5 (repo-renhet), §1.6 (runbooks), §9.4 (strukturella spärrar)
 - Kent Beck, *XP* — "make the right thing the easy thing" (self-cleaning cleanup)

@@ -45,6 +45,26 @@ public sealed class ServiceObservationOptions : IValidatableObject
     }
 }
 
+/// <summary>
+/// What the Api is told of the SCB company-register sync, which the Worker runs (#2403): whether it is switched on and
+/// when its key expires. Never the key. Both are strings because the evaluator parses them: a mistyped value makes the
+/// row Unknown or the date NotStated, where a <c>bool</c> property would stop the whole Api over a Worker setting.
+/// </summary>
+public sealed class CompanyRegisterObservationOptions
+{
+    public const string SectionName = "CompanyRegisterObservation";
+
+    /// <summary>The value of the Worker's <c>ScbRegister:Enabled</c>. One <c>.env</c> variable feeds both hosts.</summary>
+    public string? SyncEnabled { get; set; }
+
+    /// <summary>The key's expiry date, <c>yyyy-MM-dd</c>.</summary>
+    public string? KeyExpiresAt { get; set; }
+
+    /// <summary>On, off, or null when the value is neither. Blank is off, the Worker's own default.</summary>
+    public bool? SyncIsOn() =>
+        string.IsNullOrWhiteSpace(SyncEnabled) ? false : bool.TryParse(SyncEnabled, out var on) ? on : null;
+}
+
 /// <summary>The thresholds behind the verdicts. The wire carries them as numbers, so the page words them from the API's own values.</summary>
 public static class ServiceObservationLimits
 {
@@ -63,6 +83,23 @@ public static class ServiceObservationLimits
 
     /// <summary>How far back the audit log is asked for a stream run. Older than this is "none recorded".</summary>
     public static readonly TimeSpan ImportWindow = TimeSpan.FromHours(24);
+
+    /// <summary>
+    /// The SCB register sync runs weekly. Overdue is one cadence plus a day. A test pins this to the registered cron.
+    /// </summary>
+    public static readonly TimeSpan CompanyRegisterOverdueAfter = TimeSpan.FromDays(8);
+
+    /// <summary>How far back the audit log is asked for a register run. Older than this is "none recorded".</summary>
+    public static readonly TimeSpan CompanyRegisterWindow = TimeSpan.FromDays(15);
+
+    /// <summary>
+    /// How much of the log a later register read covers again: a row carries its run's completion and is committed
+    /// after it, so a read that starts exactly where the previous one ended could miss it.
+    /// </summary>
+    public static readonly TimeSpan CompanyRegisterReadOverlap = TimeSpan.FromHours(1);
+
+    /// <summary>Days before the SCB key's expiry from which the page warns.</summary>
+    public const int CompanyRegisterKeyNoticeDays = 90;
 
     /// <summary>
     /// A sample or heartbeat dated later than the API's own clock by more than this was stamped by a clock

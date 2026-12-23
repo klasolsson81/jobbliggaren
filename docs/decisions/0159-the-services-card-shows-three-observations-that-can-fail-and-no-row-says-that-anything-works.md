@@ -1,7 +1,7 @@
 # ADR 0159 — The services card shows three observations that can fail, and no row says that anything works
 
 **Date:** 2026-10-10
-**Status:** Accepted
+**Status:** Accepted. Amended 2026-10-18 (the shared loop) and 2026-12-22 (a fourth row and a key's expiry, #2403); see the end.
 **Decider:** Klas Olsson, through his assignment of the services card in issue #1982 (2026-10-10, "Tjänster"-kortet: deliver it, or
 say it is not worth a session). `senior-cto-advisor` ruled the design before any code
 (`docs/reviews/2026-10-10-1982-services-cto.md`: Q1 the rows, Q2 the mechanism, Q3 the import source, Q4 and Q5 the row
@@ -253,3 +253,31 @@ Alternatives list deferred a shared loop to the third. The listed-ad snapshot sa
 - **Unchanged from D2:** composition is the Api's alone, and the Worker keeps a guard of its own (`WorkerMemoryTrendService`), because it cannot reference the Api.
 
 ADR 0159 remains **Accepted**.
+
+## Amendment 2026-12-22 (#2403, ADR 0198) — a fourth row, the company register, and the expiry of SCB's key
+
+`senior-cto-advisor`'s verdict 6 on #2403 (`docs/reviews/2026-12-14-2403-plan-senior-cto-advisor.md`) requires that a stopped sync becomes visible to Klas and is not only
+logged, and gives the choice of channel to `dotnet-architect`, who chose this card (`docs/reviews/2026-12-22-2403-activation-channel-dotnet-architect.md`). D1–D7 stand; the rule
+that no row is ever "ok" holds for the new row too.
+
+- **The row** (`companyRegister`). The source is the newest `System.CompanyRegisterSynced` audit row, read like the import row and only while the sync is switched on. States: Off,
+  NoneRecorded, Overdue, Recorded, Unknown. Overdue is more than 8 days, one weekly cadence and a day; the audit log is asked 15 days back. A recorded run carries how it ended, as one of
+  five outcomes. An ending the adapter does not know makes the row Unknown.
+- **The key** (`companyRegisterKey`). Judged by its expiry date alone, with a warning from 90 days before. It is judged apart from the run, so an audit log that cannot be read never
+  hides an expiry.
+- **Carried evidence.** The newest run this process has seen is kept across ticks, as the Worker's heartbeat is in D3, so only the first read after a start covers 15 days.
+- **The Api is told two settings**, whether the sync is on and the key's date. This departs from s2, where the Api cannot read
+  whether ingestion is on: a register row without the switch would warn about a sync that is meant to be off. The key itself never reaches the Api.
+- **D8.** It said that the release was image only, and that a diff under `deploy/` was a STOPP back to the CTO. Both spoke of the PR that shipped this ADR. This change has such a diff, on
+  verdict 6 and Klas's GO for the activation change.
+- **The attention card** gets one line per warning, linking to the card.
+
+**Rejected.** *The box's fault surface* (a systemd unit that fails, and the heartbeat page): a failed unit stays failed until someone clears it, so a key left unrenewed would hide the next real
+fault. *Mail:* the Worker sends the mail, so a Worker that is down cannot report itself, and it would be a new kind of message for one reader.
+
+**What it does not reach.** Nothing reaches Klas if he does not open `/admin`. A missed Saturday shows about a day later. The date is believed as written. "Complete" means that the run checked
+itself and swept, not that SCB's data is right.
+
+**Lapse trigger, added to the one above, same reader:** the sync's cadence (`ScbRegister:SyncCadenceCron`) is changed on the box, since the 8 days are derived from the shipped one.
+
+There is no migration, no new dependency and no index. The definitions and the measured plan are in `docs/runbooks/admin-service-observations.md`. ADR 0159 remains **Accepted**.

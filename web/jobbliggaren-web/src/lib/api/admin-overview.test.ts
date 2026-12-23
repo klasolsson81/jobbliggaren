@@ -407,6 +407,14 @@ describe("admin overview Services source (#1982)", () => {
 
     expect((await loaded()).services).toMatchObject({ kind: "loaded", sampledAt: "2026-10-08T09:41:00Z", refreshFailed: false });
   });
+  it("counts the register row's own sample among the rows it dates by", async () => {
+    transport.mockImplementation(servicesAnswer({
+      ...servicesFixture(),
+      companyRegister: { state: "NoneRecorded", sampledAt: "2026-10-08T09:59:45Z", lastRunAt: null, outcome: null },
+    }));
+
+    expect((await loaded()).services).toMatchObject({ kind: "loaded", sampledAt: "2026-10-08T09:59:45Z" });
+  });
   it("dates it by the API read instant when every row is unknown, since there is no sample to age", async () => {
     transport.mockImplementation(servicesAnswer({
       ...servicesFixture(),
@@ -465,7 +473,7 @@ describe("admin overview Services source (#1982)", () => {
 
     if (services.kind !== "loaded") throw new Error("Expected loaded services");
     expect(Object.keys(services.data).sort()).toEqual([
-      "backgroundJobs", "importOverdueAfterSeconds", "jobImport", "staleAfterSeconds", "volatileStore", "workerAliveWithinSeconds",
+      "backgroundJobs", "companyRegister", "companyRegisterKey", "companyRegisterOverdueAfterSeconds", "importOverdueAfterSeconds", "jobImport", "staleAfterSeconds", "volatileStore", "workerAliveWithinSeconds",
     ]);
     expect(services.data).toEqual(servicesFixture());
   });

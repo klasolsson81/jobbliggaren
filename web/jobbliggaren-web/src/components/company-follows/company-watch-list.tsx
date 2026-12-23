@@ -21,9 +21,15 @@ interface CompanyWatchListProps {
  * across rows) — the smallest possible client boundary; the RSC page still does all data fetching.
  *
  * The empty state links directly to the register search where a company can be followed.
+ *
+ * #2411 — a row can show the company's name from SCB's register, and SCB's terms make source
+ * attribution the condition for showing it (DPIA #456 M-C4, DPIA #560 C-D2). The line is rendered
+ * when at least one row carries such a name, and not otherwise: a list named entirely by ads shows
+ * nothing of SCB's. The copy is the register search's key (`pages.foretag.sok.source`).
  */
 export function CompanyWatchList({ items, regions }: CompanyWatchListProps) {
   const t = useTranslations("jobads.companyWatches");
+  const tPages = useTranslations("pages");
 
   if (items.length === 0) {
     return (
@@ -37,5 +43,16 @@ export function CompanyWatchList({ items, regions }: CompanyWatchListProps) {
     );
   }
 
-  return <CompanyWatchListView items={items} regions={regions} />;
+  const showsRegisterName = items.some((item) => item.isCompanyNameFromRegister);
+
+  return (
+    <>
+      <CompanyWatchListView items={items} regions={regions} />
+      {showsRegisterName && (
+        <p className="mt-6 border-t border-border pt-4 text-body-sm text-text-primary">
+          {tPages("foretag.sok.source")}
+        </p>
+      )}
+    </>
+  );
 }

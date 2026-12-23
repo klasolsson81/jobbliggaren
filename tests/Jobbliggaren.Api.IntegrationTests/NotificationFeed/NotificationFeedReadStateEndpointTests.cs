@@ -952,9 +952,10 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         (await HitRowsAsync(factory, userId, followed, ct)).Single().DismissedFromNotificationFeed.ShouldBeTrue();
     }
 
-    // #2138 is open: nothing writes a match row while the consent is withdrawn (security V18, V19). The consent is withdrawn
-    // through the production endpoint, and the rows differ from the control's only in the consent. The positive control comes
-    // first, for an unread and an already-read row, or the negative case would assert on nothing.
+    // Nothing writes a match row while the consent is withdrawn (security V18, V19). The withdrawal itself deletes the rows
+    // (ADR 0208), so the aggregate alone is written here: this asserts the write's own gate, not a state the product
+    // leaves behind. The rows differ from the control's only in the consent. The positive control comes first, for an
+    // unread and an already-read row, or the negative case would assert on nothing.
     [Fact]
     public async Task A_match_is_dismissed_while_the_consent_is_held_and_not_written_once_it_is_withdrawn()
     {
@@ -982,8 +983,7 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
             row.ReadInNotificationFeed.ShouldBeTrue();
         }
 
-        (await client.PutAsJsonAsync("/api/v1/me/background-match-notification-consent", new { enabled = false }, ct))
-            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await ConsentAsync(userId, false, ct);
 
         (await DismissAsync(client, Matches, unreadAfterWithdrawal.Value, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await DismissAsync(client, Matches, readAfterWithdrawal.Value, ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);

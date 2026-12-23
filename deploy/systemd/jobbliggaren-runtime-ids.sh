@@ -58,7 +58,7 @@ esac
 # CONTAINED, although since #1238 neither caller names an unverified image: reconcile passes the
 # digest it has just verified, and injection resolves `:applied`, the local tag only a verified
 # reconcile or `--stage` moves. Reading two numbers needs no network, no capabilities and no way
-# to acquire more — and the compose file already sets `no-new-privileges` on all ten services, so
+# to acquire more — and the compose file already sets `no-new-privileges` on all services, so
 # an uncontained `docker run` here would be the loosest execution on the box. `--network none`
 # also removes the default bridge and `NET_RAW` with it.
 #

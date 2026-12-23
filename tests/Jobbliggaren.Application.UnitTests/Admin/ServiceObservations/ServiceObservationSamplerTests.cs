@@ -28,6 +28,8 @@ public sealed class ServiceObservationSamplerTests
     private readonly ScriptedWorkerSource _worker = new();
     private readonly ScriptedStoreProbe _store = new();
     private readonly ScriptedImportRecords _imports = new();
+    private readonly ScriptedRegisterRecords _register = new();
+    private readonly CompanyRegisterObservationOptions _registerOptions = new() { SyncEnabled = "true" };
     private readonly RecordingLogger<ServiceObservationSampler> _log = new();
 
     public ServiceObservationSamplerTests()
@@ -36,8 +38,9 @@ public sealed class ServiceObservationSamplerTests
     }
 
     private ServiceObservationSampler Sampler(int probeTimeoutSeconds = 5) => new(
-        _worker, _store, _imports, _clock,
-        Options.Create(new ServiceObservationOptions { ProbeTimeoutSeconds = probeTimeoutSeconds }), _log);
+        _worker, _store, _imports, _register, _clock,
+        Options.Create(new ServiceObservationOptions { ProbeTimeoutSeconds = probeTimeoutSeconds }),
+        Options.Create(_registerOptions), _log);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
@@ -218,12 +221,111 @@ public sealed class ServiceObservationSamplerTests
         await Should.ThrowAsync<OperationCanceledException>(async () => await tick);
     }
 
+    // ── The company register: a week of audit log is read once, and an hour of it after that ──────────
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("false")]
+    [InlineData("yes")] // the Worker refuses to start on it, so there is no sync to read
+    public async Task Sample_WithTheRegisterSyncNotOn_TheAuditLogIsNeverAskedForIt(string? enabled)
+    {
+        _registerOptions.SyncEnabled = enabled;
+        var sampler = Sampler();
+
+        await sampler.SampleAsync(Ct);
+
+        _register.AskedNotBefore.ShouldBeEmpty();
+        sampler.Current.CompanyRegister.HasValue.ShouldBeFalse();
+        sampler.Current.Import.HasValue.ShouldBeTrue();
+        _log.Records.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Sample_TheFirstRegisterReadCoversTheWindow_AndLaterOnesStartAnHourBeforeThePreviousAndKeepTheRun()
+    {
+        var run = new CompanyRegisterRun(Start.AddDays(-3), CompanyRegisterRunOutcome.Complete);
+        _register.Recorded = run;
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        _clock.Advance(TimeSpan.FromSeconds(30));
+
+        await sampler.SampleAsync(Ct);
+
+        _register.AskedNotBefore.ShouldBe([Start - ServiceObservationLimits.CompanyRegisterWindow, Start.AddHours(-1)]);
+        // The second read did not cover the run, and it is still the newest one.
+        sampler.Current.CompanyRegister.SampledAt.ShouldBe(Start.AddSeconds(30));
+        sampler.Current.CompanyRegister.Value.ShouldBe(new CompanyRegisterObservation(run));
+    }
+
+    [Fact]
+    public async Task Sample_ANewerRegisterRunReplacesTheKeptOne()
+    {
+        _register.Recorded = new CompanyRegisterRun(Start.AddDays(-7), CompanyRegisterRunOutcome.Complete);
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        _clock.Advance(TimeSpan.FromSeconds(30));
+        _register.Recorded = new CompanyRegisterRun(Start.AddSeconds(10), CompanyRegisterRunOutcome.KeyRefused);
+
+        await sampler.SampleAsync(Ct);
+
+        sampler.Current.CompanyRegister.Value!.Latest.ShouldBe(_register.Recorded);
+    }
+
+    [Fact]
+    public async Task Sample_AFailedRegisterRead_IsMissingAndDoesNotMoveWhereTheNextReadStarts()
+    {
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        _register.Throws = new TimeoutException("slow");
+        _clock.Advance(TimeSpan.FromHours(5));
+        await sampler.SampleAsync(Ct);
+        sampler.Current.CompanyRegister.HasValue.ShouldBeFalse();
+        sampler.Current.Import.HasValue.ShouldBeTrue();
+        _register.Throws = null;
+        _register.Recorded = new CompanyRegisterRun(Start.AddHours(2), CompanyRegisterRunOutcome.Complete);
+        _clock.Advance(TimeSpan.FromSeconds(30));
+
+        await sampler.SampleAsync(Ct);
+
+        _register.AskedNotBefore[^1].ShouldBe(Start.AddHours(-1));
+        sampler.Current.CompanyRegister.Value!.Latest.ShouldBe(_register.Recorded);
+    }
+
+    [Fact]
+    public async Task Sample_AKeptRegisterRunOlderThanTheWindow_IsDropped()
+    {
+        _register.Recorded = new CompanyRegisterRun(Start.AddDays(-14), CompanyRegisterRunOutcome.Complete);
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        sampler.Current.CompanyRegister.Value!.Latest.ShouldNotBeNull();
+        _clock.Advance(TimeSpan.FromDays(2));
+
+        await sampler.SampleAsync(Ct);
+
+        sampler.Current.CompanyRegister.Value.ShouldBe(new CompanyRegisterObservation(null));
+    }
+
+    // Actor: a backward step of the host's wall clock. The mark then lies ahead of "now" and would skip what is recorded.
+    [Fact]
+    public async Task Sample_AfterTheClockStepsBack_TheWholeWindowIsReadAgain()
+    {
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        _clock.Advance(TimeSpan.FromHours(-3));
+
+        await sampler.SampleAsync(Ct);
+
+        _register.AskedNotBefore[^1].ShouldBe(Start.AddHours(-3) - ServiceObservationLimits.CompanyRegisterWindow);
+    }
+
     // ── What reaches a log line ────────────────────────────────────────────────────────────
 
     [Theory]
     [InlineData("worker")]
     [InlineData("store")]
     [InlineData("import")]
+    [InlineData("register")]
     public async Task Sample_AFailureIsLoggedAsItsTypeNameAndNeverItsMessage_ForEverySource(string source)
     {
         // A driver message can embed a connection string. The Worker source fails on every tick of a host without the
@@ -236,6 +338,9 @@ public sealed class ServiceObservationSamplerTests
                 break;
             case "store":
                 _store.Throws = secret;
+                break;
+            case "register":
+                _register.Throws = secret;
                 break;
             default:
                 _imports.Throws = secret;

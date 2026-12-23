@@ -31,7 +31,9 @@ on:
   # job is `continue-on-error: true` so its conclusion is success regardless. Being
   # outside `build.yml`'s `ci.needs` is why it is not part of that aggregate — the
   # required-check list is what makes it non-blocking. It only makes the signal exist.
+  # Skipped only when every changed file is documentation or a session rule (ADR 0207).
   pull_request:
+    paths-ignore: ['docs/**', '.claude/**', '*.md']
   # Monday 05:51 UTC, a minute no other cron here uses.
   schedule:
     - cron: '51 5 * * 1'

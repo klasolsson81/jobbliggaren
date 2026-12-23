@@ -13,6 +13,7 @@ internal static class ServiceObservationSourceCollectionExtensions
     public static IServiceCollection AddServiceObservationSources(this IServiceCollection services)
     {
         services.AddSingleton<IImportRunRecords, SqlImportRunRecords>();
+        services.AddSingleton<ICompanyRegisterRunRecords, SqlCompanyRegisterRunRecords>();
         return services;
     }
 }

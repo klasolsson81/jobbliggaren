@@ -103,12 +103,14 @@ function hostObservation(result: ApiResult<Observed<HostObservationDto>>): Overv
 /**
  * The Tjänster card's source, dated as the host's is: by the newest row's own `sampledAt`, and by the API read
  * instant only when every row is unknown and there is no sample to age. What crosses to the browser is the schema's
- * output: states, instants, an error count and three limits.
+ * output: states, instants, an error count, a date and the limits.
  */
 function servicesObservation(result: ApiResult<Observed<ServicesObservationDto>>): OverviewObservation<ServicesObservationDto> {
   if (result.kind !== "ok") return { kind: "failed" };
   const services = result.data.data;
-  const newest = newestSample([services.backgroundJobs, services.volatileStore, services.jobImport]);
+  const newest = newestSample([
+    services.backgroundJobs, services.volatileStore, services.jobImport, services.companyRegister,
+  ]);
   return { kind: "loaded", data: services, sampledAt: newest ?? result.data.sampledAt, refreshFailed: false };
 }
 

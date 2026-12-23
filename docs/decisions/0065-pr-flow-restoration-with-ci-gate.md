@@ -11,6 +11,7 @@
 **Amendment 2026-10-03:** Codex external PR reviews and the `codex-review-gate` check — see [§Amendment 2026-10-03](#amendment-2026-10-03--codex-external-pr-reviews).
 **Amendment 2026-11-23:** A GitHub auto-dismissal of a Dependabot alert is never an acceptance — see [§Amendment 2026-11-23](#amendment-2026-11-23--a-github-auto-dismissal-is-never-an-acceptance).
 **Amendment 2026-12-14:** The `codex-review-gate` check is removed (#2386) — see [§Amendment 2026-12-14](#amendment-2026-12-14--the-codex-review-gate-is-removed-2386).
+**Amended 2026-12-22:** `agents-done` means that the one final check chosen by risk is done, not that a fixed panel has answered — see [ADR 0205](./0205-claude-code-works-by-one-short-rule-file-area-rules-and-one-final-check-chosen-by-risk.md).
 **Superseder:** ADR 0019 (Solo direct-push till main, 2026-05-07)
 **Amends:** ADR 0007 (Branch protection för main i Fas 0, 2026-04-18) — Fas 0-protectionprofilen utökas till PR-gate-profil när CI-aggregatet `ci` finns på plats; ADR 0007 force-push- och deletion-skydd består.
 **Relaterad:** ADR 0019 §"Trigger för återgång till PR-flöde", `.github/workflows/build.yml` (`ci`-aggregat-job)

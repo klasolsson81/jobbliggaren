@@ -41,8 +41,7 @@
 # NEVER RE-RUN A RUN FROM BEFORE #1238 — dispatch a new one. A re-run executes the workflow file of
 # the original commit: per-cell `latest` moves and a checkout of the moving `main`.
 #
-# The owning session dispatches manually; CLAUDE.md §6.5
-# already requires it to watch its PR to merge, so it is standing at the right moment.
+# The owning session dispatches manually after its merge (parallel-sessions.md §8.1).
 name: release-images
 
 on:

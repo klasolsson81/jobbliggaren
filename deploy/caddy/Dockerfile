@@ -64,15 +64,27 @@ FROM caddy:2-builder-alpine AS build
 #
 # klauspost/compress is raised again for CVE-2026-116591 (HIGH, in its zstd package), fixed in
 # v1.20.2. Trivy measured v1.18.7 in the published image on 2026-12-11.
+#
+# Trivy measured two more HIGH in this build's binary on 2026-12-22: go-chi/chi v5.2.5
+# (GHSA-rjr7-jggh-pgcp, IP spoofing through its RealIP middleware), fixed in v5.3.0, and
+# x/net v0.62.0 (CVE-2026-97044, a denial of service), fixed in v0.64.0.
+#
+# grpc-gateway/v2 is raised for CVE-2026-37236 (CRITICAL, an access control bypass through the
+# X-HTTP-Method-Override header), fixed in v2.29.0. Trivy measured v2.28.0 in this build's
+# binary on 2026-12-22. Its v2 root carries no Go files, so the entry names the runtime package,
+# and the version is given as v2.29.0's commit: xcaddy appends /v2 to a path that does not end
+# in it when the version is a v2 tag, and that package does not exist.
 RUN mkdir -p /out \
     && xcaddy build v2.11.4 \
       --output /out/caddy \
       --with golang.org/x/text@v0.39.0 \
       --with google.golang.org/grpc@v1.83.2 \
       --with golang.org/x/crypto/bcrypt@v0.55.0 \
-      --with golang.org/x/net/http2@v0.62.0 \
+      --with golang.org/x/net/http2@v0.64.0 \
       --with github.com/klauspost/compress@v1.20.2 \
-      --with github.com/go-jose/go-jose/v4@v4.1.6
+      --with github.com/go-jose/go-jose/v4@v4.1.6 \
+      --with github.com/go-chi/chi/v5@v5.3.0 \
+      --with github.com/grpc-ecosystem/grpc-gateway/v2/runtime@ba9b55c1c15c84633be18c45463e123f31a5e999
 
 FROM caddy:2-alpine AS runtime
 

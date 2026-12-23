@@ -1,3 +1,4 @@
+using Jobbliggaren.TestSupport;
 using Shouldly;
 
 namespace Jobbliggaren.Migrate.UnitTests;
@@ -56,6 +57,29 @@ internal static class ComposeMounts
         }
 
         return mounts;
+    }
+
+    /// <summary>The networks a service declares, which this file always writes inline.</summary>
+    public static List<string> NetworksOf(ComposeFile compose, string service)
+    {
+        var inline = ComposeFile.ServiceSetting(compose.ServiceBlock(service), "networks");
+        inline.ShouldNotBeNull($"`{service}` declares its networks inline; if that changed, this pin must be rewritten.");
+        inline.ShouldStartWith("[");
+        return [.. inline.Trim('[', ']').Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)];
+    }
+
+    /// <summary>The `key: value` lines directly under a mapping key of the service, comments skipped.</summary>
+    public static List<string> SettingsUnder(IReadOnlyList<string> block, string key)
+    {
+        var lines = block.Where(l => !l.TrimStart().StartsWith('#') && !string.IsNullOrWhiteSpace(l)).ToList();
+        var at = lines.FindIndex(l => l.Trim() == $"{key}:");
+        at.ShouldBeGreaterThan(-1);
+
+        var keyIndent = lines[at].Length - lines[at].TrimStart().Length;
+        return [.. lines
+            .Skip(at + 1)
+            .TakeWhile(l => l.Length - l.TrimStart().Length > keyIndent)
+            .Select(l => l.Trim())];
     }
 
     /// <summary>The host path of a mount, in long syntax (<c>source:</c>) or short (<c>/host:/container[:ro]</c>); null for an alias.</summary>

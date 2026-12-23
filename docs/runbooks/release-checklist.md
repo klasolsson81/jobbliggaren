@@ -35,7 +35,7 @@ ADR 0019 (`v*-dev`, `v*-rc*`, `v*`) är historik: `deploy-dev.yml`:s trigger tog
       assertion-rader (enligt `performance-measurement.md` §F) läses inför
       release: High/Critical-CVE eller en fallerande byte-budget noteras och bedöms
       (åtgärda eller medvetet acceptera + motivera).
-- [ ] **Inga öppna Klas-STOPP-flaggor** i `docs/current-work.md`.
+- [ ] **Inget som väntar på Klas** (CLAUDE.md §12) i öppna PR:er eller i issuens lägeskommentar.
 - [ ] **Öppna issues märkta `P0`/`P1`/`mvp` mot release-scope** genomgångna (GitHub Issues)
       — varje launch-blocker löst eller medvetet deferrad med motiv. Issues märkta
       `mvp` är de som krävs för riktiga användare (etikettens regel: CLAUDE.md §6.5). (TD-registret retirerades
@@ -2130,12 +2130,13 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
       på lådan hinner aldrig löna sig. **Marginalen som avstås är namngiven och accepterad:** de
       allra nyaste företagen, och de som avregistrerats sedan extraktet. Synken kan i stället köras
       live i CC-chatten en lördag om behovet uppstår.
-      ⛔ **DETTA ÄR REDAN ÖNSKAT TILLSTÅND — BYGG INTE CERTVÄGEN OCH "LAGA" INTE DET SAKNADE
-      CERTET.** Mätt 2026-08-17, fyra oberoende led: `ScbRegister:Enabled` är `false` i båda hemmen
-      (`src/Jobbliggaren.Worker/appsettings.json` och C#-defaulten på `ScbRegisterOptions`) ·
-      **noll** `ScbRegister`-nycklar under `deploy/` (regenerera: `grep -rn "ScbRegister" deploy/`,
-      förvänta exit 1) · **noll** SCB-nycklar i lådans `.env` (regenerera:
-      `sudo grep -ci scb /opt/jobbliggaren/deploy/.env`) · **inget certifikat på lådan**.
+      **2026-12-22 (#2403, ADR 0198): pausen gällde certvägen, som är borttagen.** SCB:s API-nyckel har ersatt
+      den, och Klas har gett GO för aktiveringen på lådan, villkorat av förflygningen i
+      `scb-live-population.md` §10. Den sektionen äger på- och avslaget. Hur lådan står läses i dess
+      `.env`: `sudo grep -c '^SCB_REGISTER_ENABLED=true' /opt/jobbliggaren/deploy/.env`, där 0 betyder
+      att synken är av. `ScbRegister:Enabled` är `false` i alla tre hemmen
+      (`src/Jobbliggaren.Worker/appsettings.json`, C#-defaulten på `ScbRegisterOptions` och
+      compose-defaulten i `deploy/docker-compose.yml`), så en release slår aldrig på den.
       Jobbet är alltjämt registrerat på `0 6 * * 6` och **no-op:ar** när `Enabled=false`
       (`ScbCompanyRegisterRefresher`s tidiga retur), så schemat
       håller sig drift-fritt mot `RecurringJobIds`-allowlisten utan att någonting körs.
@@ -2149,7 +2150,7 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
       som växer.
       **Felläget är mätt, och det beror på INPUT** (`security-auditor` 2026-08-17, i
       `DependencyInjection.cs`s registreringsgren):
-      - `Enabled=false` → tidig `return services;`, inget kast. **Lådans nuläge.**
+      - `Enabled=false` → tidig `return services;`, inget kast.
       - `Enabled=true` **utan** nyckel → kastet ligger som **rak kod i registreringsmetoden**, så
         det fyrar när **`AddScbCompanyRegister(...)`** anropas, alltså **före `builder.Build()`**.
         Hosten startar aldrig, och `ValidateOnBuild` är irrelevant eftersom `Build()` aldrig nås.
@@ -2160,8 +2161,8 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
         enda anropsplatsen i `src/` är Api:ts `Program.cs`. **Alltså dör bara Workern av en felaktig
         flipp — aldrig Api:t**, vilket är precis den skillnad en operatör läser stycket för att
         bedöma.
-        ⚠ **Det är den realistiska olyckan här:** lådan bär noll SCB-nycklar, så ett blankt
-        `ScbRegister__Enabled=true` har ingen nyckel.
+        ⚠ **Det är den realistiska olyckan här:** `SCB_REGISTER_ENABLED=true` innan Klas har lagt in
+        nyckeln, eller efter en omstart som tömt den. Inject-skriptets `--check` fångar båda.
       *(En tidigare version av den här raden hävdade att felläget var oprövat, och en ännu tidigare att
       det alltid var DI-registreringen. Båda var fel; det här är mätningen.)*
       En obockad ruta här betyder *"GO ej givet"* och ingenting annat — till skillnad från filens
@@ -2547,9 +2548,7 @@ rollback avslöjar ett arkitekturellt problem (CLAUDE.md §8 punkt 9).
 
 ## 6. Efter release (docs-synk)
 
-- [ ] `docs/current-work.md` — status uppdaterad (CLAUDE.md §1.5).
-- [ ] Session-logg i `docs/sessions/` om release var en egen session.
-- [ ] `docs/steg-tracker.md` om STEG flyttat status.
+- [ ] Issuens lägeskommentar är uppdaterad (CLAUDE.md §1.6).
 - [ ] Den applicerade releasens commit och sekvens noterad (`--status`) så nästa release vet senaste
       prod-state.
 

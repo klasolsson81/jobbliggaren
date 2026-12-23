@@ -3,7 +3,9 @@ using Jobbliggaren.Application.Common.Security;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
 using NSubstitute;
 using Shouldly;
@@ -27,8 +29,8 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateNotificat
 // → Result.Failure<Guid> code "JobSeeker.Unauthorized"; no JobSeeker → DomainError.NotFound code
 // "JobSeeker.NotFound".
 //
-// GDPR invariants pinned here (Art. 7): the first-ever opt-in stamps NotificationConsentAt ONCE
-// and it is IMMUTABLE evidence (a re-enable after withdrawal must NOT move it); an opt-out from
+// GDPR invariants pinned here (Art. 7): a grant from an "off" stamps NotificationConsentAt, a
+// re-grant after a withdrawal included, since the stored matches rest on it (ADR 0208); an opt-out from
 // an enabled state stamps NotificationConsentWithdrawnAt (revocation proof).
 public class UpdateNotificationConsentCommandHandlerTests
 {
@@ -137,7 +139,7 @@ public class UpdateNotificationConsentCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndDoesNotMoveConsentAt()
+    public async Task Handle_WhenReEnablingAfterWithdrawal_ClearsWithdrawal_AndStampsTheNewGrant()
     {
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
@@ -157,8 +159,8 @@ public class UpdateNotificationConsentCommandHandlerTests
         var prefs = db.JobSeekers.Single(js => js.UserId == _userId).Preferences;
         prefs.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         prefs.NotificationConsentWithdrawnAt.ShouldBeNull();
-        // The IMMUTABLE first-opt-in evidence must NOT move on re-consent (Art. 7(1)).
-        prefs.NotificationConsentAt.ShouldBe(ClockT0.UtcNow);
+        // The matches stored from now on rest on this grant (Art. 7(1), ADR 0208).
+        prefs.NotificationConsentAt.ShouldBe(ClockT2.UtcNow);
     }
 
     [Theory]
@@ -217,4 +219,45 @@ public class UpdateNotificationConsentCommandHandlerTests
         untouched.NotificationConsentAt.ShouldBeNull();
         otherSeeker.Id.ShouldBe(db.JobSeekers.Single(js => js.UserId == otherUserId).Id);
     }
+
+    // ADR 0208 (#2138) — the consent is the rows' only basis, so a withdrawal deletes them in the same save.
+    [Fact]
+    public async Task Handle_WhenWithdrawing_DeletesTheUsersStoredMatches_AndNoOneElses()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.UpdateNotificationConsent(enabled: true, ClockT0);
+        var otherUserId = Guid.NewGuid();
+        await SeedSeekerAsync(db, otherUserId);
+        SeedMatch(db, _userId, NotifiableMatchGrade.Good);
+        SeedMatch(db, _userId, NotifiableMatchGrade.Top);
+        SeedMatch(db, otherUserId, NotifiableMatchGrade.Strong);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerWith(db, ClockT1).Handle(
+            new UpdateNotificationConsentCommand(Enabled: false), CancellationToken.None);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        result.IsSuccess.ShouldBeTrue();
+        db.UserJobAdMatches.Select(match => match.UserId).ToList().ShouldBe([otherUserId]);
+    }
+
+    [Fact]
+    public async Task Handle_WhenEnabledAgainWhileOn_KeepsTheStoredMatches()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        seeker.UpdateNotificationConsent(enabled: true, ClockT0);
+        SeedMatch(db, _userId, NotifiableMatchGrade.Good);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        await HandlerWith(db, ClockT1).Handle(
+            new UpdateNotificationConsentCommand(Enabled: true), CancellationToken.None);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        db.UserJobAdMatches.Count().ShouldBe(1);
+    }
+
+    private static void SeedMatch(AppDbContext db, Guid userId, NotifiableMatchGrade grade) =>
+        db.UserJobAdMatches.Add(UserJobAdMatch.Create(userId, JobAdId.New(), grade, [], ClockT0).Value);
 }

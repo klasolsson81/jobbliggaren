@@ -116,10 +116,12 @@ function hostAnswer(scenario: HostScenario): unknown {
  * What the Tjänster card's services read answers (#1982), as the API states it: each row its own state, the instants
  * it rests on and nothing else. `observed` is a live Worker, a store that answers and a clean import run; each other
  * scenario turns one row, and `warnings` turns all three at once (a silent Worker, a store that does not answer and an
- * overdue run with errors). `unknown` is a sampler that could judge nothing.
+ * overdue run with errors). `unknown` is a sampler that could judge nothing. The `register…`
+ * ones turn the register's sync on (#2403).
  */
 export type ServicesScenario =
-  | "observed" | "silent" | "noServer" | "unreachable" | "overdue" | "noneRecorded" | "errors" | "unknown" | "warnings";
+  | "observed" | "silent" | "noServer" | "unreachable" | "overdue" | "noneRecorded" | "errors" | "unknown" | "warnings"
+  | "registerOn" | "registerWithheld" | "registerOverdue" | "registerNone" | "registerKeySoon";
 
 function servicesAnswer(scenario: ServicesScenario): unknown {
   // The API's wire form for a DateTimeOffset in UTC: an offset, never a Z.
@@ -137,9 +139,23 @@ function servicesAnswer(scenario: ServicesScenario): unknown {
     : turns("overdue") ? { state: "Overdue", sampledAt, lastRunAt: at(-40 * 60_000), errors: scenario === "warnings" ? 2 : 0 }
     : turns("noneRecorded") ? { state: "NoneRecorded", sampledAt, lastRunAt: null, errors: null }
     : { state: "Recorded", sampledAt, lastRunAt: at(-5 * 60_000), errors: scenario === "errors" ? 3 : 0 };
+  const day = 86_400_000;
+  const registerRun = (state: string, days: number, outcome: string) => ({ state, sampledAt, lastRunAt: at(-days * day), outcome });
+  const companyRegister = scenario === "unknown" ? { state: "Unknown", sampledAt: null, lastRunAt: null, outcome: null }
+    : scenario === "registerNone" ? { state: "NoneRecorded", sampledAt, lastRunAt: null, outcome: null }
+    : scenario === "registerOverdue" ? registerRun("Overdue", 9, "KeyRefused")
+    : scenario === "registerWithheld" ? registerRun("Recorded", 2, "SweepWithheld")
+    : scenario === "registerOn" || scenario === "registerKeySoon" ? registerRun("Recorded", 2, "Complete")
+    : { state: "Off", sampledAt: null, lastRunAt: null, outcome: null };
+  const date = (days: number) => new Date(Date.now() + days * day).toISOString().slice(0, 10);
+  const companyRegisterKey = scenario === "registerNone" ? { state: "NotStated", expiresAt: null }
+    : scenario === "registerOverdue" ? { state: "Expired", expiresAt: date(-3) }
+    : scenario === "registerKeySoon" ? { state: "ExpiresSoon", expiresAt: date(60) }
+    : scenario === "registerOn" || scenario === "registerWithheld" ? { state: "Valid", expiresAt: date(600) }
+    : { state: "NotWatched", expiresAt: null };
   return {
-    staleAfterSeconds: 120, workerAliveWithinSeconds: 120, importOverdueAfterSeconds: 1500,
-    backgroundJobs, volatileStore, jobImport,
+    staleAfterSeconds: 120, workerAliveWithinSeconds: 120, importOverdueAfterSeconds: 1500, companyRegisterOverdueAfterSeconds: 691_200,
+    backgroundJobs, volatileStore, jobImport, companyRegister, companyRegisterKey,
   };
 }
 

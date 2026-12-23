@@ -24,7 +24,7 @@ public sealed class RedisAccountMaintenanceTests
 
     [Theory]
     [InlineData("redis:8.6-alpine")]
-    [InlineData("redis:8.10-alpine")]
+    [InlineData("redis:8.12-alpine")]
     public async Task Operator_AccountMaintenanceSelectors_AreStoreSpecificAndSurviveRestart(string image)
     {
         await using var fixture = new RedisBoundaryFixture(image);

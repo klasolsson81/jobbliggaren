@@ -24,8 +24,10 @@
 - **Query-level data from any search tool leaves that tool as aggregates by page type only.** That covers Search Console, Bing Webmaster Tools (search queries and AI grounding queries) and any SERP reading. Never copy a query string into a repository file, an issue or a transcript, because a query can name a person (CLAUDE.md §9.2 (c)). The fixed query list in §2 is ours, so recording positions for it is allowed.
 - **No signed-in request** to the site, ever (CLAUDE.md §9.2 (d)).
 - **A session may read Search Console and Bing Webmaster Tools**, in the browser where Klas has signed in himself (Klas, 2026-12-23; ADR 0177, amendment of that date). Where the table below says Klas for those two, it may be a session.
-  - It writes down totals by page type and nothing else. The Performance reports open on a list of search phrases: take the totals at the top and leave the list.
-  - It never opens the users list, never exports or downloads, and never presses anything that submits, validates, requests indexing, blocks or removes.
+  - It writes down totals by page type and nothing else.
+  - **No search phrase may be on screen**, because what a session sees is sent to Anthropic. Open Google's Performance report with `&breakdown=page` in the address, which selects the Pages tab, and never choose Queries. The month's totals by page type are in the `search-console-read` job summary. In Bing, stay off Search Performance and Keyword Research, and in AI Performance choose Pages.
+  - Where a report cannot be opened without the phrases, capture only the area with the totals, never the page text or a full screenshot. If that is not possible, the reading stays Klas's.
+  - URL Inspection stays Klas's. A session never opens the users list, never exports or downloads, and never presses anything that submits, validates, requests indexing, blocks or removes.
 
 ## §1 What is measured, who reads it, how often
 

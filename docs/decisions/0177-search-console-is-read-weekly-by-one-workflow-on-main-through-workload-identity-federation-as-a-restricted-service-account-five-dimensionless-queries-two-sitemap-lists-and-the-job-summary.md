@@ -323,8 +323,8 @@ change.
 **Who decided, and why.** Klas, in chat on 2026-12-23: the ban "ÄR FEL, OCH MÅSTE UPPDATERAS". The readings of 2026-11-02 and 2026-11-23 were never taken, because only Klas could take them, and phase 2 of #2090 stood still for a month.
 
 **The bounds,** whose home is the rules at the top of `docs/runbooks/seo-measurement.md`:
-- Only totals by page type are written down. A search phrase is never copied out of the tool. The report shows phrases on screen, and a phrase can name a person, so the session takes the totals and leaves the list.
-- The users list and the Google Cloud Console stay closed to a session.
+- Only totals by page type are written down. A search phrase is never copied out of the tool. A phrase can name a person, and what a session sees is sent to Anthropic, so the session keeps the list off the screen (the runbook says how).
+- URL Inspection stays Klas's. The users list and the Google Cloud Console stay closed to a session.
 - Nothing is exported, and nothing is pressed that submits, validates, requests indexing, blocks or removes.
 - Klas signs in. A session never does.
 

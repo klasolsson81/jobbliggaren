@@ -65,8 +65,9 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
     public async Task NormalizeAsync_ExifOrientation_IsAppliedBeforeMetadataIsRemoved(string format)
     {
         using var source = FeedbackScreenshotFixtures.Pixels();
-        source.Metadata.ExifProfile = new ExifProfile();
-        source.Metadata.ExifProfile.SetValue(ExifTag.Orientation, (ushort)6);
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.Orientation, (ushort)6);
+        source.Metadata.ExifProfile = exif;
         var encoded = await FeedbackScreenshotFixtures.EncodeAsync(source, format, Ct);
         using var expected = Image.Load<Rgba32>(encoded);
         expected.Metadata.ExifProfile.ShouldNotBeNull().TryGetValue(ExifTag.Orientation, out var orientation)
@@ -89,9 +90,10 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
     {
         const string marker = "synthetic-private-screenshot-metadata";
         using var source = FeedbackScreenshotFixtures.Pixels();
-        source.Metadata.ExifProfile = new ExifProfile();
-        source.Metadata.ExifProfile.SetValue(ExifTag.Artist, marker);
-        source.Metadata.IccProfile = new IccProfile();
+        var exif = new ExifProfile();
+        exif.SetValue(ExifTag.Artist, marker);
+        source.Metadata.ExifProfile = exif;
+        source.Metadata.IccProfile = FeedbackScreenshotFixtures.IccProfileWithCopyright(marker);
         source.Metadata.XmpProfile = new XmpProfile(Encoding.UTF8.GetBytes(
             $"<x:xmpmeta xmlns:x='adobe:ns:meta/'><rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'><rdf:Description xmlns:t='urn:fixture' t:private='{marker}' /></rdf:RDF></x:xmpmeta>"));
         source.Metadata.GetPngMetadata().TextData.Add(new PngTextData("Comment", marker, string.Empty, string.Empty));
@@ -311,12 +313,64 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
         FeedbackScreenshotFixtures.AssertSamePixels(source, output);
     }
 
+    // ImageSharp 4.1.4 refuses an empty profile with an ArgumentException, which the normalizer does not
+    // catch. Its decoders must go on skipping such a profile, or the upload answers with a server error.
+    [Theory]
+    [InlineData("eXIf", new byte[] { 0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 })]
+    [InlineData("cICP", new byte[] { 99, 99, 99, 9 })]
+    public async Task NormalizeAsync_ExternalPngClientWritesAnEmptyOrUndefinedProfile_KeepsThePixels(
+        string kind, byte[] payload)
+    {
+        using var source = FeedbackScreenshotFixtures.Pixels();
+        var encoded = await FeedbackScreenshotFixtures.EncodeAsync(source, "png", Ct);
+        var png = FeedbackScreenshotFixtures.InsertMetadata(encoded, FeedbackScreenshotFixtures.Chunk(kind, payload));
+
+        var result = await _sut.NormalizeAsync(png, Ct);
+
+        result.IsSuccess.ShouldBeTrue();
+        using var output = Image.Load<Rgba32>(result.Value.Content.Span);
+        output.Metadata.ExifProfile.ShouldBeNull();
+        FeedbackScreenshotFixtures.AssertSamePixels(source, output);
+    }
+
+    [Theory]
+    [InlineData("header")]
+    [InlineData("tag range")]
+    public async Task NormalizeAsync_ExternalJpegClientWritesABrokenColorProfile_IsRefused(string broken)
+    {
+        using var source = FeedbackScreenshotFixtures.Pixels();
+        var jpeg = await FeedbackScreenshotFixtures.EncodeAsync(source, "jpeg", Ct);
+        var profile = FeedbackScreenshotFixtures.IccProfileWithCopyright("synthetic").ToByteArray();
+        if (broken == "header")
+            Array.Clear(profile, 16, 8);
+        else
+            BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(140, 4), (uint)profile.Length);
+
+        var result = await _sut.NormalizeAsync(FeedbackScreenshotFixtures.InsertJpegIcc(jpeg, profile), Ct);
+
+        AssertInvalid(result.IsFailure, result.Error);
+        (await _sut.NormalizeAsync(jpeg, Ct)).IsSuccess.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task NormalizeAsync_ExternalJpegClientWritesAValidColorProfile_IsAccepted()
+    {
+        using var source = FeedbackScreenshotFixtures.Pixels();
+        var jpeg = await FeedbackScreenshotFixtures.EncodeAsync(source, "jpeg", Ct);
+        var profile = FeedbackScreenshotFixtures.IccProfileWithCopyright("synthetic").ToByteArray();
+
+        var result = await _sut.NormalizeAsync(FeedbackScreenshotFixtures.InsertJpegIcc(jpeg, profile), Ct);
+
+        result.IsSuccess.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task NormalizeAsync_JpegWithIptc_RemovesTheCaption()
     {
         using var source = FeedbackScreenshotFixtures.Pixels();
-        source.Metadata.IptcProfile = new IptcProfile();
-        source.Metadata.IptcProfile.SetValue(IptcTag.Caption, "synthetic-private-caption");
+        var iptc = new IptcProfile();
+        iptc.SetValue(IptcTag.Caption, "synthetic-private-caption");
+        source.Metadata.IptcProfile = iptc;
         var jpeg = await FeedbackScreenshotFixtures.EncodeAsync(source, "jpeg", Ct);
         using var encodedInput = Image.Load<Rgba32>(jpeg);
         encodedInput.Metadata.IptcProfile.ShouldNotBeNull();
@@ -578,7 +632,11 @@ internal static class FeedbackScreenshotFixtures
             default:
                 throw new ArgumentOutOfRangeException(nameof(kind));
         }
-        var payload = data.ToArray();
+        return Chunk(kind, data.ToArray());
+    }
+
+    public static byte[] Chunk(string kind, byte[] payload)
+    {
         var chunk = new byte[payload.Length + 12];
         BinaryPrimitives.WriteInt32BigEndian(chunk.AsSpan(0, 4), payload.Length);
         Encoding.ASCII.GetBytes(kind).CopyTo(chunk, 4);
@@ -600,6 +658,24 @@ internal static class FeedbackScreenshotFixtures
         BinaryPrimitives.WriteUInt32BigEndian(chunk.AsSpan(chunk.Length - 4), ~crc);
     }
 
+    // The smallest profile ImageSharp accepts: a 128-byte RGB header and a table with one copyright tag.
+    public static IccProfile IccProfileWithCopyright(string copyright)
+    {
+        var tag = Encoding.ASCII.GetBytes("text\0\0\0\0" + copyright + "\0");
+        const int tagOffset = 128 + 4 + 12;
+        var profile = new byte[tagOffset + (tag.Length + 3) / 4 * 4];
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(0, 4), (uint)profile.Length);
+        profile[8] = 4;
+        "mntrRGB XYZ "u8.CopyTo(profile.AsSpan(12));
+        "acsp"u8.CopyTo(profile.AsSpan(36));
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(128, 4), 1);
+        "cprt"u8.CopyTo(profile.AsSpan(132));
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(136, 4), tagOffset);
+        BinaryPrimitives.WriteUInt32BigEndian(profile.AsSpan(140, 4), (uint)tag.Length);
+        tag.CopyTo(profile, tagOffset);
+        return new IccProfile(profile);
+    }
+
     public static byte[] InsertMetadata(byte[] encodedPng, params byte[][] chunks)
     {
         encodedPng.AsSpan(12, 4).SequenceEqual("IHDR"u8).ShouldBeTrue();
@@ -610,6 +686,23 @@ internal static class FeedbackScreenshotFixtures
             png.Write(chunk);
         png.Write(encodedPng.AsSpan(afterHeader));
         return png.ToArray();
+    }
+
+    // One APP2 segment right after the start-of-image marker, numbered as chunk 1 of 1.
+    public static byte[] InsertJpegIcc(byte[] jpeg, byte[] profile)
+    {
+        jpeg.AsSpan(0, 2).SequenceEqual(new byte[] { 0xFF, 0xD8 }).ShouldBeTrue();
+        using var output = new MemoryStream();
+        output.Write(jpeg.AsSpan(0, 2));
+        output.Write([0xFF, 0xE2]);
+        var length = new byte[2];
+        BinaryPrimitives.WriteUInt16BigEndian(length, checked((ushort)(2 + 14 + profile.Length)));
+        output.Write(length);
+        output.Write("ICC_PROFILE\0"u8);
+        output.Write([1, 1]);
+        output.Write(profile);
+        output.Write(jpeg.AsSpan(2));
+        return output.ToArray();
     }
 
     private static void WriteCompressed(Stream output, ReadOnlySpan<byte> expanded)

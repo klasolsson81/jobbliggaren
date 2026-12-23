@@ -7,6 +7,7 @@ using SixLabors.ImageSharp.Formats.Jpeg;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.Formats.Webp;
 using SixLabors.ImageSharp.Memory;
+using SixLabors.ImageSharp.Metadata.Profiles.Icc;
 using SixLabors.ImageSharp.PixelFormats;
 using SixLabors.ImageSharp.Processing;
 
@@ -85,8 +86,9 @@ public sealed class FeedbackScreenshotNormalizer : IFeedbackScreenshotNormalizer
             }, cancellationToken);
             return Result.Success(new NormalizedFeedbackScreenshot(output.ToArray(), image.Width, image.Height));
         }
+        // InvalidIccProfileException derives from Exception, not from ImageSharp's ImageFormatException.
         catch (Exception exception) when (exception is UnknownImageFormatException or InvalidImageContentException
-            or InvalidMemoryOperationException or InvalidDataException or IOException)
+            or InvalidIccProfileException or InvalidMemoryOperationException or InvalidDataException or IOException)
         {
             return InvalidScreenshot();
         }

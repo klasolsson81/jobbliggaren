@@ -13,8 +13,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Queries;
 
 /// <summary>
 /// #2369. Which import counts is pinned against real Postgres by <c>GetCvProposalSourceEndpointTests</c>.
-/// Here: the signed-out caller, and the one state no endpoint can produce any more, a row stored before the
-/// never-proposed filter (K3 (A)).
+/// Here: the signed-out caller, and the states no endpoint can produce any more: a row stored before the
+/// never-proposed skills (K3 (A)), or before a role name stopped proposing an occupation.
 /// </summary>
 public class GetCvProposalSourceQueryHandlerTests
 {
@@ -27,14 +27,17 @@ public class GetCvProposalSourceQueryHandlerTests
         new(db, _currentUser, NeverProposedSkillConceptsLoader.Load());
 
     private async Task SeedPendingAsync(
-        Infrastructure.Persistence.AppDbContext db, IReadOnlyList<ProposedSkill> skillProposals)
+        Infrastructure.Persistence.AppDbContext db,
+        IReadOnlyList<ProposedSkill> skillProposals,
+        params ProposedOccupation[] occupationProposals)
     {
         var seeker = JobSeeker.Register(
             _userId, TermsAcceptance.AcceptCurrent(FakeDateTimeProvider.Default), FakeDateTimeProvider.Default).Value;
         db.JobSeekers.Add(seeker);
         db.ParsedResumes.Add(ParsedResume.Create(
             seeker.Id, "cv.pdf", "application/pdf", ResumeLanguage.Sv, ParsedResumeContent.Empty, "text",
-            ParseConfidence.Failed(ParseFallbackReason.ExtractionFailed), PersonnummerScanOutcome.None, [],
+            ParseConfidence.Failed(ParseFallbackReason.ExtractionFailed), PersonnummerScanOutcome.None,
+            occupationProposals,
             FakeDateTimeProvider.Default, skillProposals).Value);
         await db.SaveChangesAsync(TestContext.Current.CancellationToken);
     }
@@ -75,5 +78,20 @@ public class GetCvProposalSourceQueryHandlerTests
             new GetCvProposalSourceQuery(), TestContext.Current.CancellationToken);
 
         result.ShouldNotBeNull().HasSkillProposals.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("Teamledare", false)]
+    [InlineData("Försäljningschef", true)]
+    public async Task Handle_ShouldAnnounceOccupations_OnlyWhenAStoredOneRestsOnATrade(string matchedOn, bool expected)
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedPendingAsync(
+            db, [], new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", matchedOn, 21));
+
+        var result = await CreateSut(db).Handle(
+            new GetCvProposalSourceQuery(), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull().HasOccupationProposals.ShouldBe(expected);
     }
 }

@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Resumes.Commands.ImportResume;
 using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Domain.Privacy;
@@ -30,6 +31,7 @@ internal static class GetParsedResumeMapper
                 resume.Personnummer.Kinds.Select(k => k.ToString()).ToList()),
             Content: ToContentDto(resume.Content, resume.Personnummer.Found),
             OccupationProposals: resume.OccupationProposals
+                .Where(p => !RoleNamesWithoutATrade.Contains(p.MatchedOn))
                 .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
                 .ToList(),
             CreatedAt: resume.CreatedAt,

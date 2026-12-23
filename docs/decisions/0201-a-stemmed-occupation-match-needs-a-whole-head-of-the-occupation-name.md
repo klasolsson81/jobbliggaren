@@ -259,6 +259,17 @@ Additive. D1 to D4, the head rule, *Pins* and the other items under *What surviv
 
 **The replay.** How a replay line is read across the policy change is ADR 0197, Amendment 2026-12-15 (#2418, ADR 0202), and nowhere else. The head-rule digest of D3 above is not the key of the policy change; the policy has a digest of its own.
 
+## Amendment 2026-12-23 (#2369): a role name without a trade proposes nothing
+
+Closes the item about "Teamledare" under *What survives this ADR*. The item's text is not edited. Klas's answer in chat, 2026-12-23: a CV that only says "Teamledare" gives no occupation proposal.
+
+- **The rule.** `RoleNamesWithoutATrade` (Application) lists the occupation names that say a role and no trade. It holds one name, "Teamledare". `OccupationCodeDeriver` leaves the listed names out of both passes. This is the one exception to "the exact pass is not gated" in D1. A trade in the same field is still read: "Fordonsmontör, tidigare teamledare" gives Fordonsmontörer.
+- **Why a list.** Nothing in the taxonomy tells such a name from another. The spread gate sees one group, and the name is its own whole head. Projektledare and operatör need no entry, because the spread gate already drops them.
+- **Proposals already stored** cite the name in `MatchedOn`. The three reads that show them leave those out, and no stored row is changed.
+- **What it costs.** A team leader in sales is not proposed the group either, and picks it. The bransch picker on `/foretag` uses the same deriver, so "teamledare" finds nothing there. The occupation search is not touched and still finds the name.
+- **Not changed:** occupations a user has already saved.
+- **The replay.** A run after this change can count fewer imports with an occupation proposal than one before it.
+
 ## References
 
 - **Local reports (gitignored), provenance only:** `docs/reviews/2026-12-15-2367-senior-cto-advisor.md` (the ruling) · `docs/reviews/2026-12-15-2367-precode-dotnet-architect.md` · `docs/reviews/2026-12-14-2367-measured-readings.md` · `docs/reviews/2026-12-15-2367-pr-head-measurements.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 2 and Decision 8).

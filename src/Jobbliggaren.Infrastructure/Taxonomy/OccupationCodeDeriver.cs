@@ -20,6 +20,7 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// (Klas 2026-06-21; senior-cto-advisor Variant C). The title must also hold a whole head
 /// of the name (<see cref="HoldsAWholeHead"/>, #2367). Exact hits are never gated.</item>
 /// </list>
+/// The names in <see cref="RoleNamesWithoutATrade"/> are left out of both passes (#2369).
 /// Each occupation-name hit carries its ssyk-level-4 yrkesgrupp from the index,
 /// deduplicated per group (strongest evidence kept) and returned as a ranked candidate list:
 /// exact before stemmed, then group-label Ordinal. The engine PROPOSES, the user
@@ -291,6 +292,10 @@ internal sealed class OccupationCodeDeriver(
         var entries = new List<NameEntry>(contents.Names.Count);
         foreach (var name in contents.Names)
         {
+            // #2369: neither pass reads a name that says no trade.
+            if (RoleNamesWithoutATrade.Contains(name.NameLabel))
+                continue;
+
             var lexemes = analyzer.ToLexemes(name.NameLabel, TextLanguage.Swedish)
                 .ToHashSet(StringComparer.Ordinal);
             var headLexemes = headRule.HeadsOf(name.NameLabel)

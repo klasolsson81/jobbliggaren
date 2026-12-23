@@ -75,7 +75,7 @@ public sealed class EndedAdMatchRetentionJobIntegrationTests(WorkerTestFixture f
         var active = await SeedAdAsync("Aktiv");
         var ended = await SeedAdAsync("Avslutad");
         await SeedMatchAsync(user, active, Now.AddDays(-90), status);
-        await SeedMatchAsync(user, ended, DateTimeOffset.UtcNow, status);
+        await SeedMatchAsync(user, ended, Now, status);
         await ChangeAdAsync(ended, ad => ad.Archive(new FixedClock(Now)));
 
         await RunRetentionAsync();

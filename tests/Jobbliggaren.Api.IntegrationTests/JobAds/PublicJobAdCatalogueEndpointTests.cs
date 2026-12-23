@@ -168,6 +168,8 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
     private const string Deltid = "947z_JGS_Uk2";
     private const string VanligAnstallning = "PFZr_Syz_cUq";
     private const string PersonalAssistants = "sq3e_WVv_Fjd";
+    private const string StudentAssistants = "XW9L_tA9_WaX";
+    private const string TreatmentAssistants = "BWwk_fYX_S5B";
 
     [Fact]
     public async Task A_filtered_page_counts_its_own_list_and_every_option_under_the_other_axes()
@@ -200,6 +202,8 @@ public sealed class PublicJobAdCatalogueEndpointTests(ApiFactory factory)
     [InlineData("region", "zzzz_zzz_zzz")]
     [InlineData("occupationGroup", "zzzz_zzz_zzz")]
     [InlineData("occupationGroup", PersonalAssistants)]
+    [InlineData("occupationGroup", StudentAssistants)]
+    [InlineData("occupationGroup", TreatmentAssistants)]
     [InlineData("employmentType", Heltid)]
     [InlineData("worktimeExtent", VanligAnstallning)]
     public async Task A_value_the_list_does_not_offer_is_a_404_that_names_nothing_and_is_not_stored(string axis, string value)

@@ -29,11 +29,6 @@ recompute or store anything for a user: an earlier import keeps the proposals it
    they differ, there is no run until her written answer, given at her review of the membership change (L3-4), says whether the two
    releases otherwise read skills alike. `584d0d3a0` has no artefact, so this gate applies to the first run after the 2026-12-06
    line.
-7. **No run on a release that carries `occupation-head-rule.v1.json` until ADR 0197 carries Klas's answer to
-   G0's occupation half and, if that answer is Ja, his answer to the follow-up question as well** (ADR 0197,
-   Amendment 2026-12-15 (#2418, ADR 0202)). Both answers are open on 2026-12-15. If the follow-up answer is Nej, its own
-   Nej text governs: no run after a later change that makes the occupation proposals stricter until he has answered that
-   change's own question.
 
 security-auditor's Blocker on informing the people who uploaded before the policy change is not a gate that can be met here: it
 stands (ADR 0197).
@@ -81,8 +76,9 @@ The totals of a completed run:
 | `occupationTransitions` | Now against the stored occupation proposals: `nonEmptyToEmpty`, and `noParseRow` where the import's parse row is gone. The stored side is behind the never-proposed filter (ADR 0197, Amendment 2026-12-23): it is non-empty only when the stored list holds at least one group that may be proposed. |
 | `skillTransitions` | `nonEmptyToEmpty` and `noParseRow` only (security-auditor's allowance under D6, 2026-12-14). The stored side is behind the never-proposed filter (K3 (A)): it is non-empty only when the stored list holds at least one concept that may be proposed. |
 
-**`nonEmptyToEmpty` above zero is a regression** of the release under measure: fix forward or revert in the same session
-(senior-cto-advisor, Addendum 1 to the #2365 ruling).
+**For skills, `nonEmptyToEmpty` above zero is a regression** of the release under measure: fix forward or revert in the same session
+(senior-cto-advisor, Addendum 1 to the #2365 ruling). **For occupations it is read against the previous line** (Klas, 2026-12-24;
+gate G0b below).
 
 A total is a count of files. It may be written down, in an issue or a PR too. The whole line goes in the processing register's run
 log and to Klas in chat. Nothing else comes out of a run, and nothing else is read from the box for it.
@@ -93,8 +89,8 @@ register, an issue, a PR, a commit, the chat, a review or memory.
 
 ## Comparing a line with the one before it
 
-senior-cto-advisor's rule of 2026-12-14 (ADR 0197, Amendment 2026-12-14). `nonEmptyToEmpty` is read within one run and needs no
-earlier line. Everything below is about two lines.
+senior-cto-advisor's rule of 2026-12-14 (ADR 0197, Amendment 2026-12-14). The skills `nonEmptyToEmpty` is read
+within one run and needs no earlier line. Everything else below is about two lines.
 
 **The boundary.** Two lines lie across a boundary when their stated commits carry different never-proposed memberships. The
 membership is the digest pinned in `NeverProposedSkillConceptsArtefactTests.TheMembership_IsTheSignedOne`, read from the repository
@@ -113,7 +109,8 @@ nothing is compared and it goes to Klas (below).
 
 | Gate | Fires when | Against the 2026-12-06 line |
 |---|---|---|
-| G0 | `nonEmptyToEmpty` is above zero, for skills or for occupations | within the run |
+| G0a, skills | `skillTransitions.nonEmptyToEmpty` is above zero | within the run |
+| G0b, occupations | `occupationTransitions.nonEmptyToEmpty` is above the previous value plus A | not across the occupation boundary |
 | G1, a lost section | `noUsableText + notFound + degraded` is above the previous sum plus A | above 34 |
 | G2, lost occupations | `occupationProposalsEmpty` is above the previous value plus A | above 23 |
 | G3, the chain no longer completes | `failedAnalysis + failedTimedOut` is above A | above 0 |
@@ -138,7 +135,7 @@ rises when a release reads more sections.
 value plus A is certain: a file the previous line counted without skill proposals now has some. It is net of losses and departures,
 so if it does not fire, that proves nothing. `skillTransitions` carries no `emptyToNonEmpty`, so this is the skills fix signal.
 
-**Attribution under G0.** A skills `nonEmptyToEmpty` in a filtered line can be a file whose stored proposals mixed a never-proposed
+**Attribution under G0a.** A skills `nonEmptyToEmpty` in a filtered line can be a file whose stored proposals mixed a never-proposed
 concept with another, where an earlier release lost the other one: the unfiltered instrument could not see that loss. The gate
 fires as written. Revert is the remedy once the cause is shown to be the release under measure, and otherwise fix forward. The
 cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
@@ -158,15 +155,20 @@ boundary too. "The previous line" is the previous `Completed` line, as above.
 
 - **G2 is not compared across it.** It applies again from the second line on one side of the boundary.
 - **No figure is formed across it** from `occupationTransitions`, `occupationProposalsEmpty` or `occupationProposalsNonEmpty` of
-  lines on both sides, and such a figure is written down nowhere (the occupation analogue of P3; security-auditor's review of the
-  rule is open on 2026-12-15).
+  lines on both sides, and such a figure is written down nowhere (the occupation analogue of P3; approved by
+  security-auditor on 2026-12-23).
 - **An earlier line's `occupationTransitions` `emptyToNonEmpty`, `stayedEmpty` and `stayedNonEmpty`** have no counterpart in a
   line made after the Amendment of 2026-12-23. The fix signal for occupations is `occupationProposalsNonEmpty`, between two lines
   on the same side.
 - **It covers proposals, not years.** The years pass is not in the replay's container, so a replay line says nothing about years.
-- **G0's occupation half** is read as Klas answers. His answer is open on 2026-12-15 (ADR 0197, Amendment 2026-12-15): until it is
-  recorded, G0 stands as written and gate 7 under "Before a run" holds. Gate 7 also waits for his answer to the follow-up
-  question (ADR 0197, Amendment 2026-12-15 (#2418)) if the first answer is Ja.
+- **G0b is not compared across it** (Klas, 2026-12-24; ADR 0197, Amendment 2026-12-24). The first line on one side of the boundary
+  is the new baseline: write its `nonEmptyToEmpty` for occupations down, and it fires nothing. From the second line on that side, G0b
+  applies. This holds for every later change that makes the occupation proposals stricter on purpose, once its PR has moved one of
+  the pinned digests the boundary reads.
+- **What the first line cannot show.** A real loss of occupation proposals that arrives together with such a change is not told
+  apart from the change. G0a, G1 and G3 still apply to that line, and the change's own tests are the evidence for the rest.
+- **A stored list that rests only on a role name without a trade** ("Teamledare") passes the stored side's filter and gets no
+  proposal now, so it is counted in the occupations' `nonEmptyToEmpty`. That is intended (ADR 0197, Amendment 2026-12-23).
 
 ## What is escalated to Klas
 
@@ -186,7 +188,7 @@ Each of these, before anything else is done with the run:
 2. The run left two rows in `audit_log`, `System.CvImportReplayStarted` and `System.CvImportReplayCompleted`, with the run id as
    their aggregate id. A start row without its end row means the process was killed (out of memory, `SIGKILL`), or the end row could
    not be written, in which case the run line says `Failed`; say so in the run log. On `docker stop` the run stops at its next file and writes its end row, if it gets there within the stop's grace period.
-3. Compare with the previous line under "Comparing a line with the one before it", and write each gate's outcome, G0 to G3 and G4
+3. Compare with the previous line under "Comparing a line with the one before it", and write each gate's outcome, G0a to G3 and G4
    where it applies, in the run log's notes. The series never extends any retention: a file its owner deleted, or the retention sweep
    removed, is simply no longer in the cohort.
 

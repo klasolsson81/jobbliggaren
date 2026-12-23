@@ -113,7 +113,8 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
     private static string Widest(IReadOnlyList<PublicJobAdOptionDto> options) =>
         options.OrderByDescending(o => o.Count).ThenBy(o => o.ConceptId, StringComparer.Ordinal).First().ConceptId;
 
-    // Kommuner and groups are drawn unevenly, as the box's are; a description of about 1 kB gives the heap its width.
+    // Kommuner and groups are drawn unevenly, as the box's are; a description of about 1 kB gives the heap its width,
+    // the same words in each, since no view here searches the text.
     private async Task<TaxonomyReadModel> SeedAsync(AppDbContext db, CancellationToken ct)
     {
         var scopes = fixture.Services.GetRequiredService<IServiceScopeFactory>();
@@ -133,7 +134,7 @@ public class CatalogueFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
               (id, title, description, url, published_at, created_at, expires_at, status, source, company_name, remote,
                occupation_group_concept_id, region_concept_id, municipality_concept_id, external_source, external_id,
                employment_type_concept_id, worktime_extent_concept_id)
-            SELECT gen_random_uuid(), 'Annons ' || i, repeat(md5(i::text) || ' ', 32), 'https://example.com/jobb/' || i,
+            SELECT gen_random_uuid(), 'Annons ' || i, repeat('Vi söker en ny kollega. ', 44), 'https://example.com/jobb/' || i,
               now() - ((i * 7919::bigint % {0}) || ' minutes')::interval, now(), NULL,
               CASE WHEN i % {0} < {1} THEN 'Active' ELSE 'Archived' END, 'Platsbanken', 'Arbetsgivare ' || (i % 9973), r1 < 0.0151,
               ({2})[1 + floor(power(r2, 2) * cardinality({2}))::int],

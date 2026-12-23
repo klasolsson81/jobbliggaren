@@ -313,8 +313,8 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
         FeedbackScreenshotFixtures.AssertSamePixels(source, output);
     }
 
-    // ImageSharp 4.1.4 refuses an empty profile with an ArgumentException, which the normalizer does not
-    // catch. Its decoders must go on skipping such a profile, or the upload answers with a server error.
+    // Neither may become a server error. ImageSharp 4.1.4 throws when an empty profile is assigned, so its
+    // decoders must go on skipping one, and its PNG encoder throws on a cICP matrix other than identity.
     [Theory]
     [InlineData("eXIf", new byte[] { 0x49, 0x49, 0x2A, 0, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0 })]
     [InlineData("cICP", new byte[] { 99, 99, 99, 9 })]
@@ -330,6 +330,7 @@ public sealed class FeedbackScreenshotNormalizerTests : IDisposable
         result.IsSuccess.ShouldBeTrue();
         using var output = Image.Load<Rgba32>(result.Value.Content.Span);
         output.Metadata.ExifProfile.ShouldBeNull();
+        output.Metadata.CicpProfile.ShouldBeNull();
         FeedbackScreenshotFixtures.AssertSamePixels(source, output);
     }
 

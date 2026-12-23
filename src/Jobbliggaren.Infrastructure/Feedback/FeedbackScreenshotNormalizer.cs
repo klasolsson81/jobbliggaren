@@ -76,6 +76,8 @@ public sealed class FeedbackScreenshotNormalizer : IFeedbackScreenshotNormalizer
             image.Metadata.IccProfile = null;
             image.Metadata.XmpProfile = null;
             image.Metadata.IptcProfile = null;
+            // The PNG encoder reads this one even with SkipMetadata, and throws on a matrix it cannot write.
+            image.Metadata.CicpProfile = null;
 
             using var output = new BoundedPngStream();
             await image.SaveAsync(output, new PngEncoder

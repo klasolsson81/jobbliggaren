@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { getSessionId } from "@/lib/auth/session";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { authedFetch } from "@/lib/http/authed-fetch";
+import { forgetCriteriaList } from "@/lib/api/criteria-list-memo";
 import { deriveOccupations } from "@/lib/api/occupation-derive";
 import { getResumes, getParsedResumeOccupations } from "@/lib/api/resumes";
 import { getParsedResumeSkills, searchSkills } from "@/lib/api/skills";
@@ -65,6 +66,9 @@ export async function updateMatchPreferencesAction(
       success: false,
       error: ts("matchPrefs.errors.network"),
     };
+  } finally {
+    // "N matchar dig" per Branschbevakning is graded against these preferences.
+    forgetCriteriaList(sessionId);
   }
 
   revalidatePath(MINA_SIDOR_HREF.matchning);

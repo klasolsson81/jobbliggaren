@@ -29,6 +29,7 @@ import {
   criterionNewAdCountsSchema,
   newCriterionAdsSchema,
 } from "@/lib/dto/company-criteria";
+import { forgetCriteriaList } from "./criteria-list-memo";
 
 const VALID_ID = "11111111-1111-1111-1111-111111111111";
 
@@ -46,6 +47,7 @@ const originalFetch = global.fetch;
 
 beforeEach(() => {
   getSessionIdMock.mockResolvedValue("sess-1");
+  forgetCriteriaList("sess-1");
 });
 afterEach(() => {
   global.fetch = originalFetch;

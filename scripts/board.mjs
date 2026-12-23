@@ -2,7 +2,8 @@
 // The priority board: the private GitHub project that holds the order of the open issues.
 //
 //   node scripts/board.mjs brief [issue]           what /start loads: the issue, or `list`
-//   node scripts/board.mjs list                    what is in progress, waiting and next
+//   node scripts/board.mjs list                    what is in progress, waiting and next, and
+//                                                  the open cards with an empty field
 //   node scripts/board.mjs start <issue>           card to Pågår, assignee and `wip`
 //   node scripts/board.mjs wait <issue>            card to Väntar på dig; `wip` stays
 //   node scripts/board.mjs add <issue> "<text>" <size> "<start>" [ultracode]
@@ -29,6 +30,10 @@ const STARTS = ['Sonnet Low', 'Sonnet Medium', 'Opus Medium', 'Opus High', 'Opus
   'Fable Medium', 'Fable High', 'Fable XHigh', 'Startas inte'];
 // column, how many cards `list` prints
 const LISTED = [['Pågår', 5], ['Väntar på dig', 4], ['Härnäst', 10]];
+// GitHub puts every new issue on the board by itself, with these empty.
+const REQUIRED = [TEXT_FIELD, 'Storlek', 'Rek. start', 'Ultracode'];
+const MISSING = 'Saknar uppgifter';
+const MISSING_MAX = 5;
 // The owner's comments only: the status comment and the last three.
 const BRIEF_JQ = '{number,title,state,labels:[.labels[].name],author:.author.login,body} + '
   + `([.comments[]|select(.author.login=="${OWNER}")|.body] | `
@@ -162,18 +167,27 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
     },
 
     async list() {
-      const columns = LISTED.map(([name, max], i) =>
-        `c${i}:items(first:${max},query:${JSON.stringify(`status:"${name}"`)}){totalCount nodes{
+      const cards = (alias, max, filter) =>
+        `${alias}:items(first:${max},query:${JSON.stringify(filter)}){totalCount nodes{
           content{... on Issue{number}}
           text:fieldValueByName(name:"${TEXT_FIELD}"){... on ProjectV2ItemFieldTextValue{text}}
           size:fieldValueByName(name:"Storlek"){... on ProjectV2ItemFieldSingleSelectValue{name}}
           start:fieldValueByName(name:"Rek. start"){... on ProjectV2ItemFieldSingleSelectValue{name}}
-          ultracode:fieldValueByName(name:"Ultracode"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}`);
+          ultracode:fieldValueByName(name:"Ultracode"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}`;
+      const columns = [
+        ...LISTED.map(([name, max], i) => cards(`c${i}`, max, `status:"${name}"`)),
+        ...REQUIRED.map((field, i) => cards(`m${i}`, 20, `-status:Klart no:"${field}"`)),
+      ];
       const found = graphql(
         `query($id:ID!){node(id:$id){... on ProjectV2{${columns.join(' ')}}}}`,
         { id: project().id },
       ).node;
-      return format(LISTED.map(([name], i) => ({ name, ...found[`c${i}`] })));
+      const missing = new Map(REQUIRED.flatMap((_, i) => found[`m${i}`].nodes)
+        .map((node) => [node.content?.number, node]));
+      return format([
+        ...LISTED.map(([name], i) => ({ name, ...found[`c${i}`] })),
+        { name: MISSING, totalCount: missing.size, nodes: [...missing.values()].slice(0, MISSING_MAX) },
+      ]);
     },
   };
 }
@@ -181,14 +195,14 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
 export function format(columns) {
   const lines = [];
   for (const { name, totalCount, nodes } of columns) {
-    if (nodes.length === 0) lines.push(`${name}: (tomt)`);
+    if (nodes.length === 0 && name !== MISSING) lines.push(`${name}: (tomt)`);
     for (const node of nodes) {
       const rating = [node.size?.name, node.start?.name, node.ultracode?.name === 'Ja' && 'Ultracode']
         .filter(Boolean).join(', ');
       lines.push(`${name}: #${node.content?.number ?? '?'} ${node.text?.text ?? '(utan Kort sagt)'}`
         + (rating && ` (${rating})`));
     }
-    // Härnäst is cut on purpose; the two short columns say what they leave out.
+    // Härnäst is cut on purpose; the other lists say what they leave out.
     if (name !== 'Härnäst' && totalCount > nodes.length) {
       lines.push(`${name}: +${totalCount - nodes.length} till`);
     }

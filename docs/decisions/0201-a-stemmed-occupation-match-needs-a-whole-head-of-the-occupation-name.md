@@ -265,7 +265,7 @@ Closes the item about "Teamledare" under *What survives this ADR*. The item's te
 
 - **The rule.** `RoleNamesWithoutATrade` (Application) lists the occupation names that say a role and no trade. It holds one name, "Teamledare". `OccupationCodeDeriver` leaves the listed names out of both passes. This is the one exception to "the exact pass is not gated" in D1. A trade in the same field is still read: "Fordonsmontör, tidigare teamledare" gives Fordonsmontörer.
 - **Why a list.** Nothing in the taxonomy tells such a name from another. The spread gate sees one group, and the name is its own whole head. Projektledare and operatör need no entry, because the spread gate already drops them.
-- **Proposals already stored** cite the name in `MatchedOn`. The three reads that show them leave those out, and no stored row is changed.
+- **Proposals already stored** cite the name in `MatchedOn`. The three reads that show them leave those out, and no stored row is changed. A stored row keeps one name per group. If an exact "Teamledare" won over a weaker match on a trade in the same group, the read leaves out a group the CV does support. That is accepted: telling the two apart means reading the stored CV text again, a new upload proposes the group, and the stored proposals are deleted by the retention rules anyway.
 - **What it costs.** A team leader in sales is not proposed the group either, and picks it. The bransch picker on `/foretag` uses the same deriver, so "teamledare" finds nothing there. The occupation search is not touched and still finds the name.
 - **Not changed:** occupations a user has already saved.
 - **The replay.** A run after this change can count fewer imports with an occupation proposal than one before it.

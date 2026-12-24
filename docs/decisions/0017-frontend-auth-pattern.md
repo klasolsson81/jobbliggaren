@@ -330,3 +330,23 @@ proxy's 404 for direct requests is the part that was skipped, and they serve onl
 anyone. This is reasoned from the code and was not measured.
 
 Additive amendment; no text above this block was edited.
+
+## Amendment 2026-12-24 (#2429) — the cookie-presence check redirects only a `GET` or a `HEAD`
+
+*Affects Decision point 5, and supersedes one clause of the amendment of 2026-10-11 above: "and so does any request that is
+not a `GET` or a `HEAD`".*
+
+A cookieless request on a protected path was redirected to the login page whatever its method. A browser that posts a Server
+Action from a page left open after the cookie has gone follows the `307` by posting the action again, to `/logga-in`, and the
+page ends on its route error surface instead of the control's own signed-out text (measured 2026-12-15 on a production build).
+
+- **A cookieless `GET` or `HEAD`** is still answered with the login redirect.
+- **Any other method passes through.** The expired-session branch has held this rule since #1893.
+
+**What carries the gate for those requests.** The proxy's check was never the authorization. Every Server Action that calls the
+backend as the user authorizes itself: it reads the session cookie, answers with its signed-out outcome when there is none, and
+the backend validates the bearer token on every call. The others store a display choice in a cookie of the caller's own. An
+anonymous action POST could already reach every action through any public page (ADR 0165 D1), so no action becomes reachable
+that was not. A POST that renders a page meets the layout's `getServerSession()`, point 5's second layer.
+
+Additive amendment; no text above this block was edited.

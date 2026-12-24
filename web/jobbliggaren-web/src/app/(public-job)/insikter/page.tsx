@@ -13,21 +13,20 @@ import { insightsUrl } from "@/lib/insights/insights-urls";
  * are fixed text and carry no number (ADR 0120).
  */
 export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("insights.meta");
   const result = await getJobMarketInsights();
   if (result.kind === "unavailable") {
     const tFallback = await getTranslations("fallback");
     return { title: tFallback("errorTitle"), robots: { index: false, follow: true } };
   }
 
-  const t = await getTranslations("insights.meta");
   const tMeta = await getTranslations("metadata");
   const locale = await getLocale();
-  const title = t("title");
   const description = t("description");
   const canonical = insightsUrl();
 
   return {
-    title,
+    title: t("title"),
     description,
     alternates: { canonical },
     robots: { index: true, follow: true },
@@ -35,7 +34,7 @@ export async function generateMetadata(): Promise<Metadata> {
       type: "website",
       locale: locale === "sv" ? "sv_SE" : "en_US",
       siteName: tMeta("applicationName"),
-      title,
+      title: t("title"),
       description,
       url: canonical,
       // A page's own `openGraph` replaces the root's wholesale, so the shared image is named here (ADR 0165 D4).

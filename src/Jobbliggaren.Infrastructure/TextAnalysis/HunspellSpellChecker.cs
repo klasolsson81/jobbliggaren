@@ -78,8 +78,10 @@ internal sealed class HunspellSpellChecker : ISpellChecker
     // ordinary typos pass, and no longer ones would accept "redo", "nära" and "satt".
     private const int MinCompoundPartLength = 4;
 
-    // A longer token is not a word, and every split of it costs several dictionary look-ups.
-    private const int MaxFallbackWordLength = 40;
+    // A longer token is rarely a word, and every split of it costs several dictionary look-ups.
+    // At this length a rejected word costs about what the dictionary already spends on a long
+    // compound it accepts, so the fallback does not raise the cost of the most expensive text.
+    private const int MaxFallbackWordLength = 30;
 
     // Ordinary words the dictionary lets end a compound. Two, because the first part could borrow
     // letters from one of them: "projektsam" + "arbete" is "projektsamarbete".

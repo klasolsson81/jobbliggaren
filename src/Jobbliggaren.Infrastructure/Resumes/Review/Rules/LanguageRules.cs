@@ -203,15 +203,16 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
     [GeneratedRegex(@"\b\p{Lu}{2,5}\b", RegexOptions.CultureInvariant)]
     private static partial Regex AcronymRegex();
 
-    // "KPI (…)", "KPI:er (…)", "CI/CD (…)": the acronym first, then a parenthesis.
+    // "KPI (…)", "KPI:er (…)", "CI/CD (…)": the acronym first, then a parenthesis. At most five
+    // joined parts: an unbounded chain is scanned again from each of its parts.
     [GeneratedRegex(
-        @"\b(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5})*)(?::\p{Ll}+)?\s*\((?<long>[^()]*)\)",
+        @"\b(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5}){0,4})(?::\p{Ll}+)?\s*\((?<long>[^()]*)\)",
         RegexOptions.CultureInvariant)]
     private static partial Regex AcronymThenParenthesisRegex();
 
     // "… (KPI)", "… (KPI:er)", "… (CI/CD)": a parenthesis that holds only the acronym.
     [GeneratedRegex(
-        @"\(\s*(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5})*)(?::\p{Ll}+)?\s*\)",
+        @"\(\s*(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5}){0,4})(?::\p{Ll}+)?\s*\)",
         RegexOptions.CultureInvariant)]
     private static partial Regex ParenthesizedAcronymRegex();
 
@@ -289,8 +290,13 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
         static string[] Words(string text) =>
             text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
-        // A longer stretch of text could supply the acronym's letters by chance.
-        static int MaxWords(string shortForm) => shortForm.Count(char.IsLetter) + 5;
+        // A longer stretch of text could supply the acronym's letters by chance. The bound is the
+        // one Schwartz and Hearst give: min(letters + 5, letters * 2) words.
+        static int MaxWords(string shortForm)
+        {
+            var letters = shortForm.Count(char.IsLetter);
+            return Math.Min(letters + 5, letters * 2);
+        }
 
         void AddIfLongForm(string shortForm, IEnumerable<string> words)
         {
@@ -448,6 +454,12 @@ internal sealed partial class C7SpellingRule : ICriterionRule
 
         bool BeginsWithAnAllowlistedWord(string word)
         {
+            // A longer run of letters is not a word, and every split of it copies a prefix.
+            if (word.Length > MaxCompoundLength)
+            {
+                return false;
+            }
+
             for (var split = 1; split <= word.Length - MinCompoundTailLength; split++)
             {
                 if (allowlist.Contains(word[..split]) && IsKnown(word[split..]))
@@ -463,6 +475,9 @@ internal sealed partial class C7SpellingRule : ICriterionRule
     // The shortest word accepted after an allowlisted one. A shorter tail would pass a slip of the
     // allowlisted word itself ("javaa") and two words run together ("backendoch").
     private const int MinCompoundTailLength = 4;
+
+    // The longest word the rule tries to split, the same bound as the Swedish compound fallback.
+    private const int MaxCompoundLength = 30;
 
     private static bool IsCheckable(string token) =>
         token.Length >= 2

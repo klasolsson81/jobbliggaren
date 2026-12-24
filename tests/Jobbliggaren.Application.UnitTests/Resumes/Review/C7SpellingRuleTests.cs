@@ -337,4 +337,18 @@ public class C7SpellingRuleTests
 
     private static List<string?> Notes(CvCriterionVerdict verdict) =>
         verdict.Evidence.Select(e => e.ShouldBeOfType<TextSpanEvidence>().Note).ToList();
+
+    [Fact]
+    public async Task C7_StaysFast_OnAVeryLongRunOfLetters()
+    {
+        // CV text is user input: a run of letters far longer than any word is cited as it stands,
+        // and is not split at each of its letters to look for an allowlisted beginning.
+        var run = new string('å', 100_000);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var c7 = await C7Async(CheckerRejecting(run), Resume(profile: $"Jag arbetar med {run} varje dag."));
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>().Span.Quote.ShouldBe(run);
+    }
 }

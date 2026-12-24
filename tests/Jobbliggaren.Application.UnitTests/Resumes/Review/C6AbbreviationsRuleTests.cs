@@ -141,6 +141,30 @@ public class C6AbbreviationsRuleTests
     }
 
     [Fact]
+    public async Task C6_ShouldLookForTheLongForm_OnlyInTheWordsNearestTheParenthesis()
+    {
+        // A two-letter acronym is paired with at most four words. "analys" and "budget" stand
+        // further away than that, so they do not supply the letters of AB.
+        var c6 = await C6Async("Skrev analys, budget för vår nya kundgrupp (AB).");
+
+        Quotes(c6).ShouldBe(["AB"]);
+    }
+
+    [Fact]
+    public async Task C6_StaysFast_OnALongChainOfJoinedAcronyms()
+    {
+        // CV text is user input: a chain without a parenthesis must not be scanned again from
+        // each of its parts.
+        var chain = string.Join('/', Enumerable.Repeat("AB", 150_000));
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var c6 = await C6Async($"Arbetade med {chain} dagligen.");
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        Quotes(c6).ShouldBe(["AB"]);
+    }
+
+    [Fact]
     public async Task Residual_AWordThatHappensToHoldTheLetters_ExcusesTheAcronym()
     {
         // "arbetsledare" begins with A and holds a b, which is all the method asks of a long form.

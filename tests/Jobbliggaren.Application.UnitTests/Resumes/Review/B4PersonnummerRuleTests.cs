@@ -31,11 +31,13 @@ public class B4PersonnummerRuleTests
     private static string Observation(CvCriterionVerdict verdict) =>
         verdict.Evidence.ShouldHaveSingleItem().ShouldBeOfType<StructuralEvidence>().Observation;
 
-    // What an import before the #665 scanner widening stored: the two-separator form sits in a
-    // projected field while the stored scan outcome is clean. No import today produces this state,
-    // because today's scan flags the form. The actor is the scanner widening in eec4c31f2 (#665): a
-    // parse imported before it kept its clean stored outcome, and the read path reviews it today.
-    // AutoPromoteGateTests.PreWideningParse is the same state on the gate's side.
+    // A parse whose stored scan outcome is older than the scanner: the two-separator form sits in
+    // a projected field while the stored outcome is clean. The actor is a scanner widening, as in
+    // eec4c31f2 (#665): a parse imported before it keeps its clean stored outcome until it is
+    // promoted, discarded or purged (ParsedResumeRetentionJob, at most 90 days). The rows from
+    // #665 itself are past that window, so this is the state the next widening leaves behind, not
+    // one in the database today. AutoPromoteGateTests.PreWideningParse is the same state on the
+    // gate's side.
     private static ParsedResume PreWideningParse(string sourceFileName = "CV_Anna_Andersson.pdf") =>
         Resume(
             experience: [Experience(organization: "Beta AB 811218--9876")],

@@ -216,6 +216,18 @@ public class SwedishCompoundFallbackTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Check_AVeryLongRunOfLetters_IsRejectedWithoutBeingSplit()
+    {
+        // CV text is user input. The time is written out and not asserted: it is the dictionary's own.
+        var run = new string('å', 100_000);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        Checker.Check(run, TextLanguage.Swedish).ShouldBeFalse();
+
+        output.WriteLine($"100 000 letters: {stopwatch.ElapsedMilliseconds} ms");
+    }
+
+    [Fact]
     public void Fallback_AcceptsMostCompoundsAndFewTypos()
     {
         Measure(nameof(Compounds), Compounds).ShouldBe((556, 57, 37));

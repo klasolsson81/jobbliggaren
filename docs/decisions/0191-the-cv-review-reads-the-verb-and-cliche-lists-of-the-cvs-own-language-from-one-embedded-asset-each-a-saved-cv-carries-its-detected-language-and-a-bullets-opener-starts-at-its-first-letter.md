@@ -157,3 +157,11 @@ One PR on `fix/cv-review-opener-and-english` for #2341 and #2352. The members it
 **D7's list markers.** D7 left a letter or a number used as a list marker to #2353's shared marker set. #2353 built that set (`CvLineShapes`) from the exporters it measured on 2026-11-27: the synthetic Google Docs export carries "●" and the Word export "•" in the PDF's text layer, both already in the set, and U+F0B7 appeared in neither. No code point was added. A letter marker (Word's second-level "o") and a numbered marker ("1. ") remain not covered and not measured.
 
 ADR 0191 remains **Accepted**.
+
+## Amendment 2026-12-24 (#2466) — the deferred signal wording rode rubric 2.4.0
+
+> **Provenance.** Written by the session that drove #2466; it adds no decision. Additive: nothing above this heading is rewritten.
+
+*Deferred* left the `atsPassSignal` of A2 ("starkt svenskt handlingsverb") and of C4 ("svensk standard") for the next rubric bump that had its own reason. #2466 is that bump: `rubric.v2.4.0.json`, 2.3.0 → 2.4.0, a minor bump because the readers of A1, A6, A8, A9, B4, C6 and C7 changed which CVs get which verdict. A2's signal now reads "starkt handlingsverb" and C4's "CV-standard", the wording D10 gave C4's verdict note. No client renders the signal, so nothing a user sees changed by this. The file name and line numbers under *Deferred* describe 2.3.0.
+
+ADR 0191 remains **Accepted**.

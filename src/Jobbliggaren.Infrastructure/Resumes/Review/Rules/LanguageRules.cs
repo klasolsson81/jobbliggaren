@@ -193,14 +193,16 @@ internal sealed partial class C4PerspectiveRule : ICriterionRule
 /// <summary>
 /// C6 Förkortningar förklarade (Low): few acronyms that are not written out. An acronym is written
 /// out when a parenthesis beside it pairs it with its own long form, in either order:
-/// "Key Performance Indicator (KPI)" or "KPI (Key Performance Indicator)" (#2089).
+/// "Key Performance Indicator (KPI)" or "KPI (Key Performance Indicator)" (#2089). The acronyms
+/// every reader knows are rubric data (<c>exemptTerms</c>) and are not counted (#2466).
 /// </summary>
 internal sealed partial class C6AbbreviationsRule : ICriterionRule
 {
     public string CriterionId => "C6";
 
-    // 2–5 consecutive uppercase letters = a candidate acronym (AB, KTH, API).
-    [GeneratedRegex(@"\b\p{Lu}{2,5}\b", RegexOptions.CultureInvariant)]
+    // 2–5 consecutive uppercase letters = a candidate acronym (AB, KTH, API). Not the parts of a
+    // name written with a full stop inside it: ".NET", "ASP.NET" and "Node.JS" are names.
+    [GeneratedRegex(@"(?<!\.)\b\p{Lu}{2,5}\b(?!\.\p{L})", RegexOptions.CultureInvariant)]
     private static partial Regex AcronymRegex();
 
     // "KPI (…)", "KPI:er (…)", "CI/CD (…)": the acronym first, then a parenthesis. At most five
@@ -228,15 +230,35 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
         }
 
         // The first occurrence of each distinct acronym, in reading order.
-        var acronyms = AcronymRegex().Matches(prose)
+        var candidates = AcronymRegex().Matches(prose)
             .DistinctBy(m => m.Value, StringComparer.Ordinal)
             .Select(m => new TextSpan(m.Index, m.Length, m.Value))
             .ToList();
 
-        if (acronyms.Count == 0)
+        if (candidates.Count == 0)
         {
             return Pass(ReviewText.Cite(ReviewText.Structural(
                 "Inga förkortningar med 2 till 5 versaler hittades i texten.")));
+        }
+
+        // The acronyms every reader knows (VD, EU) are rubric DATA, read fail-loud, and are not
+        // counted. A Pass that counts says so when the CV holds one, and names it. A Warn does
+        // not: its row shows the rubric's pass criterion, which says the same.
+        var exempt = context.Criterion.RequiredExemptTerms().ToHashSet(StringComparer.Ordinal);
+        var known = candidates.Where(a => exempt.Contains(a.Quote)).Select(a => a.Quote).ToList();
+        var acronyms = candidates.Where(a => !exempt.Contains(a.Quote)).ToList();
+        var notCounted = known.Count switch
+        {
+            0 => null,
+            1 => $"Allmänt kända förkortningar, som {known[0]}, räknas inte.",
+            _ => $"Allmänt kända förkortningar, som {known[0]} och {known[1]}, räknas inte.",
+        };
+
+        if (acronyms.Count == 0)
+        {
+            return Pass(ReviewText.Cite(ReviewText.Structural(known.Count == 1
+                ? $"Bara en allmänt känd förkortning hittades, {known[0]}. Den behöver inte skrivas ut."
+                : $"Bara allmänt kända förkortningar hittades, som {known[0]} och {known[1]}. De behöver inte skrivas ut.")));
         }
 
         var writtenOut = WrittenOutAcronyms(prose);
@@ -244,14 +266,16 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
 
         if (unexplained.Count == 0)
         {
-            return Pass(ReviewText.Cite(ReviewText.Structural(acronyms.Count == 1
+            var all = acronyms.Count == 1
                 ? "1 förkortning hittades, och den är utskriven intill."
-                : $"{acronyms.Count} förkortningar hittades, och alla är utskrivna intill.")));
+                : $"{acronyms.Count} förkortningar hittades, och alla är utskrivna intill.";
+            return Pass(ReviewText.Cite(ReviewText.Structural(
+                notCounted is null ? all : $"{all} {notCounted}")));
         }
 
-        // A couple of acronyms are typically universal (AB, EU, IT), so the rule warns only above a
-        // count that is rubric DATA (thresholds.maxUnexplainedAcronyms), read fail-loud. The
-        // candidate regexes are detection SHAPE and stay code (ADR 0093 §D3).
+        // A couple of acronyms a reader of the trade knows without help, so the rule warns only
+        // above a count that is rubric DATA (thresholds.maxUnexplainedAcronyms), read fail-loud.
+        // The candidate regexes are detection SHAPE and stay code (ADR 0093 §D3).
         var max = context.Criterion.RequiredThreshold(RubricThresholdKeys.MaxUnexplainedAcronyms);
         var found = unexplained.Count == 1
             ? "1 förkortning är inte utskriven"
@@ -260,7 +284,7 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
         return unexplained.Count > max
             ? CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Warn,
                 ReviewText.CiteWords(unexplained, found, "Skriv ut dem första gången."))
-            : Pass(ReviewText.CiteWords(unexplained, $"{found}, gränsen är {max:0}"));
+            : Pass(ReviewText.CiteWords(unexplained, $"{found}, gränsen är {max:0}", notCounted));
 
         CvCriterionVerdict Pass(IReadOnlyList<CitedEvidence> evidence) =>
             CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Pass, evidence);

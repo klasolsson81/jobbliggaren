@@ -233,23 +233,23 @@ public sealed class JobMarketPublicationReadTests(SharedPostgresFixture postgres
         for (var w = 0; w < insights.Weeks.Count; w++)
         {
             var week = $"{insights.Weeks[w].IsoYear}-W{insights.Weeks[w].IsoWeek:D2}";
-            Compare(insights.National.Weekly[w].NewAds, "nya annonser", week, "Hela Sverige");
-            Compare(insights.National.Weekly[w].RemoteAds, "distansannonser", week, "Hela Sverige");
-            Compare(insights.UnspecifiedRegion.Weekly[w], "nya annonser", week, "Utan län");
+            Compare(insights.National.Weekly[w].NewAds, "nya annonser", week, "Hela landet");
+            Compare(insights.National.Weekly[w].RemoteAds, "distansannonser", week, "Hela landet");
+            Compare(insights.UnspecifiedRegion.Weekly[w], "nya annonser", week, "Inget län angivet");
             foreach (var region in insights.Regions)
                 Compare(region.Weekly[w], "nya annonser", week, region.Name);
         }
 
-        Compare(insights.National.Period.NewAds, "nya annonser", "perioden", "Hela Sverige");
-        Compare(insights.National.Period.RemoteAds, "distansannonser", "perioden", "Hela Sverige");
-        Compare(insights.UnspecifiedRegion.Period, "nya annonser", "perioden", "Utan län");
+        Compare(insights.National.Period.NewAds, "nya annonser", "perioden", "Hela landet");
+        Compare(insights.National.Period.RemoteAds, "distansannonser", "perioden", "Hela landet");
+        Compare(insights.UnspecifiedRegion.Period, "nya annonser", "perioden", "Inget län angivet");
         foreach (var region in insights.Regions)
             Compare(region.Period, "nya annonser", "perioden", region.Name);
 
         foreach (var group in publication.OccupationGroupCounts)
         {
             Compare(InsightCellDto.Of(CellState.Exact, group.NewAds), "nya annonser", "perioden",
-                group.RegionName ?? "Hela Sverige", group.OccupationGroupName);
+                group.RegionName ?? "Hela landet", group.OccupationGroupName);
         }
 
         publication.OccupationGroupCounts.ShouldNotBeEmpty();

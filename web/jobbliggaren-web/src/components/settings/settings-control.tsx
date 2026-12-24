@@ -3,7 +3,7 @@
 // "use client": hooks that hold a control's value, its write and the focus it may lose, shared by the cards of
 // /mina-sidor that save one value per control (#1391, #2107, #2402).
 
-import { type FocusEvent, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type ReactNode, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
 import { Button } from "@/components/ui/button";
 import { ToggleRow } from "@/components/ui/toggle-row";
@@ -52,6 +52,17 @@ export function SwitchUnit({
   );
 }
 
+/** The text unchanged, with each hyphenated word held on one line: a browser breaks "e-postnotiser" after "e-". */
+function keepHyphenatedWords(text: string): ReactNode[] {
+  return text.split(/(\S+-\S+)/).map((part, i) =>
+    i % 2 === 0 ? part : (
+      <span key={i} className="whitespace-nowrap">
+        {part}
+      </span>
+    ),
+  );
+}
+
 /**
  * A consent that is on while its switch is not shown: one line and the button that withdraws it. It stands until the
  * withdrawal is saved, so a refused one is told here.
@@ -81,7 +92,7 @@ export function WithdrawUnit({
     <div ref={unitRef} className="jp-settings-group jp-settings-control">
       <div className="jp-settings-withdraw">
         <p id={textId} className="jp-settings-withdraw__text">
-          {text}
+          {keepHyphenatedWords(text)}
         </p>
         <Button
           type="button"

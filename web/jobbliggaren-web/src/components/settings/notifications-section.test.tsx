@@ -110,6 +110,11 @@ function maybeToggle(name: string) {
   return screen.queryByRole("switch", { name, hidden: true });
 }
 
+/** The whole line, whose "e-postnotiser" stands in an element of its own. */
+const isLine = (text: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === text;
+const queryLine = (text: string) => screen.queryByText(isLine(text));
+const getLine = (text: string) => screen.getByText(isLine(text));
+
 function maybeWithdraw(name: string) {
   return screen.queryByRole("button", { name, hidden: true });
 }
@@ -258,7 +263,7 @@ describe("NotificationsSection — what renders at load", () => {
         [FOLLOW, FOLLOWS, saved.follow, FOLLOW_LINE, WITHDRAW_FOLLOW],
         [CRITERION, CRITERIA, saved.criterion, CRITERION_LINE, WITHDRAW_CRITERION],
       ] as const) {
-        expect(screen.queryByText(line) !== null).toBe(!saved.mail && value);
+        expect(queryLine(line) !== null).toBe(!saved.mail && value);
         expect(maybeWithdraw(withdraw) !== null).toBe(!saved.mail && value);
         expect(maybeRegion(group) !== null).toBe(saved.mail);
         expect(maybeToggle(name) !== null).toBe(saved.mail);
@@ -414,7 +419,8 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
     const user = userEvent.setup();
     renderSection({ mail: false, ...saved });
 
-    expect(screen.getByText(line)).toBeVisible();
+    expect(getLine(line)).toBeVisible();
+    expect(within(getLine(line)).getByText("e-postnotiser")).toHaveClass("whitespace-nowrap");
     expect(maybeWithdraw(button)).toHaveTextContent(/^Stäng av$/);
     expect(maybeWithdraw(button)).toHaveAccessibleDescription(line);
     await user.tab();
@@ -422,7 +428,7 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
     expect(maybeWithdraw(button)).toHaveFocus();
     await user.keyboard("{Enter}");
 
-    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    await waitFor(() => expect(queryLine(line)).not.toBeInTheDocument());
     expect(mock.mock.calls).toStrictEqual([[{ enabled: false }]]);
     for (const other of ALL_MOCKS.filter((candidate) => candidate !== mock)) expect(other).not.toHaveBeenCalled();
     expect(toggle(MAIL)).toHaveAttribute("aria-checked", "false");
@@ -435,8 +441,8 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
 
     await user.click(maybeWithdraw(button)!);
 
-    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
-    expect(screen.getByText(line === FOLLOW_LINE ? CRITERION_LINE : FOLLOW_LINE)).toBeVisible();
+    await waitFor(() => expect(queryLine(line)).not.toBeInTheDocument());
+    expect(getLine(line === FOLLOW_LINE ? CRITERION_LINE : FOLLOW_LINE)).toBeVisible();
     expect(mock).toHaveBeenCalledTimes(1);
   });
 
@@ -450,11 +456,11 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
     await user.click(maybeWithdraw(button)!);
 
     expect(mock).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(line)).toBeVisible();
+    expect(getLine(line)).toBeVisible();
     expect(maybeWithdraw(button)).toHaveAttribute("aria-disabled", "true");
     expect(maybeWithdraw(button)).toHaveFocus();
     await act(async () => save.settle({ success: true }));
-    expect(screen.queryByText(line)).not.toBeInTheDocument();
+    expect(queryLine(line)).not.toBeInTheDocument();
   });
 
   it.each(LINES)("%s says so under its line when the withdrawal is refused, and can be tried again", async (_row, mock, saved, line, button) => {
@@ -466,12 +472,12 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("nej");
-    expect(unitOf(alert)).toBe(unitOf(screen.getByText(line)));
+    expect(unitOf(alert)).toBe(unitOf(getLine(line)));
     expect(maybeWithdraw(button)).toHaveAccessibleDescription(`${line} nej`);
     expect(maybeWithdraw(button)).toHaveFocus();
 
     await user.click(maybeWithdraw(button)!);
-    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    await waitFor(() => expect(queryLine(line)).not.toBeInTheDocument());
     expect(mock).toHaveBeenCalledTimes(2);
   });
 
@@ -485,8 +491,8 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
     await user.click(toggle(MAIL));
     await act(async () => save.settle({ success: false, error: "nej" }));
 
-    expect(screen.getByText(line)).toBeVisible();
-    expect(within(unitOf(screen.getByText(line))).getByRole("alert")).toHaveTextContent("nej");
+    expect(getLine(line)).toBeVisible();
+    expect(within(unitOf(getLine(line))).getByRole("alert")).toHaveTextContent("nej");
     expect(maybeWithdraw(button)).not.toHaveAttribute("aria-disabled");
   });
 
@@ -495,7 +501,7 @@ describe("NotificationsSection — a consent that is on while e-mail is off", ()
     renderSection({ mail: false, ...saved });
 
     await user.click(maybeWithdraw(button)!);
-    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    await waitFor(() => expect(queryLine(line)).not.toBeInTheDocument());
     await user.click(toggle(MAIL));
 
     expect(toggle(name)).toHaveAttribute("aria-checked", "false");

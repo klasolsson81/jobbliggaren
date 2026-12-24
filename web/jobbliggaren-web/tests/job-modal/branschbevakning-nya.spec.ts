@@ -58,12 +58,12 @@ function record(key: string, value: unknown) {
 /**
  * The route's streamed boundary has been revealed. React reveals it on a timer after `load`, and the hidden `S:`
  * container briefly outlives the fallback, so for that window every node a locator names exists twice: once in
- * place and once hidden.
+ * place and once hidden. An empty container holds no copy: a 404 can leave one behind for good.
  */
 async function settled(page: Page) {
   await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
   await expect(page.locator(".jp-skeleton")).toHaveCount(0);
-  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
+  await expect(page.locator('div[hidden][id^="S:"]:not(:empty)')).toHaveCount(0);
 }
 
 async function shot(page: Page, name: string) {
@@ -378,6 +378,9 @@ for (const width of [1280, 375] as const) {
     expect(await paint(pill)).toEqual(LIGHT);
     expect((await pill.boundingBox())?.height).toBe(width === 375 ? 44 : 24);
     await shot(page, `lista-nya-${width}-light`);
+    await forceDark(page);
+    expect(await paint(pill)).toEqual(DARK);
+    await shot(page, `lista-nya-${width}-dark`);
   });
 }
 

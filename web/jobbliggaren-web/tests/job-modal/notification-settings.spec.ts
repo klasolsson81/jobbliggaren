@@ -442,25 +442,45 @@ test("the page without the profile says so and shows no switch", async ({ page }
   await shot(page, "profile-unavailable-1280");
 });
 
-test("captures the card in the dark theme, with a background other than the light theme's", async ({ page }) => {
-  await open(page, {
-    notificationMailConsentEnabled: true,
-    backgroundMatchNotificationsEnabled: true,
-    followedCompanyNotificationsEnabled: true,
-  });
-  const card = emailCard(page);
-  const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
-  const light = await background();
+for (const width of [1280, 375] as const) {
+  for (const mail of [true, false]) {
+    test(`captures the card in the dark theme at ${width} px with e-mail ${mail ? "on" : "off"}, on a background other than the light theme's`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await open(page, {
+        notificationMailConsentEnabled: mail,
+        backgroundMatchNotificationsEnabled: true,
+        followedCompanyNotificationsEnabled: true,
+        criterionAdMailConsentEnabled: true,
+      });
+      const card = emailCard(page);
+      const background = () => card.evaluate((element) => getComputedStyle(element).backgroundColor);
+      const light = await background();
 
-  await page.evaluate(() => {
-    document.documentElement.dataset.theme = "dark";
-  });
+      await page.evaluate(() => {
+        document.documentElement.dataset.theme = "dark";
+      });
 
-  await expect.poll(background).not.toBe(light);
-  // The menu fades between themes; a picture taken midway shows a contrast no user meets.
-  await page.waitForTimeout(300);
-  await shot(page, "dark-1280");
-});
+      await expect.poll(background).not.toBe(light);
+      // The menu fades between themes; a picture taken midway shows a contrast no user meets.
+      await page.waitForTimeout(300);
+      await shot(page, `dark-${mail ? "" : "email-off-"}${width}`);
+    });
+  }
+}
+
+// The signed line is one string; the page must not split "e-postnotiser" after its hyphen.
+for (const width of [1280, 375, 320] as const) {
+  test(`"e-postnotiser" stands on one line in both consent lines at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, { followedCompanyNotificationsEnabled: true, criterionAdMailConsentEnabled: true });
+
+    const words = emailCard(page).getByText("e-postnotiser", { exact: true });
+    await expect(words).toHaveCount(2);
+    for (const word of await words.all()) {
+      expect(await word.evaluate((element) => element.getClientRects().length)).toBe(1);
+    }
+  });
+}
 
 // Row 7 on Matchning (#2402, security V46): its own group, first on the page, its own write.
 test.describe("the match consent on Matchning", () => {

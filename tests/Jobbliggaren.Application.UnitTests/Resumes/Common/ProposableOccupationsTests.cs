@@ -10,25 +10,39 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Common;
 // #2365: which occupations may be proposed from a CV.
 public class ProposableOccupationsTests
 {
-    // SHA-256 over the never-proposed group ids and the role names without a trade, each list sorted ordinally,
-    // joined by a line feed.
-    private const string RecordedRule = "DF888144E76E8B547D16D55DBF31C1D9F4A954049D0CB4B2E66672246CBB5348";
+    // SHA-256 over the never-proposed group ids, the role names without a trade and the names and words that tell an
+    // affiliation, each list sorted ordinally, joined by a line feed.
+    private const string RecordedRule = "418EE1DA7D2383D825D676B65BD3D934D8EAAF0BD7C78313F9B010B7A02D2637";
 
-    public static TheoryData<string, string> TheReligiousOffices => new()
+    public static TheoryData<string, string> TheGroups => new()
     {
         { "2L2s_EU8_PzR", "Präster" },
         { "x5rn_vga_gRK", "Pastorer m.fl." },
         { "wzeq_No2_LF1", "Diakoner" },
         { "x9mo_1VH_Rps", "Chefer och ledare inom trossamfund" },
+        { "qVHD_Hj5_PXh", "Politiker" },
+        { "ajwx_FvL_YuY", "Chefstjänstemän i intresseorganisationer" },
     };
 
     [Theory]
-    [MemberData(nameof(TheReligiousOffices))]
-    public void AReligiousOffice_IsNeverProposed_NowOrFromAnEarlierImport(string group, string label)
+    [MemberData(nameof(TheGroups))]
+    public void AGuardedGroup_IsNeverProposed_NowOrFromAnEarlierImport(string group, string label)
     {
         ProposableOccupations.MayPropose(
             new OccupationCandidate(group, label, OccupationMatchKind.ExactOccupationName, "Påhittat yrke")).ShouldBeFalse();
         ProposableOccupations.MayPropose(new ProposedOccupation(group, label, "Påhittat yrke")).ShouldBeFalse();
+    }
+
+    // An import before 2026-12-24 stored the group with the name it matched.
+    [Fact]
+    public void AStoredProposalThatCitesAnAffiliation_IsLeftOut_AndTheRestOfItsGroupIsNot()
+    {
+        ProposableOccupations.MayPropose(
+            new ProposedOccupation("df9D_e6y_61z", "Fastighetsskötare", "Kyrkvaktmästare")).ShouldBeFalse();
+        ProposableOccupations.MayPropose(
+            new ProposedOccupation("vPP6_rsw_dck", "Planerare och utredare m.fl.", "Ombudsman")).ShouldBeFalse();
+        ProposableOccupations.MayPropose(
+            new ProposedOccupation("df9D_e6y_61z", "Fastighetsskötare", "Fastighetsskötare")).ShouldBeTrue();
     }
 
     [Fact]
@@ -50,6 +64,7 @@ public class ProposableOccupationsTests
         [
             .. ProposableOccupations.NeverProposedGroups.Order(StringComparer.Ordinal),
             .. RoleNamesWithoutATrade.Names.Order(StringComparer.Ordinal),
+            .. OccupationsThatTellAnAffiliation.Titles.Order(StringComparer.Ordinal),
         ];
 
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values)))).ShouldBe(RecordedRule);

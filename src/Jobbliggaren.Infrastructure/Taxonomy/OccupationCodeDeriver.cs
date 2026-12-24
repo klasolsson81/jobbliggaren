@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.Resumes.Common;
 
 namespace Jobbliggaren.Infrastructure.Taxonomy;
 
@@ -23,7 +24,8 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// (Klas 2026-06-21; senior-cto-advisor Variant C). The title must also hold a whole head
 /// of the name (<see cref="HoldsAWholeHead"/>, #2367). Exact hits are never gated.</item>
 /// </list>
-/// The names in <see cref="RoleNamesWithoutATrade"/> are left out of both passes (#2369).
+/// The names in <see cref="RoleNamesWithoutATrade"/> are left out of both passes (#2369). A title that says an
+/// occupation a CV never proposes is taken out before them (#2365), so its parts do not answer in its place.
 /// Each occupation-name hit carries its ssyk-level-4 yrkesgrupp from the index,
 /// deduplicated per group (strongest evidence kept) and returned as a ranked candidate list:
 /// exact before stemmed, then group-label Ordinal. The engine PROPOSES, the user
@@ -112,7 +114,13 @@ internal sealed class OccupationCodeDeriver(
             var query = titles[order];
             if (string.IsNullOrWhiteSpace(query))
                 continue;
-            query = query.Trim();
+
+            // #2365: "Fritidsledare i församling" proposes nothing, and not its stem "Fritidsledare" either.
+            query = titleForm.Without(
+                query.Trim(),
+                title => cache.LeftOut.TryGetValue(LeftOutKeyOf(title), out var leftOut) ? leftOut : null);
+            if (query is null)
+                continue;
 
             // Pass 1 — exact normalized occupation-name match (OrdinalIgnoreCase).
             if (cache.ByExactLabel.TryGetValue(query, out var exactEntries))
@@ -144,7 +152,7 @@ internal sealed class OccupationCodeDeriver(
                 .ToHashSet(StringComparer.Ordinal);
             if (titleLexemes.Count > 0)
             {
-                foreach (var entry in cache.AllEntries)
+                foreach (var entry in cache.CitableEntries)
                 {
                     // Group-spread gate (CTO Variant C): the overlap must rest on at
                     // least one DISTINCTIVE occupation-name token — one whose
@@ -269,11 +277,12 @@ internal sealed class OccupationCodeDeriver(
     }
 
     // A proposal is preselected, so a word grounds one only where it reaches a single group, is not refused in
-    // the artefact, and is not filed under a name that says no trade (#2369).
+    // the artefact, is not filed under a name that says no trade (#2369), and tells no affiliation (#2365).
     internal static bool GroundsAProposal(OccupationWordEntry word) =>
         !word.Refused
         && word.Groups.Count == 1
-        && !word.Names.Any(name => RoleNamesWithoutATrade.Contains(name.NameLabel));
+        && !word.Names.Any(name => RoleNamesWithoutATrade.Contains(name.NameLabel))
+        && !OccupationsThatTellAnAffiliation.Contains(word.Word);
 
     // #2367: a shared stem is not enough. The title must hold every lexeme of one head of the name, so
     // a title that shares only a qualifier ("..., social inriktning") or the last part of a compound
@@ -349,7 +358,22 @@ internal sealed class OccupationCodeDeriver(
                 name.NameLabel, lexemes, headLexemes, name.GroupConceptId, name.GroupLabel));
         }
 
-        var byExactLabel = entries
+        // #2365: no pass cites a listed name. "Regional ombudsman" only shares its stem, and
+        // "Kantor/Kyrkomusiker/Ombudsman" is "Kantor/Kyrkomusiker" once the ombudsman is taken out. The name
+        // still counts in the group-spread below, so leaving it out changes no other title's proposals.
+        var citable = entries
+            .Where(e => !OccupationsThatTellAnAffiliation.Contains(e.OccupationNameLabel))
+            .ToList();
+
+        // The titles that are taken out whole: what is listed, and every name of a group that is never proposed.
+        var leftOut = contents.Names
+            .Select(name => (Title: name.NameLabel, LeftOut: ProposableOccupations.NeverProposedGroups.Contains(name.GroupConceptId)))
+            .Concat(contents.Words.Values.Select(word => (Title: word.Word, LeftOut: false)))
+            .Concat(OccupationsThatTellAnAffiliation.Titles.Select(title => (Title: title, LeftOut: true)))
+            .GroupBy(title => LeftOutKeyOf(title.Title), title => title.LeftOut, StringComparer.Ordinal)
+            .ToFrozenDictionary(title => title.Key, title => title.Any(isLeftOut => isLeftOut), StringComparer.Ordinal);
+
+        var byExactLabel = citable
             .GroupBy(e => e.OccupationNameLabel, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(
                 g => g.Key,
@@ -376,8 +400,12 @@ internal sealed class OccupationCodeDeriver(
         var groupSpread = groupSpreadSets.ToDictionary(
             kv => kv.Key, kv => kv.Value.Count, StringComparer.Ordinal);
 
-        return new DerivationCache(byExactLabel, contents.Words, entries, groupSpread);
+        return new DerivationCache(byExactLabel, contents.Words, citable, leftOut, groupSpread);
     }
+
+    // A comma is as easily left out as a space: "Handläggare intresseorganisation".
+    private static string LeftOutKeyOf(string title) =>
+        OccupationWords.KeyOf(title).Replace(",", string.Empty, StringComparison.Ordinal);
 
     // One matchable occupation-name: its label (exact lookup + cited evidence), the
     // precomputed Snowball lexemes (stemmed pass), the lexemes of each of its heads, and
@@ -391,9 +419,12 @@ internal sealed class OccupationCodeDeriver(
 
     private sealed record DerivationCache(
         IReadOnlyDictionary<string, IReadOnlyList<NameEntry>> ByExactLabel,
-        // Read by the exact pass alone. The entries and the group-spread below never see a word.
+        // Read by the exact pass alone. The names and the group-spread below never see a word.
         FrozenDictionary<string, OccupationWordEntry> Words,
-        IReadOnlyList<NameEntry> AllEntries,
+        // Read by the stemmed pass.
+        IReadOnlyList<NameEntry> CitableEntries,
+        // Every name and word, by LeftOutKeyOf, and whether a CV never proposes it.
+        FrozenDictionary<string, bool> LeftOut,
         // Occupation-name lexeme → group-spread (how many distinct ssyk-4 groups its
         // occupation-names fan out to). Frozen reference data — the stemmed pass reads
         // it to drop overlaps grounded only on scattered (high-spread) tokens.

@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.JobAds.Abstractions;
 
@@ -9,7 +10,9 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// occupational title is matched against the JobTech occupation-<b>name</b> labels
 /// (read from the shared <see cref="OccupationNameIndex"/>) in two passes:
 /// <list type="number">
-/// <item>exact normalized (OrdinalIgnoreCase, NO diacritic folding — Decision 4);</item>
+/// <item>exact normalized (OrdinalIgnoreCase, NO diacritic folding — Decision 4). A title that is no
+/// occupation-name is then looked up, whole, among the words the taxonomy files under its names
+/// (<see cref="WordsStatedBy"/>, #2365);</item>
 /// <item>stemmed token-overlap via the F4-2 NLP tier
 /// (<see cref="ITextAnalyzer.ToLexemes"/>, Snowball — <c>to_tsvector('swedish')</c>
 /// parity), gated so the overlap must rest on at least one DISTINCTIVE
@@ -34,7 +37,8 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// </para>
 /// </summary>
 internal sealed class OccupationCodeDeriver(
-    OccupationNameIndex index, ITextAnalyzer analyzer, OccupationNameHeadRule headRule) : IOccupationCodeDeriver
+    OccupationNameIndex index, ITextAnalyzer analyzer, OccupationNameHeadRule headRule, OccupationTitleForm titleForm)
+    : IOccupationCodeDeriver
 {
     // Bounded candidate cap — a relevance/UX/DoS bound so a single common token
     // ("chef") cannot fan out across the whole ~400-group taxonomy. NOT a coverage
@@ -118,6 +122,20 @@ internal sealed class OccupationCodeDeriver(
                         entry.GroupConceptId, entry.GroupLabel,
                         OccupationMatchKind.ExactOccupationName, entry.OccupationNameLabel,
                         Score: int.MaxValue, SourceOrder: order));
+            }
+            else
+            {
+                var words = WordsStatedBy(query, cache.Words, out var wholeTitle);
+                foreach (var word in words)
+                    Consider(best, new RawMatch(
+                        word.Groups[0].ConceptId, word.Groups[0].Label,
+                        OccupationMatchKind.ExactOccupationName, word.Word,
+                        Score: int.MaxValue - 1, SourceOrder: order));
+
+                // A title that is, whole, one trade's word is answered. Its parts say less: "HR-koordinator"
+                // is a personnel specialist, and the stem of "koordinator" would add a film producer.
+                if (wholeTitle && words.Count > 0)
+                    continue;
             }
 
             // Pass 2 — stemmed token-overlap (same Snowball stemmer as the FTS
@@ -232,6 +250,31 @@ internal sealed class OccupationCodeDeriver(
         return false;
     }
 
+    // #2365: the words that ground a proposal. The whole title is read first, and a title the taxonomy knows
+    // as a word is not read further: "Arbetsledare, industri" is refused as it stands, so its head must not
+    // answer in its place. Leading words such as "Junior" are no part of the trade, so a title without them is
+    // still whole. What is proposed is one group per stated title, or nothing.
+    private IReadOnlyList<OccupationWordEntry> WordsStatedBy(
+        string title, FrozenDictionary<string, OccupationWordEntry> words, out bool wholeTitle)
+    {
+        wholeTitle = words.TryGetValue(OccupationWords.KeyOf(title), out var whole)
+            || words.TryGetValue(OccupationWords.KeyOf(titleForm.WithoutLeadingModifiers(title)), out whole);
+        if (wholeTitle)
+            return GroundsAProposal(whole!) ? [whole!] : [];
+
+        return [.. titleForm.TitlesIn(title)
+            .Select(stated => words.GetValueOrDefault(OccupationWords.KeyOf(stated)))
+            .OfType<OccupationWordEntry>()
+            .Where(GroundsAProposal)];
+    }
+
+    // A proposal is preselected, so a word grounds one only where it reaches a single group, is not refused in
+    // the artefact, and is not filed under a name that says no trade (#2369).
+    internal static bool GroundsAProposal(OccupationWordEntry word) =>
+        !word.Refused
+        && word.Groups.Count == 1
+        && !word.Names.Any(name => RoleNamesWithoutATrade.Contains(name.NameLabel));
+
     // #2367: a shared stem is not enough. The title must hold every lexeme of one head of the name, so
     // a title that shares only a qualifier ("..., social inriktning") or the last part of a compound
     // ("PR-konsult") does not reach the name's group. A head with no lexeme admits nothing: every title
@@ -333,7 +376,7 @@ internal sealed class OccupationCodeDeriver(
         var groupSpread = groupSpreadSets.ToDictionary(
             kv => kv.Key, kv => kv.Value.Count, StringComparer.Ordinal);
 
-        return new DerivationCache(byExactLabel, entries, groupSpread);
+        return new DerivationCache(byExactLabel, contents.Words, entries, groupSpread);
     }
 
     // One matchable occupation-name: its label (exact lookup + cited evidence), the
@@ -348,6 +391,8 @@ internal sealed class OccupationCodeDeriver(
 
     private sealed record DerivationCache(
         IReadOnlyDictionary<string, IReadOnlyList<NameEntry>> ByExactLabel,
+        // Read by the exact pass alone. The entries and the group-spread below never see a word.
+        FrozenDictionary<string, OccupationWordEntry> Words,
         IReadOnlyList<NameEntry> AllEntries,
         // Occupation-name lexeme → group-spread (how many distinct ssyk-4 groups its
         // occupation-names fan out to). Frozen reference data — the stemmed pass reads

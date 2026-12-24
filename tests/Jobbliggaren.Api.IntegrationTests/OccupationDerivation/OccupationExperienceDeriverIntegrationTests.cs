@@ -78,9 +78,10 @@ public sealed class OccupationExperienceDeriverIntegrationTests : IAsyncLifetime
     private OccupationExperienceDeriver NewSut()
     {
         var deriver = new OccupationCodeDeriver(
-            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory)),
+            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory), OccupationWordsLoader.Load()),
             new LocalTextAnalyzer(new SnowballStemmer()),
-            OccupationNameHeadRuleLoader.Load());
+            OccupationNameHeadRuleLoader.Load(),
+            OccupationTitleFormLoader.Load());
         return new OccupationExperienceDeriver(deriver, Clock);
     }
 

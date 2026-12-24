@@ -64,11 +64,12 @@ public sealed class TaxonomyConceptIdGrammarTests
     private const char JobbAxisSeparator = '.';
 
     /// <summary>
-    /// The one JSON asset under the prefix that is not a taxonomy asset: it says how an occupation name is
-    /// read into its heads and names no concept (#2367). <see cref="TheAssetLeftOut_NamesNoConcept"/>
-    /// holds it to that.
+    /// The JSON assets under the prefix that are not taxonomy assets: they say how an occupation name is
+    /// read into its heads (#2367) and how a CV's title is read into the titles it states (#2365), and name
+    /// no concept. <see cref="TheAssetLeftOut_NamesNoConcept"/> holds them to that.
     /// </summary>
     private const string OccupationHeadRuleResource = ResourcePrefix + "occupation-head-rule.v1.json";
+    private const string OccupationTitleFormResource = ResourcePrefix + "occupation-title-form.v1.json";
 
     /// <summary>
     /// Discovered from the assembly rather than hand-listed: a hand-written list
@@ -81,7 +82,7 @@ public sealed class TaxonomyConceptIdGrammarTests
             .GetManifestResourceNames()
             .Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal)
                      && n.EndsWith(".json", StringComparison.Ordinal)
-                     && n != OccupationHeadRuleResource)
+                     && n is not (OccupationHeadRuleResource or OccupationTitleFormResource))
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToArray();
 
@@ -139,9 +140,11 @@ public sealed class TaxonomyConceptIdGrammarTests
             "lowering it is also the cheapest way to re-open the blindness it was written for");
     }
 
-    [Fact]
-    public void TheAssetLeftOut_NamesNoConcept() =>
-        ReadConceptIds(OccupationHeadRuleResource).ShouldBeEmpty();
+    [Theory]
+    [InlineData(OccupationHeadRuleResource)]
+    [InlineData(OccupationTitleFormResource)]
+    public void TheAssetLeftOut_NamesNoConcept(string resourceName) =>
+        ReadConceptIds(resourceName).ShouldBeEmpty();
 
     [Theory]
     [MemberData(nameof(Resources))]

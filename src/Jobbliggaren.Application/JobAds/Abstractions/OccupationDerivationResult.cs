@@ -19,8 +19,9 @@ public sealed record OccupationDerivationResult(
 /// One proposed ssyk-level-4 occupation-group, with cited evidence
 /// (explainable-by-design, CLAUDE.md §5 — a derivation is never an opaque pick).
 /// <see cref="OccupationGroupConceptId"/> is the ssyk-4 id that drops straight into
-/// <c>SearchCriteria.OccupationGroup</c>; <see cref="MatchedOn"/> is the
-/// occupation-name label span that grounded the match.
+/// <c>SearchCriteria.OccupationGroup</c>; <see cref="MatchedOn"/> is the occupation-name label, or
+/// the taxonomy's own word for it ("Lastbilschaufför", #2365), that grounded the match. It is always
+/// the taxonomy's text and never the CV's.
 /// </summary>
 public sealed record OccupationCandidate(
     string OccupationGroupConceptId,
@@ -40,7 +41,8 @@ public sealed record OccupationCandidate(
 public enum OccupationMatchKind
 {
     /// <summary>The title equals an occupation-name label (OrdinalIgnoreCase, no
-    /// diacritic folding — Decision 4). Highest-precision evidence.</summary>
+    /// diacritic folding — Decision 4), or a title it states equals a word the taxonomy files
+    /// under occupation-names of one group (#2365). Highest-precision evidence.</summary>
     ExactOccupationName,
 
     /// <summary>The title's Snowball lexemes overlap an occupation-name label's

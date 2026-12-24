@@ -107,6 +107,9 @@ public static class RecurringJobIds
     /// </summary>
     public const string ClassifyJuniorJobAds = "classify-junior-job-ads";
 
+    /// <summary>#2138 (ADR 0208) — deletes the stored background matches whose ad is no longer active, daily.</summary>
+    public const string EndedAdMatchRetention = "ended-ad-match-retention";
+
     /// <summary>
     /// The closed set of triggerable recurring-job ids. Ordinal comparison — these
     /// are stable internal slugs, not user text.
@@ -139,5 +142,6 @@ public static class RecurringJobIds
         DmarcReportIngestion,
         DmarcReportRetention,
         ClassifyJuniorJobAds,
+        EndedAdMatchRetention,
     }.ToFrozenSet(StringComparer.Ordinal);
 }

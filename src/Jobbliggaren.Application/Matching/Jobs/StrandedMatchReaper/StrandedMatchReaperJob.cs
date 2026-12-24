@@ -123,7 +123,8 @@ public sealed partial class StrandedMatchReaperJob(
         // that a Queued row could be "soft-deleted by JobAd-expiry / the Art. 17 cascade" was FALSE on
         // both counts: JobAd expiry sets Status on the AD and never touches a match row, and Art. 17
         // HARD-deletes these rows (AccountHardDeleter). A row already removed by the Art. 17 cascade is
-        // simply gone — we never reap it. NOT paginated:
+        // simply gone — we never reap it. The rows of ended ads are deleted by EndedAdMatchRetentionJob (ADR 0208), which
+        // leaves Queued rows to this job, so the two never hold the same row. NOT paginated:
         // the stranded set is bounded by design (a row is legitimately Queued only within a
         // sub-day dispatch window, and only FAILED sends strand) — a Take/chunk is deferred to
         // the day a fitness signal flags the transaction size (ADR 0045; CTO 2026-06-25).

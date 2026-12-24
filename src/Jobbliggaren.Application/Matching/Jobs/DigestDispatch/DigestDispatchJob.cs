@@ -185,8 +185,10 @@ public sealed partial class DigestDispatchJob(
         //
         // The gate is on the DISPLAY only. The CLAIM/DRAIN set is every row, on purpose: an archived row
         // was a valid match when detected, so it must still be drained (Pending → Queued → Sent) or it
-        // re-processes on every digest run, forever. The LEFT join keeps that drain for a row whose ad
-        // row is missing; nothing in src/ deletes a job_ads row, so that case is defensive only.
+        // re-processes on every digest run until EndedAdMatchRetentionJob deletes it (ADR 0208). That job
+        // leaves a Queued row alone, so the saves after the claim find every row they claimed. The LEFT
+        // join keeps that drain for a row whose ad row is missing; nothing in src/ deletes a job_ads row,
+        // so that case is defensive only.
         var rows = await (
                 from m in db.UserJobAdMatches
                 where m.UserId == userId

@@ -21,7 +21,7 @@ public sealed class OccupationWordsArtefactTests
     // refusal's reason or nothing", joined by a line feed, in the file's order. Two lines of the counts-only
     // replay lie on either side of an occupation boundary when their commits carry different values here
     // (ADR 0197).
-    private const string RecordedWords = "EC6793BB63A3F4F84AAC860CB4F2A6AA7F0B39B036DA153CB8FEBB162F2B2691";
+    private const string RecordedWords = "8BCCE1E098DD7C052EACD273ED504847A701C75DE372362F57E32EA8CAFDD586";
 
     private static readonly string[] Reasons =
         ["not-a-title", "other-trade", "role-without-trade", "several-trades", "special-category"];

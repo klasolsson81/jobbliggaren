@@ -544,7 +544,17 @@
         "Ärendemottagare",
         "Överförmyndarassistent",
         "Övervakningstekniker",
-        "Anhörigvårdare"
+        "Anhörigvårdare",
+        "Eventassistent",
+        "Eventadministratör",
+        "Beslutsstödsarkitekt",
+        "Beslutsstödskonsulter",
+        "Beslutsstödsutvecklare",
+        "BI-konsult",
+        "Bi-specialist",
+        "Bi-utvecklare",
+        "Business intelligence manager",
+        "Måltidschef"
       ]
     },
     {
@@ -1130,7 +1140,12 @@
         "Ärendehandledare",
         "Ärendehandläggare",
         "Ärendesamordnare",
-        "Övervakare"
+        "Övervakare",
+        "BI-analytiker",
+        "Business intelligence analytiker",
+        "Presales Solutions Architect",
+        "Tandvårdsassistent",
+        "Teknisk driftsledare"
       ]
     },
     {

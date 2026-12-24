@@ -650,7 +650,7 @@ D6 is superseded on the resolver only: the bransch picker's occupation block rea
 "Lastbilschaufför", "Lokalvårdare" and "Webbutvecklare" are no occupation-names in v30. They gave no row in the search and no proposal from a CV. JobTech files all three as job titles under the right names. D7's three objections were read again against the data:
 
 - **"Not a synonym."** True, and nothing is shown or stored as one. A word is a way in: the row shows the occupation-names the word is filed under, and the user picks those.
-- **"Noisy."** 9 402 of 9 713 job titles reach exactly one group. Those were read by hand. 1 221 words are refused as grounds for a proposal, each under a reason, in `tools/occupation-words/refused-words.v30.json`.
+- **"Noisy."** 9 402 of 9 713 job titles reach exactly one group. Those were read by hand. 1 236 words are refused as grounds for a proposal, each under a reason, in `tools/occupation-words/refused-words.v30.json`.
 - **"A title of many names needs row semantics of its own."** It does not. The word's names go into the rows D3 already builds.
 
 ### The words

@@ -37,6 +37,9 @@ means. Refuse a word when a CV that says it would get the wrong occupation:
   or suggests their belief or ethnic origin.
 - `not-a-title`: it is a department, a function or several people.
 
+A refused title is still read by its word stems, as it was before the words. Check what they give first:
+"BI-arkitekt" would then propose building architects, which is further off, so it is not refused.
+
 The generator stops on:
 
 - a refused word that JobTech does not hold, that is refused twice, or that reaches several groups;

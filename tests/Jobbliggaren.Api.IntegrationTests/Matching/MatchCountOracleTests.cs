@@ -64,7 +64,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// </para>
 /// <para>
 /// <b>What this oracle does NOT reach</b> (its claim is an enumeration, not a vague "matching is
-/// coherent"): the persisted-notification surfaces — <c>/matchningar</c>, the two digest emails and
+/// coherent"): the persisted-notification surfaces — <c>/matchningar</c>, the periodic report and
 /// the Översikt badges — do not run through either engine here; they are gated and specced
 /// separately (PR-A, #864).
 /// </para>

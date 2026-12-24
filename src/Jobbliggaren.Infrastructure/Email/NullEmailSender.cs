@@ -39,8 +39,8 @@ namespace Jobbliggaren.Infrastructure.Email;
 /// <c>ChangeEmailCommandHandler</c> reported a completed action that could not occur.
 /// </para>
 /// <para>
-/// <b>VALID for</b> the three notification call sites (<c>TopMatchMailDispatcher</c>,
-/// <c>DigestDispatchJob</c> ×2).
+/// <b>VALID for</b> the two notification call sites (<c>TopMatchMailDispatcher</c> and
+/// <c>PeriodicReportJob</c>).
 /// </para>
 /// <para>
 /// <b>NOT a valid substitute for</b> — enumerated because each one is a real hazard, not a style
@@ -70,8 +70,8 @@ namespace Jobbliggaren.Infrastructure.Email;
 /// </para>
 /// <para>
 /// <b>One consequence for the notification callers, stated rather than left to be discovered.</b>
-/// All three call <c>MarkSent(clock)</c> after this sender returns — <c>TopMatchMailDispatcher</c>,
-/// and <c>DigestDispatchJob</c> on both its match and its followed-company path — so
+/// Both <c>TopMatchMailDispatcher</c> and <c>PeriodicReportJob</c> call <c>MarkSent(clock)</c> after this sender
+/// returns, so
 /// the claim-then-send spine records rows as <c>Sent</c> for mail that was never sent. That is
 /// deliberate and defensible — the port call did succeed, and the state machine tracks DISPATCH,
 /// not delivery — but a reader of <c>NotificationStatus.Sent</c> should know it does not mean an
@@ -95,12 +95,12 @@ public sealed partial class NullEmailSender(ILogger<NullEmailSender> logger) : I
         return Task.CompletedTask;
     }
 
-    public Task SendFollowedCompanyNotificationEmailAsync(
+    public Task SendPeriodicReportEmailAsync(
         string toEmail,
-        FollowedCompanyNotificationEmail content,
+        PeriodicReportEmail content,
         CancellationToken cancellationToken)
     {
-        LogSuppressedNotification(EmailKinds.FollowedCompanyNotificationToken);
+        LogSuppressedNotification(EmailKinds.PeriodicReportToken);
         return Task.CompletedTask;
     }
 

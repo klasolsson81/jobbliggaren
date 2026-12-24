@@ -24,9 +24,9 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Jobs.BackgroundMatching;
 /// <see cref="TopMatchMailDispatcherTests"/>; THIS class pins what only the two together show:
 /// <list type="bullet">
 /// <item>a new <see cref="NotifiableMatchGrade.Top"/> match sends ONE Direct email (one item, the
-///   ad's Title/Company + "Toppmatch", TotalCount=1) and the row ends
+///   ad's Title/Company + "Toppmatch") and the row ends
 ///   <see cref="NotificationStatus.Sent"/>; two Top matches of one run go in ONE email;</item>
-/// <item><see cref="NotifiableMatchGrade.Strong"/> is NEVER emailed here (digest) — the row persists
+/// <item><see cref="NotifiableMatchGrade.Strong"/> is NEVER emailed here (the periodic report lists it) — the row persists
 ///   Pending;</item>
 /// <item>a send failure: the rows are claimed and stay Queued, the matches
 ///   persist, RunAsync does not throw, and no later run sends them;</item>
@@ -223,9 +223,6 @@ public class BackgroundMatchingJobTopDirectTests
             Arg.Any<CancellationToken>());
         capturedTo.ShouldBe(ToEmail);
         captured.ShouldNotBeNull();
-        captured.Kind.ShouldBe(MatchNotificationKind.Direct);
-        captured.Cadence.ShouldBeNull("Direct har ingen kadens");
-        captured.TotalCount.ShouldBe(1);
         captured.Items.Count.ShouldBe(1);
         captured.Items[0].JobTitle.ShouldBe("Backend-utvecklare");
         captured.Items[0].CompanyName.ShouldBe("Acme AB");
@@ -474,9 +471,7 @@ public class BackgroundMatchingJobTopDirectTests
             ToEmail, Arg.Any<MatchNotificationEmail>(),
             Arg.Any<CancellationToken>());
         captured.ShouldNotBeNull();
-        captured.Kind.ShouldBe(MatchNotificationKind.Direct);
         captured.Items.Select(item => item.JobAdId).ShouldBe([adA.Value, adB.Value], ignoreOrder: true);
-        captured.TotalCount.ShouldBe(2);
 
         (await ReloadMatchAsync(db, userId, adA, ct))!.NotificationStatus
             .ShouldBe(NotificationStatus.Sent);

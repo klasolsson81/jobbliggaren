@@ -79,10 +79,10 @@ namespace Jobbliggaren.Application.UnitTests.Email;
 /// <para>
 /// <b>Fixture provenance (CLAUDE.md §5 "Tests:").</b> Every content record here is built the way a
 /// production caller builds it, not a shape invented for the test:
-/// <c>MatchNotificationEmail(Direct, null, [item], 1)</c> is <c>TopMatchMailDispatcher</c>'s one-match
+/// <c>MatchNotificationEmail([item])</c> is <c>TopMatchMailDispatcher</c>'s one-match
 /// mail line-for-line (including the grade label, which comes from
-/// <c>NotifiableMatchGrade.Top.ToSwedishLabel()</c> = "Toppmatch"); the digest/follow shapes are
-/// <c>DigestDispatchJob</c>'s; <c>LoginChallengeEmail.CodeAndLink</c> is
+/// <c>NotifiableMatchGrade.Top.ToSwedishLabel()</c> = "Toppmatch"); the report's is
+/// <c>PeriodicReportJob</c>'s; <c>LoginChallengeEmail.CodeAndLink</c> is
 /// <c>LoginChallengeIssuer</c>'s, with a six-digit code and a 43-character Base64Url link token
 /// (32 bytes, only <c>[A-Za-z0-9_-]</c>) because that is what
 /// <c>RedisLoginChallengeStore.PutAsync</c> mints.
@@ -169,20 +169,18 @@ public sealed partial class ScalewayEmailSenderTests : IDisposable
 
     private static readonly Guid SampleJobAdId = Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10");
 
-    /// <summary>TopMatchMailDispatcher's one-match shape: one Top item, TotalCount 1, no cadence.</summary>
+    /// <summary>TopMatchMailDispatcher's one-match shape: one Top item.</summary>
     private static MatchNotificationEmail SampleMatchContent() =>
         new(
-            MatchNotificationKind.Direct,
-            Cadence: null,
-            Items: [new MatchNotificationItem(SampleJobAdId, "Backend-utvecklare", "Acme AB", "Toppmatch")],
-            TotalCount: 1);
+            Items: [new MatchNotificationItem(SampleJobAdId, "Backend-utvecklare", "Acme AB", "Toppmatch")]);
 
-    /// <summary>DigestDispatchJob's follow shape: public ad fields only, no grade, weekly cadence.</summary>
-    private static FollowedCompanyNotificationEmail SampleFollowContent() =>
+    /// <summary>PeriodicReportJob's shape with both sections: public ad fields only, no grade.</summary>
+    private static PeriodicReportEmail SampleReportContent() =>
         new(
-            DigestCadence.Weekly,
-            Items: [new FollowedCompanyAdItem("Backend-utvecklare", "Acme AB")],
-            TotalCount: 1);
+            new MatchReportContent(
+                [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
+            new FollowedCompanyReportContent(
+                [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")], new PeriodicReportCount(1, 100)));
 
     /// <summary>LoginChallengeIssuer's shape for an account within its code budget.</summary>
     private static LoginChallengeEmail.CodeAndLink SampleLoginContent() =>
@@ -455,17 +453,18 @@ public sealed partial class ScalewayEmailSenderTests : IDisposable
     }
 
     [Fact]
-    public async Task ScalewayEmailSender_SendsAFollowedCompanyNotification_SelectsTheFollowedCompanyTemplate()
+    public async Task ScalewayEmailSender_SendsAPeriodicReport_SelectsTheReportTemplate()
     {
         var sut = CreateSut();
 
-        await sut.SendFollowedCompanyNotificationEmailAsync(
-            Recipient, SampleFollowContent(), CancellationToken.None);
+        await sut.SendPeriodicReportEmailAsync(
+            Recipient, SampleReportContent(), CancellationToken.None);
 
-        SubjectSent().ShouldBe("Nya annonser från företag du följer");
+        SubjectSent().ShouldBe("Din rapport från Jobbliggaren");
+        TextSent().ShouldContain($"{_options.BaseUrl}/matchningar");
         TextSent().ShouldContain($"{_options.BaseUrl}/foretag/bevakade/nya");
         TextSent().ShouldContain($"{_options.BaseUrl}/mina-sidor/notiser");
-        LoggedSurface().ShouldContain("EmailKind=followed-company-notification");
+        LoggedSurface().ShouldContain("EmailKind=periodic-report");
     }
 
     [Fact]

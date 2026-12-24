@@ -19,8 +19,8 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// <summary>
 /// #842 — read paths that must NOT surface an erased ad, driven through the REAL handlers on REAL
 /// Postgres. <b>THREE of the five guarded paths live here</b> (matches, saved ads, the
-/// save-command); the two DIGEST paths are guarded in <c>DigestDispatchJobTests</c>, which has the
-/// Worker harness this file does not. An earlier header claimed "every read path" while covering
+/// save-command); the periodic report's two sections are guarded in <c>PeriodicReportJobTests</c>, which has the
+/// harness this file does not. An earlier header claimed "every read path" while covering
 /// three of five (round-3 Minor 7, carried two rounds) — the split is now written down instead of
 /// implied.
 /// </summary>

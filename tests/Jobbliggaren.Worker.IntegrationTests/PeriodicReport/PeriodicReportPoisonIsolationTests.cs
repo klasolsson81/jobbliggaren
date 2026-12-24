@@ -1,7 +1,5 @@
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Abstractions;
-using Jobbliggaren.Application.Matching.Abstractions;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
+using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
@@ -14,19 +12,17 @@ using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
-namespace Jobbliggaren.Worker.IntegrationTests.Matching;
+namespace Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 
 /// <summary>
-/// Per-user isolation in <see cref="DigestDispatchJob"/>, against REAL Postgres. One context serves
+/// Per-user isolation in <see cref="PeriodicReportJob"/>, against REAL Postgres. One context serves
 /// the whole run, so a claim whose commit fails leaves that user's rows modified in it; they must not
 /// ride into the next user's save and commit there as Queued, with no email ever sent for them.
 /// <para>
-/// The failed commit is a plpgsql BEFORE UPDATE trigger on the pass's table that raises on the first
+/// The failed commit is a plpgsql BEFORE UPDATE trigger on the source's table that raises on the first
 /// update of either seeker's rows and never again: a sequence counts the updates, and a sequence
 /// value survives the rollback. So the first of the pair the job claims fails, whichever it is, and
 /// the second claims, sends and drains. The container is shared across the serial Worker collection,
@@ -35,9 +31,9 @@ namespace Jobbliggaren.Worker.IntegrationTests.Matching;
 /// </para>
 /// </summary>
 [Collection("Worker")]
-public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
+public sealed class PeriodicReportPoisonIsolationTests(WorkerTestFixture fixture) : IAsyncLifetime
 {
-    public enum Pass
+    public enum Source
     {
         Match,
         Follow,
@@ -48,33 +44,30 @@ public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
     private readonly string _run = Guid.NewGuid().ToString("N")[..20];
 
     // Postgres identifiers must start with a letter; the hex suffix may not.
-    private string PoisonFn => $"digest_poison_fn_{_run}";
-    private string PoisonTrg => $"digest_poison_trg_{_run}";
-    private string PoisonSeq => $"digest_poison_seq_{_run}";
+    private string PoisonFn => $"report_poison_fn_{_run}";
+    private string PoisonTrg => $"report_poison_trg_{_run}";
+    private string PoisonSeq => $"report_poison_seq_{_run}";
 
-    private static readonly DateTimeOffset Now = new(2026, 6, 1, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = PeriodicReportRig.MondayNight;
+
+    public ValueTask InitializeAsync() => PeriodicReportRig.EmptyTheQueueAsync(_fixture);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
-    [InlineData(Pass.Match)]
-    [InlineData(Pass.Follow)]
-    public async Task RunAsync_WhenOneUsersClaimFailsToCommit_ItsRowsStayPendingAndTheNextUserIsSent(Pass pass)
+    [InlineData(Source.Match)]
+    [InlineData(Source.Follow)]
+    public async Task RunAsync_WhenOneUsersClaimFailsToCommit_ItsRowsStayPendingAndTheNextUserIsSent(Source source)
     {
         var ct = TestContext.Current.CancellationToken;
-        var a = await SeedSeekerAsync(pass, ct);
-        var b = await SeedSeekerAsync(pass, ct);
-        var table = pass == Pass.Match ? "user_job_ad_matches" : "followed_company_ad_hits";
+        var a = await SeedSeekerAsync(source, ct);
+        var b = await SeedSeekerAsync(source, ct);
+        var table = source == Source.Match ? "user_job_ad_matches" : "followed_company_ad_hits";
 
         var sentTo = new List<string>();
         var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendMatchNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
-            .Returns(ci =>
-            {
-                sentTo.Add(ci.ArgAt<string>(0));
-                return Task.CompletedTask;
-            });
-        emailSender.SendFollowedCompanyNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>())
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
                 sentTo.Add(ci.ArgAt<string>(0));
@@ -84,7 +77,7 @@ public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
         await InstallPoisonTriggerAsync(table, a.UserId, b.UserId, ct);
         try
         {
-            await RunJobAsync(emailSender, ct);
+            await PeriodicReportRig.RunAsync(_fixture, emailSender, Now, ct);
         }
         finally
         {
@@ -97,7 +90,7 @@ public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
         var failed = sent == a ? b : a;
 
         const string FailedClaimStays = "the failed claim is rolled back, and no later save commits it";
-        if (pass == Pass.Match)
+        if (source == Source.Match)
         {
             (await MatchStatusAsync(sent.UserId, ct)).ShouldBe(NotificationStatus.Sent);
             (await MatchStatusAsync(failed.UserId, ct)).ShouldBe(NotificationStatus.Pending, FailedClaimStays);
@@ -107,25 +100,6 @@ public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
             (await HitStatusAsync(sent.UserId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
             (await HitStatusAsync(failed.UserId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending, FailedClaimStays);
         }
-    }
-
-    // ─────────────────────────── SUT ───────────────────────────
-
-    private async Task RunJobAsync(IEmailSender emailSender, CancellationToken ct)
-    {
-        using var scope = _fixture.Services.CreateScope();
-        var sp = scope.ServiceProvider;
-        var job = new DigestDispatchJob(
-            sp.GetRequiredService<IAppDbContext>(),
-            emailSender,
-            sp.GetRequiredService<IUserAccountService>(),
-            sp.GetRequiredService<IMatchProfileBuilder>(),
-            sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
-            new FixedClock(Now),
-            sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger<DigestDispatchJob>());
-
-        await job.RunAsync(DigestCadence.Weekly, ct);
     }
 
     // ─────────────────────────── Poison trigger (install / drop) ───────────────────────────
@@ -142,7 +116,7 @@ public class DigestDispatchJobPoisonIsolationTests(WorkerTestFixture fixture)
             $@"CREATE OR REPLACE FUNCTION {PoisonFn}() RETURNS trigger AS $fn$
 BEGIN
     IF nextval('{PoisonSeq}') = 1 THEN
-        RAISE EXCEPTION 'digest poison {_run}';
+        RAISE EXCEPTION 'report poison {_run}';
     END IF;
     RETURN NEW;
 END;
@@ -173,9 +147,9 @@ $fn$ LANGUAGE plpgsql;";
 
     private sealed record Seeker(Guid UserId, string Email);
 
-    // A consenting Weekly seeker with a real Identity user and one Pending row for the pass: a Strong
+    // A consenting Weekly seeker with a real Identity user and one Pending row for the source: a Strong
     // match, or a hit on a followed company's Active ad.
-    private async Task<Seeker> SeedSeekerAsync(Pass pass, CancellationToken ct)
+    private async Task<Seeker> SeedSeekerAsync(Source source, CancellationToken ct)
     {
         using var scope = _fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
@@ -183,7 +157,7 @@ $fn$ LANGUAGE plpgsql;";
         var db = sp.GetRequiredService<AppDbContext>();
         var clock = new FixedClock(Now);
 
-        var email = $"digest-poison-{Guid.NewGuid():N}@test.local";
+        var email = $"report-poison-{Guid.NewGuid():N}@test.local";
         var user = new ApplicationUser { UserName = email, Email = email };
         (await userManager.CreateAsync(user)).Succeeded.ShouldBeTrue();
 
@@ -191,10 +165,10 @@ $fn$ LANGUAGE plpgsql;";
         seeker.UpdateNotificationMailConsent(enabled: true, clock);
         var orgNr = "55" + (Math.Abs(Guid.NewGuid().GetHashCode()) % 100000000).ToString(
             "D8", System.Globalization.CultureInfo.InvariantCulture);
-        var jobAd = NewActiveAd($"digest-poison-{Guid.NewGuid():N}", orgNr);
+        var jobAd = NewActiveAd($"report-poison-{Guid.NewGuid():N}", orgNr);
         db.JobAds.Add(jobAd);
 
-        if (pass == Pass.Match)
+        if (source == Source.Match)
         {
             seeker.UpdateNotificationConsent(enabled: true, clock);
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(

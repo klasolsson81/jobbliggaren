@@ -1384,7 +1384,7 @@ Se [`DESIGN.md`](./DESIGN.md) för komplett specifikation: färgtokens, typograf
 - The product grace is 30 days; restore remains unavailable. It is not a statutory GDPR deadline.
 - The ordinary daily 04:00 UTC worker selects accounts strictly past that grace and rechecks eligibility under lifecycle locks.
 - Owned records, derived CV artifacts, originals, feedback, Identity and DEK deletion, plus audit anonymization, commit in one shared transaction. A failed account remains retryable while the run continues with others.
-- Scheduling loads application notes, follow-ups and status changes for the soft-delete cascade. Matching and company-watch scans exclude deleted profiles; top-direct and both digest transports repeat live-profile/consent admission after their persisted claim. Feedback dispatch and requeue also require a live reporter. No transaction spans transport, and already handed-off mail cannot be recalled.
+- Scheduling loads application notes, follow-ups and status changes for the soft-delete cascade. Matching and company-watch scans exclude deleted profiles; the Toppmatch mail and the periodic report repeat live-profile/consent admission after their persisted claim. Feedback dispatch and requeue also require a live reporter. No transaction spans transport, and already handed-off mail cannot be recalled.
 - Audit retention follows ADR 0024 and its runbook; a scheduling receipt is not proof of completed erasure.
 
 **Dataportabilitet (Art. 20):**
@@ -1920,7 +1920,7 @@ inom 30 s består oavsett plattform.
 ### 16.2 Schedulerade jobb
 
 > Speglar `src/Jobbliggaren.Worker/Hosting/RecurringJobRegistrar.cs` (verifierat
-> 2026-06-28). Cron-tider är UTC. 30-min-padding mellan natt-jobben ger tydliga
+> 2026-06-28). Cron-tider är UTC om inget annat står. 30-min-padding mellan natt-jobben ger tydliga
 > recovery-fönster (se klassens XML-doc för rationalen).
 
 | Jobb (Hangfire-id) | Schema (UTC) | Beskrivning |
@@ -1937,8 +1937,9 @@ inom 30 s består oavsett plattform.
 | `backfill-field-encryption` | 05:00 daglig | DEK-backfill av PII-fält (ADR 0049) |
 | `ended-ad-match-retention` | 05:05 daglig | Delete the stored matches whose ad is no longer active; a Queued row waits for the next run (#2138, ADR 0208) |
 | `parsed-resume-retention` | 05:15 daglig | GDPR-svep av mognad ParsedResume-staging (TD-111, ADR 0074) |
-| `digest-dispatch-daily` | 06:00 daglig | Strong-match-digest, daglig kadens (ADR 0080 Våg 4 PR-4b) |
-| `digest-dispatch-weekly` | måndag 06:00 | Strong-match-digest, veckovis kadens (civic-default) |
+| `company-watch-scan` | 22:25 svensk tid | Per-user följnings-scan: annonser från följda företag → `FollowedCompanyAdHit` (ADR 0087 D5, ADR 0211) |
+| `scan-company-watch-criteria` | 22:55 svensk tid | Branschbevakning → `CompanyWatchCriterionAdHit`, config `CompanyWatchCriterionScan:CadenceCron` (ADR 0175, ADR 0211) |
+| `periodic-report` | 00:00–01:59 svensk tid, varje minut | Ett rapportmejl per mottagare och period: starka matchningar och nya annonser från följda företag. Varje natt eller natten till måndag, högst 5 mejl per körning (#1665, ADR 0211) |
 | `refresh-landing-stats` | `*/5 * * * *` | Publik landing-stats pre-compute (ADR 0064) |
 | `dispatch-feedback-notifications` | `* * * * *` | Operatörsavisering per sparad feedback; aldrig omsändning vid okänt utfall; högst 20 till e-posttjänsten per 24 timmar över alla konton, resten väntar köade (#1979, ADR 0156) |
 | `feedback-retention` | 04:50 daglig | Delete feedback screenshots first, then notices and submissions after 90 days from submission (#1979, ADR 0156) |

@@ -13,7 +13,7 @@ namespace Jobbliggaren.Application.UnitTests.Email;
 public sealed class EmailSendVocabularyTests
 {
     [Fact]
-    public void EmailKind_HasExactlyItsSevenNumberedMembers()
+    public void EmailKind_HasExactlyItsEightNumberedMembers()
         => Enum.GetValues<EmailKind>()
             .Select(k => (k.ToString(), (int)k))
             .ShouldBe(
@@ -25,6 +25,7 @@ public sealed class EmailSendVocabularyTests
                 ("LoginChallenge", 5),
                 ("FeedbackReceivedNotification", 6),
                 ("FeedbackReply", 7),
+                ("PeriodicReport", 8),
             ]);
 
     [Fact]
@@ -42,12 +43,18 @@ public sealed class EmailSendVocabularyTests
                 ("Other", 7),
             ]);
 
+    /// <summary>
+    /// Kinds no send method uses any more. Their member and token stay: the counts stored before the release still name
+    /// them, and a number that was given away again would re-label those rows.
+    /// </summary>
+    private static readonly EmailKind[] RetiredKinds = [EmailKind.FollowedCompanyNotification];
+
     /// <summary>One kind per send method: a new method without a kind fails here, not in production.</summary>
     [Fact]
-    public void EmailKind_HasOneMemberPerSendMethodOfThePort()
+    public void EmailKind_HasOneMemberInUsePerSendMethodOfThePort()
         => typeof(IEmailSender).GetMethods()
             .Count(m => !m.IsSpecialName)
-            .ShouldBe(Enum.GetValues<EmailKind>().Length);
+            .ShouldBe(Enum.GetValues<EmailKind>().Except(RetiredKinds).Count());
 
     [Fact]
     public void EmailKinds_TokensAreTheStringsTheSendersHaveAlwaysLogged()
@@ -62,6 +69,7 @@ public sealed class EmailSendVocabularyTests
                 "login-challenge",
                 "feedback-received-notification",
                 "feedback-reply",
+                "periodic-report",
             ]);
 
     [Fact]

@@ -90,9 +90,10 @@ public sealed class DeriverCorpusStressTests : IAsyncLifetime
 
     private OccupationCodeDeriver NewDeriver() =>
         new(
-            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory)),
+            new OccupationNameIndex(new TaxonomyReadModel(ScopeFactory), OccupationWordsLoader.Load()),
             new LocalTextAnalyzer(new SnowballStemmer()),
-            OccupationNameHeadRuleLoader.Load());
+            OccupationNameHeadRuleLoader.Load(),
+            OccupationTitleFormLoader.Load());
 
     // ===============================================================
     // GATE 1 — Crash-safety MUST be 100% across every stratum (CTO Fork 5 = 5C)

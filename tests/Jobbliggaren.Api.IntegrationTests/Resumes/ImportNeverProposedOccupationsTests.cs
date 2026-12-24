@@ -7,6 +7,7 @@ using Jobbliggaren.Api.IntegrationTests.Taxonomy;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.DeriveOccupationCodes;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -92,6 +93,41 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
             (await handler.Handle(new DeriveOccupationCodesQuery(name.NameLabel), ct)).Candidates
                 .ShouldAllBe(c => !Offices.Contains(c.OccupationGroupConceptId), name.NameLabel);
         }
+    }
+
+    // #2365, #2213: the taxonomy's words reach the same offices ("Domprost" is no occupation-name). The import
+    // stores the word it matched on in plain text, so a proposal would state the faith twice.
+    [Fact]
+    public async Task No_word_of_a_religious_office_is_proposed_and_both_searches_still_find_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var index = _factory.Services.GetRequiredService<OccupationNameIndex>();
+        var handler = new DeriveOccupationCodesQueryHandler(_factory.Services.GetRequiredService<IOccupationCodeDeriver>());
+        var words = (await index.GetAsync(ct)).Words.Values
+            .Where(w => w.Groups.Any(g => Offices.Contains(g.ConceptId)))
+            .ToList();
+        words.SelectMany(w => w.Groups).Select(g => g.ConceptId).Where(Offices.Contains).Distinct()
+            .ShouldBe(Offices, ignoreOrder: true);
+        words.Select(w => w.Word).ShouldContain("Domprost");
+
+        foreach (var word in words)
+        {
+            (await handler.Handle(new DeriveOccupationCodesQuery(word.Word), ct)).Candidates
+                .ShouldAllBe(c => !Offices.Contains(c.OccupationGroupConceptId), word.Word);
+        }
+
+        var client = await SignedInClientAsync(ct);
+        var id = await ImportAsync(client, ct, "Domprost — Exempelbolaget AB 2019 – 2024", "Lokalvårdare — Provfabriken AB 2012 – 2019");
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("Lokalvårdare");
+        stored.ShouldNotContain("Domprost");
+        Offices.ShouldAllBe(office => !stored.Contains(office));
+
+        (await ReadAsync(client, "/api/v1/job-ads/taxonomy/occupations/search?q=domprost", ct))
+            .GetRawText().ShouldContain(CongregationLeaders);
+        (await ReadAsync(client, "/api/v1/me/company-watch-criteria/occupation-divisions?q=domprost", ct))
+            .GetProperty("occupations").EnumerateArray()
+            .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
     }
 
     private async Task<HttpClient> SignedInClientAsync(CancellationToken ct)

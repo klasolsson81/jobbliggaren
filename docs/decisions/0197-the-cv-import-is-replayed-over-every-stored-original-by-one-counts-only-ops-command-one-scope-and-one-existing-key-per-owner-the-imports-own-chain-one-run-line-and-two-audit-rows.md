@@ -12,6 +12,7 @@ conditions set by `security-auditor` (her pre-code sitting on L3 and L8a of 2026
 **Amended:** 2026-12-15 (#2367, ADR 0201): how a line is read across the occupation rule boundary, G0's occupation half as Klas's open question with its run gate, and what D3 and D12 say about the chain's registrations, by the dated section at the end.
 **Amended:** 2026-12-24 (#2365): Klas's answer to G0's occupation half and its follow-up question, which ends run gate 7, by the dated section at the end.
 **Amended:** 2026-12-24 (#2365, ADR 0210): what D2 and D3 say about the chain's ports, and how the skills members and G4 are read now that an import can propose skills its Skills section did not give, by the dated section at the end.
+**Amended:** 2026-12-24 (#2365, #2213, ADR 0180): the occupation boundary has five keys, by the dated section at the end.
 **Related:** [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) (L8a is its measurement leg) · the base commit `d93236624` (#2371) · PR #2372 (merged 2026-12-01; the follow-up in D12 was gated on it) · #659 (the DPIA of the original-file store) · ADR 0033 · ADR 0035 · ADR 0049 · ADR 0100 · ADR 0101 (the DPIA #659 ruling) · ADR 0071 (deterministic engines, no AI) · ADR 0074 (Invariant 1, the personnummer guard) · ADR 0079 · ADR 0040 · ADR 0009 (not burdened, D3) · ADR 0154 (the merge is the deploy) · CLAUDE.md §9.2, §9.6, §12
 **Measured against:** branch `feat/2365-cv-import-replay` in the worktree `C:/DOTNET-UTB/JobbPilot/.claude/worktrees/nifty-jennings-da25fb`, begun on `d93236624` and brought up to `b91debddc` (`origin/main`) before its first commit; the working tree (staged and modified files) read on 2026-12-01 before any commit of this PR existed, so no head is named. The numbers under *Evidence* are dated, and are the driving session's unless a row says otherwise.
 
@@ -918,6 +919,17 @@ The chain takes one more port, `ICvParsingLexicon`, which decides the key of a f
 ### Outside this change
 
 No run is allowed by this section. The gates before a run and security-auditor's standing Blocker are unchanged.
+
+## Amendment 2026-12-24 (#2365, #2213) — the occupation boundary has five keys
+
+Additive. ADR 0180's Amendment of the same date lets the taxonomy's job titles ground a proposal. An unchanged CV can get other occupation proposals than before, so the change declares an occupation boundary by the declaration rule of the Amendment of 2026-12-15 (#2418).
+
+- **Two new keys.** The word digest, pinned in `OccupationWordsArtefactTests.TheWords_AreTheRecordedOnes`, and the title-form digest, pinned in `OccupationTitleFormTests.TheForm_IsTheRecordedOne`. The words decide which titles are known, and the form decides how a title is read into them.
+- **An older commit has neither.** It counts as different words and a different form, so every line made before this change lies across the boundary from a line made after it.
+- **The first line after it is the new baseline** for occupations, by Klas's answer of 2026-12-24. The change mostly adds proposals. It also removes some: a title that is a known word no longer gets the groups its word stems reached.
+- **D3 and D12.** The chain's module registers the loaded words and the loaded form as instances, ten services in all. The replay therefore reads what the import reads. No replay code, record member or stored column changes.
+
+No run is allowed by this section.
 
 ## References
 

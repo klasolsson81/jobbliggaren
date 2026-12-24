@@ -152,6 +152,7 @@ public class DateModelWideningStoredPeriodTests
     [Theory]
     // (S4) obligation 5 — THE TWO RESIDUALS THE REPAIR DELIBERATELY DID NOT CLOSE, pinned rather
     // than merely priced, because a residual nobody pins decays into a change nobody noticed.
+    // #2355 has since closed the second one, in the mask only; the first stands.
     //
     // Both are identical to origin/main and neither is a regression this PR created. Closing them is
     // a change to the LINE grammar (IsIgnorableTail learning a dangling [-/]\d{2}) on a population
@@ -162,7 +163,7 @@ public class DateModelWideningStoredPeriodTests
     // until ADR 0136, on the reasoning that the two notations shared a residual. They do not any
     // more: the ROW grammar reads a slash point, so that line reduces to empty and both residuals
     // close for it. It moved to TheSlashAcademicYearForm_HasBothResidualsClosed below. The HYPHEN
-    // row keeps both residuals, and nothing in ADR 0136 reaches it — ISO 8601 adjudicates the
+    // row keeps residual 1, and nothing in ADR 0136 reaches it — ISO 8601 adjudicates the
     // hyphen, so its NN-outside-01-12 case is a different question with a different owner.
     [InlineData("2018 – 2019-20")]
     public void TheAcademicYearForm_IsStillNotADateOnlyLine_WhichLeavesBetaThreeOpenForIt(string line)
@@ -172,12 +173,9 @@ public class DateModelWideningStoredPeriodTests
         // fabrication class, still open for this form and only this form.
         DatePatterns.IsDateOnlyLine(line).ShouldBeFalse();
 
-        // RESIDUAL 2: StripDates masks the range but leaves the orphan token, so a prose bullet whose
-        // only digits are an academic year can still read as carrying a measurable digit (#487).
-        // Asserted through the real consumer, not on the mask string, because the mask exists to
-        // answer this question and nothing else reads it.
-        ReviewText.ContainsMeasurableDigit($"Ansvarig {line} för budget").ShouldBeTrue(
-            "the orphaned academic-year suffix survives masking — unchanged from origin/main.");
+        // RESIDUAL 2 IS CLOSED (#2355): the range still ends at "2018 – 2019", but the mask also reads
+        // "2019-20" as one whole date point, so no orphan "-20" is left to read as a measurable digit.
+        ReviewText.ContainsMeasurableDigit($"Ansvarig {line} för budget").ShouldBeFalse();
     }
 
     [Theory]

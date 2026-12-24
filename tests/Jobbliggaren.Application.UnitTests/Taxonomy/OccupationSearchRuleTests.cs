@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using System.Text.Json;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Infrastructure.Taxonomy;
@@ -80,7 +81,8 @@ public class OccupationSearchRuleTests
         var labelById = groupList.ToDictionary(g => g.ConceptId, g => g.Label, StringComparer.Ordinal);
         return new OccupationNameIndexContents(
             names.Select(n => new OccupationNameEntry(n.Id, n.Name, n.GroupId, labelById[n.GroupId])).ToList(),
-            groupList);
+            groupList,
+            FrozenDictionary<string, OccupationWordEntry>.Empty);
     }
 
     private static OccupationSearchResult Search(string query) => OccupationSearchRule.Search(Index, query);

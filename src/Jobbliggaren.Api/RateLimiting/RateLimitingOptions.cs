@@ -877,9 +877,9 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
-    /// GET /api/v1/resumes/parsed/{id}/review and GET /api/v1/resumes/{id}/review (#2535), per UserId;
-    /// anonymous is NoLimiter (RequireAuthorization answers 401 first). A review works through the whole
-    /// CV on every call. On the saved CV's page each finding the user marks is one write on
+    /// GET /api/v1/resumes/parsed/{id}/review and GET /api/v1/resumes/{id}/review (#2535), and
+    /// GET /api/v1/resumes/parsed/{id}/section-suggestions (#2538), per UserId; anonymous is
+    /// NoLimiter (RequireAuthorization answers 401 first). These work through the whole CV on every call. On the saved CV's page each finding the user marks is one write on
     /// <see cref="MeWrite"/> (30/min) and one new review, so the limit leaves room for that and for some
     /// page loads and profile switches beside it.
     /// </summary>

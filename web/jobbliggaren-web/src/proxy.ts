@@ -118,9 +118,14 @@ async function route(
 
   // Cheap cookie-presence check — actual session validation happens in the Server
   // Component. Per ADR 0017 §defense-in-depth: the proxy blocks unauthenticated
-  // noise; the layout re-verifies. Unauthenticated → redirect (unchanged behavior).
+  // noise; the layout re-verifies. An unauthenticated GET or HEAD goes to the login page.
+  // Any other method passes through (#2429): the browser would post a Server Action again, to
+  // the login page, and the open page would end on its error surface. The action reads the
+  // session itself and answers with its own signed-out outcome.
   if (!sessionId) {
-    return NextResponse.redirect(loginUrlFor(request));
+    return request.method === "GET" || request.method === "HEAD"
+      ? NextResponse.redirect(loginUrlFor(request))
+      : next(forwarded);
   }
 
   // ADR 0087 D8(c) — the org.nr wash, at the EARLIEST layer that can still refuse to SERVE the

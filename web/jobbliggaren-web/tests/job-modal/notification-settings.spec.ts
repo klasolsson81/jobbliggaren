@@ -24,6 +24,8 @@ import {
  * line naming where matching is turned off, shows only while e-mail and matching are both on; otherwise the only
  * words about matching on the page are the e-mail consent's own (V45). Row 8 shows while e-mail is on or row 8 is.
  *
+ * #2429: on a page still open after its session cookie is gone, a consent switch says so itself and writes nothing.
+ *
  * With VISUAL_SHOTS_DIR set, every state is also saved as a screenshot for the design verdict.
  */
 
@@ -61,6 +63,8 @@ const CONSENT_ROUTE = "PUT /api/v1/me/background-match-notification-consent";
 const switchNamed = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
 const refusal = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "Ändringen kunde inte sparas. Försök igen." });
+const signedOut = (page: Page) =>
+  page.getByRole("alert").filter({ hasText: "Du är inte inloggad längre. Logga in och försök igen." });
 const emailCard = (page: Page) => page.locator("section.jp-card").filter({ has: switchNamed(page, MAIL) });
 
 async function open(page: Page, settings: Partial<NotificationSettings>) {
@@ -301,6 +305,32 @@ test("a save refused with 429 says to wait", async ({ page }) => {
   await shot(page, "refused-429-1280");
 });
 
+for (const { enabled, width } of [
+  { enabled: false, width: 1280 },
+  { enabled: true, width: 375 },
+]) {
+  test(`with the session cookie gone, switching e-mail ${enabled ? "off" : "on"} says so under the switch at ${width} px`, async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width, height: width === 375 ? 667 : 900 });
+    await open(page, { notificationMailConsentEnabled: enabled });
+    await context.clearCookies({ name: SESSION_COOKIE });
+
+    await switchNamed(page, MAIL).click();
+
+    await expect(signedOut(page)).toBeVisible();
+    await expect(switchNamed(page, MAIL)).toHaveAttribute("aria-checked", String(enabled));
+    await expect(switchNamed(page, MAIL)).toBeFocused();
+    await expect(page).toHaveURL(/\/mina-sidor\/notiser$/);
+    expect(harness.settingsWrites).toEqual([]);
+    await shot(page, `signed-out-email-${enabled ? "off" : "on"}-${width}`);
+
+    await page.reload();
+    await expect(page).toHaveURL(/\/logga-in\?next=%2Fmina-sidor%2Fnotiser$/);
+  });
+}
+
 test("a refused e-mail-on that hides the focused switch leaves focus on the e-mail switch", async ({ page }) => {
   await open(page, { notificationMailConsentEnabled: false, backgroundMatchNotificationsEnabled: true });
   harness.refuseNextSettingsWrite = true;
@@ -402,5 +432,17 @@ test.describe("the match consent on Matchning", () => {
     await expect(switchNamed(page, MATCH)).toHaveAttribute("aria-checked", "false");
     expect(harness.notificationSettings.backgroundMatchNotificationsEnabled).toBe(false);
     await shot(page, "matchning-consent-refused-1280");
+  });
+
+  test("with the session cookie gone, a change says so under the switch and writes nothing", async ({ page, context }) => {
+    await openMatchning(page, { backgroundMatchNotificationsEnabled: true });
+    await context.clearCookies({ name: SESSION_COOKIE });
+
+    await switchNamed(page, MATCH).click();
+
+    await expect(signedOut(page)).toBeVisible();
+    await expect(switchNamed(page, MATCH)).toHaveAttribute("aria-checked", "true");
+    expect(harness.settingsWrites).toEqual([]);
+    await shot(page, "matchning-consent-signed-out-1280");
   });
 });

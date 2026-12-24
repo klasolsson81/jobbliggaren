@@ -57,7 +57,8 @@ endpoint once and maps the answer to a page and a status, so every outcome has t
 - **The branch.** It sits after `strictCookieBounce` and before the login redirect. It handles `GET` and `HEAD` with a
   path that is one segment and a well-formed GUID (`isValidId`, no encoding). An upper-case GUID gets a 308 to its lower-case
   form, so the page has one URL. Everything else (`/jobb`, `/jobb/not-a-guid`, `/jobb/<uuid>/extra`, a `PUT`, a `POST` without
-  `next-action`) keeps today's path and meets the login redirect.
+  `next-action`) keeps today's path and meets the login redirect. (Amended 2026-12-24, #2429: only a `GET` or a `HEAD` meets
+  the redirect; any other method passes through. ADR 0017 Amendment 2026-12-24.)
 - **A Server Action posted to the page's own address** (amended 2026-10-11, CTO ruling, after the browser measurement below).
   The language switch in the shared header is a Server Action, and a browser posts it to the URL of the page it is on. A
   cookieless `POST` to exactly `/jobb/<uuid>` that carries `next-action` is rewritten to `/publik/jobb/<id>`, with no probe

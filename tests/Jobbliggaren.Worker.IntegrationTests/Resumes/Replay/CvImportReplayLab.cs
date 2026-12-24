@@ -74,6 +74,9 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     private static readonly string[] SkillLines =
         ["KOMPETENSER", "C#", "PostgreSQL", "TypeScript", "SQL", "Git", "Docker", "Scrum"];
 
+    private const string DegreeWithASkill = "Civilingenjör, datateknik - Exempelhögskolan";
+    private const string DegreeWithoutASkill = "Civilingenjör - Exempelhögskolan";
+
     /// <summary>A CV whose skills section is read and resolves, with the sentinel in its profile.</summary>
     internal static byte[] CvWithSkills { get; } = CvPdfFixtures.HeadingsInPlace(
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
@@ -88,9 +91,14 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
             line == "Göteborg" ? new[] { line, $"Personnummer {SyntheticPersonnummer}" } : [line])]);
 
-    /// <summary>The same CV whose one skill resolves to a concept that is never proposed (K3 (A)).</summary>
+    /// <summary>The same CV whose one skill resolves to a concept that is never proposed (K3 (A)), and whose
+    /// jobs and education name no skill for the reserve (ADR 0210) to find.</summary>
     internal static byte[] CvWithOnlyANeverProposedSkill { get; } =
         CvPdfFixtures.HeadingsInPlace(WithSkills("politik"));
+
+    /// <summary>The same with a skill in its degree, which the reserve finds.</summary>
+    internal static byte[] CvWithOnlyANeverProposedSkillAndOneInItsDegree { get; } = CvPdfFixtures.HeadingsInPlace(
+        [.. WithSkills("politik").Select(line => line == DegreeWithoutASkill ? DegreeWithASkill : line)]);
 
     /// <summary>The same CV with one skill that is proposed and one that never is.</summary>
     internal static byte[] CvWithASkillAndANeverProposedSkill { get; } =
@@ -113,6 +121,7 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     [
         .. CvPdfFixtures.DeveloperThenWarehouseCv
             .Where(line => line == SkillLines[0] || !SkillLines.Contains(line))
+            .Select(line => line == DegreeWithASkill ? DegreeWithoutASkill : line)
             .SelectMany(line => line == SkillLines[0] ? [line, .. skills] : new[] { line }),
     ];
 

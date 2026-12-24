@@ -82,9 +82,11 @@ public sealed class CvImportAnalysis(
         // silently, and a degraded parse has empty content.Skills, so no proposals.
         var declaredSkills = skillResolver.ResolveDetailed(content.Skills, cancellationToken);
 
-        // The reserve (#2365, ADR 0210): only when the declared list resolves nothing at all, so a list that
-        // resolves something is never diluted, one that resolves only never-proposed concepts included.
-        var reserveSkills = declaredSkills.Count > 0
+        // The reserve (#2365, ADR 0210): only when the declared list gives nothing that may be proposed, so a
+        // list that gives a proposal is never diluted. One that gives only never-proposed concepts counts as
+        // one that resolves nothing.
+        var declaredSkillsProposed = declaredSkills.Any(MayPropose);
+        var reserveSkills = declaredSkillsProposed
             ? []
             : skillResolver.ResolveReserve(SkillReserveSources.Of(content, lexicon), cancellationToken);
 
@@ -93,12 +95,14 @@ public sealed class CvImportAnalysis(
         // additions.
         var skillProposals = declaredSkills
             .Concat(reserveSkills)
-            .Where(s => !neverProposedSkills.Contains(s.ConceptId))
+            .Where(MayPropose)
             .Select(s => new ProposedSkill(s.ConceptId, s.Label))
             .ToList();
 
         return new CvImportAnalysisResult(
             extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals,
-            declaredSkillsProposed: declaredSkills.Count > 0 && skillProposals.Count > 0);
+            declaredSkillsProposed);
+
+        bool MayPropose(ResolvedSkill skill) => !neverProposedSkills.Contains(skill.ConceptId);
     }
 }

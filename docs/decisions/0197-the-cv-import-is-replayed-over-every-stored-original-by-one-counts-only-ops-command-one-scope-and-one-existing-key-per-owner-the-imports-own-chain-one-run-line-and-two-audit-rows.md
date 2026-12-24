@@ -891,7 +891,7 @@ Additive. No earlier section is rewritten. Where one takes `readResolved` and `s
 
 ### What changed
 
-ADR 0210 gives the import a reserve: when the declared Skills section resolves no concept, proposals come from the text about the user's own work. The replay runs the import's own chain, so it runs the reserve too. In every filtered line before this change, a file had skill proposals exactly when its class was `readResolved`, so `skillProposalsEmpty` was the sum `noUsableText + notFound + degraded + readUnresolved`. After it, that is no longer so.
+ADR 0210 gives the import a reserve: when the declared Skills section gives nothing that may be proposed, proposals come from the text about the user's own work. The replay runs the import's own chain, so it runs the reserve too. In every filtered line before this change, a file had skill proposals exactly when its class was `readResolved`, so `skillProposalsEmpty` was the sum `noUsableText + notFound + degraded + readUnresolved`. After it, that is no longer so.
 
 ### The members now
 
@@ -908,7 +908,7 @@ The reserve can hide a lost reading of the declared section from `skillProposals
 
 ### What it cannot show
 
-- A declared list that resolves only never-proposed concepts gets no reserve. It is `readUnresolved` without proposals, and the line does not tell it from a list the taxonomy does not know.
+- A declared list that resolves only never-proposed concepts gets the reserve, like a list the taxonomy does not know. Both are `readUnresolved`, with or without proposals, and the line does not tell them apart.
 - A later change that narrows the reserve on purpose would make G0a fire. Its own PR has to settle how that line is read.
 
 ### D2 and D3 now

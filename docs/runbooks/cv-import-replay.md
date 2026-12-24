@@ -129,8 +129,8 @@ boundary, every field compares again.
 **Under the filter**, `readResolved` is a Skills section with entries, at least one of which resolves to a concept that may be
 proposed, and `readUnresolved` one with entries, none of which does.
 
-**The reserve** (ADR 0210; ADR 0197, Amendment 2026-12-24 (ADR 0210)). When the declared Skills section resolves no concept, the
-import proposes skills from the text about the user's own work.
+**The reserve** (ADR 0210; ADR 0197, Amendment 2026-12-24 (ADR 0210)). When the declared Skills section gives
+nothing that may be proposed, the import proposes skills from the text about the user's own work.
 
 - **Before that release,** in a filtered line, a file had skill proposals exactly when its section was `readResolved`, so
   `skillProposalsEmpty` equals G4's sum. That sum is the baseline G4 compares with.

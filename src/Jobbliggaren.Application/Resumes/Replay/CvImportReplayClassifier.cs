@@ -34,7 +34,7 @@ public static class CvImportReplayClassifier
     }
 
     // What the declared section gives, and never what the reserve gives (ADR 0210): a section whose
-    // entries resolve to nothing reads as unresolved also when the import has proposals.
+    // entries give nothing that may be proposed reads as unresolved also when the import has proposals.
     private static CvImportReplaySkillsSection SkillsSectionOf(CvImportAnalysisResult analysis)
     {
         if (!analysis.Segmented)

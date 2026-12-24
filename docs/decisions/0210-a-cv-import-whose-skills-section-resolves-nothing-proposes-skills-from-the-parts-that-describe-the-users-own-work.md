@@ -18,9 +18,10 @@ the user's set by default, so the reserve may read little and must be precise.
 
 ## Decision
 
-1. **When.** Only when the declared Skills section resolves no concept. A list that resolves something is never diluted.
-   The question is asked before the never-proposed filter: a list that resolves only never-proposed concepts gets no
-   reserve and no proposal.
+1. **When.** Only when the declared Skills section gives nothing that may be proposed. A list that gives at least one
+   proposal is never diluted. The question is asked after the never-proposed filter, so a list that resolves only
+   never-proposed concepts counts as one that resolves nothing: the user gets the reserve's proposals, and none of the
+   blocked ones.
 2. **What is read** is an allow-list on the lexicon's key, never on the heading as written:
 
    | Part of the CV | Read | Not read |

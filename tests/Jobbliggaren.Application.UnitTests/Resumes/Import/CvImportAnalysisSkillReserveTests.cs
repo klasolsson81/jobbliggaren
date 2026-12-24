@@ -140,13 +140,36 @@ public class CvImportAnalysisSkillReserveTests
         result.DeclaredSkillsProposed.ShouldBeTrue();
     }
 
+    // The reserve's proposals and none of the blocked ones, the one the job text names included.
     [Fact]
-    public async Task ADeclaredListThatResolvesOnlyNeverProposedConcepts_DoesNotOpenTheReserve()
+    public async Task ADeclaredListThatGivesOnlyNeverProposedConcepts_OpensTheReserve()
     {
         var result = await AnalyzeAsync(
-            "Erfarenhet", Job, "Orderplockning och kundservice i ett centrallager.", "", "Kompetenser", "politik");
+            "Erfarenhet", Job, "Orderplockning, Facklig organisation", "", "Kompetenser", "politik");
 
         result.Content.Skills.ShouldBe(["politik"]);
+        Labels(result).ShouldBe(["Orderplockning"]);
+        result.DeclaredSkillsProposed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task ADeclaredListWithOneSkillBesideANeverProposedOne_GivesThatSkillAlone()
+    {
+        var result = await AnalyzeAsync(
+            "Erfarenhet", Job, "Orderplockning, Facklig organisation", "", "Kompetenser", "politik", "TIG-svetsning");
+
+        result.Content.Skills.ShouldBe(["politik", "TIG-svetsning"]);
+        Labels(result).ShouldBe(["TIG-svetsning"]);
+        result.DeclaredSkillsProposed.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task WhereTheReserveAlsoReachesOnlyNeverProposedConcepts_NothingIsProposed()
+    {
+        const string line = "Facklig organisation";
+        var result = await AnalyzeAsync("Erfarenhet", Job, line, "", "Kompetenser", "politik");
+
+        Resolver.Value.ResolveReserve([line], CancellationToken.None).ShouldNotBeEmpty();
         result.SkillProposals.ShouldBeEmpty();
         result.DeclaredSkillsProposed.ShouldBeFalse();
     }

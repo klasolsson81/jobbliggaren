@@ -40,6 +40,21 @@ public class CvImportAnalysisSkillReserveTests
         result.DeclaredSkillsProposed.ShouldBeFalse();
     }
 
+    // A cook's own sentences. By stems alone the import would also propose Tårtor/Bakelser, baka and planera.
+    [Fact]
+    public async Task AnOrdinaryJobText_GivesTheSkillsItNames_AndNotWhatSharesAStemWithThem()
+    {
+        var result = await AnalyzeAsync(
+            "Erfarenhet", "Kock — Provköket AB 2019 – 2024",
+            "Planerade menyer efter säsong och beställde råvaror.",
+            "Ansvarade för varmköket och för egenkontroll enligt HACCP.",
+            "Tog hand om allergier och specialkost.",
+            "Förberedde sallad och bakade bröd.",
+            "Såg till att köket var rent.");
+
+        Labels(result).ShouldBe(["HACCP", "Specialkost", "baka bröd"]);
+    }
+
     // The same words under the headings the reserve reads, one CV per heading.
     [Theory]
     [InlineData("Projekt")]

@@ -44,10 +44,11 @@ public interface ISkillResolver
 
     /// <summary>
     /// #2365, ADR 0210: the skills named in lines that are not a list of skills, for the import's reserve.
-    /// The unit is one item within one line, and nothing is matched across two items or two lines. Two
+    /// The unit is one item within one line, and nothing is matched across two items or two lines. Three
     /// bounds <see cref="ResolveDetailed"/> does not have: words shaped like an e-mail or web address are
-    /// not read, and a label with a one-character lexeme ("C#", "A-truckar") counts only when the item is
-    /// that label as written. Same result shape and order as <see cref="ResolveDetailed"/>. Honours
+    /// not read; a label with a one-character lexeme ("C#", "A-truckar") counts only when it is the whole
+    /// item; and a label of one lexeme counts inside a longer item only where it stands as written
+    /// ("bakade" is not "Bakelser"). Same result shape and order as <see cref="ResolveDetailed"/>. Honours
     /// <paramref name="cancellationToken"/> between items.
     /// </summary>
     IReadOnlyList<ResolvedSkill> ResolveReserve(

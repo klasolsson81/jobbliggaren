@@ -38,6 +38,9 @@ the user's set by default, so the reserve may read little and must be precise.
 4. **Noise.** Words shaped like an e-mail or web address are dropped first, unless the word is itself a label ("ASP.NET").
    A label with a one-character lexeme counts only when the item is that label as written, because "C", "C#" and "C++" are
    one lexeme. A single character counts for nothing: "C" is a driving-licence class.
+   Inside a longer item, a label of one lexeme counts only where it stands as written, the first letter's case aside:
+   "bakade" is not "Bakelser" and "vila" is not "ViLA". For a label of at most three letters that case counts too, and
+   a capital that opens a sentence is no evidence ("Såg till att ..."). A label of several lexemes is matched by stems.
 5. **Special categories (Art. 9).** What a CV says about faith, politics, health or union membership stands mostly in the
    parts that are not read. K3 (A) covers the rest: a concept in `INeverProposedSkillConcepts` is never proposed, and the
    filter is applied to the declared and the reserve proposals together, in the last step before they become proposals.
@@ -51,18 +54,28 @@ There is no new column, no migration and no AI. Imports made before the release 
 
 - A CV with its skills in the job text, or under an unlisted heading after the last job, now gives proposals.
 - Cost is linear in the text read. Measured on 2026-12-24, median of five runs on a development machine: 107,000, 214,000,
-  429,000 and 858,000 characters took 22, 53, 52 and 94 ms. One item without separators, one endless dotted word and a word
-  made of labels behaved the same, at most 139 ms. The extractor stops at 1,000,000 characters. A test counts the
-  characters analysed and requires twice the text to be exactly twice the work. security-auditor measured 21 hostile forms
-  at 1,000,000 characters: at most 803 ms.
+  429,000 and 858,000 characters took 45, 48, 98 and 203 ms. The slowest of six hostile forms took 408 ms at 857,000. The
+  extractor stops at 1,000,000 characters. A test counts the characters analysed and requires twice the text to be exactly
+  twice the work.
 - **Still nothing:** skills under an unlisted heading after the education, and a sentence of more than 100 characters
   under "Kompetenser". The segmenter files both under a typed heading, which has no key and is refused.
 - "Utveckling i C#" gives no C#, by point 4.
 - **Refused text can still be read** when the segmenter files it inside a job: under a heading nobody has listed
   ("Fritid"), or on a line such as "Om mig: ..." that it does not take for a heading. The mechanism is the one that finds
   skills under an unlisted heading. K3 (A) still applies, and security-auditor judged the rest acceptable on 2026-12-24.
-- **Noise that remains:** a label that is one ordinary word is proposed where that word stands ("Tekniker" gives
-  AV-teknik, "Verktyg" gives itself). A job text that names a language can propose it. The user removes them.
+- **Noise on ordinary CVs**, measured on 2026-12-24 over 17 invented CVs without a skills section, in chips as the user
+  sees them. "Wrong" is the author's judgement: wrong or meaningless for that person.
+
+  | Set | Chips by stems alone | of them wrong | Chips with the rule in point 4 | of them wrong |
+  |---|---|---|---|---|
+  | Nine CVs, used to choose the rule | 36 | 14 | 21 | 1 |
+  | Eight other CVs, not used to choose it | 25 | 10 | 17 | 3 |
+
+  No CV got more than five chips, one with six jobs included. The rule cost three proposals that were right.
+- **No cap.** Nothing limits the number of proposals, and the measured numbers gave no reason to.
+- **Noise that remains:** a label that is an ordinary word is proposed where that word stands ("Verktyg", "hår"), and so
+  is an acronym when the word is a whole item ("lek, vila, måltider" gives ViLA). A job text that names a language can
+  propose it. The user removes them.
 
 ## Alternatives considered
 

@@ -53,6 +53,34 @@ public class SkillResolverReserveTests
     public void ALabelWithAOneCharacterLexeme_CountsOnlyAsWritten(string line, string[] expected) =>
         Labels(line).ShouldBe(expected);
 
+    // In a running text a label of one lexeme counts only where it stands as written. By their stems these
+    // words give Tårtor/Bakelser and baka, planera, boka, AV-teknik, Villkorad läkemedelsanvändning (ViLA),
+    // MAN, RAD and Såg.
+    [Theory]
+    [InlineData("Dukade och bakade till caféet")]
+    [InlineData("Planerade menyer efter säsong")]
+    [InlineData("Bokade konferensrum")]
+    [InlineData("Ansvarade för teknik och catering")]
+    [InlineData("TEKNIKER")]
+    [InlineData("Blöjbyten och vila")]
+    [InlineData("Man lärde sig en rad rutiner")]
+    [InlineData("Såg till att godset kom i väg")]
+    [InlineData("Jobbade natt. Såg till att godset kom i väg")]
+    [InlineData("Ansvarade för detta: Såg till att godset kom i väg")]
+    public void AnOrdinaryWordThatSharesAStemWithALabel_GivesNothing(string line) =>
+        Labels(line).ShouldBeEmpty();
+
+    [Theory]
+    [InlineData("Ansvarade för egenkontroll enligt HACCP", new[] { "HACCP" })]
+    [InlineData("Orderplockning i ett stort lager", new[] { "Orderplockning" })]
+    [InlineData("Arbetade med orderplockning.", new[] { "Orderplockning" })]
+    [InlineData("SQL i vardagen", new[] { "SQL", "SQL, frågespråk" })]
+    [InlineData("Samarbetade med Java-utvecklare", new[] { "Java, programmeringsspråk" })]
+    [InlineData("Vana vid (Java/PostgreSQL)", new[] { "Java, programmeringsspråk", "PostgreSQL", "PostgreSQL, databashanterare" })]
+    [InlineData("Bakade bröd varje morgon", new[] { "baka bröd" })]
+    public void ALabelThatStandsInTheText_AndALabelOfSeveralWords_AreRead(string line, string[] expected) =>
+        Labels(line).Distinct().ShouldBe(expected);
+
     // "ansvara för kassa" needs both of its lexemes from one item.
     [Theory]
     [InlineData("Ansvarade för kassa i butiken", new[] { "ansvara för kassa" })]
@@ -107,6 +135,8 @@ public class SkillResolverReserveTests
                 ("one line", [line]),
                 ("one item", [new string([.. line.Where(c => char.IsLetter(c) || c == ' ')])]),
                 ("one dotted word", [string.Concat(Enumerable.Repeat("a1.", line.Length / 3))]),
+                ("two-letter items", [string.Concat(Enumerable.Repeat("ab,el,", line.Length / 6))]),
+                ("two-letter words", [string.Concat(Enumerable.Repeat("ab el ", line.Length / 6))]),
                 ("one word of labels", [string.Concat(Enumerable.Repeat("asp.net/", line.Length / 8))]),
             })
             {

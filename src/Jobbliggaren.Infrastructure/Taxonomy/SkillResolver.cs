@@ -66,8 +66,13 @@ internal sealed class SkillResolver(SkillTaxonomyIndex index) : ISkillResolver
         if (index.IsLabel(text))
             return index.ResolveForms(text);
 
-        // "C#", "C++" and "C" share the lexeme "c", and "Modul 2" holds both lexemes of "Modula-2".
-        return index.ResolveForms(WebAddressTokens.Remove(text, index.IsLabel))
+        // In a running text a label of several lexemes is matched by its stems, and a label of one only where
+        // it stands as written. "C#", "C++" and "C" share the lexeme "c", and "Modul 2" holds both lexemes of
+        // "Modula-2", so a label with a one-character lexeme is not matched there at all.
+        var prose = WebAddressTokens.Remove(text, index.IsLabel);
+        return index.ResolveForms(prose)
+            .Where(form => form.Lexemes.Count > 1)
+            .Concat(WrittenLabels.In(prose, index))
             .Where(form => form.Lexemes.All(lexeme => lexeme.Length > 1));
     }
 

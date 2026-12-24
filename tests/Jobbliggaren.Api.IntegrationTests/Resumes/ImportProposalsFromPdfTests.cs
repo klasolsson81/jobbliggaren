@@ -104,8 +104,7 @@ public class ImportProposalsFromPdfTests(ApiFactory factory)
 
         var (skills, occupations) = await ImportAndReadProposalsAsync(pdf, ct);
 
-        // "AV-teknik" comes from the heading's own word, which stands among the lines as any other item does.
-        skills.ShouldBe(["AV-teknik", .. ExpectedSkills, "datateknik"]);
+        skills.ShouldBe([.. ExpectedSkills, "datateknik"]);
         occupations.ShouldBe(ExpectedOccupations);
     }
 

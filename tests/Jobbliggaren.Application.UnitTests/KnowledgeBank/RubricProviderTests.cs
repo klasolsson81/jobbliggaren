@@ -33,12 +33,18 @@ public class RubricProviderTests
 
         rubric.ShouldNotBeNull();
         // The committed rubric is the v1 baseline (ADR 0074). Version is carried as
-        // DATA (RubricVersion), not a C# literal. Bumped 2.3.0 → 2.4.0 (#2466: the readers of A1,
+        // DATA (RubricVersion), not a C# literal. Bumped 2.4.0 → 2.5.0 (#2466 follow-up: C6 got its
+        // exemptTerms list, the acronyms every reader knows, and stopped reading the parts of a name
+        // written with a full stop → MINOR bump, same shape as #891: an existing criterion gains
+        // data and its verdicts change, no criterion added, no weights touched, and an asset
+        // without the field still loads; asset renamed rubric.v2.5.0.json). EVERY LATER CHANGE TO
+        // THAT LIST IS A BUMP TOO: the finding ledger is keyed by the version.
+        // Prior: 2.3.0 → 2.4.0 (#2466: the readers of A1,
         // A6, A8, A9, B4, C6 and C7 changed which CVs get which verdict, with no threshold, weight
         // or criterion touched → MINOR bump by the #2083 PR 2 ruling that a verdict-changing rule
         // change is one, taken once for all six parts so the finding ledger resets once; asset
-        // renamed rubric.v2.4.0.json; the A2 and C4 signal prose ADR 0191 deferred rides it).
-        // Prior: 2.2.0 → 2.3.0 (#890: B1 got its Fail arm + coreLeadInFailAtLeast threshold → MINOR
+        // renamed rubric.v2.4.0.json; the A2 and C4 signal prose ADR 0191 deferred rides it);
+        // 2.2.0 → 2.3.0 (#890: B1 got its Fail arm + coreLeadInFailAtLeast threshold → MINOR
         // bump, same shape as #891 — an existing criterion gains a threshold and new
         // verdict-emitting behaviour, no criterion added, no weights touched, no schema break;
         // asset renamed rubric.v2.3.0.json); 2.1.0 → 2.2.0 (#891:
@@ -50,7 +56,7 @@ public class RubricProviderTests
         //
         // THIS CHAIN IS THE LEDGER the next bump argues its magnitude from — #890's own MINOR case
         // was made by pointing at #891's entry. A stale line here is the argument, wrong.
-        rubric.Version.ShouldBe(RubricVersion.Parse("2.4.0"));
+        rubric.Version.ShouldBe(RubricVersion.Parse("2.5.0"));
 
         // The date moves WITH the version. #891's bump did, and without this pin the asset can claim
         // an effective date a week before the version existed — which is what happened here until a

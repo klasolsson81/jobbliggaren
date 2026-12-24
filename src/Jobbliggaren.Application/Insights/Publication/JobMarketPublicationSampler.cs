@@ -35,17 +35,18 @@ public sealed partial class JobMarketPublicationSampler(
 {
     private JobMarketPublication? _published;
 
-    public JobMarketPublication? Current =>
-        Volatile.Read(ref _published) is { } published
-        && clock.UtcNow - published.Insights.ComputedAt <= JobMarketPublicationLimits.MaxAge
-            ? published
-            : null;
+    public JobMarketPublication? Current => ServedAt(clock.UtcNow);
 
-    /// <summary>Does nothing when the newest daily count is already published.</summary>
+    /// <summary>
+    /// Counts when nothing can be served, when a new week has closed, or when the daily count has not been made. Otherwise
+    /// it does nothing.
+    /// </summary>
     public async Task SampleAsync(CancellationToken cancellationToken)
     {
         var now = clock.UtcNow;
-        if (Volatile.Read(ref _published) is { } published
+        var weeks = InsightWeeks.NewestCompleteAt(now, calendar);
+        if (ServedAt(now) is { } published
+            && published.Insights.Weeks[^1] == weeks[^1]
             && published.Insights.ComputedAt >= JobMarketPublicationLimits.NewestDailyCount(now))
         {
             return;
@@ -59,7 +60,6 @@ public sealed partial class JobMarketPublicationSampler(
             return;
         }
 
-        var weeks = InsightWeeks.NewestCompleteAt(now, calendar);
         var counts = new List<NewAdCount>();
         await using (var scope = scopes.CreateAsyncScope())
         {
@@ -73,6 +73,14 @@ public sealed partial class JobMarketPublicationSampler(
 
         LogPublished(logger, weeks.Count, publication.OccupationGroupCounts.Count);
     }
+
+    // Both edges: with the upper one alone, a clock that stepped back would keep old figures alive.
+    private JobMarketPublication? ServedAt(DateTimeOffset now) =>
+        Volatile.Read(ref _published) is { } published
+        && now - published.Insights.ComputedAt <= JobMarketPublicationLimits.MaxAge
+        && published.Insights.ComputedAt <= now + JobMarketPublicationLimits.FutureTolerance
+            ? published
+            : null;
 
     private async Task<IReadOnlyList<NewAdCount>> CountAsync(
         IAppDbContext db, int week, InsightWeekDto dates, CancellationToken cancellationToken)

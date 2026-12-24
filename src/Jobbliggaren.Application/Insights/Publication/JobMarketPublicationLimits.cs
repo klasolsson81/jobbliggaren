@@ -7,13 +7,16 @@ public static class JobMarketPublicationLimits
     public static readonly TimeSpan CheckInterval = TimeSpan.FromMinutes(5);
 
     /// <summary>
-    /// The daily count, in UTC: after the 02:00 import of the whole source and its hour, so a week that closed at Swedish
-    /// midnight on Monday is published complete the same morning.
+    /// The daily count, in UTC: after the 02:00 import of the whole source and its hour. A week is published as soon as it
+    /// has closed at Swedish midnight on Monday, and this count adds what the import brought in late the same morning.
     /// </summary>
     public static readonly TimeOnly DailyAt = new(4, 10);
 
-    /// <summary>The oldest publication that is served. After a week without a count the newest complete week is missing.</summary>
-    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(7);
+    /// <summary>The oldest publication that is served. By then at least one newer week has closed.</summary>
+    public static readonly TimeSpan MaxAge = TimeSpan.FromDays(8);
+
+    /// <summary>How far ahead of the clock a publication may be stamped and still count, for a clock that stepped back.</summary>
+    public static readonly TimeSpan FutureTolerance = TimeSpan.FromSeconds(5);
 
     /// <summary>The newest daily count time that has passed at <paramref name="now"/>.</summary>
     public static DateTimeOffset NewestDailyCount(DateTimeOffset now)

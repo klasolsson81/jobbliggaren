@@ -1,6 +1,7 @@
 # The job market figures on /insikter (#2485, ADR 0211)
 
-The Api counts the figures when it starts and daily at 04:10 UTC, and holds them in memory. Nothing is stored, and there is
+The Api counts the figures when it starts, when a week has closed (Monday 00:00 in Sweden) and daily at 04:10 UTC. It
+holds them in memory. Nothing is stored, and there is
 nothing to back up or migrate.
 
 | Address | Answer |
@@ -47,4 +48,4 @@ If it lasts, look in the Api's log:
 | 5912 | the taxonomy table was empty when the Api read it. The taxonomy is read once per process: check the seeding, then restart the Api |
 | 6402 | a count failed, with the type of the error. It is tried again after five minutes |
 
-After seven days without a successful count, the last figures are no longer served.
+After eight days without a successful count, the last figures are no longer served.

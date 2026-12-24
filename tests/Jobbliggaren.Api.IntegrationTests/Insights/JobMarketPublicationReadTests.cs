@@ -162,6 +162,57 @@ public sealed class JobMarketPublicationReadTests(SharedPostgresFixture postgres
     }
 
     [Fact]
+    public async Task Sample_ANewSwedishMonday_IsCountedAtOnce()
+    {
+        await AddAsync(Ads(20, NewestWeek));
+        await AddAsync(Ads(13, NewestWeek.AddDays(7)));
+        var sampler = Sampler();
+        _clock.UtcNow = NewestWeek.AddDays(14).AddSeconds(-1);
+        await sampler.SampleAsync(Ct);
+        sampler.Current.ShouldNotBeNull().Insights.Weeks[^1].IsoWeek.ShouldBe(51);
+
+        _clock.UtcNow = NewestWeek.AddDays(14);
+        await sampler.SampleAsync(Ct);
+
+        var insights = sampler.Current.ShouldNotBeNull().Insights;
+        insights.Weeks[^1].IsoWeek.ShouldBe(52);
+        insights.National.Weekly[^1].NewAds.Value.ShouldBe(13);
+    }
+
+    [Fact]
+    public async Task Current_AStampAheadOfTheClock_IsServedOnlyWithinTheTolerance_AndIsCountedAgain()
+    {
+        await AddAsync(Ads(20, NewestWeek));
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        var ahead = sampler.Current.ShouldNotBeNull();
+
+        _clock.UtcNow = Now - JobMarketPublicationLimits.FutureTolerance;
+        sampler.Current.ShouldBeSameAs(ahead);
+        _clock.UtcNow = _clock.UtcNow.AddSeconds(-1);
+        sampler.Current.ShouldBeNull();
+
+        await sampler.SampleAsync(Ct);
+        sampler.Current.ShouldNotBeNull().Insights.ComputedAt.ShouldBe(_clock.UtcNow.UtcDateTime);
+    }
+
+    [Fact]
+    public async Task Sample_ACountThatFails_KeepsThePublicationThatWasThere()
+    {
+        await AddAsync(Ads(20, NewestWeek));
+        var sampler = Sampler();
+        await sampler.SampleAsync(Ct);
+        var good = sampler.Current.ShouldNotBeNull();
+        _clock.UtcNow = Now.AddDays(1);
+
+        using var cancelled = new CancellationTokenSource();
+        await cancelled.CancelAsync();
+        await Should.ThrowAsync<OperationCanceledException>(() => sampler.SampleAsync(cancelled.Token));
+
+        sampler.Current.ShouldBeSameAs(good);
+    }
+
+    [Fact]
     public async Task TheRunbooksQuery_CountsWhatIsPublished()
     {
         await AddAMixedMarketAsync();

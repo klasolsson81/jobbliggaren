@@ -28,9 +28,11 @@ or archived.
    count of 1 to 9, the published numbers add nothing to what the labels say: no narrower range, and no sign that a group of
    hidden cells holds fewer than ten together. When a number stands in the way, the path that hides the fewest ads is
    withheld.
-5. **The Api counts and holds the result in memory**, as it does the listed ads: when it starts, then daily at 04:10 UTC
-   after the night's import. A failed count keeps the previous figures and is tried again after five minutes. Figures older
-   than seven days are not served. Nothing published is a 503, never a 404 or zeros.
+5. **The Api counts and holds the result in memory**, as it does the listed ads (ADR 0174). A check every five minutes
+   counts when nothing is published, when a new Swedish Monday has closed a week, and daily at 04:10 UTC, after the night's
+   import. The start of the Api does not wait for it. A failed count keeps the previous figures and is tried again at the
+   next check. Figures older than eight days, or stamped ahead of the clock, are not served. Nothing published is a 503 with
+   `Retry-After`, never a 404 or zeros.
 6. **The true counts never leave the call that read them.** They are not kept, logged or returned.
 
 ## Consequences
@@ -39,11 +41,13 @@ or archived.
 - Checking one sum at a time ("a row that hides one cell must hide two") is not enough. A hidden cell that alone joins two
   groups of hidden cells is the difference of their sums, and two cells labelled "under ten" that add up to 18 are both 9.
   The tests hold both cases.
+- Counted on the production database on 2026-12-24: 11,000 to 13,000 new ads a week, and in the period 1,069 län × group
+  cells of at least ten against 3,606 of 1 to 9. The rule works mostly in that table.
 - The stronger rule costs little. In a simulation with 22 län rows, 401 groups and 4,000 to 15,000 ads a week, no national,
   weekly or remote number was withheld, and at most 3 national group counts and 12 of about 1,000 län × group counts. At 1,500
   ads a week, 16 of 247 län-week numbers and 2 of 22 län totals were.
-- A release counts again, so an old week can move by a few ads when the source imported late or corrected an ad. The page shows
-  when the figures were counted.
+- Every release restarts the Api, so it counts again. A past week can therefore move by a few ads within a day, when the
+  source imported late or corrected an ad. `computedAt` is the stamp that tells two versions apart, and the page shows it.
 - **What the floor does not cover.** A reader who saves every day's figures can compare them, and a late import or a
   correction can move a cell across ten. A reader who knows the algorithm can reason about why a certain cell was withheld.
   Other public pages show counts of open ads, which are another measure and are not weighed here. A zero is not protected:

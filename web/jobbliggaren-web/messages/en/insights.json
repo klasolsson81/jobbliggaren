@@ -5,7 +5,7 @@
   },
   "title": "The job market in figures",
   "lede": "New ads in Platsbanken per week, county and occupation.",
-  "scope": "The figures cover {weeks}, {dates}. They were computed on {date} at {time}.",
+  "scope": "The page shows {weeks}, {dates}. The figures were computed on {date} at {time}.",
   "contents": "On this page",
   "week": "week {week}",
   "weekWithYear": "week {week} of {year}",
@@ -22,7 +22,8 @@
     "source": "Source",
     "sourceName": "Platsbanken, Arbetsförmedlingen",
     "periodValue": "{weeks}, {dates}",
-    "file": "Download"
+    "file": "Download",
+    "license": "CC BY 4.0"
   },
   "weekly": {
     "heading": "New ads per week",
@@ -39,16 +40,18 @@
     "changeFrom": "from {previous}",
     "unspecified": "No county given",
     "national": "Whole country",
-    "method": "The ad is counted in the county it names. The file has all {count} weeks.",
-    "file": "New ads per county and week (CSV)"
+    "method": "The ad is counted in the county it names. The file has all {count} weeks: {weeks}, {dates}.",
+    "file": "New ads per county and week (CSV)",
+    "hidden": "“Not shown” and “–” mean that a figure is hidden, so that a number under 10 cannot be worked out."
   },
   "occupations": {
     "heading": "Occupations with the most new ads",
     "nationalHeading": "Whole country",
     "regionsHeading": "Per county",
-    "empty": "There are no occupations to show for the period.",
+    "empty": "No occupation had at least 10 new ads in the period.",
     "method": "The occupations are Arbetsförmedlingen's occupation groups. Each list has at most ten, and only occupations with at least 10 new ads in the period. The links go to the ads that are open now, so the number there is a different one.",
-    "file": "New ads per county and occupation (CSV)"
+    "file": "New ads per county and occupation (CSV)",
+    "period": "New ads in {weeks}, {dates}."
   },
   "remote": {
     "heading": "Share of remote jobs",
@@ -63,11 +66,11 @@
     "items": {
       "ad": {
         "term": "New ad",
-        "text": "An ad published in Platsbanken during the week. An ad is not a position: it can hold several."
+        "text": "An ad published in Platsbanken during the week."
       },
       "weeks": {
         "term": "Weeks",
-        "text": "Monday to Sunday, Swedish time. The page shows {count} complete weeks. The period is the last {periodCount} of them, {period}."
+        "text": "Monday to Sunday, Swedish time. The weekly figures cover {count} complete weeks. Counties and occupations are totals for the newest {periodCount}, {period}."
       },
       "revised": {
         "term": "Changes",
@@ -75,15 +78,11 @@
       },
       "small": {
         "term": "Small numbers",
-        "text": "A number under 10 reads “fewer than 10”. “Not shown” is a number of at least 10 that is hidden so that a small number cannot be worked out from a total."
-      },
-      "employers": {
-        "term": "Employers",
-        "text": "Nothing is counted per employer."
+        "text": "A number under 10 reads “fewer than 10”. Sometimes a larger number is hidden too, and then it reads “not shown”."
       },
       "code": {
         "term": "Computation",
-        "text": "A program computes the figures, never AI. <query>See the query behind them</query>."
+        "text": "The figures are computed with a database query. <query>See how it is written (GitHub)</query>."
       },
       "source": {
         "term": "Source",
@@ -93,8 +92,8 @@
   },
   "use": {
     "heading": "Use the figures",
-    "terms": "You may use the figures freely if you name Jobbliggaren as the source (<license>CC BY 4.0</license>).",
-    "citeLabel": "Write the source like this:",
-    "cite": "Source: Jobbliggaren, jobbliggaren.se/insikter"
-  }
+    "terms": "You may use the figures freely (<license>CC BY 4.0</license>). Name the source like this:",
+    "cite": "Source: Jobbliggaren, based on ads from Platsbanken. jobbliggaren.se/insikter, {date}"
+  },
+  "csvUnavailable": "The file could not be fetched. Try again in a moment."
 }

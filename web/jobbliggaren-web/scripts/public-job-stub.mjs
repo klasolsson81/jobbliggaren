@@ -446,13 +446,13 @@ export const INSIGHTS_CSV_FIGURES = {
   "nya-annonser-per-yrke.csv": "new-ads-by-region-and-occupation-group",
   "andel-distansjobb.csv": "remote-share-by-week",
 };
-/** How the stub answers the job market figures and their files; a check sets it, and the checks reset it to "ok". */
-export const insights = { mode: "ok" };
+/** How the stub answers the job market figures and their files, and with which; the checks reset the mode to "ok". */
+export const insights = { mode: "ok", answer: INSIGHTS };
 
 function answerInsights(url, res, send) {
   if (insights.mode === "unavailable") return send(503, "", { "retry-after": "60" });
   if (insights.mode !== "ok") return send(500, "{}");
-  if (url.pathname === "/api/v1/insights/job-market") return send(200, JSON.stringify(INSIGHTS));
+  if (url.pathname === "/api/v1/insights/job-market") return send(200, JSON.stringify(insights.answer));
   const figure = url.pathname.slice("/api/v1/insights/job-market/csv/".length);
   if (!Object.values(INSIGHTS_CSV_FIGURES).includes(figure)) return send(404, "{}");
   return res.writeHead(200, { "content-type": "text/csv; charset=utf-8" }).end(INSIGHTS_CSV);

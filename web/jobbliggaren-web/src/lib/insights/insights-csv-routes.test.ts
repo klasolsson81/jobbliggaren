@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { createTranslator } from "next-intl";
+import sv from "../../../messages/sv";
 import type { InsightsCsvResult } from "@/lib/api/job-market-insights";
 import { INSIGHTS_CSV_FILES, INSIGHTS_FIGURES, occupationAdsHref } from "./insights-urls";
 import { parsePublicCatalogueParams } from "@/lib/job-ads/public-catalogue-url";
@@ -6,6 +8,11 @@ import { parsePublicCatalogueParams } from "@/lib/job-ads/public-catalogue-url";
 const getInsightsCsv = vi.fn<(figure: string, forwarded: Record<string, string>) => Promise<InsightsCsvResult>>();
 vi.mock("@/lib/api/job-market-insights", () => ({
   getInsightsCsv: (figure: string, forwarded: Record<string, string>) => getInsightsCsv(figure, forwarded),
+}));
+
+vi.mock("next-intl/server", () => ({
+  getTranslations: async (namespace: string) =>
+    createTranslator({ locale: "sv", messages: sv as never, namespace: namespace as never }),
 }));
 
 type RouteModule = { GET: (request: Request) => Promise<Response> };
@@ -43,7 +50,9 @@ describe("the CSV files under /insikter (#2485)", () => {
     expect(outage.status).toBe(503);
     expect(outage.headers.get("retry-after")).toBe("60");
     expect(outage.headers.get("x-robots-tag")).toBe("noindex");
-    expect(await outage.text()).toBe("");
+    expect(outage.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(outage.headers.get("content-disposition")).toBeNull();
+    expect(await outage.text()).toBe("Filen kunde inte hämtas. Försök igen om en stund.");
   });
 });
 

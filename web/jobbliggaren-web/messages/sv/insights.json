@@ -5,7 +5,7 @@
   },
   "title": "Jobbmarknaden i siffror",
   "lede": "Nya annonser i Platsbanken per vecka, län och yrke.",
-  "scope": "Siffrorna gäller {weeks}, {dates}. De räknades fram {date} kl. {time}.",
+  "scope": "Sidan visar {weeks}, {dates}. Siffrorna räknades fram {date} kl. {time}.",
   "contents": "På sidan",
   "week": "vecka {week}",
   "weekWithYear": "vecka {week} {year}",
@@ -22,7 +22,8 @@
     "source": "Källa",
     "sourceName": "Platsbanken, Arbetsförmedlingen",
     "periodValue": "{weeks}, {dates}",
-    "file": "Ladda ner"
+    "file": "Ladda ner",
+    "license": "CC BY 4.0"
   },
   "weekly": {
     "heading": "Nya annonser per vecka",
@@ -39,16 +40,18 @@
     "changeFrom": "från {previous}",
     "unspecified": "Inget län angivet",
     "national": "Hela landet",
-    "method": "Annonsen räknas i det län som anges i annonsen. Filen har alla {count} veckor.",
-    "file": "Nya annonser per län och vecka (CSV)"
+    "method": "Annonsen räknas i det län som anges i annonsen. Filen har alla {count} veckor: {weeks}, {dates}.",
+    "file": "Nya annonser per län och vecka (CSV)",
+    "hidden": "”Visas inte” och ”–” betyder att en siffra är dold, så att ett antal under 10 inte går att räkna ut."
   },
   "occupations": {
     "heading": "Yrken med flest nya annonser",
     "nationalHeading": "Hela landet",
     "regionsHeading": "Per län",
-    "empty": "Det finns inga yrken att visa för perioden.",
+    "empty": "Inget yrke hade minst 10 nya annonser under perioden.",
     "method": "Yrkena är Arbetsförmedlingens yrkesgrupper. Varje lista har högst tio, och bara yrken med minst 10 nya annonser under perioden. Länkarna går till annonserna som är öppna nu, så antalet där är ett annat.",
-    "file": "Nya annonser per län och yrke (CSV)"
+    "file": "Nya annonser per län och yrke (CSV)",
+    "period": "Nya annonser {weeks}, {dates}."
   },
   "remote": {
     "heading": "Andel distansjobb",
@@ -63,11 +66,11 @@
     "items": {
       "ad": {
         "term": "Ny annons",
-        "text": "En annons som publicerades i Platsbanken under veckan. En annons är inte en tjänst: den kan gälla flera."
+        "text": "En annons som publicerades i Platsbanken under veckan."
       },
       "weeks": {
         "term": "Veckor",
-        "text": "Måndag till söndag, svensk tid. Sidan visar {count} hela veckor. Perioden är de {periodCount} sista av dem, {period}."
+        "text": "Måndag till söndag, svensk tid. Siffrorna per vecka gäller {count} hela veckor. Län och yrken summeras över de {periodCount} nyaste, {period}."
       },
       "revised": {
         "term": "Ändringar",
@@ -75,15 +78,11 @@
       },
       "small": {
         "term": "Små antal",
-        "text": "Ett antal under 10 skrivs ”färre än 10”. ”Visas inte” är ett antal på minst 10 som döljs så att ett litet antal inte går att räkna ut från en summa."
-      },
-      "employers": {
-        "term": "Arbetsgivare",
-        "text": "Inget räknas per arbetsgivare."
+        "text": "Ett antal under 10 skrivs ”färre än 10”. Ibland döljs även ett större antal, och då står det ”visas inte”."
       },
       "code": {
         "term": "Uträkning",
-        "text": "Ett program räknar fram siffrorna, aldrig AI. <query>Se frågan som räknar fram dem</query>."
+        "text": "Siffrorna räknas fram med en databasfråga. <query>Se hur den är skriven (GitHub, på engelska)</query>."
       },
       "source": {
         "term": "Källa",
@@ -93,8 +92,8 @@
   },
   "use": {
     "heading": "Använd siffrorna",
-    "terms": "Du får använda siffrorna fritt om du anger Jobbliggaren som källa (<license>CC BY 4.0</license>).",
-    "citeLabel": "Skriv källan så här:",
-    "cite": "Källa: Jobbliggaren, jobbliggaren.se/insikter"
-  }
+    "terms": "Du får använda siffrorna fritt (<license>CC BY 4.0</license>). Ange källan så här:",
+    "cite": "Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, {date}"
+  },
+  "csvUnavailable": "Filen kunde inte hämtas. Försök igen om en stund."
 }

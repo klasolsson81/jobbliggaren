@@ -20,7 +20,7 @@
 .method { margin: 16px 0 0; max-width: 68ch; text-wrap: pretty; font-size: var(--text-body); color: var(--jp-ink-1); }
 .facts { display: flex; flex-wrap: wrap; gap: 8px 40px; margin: 16px 0 0; font-size: var(--text-body-sm); }
 .facts dt { color: var(--jp-ink-2); }
-.facts dd { display: flex; align-items: center; min-height: 32px; margin: 0; color: var(--jp-ink-1); }
+.facts dd { display: flex; flex-wrap: wrap; align-items: center; column-gap: 16px; min-height: 32px; margin: 0; color: var(--jp-ink-1); }
 
 .bar { display: block; border-radius: var(--jp-r-sm); background: var(--jp-accent-500); }
 .state { font-size: var(--text-body-sm); color: var(--jp-ink-2); }
@@ -36,22 +36,26 @@
 .weekNumber { font-size: var(--text-body-sm); color: var(--jp-ink-1); }
 .weekDate { font-size: var(--text-caption); color: var(--jp-ink-2); }
 
-/* Län */
+/* Län. The column headings are sans, not DESIGN.md §4's mono capitals: they hold week numbers and dates, and §4 never
+   sets a number the reader needs in mono. */
 .regions { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: var(--text-body); font-variant-numeric: tabular-nums; }
 .regions th, .regions td { padding: 10px 12px; border-bottom: 1px solid var(--jp-border); text-align: right; font-weight: var(--jp-fw-regular); color: var(--jp-ink-1); }
 .regions tr > :first-child { padding-left: 0; text-align: left; }
-.regions tr > :last-child { width: 40%; padding-right: 0; }
+.regions tr > :last-child { width: 40%; padding-left: 40px; padding-right: 0; text-align: left; }
 .regions thead th { border-bottom: 1px solid var(--jp-border-strong); vertical-align: bottom; font-size: var(--text-body-sm); font-weight: var(--jp-fw-semibold); }
 .regions thead th::first-letter { text-transform: uppercase; }
 .regions tfoot th, .regions tfoot td { border-top: 1px solid var(--jp-border-strong); border-bottom: 0; font-weight: var(--jp-fw-bold); }
-.changeFrom { font-weight: var(--jp-fw-regular); }
-.periodCell { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
-/* The number's room is fixed, so every bar is drawn on the same scale. */
+.changeFrom, .columnDates { font-weight: var(--jp-fw-regular); }
+.columnDates { display: block; color: var(--jp-ink-2); }
+.periodCell { display: flex; align-items: center; gap: 16px; }
+/* The number's room is fixed, so every bar starts on one line. A hidden cell's words may be wider: it has no bar. */
 .periodBar { flex: 1; }
-.periodValue { flex: 0 0 92px; }
+.periodValue { flex: none; min-width: 56px; text-align: right; }
+.note { margin: 12px 0 0; max-width: 68ch; text-wrap: pretty; font-size: var(--text-body-sm); color: var(--jp-ink-1); }
 .periodBar .bar, .groupBar .bar { width: calc(var(--share) * 100%); min-width: 2px; height: 8px; }
 
 /* Occupations */
+.period { margin: 8px 0 0; font-size: var(--text-body); color: var(--jp-ink-1); }
 .groups { margin: 0; padding: 0; list-style: none; font-size: var(--text-body); font-variant-numeric: tabular-nums; color: var(--jp-ink-1); }
 .group, .groupWithBar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 16px; min-height: 40px; padding: 6px 0; border-bottom: 1px solid var(--jp-border-soft); }
 .groupWithBar { grid-template-columns: minmax(0, 1fr) 40% 64px; }
@@ -88,9 +92,12 @@
 
   .regions { font-size: var(--text-body-sm); }
   .regions th, .regions td { padding: 10px 6px; }
-  .regions tr > :last-child { width: auto; }
+  .regions tr > :last-child { width: auto; padding-left: 6px; text-align: right; }
+  /* No room for dates in a narrow column; the period under the table has them. */
+  .columnDates { display: none; }
+  .periodCell { justify-content: flex-end; }
   .periodBar { display: none; }
-  .periodValue { flex-basis: auto; }
+  .periodValue { min-width: 0; }
 
   .groupWithBar { grid-template-columns: minmax(0, 1fr) auto; }
   .groupBar { grid-column: 1 / -1; grid-row: 2; }

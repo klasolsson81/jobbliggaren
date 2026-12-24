@@ -20,8 +20,8 @@ vi.mock("@/lib/api/job-market-insights", () => ({ getJobMarketInsights: () => ge
 
 import InsightsPage, { generateMetadata } from "./insikter/page";
 
-/** The grouping and the percent sign take a no-break space; the assertions below are written with a plain one. */
-const plain = (node: Element | null) => (node?.textContent ?? "").replace(/[\u00A0\u202F]/g, " ").replace(/\s+/g, " ").trim();
+/** Numbers and dates take no-break characters; the assertions below are written with plain spaces. */
+const plain = (node: Element | null) => (node?.textContent ?? "").replace(/\u2060/g, "").replace(/[\u00A0\u202F]/g, " ").replace(/\s+/g, " ").trim();
 
 async function renderPage(change: (insights: JobMarketInsights) => void = () => {}) {
   const insights = jobMarketInsightsFixture();
@@ -42,7 +42,7 @@ describe("/insikter (#2485)", () => {
   it("states the window with dates, and when the figures were computed in Swedish time", async () => {
     await renderPage();
     expect(plain(screen.getByRole("main"))).toContain(
-      "Siffrorna gäller vecka 40 till 51, 28 sep.–20 dec. 2026. De räknades fram 24 dec. 2026 kl. 04:40."
+      "Sidan visar vecka 40 till 51, 28 sep.–20 dec. 2026. Siffrorna räknades fram 24 dec. 2026 kl. 04:40."
     );
   });
 
@@ -50,7 +50,7 @@ describe("/insikter (#2485)", () => {
     await renderPage();
     const figures = [
       ["Nya annonser per vecka", INSIGHTS_CSV_FILES["new-ads-by-week"], "vecka 40 till 51, 28 sep.–20 dec. 2026"],
-      ["Nya annonser per län", INSIGHTS_CSV_FILES["new-ads-by-region-and-week"], "vecka 40 till 51, 28 sep.–20 dec. 2026"],
+      ["Nya annonser per län", INSIGHTS_CSV_FILES["new-ads-by-region-and-week"], "vecka 48 till 51, 23 nov.–20 dec. 2026"],
       ["Yrken med flest nya annonser", INSIGHTS_CSV_FILES["new-ads-by-region-and-occupation-group"], "vecka 48 till 51, 23 nov.–20 dec. 2026"],
       ["Andel distansjobb", INSIGHTS_CSV_FILES["remote-share-by-week"], "vecka 40 till 51, 28 sep.–20 dec. 2026"],
     ] as const;
@@ -58,7 +58,32 @@ describe("/insikter (#2485)", () => {
       const facts = within(section(name)).getAllByRole("definition").map(plain);
       expect(facts.slice(0, 2), name).toEqual([period, "Platsbanken, Arbetsförmedlingen"]);
       expect(within(section(name)).getByRole("link", { name: /\(CSV\)$/ })).toHaveAttribute("href", `/insikter/${file}`);
+      expect(within(section(name)).getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute("href", "#anvand");
     }
+  });
+
+  it("dates the län columns, says what the län file holds, and dates the occupations before their lists", async () => {
+    await renderPage();
+    const headings = screen.getAllByRole("columnheader").map(plain);
+    expect(headings).toEqual([
+      "Län",
+      "vecka 51 14–20 dec. 2026",
+      "Ändring från vecka 50",
+      "vecka 48 till 51 23 nov.–20 dec. 2026",
+    ]);
+    expect(plain(section("Nya annonser per län"))).toContain(
+      "Filen har alla 12 veckor: vecka 40 till 51, 28 sep.–20 dec. 2026."
+    );
+    expect(plain(section("Yrken med flest nya annonser"))).toMatch(
+      /^Yrken med flest nya annonserNya annonser vecka 48 till 51, 23 nov\.–20 dec\. 2026\.Hela landet/
+    );
+  });
+
+  it("never breaks a date, a range or a time across lines", async () => {
+    await renderPage();
+    const text = screen.getByRole("main").textContent!;
+    expect(text).toContain("28\u00A0sep.–\u206020\u00A0dec.\u00A02026");
+    expect(text).toContain("24\u00A0dec.\u00A02026 kl.\u00A004:40");
   });
 
   it("shows every week's number as text, with the newest week and its change in words", async () => {
@@ -93,6 +118,17 @@ describe("/insikter (#2485)", () => {
     await renderPage();
     expect(cells("Gotlands län")).toEqual(["färre än 10", "–går inte att räkna ut", "visas inte"]);
     expect(cells("Inget län angivet")).toEqual(["visas inte", "–går inte att räkna ut", "800"]);
+    expect(plain(section("Nya annonser per län"))).toContain("”Visas inte” och ”–” betyder att en siffra är dold");
+  });
+
+  it("explains no hidden number when the table has none", async () => {
+    await renderPage((i) => {
+      for (const row of [i.regions[0]!, i.unspecifiedRegion]) {
+        row.weekly = i.regions[1]!.weekly;
+        row.period = exactly(800);
+      }
+    });
+    expect(plain(section("Nya annonser per län"))).not.toMatch(/betyder|visas inte/i);
   });
 
   it("draws no bar, share or change for a national week that is not exact", async () => {
@@ -142,7 +178,7 @@ describe("/insikter (#2485)", () => {
     const folded = [...document.querySelectorAll("details")];
     expect(folded.map((d) => d.querySelector("summary")?.textContent)).toEqual(["Gotlands län", "Stockholms län", "Skåne län"]);
     expect(folded.every((d) => !d.open)).toBe(true);
-    expect(folded[0]).toHaveTextContent("Det finns inga yrken att visa för perioden.");
+    expect(folded[0]).toHaveTextContent("Inget yrke hade minst 10 nya annonser under perioden.");
     expect(folded[1]).toHaveTextContent("790");
   });
 
@@ -157,19 +193,19 @@ describe("/insikter (#2485)", () => {
       });
       i.period = { startDate: i.weeks[8]!.startDate, endDate: i.weeks[11]!.endDate, weekCount: 4 };
     });
-    expect(screen.getByRole("columnheader", { name: "vecka 52 2026 till vecka 2 2027" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: /^vecka 52 2026 till vecka 2 2027/ })).toBeInTheDocument();
   });
 
   it("links to the query, the source and the licence", async () => {
     await renderPage();
-    expect(within(section("Så räknar vi")).getByRole("link", { name: "Se frågan som räknar fram dem" })).toHaveAttribute(
+    expect(within(section("Så räknar vi")).getByRole("link", { name: "Se hur den är skriven (GitHub, på engelska)" })).toHaveAttribute(
       "href",
       "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter.md"
     );
     expect(plain(section("Använd siffrorna"))).toContain(
-      "Du får använda siffrorna fritt om du anger Jobbliggaren som källa (CC BY 4.0)."
+      "Du får använda siffrorna fritt (CC BY 4.0). Ange källan så här:"
     );
-    expect(plain(section("Använd siffrorna"))).toContain("Källa: Jobbliggaren, jobbliggaren.se/insikter");
+    expect(plain(section("Använd siffrorna"))).toContain("Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, 24 dec. 2026");
   });
 
   it("carries one Dataset with the contract's dates, the licence and the four files, and no count", async () => {

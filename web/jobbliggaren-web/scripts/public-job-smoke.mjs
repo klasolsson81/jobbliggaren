@@ -1084,7 +1084,8 @@ try {
         const outage = await get(origin, `/insikter/${file}`);
         assert.equal(outage.status, 503);
         assert.equal(outage.headers.get("retry-after"), "60");
-        assert.equal(outage.body, "");
+        assert.equal(outage.headers.get("content-type"), "text/plain; charset=utf-8");
+        assert.equal(outage.body, "Filen kunde inte hämtas. Försök igen om en stund.");
       } finally {
         insights.mode = "ok";
       }

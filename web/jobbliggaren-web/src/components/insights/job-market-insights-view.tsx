@@ -27,13 +27,18 @@ function differenceOf(now: InsightsCell, before: InsightsCell): number | null {
   return current === null || previous === null ? null : current - previous;
 }
 
+/** A date, a range or a time never breaks across lines: its spaces hold, and a word joiner follows the range's dash. */
+const unbroken = (text: string) => text.replace(/[ \u2009]/g, "\u00A0").replace(/–/g, "–\u2060");
+
 /** The texts the figures share, in the active locale. */
 function useInsightsText() {
   const t = useTranslations("insights");
   const format = useFormatter();
 
   const dates = (startDate: string, endDate: string) =>
-    format.dateTimeRange(new Date(startDate), new Date(endDate), { day: "numeric", month: "short", year: "numeric" });
+    unbroken(
+      format.dateTimeRange(new Date(startDate), new Date(endDate), { day: "numeric", month: "short", year: "numeric" })
+    );
   const week = ({ isoWeek }: InsightsWeek) => t("week", { week: String(isoWeek) });
   const weekSpan = (from: InsightsWeek, to: InsightsWeek) => {
     if (from === to) return week(to);
@@ -57,13 +62,13 @@ function useInsightsText() {
       format.number(value, { style: "percent", minimumFractionDigits: 1, maximumFractionDigits: 1 }),
     dayAndMonth: (date: string) => format.dateTime(new Date(date), { day: "numeric", month: "short" }),
     computedAt: (instant: string) => ({
-      date: formatDate(format, instant) ?? "",
+      date: unbroken(formatDate(format, instant) ?? ""),
       time: formatTime(format, new Date(instant)),
     }),
   };
 }
 
-/** One figure: its heading, what it shows, its method, and its period, source and file. */
+/** One figure: its heading, what it shows, its method, and its period, source and file. `period` is what is shown. */
 function Figure({
   id,
   heading,
@@ -100,6 +105,7 @@ function Figure({
           <dt>{t("file")}</dt>
           <dd>
             <a href={insightsCsvHref(file.figure)}>{file.label}</a>
+            <a href="#anvand">{t("license")}</a>
           </dd>
         </div>
       </dl>
@@ -127,10 +133,9 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
   };
   const periodWeeks = text.weekSpan(weeks.at(-insights.period.weekCount)!, lastWeek);
   const windowText = t("facts.periodValue", window);
-  const periodText = t("facts.periodValue", {
-    weeks: periodWeeks,
-    dates: text.dates(insights.period.startDate, insights.period.endDate),
-  });
+  const period = { weeks: periodWeeks, dates: text.dates(insights.period.startDate, insights.period.endDate) };
+  const periodText = t("facts.periodValue", period);
+  const computedAt = text.computedAt(insights.computedAt);
   const lastWeekText = { week: text.week(lastWeek), dates: text.dates(lastWeek.startDate, lastWeek.endDate) };
 
   const chartItems = (valueOf: (index: number) => Pick<WeekChartItem, "value" | "text">): WeekChartItem[] =>
@@ -150,9 +155,14 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
 
   const half = Math.ceil(regions.length / 2);
   const highestRegion = Math.max(0, ...regions.map((region) => exact(region.period) ?? 0));
-  const regionRow = (name: string, weekly: readonly InsightsCell[], period: InsightsCell, bar: boolean) => {
+  const regionCells = [...regions, unspecifiedRegion, { weekly: national.weekly.map((week) => week.newAds), period: national.period.newAds }];
+  const hidesARegionNumber = regionCells.some(
+    ({ weekly, period: total }) =>
+      total.state === "withheld" || differenceOf(weekly.at(-1)!, weekly.at(-2)!) === null
+  );
+  const regionRow = (name: string, weekly: readonly InsightsCell[], total: InsightsCell, bar: boolean) => {
     const difference = differenceOf(weekly.at(-1)!, weekly.at(-2)!);
-    const periodValue = exact(period);
+    const totalValue = exact(total);
     return (
       <>
         <th scope="row">{name}</th>
@@ -171,14 +181,14 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
         </td>
         <td>
           <span className={styles.periodCell}>
-            {bar && periodValue !== null && highestRegion > 0 && (
+            <span className={styles.periodValue}>
+              <CellText cell={total} text={text.cell} />
+            </span>
+            {bar && totalValue !== null && highestRegion > 0 && (
               <span className={styles.periodBar}>
-                <Bar share={periodValue / highestRegion} />
+                <Bar share={totalValue / highestRegion} />
               </span>
             )}
-            <span className={styles.periodValue}>
-              <CellText cell={period} text={text.cell} />
-            </span>
           </span>
         </td>
       </>
@@ -221,7 +231,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
       </section>
 
       <div className="jp-container jp-page">
-        <p className={styles.scope}>{t("scope", { ...window, ...text.computedAt(insights.computedAt) })}</p>
+        <p className={styles.scope}>{t("scope", { ...window, ...computedAt })}</p>
         <nav aria-label={t("contents")} className={styles.contents}>
           <ul role="list">
             {contents.map(([id, label]) => (
@@ -269,8 +279,8 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
         <Figure
           id="lan"
           heading={t("regions.heading")}
-          method={t("regions.method", { count: weeks.length })}
-          period={windowText}
+          method={t("regions.method", { count: weeks.length, ...window })}
+          period={periodText}
           file={{ figure: "new-ads-by-region-and-week", label: files["new-ads-by-region-and-week"] }}
         >
           <table className={styles.regions}>
@@ -284,12 +294,16 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
             <thead>
               <tr>
                 <th scope="col">{t("regions.region")}</th>
-                <th scope="col">{text.week(lastWeek)}</th>
+                <th scope="col">
+                  {text.week(lastWeek)} <span className={styles.columnDates}>{lastWeekText.dates}</span>
+                </th>
                 <th scope="col">
                   {t("regions.change")}{" "}
                   <span className={styles.changeFrom}>{t("regions.changeFrom", { previous: text.week(previousWeek) })}</span>
                 </th>
-                <th scope="col">{periodWeeks}</th>
+                <th scope="col">
+                  {periodWeeks} <span className={styles.columnDates}>{period.dates}</span>
+                </th>
               </tr>
             </thead>
             <tbody>
@@ -309,6 +323,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
               </tr>
             </tfoot>
           </table>
+          {hidesARegionNumber && <p className={styles.note}>{t("regions.hidden")}</p>}
         </Figure>
 
         <Figure
@@ -321,6 +336,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
             label: files["new-ads-by-region-and-occupation-group"],
           }}
         >
+          <p className={styles.period}>{t("occupations.period", period)}</p>
           <h3 id="yrken-hela-landet" className={styles.subheading}>
             {t("occupations.nationalHeading")}
           </h3>
@@ -385,7 +401,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
             {t("about.heading")}
           </h2>
           <dl className={styles.about}>
-            {(["ad", "weeks", "revised", "small", "employers", "code", "source"] as const).map((item) => (
+            {(["ad", "weeks", "revised", "small", "code", "source"] as const).map((item) => (
               <div key={item}>
                 <dt>{t(`about.items.${item}.term`)}</dt>
                 <dd>
@@ -415,9 +431,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
               ),
             })}
           </p>
-          <p className={styles.method}>
-            {t("use.citeLabel")} <span className={styles.cite}>{t("use.cite")}</span>
-          </p>
+          <p className={`${styles.method} ${styles.cite}`}>{t("use.cite", { date: computedAt.date })}</p>
         </section>
       </div>
     </main>

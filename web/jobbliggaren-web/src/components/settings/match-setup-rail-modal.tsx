@@ -1288,7 +1288,7 @@ export function MatchSetupRailModal({
                   {step === STEP_MATCHNING_EPOST && (
                     <WelcomeNoticesStep
                       draft={draftNotices}
-                      followMailConsent={persistedNotices.followMailConsent}
+                      otherReportMail={persistedNotices.otherReportMail}
                       onChange={setNotice}
                     />
                   )}

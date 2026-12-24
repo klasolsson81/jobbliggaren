@@ -33,10 +33,11 @@ test.afterAll(async () => {
   await harness.stop();
 });
 
-test.beforeEach(async ({ context }) => {
+// A session of its own per test: the web server keeps a session's list of watches for a minute (ADR 0209).
+test.beforeEach(async ({ context }, testInfo) => {
   harness.reset();
   await context.addCookies([
-    { name: SESSION_COOKIE, value: SESSION_ID, url: APP_ORIGIN, secure: true, httpOnly: true, sameSite: "Strict" },
+    { name: SESSION_COOKIE, value: `${SESSION_ID}-${testInfo.testId}`, url: APP_ORIGIN, secure: true, httpOnly: true, sameSite: "Strict" },
   ]);
 });
 
@@ -358,6 +359,26 @@ for (const shape of ["one", "three"] as const) {
       await shot(page, `oversikt-${shape}-label120-${width}-light`);
     });
   }
+}
+
+// ── /foretag/branschbevakningar ──────────────────────────────────────────────────────────────────
+
+for (const width of [1280, 375] as const) {
+  test(`the list at ${width} px says which watch holds the new ads and links to them`, async ({ page }) => {
+    threeCriteria();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/foretag/branschbevakningar");
+    await settled(page);
+
+    const pill = page.locator(".jp-job--static .jp-ov-card__pill");
+    await expect(pill).toHaveCount(1);
+    await expect(pill).toHaveText("3 nya");
+    await expect(pill).toHaveAccessibleName("3 nya annonser i branschbevakningen IT-konsulter i Göteborg");
+    await expect(pill).toHaveAttribute("href", nyaHref(CRITERIA.it.id));
+    expect(await paint(pill)).toEqual(LIGHT);
+    expect((await pill.boundingBox())?.height).toBe(width === 375 ? 44 : 24);
+    await shot(page, `lista-nya-${width}-light`);
+  });
 }
 
 // ── /foretag/branschbevakningar/[id]/nya ─────────────────────────────────────────────────────────

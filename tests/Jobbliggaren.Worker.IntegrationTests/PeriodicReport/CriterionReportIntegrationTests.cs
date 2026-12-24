@@ -152,6 +152,34 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         (await StatusesAsync(userId)).ShouldBe([CompanyWatchCriterionAdHitStatus.Pending]);
     }
 
+    // The delete cascades to the claimed hits. The mail has left, so what is left of the claim must still be marked.
+    [Fact]
+    public async Task RunAsync_AWatchIsDeletedWhileTheMailIsHandedOver_TheOtherRowsAreStillMarkedSent()
+    {
+        var (userId, email) = await SeekerAsync(Now.AddDays(-2), matching: true);
+        var deleted = await WatchAsync(userId);
+        await HitAsync(deleted, "Borttagen 1", Now.AddHours(-2));
+        await HitAsync(deleted, "Borttagen 2", Now.AddHours(-2));
+        await HitAsync(await WatchAsync(userId), "Kvar", Now.AddHours(-2));
+        var matched = await AdAsync("Match");
+        await SaveAsync(db => db.UserJobAdMatches.Add(UserJobAdMatch.Create(
+            userId, matched, NotifiableMatchGrade.Strong, [], new FixedClock(Now.AddHours(-1))).Value));
+        var sender = Substitute.For<IEmailSender>();
+        sender.SendPeriodicReportEmailAsync(email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(_ => SaveAsync(db =>
+                db.CompanyWatchCriteria.Remove(db.CompanyWatchCriteria.Single(watch => watch.Id == deleted.Id))));
+
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+
+        PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
+        (await StatusesAsync(userId)).ShouldBe([CompanyWatchCriterionAdHitStatus.Sent]);
+        using var scope = fixture.Services.CreateScope();
+        var match = await scope.ServiceProvider.GetRequiredService<AppDbContext>().UserJobAdMatches.AsNoTracking()
+            .SingleAsync(row => row.UserId == userId, Ct);
+        match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        match.SentAt.ShouldBe(Now);
+    }
+
     // K10: match rows are read to leave out an ad already mailed as a match, and only while the matching consent stands.
     [Theory]
     [InlineData(false)]

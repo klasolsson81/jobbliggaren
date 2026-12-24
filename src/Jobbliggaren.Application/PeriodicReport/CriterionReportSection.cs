@@ -17,17 +17,21 @@ namespace Jobbliggaren.Application.PeriodicReport;
 internal sealed class CriterionReportSection(IAppDbContext db)
 {
     /// <summary>
-    /// Users with an unmailed hit found after their consent, on an Active ad. A superset of the users
-    /// <see cref="ReadAsync"/> has rows for: what the user has seen and the state of the watch are applied there. The
-    /// caller applies the gate.
+    /// Users with an unmailed hit found after their consent, on an Active ad, that they have not seen in the app. Those
+    /// who have seen theirs are left out here, or every run of the night would read them again. A superset of the users
+    /// <see cref="ReadAsync"/> has rows for: the outcome of the watch's last scan and the ads already mailed are applied
+    /// there. The caller applies the gate.
     /// </summary>
     public IQueryable<Guid> UsersWithRows(DateTimeOffset now) =>
         from hit in db.CompanyWatchCriterionAdHits
         join seeker in db.JobSeekers on hit.UserId equals seeker.UserId
+        join watch in db.CompanyWatchCriteria on hit.CompanyWatchCriterionId equals watch.Id
         join ad in db.JobAds on hit.JobAdId equals ad.Id
         where hit.NotificationStatus == CompanyWatchCriterionAdHitStatus.Pending
               && hit.CreatedAt >= now - PeriodicReportJob.MaxRowAge
               && hit.CreatedAt > seeker.Preferences.CriterionAdMailConsentAt
+              && hit.CreatedAt > watch.CriteriaChangedAt
+              && (watch.NewAdsSeenThrough == null || hit.CreatedAt > watch.NewAdsSeenThrough)
               && ad.Status == JobAdStatus.Active
               && (ad.ExpiresAt == null || ad.ExpiresAt >= now)
         select hit.UserId;

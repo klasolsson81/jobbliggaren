@@ -21,6 +21,7 @@ const NEW_USER = persistedNoticesFromProfile({
   matchSummaryMailEnabled: true,
   digestCadence: "Weekly",
   followedCompanyNotificationsEnabled: false,
+  criterionAdMailConsentEnabled: false,
 }).settings;
 
 const PREFS = '{"skills":[]}';
@@ -41,7 +42,13 @@ const isGrant = (write: SaveWrite) =>
   (write.control === "matchConsent" || write.control === "mailConsent") && write.value;
 
 describe("persistedNoticesFromProfile", () => {
-  it("maps each of the profile's settings and keeps row 8 apart from what a plan can write", () => {
+  // Rows 8 and 22 are read for the cadence hint alone; no plan can write them.
+  it.each([
+    { follow: false, criterion: false, other: false },
+    { follow: true, criterion: false, other: true },
+    { follow: false, criterion: true, other: true },
+    { follow: true, criterion: true, other: true },
+  ])("maps the profile's settings, with row 8 $follow and row 22 $criterion", ({ follow, criterion, other }) => {
     expect(
       persistedNoticesFromProfile({
         backgroundMatchNotificationsEnabled: true,
@@ -49,7 +56,8 @@ describe("persistedNoticesFromProfile", () => {
         topMatchMailEnabled: true,
         matchSummaryMailEnabled: false,
         digestCadence: "Daily",
-        followedCompanyNotificationsEnabled: true,
+        followedCompanyNotificationsEnabled: follow,
+        criterionAdMailConsentEnabled: criterion,
       }),
     ).toEqual({
       settings: {
@@ -59,7 +67,7 @@ describe("persistedNoticesFromProfile", () => {
         summaryMail: false,
         cadence: "Daily",
       },
-      followMailConsent: true,
+      otherReportMail: other,
     });
   });
 });

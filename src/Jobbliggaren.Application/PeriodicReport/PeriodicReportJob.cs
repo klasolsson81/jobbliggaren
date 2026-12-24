@@ -222,10 +222,32 @@ public sealed partial class PeriodicReportJob(
         }
 
         sections.MarkSent(clock);
-        await db.SaveChangesAsync(ct);
+        await SaveSentAsync(ct);
         LogSent(logger, userId, content.Matches?.Count.Total ?? 0, content.FollowedCompanies?.Count.Total ?? 0,
             content.CriterionAds?.Count.Total ?? 0);
         return Outcome.Sent;
+    }
+
+    /// <summary>
+    /// Saves the sent marks without the rows that are gone. The user may delete a watch, or withdraw the matching
+    /// consent, while the mail is handed over, and that takes claimed rows with it. The mail has left, so the other rows
+    /// must still say so. Each turn lets go of at least one row, so it ends.
+    /// </summary>
+    private async Task SaveSentAsync(CancellationToken ct)
+    {
+        while (true)
+        {
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return;
+            }
+            catch (DbUpdateConcurrencyException ex) when (ex.Entries.Count > 0)
+            {
+                foreach (var gone in ex.Entries)
+                    db.Detach(gone.Entity);
+            }
+        }
     }
 
     /// <summary>

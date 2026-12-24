@@ -86,6 +86,7 @@ const NEW_USER: Profile = {
   matchSummaryMailEnabled: true,
   digestCadence: "Weekly",
   followedCompanyNotificationsEnabled: false,
+  criterionAdMailConsentEnabled: false,
 };
 const M_ON: Partial<Profile> = { backgroundMatchNotificationsEnabled: true };
 const E_ON: Partial<Profile> = { notificationMailConsentEnabled: true };

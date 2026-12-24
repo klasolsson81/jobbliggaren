@@ -2,18 +2,20 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries.ResolveOccupationDivis
 
 /// <summary>
 /// The wire shape of <see cref="ResolveOccupationDivisionsQuery"/>. <see cref="Occupations"/> is the
-/// deriver's ranked candidate list; an empty list means the word is not an occupation the taxonomy
-/// knows, and the picker then behaves exactly as before. Several candidates are a CHOICE the user
-/// makes, never a pick the server makes for her (AGENTS.md §5 — SSYK derivation without user
-/// confirmation; ADR 0040 Beslut 4).
+/// distinct occupation groups the occupation search reached, in its order; an empty list means the word
+/// reaches no occupation the taxonomy knows, and the picker then behaves exactly as before. Several
+/// candidates are a CHOICE the user makes, never a pick the server makes for them (AGENTS.md §5 — SSYK
+/// derivation without user confirmation; ADR 0040 Beslut 4). <see cref="HitsNotShown"/> is the exact
+/// number of search hits beyond the search's own cap, so a cut list never reads as the whole one.
 /// </summary>
 public sealed record OccupationDivisionsDto(
     string Word,
-    IReadOnlyList<OccupationDivisionCandidateDto> Occupations);
+    IReadOnlyList<OccupationDivisionCandidateDto> Occupations,
+    int HitsNotShown);
 
 /// <summary>
-/// One occupation group the word resolved to, with its evidence (<see cref="MatchedOn"/> — the
-/// occupation-name label that grounded the match, explainable by design) and its profile in one of
+/// One occupation group the word reached, with its evidence (<see cref="MatchedNames"/> — every
+/// occupation-name that reached it, empty when only the group's own label did) and its profile in one of
 /// three states. The nullable members are non-null exactly under the state that has them, inherited
 /// from <c>OccupationDivisionProfile</c>. Every profiled ad is in exactly one of three places —
 /// <see cref="Divisions"/>, <see cref="BelowThresholdAdCount"/> (real huvudgrupper under the share
@@ -24,7 +26,7 @@ public sealed record OccupationDivisionsDto(
 public sealed record OccupationDivisionCandidateDto(
     string OccupationGroupConceptId,
     string Label,
-    string MatchedOn,
+    IReadOnlyList<string> MatchedNames,
     string State,
     int? TotalAds,
     IReadOnlyList<DivisionShareDto>? Divisions,

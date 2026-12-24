@@ -726,7 +726,7 @@ public sealed class RateLimitingOptions
     /// <see cref="CriterionCountPreview"/> (~1 req/400 ms client debounce while the user types) and
     /// its OWN bucket for the same reason: the picker now has two live reads, and a shared budget
     /// would let a typing burst starve the magnitude preview or the reverse (bulkhead, Nygard). The
-    /// read is a PK lookup over ~5 000 profile rows plus an in-memory deriver call with no register
+    /// read is a PK lookup over ~5 000 profile rows plus an in-memory occupation search with no register
     /// join, so it is not a <c>CompanyBrowse</c> cost class. 30/10 s riktvärde, symmetri med
     /// FacetCounts/MatchCountPreview/CriterionCountPreview; security-auditor verifierar/justerar
     /// (BLOCKING). IOptions-bundet (§5.1).

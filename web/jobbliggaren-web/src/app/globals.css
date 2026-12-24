@@ -2025,8 +2025,9 @@ a.jp-hero__quicklink:hover {
    for the touch-target floor above but carry no code, so they are not in this selector. */
 .jp-criterionrow--filtered:hover { background: var(--jp-surface-3); }
 /* #1682 — the occupation block's choice rows ("Vilket yrke menar du?"): the same hover surface as
-   the rows above. Separate bordered boxes with room around them, so the global focus ring stands. */
+   the rows above. The list scrolls (#2209), and a scroll box clips an outer ring, so it sits inside. */
 .jp-occupation__choice:hover { background: var(--jp-surface-3); }
+.jp-occupation__choice:focus-visible { outline-offset: -2px; }
 .jp-checkitem:hover { background: var(--jp-surface-3); }
 .jp-checkitem__box {
   width: 20px;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CriterionPicker } from "./criterion-picker";
 import { buildSniNodes, flattenCriterionOptions } from "@/lib/company-criteria/criterion-options";
@@ -50,7 +50,7 @@ const SYSTEMUTVECKLARE: OccupationDivisions = {
     {
       occupationGroupConceptId: "DJh5_yyF_hEM",
       label: "Mjukvaru- och systemutvecklare m.fl.",
-      matchedOn: "Systemutvecklare/Programmerare",
+      matchedNames: ["Systemutvecklare/Programmerare"],
       state: "profiled",
       totalAds: 2249,
       divisions: [
@@ -64,6 +64,7 @@ const SYSTEMUTVECKLARE: OccupationDivisions = {
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 };
 
 const SJUKSKOTERSKA: OccupationDivisions = {
@@ -72,7 +73,7 @@ const SJUKSKOTERSKA: OccupationDivisions = {
     {
       occupationGroupConceptId: "Z8ci_bBE_tmx",
       label: "Grundutbildade sjuksköterskor",
-      matchedOn: "Sjuksköterska, grundutbildad",
+      matchedNames: ["Sjuksköterska, grundutbildad"],
       state: "profiled",
       totalAds: 3317,
       divisions: [{ code: "78", adCount: 1146, sharePercent: 35 }],
@@ -85,7 +86,7 @@ const SJUKSKOTERSKA: OccupationDivisions = {
     {
       occupationGroupConceptId: "6zAR_EHM_Kwj",
       label: "Övriga specialistsjuksköterskor",
-      matchedOn: "Medicinskt ansvarig sjuksköterska",
+      matchedNames: ["Medicinskt ansvarig sjuksköterska"],
       state: "tooFewAds",
       totalAds: 12,
       divisions: null,
@@ -96,6 +97,7 @@ const SJUKSKOTERSKA: OccupationDivisions = {
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 };
 
 // A word that BOTH matches an SNI name (the leaf "Personaluthyrning") and resolves to an occupation:
@@ -106,7 +108,7 @@ const PERSONAL: OccupationDivisions = {
     {
       occupationGroupConceptId: "hr",
       label: "Personal- och HR-specialister",
-      matchedOn: "Personalspecialist",
+      matchedNames: ["Personalspecialist"],
       state: "tooFewAds",
       totalAds: 7,
       divisions: null,
@@ -117,13 +119,14 @@ const PERSONAL: OccupationDivisions = {
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 };
 
 const resolver: OccupationDivisionsResolver = async (word) => {
   if (word === "systemutvecklare") return SYSTEMUTVECKLARE;
   if (word === "sjuksköterska") return SJUKSKOTERSKA;
   if (word === "personal") return PERSONAL;
-  return { word, occupations: [] };
+  return { word, occupations: [], hitsNotShown: 0 };
 };
 
 // `null` means "no resolver", deliberately: an `undefined` argument would fall back to the default
@@ -170,7 +173,7 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     expect(screen.getAllByRole("status")).toHaveLength(1);
     // … and the same region now names the block, instead of telling the reader to clear the field.
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Inga träffar bland branscherna, men systemutvecklare är ett yrke. Svaret står nedan",
+      "Inga träffar bland branscherna, men systemutvecklare finns bland yrkena. Svaret står nedan",
     );
     expect(
       screen.getByRole("checkbox", {
@@ -190,17 +193,52 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     await screen.findByText("Personal- och HR-specialister är ett yrke, inte en bransch.", undefined, SLOW);
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "1 träff. personal är också ett yrke, se svaret nedan.",
+      "1 träff. personal finns också bland yrkena, se under listan.",
     );
-    // The SNI row is still there beside the block's honest refusal.
-    expect(
-      within(screen.getByRole("group", { name: "Branscher" })).getByRole("checkbox", {
-        name: "78200 Personaluthyrning",
-      }),
-    ).toBeInTheDocument();
+    // The SNI row is still there, and before the block: the branches are what the picker is for, and
+    // the block arriving 400 ms later must not push them down (#2209).
+    const row = within(screen.getByRole("group", { name: "Branscher" })).getByRole("checkbox", {
+      name: "78200 Personaluthyrning",
+    });
+    const block = screen.getByRole("group", { name: /är ett yrke, inte en bransch/ });
+    expect(row.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       screen.getByText("För få annonser (7) för att säga var arbetsgivarna finns."),
     ).toBeInTheDocument();
+  });
+
+  it("shows no block, and does not mention one, while the query matches more rows than the list shows", async () => {
+    const leaves = Array.from({ length: 301 }, (_, i) => ({
+      code: String(10000 + i),
+      name: `Personal ${i}`,
+    }));
+    const nodes = buildSniNodes({
+      ...REFERENCE,
+      sni: [{ code: "A", name: "Stor", divisions: [{ code: "10", name: "Stor grupp", leaves }] }],
+    });
+    const spy = vi.fn<OccupationDivisionsResolver>(resolver);
+    render(
+      <CriterionPicker
+        nodes={nodes}
+        options={flattenCriterionOptions(nodes)}
+        selected={new Set()}
+        onToggle={vi.fn()}
+        filterLabel="Sök bransch"
+        groupAria="Branscher"
+        expandAria={(name) => name}
+        collapseAria={(name) => name}
+        optionsUnavailable=""
+        resolveOccupations={spy}
+      />,
+    );
+    await userEvent.setup().type(screen.getByLabelText("Sök bransch"), "personal");
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    await act(async () => {
+      await spy.mock.results[0]!.value;
+    });
+
+    expect(screen.getByRole("status")).toHaveTextContent(/^301 träffar\. Skriv mer/);
+    expect(screen.queryByRole("group", { name: /är ett yrke/ })).not.toBeInTheDocument();
   });
 
   it("ticks a division through the picker's own onToggle, with the division's leaf codes", async () => {

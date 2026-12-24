@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
+import { occupationEvidence } from "@/components/occupation-search/occupation-evidence";
 import { CheckBox } from "./criterion-tree";
 import { cn } from "@/lib/utils";
 import { groupTriState } from "@/lib/company-criteria/criterion-selection";
@@ -27,10 +28,13 @@ import type {
  *
  * Several occupation groups for one word are a CHOICE the user makes first (AGENTS.md §5 — SSYK
  * derivation without user confirmation; ADR 0040 Beslut 4): the group names are listed, one is
- * picked, its map renders. One group skips the step. The choice is this component's own state, and
- * the picker mounts the block under `key={word}`, so a new word is a new block with no choice — the
- * reset is structural, not an effect. The floor and the share threshold are the server's; this
- * component renders the three states it is given and never a zero for "unknown".
+ * picked, its map renders. A common word (`projektledare`, `chef`) reaches tens of groups, so the list
+ * scrolls in the same capped box as the picker's own, and each row names the occupations that reached
+ * it: the group's label alone often does not hold the typed word. One group skips the step. The
+ * choice is this component's own state, and the picker mounts the block under `key={word}`, so a new
+ * word is a new block with no choice — the reset is structural, not an effect. The floor and the share
+ * threshold are the server's; this component renders the three states it is given and never a zero for
+ * "unknown".
  *
  * Not a live region, deliberately: the picker's one filter region names this block when it answers,
  * and this block appears and disappears with the typed word like the rows do.
@@ -51,6 +55,7 @@ export function OccupationDivisionBlock({
   onToggle,
 }: OccupationDivisionBlockProps) {
   const t = useTranslations("components.criterionPicker");
+  const tSearch = useTranslations("components.occupationSearch");
   const headingId = useId();
   const headingRef = useRef<HTMLParagraphElement>(null);
   const focusHeadingAfterRender = useRef(false);
@@ -81,41 +86,57 @@ export function OccupationDivisionBlock({
 
   if (active === null) {
     return (
-      // A hairline and padding below: two interaction models ("pick one", then "tick several") must
-      // not read as one list of rows, and the choice rows carry their own surface for the same reason.
-      <div
-        role="group"
-        aria-labelledby={headingId}
-        className="mb-1 flex flex-col gap-2 border-b border-border pb-3"
-      >
-        <p
-          id={headingId}
-          ref={headingRef}
-          tabIndex={-1}
-          className="text-body-sm font-medium text-text-primary"
-        >
-          {t("occupationChoose")}
-        </p>
-        <ul className="flex flex-col gap-1">
-          {candidates.map((c) => (
-            <li key={c.occupationGroupConceptId}>
-              <button
-                type="button"
-                className="jp-occupation__choice flex w-full flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-md border border-border bg-surface-secondary px-3 py-2 text-start text-body-sm text-text-primary"
-                onClick={() => choose(c.occupationGroupConceptId)}
-              >
-                <span className="min-w-0 break-words">{c.label}</span>
-                <span className="text-(length:--text-caption) tabular-nums text-text-secondary max-sm:w-full sm:ms-auto">
-                  {candidateStatus(t, c)}
-                </span>
-              </button>
-            </li>
-          ))}
+      // The choice rows carry their own surface: two interaction models ("pick one", and the picker's
+      // "tick several") must not read as one list of rows.
+      <div role="group" aria-labelledby={headingId} className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <p
+            id={headingId}
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-body-sm font-medium text-text-primary"
+          >
+            {t("occupationChoose")}
+          </p>
+          {/* The list scrolls, and a whole number of rows can fit it: the count says there are more. */}
+          <span className="text-(length:--text-caption) tabular-nums text-text-secondary">
+            {tSearch("wordGroups", { count: candidates.length })}
+          </span>
+        </div>
+        <ul className="flex max-h-[min(18rem,32vh)] flex-col gap-1 overflow-y-auto">
+          {candidates.map((c) => {
+            const evidence = occupationEvidence(tSearch, c.matchedNames);
+            return (
+              <li key={c.occupationGroupConceptId}>
+                <button
+                  type="button"
+                  className="jp-occupation__choice flex w-full flex-wrap items-baseline gap-x-2.5 gap-y-0.5 rounded-md border border-border bg-surface-secondary px-3 py-2 text-start text-body-sm text-text-primary"
+                  onClick={() => choose(c.occupationGroupConceptId)}
+                >
+                  <span className="min-w-0 break-words">{c.label}</span>
+                  <span className="text-(length:--text-caption) tabular-nums text-text-secondary max-sm:w-full sm:ms-auto">
+                    {candidateStatus(t, c)}
+                  </span>
+                  {evidence !== undefined && (
+                    <span className="w-full min-w-0 break-words text-(length:--text-caption) text-text-secondary">
+                      {evidence}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
         </ul>
+        {data.hitsNotShown > 0 && (
+          <p className="text-body-sm text-text-primary">
+            {tSearch("notShown", { count: data.hitsNotShown })}
+          </p>
+        )}
       </div>
     );
   }
 
+  const evidence = occupationEvidence(tSearch, active.matchedNames);
   const rows = active.state === "profiled" ? resolveRows(active.divisions ?? [], options) : [];
 
   return (
@@ -223,12 +244,13 @@ export function OccupationDivisionBlock({
         <p className="text-body-sm text-text-primary">{t("occupationNotProfiled")}</p>
       )}
 
-      {/* The evidence the derivation rests on — the occupation name the word matched — in the same
+      {/* The evidence the derivation rests on — the occupation names the word reached — in the same
           "träff på" form the alias rows use: a result with no visible reason is what §5 rules out.
-          Last, so the heading and the intro read as the one paragraph they are. */}
-      <p className="text-(length:--text-caption) text-text-secondary">
-        {t("matchedVia", { term: active.matchedOn })}
-      </p>
+          Absent when the group's own label, the heading above, is what matched. Last, so the heading
+          and the intro read as the one paragraph they are. */}
+      {evidence !== undefined && (
+        <p className="text-(length:--text-caption) text-text-secondary">{evidence}</p>
+      )}
     </div>
   );
 }

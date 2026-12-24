@@ -2,9 +2,9 @@
   "criterionPicker": {
     "clear": "Rensa val",
     "noMatch": "Inga träffar. Rensa sökfältet för att bläddra i hela listan.",
-    "noMatchOccupation": "Inga träffar bland branscherna, men {word} är ett yrke. Svaret står nedan, eller rensa sökfältet för att bläddra i hela listan.",
+    "noMatchOccupation": "Inga träffar bland branscherna, men {word} finns bland yrkena. Svaret står nedan, eller rensa sökfältet för att bläddra i hela listan.",
     "filterMatches": "{count, plural, one {# träff} other {# träffar}}",
-    "filterMatchesOccupation": "{count, plural, one {# träff} other {# träffar}}. {word} är också ett yrke, se svaret nedan.",
+    "filterMatchesOccupation": "{count, plural, one {# träff} other {# träffar}}. {word} finns också bland yrkena, se under listan.",
     "filterTooMany": "{count} träffar. Skriv mer för att avgränsa, eller bläddra i hela listan nedan.",
     "matchedVia": "träff på {term}",
     "occupationChoose": "Vilket yrke menar du?",

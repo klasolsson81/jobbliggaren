@@ -1933,13 +1933,13 @@ inom 30 s består oavsett plattform.
 | `expire-job-ads` | 03:45 daglig | `ExpiresAt`-cron, defense-in-depth (ADR 0032-amend) |
 | `hard-delete-accounts` | 04:00 daglig | Due-account cleanup strictly after the 30-day product grace period; independent orphan sweep (ADR 0024) |
 | `purge-stale-raw-payloads` | 04:30 daglig | Rensa mognad `raw_payload`-jsonb (TD-73 p2) |
-| `reap-stranded-matches` | 04:45 daglig | `UserJobAdMatch` fast i Queued → terminal Failed (TD-114) |
+| `reap-stranded-matches` | 04:45 daglig | `UserJobAdMatch`, `FollowedCompanyAdHit` eller `CompanyWatchCriterionAdHit` fast i Queued → terminal Failed (TD-114, #453, #1665) |
 | `backfill-field-encryption` | 05:00 daglig | DEK-backfill av PII-fält (ADR 0049) |
 | `ended-ad-match-retention` | 05:05 daglig | Delete the stored matches whose ad is no longer active; a Queued row waits for the next run (#2138, ADR 0208) |
 | `parsed-resume-retention` | 05:15 daglig | GDPR-svep av mognad ParsedResume-staging (TD-111, ADR 0074) |
 | `company-watch-scan` | 22:25 svensk tid | Per-user följnings-scan: annonser från följda företag → `FollowedCompanyAdHit` (ADR 0087 D5, ADR 0211) |
 | `scan-company-watch-criteria` | 22:55 svensk tid | Branschbevakning → `CompanyWatchCriterionAdHit`, config `CompanyWatchCriterionScan:CadenceCron` (ADR 0175, ADR 0211) |
-| `periodic-report` | 00:00–01:59 svensk tid, varje minut | Ett rapportmejl per mottagare och period: starka matchningar och nya annonser från följda företag. Varje natt eller natten till måndag, högst 5 mejl per körning (#1665, ADR 0211) |
+| `periodic-report` | 00:00–01:59 svensk tid, varje minut | Ett rapportmejl per mottagare och period: starka matchningar, nya annonser från följda företag och nya annonser från branschbevakningar. Varje natt eller natten till måndag, högst 5 mejl per körning (#1665, ADR 0211) |
 | `refresh-landing-stats` | `*/5 * * * *` | Publik landing-stats pre-compute (ADR 0064) |
 | `dispatch-feedback-notifications` | `* * * * *` | Operatörsavisering per sparad feedback; aldrig omsändning vid okänt utfall; högst 20 till e-posttjänsten per 24 timmar över alla konton, resten väntar köade (#1979, ADR 0156) |
 | `feedback-retention` | 04:50 daglig | Delete feedback screenshots first, then notices and submissions after 90 days from submission (#1979, ADR 0156) |

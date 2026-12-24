@@ -513,6 +513,7 @@ The text above stays as the record. What D7 says, and what holds instead, with C
   every value is kept and is there when E comes back.
 - **Gone:** the pin P, the status line "Skickas inte medan e-postnotiser är av." (`settings.notices.mailPaused`), and the first bullet of "Recorded as built".
 - **"A switch never unmounts on its own change" stands**, now without the pin: a switch that can be changed is shown only while E is on.
+- **D9 (i)** has happened: the Branschbevakning mail has its own purpose consent, C. The policy sentence it quotes, "Vi mejlar inte om branschbevakningar", is replaced in the same PR.
 
 The rule, in `security-auditor`'s words (condition K18 for row 22), which also replaces ADR 0164's V2 for row 8:
 

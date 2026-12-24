@@ -26,6 +26,11 @@ Kort sagt is one short sentence in Swedish. The script's header says how to choo
 
 ## Orient
 
+- First of all, name this session so that Klas can tell it apart in the sidebar: the app's
+  `set_session_title` (load it with ToolSearch) with `session_id` `self` and the title
+  `#$0 <what it is about>`. Plain Swedish, from Kort sagt or the issue title, at most 35
+  characters in all, the telling word first: `#2209 Branschväljaren hittar yrken`. Name each
+  child the same way when you start it, with its own part. No such tool: go on without.
 - Work from a fresh `origin/main`, never in the main copy.
 - Read the status comment and the files the issue points to. Skip old logs and reports.
 - Make sure nobody else has it: open PRs, `git worktree list`, the `wip` label. Then run

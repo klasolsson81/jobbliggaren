@@ -408,7 +408,7 @@
       "atsFailSignal": "Förkortningar utan kontext",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
-      "passCriterion": "Texten har högst 2\u00a0förkortningar utan förklaring inom parentes.",
+      "passCriterion": "Texten har högst 2\u00a0förkortningar som inte är utskrivna intill, till exempel Key Performance Indicator (KPI).",
       "thresholds": {
         "maxUnexplainedAcronyms": 2
       }

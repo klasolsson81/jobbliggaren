@@ -53,17 +53,63 @@ internal sealed class HunspellSpellChecker : ISpellChecker
     public bool Check(string word, TextLanguage language)
     {
         ArgumentNullException.ThrowIfNull(word);
-        return GetWordList(language).Check(word);
+        var wordList = GetWordList(language);
+        return wordList.Check(word)
+            || (language == TextLanguage.Swedish && IsUnlistedSwedishCompound(wordList, word));
     }
 
     public IReadOnlyList<string> Suggest(string word, TextLanguage language)
     {
         ArgumentNullException.ThrowIfNull(word);
 
+        // A compound that Check accepts is correctly spelled, so it has no suggestions.
+        if (Check(word, language))
+        {
+            return [];
+        }
+
         // Materialise Hunspell's lazy IEnumerable<string> to IReadOnlyList so no
         // deferred enumeration leaks past the port (CTO review). Candidates only —
         // the caller never gets an applied correction (CLAUDE.md §5).
         return GetWordList(language).Suggest(word).ToArray();
+    }
+
+    // The shortest first and last part of a compound the fallback accepts. Shorter parts let
+    // ordinary typos pass, and no longer ones would accept "redo", "nära" and "satt".
+    private const int MinCompoundPartLength = 4;
+
+    // A longer token is not a word, and every split of it costs several dictionary look-ups.
+    private const int MaxFallbackWordLength = 40;
+
+    // Ordinary words the dictionary lets end a compound. Two, because the first part could borrow
+    // letters from one of them: "projektsam" + "arbete" is "projektsamarbete".
+    private static readonly string[] CompoundEndProbes = ["arbete", "miljö"];
+
+    /// <summary>
+    /// True for a Swedish compound the dictionary cannot build because its last part carries no
+    /// compound flag, such as "produktionsredo" ("redo" is a plain entry, #2100). The last part must
+    /// be a dictionary word. The first part must be one the dictionary itself lets begin a compound,
+    /// its linking "s" included, which is asked by putting an ordinary last part after it. So
+    /// "produktions" qualifies, while "produktion", "arbetade" and a misspelled part do not.
+    /// </summary>
+    private static bool IsUnlistedSwedishCompound(WordList wordList, string word)
+    {
+        if (word.Length > MaxFallbackWordLength || !word.All(char.IsLetter))
+        {
+            return false;
+        }
+
+        for (var split = MinCompoundPartLength; split <= word.Length - MinCompoundPartLength; split++)
+        {
+            var first = word[..split];
+            if (wordList.Check(word[split..])
+                && CompoundEndProbes.All(end => wordList.Check(first + end)))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private WordList GetWordList(TextLanguage language) => language switch

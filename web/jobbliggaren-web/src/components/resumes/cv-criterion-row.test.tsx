@@ -59,6 +59,22 @@ describe("CvCriterionRow", () => {
     expect(Array.from(item?.children ?? []).map((el) => el.tagName)).toEqual(["P", "BLOCKQUOTE"]);
   });
 
+  it("shows one note above every quoted word when a verdict cites several (#2099)", () => {
+    const word = (quote: string, note: string | null) =>
+      ({ kind: "TextSpan", start: 0, length: quote.length, quote, note, observation: null, isExcerpt: false }) as const;
+    renderRow({
+      verdict: verdict({
+        verdict: "Warn",
+        evidence: [word("erfarehet", "2 möjliga stavfel."), word("utvekling", null)],
+      }),
+    });
+    const items = Array.from(document.querySelectorAll(".jp-cvledger__evidence-item"));
+    expect(items.map((item) => Array.from(item.children).map((el) => el.textContent))).toEqual([
+      ["2 möjliga stavfel.", "erfarehet"],
+      ["utvekling"],
+    ]);
+  });
+
   it("shows a structural observation as the diagnosis", () => {
     renderRow({
       verdict: verdict({

@@ -394,4 +394,29 @@ internal static class ReviewText
     public static StructuralEvidence Structural(string observation) => new(observation);
 
     public static IReadOnlyList<CitedEvidence> Cite(CitedEvidence evidence) => [evidence];
+
+    /// <summary>
+    /// The most words <see cref="CiteWords"/> quotes in one verdict. Like
+    /// <see cref="ExcerptMaxChars"/> it is presentation and not a rubric threshold: the verdict
+    /// rests on every word found, and the note says how many are shown when the list is cut.
+    /// </summary>
+    public const int CitedWordsMax = 10;
+
+    /// <summary>
+    /// Cites each of <paramref name="words"/> as its own span, in the given order, up to
+    /// <see cref="CitedWordsMax"/>. Only the first span carries the note, so it reads as the lead of
+    /// the list instead of being repeated for every word. <paramref name="finding"/> states what was
+    /// found, without a full stop; <paramref name="advice"/> is an optional sentence after it.
+    /// </summary>
+    public static IReadOnlyList<CitedEvidence> CiteWords(
+        IReadOnlyList<TextSpan> words, string finding, string? advice = null)
+    {
+        var shown = words.Count > CitedWordsMax ? $" De {CitedWordsMax} första visas här." : string.Empty;
+        var note = $"{finding}.{shown}{(advice is null ? string.Empty : $" {advice}")}";
+
+        return words
+            .Take(CitedWordsMax)
+            .Select((word, i) => (CitedEvidence)new TextSpanEvidence(word, i == 0 ? note : null))
+            .ToList();
+    }
 }

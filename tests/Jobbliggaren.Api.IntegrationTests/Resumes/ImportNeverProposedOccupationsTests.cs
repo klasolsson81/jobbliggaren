@@ -75,23 +75,20 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
             .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
     }
 
-    // Every name the taxonomy files under the four groups, as the latest role. The deriver reads each one, or
-    // the row would prove nothing.
+    // Every name the taxonomy files under the four groups, as the latest role. No part of it answers in
+    // its place either.
     [Fact]
     public async Task No_name_of_a_religious_office_is_proposed()
     {
         var ct = TestContext.Current.CancellationToken;
-        var deriver = _factory.Services.GetRequiredService<IOccupationCodeDeriver>();
-        var handler = new DeriveOccupationCodesQueryHandler(deriver);
+        var handler = new DeriveOccupationCodesQueryHandler(_factory.Services.GetRequiredService<IOccupationCodeDeriver>());
         var names = (await OccupationNameOracle.LoadAsync()).Names.Where(n => Offices.Contains(n.GroupConceptId)).ToList();
         names.Select(n => n.GroupConceptId).Distinct().ShouldBe(Offices, ignoreOrder: true);
 
         foreach (var name in names)
         {
-            (await deriver.DeriveAsync(name.NameLabel, ct)).Candidates
-                .ShouldContain(c => c.OccupationGroupConceptId == name.GroupConceptId, name.NameLabel);
             (await handler.Handle(new DeriveOccupationCodesQuery(name.NameLabel), ct)).Candidates
-                .ShouldAllBe(c => !Offices.Contains(c.OccupationGroupConceptId), name.NameLabel);
+                .ShouldBeEmpty(name.NameLabel);
         }
     }
 
@@ -128,6 +125,42 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
         (await ReadAsync(client, "/api/v1/me/company-watch-criteria/occupation-divisions?q=domprost", ct))
             .GetProperty("occupations").EnumerateArray()
             .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
+    }
+
+    // Klas, 2026-12-24: nor is an occupation that places its holder in a congregation, a party or a union. Two
+    // of the three are filed under ordinary groups, so the stored name is what would tell it.
+    [Fact]
+    public async Task An_occupation_that_tells_an_affiliation_is_not_stored_and_both_searches_still_find_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await SignedInClientAsync(ct);
+
+        var id = await ImportAsync(
+            client, ct,
+            "Kyrkvaktmästare — Exempelbolaget AB 2021 – 2024",
+            "Riksdagsledamot — Exempelbolaget AB 2018 – 2021",
+            "Ombudsman — Exempelbolaget AB 2015 – 2018",
+            "Fordonsmontör — Provfabriken AB 2012 – 2015");
+
+        (await ReadAsync(client, $"/api/v1/resumes/parsed/{id}/occupations", ct)).EnumerateArray()
+            .Select(p => p.GetProperty("conceptId").GetString()).ShouldBe(["shkw_ojo_UL2"]);
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("shkw_ojo_UL2");
+        foreach (var (name, group) in new[]
+        {
+            ("Kyrkvaktmästare", "df9D_e6y_61z"), ("Riksdagsledamot", "qVHD_Hj5_PXh"), ("Ombudsman", "vPP6_rsw_dck"),
+        })
+        {
+            stored.ShouldNotContain(name);
+            stored.ShouldNotContain(group);
+            (await ReadAsync(client, $"/api/v1/saved-searches/derive?title={Uri.EscapeDataString(name)}", ct))
+                .GetProperty("candidates").GetArrayLength().ShouldBe(0, name);
+            (await ReadAsync(client, $"/api/v1/job-ads/taxonomy/occupations/search?q={Uri.EscapeDataString(name)}", ct))
+                .GetRawText().ShouldContain(group, customMessage: name);
+            (await ReadAsync(client, $"/api/v1/me/company-watch-criteria/occupation-divisions?q={Uri.EscapeDataString(name)}", ct))
+                .GetProperty("occupations").EnumerateArray()
+                .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(group, name);
+        }
     }
 
     private async Task<HttpClient> SignedInClientAsync(CancellationToken ct)

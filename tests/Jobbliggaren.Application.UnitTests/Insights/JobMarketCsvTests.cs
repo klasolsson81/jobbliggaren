@@ -58,10 +58,10 @@ public class JobMarketCsvTests
 
         rows[0].Values.ShouldBe(["vecka", "vecka_start", "vecka_slut", "lan", "nya_annonser", "redovisning"]);
         rows.Skip(1).Select(r => r.Values[3]).Distinct()
-            .ShouldBe(["Gävleborgs län", "Stockholms län", "Örebro län", "Utan län"]);
+            .ShouldBe(["Gävleborgs län", "Stockholms län", "Örebro län", "Inget län angivet"]);
         rows.Count.ShouldBe(1 + 4 * 12);
         rows[24].Values.ShouldBe(["2026-W51", "2026-12-14", "2026-12-20", "Stockholms län", "50", "exakt"]);
-        rows[^1].Values.ShouldBe(["2026-W51", "2026-12-14", "2026-12-20", "Utan län", "20", "exakt"]);
+        rows[^1].Values.ShouldBe(["2026-W51", "2026-12-14", "2026-12-20", "Inget län angivet", "20", "exakt"]);
     }
 
     [Fact]
@@ -81,8 +81,8 @@ public class JobMarketCsvTests
         Rows(file).Select(r => r.Values).ShouldBe(
         [
             ["period_start", "period_slut", "lan_id", "lan", "yrkesgrupp_id", "yrkesgrupp", "nya_annonser"],
-            ["2026-11-23", "2026-12-20", "", "Hela Sverige", "g-1", "Kockar; \"kallskänkor\"", "75"],
-            ["2026-11-23", "2026-12-20", "", "Hela Sverige", "g-2", "Läkare", "30"],
+            ["2026-11-23", "2026-12-20", "", "Hela landet", "g-1", "Kockar; \"kallskänkor\"", "75"],
+            ["2026-11-23", "2026-12-20", "", "Hela landet", "g-2", "Läkare", "30"],
             ["2026-11-23", "2026-12-20", "l-1", "Stockholms län", "g-1", "Kockar; \"kallskänkor\"", "75"],
             ["2026-11-23", "2026-12-20", "l-1", "Stockholms län", "g-2", "Läkare", "30"],
         ]);

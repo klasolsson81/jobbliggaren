@@ -42,7 +42,7 @@ public static class SkillReserveSources
     private static IEnumerable<string> LinesOf(ParsedSectionEntry entry) =>
         LinesOf(entry.Title).Concat(entry.Lines.SelectMany(LinesOf));
 
-    // "Intressen: schack" and "• Referenser" are no headings to the segmenter, so what they head can stand
+    // "Intressen: schack", "Intressen/Hobby" and "• Referenser" are no headings to the segmenter, so what they head can stand
     // inside a field that is read. The field is read no further than such a line.
     private static IEnumerable<string> Readable(IEnumerable<string> lines, ICvParsingLexicon lexicon) =>
         lines.TakeWhile(line => !OpensARefusedSection(line, lexicon));
@@ -53,8 +53,15 @@ public static class SkillReserveSources
         while (start < line.Length && !char.IsLetter(line[start]))
             start++;
 
+        // Up to the colon for a heading the lexicon spells with another sign ("Kurser & certifikat"), and up
+        // to the first sign for one that the lexicon has without it ("Intressen (urval)").
         var colon = line.IndexOf(':', start);
-        var label = colon < 0 ? line[start..] : line[start..colon];
-        return lexicon.TryResolveFreeSectionId(label) is { } id && !Reads(id);
+        var sign = start;
+        while (sign < line.Length && (char.IsLetter(line[sign]) || char.IsWhiteSpace(line[sign])))
+            sign++;
+
+        return IsRefused(colon < 0 ? line[start..] : line[start..colon]) || IsRefused(line[start..sign]);
+
+        bool IsRefused(string label) => lexicon.TryResolveFreeSectionId(label) is { } id && !Reads(id);
     }
 }

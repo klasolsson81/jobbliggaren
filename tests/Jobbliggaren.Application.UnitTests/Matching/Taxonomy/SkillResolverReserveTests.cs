@@ -23,6 +23,7 @@ public class SkillResolverReserveTests
     [InlineData("(exempel.com/anna)")]
     [InlineData("https://exempel.com/sql?java=1")]
     [InlineData("och/exempel.com")]
+    [InlineData("anna@example .com")]
     public void AnAddress_GivesNothing(string line)
     {
         Resolver.Value.ResolveDetailed(["example com"], CancellationToken.None).ShouldNotBeEmpty();
@@ -32,6 +33,7 @@ public class SkillResolverReserveTests
     [Theory]
     [InlineData("Orderplockning åt exempel.com", new[] { "Orderplockning" })]
     [InlineData("anna@example.com, orderplockning", new[] { "Orderplockning" })]
+    [InlineData("anna@example .com orderplockning", new[] { "Orderplockning" })]
     [InlineData("ASP.NET", new[] { "ASP.NET", "ASP.NET, programmeringsspråk" })]
     [InlineData("Node.js", new[] { "Node, exekveringsmiljö" })]
     public void WhatStandsBesideAnAddress_AndANameWrittenLikeOne_AreRead(string line, string[] expected) =>

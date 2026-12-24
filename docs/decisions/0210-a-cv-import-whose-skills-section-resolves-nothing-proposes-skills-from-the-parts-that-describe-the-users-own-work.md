@@ -31,7 +31,8 @@ the user's set by default, so the reserve may read little and must be precise.
    | The rest | nothing | preamble, contact, profile, languages, raw text |
 
    A section whose key cannot be decided is refused, and so is every new key: a test lists every key in the lexicon and
-   fails until the new one is judged. Reading a field stops at a line that opens a refused section ("Intressen: ...").
+   fails until the new one is judged. Reading a field stops at a line that opens a refused free section ("Intressen: ...",
+   "Intressen (urval)").
 3. **How it is read.** One item within one line is one unit, split by the import's own `InlineSeparators` and looked up in
    the same taxonomy index as the declared skills. Nothing is matched across items, lines or fields.
 4. **Noise.** Words shaped like an e-mail or web address are dropped first, unless the word is itself a label ("ASP.NET").
@@ -52,10 +53,14 @@ There is no new column, no migration and no AI. Imports made before the release 
 - Cost is linear in the text read. Measured on 2026-12-24, median of five runs on a development machine: 107,000, 214,000,
   429,000 and 858,000 characters took 22, 53, 52 and 94 ms. One item without separators, one endless dotted word and a word
   made of labels behaved the same, at most 139 ms. The extractor stops at 1,000,000 characters. A test counts the
-  characters analysed and requires twice the text to be exactly twice the work.
+  characters analysed and requires twice the text to be exactly twice the work. security-auditor measured 21 hostile forms
+  at 1,000,000 characters: at most 803 ms.
 - **Still nothing:** skills under an unlisted heading after the education, and a sentence of more than 100 characters
   under "Kompetenser". The segmenter files both under a typed heading, which has no key and is refused.
 - "Utveckling i C#" gives no C#, by point 4.
+- **Refused text can still be read** when the segmenter files it inside a job: under a heading nobody has listed
+  ("Fritid"), or on a line such as "Om mig: ..." that it does not take for a heading. The mechanism is the one that finds
+  skills under an unlisted heading. K3 (A) still applies, and security-auditor judged the rest acceptable on 2026-12-24.
 - **Noise that remains:** a label that is one ordinary word is proposed where that word stands ("Tekniker" gives
   AV-teknik, "Verktyg" gives itself). A job text that names a language can propose it. The user removes them.
 

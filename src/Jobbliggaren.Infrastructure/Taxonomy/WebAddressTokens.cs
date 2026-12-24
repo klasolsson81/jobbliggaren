@@ -10,10 +10,20 @@ internal static class WebAddressTokens
     /// The text without its addresses. <paramref name="isLabel"/> tells a name written like a host name
     /// ("ASP.NET") from an address.
     /// </summary>
-    internal static string Remove(string text, Func<string, bool> isLabel) =>
-        string.Join(' ', text
-            .Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !IsAddress(word, isLabel)));
+    internal static string Remove(string text, Func<string, bool> isLabel)
+    {
+        var kept = new List<string>();
+        var afterAddress = false;
+        foreach (var word in text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+        {
+            // "anna@example .com" is one address that a PDF broke with a space. ".NET" elsewhere is a name.
+            afterAddress = IsAddress(word, isLabel) || (afterAddress && word[0] == '.');
+            if (!afterAddress)
+                kept.Add(word);
+        }
+
+        return string.Join(' ', kept);
+    }
 
     private static bool IsAddress(string word, Func<string, bool> isLabel)
     {

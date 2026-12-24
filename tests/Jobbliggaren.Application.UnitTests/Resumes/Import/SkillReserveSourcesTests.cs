@@ -83,6 +83,9 @@ public class SkillReserveSourcesTests
     [InlineData("• Intressen: schack")]
     [InlineData("- Förtroendeuppdrag: kassör")]
     [InlineData("● INTRESSEN")]
+    [InlineData("Intressen/Hobby")]
+    [InlineData("Intressen (urval)")]
+    [InlineData("Intressen – schack, musik")]
     [InlineData("Referenser: lämnas på begäran")]
     public void AFieldIsReadNoFurtherThanALineThatOpensARefusedSection(string line)
     {
@@ -103,6 +106,8 @@ public class SkillReserveSourcesTests
     [Theory]
     [InlineData("Projekt: ny lagerlösning")]
     [InlineData("Ansvar för intressen och referenser")]
+    [InlineData("Projekt/uppdrag")]
+    [InlineData("Intressentdialog (kommun)")]
     [InlineData("Kompetenser: Java")]
     [InlineData("2021")]
     [InlineData("")]

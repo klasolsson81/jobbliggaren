@@ -913,7 +913,7 @@ The reserve can hide a lost reading of the declared section from `skillProposals
 
 ### D2 and D3 now
 
-The chain takes one more port, `ICvParsingLexicon`, which decides the key of a free section. The replay's container already registers it, so no registration is added. The never-proposed membership does not change, so this release is no membership boundary.
+The chain takes one more port, `ICvParsingLexicon`, which decides the key of a free section. The replay's container already registers it, so no registration is added. The never-proposed membership does not change, so this release is no membership boundary. The boundary against the 2026-12-06 line stands as before.
 
 ### Outside this change
 

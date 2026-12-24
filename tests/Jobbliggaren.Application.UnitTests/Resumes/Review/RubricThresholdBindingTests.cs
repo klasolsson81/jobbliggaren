@@ -84,7 +84,7 @@ public class RubricThresholdBindingTests
     {
         // EXACTLY 3 distinct unexplained acronyms and no expansion "(". Real rubric
         // maxUnexplainedAcronyms = 2 → 3 > 2 → Warn; raise to 5 → 3 > 5 is false → Pass. The
-        // experience is overridden to a clean entry so no stray acronym (e.g. "AB") inflates the count.
+        // experience is overridden to a clean entry so no stray acronym (e.g. "KTH") inflates the count.
         var resume = Resume(
             profile: "Arbetade med API, SDK och CRM i flera leveranser.",
             experience:

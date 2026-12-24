@@ -673,7 +673,7 @@ A proposal is a preselected chip, so a wrong one is worse than a missing one.
 - When the whole title is such a word, the stemmed pass is not asked. For 212 of the words it gave another group, and for 176 of them only another group: "HR-koordinator" gave a film producer.
 - `MaxGroupSpread`, the whole-head bound (ADR 0201) and the lexemes the gate reads are unchanged. A test holds the spread to be the same with and without the words.
 - `ProposableOccupations` still decides what may be proposed, so no word proposes a religious office. "Teamledare" still proposes nothing.
-- The matched word is stored with the proposal in plain text. Words that place the holder in a congregation, a party, a union or an interest organisation, or that suggest their belief or ethnic origin, are therefore refused as well. This adds no such word. It does not change what the occupation-names already propose: "Kantor" still gives the name "Kantor/Kyrkomusiker" through the stemmed pass, as before.
+- The matched word is stored with the proposal in plain text. Words that place the holder in a congregation, a party, a union or an interest organisation, or that suggest their belief or ethnic origin, are therefore refused as well. This adds no such word. It does not change what the occupation-names already propose: "Kantor" still gives the name "Kantor/Kyrkomusiker" through the stemmed pass, as before. (Changed the same day: ADR 0197, the Amendment on occupations that can reveal faith, politics or union membership, takes those names out too.)
 
 ### Measured 2026-12-24
 

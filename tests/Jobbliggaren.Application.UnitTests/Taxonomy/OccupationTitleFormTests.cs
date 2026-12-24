@@ -43,6 +43,19 @@ public sealed class OccupationTitleFormTests
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', values)))).ShouldBe(RecordedForm);
     }
 
+    // A line of a CV can be as long as the CV. What it costs to read must follow its length and not its square:
+    // copying the rest for each leading word would allocate well over a hundred megabytes here.
+    [Fact]
+    public void AVeryLongRowOfLeadingWords_IsReadInOnePass()
+    {
+        var title = string.Concat(Enumerable.Repeat("vikarie  ", 5_000)) + "webbutvecklare";
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        Form.WithoutLeadingModifiers(title).ShouldBe("webbutvecklare");
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(5_000_000);
+    }
+
     [Theory]
     [InlineData("Lastbilschaufför", "Lastbilschaufför")]
     [InlineData("Lastbilschaufför, vikarie", "Lastbilschaufför")]
@@ -58,6 +71,7 @@ public sealed class OccupationTitleFormTests
     // A hyphen inside a word separates nothing, and a modifier alone stays.
     [InlineData("Frontend-utvecklare", "Frontend-utvecklare")]
     [InlineData("Vikarie", "Vikarie")]
+    [InlineData("Vikarierande vikarie", "vikarie")]
     // Not read further: what follows could be a trade's specialty, so the title is left as it stands.
     [InlineData("Lastbilschaufför CE", "Lastbilschaufför CE")]
     [InlineData("Lärare i matematik", "Lärare i matematik")]

@@ -4,6 +4,7 @@ import { InformationLink } from "@/components/information/InformationLink";
 import { useTranslations } from "next-intl";
 import { Database } from "lucide-react";
 import { BrandLogo } from "@/components/brand/brand-logo";
+import { INSIGHTS_PATH } from "@/lib/insights/insights-urls";
 import { PUBLIC_CATALOGUE_PATH } from "@/lib/job-ads/public-catalogue-url";
 
 /**
@@ -43,7 +44,8 @@ import { PUBLIC_CATALOGUE_PATH } from "@/lib/job-ads/public-catalogue-url";
  * ADR 0142, and two differently named links to one URL make the user choose
  * between the same door twice (design-reviewer, #1738). "Lediga jobb" comes first,
  * a second door with its own public URL and its own name (ADR 0176 F15), and it
- * never prefetches: the catalogue is read per request, and the footer is on every page.
+ * never prefetches: the catalogue is read per request, and the footer is on every page. "Jobbmarknaden i siffror"
+ * (#2485) follows it on the same terms: open data on its own public URL, read per request.
  */
 
 // Literal-union key types so next-intl keeps typed-message key-checking even
@@ -56,6 +58,7 @@ type FooterHeadKey =
 
 type FooterLinkKey =
   | "common.catalogueLink"
+  | "common.insightsLink"
   | "common.cvReviewLink"
   | "footer.start.auth"
   | "footer.support.help"
@@ -93,6 +96,7 @@ const COLUMNS: readonly FooterColumn[] = [
     headKey: "footer.colStart",
     links: [
       { labelKey: "common.catalogueLink", href: PUBLIC_CATALOGUE_PATH, document: true },
+      { labelKey: "common.insightsLink", href: INSIGHTS_PATH, document: true },
       { labelKey: "footer.start.auth", href: "/logga-in" },
     ],
   },

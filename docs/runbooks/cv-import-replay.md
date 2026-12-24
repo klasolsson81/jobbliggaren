@@ -157,7 +157,7 @@ its own, beside the one above, with **five keys**. Two lines lie across it when 
 the head-rule, source-policy, proposal-rule, word or title-form digest. The head-rule digest is the one pinned in
 `OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne`; the source-policy digest is the one pinned in
 `OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` (ADR 0202); the proposal-rule digest is the one pinned in
-`ProposableOccupationsTests.TheRule_IsTheRecordedOne` (ADR 0197, Amendment 2026-12-23); the word digest is the one pinned in
+`ProposableOccupationsTests.TheRule_IsTheRecordedOne` (ADR 0197, Amendment 2026-12-23, and the one of 2026-12-24 on faith, politics and unions); the word digest is the one pinned in
 `OccupationWordsArtefactTests.TheWords_AreTheRecordedOnes` and the title-form digest the one pinned in
 `OccupationTitleFormTests.TheForm_IsTheRecordedOne` (both ADR 0180, Amendment 2026-12-24). Each is read from the repository at each
 commit and never from the box. A commit with no artefact counts as a different rule, and a commit with no source-policy pin counts as a

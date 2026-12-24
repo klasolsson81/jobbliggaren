@@ -931,6 +931,47 @@ Additive. ADR 0180's Amendment of the same date lets the taxonomy's job titles g
 
 No run is allowed by this section.
 
+## Amendment 2026-12-24 (#2365) — an occupation that can reveal faith, politics or union membership is never proposed from a CV
+
+Additive. No earlier section is rewritten. Where the Amendment of 2026-12-23 speaks of the four groups, this section adds to them.
+
+### Klas's answer
+
+The question was: "Ska vi sluta föreslå yrken från ett CV när de kan avslöja tro, politik eller fack?", with "Kyrkvaktmästare", "Riksdagsledamot" and "Ombudsman" as examples. He answered on 2026-12-24, word for word: **"Ja, sluta föreslå dem"**. (In English: "Shall we stop proposing occupations from a CV when they can reveal faith, politics or a union?" — "Yes, stop proposing them.") The session that built it had asked him the same about "kyrka, parti eller fack" (church, party or union), with the same answer. security-auditor had raised it in her review of #2528.
+
+### The list
+
+`never-proposed-occupations.v30.json` holds the list, with a reason for each entry. `OccupationsThatTellAnAffiliation` reads it. All 2 323 occupation-names of the snapshot were read for it.
+
+- **Two groups, left out whole.** Politiker, because every name in it is a political office. Chefstjänstemän i intresseorganisationer, because the stored proposal carries the group's label, and that label covers the heads of unions and parties whatever the name says. They join the four religious groups in `ProposableOccupations.NeverProposedGroups`, which the cohort statement binds, so the stored side of the replay follows without a change.
+- **Sixteen names in groups that are open to others.** Nine place the holder in a congregation, or have a church or its burial ground as the workplace: Assistent i församlingsarbete, Chef inom kyrkogårdsförvaltningen, Fritidsledare i församling, Församlingspedagog, Kantor/Kyrkomusiker, Kapellvaktmästare, Kyrkogårdsarbetare, Kyrkokamrer and Kyrkvaktmästare. One is a political appointment: Kabinettsekreterare, as Statssekreterare, which is filed under Politiker. Six can tell a union or a party: Förbundsjurist, Förbundssekreterare, "Handläggare, intresseorganisation", Ombudsman, "Organisationssekreterare, intresseorganisation" and Telefonkommunikatör på intresseorganisation.
+- **Three job titles filed under those names:** Medlemshandläggare, Medlemsvärvare and "Utredare, intresseorganisation". They stand here and not among the refused words of ADR 0180, because a refused word is also ranked last in the search, and the search does not change.
+- **An interest organisation in itself is no reason.** JobTech files unions, parties and other associations together, so the names that say "intresseorganisation" can tell a union or a party. "BRIS-ombud", "Skolombudsman", "Studentombud" and "Doktorandombud" cannot, and are still proposed.
+- **The ombudsmen of public authorities are still proposed,** though JobTech files them under Ombudsman: Justitieombudsman, Diskrimineringsombudsman, Barnombudsman, Konsumentombudsman and Näringsfrihetsombudsman. The law gives the office and the state holds it, so it tells no union and no party.
+- **Read and still proposed:** crematorium and funeral staff, a civil officiant, a researcher in theology, a press secretary, a county governor, a peace observer, and handlers at an unemployment fund. None of them says which side or faith the holder has.
+- **"Förhandlingschef" and "Förhandlingssekreterare" are still proposed.** Employers, municipalities and unions all have them, on both sides of the same table, so the title does not tell a union.
+- **"Medlemsadministratör" and "Medlemskoordinator" are still proposed.** JobTech files them under Administratör, and gyms, sports clubs and housing associations have them. Medlemshandläggare and Medlemsvärvare are listed because JobTech files those two under an interest organisation.
+
+### The rule
+
+- **A listed title is taken out before it is read,** as is every name of a group that is never proposed. Dropping the match alone was not enough: the parts of the title answered in its place, so "Verksamhetschef inom trossamfund" proposed a manager in health care. Now it proposes nothing, in every form the title reader takes: with a leading word such as "Vikarierande", with something after a comma, a bracket or a dash, and without its comma.
+- **Another title beside it still answers.** "Fastighetsskötare/Kyrkvaktmästare" gives Fastighetsskötare.
+- **The longest known name decides.** "Organisationschef" proposes nothing, and "Organisationschef, kommun" is an ordinary name and is proposed.
+- **No listed name is cited** by any pass: not by a title that only shares its stem, such as "Regional ombudsman", and not by what is left when another listed title beside it is taken out.
+- **A name is looked for in the first 200 characters of a title,** which is more than twice the longest name. A line of a CV has no limit of its own, and the time to read it must not grow with the square of its length.
+- **The gate does not move.** The names still count in the group-spread (ADR 0201), so no other title gets other proposals. Compared over 12 432 titles, every name and word of the taxonomy among them: 44 changed, each of them a title of this list or of a never-proposed group, or one built on such a title.
+- **The user's own choice is untouched,** as for the religious offices: the occupation search, the bransch picker, saved preferences and the recent-search rule (ADR 0067) are not changed.
+
+### What is stored
+
+A new import stores none of them. Rows from earlier imports are not rewritten. The reads leave out a stored proposal in a never-proposed group, or one that cites a listed title, and the group goes with it even if the CV supports it in another way. The retention job deletes the rows 30 days after the CV was saved or discarded, or 90 days after an abandoned import.
+
+### The boundary
+
+The proposal-rule digest (`ProposableOccupationsTests.TheRule_IsTheRecordedOne`) now covers the listed titles as well as the groups, and has moved. That declares the occupation boundary, for the list and for the new way a listed title is read, which arrive in the same commit. The keys are still five. The stored side filters the groups and not the titles, as it does for the role names without a trade.
+
+A change of the list is security-auditor's to review. No run is allowed by this section.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

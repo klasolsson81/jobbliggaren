@@ -67,8 +67,7 @@ public sealed class CvImportAnalysis(
 
         // SSYK derivation (F4-3, Tier 1 multi-signal — Klas 2026-06-21): propose from a UNION of the CV's
         // occupation-bearing strings, education first. The user confirms later (ADR 0040 Beslut 4); an
-        // empty list means manual selection. A religious office is dropped here and not in the deriver, which
-        // also serves the bransch picker.
+        // empty list means manual selection. What a CV never proposes is dropped here.
         var sourceTitles = OccupationDerivationSources.Of(content);
         IReadOnlyList<OccupationCandidate> candidates = [];
         if (sourceTitles.Count > 0)

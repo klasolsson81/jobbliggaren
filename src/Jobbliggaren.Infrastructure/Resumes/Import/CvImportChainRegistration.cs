@@ -28,6 +28,8 @@ public static class CvImportChainRegistration
         services.TryAddSingleton<SkillTaxonomyIndex>();
         services.TryAddSingleton<ISkillResolver, SkillResolver>();
         services.TryAddSingleton<INeverProposedSkillConcepts>(NeverProposedSkillConceptsLoader.Load());
+        // Read here so that a malformed list stops the host and not the first import.
+        _ = OccupationsThatTellAnAffiliation.Titles;
         return services;
     }
 }

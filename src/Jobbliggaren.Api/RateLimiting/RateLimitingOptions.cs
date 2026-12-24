@@ -973,9 +973,10 @@ public sealed class RateLimitingOptions
     /// <para>
     /// <b>The arithmetic.</b> Against the house anchor of ~1 s of database time per minute per account
     /// from one route (<see cref="CompanyWatchCriteriaList"/> derives it), ⌊1 000 ÷ 113,6⌋ = <b>8/min</b> is the ceiling
-    /// for the sustained rate, and the bucket sits on it: 8 × 113,6 ms ≈ <b>0,91 s/min</b>. Its one consumer,
-    /// <c>/oversikt</c>, reads it on every load, and since ADR 0209 it is normally the first of the two to refuse a fast run of
-    /// loads. When it does stop one, the page shows the cards without pills, never a 0.
+    /// for the sustained rate, and the bucket sits on it: 8 × 113,6 ms ≈ <b>0,91 s/min</b>. Its two consumers,
+    /// <c>/oversikt</c> and <c>/foretag/branschbevakningar</c> (#1665), read it on every load and share the bucket, and since
+    /// ADR 0209 it is normally the first of the two to refuse a fast run of loads. When it does stop one, the page shows its
+    /// watches without pills, never a 0.
     /// </para>
     ///
     /// <para>
@@ -992,7 +993,7 @@ public sealed class RateLimitingOptions
     /// </para>
     ///
     /// <para>
-    /// <b>Recompute trigger.</b> A second consumer page; a change to
+    /// <b>Recompute trigger.</b> A third consumer page; a change to
     /// <c>CompanyWatchCriterion.MaxPerUser</c>; the Active ads in <c>job_ads</c> growing past the 50 000 the raised fixture
     /// seeds, as S-2's <c>active_ads</c> reads on the box; the count's statement in
     /// <c>GetCriterionNewAdCountsQueryHandler</c>, or the <c>NewCriterionAdSet.NewHits</c> it composes; or a

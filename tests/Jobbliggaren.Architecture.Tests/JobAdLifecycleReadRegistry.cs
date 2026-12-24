@@ -312,11 +312,16 @@ public static class JobAdLifecycleReadRegistry
                     + "out (#2158). The count handler no longer holds this read; it composes this one.")),
             ["Jobbliggaren.Application.Matching.Queries.GetMyMatches.GetMyMatchesQueryHandler.Handle"] =
                 One(Active("join JobAds where j.Status == Active — the /matchningar list (#864 PR-A gate).")),
-            ["Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchJob.DispatchUserDigestAsync"] =
-                One(Any("left join JobAds — the Strong digest's claim set drains every status; its display set is Active, decided in the projection (#2118).",
-                    reason: "an archived or erased row must still be drained or it re-processes every run (#864); only the display is Active-gated")),
-            ["Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchJob.DispatchUserFollowedCompanyDigestAsync"] =
-                One(Active("join JobAds where j.Status == Active — the followed-company digest EMAIL rows (#864 PR-A A3).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.UsersWithRows"] =
+                One(Active("join JobAds where j.Status == Active and its last day has not passed — who has a Strong match to report (ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadAsync"] =
+                One(Active("join JobAds where j.Status == Active and its last day has not passed — the report's match rows, claimed and listed from one read (#2118, ADR 0211). An ended ad's row is left for EndedAdMatchRetentionJob.")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.PageIsCrowdedAsync"] =
+                One(Active("join JobAds where ad.Status == Active — how many rows the /matchningar list holds down to the report's oldest, by that list's own predicate (ADR 0120, ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportSection.UsersWithRows"] =
+                One(Active("join JobAds where j.Status == Active and its last day has not passed — who has a followed company's ad to report (ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportSection.ReadAsync"] =
+                One(Active("NewFollowedCompanyAdSet.NewHits, whose own join is Active-gated, joined to JobAds for the title and employer and for the last day (ADR 0211).")),
             ["Jobbliggaren.Application.Matching.Jobs.BackgroundMatching.BackgroundMatchingJob.ReadCandidatesAsync"] =
                 One(Active(".Where(j.Status == Active && CreatedAt > since) — the run's one candidate read, sliced per user in memory (#864 D1/B8, ADR 0161 D3).")),
             ["Jobbliggaren.Application.Matching.Jobs.BackgroundMatching.TopMatchMailDispatcher.DispatchAsync"] =

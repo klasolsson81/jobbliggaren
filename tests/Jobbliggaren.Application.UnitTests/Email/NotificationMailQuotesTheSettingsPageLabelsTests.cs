@@ -2,7 +2,6 @@ using System.Net;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Email;
 using Shouldly;
 
@@ -15,12 +14,11 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
     private static readonly Regex Quoted = new("”(?<label>[^”]*)”", RegexOptions.CultureInvariant);
 
     // F-V9 (#2413): the keys of every label a mail quotes. The e-mail consent is named in the state form, unquoted
-    // (security-auditor's "både" ruling), so each mail quotes exactly its own type switch's label.
+    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report one per section.
     public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
         { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
-        { "MatchNotificationDigest", ["backgroundMatch.summaryLabel"] },
-        { "FollowedCompanyNotification", ["followedCompanyNotifications.toggleLabel"] },
+        { "PeriodicReport", ["backgroundMatch.summaryLabel", "followedCompanyNotifications.toggleLabel"] },
     };
 
     [Theory]
@@ -36,12 +34,12 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
 
     [Theory]
     [MemberData(nameof(MailsAndTheLabelKeysTheyQuote))]
-    public void EveryMail_QuotesExactlyOneLabel_AndNeverTheMailConsentsSwitchLabel(string mail, string[] labelKeys)
+    public void EveryMail_NeverQuotesTheMailConsentsSwitchLabel(string mail, string[] labelKeys)
     {
         var content = Render(mail);
         var consentLabel = SvSettingsValue("notificationMailConsent.toggleLabel");
 
-        labelKeys.Length.ShouldBe(1);
+        labelKeys.ShouldNotContain("notificationMailConsent.toggleLabel");
         QuotedLabels(content.PlainTextBody).ShouldNotContain(consentLabel);
         QuotedLabels(WebUtility.HtmlDecode(content.HtmlBody)).ShouldNotContain(consentLabel);
     }
@@ -54,27 +52,17 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
         "MatchNotification" => EmailTemplates.MatchNotification(
             BaseUrl,
             new MatchNotificationEmail(
-                MatchNotificationKind.Direct,
-                Cadence: null,
                 Items: [new MatchNotificationItem(
-                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Toppmatch")],
-                TotalCount: 1)),
-        "MatchNotificationDigest" => EmailTemplates.MatchNotification(
+                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Toppmatch")])),
+        "PeriodicReport" => EmailTemplates.PeriodicReport(
             BaseUrl,
-            new MatchNotificationEmail(
-                MatchNotificationKind.Digest,
-                DigestCadence.Weekly,
-                Items: [new MatchNotificationItem(
-                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Stark match")],
-                TotalCount: 1)),
-        "FollowedCompanyNotification" => EmailTemplates.FollowedCompanyNotification(
-            BaseUrl,
-            new FollowedCompanyNotificationEmail(
-                DigestCadence.Weekly,
-                Items: [new FollowedCompanyAdItem("Backend-utvecklare", "Acme AB")],
-                TotalCount: 1,
-                FilterSummary: new FollowedCompanyFilterSummary(
-                    OnlyMatchedActive: true, LocationFilterActive: true))),
+            new PeriodicReportEmail(
+                new MatchReportContent(
+                    [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
+                new FollowedCompanyReportContent(
+                    [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
+                    new PeriodicReportCount(1, 100),
+                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)))),
         _ => throw new ArgumentOutOfRangeException(nameof(mail), mail, "no such mail in this test"),
     };
 

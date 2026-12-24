@@ -21,6 +21,7 @@ public static class EmailSendCountsEvaluator
         EmailKind.AccountEmailChangeRequestedNotification,
         EmailKind.EmailChangedNotification,
         EmailKind.MatchNotification,
+        EmailKind.PeriodicReport,
         EmailKind.FollowedCompanyNotification,
         EmailKind.FeedbackReceivedNotification,
         EmailKind.FeedbackReply,

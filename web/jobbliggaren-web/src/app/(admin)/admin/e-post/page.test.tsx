@@ -167,7 +167,7 @@ describe("/admin/e-post's period (#1981 PR 2)", () => {
       "2026-10-19 16:32Avvisat av mottagarens serverk•••@example.com",
     );
     const table = screen.getByRole("table", { name: "Utskick per mejltyp från och med 2026-10-16" });
-    expect(within(table).getAllByRole("rowheader")).toHaveLength(7);
+    expect(within(table).getAllByRole("rowheader")).toHaveLength(8);
     expect(within(table).getAllByRole("row")[1]).toHaveTextContent("Inloggning och koder912026-10-18: avvisat av Scaleway");
   });
 });

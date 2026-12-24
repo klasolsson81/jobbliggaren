@@ -53,21 +53,17 @@ public class ConsoleEmailSenderReservedRecipientTests
             (s, to) => s.SendMatchNotificationEmailAsync(
                 to,
                 new MatchNotificationEmail(
-                    MatchNotificationKind.Direct,
-                    Cadence: null,
-                    Items: [new MatchNotificationItem(Guid.NewGuid(), BodyProbe, "Acme AB", "Toppmatch")],
-                    TotalCount: 1),
+                    Items: [new MatchNotificationItem(Guid.NewGuid(), BodyProbe, "Acme AB", "Toppmatch")]),
                 CancellationToken.None),
             CarriesProbe: true),
 
-        new(nameof(IEmailSender.SendFollowedCompanyNotificationEmailAsync),
-            "followed-company-notification",
-            (s, to) => s.SendFollowedCompanyNotificationEmailAsync(
+        new(nameof(IEmailSender.SendPeriodicReportEmailAsync), "periodic-report",
+            (s, to) => s.SendPeriodicReportEmailAsync(
                 to,
-                new FollowedCompanyNotificationEmail(
-                    DigestCadence.Weekly,
-                    Items: [new FollowedCompanyAdItem(BodyProbe, "Acme AB")],
-                    TotalCount: 1),
+                new PeriodicReportEmail(
+                    new MatchReportContent(
+                        [new PeriodicReportAdItem(BodyProbe, "Acme AB")], new PeriodicReportCount(1, 50)),
+                    FollowedCompanies: null),
                 CancellationToken.None),
             CarriesProbe: true),
 

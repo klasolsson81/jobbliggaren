@@ -691,3 +691,9 @@ Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the
 - **D8, "ADR 0169's lapse 6 stays a future event."** A bulk dismiss, "Rensa alla", has arrived and fired it, and the bucket `notification-feed-dismiss-through` answers it (ADR 0199 D10). "Visa alla" is still not built.
 - **D8, "the only writer of either flag is the user's click (0169 V20 …)".** Read with V20's widened wording: the user's click, or a bulk action the user confirms in the bell. A system writer stays Blocker class.
 - **The read's ceiling.** The 595,2 ms of the 2026-11-20 amendment and Klas's grant of 2026-11-21 are now 632,8 ms p95, granted by Klas on 2026-12-15, and lapse trigger 7 stands for the new figure (ADR 0199 D11).
+
+## Amendment 2026-12-24 (#1665) — D11: the scan's slot
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D2. The scan runs at 22:55 Swedish time, 30 minutes after the follow scan at 22:25, so that both are done when the periodic
+report's window opens at midnight. D11's order and its distance of one lock wait are kept; "03:55 UTC or later" and "before the
+05:30 materialisation" are replaced. D13's "stamped once" is replaced by [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6 when that PR lands.

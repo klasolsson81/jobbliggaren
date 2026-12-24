@@ -5,8 +5,6 @@ using System.Text.RegularExpressions;
 using System.Text.Unicode;
 using Jobbliggaren.Application.Auth.LoginChallenges;
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
-using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Email;
 using Shouldly;
 
@@ -59,15 +57,6 @@ public class EmailHtmlNoRemoteResourceTests
     /// <summary>The encoder production uses, so the oracle normalises identically.</summary>
     private static readonly HtmlEncoder Encoder = HtmlEncoder.Create(UnicodeRanges.All);
 
-    /// <summary>
-    /// The cap both dispatch paths apply, READ from the options type rather than copied: a number
-    /// transcribed into a test is a live measurement in a tracked file and decays silently. It is why
-    /// the "och N till" fixtures below fill the body exactly — a remainder can only exist once the
-    /// body is full, so a 2-items-of-5 fixture describes a mail production cannot build
-    /// (code-reviewer Major 4 and Minor, 2026-08-12).
-    /// </summary>
-    private static readonly int MaxItemsPerDigest = new DigestDispatchOptions().MaxItemsPerDigest;
-
     /// <summary>Absolute links as the plain-text parts write them, one per line.</summary>
     private static readonly Regex TextUrl = new(
         @"https://[^\s]+", RegexOptions.CultureInvariant);
@@ -76,14 +65,12 @@ public class EmailHtmlNoRemoteResourceTests
 
     /// <summary>
     /// Every template rendered the way its production callers render it. The shapes are
-    /// <c>TopMatchMailDispatcher</c>'s, <c>DigestDispatchJob</c>'s and <c>ChangeEmailCommandHandler</c>'s. Grade labels come from
-    /// <c>NotifiableMatchGradeLabels</c> verbatim — "Stark match", never "Stark matchning", which no
-    /// production path emits.
+    /// <c>TopMatchMailDispatcher</c>'s, <c>PeriodicReportJob</c>'s and <c>ChangeEmailCommandHandler</c>'s. The grade label comes from
+    /// <c>NotifiableMatchGradeLabels</c> verbatim.
     /// <para>
-    /// Two templates contribute more than one case because they have more than one rendering path: the
-    /// bundled-direct and digest branches of <c>MatchNotification</c> (different subject, intro and list,
-    /// and for the digest the "och N till" tail) and the filtered branch of
-    /// <c>FollowedCompanyNotification</c> (the disclosure block).
+    /// Two templates contribute more than one case because they have more than one rendering path: the bundled branch
+    /// of <c>MatchNotification</c> (different subject, intro and list) and the report with every part it can carry
+    /// (both sections, the "och N till" tail and the filter disclosure).
     /// </para>
     /// </summary>
     private static List<(string Name, EmailTemplates.EmailContent Content)> RenderAll() =>
@@ -92,50 +79,36 @@ public class EmailHtmlNoRemoteResourceTests
             EmailTemplates.MatchNotification(
                 BaseUrl,
                 new MatchNotificationEmail(
-                    MatchNotificationKind.Direct,
-                    Cadence: null,
-                    Items: [new MatchNotificationItem(Guid.NewGuid(), "Backend-utvecklare", "Acme AB", "Toppmatch")],
-                    TotalCount: 1))),
+                    Items: [new MatchNotificationItem(Guid.NewGuid(), "Backend-utvecklare", "Acme AB", "Toppmatch")]))),
 
         ("MatchNotification/direct-bundled",
             EmailTemplates.MatchNotification(
                 BaseUrl,
                 new MatchNotificationEmail(
-                    MatchNotificationKind.Direct,
-                    Cadence: null,
                     Items:
                     [
                         new MatchNotificationItem(Guid.NewGuid(), "Backend-utvecklare", "Acme AB", "Toppmatch"),
                         new MatchNotificationItem(Guid.NewGuid(), "Frontend-utvecklare", "Beta AB", "Toppmatch"),
-                    ],
-                    TotalCount: 2))),
+                    ]))),
 
-        ("MatchNotification/digest",
-            EmailTemplates.MatchNotification(
+        ("PeriodicReport/unfiltered",
+            EmailTemplates.PeriodicReport(
                 BaseUrl,
-                new MatchNotificationEmail(
-                    MatchNotificationKind.Digest,
-                    DigestCadence.Weekly,
-                    Items: FullMatchPage(),
-                    TotalCount: MaxItemsPerDigest + 3))),
+                new PeriodicReportEmail(
+                    Matches: null,
+                    new FollowedCompanyReportContent(
+                        [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 100))))),
 
-        ("FollowedCompanyNotification/unfiltered",
-            EmailTemplates.FollowedCompanyNotification(
+        ("PeriodicReport/filtered",
+            EmailTemplates.PeriodicReport(
                 BaseUrl,
-                new FollowedCompanyNotificationEmail(
-                    DigestCadence.Weekly,
-                    Items: [new FollowedCompanyAdItem("Backend-utvecklare", "Acme AB")],
-                    TotalCount: 1))),
-
-        ("FollowedCompanyNotification/filtered",
-            EmailTemplates.FollowedCompanyNotification(
-                BaseUrl,
-                new FollowedCompanyNotificationEmail(
-                    DigestCadence.Daily,
-                    Items: FullFollowPage(),
-                    TotalCount: MaxItemsPerDigest + 2,
-                    new FollowedCompanyFilterSummary(
-                        OnlyMatchedActive: true, LocationFilterActive: true)))),
+                new PeriodicReportEmail(
+                    new MatchReportContent(
+                        FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 3, 50)),
+                    new FollowedCompanyReportContent(
+                        FullSection(),
+                        new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 2, 100),
+                        new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true))))),
 
         ("EmailChangedNotification", EmailTemplates.EmailChangedNotification()),
 
@@ -185,14 +158,10 @@ public class EmailHtmlNoRemoteResourceTests
     private static readonly LoginChallengeEmail.CodeAndLink SampleCodeAndLink =
         new(LoginCode.FromRaw("042917"), SampleLink);
 
-    /// <summary>A body filled to the cap, which is the only state in which a remainder can exist.</summary>
-    private static List<MatchNotificationItem> FullMatchPage() =>
-        [.. Enumerable.Range(1, MaxItemsPerDigest)
-            .Select(i => new MatchNotificationItem(Guid.NewGuid(), $"Backend-utvecklare {i}", "Acme AB", "Stark match"))];
-
-    private static List<FollowedCompanyAdItem> FullFollowPage() =>
-        [.. Enumerable.Range(1, MaxItemsPerDigest)
-            .Select(i => new FollowedCompanyAdItem($"Utvecklare {i}", "Acme AB"))];
+    /// <summary>A section filled to the cap, which is the only state in which a remainder can exist.</summary>
+    private static List<PeriodicReportAdItem> FullSection() =>
+        [.. Enumerable.Range(1, PeriodicReportEmail.MaxItemsPerSection)
+            .Select(i => new PeriodicReportAdItem($"Utvecklare {i}", "Acme AB"))];
 
     public static TheoryData<string> AllTemplateNames()
     {
@@ -320,10 +289,10 @@ public class EmailHtmlNoRemoteResourceTests
     [Fact]
     public void EmailHtml_WhenAWatchIsFiltered_DisclosesItInBothParts()
     {
-        // BuildFilterDisclosureHtml's doc says the two parts "must fall silent together", because a
+        // The two parts must fall silent together, because a
         // disclosure carried by only one part is one the recipient may never see. Nothing pinned that
         // (code-reviewer Major 5, 2026-08-12).
-        var content = Case("FollowedCompanyNotification/filtered");
+        var content = Case("PeriodicReport/filtered");
 
         foreach (var part in new[] { content.PlainTextBody, content.HtmlBody })
         {
@@ -337,7 +306,7 @@ public class EmailHtmlNoRemoteResourceTests
     [Fact]
     public void EmailHtml_WhenNoWatchIsFiltered_DisclosesNothingInEitherPart()
     {
-        var content = Case("FollowedCompanyNotification/unfiltered");
+        var content = Case("PeriodicReport/unfiltered");
 
         // These two strings were the OLD per-axis copy, which this change deleted from production —
         // so after it, the assertions could never fail and the fact was vacuously green while the
@@ -388,10 +357,7 @@ public class EmailHtmlNoRemoteResourceTests
         var html = EmailTemplates.MatchNotification(
             BaseUrl,
             new MatchNotificationEmail(
-                MatchNotificationKind.Direct,
-                Cadence: null,
-                Items: [new MatchNotificationItem(Guid.NewGuid(), hostile, $"Acme {hostile} AB", "Toppmatch")],
-                TotalCount: 1)).HtmlBody;
+                Items: [new MatchNotificationItem(Guid.NewGuid(), hostile, $"Acme {hostile} AB", "Toppmatch")])).HtmlBody;
 
         RemoteResourceDetector.FindRemoteResources(html, BaseUrl).ShouldBeEmpty();
 

@@ -4,6 +4,7 @@ using Jobbliggaren.Application.BackgroundJobs;
 using Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchCriterionScan;
 using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Infrastructure.CompanyRegister;
+using Jobbliggaren.Infrastructure.Time;
 using Jobbliggaren.Worker.Hosting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -393,11 +394,72 @@ public class RecurringJobRegistrarParityTests
     }
 
     [Fact]
-    public void The_criterion_scans_default_cadence_is_after_the_follow_scans_lock_wait()
+    public async Task StartAsync_TheEveningScansAndTheReportRunInSwedishTime_InTheOrderTheReportNeeds()
     {
-        // ADR 0175 D11: 03:55 UTC or later (the follow scan at 03:25 plus its 1 800-second lock wait), and before
-        // the 05:30 materialisation.
-        new CompanyWatchCriterionScanOptions().CadenceCron.ShouldBe("55 3 * * *");
+        // ADR 0211. Each scan starts after the one before it plus that one's 1 800-second lock wait, and the last one's
+        // wait has ended when the window opens at midnight. All three in Swedish time, or daylight saving moves them apart.
+        var manager = Substitute.For<IRecurringJobManager>();
+        var registrar = new RecurringJobRegistrar(
+            manager,
+            Options.Create(new ScbRegisterOptions { SyncCadenceCron = "0 6 * * 6" }),
+            Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
+            Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
+            Options.Create(new CompanyWatchCriterionScanOptions()),
+            Options.Create(new ClassifyJuniorJobAdsOptions()),
+            NullLogger<RecurringJobRegistrar>.Instance);
+
+        await registrar.StartAsync(CancellationToken.None);
+
+        var calls = manager.ReceivedCalls()
+            .Where(c => c.GetMethodInfo().Name == nameof(IRecurringJobManager.AddOrUpdate))
+            .ToDictionary(c => (string)c.GetArguments()[0]!, c => c.GetArguments());
+        var expected = new Dictionary<string, (string Cron, Type Worker)>
+        {
+            [RecurringJobIds.CompanyWatchScan] = ("25 22 * * *", typeof(CompanyWatchScanWorker)),
+            [RecurringJobIds.ScanCompanyWatchCriteria] = ("55 22 * * *", typeof(CompanyWatchCriterionScanWorker)),
+            [RecurringJobIds.PeriodicReport] = ("* 0-1 * * *", typeof(PeriodicReportWorker)),
+        };
+        foreach (var (id, (cron, worker)) in expected)
+        {
+            ((string)calls[id][2]!).ShouldBe(cron, id);
+            ((Hangfire.Common.Job)calls[id][1]!).Type.ShouldBe(worker);
+            ((RecurringJobOptions)calls[id][3]!).TimeZone.Id.ShouldBe(SwedishCalendar.ZoneId, id);
+        }
+
+        calls.Where(call => !expected.ContainsKey(call.Key))
+            .ShouldAllBe(call => ((RecurringJobOptions)call.Value[3]!).TimeZone.Equals(TimeZoneInfo.Utc));
+    }
+
+    // Hangfire keeps a recurring job in its own storage until it is removed, so a registration that is only deleted
+    // here would go on firing at a type that no longer exists.
+    [Fact]
+    public async Task StartAsync_RemovesTheTwoDigestJobsTheReportReplaced()
+    {
+        var manager = Substitute.For<IRecurringJobManager>();
+        var registrar = new RecurringJobRegistrar(
+            manager,
+            Options.Create(new ScbRegisterOptions { SyncCadenceCron = "0 6 * * 6" }),
+            Options.Create(new CompanyWatchMaterialisationOptions { CadenceCron = "11 11 * * *" }),
+            Options.Create(new OccupationDivisionProfileOptions { CadenceCron = "35 3 * * *" }),
+            Options.Create(new CompanyWatchCriterionScanOptions()),
+            Options.Create(new ClassifyJuniorJobAdsOptions()),
+            NullLogger<RecurringJobRegistrar>.Instance);
+
+        await registrar.StartAsync(CancellationToken.None);
+
+        manager.Received(1).RemoveIfExists("digest-dispatch-daily");
+        manager.Received(1).RemoveIfExists("digest-dispatch-weekly");
+    }
+
+    [Fact]
+    public void ThePeriodicReportWrapper_IsNeverRetriedByHangfire_AndNeverRunsBesideARunningOne()
+    {
+        var method = typeof(PeriodicReportWorker).GetMethod(nameof(PeriodicReportWorker.RunAsync))!;
+
+        method.GetCustomAttributes(typeof(Hangfire.AutomaticRetryAttribute), inherit: false)
+            .Cast<Hangfire.AutomaticRetryAttribute>().Single().Attempts.ShouldBe(0);
+        method.GetCustomAttributes(typeof(Hangfire.DisableConcurrentExecutionAttribute), inherit: false)
+            .ShouldHaveSingleItem();
     }
 
     [Fact]

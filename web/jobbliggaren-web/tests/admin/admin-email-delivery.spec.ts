@@ -280,8 +280,8 @@ test.describe("each state, never a zero or an empty list it did not observe (ADR
       if (!expected.list.includes(EMPTY)) await expect(section).not.toContainText(EMPTY);
       if (expected.alert === null) await expect(alerts(page)).toHaveCount(0);
       else await expect(alerts(page)).toHaveText([expected.alert]);
-      // Each region fails on its own: our own count still shows its seven kinds, and the allowance its month.
-      await expect(kindsTable(page).getByRole("rowheader")).toHaveCount(7);
+      // Each region fails on its own: our own count still shows its eight kinds, and the allowance its month.
+      await expect(kindsTable(page).getByRole("rowheader")).toHaveCount(8);
       await expect(allowance(page).getByRole("definition")).toHaveText(["142", "300", /^0,00\skr$/]);
       await verify(page, expected.state);
     });
@@ -474,7 +474,7 @@ test.describe("the overview's failed-sends line", () => {
 });
 
 const KIND_LABELS = [
-  "Inloggning och koder", "Adressbyte begärt", "Adressbyte genomfört", "Matchningar", "Bevakade företag", "Ny feedback",
+  "Inloggning och koder", "Adressbyte begärt", "Adressbyte genomfört", "Matchningar", "Rapport", "Bevakade företag", "Ny feedback",
   "Svar på feedback",
 ];
 const KINDS_NOT_OBSERVABLE =
@@ -482,7 +482,7 @@ const KINDS_NOT_OBSERVABLE =
 const REFUSED = "Din session saknar Admin-rollen.";
 const COUNTED_BY_US = "Räknat av Jobbliggaren vid varje försök att lämna över ett mejl till Scaleway";
 /** The harness's per-day handovers for each kind, which the longer periods scale (`servers.ts`). */
-const HANDOVERS = [12, 3, 2, 35, 8, 4, 1];
+const HANDOVERS = [12, 3, 2, 35, 21, 8, 4, 1];
 const PERIOD_DAYS = { h24: 1, d3: 3, d7: 7 } as const;
 const swedishDate = (ms: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(ms);
 
@@ -495,14 +495,14 @@ function record(name: string, value: unknown) {
 }
 
 test.describe("Utskick per mejltyp (#1981 PR 3)", () => {
-  test("is our own count's sub-section, after the failures, with the seven kinds as row headers in a fixed order", async ({ page }) => {
+  test("is our own count's sub-section, after the failures, with the eight kinds as row headers in a fixed order", async ({ page }) => {
     await page.goto(PAGE);
 
     await expect(leverans(page).getByRole("heading", { level: 3 })).toHaveText(["Senaste misslyckade utskick", "Utskick per mejltyp"]);
     await expect(kindsTable(page).getByRole("columnheader")).toHaveText(["Mejltyp", "Överlämnade", "Fel", "Senaste fel"]);
-    await expect(kindsTable(page).getByRole("rowheader")).toHaveCount(7);
+    await expect(kindsTable(page).getByRole("rowheader")).toHaveCount(8);
     await expect(kindsTable(page).getByRole("rowheader")).toHaveText(KIND_LABELS);
-    await expect(kindsRows(page)).toHaveCount(7);
+    await expect(kindsRows(page)).toHaveCount(8);
     await expect(kindsTable(page)).not.toContainText(/totalt|summa|–/i);
     record("epost-kinds-aria-d7.txt", await kindsSection(page).ariaSnapshot());
   });
@@ -523,8 +523,9 @@ test.describe("Utskick per mejltyp (#1981 PR 3)", () => {
           [KIND_LABELS[2], String(HANDOVERS[2]! * scale), "1", `${from}: över Scaleways taktgräns`],
           [KIND_LABELS[3], String(HANDOVERS[3]! * scale), "3", `${today}: Scaleway nåddes inte och fel hos Scaleway`],
           [KIND_LABELS[4], String(HANDOVERS[4]! * scale), "0", "Inget"],
-          [KIND_LABELS[5], String(HANDOVERS[5]! * scale), "1", `${from}: annat fel`],
-          [KIND_LABELS[6], String(HANDOVERS[6]! * scale), "0", "Inget"],
+          [KIND_LABELS[5], String(HANDOVERS[5]! * scale), "0", "Inget"],
+          [KIND_LABELS[6], String(HANDOVERS[6]! * scale), "1", `${from}: annat fel`],
+          [KIND_LABELS[7], String(HANDOVERS[7]! * scale), "0", "Inget"],
         ]);
         await expect(kindsTable(current).locator("tbody td .jp-admin-danger")).toHaveText(["2", "1", "3", "1"]);
         await expect(kindsTable(current).locator("tbody time").first()).toHaveAttribute("datetime", today);
@@ -539,7 +540,7 @@ test.describe("Utskick per mejltyp (#1981 PR 3)", () => {
     readonly ready: (page: Page) => Promise<void>;
   }> = [
     { state: "none-failed", set: (h) => { h.emailKinds = "noneFailed"; }, ready: async (page) => {
-      await expect(kindsRows(page).locator("td:last-child")).toHaveText(Array(7).fill("Inget"));
+      await expect(kindsRows(page).locator("td:last-child")).toHaveText(Array(8).fill("Inget"));
       await expect(kindsTable(page).locator(".jp-admin-danger")).toHaveCount(0);
     } },
     { state: "nothing-sent", set: (h) => { h.emailKinds = "nothingSent"; }, ready: async (page) => {
@@ -549,7 +550,7 @@ test.describe("Utskick per mejltyp (#1981 PR 3)", () => {
       await expect(kindsSection(page).locator(".jp-adminmailsum__note"))
         .toHaveText(new RegExp(`^${COUNTED_BY_US}, sedan räkningen började \\d{4}-\\d\\d-\\d\\d \\d\\d:\\d\\d\\.$`));
       await expect(kindsTable(page)).toHaveAccessibleName(/^Utskick per mejltyp sedan \d{4}-\d\d-\d\d \d\d:\d\d$/);
-      await expect(kindsRows(page)).toHaveCount(7);
+      await expect(kindsRows(page)).toHaveCount(8);
     } },
     { state: "not-configured", set: (h) => { h.emailKinds = "notConfigured"; }, ready: async (page) => {
       await expect(kindsRows(page)).toHaveText(["Räknas inte i den här miljön."]);

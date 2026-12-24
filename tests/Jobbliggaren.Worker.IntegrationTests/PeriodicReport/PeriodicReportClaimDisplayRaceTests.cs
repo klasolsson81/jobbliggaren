@@ -1,8 +1,5 @@
 using System.Data.Common;
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Abstractions;
-using Jobbliggaren.Application.Matching.Abstractions;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
@@ -15,28 +12,29 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
-namespace Jobbliggaren.Worker.IntegrationTests.Matching;
+namespace Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 
 /// <summary>
-/// #2118 — the Strong digest lists exactly the rows it claims. The matching run writes Strong rows every
-/// five minutes and is not serialised against the digest (ADR 0161), so a row can commit while the digest
-/// is reading. A row the digest did not claim must not be listed: it stays Pending and is mailed once, by
-/// the next digest. The interleaving is the scan's own write, <see cref="UserJobAdMatch.Create"/>, committed
-/// right after the digest's first read of <c>user_job_ad_matches</c>.
+/// #2118 — the report lists exactly the rows it claims. The matching run writes Strong rows every five minutes and is
+/// not serialised against the report (ADR 0161), so a row can commit while the report is reading. A row the report did
+/// not claim must not be listed: it stays Pending and is mailed once, by the next report. The interleaving is the
+/// scan's own write, <see cref="UserJobAdMatch.Create"/>, committed right after the read of the recipient's rows.
 /// </summary>
 [Collection("Worker")]
-public sealed class DigestClaimDisplayRaceTests(WorkerTestFixture fixture)
+public sealed class PeriodicReportClaimDisplayRaceTests(WorkerTestFixture fixture) : IAsyncLifetime
 {
-    private static readonly DateTimeOffset Now = new(2026, 6, 1, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = PeriodicReportRig.MondayNight;
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    public ValueTask InitializeAsync() => PeriodicReportRig.EmptyTheQueueAsync(fixture);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
     [Fact]
-    public async Task RunAsync_AStrongRowCommittedDuringTheDigestRead_IsNeitherListedNorClaimed_AndIsMailedNextRun()
+    public async Task RunAsync_AStrongRowCommittedDuringTheRead_IsNeitherListedNorClaimed_AndIsMailedByTheNextReport()
     {
         var (userId, email) = await SeedConsentingWeeklyUserAsync();
         var earlyAd = await SeedActiveAdAsync("Tidig roll", "Tidig AB");
@@ -45,25 +43,24 @@ public sealed class DigestClaimDisplayRaceTests(WorkerTestFixture fixture)
 
         var interleave = new CommitAfterFirstMatchRead(userId, ct => AddStrongMatchAsync(userId, lateAd, ct));
         var firstRun = Substitute.For<IEmailSender>();
-        await RunDigestAsync(firstRun, interleave);
+        await RunReportAsync(firstRun, Now, interleave);
 
-        interleave.Fired.ShouldBe(1, "the scan's row must commit inside the digest's run");
-        var firstMail = MailTo(firstRun, email);
-        firstMail.Items.Select(item => item.JobAdId).ShouldBe([earlyAd.Value],
-            "a row the digest did not claim must not be listed");
-        firstMail.TotalCount.ShouldBe(1);
+        interleave.Fired.ShouldBe(1, "the scan's row must commit inside the report's run");
+        var first = MatchesMailedTo(firstRun, email);
+        first.Items.Select(item => item.JobTitle).ShouldBe(["Tidig roll"], "a row the report did not claim must not be listed");
+        first.Count.Total.ShouldBe(1);
         (await StatusAsync(userId, earlyAd)).ShouldBe(NotificationStatus.Sent);
         (await StatusAsync(userId, lateAd)).ShouldBe(NotificationStatus.Pending,
-            "the late row was not claimed, so it waits for the next digest");
+            "the late row was not claimed, so it waits for the next report");
 
         var secondRun = Substitute.For<IEmailSender>();
-        await RunDigestAsync(secondRun, interceptor: null);
+        await RunReportAsync(secondRun, PeriodicReportRig.MondayNightAfter(Now), interceptor: null);
 
-        MailTo(secondRun, email).Items.Select(item => item.JobAdId).ShouldBe([lateAd.Value]);
+        MatchesMailedTo(secondRun, email).Items.Select(item => item.JobTitle).ShouldBe(["Sen roll"]);
         (await StatusAsync(userId, lateAd)).ShouldBe(NotificationStatus.Sent);
     }
 
-    private async Task RunDigestAsync(IEmailSender sender, IInterceptor? interceptor)
+    private async Task RunReportAsync(IEmailSender sender, DateTimeOffset at, IInterceptor? interceptor)
     {
         using var scope = fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
@@ -71,24 +68,17 @@ public sealed class DigestClaimDisplayRaceTests(WorkerTestFixture fixture)
         if (interceptor is not null)
             options.AddInterceptors(interceptor);
         await using var db = new AppDbContext(options.Options);
-        await new DigestDispatchJob(db, sender, sp.GetRequiredService<IUserAccountService>(),
-            sp.GetRequiredService<IMatchProfileBuilder>(), sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
-            new FixedClock(Now), sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-            NullLogger<DigestDispatchJob>.Instance).RunAsync(DigestCadence.Weekly, Ct);
+        await PeriodicReportRig.RunAsync(sp, db, sender, at, Ct);
     }
 
-    private static MatchNotificationEmail MailTo(IEmailSender sender, string email) =>
-        sender.ReceivedCalls()
-            .Where(call => call.GetMethodInfo().Name == nameof(IEmailSender.SendMatchNotificationEmailAsync)
-                           && call.GetArguments()[0] is string recipient && recipient == email)
-            .Select(call => (MatchNotificationEmail)call.GetArguments()[1]!)
-            .ShouldHaveSingleItem();
+    private static MatchReportContent MatchesMailedTo(IEmailSender sender, string email) =>
+        PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
 
     private async Task<(Guid UserId, string Email)> SeedConsentingWeeklyUserAsync()
     {
         using var scope = fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
-        var email = $"digest-race-{Guid.NewGuid():N}@test.local";
+        var email = $"report-race-{Guid.NewGuid():N}@test.local";
         var user = new ApplicationUser { UserName = email, Email = email };
         (await sp.GetRequiredService<UserManager<ApplicationUser>>().CreateAsync(user)).Succeeded.ShouldBeTrue();
 

@@ -388,7 +388,9 @@ const topGroups = (periodAds, howMany = 10) =>
     newAds: Math.max(10, Math.round(periodAds * (0.062 - i * 0.0045))),
     hasPublicFilter: !WITHHELD_GROUPS.includes(group.conceptId),
   }));
-const lastFour = (values) => values.slice(-4).reduce((sum, value) => sum + value, 0);
+// The period is a fixed block of four weeks, so it can end before the newest week: here two weeks before.
+const PERIOD_FIRST = 6;
+const inPeriod = (values) => values.slice(PERIOD_FIRST, PERIOD_FIRST + 4).reduce((sum, value) => sum + value, 0);
 
 function jobMarketInsights() {
   const weeks = WEEK_SHAPE.map((_, i) => ({
@@ -415,9 +417,9 @@ function jobMarketInsights() {
         conceptId,
         name: label,
         weekly: cells,
-        period: label === "Gotlands län" ? { state: "withheld" } : exactCell(lastFour(weekly)),
+        period: label === "Gotlands län" ? { state: "withheld" } : exactCell(inPeriod(weekly)),
         topOccupationGroups:
-          label === "Jämtlands län" ? [] : topGroups(lastFour(weekly), label === "Gotlands län" ? 3 : 10),
+          label === "Jämtlands län" ? [] : topGroups(inPeriod(weekly), label === "Gotlands län" ? 3 : 10),
       };
     });
   // With one län under 10, another cell of the same week is hidden, or the sum would give it away.
@@ -427,11 +429,11 @@ function jobMarketInsights() {
   return {
     computedAt: "2026-12-24T03:40:12Z",
     weeks,
-    period: { startDate: weeks[8].startDate, endDate: weeks[11].endDate, weekCount: 4 },
+    period: { startDate: weeks[PERIOD_FIRST].startDate, endDate: weeks[PERIOD_FIRST + 3].endDate, weekCount: 4 },
     national: {
       weekly: national.map((value, i) => ({ newAds: exactCell(value), remoteAds: exactCell(remote[i]) })),
-      period: { newAds: exactCell(lastFour(national)), remoteAds: exactCell(lastFour(remote)) },
-      topOccupationGroups: topGroups(lastFour(national)),
+      period: { newAds: exactCell(inPeriod(national)), remoteAds: exactCell(inPeriod(remote)) },
+      topOccupationGroups: topGroups(inPeriod(national)),
     },
     regions,
     unspecifiedRegion: { weekly: unspecifiedCells, period: { state: "withheld" } },

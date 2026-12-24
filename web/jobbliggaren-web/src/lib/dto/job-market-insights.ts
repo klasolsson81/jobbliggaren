@@ -5,7 +5,7 @@ import { readableInstantSchema } from "./_helpers";
 /**
  * The job market figures (`GET /api/v1/insights/job-market`, #2485). The API owns the privacy floor: a number under 10,
  * and a larger one that would give a small one away, arrive as a state without a value, and the page never works either
- * out. An answer that does not match, or whose week lists do not line up with `weeks`, is unreadable, so the page is an
+ * out. An answer that does not match, or whose week lists or period do not line up with `weeks`, is unreadable, so the page is an
  * outage and never a wrong number.
  */
 const cellSchema = z.discriminatedUnion("state", [
@@ -49,6 +49,22 @@ const regionSchema = z
   .strict();
 export type InsightsRegion = z.infer<typeof regionSchema>;
 
+/**
+ * Where the period starts and ends in `weeks`, or null when its dates are not `weekCount` of them in a row. It is a fixed
+ * block of weeks, not the newest ones: it can end up to three weeks before the newest week.
+ */
+export function periodRange({
+  weeks,
+  period,
+}: {
+  weeks: readonly InsightsWeek[];
+  period: { startDate: string; endDate: string; weekCount: number };
+}): { readonly first: number; readonly last: number } | null {
+  const first = weeks.findIndex((week) => week.startDate === period.startDate);
+  const last = weeks.findIndex((week) => week.endDate === period.endDate);
+  return first !== -1 && last !== -1 && last - first + 1 === period.weekCount ? { first, last } : null;
+}
+
 export const jobMarketInsightsSchema = z
   .object({
     computedAt: readableInstantSchema,
@@ -65,10 +81,10 @@ export const jobMarketInsightsSchema = z
   .strict()
   .refine(
     ({ weeks, period, national, regions, unspecifiedRegion }) =>
-      period.weekCount <= weeks.length &&
+      periodRange({ weeks, period }) !== null &&
       [national.weekly, unspecifiedRegion.weekly, ...regions.map((region) => region.weekly)].every(
         (weekly) => weekly.length === weeks.length
       ),
-    { message: "the week lists do not line up with weeks" }
+    { message: "the week lists or the period do not line up with weeks" }
   );
 export type JobMarketInsights = z.infer<typeof jobMarketInsightsSchema>;

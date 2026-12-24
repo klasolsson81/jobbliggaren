@@ -50,8 +50,8 @@ describe("/insikter (#2485)", () => {
     await renderPage();
     const figures = [
       ["Nya annonser per vecka", INSIGHTS_CSV_FILES["new-ads-by-week"], "vecka 40 till 51, 28 sep.–20 dec. 2026"],
-      ["Nya annonser per län", INSIGHTS_CSV_FILES["new-ads-by-region-and-week"], "vecka 48 till 51, 23 nov.–20 dec. 2026"],
-      ["Yrken med flest nya annonser", INSIGHTS_CSV_FILES["new-ads-by-region-and-occupation-group"], "vecka 48 till 51, 23 nov.–20 dec. 2026"],
+      ["Nya annonser per län", INSIGHTS_CSV_FILES["new-ads-by-region-and-week"], "vecka 51 (14–20 dec. 2026) och vecka 46 till 49 (9 nov.–6 dec. 2026)"],
+      ["Yrken med flest nya annonser", INSIGHTS_CSV_FILES["new-ads-by-region-and-occupation-group"], "vecka 46 till 49, 9 nov.–6 dec. 2026"],
       ["Andel distansjobb", INSIGHTS_CSV_FILES["remote-share-by-week"], "vecka 40 till 51, 28 sep.–20 dec. 2026"],
     ] as const;
     for (const [name, file, period] of figures) {
@@ -69,13 +69,13 @@ describe("/insikter (#2485)", () => {
       "Län",
       "vecka 51 14–20 dec. 2026",
       "Ändring från vecka 50",
-      "vecka 48 till 51 23 nov.–20 dec. 2026",
+      "vecka 46 till 49 9 nov.–6 dec. 2026",
     ]);
     expect(plain(section("Nya annonser per län"))).toContain(
       "Filen har alla 12 veckor: vecka 40 till 51, 28 sep.–20 dec. 2026."
     );
     expect(plain(section("Yrken med flest nya annonser"))).toMatch(
-      /^Yrken med flest nya annonserNya annonser vecka 48 till 51, 23 nov\.–20 dec\. 2026\.Hela landet/
+      /^Yrken med flest nya annonserNya annonser vecka 46 till 49, 9 nov\.–6 dec\. 2026\.Hela landet/
     );
   });
 
@@ -152,7 +152,7 @@ describe("/insikter (#2485)", () => {
     await renderPage();
     expect(plain(weekRows("Andel distansjobb")[0]!)).toMatch(/4,6 %$/);
     expect(plain(section("Andel distansjobb"))).toContain(
-      "5,0 % av de nya annonserna vecka 51, 14–20 dec. 2026, gällde distansjobb: 600 av 12 000. För vecka 48 till 51 var andelen 5,0 %."
+      "5,0 % av de nya annonserna vecka 51, 14–20 dec. 2026, gällde distansjobb: 600 av 12 000. För vecka 46 till 49 var andelen 5,0 %."
     );
   });
 
@@ -182,18 +182,29 @@ describe("/insikter (#2485)", () => {
     expect(folded[1]).toHaveTextContent("790");
   });
 
-  it("names the year of each week when the period crosses one", async () => {
+  it("names the year of each week when the period crosses one, two weeks before the newest week", async () => {
     await renderPage((i) => {
       i.weeks.forEach((week, index) => {
-        const start = new Date(Date.UTC(2026, 9, 26 + index * 7));
+        const start = new Date(Date.UTC(2026, 10, 2 + index * 7));
         week.startDate = start.toISOString().slice(0, 10);
         week.endDate = new Date(start.getTime() + 6 * 86_400_000).toISOString().slice(0, 10);
-        week.isoWeek = index < 10 ? 44 + index : index - 9;
-        week.isoYear = index < 10 ? 2026 : 2027;
+        week.isoWeek = index < 9 ? 45 + index : index - 8;
+        week.isoYear = index < 9 ? 2026 : 2027;
       });
-      i.period = { startDate: i.weeks[8]!.startDate, endDate: i.weeks[11]!.endDate, weekCount: 4 };
+      i.period = { startDate: i.weeks[6]!.startDate, endDate: i.weeks[9]!.endDate, weekCount: 4 };
     });
-    expect(screen.getByRole("columnheader", { name: /^vecka 52 2026 till vecka 2 2027/ })).toBeInTheDocument();
+    expect(screen.getAllByRole("columnheader").map(plain).slice(1)).toEqual([
+      "vecka 3 18–24 jan. 2027",
+      "Ändring från vecka 2",
+      "vecka 51 2026 till vecka 1 2027 14 dec. 2026–10 jan. 2027",
+    ]);
+  });
+
+  it("says that län and occupations are totals for fixed periods, and shows the newest that has ended", async () => {
+    await renderPage();
+    expect(plain(section("Så räknar vi"))).toContain(
+      "Län och yrken summeras över fasta perioder på 4 veckor, och sidan visar den nyaste som är avslutad: vecka 46 till 49."
+    );
   });
 
   it("links to the query, the source and the licence", async () => {

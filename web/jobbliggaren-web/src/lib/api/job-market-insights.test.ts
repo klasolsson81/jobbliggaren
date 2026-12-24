@@ -48,7 +48,9 @@ describe("getJobMarketInsights", () => {
     ["a week list shorter than weeks", { ...answer, unspecifiedRegion: { ...answer.unspecifiedRegion, weekly: [] } }],
     ["a hidden cell that carries its number", { ...answer, unspecifiedRegion: { ...answer.unspecifiedRegion, period: { state: "withheld", value: 14 } } }],
     ["an unknown cell state", { ...answer, unspecifiedRegion: { ...answer.unspecifiedRegion, period: { state: "estimated" } } }],
-    ["a period longer than the window", { ...answer, period: { ...answer.period, weekCount: 13 } }],
+    ["a period that starts on no week", { ...answer, period: { ...answer.period, startDate: "2026-11-10" } }],
+    ["a period that ends on no week", { ...answer, period: { ...answer.period, endDate: "2026-12-07" } }],
+    ["a period of another length than it says", { ...answer, period: { ...answer.period, weekCount: 5 } }],
   ])("answers %s as an outage", async (_, body) => {
     fetchMock.mockResolvedValue(json(body));
     expect(await getJobMarketInsights()).toEqual({ kind: "unavailable" });

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
-import type { InsightsCell, InsightsWeek, JobMarketInsights } from "@/lib/dto/job-market-insights";
+import { periodRange, type InsightsCell, type InsightsWeek, type JobMarketInsights } from "@/lib/dto/job-market-insights";
 import { formatDate, formatNumber, formatTime } from "@/lib/i18n/format";
 import { insightsDatasetJsonLd } from "@/lib/insights/insights-dataset-json-ld";
 import {
@@ -131,7 +131,9 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
     weeks: text.weekSpan(firstWeek, lastWeek),
     dates: text.dates(firstWeek.startDate, lastWeek.endDate),
   };
-  const periodWeeks = text.weekSpan(weeks.at(-insights.period.weekCount)!, lastWeek);
+  // The schema has checked that the period is a run of `weeks`.
+  const range = periodRange(insights)!;
+  const periodWeeks = text.weekSpan(weeks[range.first]!, weeks[range.last]!);
   const windowText = t("facts.periodValue", window);
   const period = { weeks: periodWeeks, dates: text.dates(insights.period.startDate, insights.period.endDate) };
   const periodText = t("facts.periodValue", period);
@@ -280,7 +282,7 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
           id="lan"
           heading={t("regions.heading")}
           method={t("regions.method", { count: weeks.length, ...window })}
-          period={periodText}
+          period={t("regions.period", { week: lastWeekText.week, weekDates: lastWeekText.dates, ...period })}
           file={{ figure: "new-ads-by-region-and-week", label: files["new-ads-by-region-and-week"] }}
         >
           <table className={styles.regions}>

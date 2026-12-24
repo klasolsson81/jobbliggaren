@@ -22,7 +22,7 @@ export const ASSISTANTS: InsightsOccupationGroup = {
   hasPublicFilter: false,
 };
 
-/** An answer in the contract's shape: weeks 40 to 51 of 2026, three län, and each of the three cell states. */
+/** An answer in the contract's shape: weeks 40 to 51 of 2026, three län, the period weeks 46 to 49, and each of the three cell states. */
 export function jobMarketInsightsFixture(): JobMarketInsights {
   return {
     computedAt: "2026-12-24T03:40:12Z",
@@ -32,7 +32,7 @@ export function jobMarketInsightsFixture(): JobMarketInsights {
       startDate: day(i * 7),
       endDate: day(i * 7 + 6),
     })),
-    period: { startDate: "2026-11-23", endDate: "2026-12-20", weekCount: 4 },
+    period: { startDate: "2026-11-09", endDate: "2026-12-06", weekCount: 4 },
     national: {
       weekly: Array.from({ length: WEEKS }, (_, i) => ({ newAds: exactly(13_100 - i * 100), remoteAds: exactly(600) })),
       period: { newAds: exactly(48_600), remoteAds: exactly(2_430) },

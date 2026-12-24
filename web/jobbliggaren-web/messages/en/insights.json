@@ -42,7 +42,8 @@
     "national": "Whole country",
     "method": "The ad is counted in the county it names. The file has all {count} weeks: {weeks}, {dates}.",
     "file": "New ads per county and week (CSV)",
-    "hidden": "“Not shown” and “–” mean that a figure is hidden, so that a number under 10 cannot be worked out."
+    "hidden": "“Not shown” and “–” mean that a figure is hidden, so that a number under 10 cannot be worked out.",
+    "period": "{week} ({weekDates}) and {weeks} ({dates})"
   },
   "occupations": {
     "heading": "Occupations with the most new ads",
@@ -70,7 +71,7 @@
       },
       "weeks": {
         "term": "Weeks",
-        "text": "Monday to Sunday, Swedish time. The weekly figures cover {count} complete weeks. Counties and occupations are totals for the newest {periodCount}, {period}."
+        "text": "Monday to Sunday, Swedish time. The weekly figures cover {count} complete weeks. Counties and occupations are totals for fixed periods of {periodCount} weeks, and the page shows the newest one that has ended: {period}."
       },
       "revised": {
         "term": "Changes",

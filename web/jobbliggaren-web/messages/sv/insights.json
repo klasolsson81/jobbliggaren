@@ -42,7 +42,8 @@
     "national": "Hela landet",
     "method": "Annonsen räknas i det län som anges i annonsen. Filen har alla {count} veckor: {weeks}, {dates}.",
     "file": "Nya annonser per län och vecka (CSV)",
-    "hidden": "”Visas inte” och ”–” betyder att en siffra är dold, så att ett antal under 10 inte går att räkna ut."
+    "hidden": "”Visas inte” och ”–” betyder att en siffra är dold, så att ett antal under 10 inte går att räkna ut.",
+    "period": "{week} ({weekDates}) och {weeks} ({dates})"
   },
   "occupations": {
     "heading": "Yrken med flest nya annonser",
@@ -70,7 +71,7 @@
       },
       "weeks": {
         "term": "Veckor",
-        "text": "Måndag till söndag, svensk tid. Siffrorna per vecka gäller {count} hela veckor. Län och yrken summeras över de {periodCount} nyaste, {period}."
+        "text": "Måndag till söndag, svensk tid. Siffrorna per vecka gäller {count} hela veckor. Län och yrken summeras över fasta perioder på {periodCount} veckor, och sidan visar den nyaste som är avslutad: {period}."
       },
       "revised": {
         "term": "Ändringar",

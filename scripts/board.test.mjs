@@ -12,6 +12,9 @@ const PROJECT = {
     options: ['Pågår', 'Härnäst', 'Väntar på dig', 'Senare', 'Klart'].map((name) => ({ id: `o-${name}`, name })),
   },
   text: { id: 'K' },
+  size: { id: 'Z', options: ['S', 'M', 'L', 'XL'].map((name) => ({ id: `z-${name}`, name })) },
+  start: { id: 'R', options: ['Sonnet Low', 'Opus High'].map((name) => ({ id: `r-${name}`, name })) },
+  ultracode: { id: 'U', options: ['Nej', 'Ja'].map((name) => ({ id: `u-${name}`, name })) },
 };
 
 // `cards` is what each read of the issue finds, in order; the last one repeats.
@@ -108,21 +111,29 @@ test('wait moves the card and keeps wip', async () => {
   assert.deepEqual(calls, ['S=o-Väntar på dig']);
 });
 
-test('add writes the text and never moves a card that has a column', async () => {
+test('add writes the fields and never moves a card that has a column', async () => {
   const { calls, board } = fake({ cards: ['Härnäst'] });
-  assert.match((await run(['add', '7', ' En kort text. '], board)).out, /Härnäst/);
-  assert.deepEqual(calls, ['K=En kort text.']);
+  assert.match((await run(['add', '7', ' En kort text. ', 'L', 'Opus High', 'ultracode'], board)).out, /Härnäst/);
+  assert.deepEqual(calls, ['K=En kort text.', 'Z=z-L', 'R=r-Opus High', 'U=u-Ja']);
 });
 
 test('add puts a card with no column in Senare', async () => {
   const { calls, board } = fake({ cards: [null, undefined] });
-  await run(['add', '7', 'En kort text.'], board);
-  assert.deepEqual(calls, ['add item', 'K=En kort text.', 'S=o-Senare']);
+  await run(['add', '7', 'En kort text.', 'S', 'Sonnet Low'], board);
+  assert.deepEqual(calls,
+    ['add item', 'K=En kort text.', 'S=o-Senare', 'Z=z-S', 'R=r-Sonnet Low', 'U=u-Nej']);
+});
+
+test('add says which value the project does not have', async () => {
+  const { board } = fake({ cards: ['Senare'] });
+  assert.match((await run(['add', '7', 'x', 'S', 'Opus XHigh'], board)).out, /no start "Opus XHigh"/);
 });
 
 test('bad arguments are refused before GitHub is asked', async () => {
   const board = {};
-  for (const argv of [[], ['start'], ['start', 'abc'], ['add', '7'], ['add', '7', 'x'.repeat(121)]]) {
+  for (const argv of [[], ['start'], ['start', 'abc'], ['add', '7'], ['add', '7', 'x'],
+    ['add', '7', 'x', 'XXL', 'Opus High'], ['add', '7', 'x', 'S', 'Opus'],
+    ['add', '7', 'x', 'S', 'Opus High', 'nej'], ['add', '7', 'x'.repeat(121), 'S', 'Opus High']]) {
     assert.equal((await run(argv, board)).code, 2, argv.join(' '));
   }
 });
@@ -149,6 +160,44 @@ test('list prints one line per card, at most 20, and says what the short columns
   assert.ok(out.includes('Pågår: +3 till'));
   assert.ok(out.includes('Väntar på dig: (tomt)'));
   assert.equal(out.at(-1), 'Härnäst: #10 t');
+});
+
+test('list shows size, start and Ultracode, and leaves out what is not set', () => {
+  const card = (number, rest) => ({ content: { number }, text: { text: 't' }, ...rest });
+  const nodes = [
+    card(1, { size: { name: 'L' }, start: { name: 'Opus High' }, ultracode: { name: 'Ja' } }),
+    card(2, { size: { name: 'S' }, start: { name: 'Sonnet Low' }, ultracode: { name: 'Nej' } }),
+    card(3),
+  ];
+  assert.equal(format([{ name: 'Härnäst', totalCount: 3, nodes }]),
+    'Härnäst: #1 t (L, Opus High, Ultracode)\nHärnäst: #2 t (S, Sonnet Low)\nHärnäst: #3 t');
+});
+
+test('list names each open card with an empty field once, and says nothing when there is none', async () => {
+  const list = (missing) => {
+    const asked = [];
+    const gh = (_, input) => {
+      const { query } = JSON.parse(input);
+      if (query.includes('projectV2(number')) return JSON.stringify({ data: { user: { projectV2: PROJECT } } });
+      asked.push(query);
+      const node = Object.fromEntries([...query.matchAll(/([cm]\d):items/g)].map(([, alias]) =>
+        [alias, { totalCount: 0, nodes: missing[alias] ?? [] }]));
+      return JSON.stringify({ data: { node } });
+    };
+    return createBoard({ gh }).list().then((out) => ({ out, query: asked[0] }));
+  };
+  const bare = { content: { number: 8 } };
+  const half = { content: { number: 9 }, text: { text: 't' }, size: { name: 'M' } };
+
+  const { out, query } = await list({ m0: [bare], m1: [bare], m2: [bare, half], m3: [bare, half] });
+  assert.deepEqual(out.split('\n').slice(3),
+    ['Saknar uppgifter: #8 (utan Kort sagt)', 'Saknar uppgifter: #9 t (M)']);
+  for (const field of ['Kort sagt', 'Storlek', 'Rek. start', 'Ultracode']) {
+    assert.ok(query.includes(JSON.stringify(`-status:Klart no:"${field}"`)), field);
+  }
+  assert.doesNotMatch((await list({})).out, /Saknar/);
+  const many = Array.from({ length: 7 }, (_, i) => ({ content: { number: i + 1 } }));
+  assert.equal((await list({ m1: many })).out.split('\n').at(-1), 'Saknar uppgifter: +2 till');
 });
 
 test('brief reads the issue, and without a number it is the list', async () => {

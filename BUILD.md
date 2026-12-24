@@ -23,14 +23,14 @@
 | Validering | FluentValidation | 12.x | Via Mediator-pipeline |
 | Mapping | — (manuell) | — | Ingen mapping-bibliotek; explicit DTO-mappning per CLAUDE.md §5 (AutoMapper/Mapster avvisade över domängränsen) |
 | Background jobs | Hangfire | 1.8.x | Postgres-storage |
-| Smart enum | Ardalis.SmartEnum | 8.x | State machines i domänen |
+| Smart enum | Ardalis.SmartEnum | 9.0.0 | MIT; the last release under it, so later versions are ignored in `dependabot.yml`. State machines i domänen |
 | Logging | Microsoft.Extensions.Logging | 10.x | `Microsoft.Extensions.Logging.Console` → stdout + persistent strukturerad sink via Seq (dev levererad under TD-104/STEG 6; prod-sinken **levererad i repot** — [#1175](https://github.com/klasolsson81/jobbliggaren/issues/1175), ADR 0128; installationsläget på en given låda mäts i `docs/runbooks/log-sink.md` §4) |
 | Log sink | Seq.Extensions.Logging | 9.0.0 | MEL-provider → Seq (datalust); config-gated på `Seq:ServerUrl`; net9-asset .NET 10-kompatibel (MEL `>= 9` unifieras uppåt); dev lokal Seq. **Prod-topologin är namngiven sedan ADR 0128 och var tidigare bara "self-hosted EU":** `datalust/seq:2026.1` som compose-tjänst på produktionslådan (EU, Netcup), **utan publicerad port** — appen postar mot ingest-lyssnaren `5341`, aldrig UI/query-porten `80`. **Operatörsåtkomst är INTE en SSH-tunnel** — lådan kör `AllowTcpForwarding no` (mätt 2026-08-11), så drift sker headless via lådans egen `curl` mot container-IP:n; `docs/runbooks/log-sink.md` §3 äger proceduren och §4 dess verifieringsrader |
 | Observability | OpenTelemetry | 1.15+ | Traces + metrics. **Beroende-kandidat, obyggd** (ingen dom fälld — till skillnad från Catalyst-raden) — ingen `PackageReference` i något `.csproj`, ingen användning i `src/`; exporter/backend definieras med observability-sinken (§14.2, [#1175](https://github.com/klasolsson81/jobbliggaren/issues/1175)). |
 | PDF parsing | PdfPig | 0.1.14+ | Text extraction |
 | DOCX parsing | DocumentFormat.OpenXml | 3.x | Microsoft-underhåll |
 | PDF generation | QuestPDF | 2026.9.2 | Community v3.0 (source-available, non-copyleft). Eligible on the **revenue** ground — categories (1)/(6), USD 1M threshold — never on category (5) open-source, which requires an OSI-approved licence and ours is PolyForm Noncommercial (ADR 0072). Public-sector entities are ineligible regardless of revenue. *(Non-copyleft is assessed against the server-side, non-distributed model ADR 0050 locks — the repo idiom this row used as "ADR 0050-safe", now written out. **ADR 0071** carries the dependency-licence table and its 2026-06-14 License correction, and designates this section as the authoritative source; licence facts land here.)*; `QuestPDF.Settings.License = LicenseType.Community` i startup |
-| Screenshot normalization | SixLabors.ImageSharp | 4.1.3 | Apache-2.0 granted by the version's [Split License](https://raw.githubusercontent.com/SixLabors/ImageSharp/v4.1.3/LICENSE), on the **Source Available** software ground (this repository uses PolyForm Noncommercial, ADR 0072). This is a direct dependency; ImageSharp 4.x also requires a valid community build licence. Infrastructure only; PNG/JPEG/WebP input, lossless 8-bit RGBA-PNG output. Full licence-file content is supplied as `SIXLABORS_LICENSE_KEY` locally, as environment secrets, and a BuildKit secret for Api/Worker/Migrate; never repository/Dependabot secrets, source, image or logs. |
+| Screenshot normalization | SixLabors.ImageSharp | 4.1.4 | Apache-2.0 granted by the version's [Split License](https://raw.githubusercontent.com/SixLabors/ImageSharp/v4.1.4/LICENSE), on the **Source Available** software ground (this repository uses PolyForm Noncommercial, ADR 0072). This is a direct dependency; ImageSharp 4.x also requires a valid community build licence. Infrastructure only; PNG/JPEG/WebP input, lossless 8-bit RGBA-PNG output. Full licence-file content is supplied as `SIXLABORS_LICENSE_KEY` locally, as environment secrets, and a BuildKit secret for Api/Worker/Migrate; never repository/Dependabot secrets, source, image or logs. |
 | DOCX generation | DocumentFormat.OpenXml | 3.x | Template-baserad |
 | NLP (svenska) | Catalyst (+ Catalyst.Models.Swedish) | 26.x (CalVer) | MIT; lokal svensk NLP — tokenisering, lemmatisering, POS, NER (deterministisk CV-/matchnings-motor, ADR 0071 Beslut 6); svensk modell = separat MIT-datapaket. **Beroende-kandidat, utdömd för v1** — `Jobbliggaren.Infrastructure.csproj` säger "Catalyst medvetet UTE (OQ1)"; `Directory.Packages.props` bär CTO-domen (Snowball/libstemmer-only; YAGNI + Worker-minnesbudget ADR 0045) **och återinträdes-triggern: läggs till reaktivt först om ett mätt F4-9/10-kriterium bevisar POS/lemma-behov** |
 | Stemmer (svenska) | libstemmer.net | 2.2.x | MIT-wrapper; Snowball-kärna BSD-3-Clause; svensk Snowball-stemmer |
@@ -38,7 +38,7 @@
 | Svensk ordlista | sv_SE Hunspell-ordlista (DSSO) | datafil | **LGPL-3.0** — oförändrad separat datafil, ej statiskt länkad/inbäddad/modifierad → copyleft smittar ej produkten (se §3.1-notis) |
 | HTTP | HttpClientFactory + Refit | HttpClientFactory 10.x, Refit 11.x | JobTech-klient |
 | Transaktionell e-post | **Inget paket** — handrullad `HttpClient` + `System.Text.Json` (Scaleway Transactional Email, `fr-par`) | — | Scaleway publicerar officiella SDK:er för Python, Go och JavaScript och **ingen för .NET** (mätt 2026-08-15), och behövs ingen: sändningen är en POST med JSON-kropp. `AWSSDK.SimpleEmailV2` togs bort i #183 utan ersättare, och `NoAmazonReferenceTests` är därefter ett **totalförbud** mot Amazon-paket och Amazon-importer, inte en allow-list. Infrastructure-confined (wire-payloaden är nästlad i avsändaren och korsar aldrig IEmailSender-porten, paritet Refit/QuestPDF); **all** utgående e-post: notiser (ADR 0080 Vag 4 PR-4) + kontolivscykel (§13.4); **HTTPS-API, aldrig SMTP** (Netcup blockerar 25/465/587, ADR 0050 §10); transport-retry stängs av att armen **inte registrerar någon resilience-handler** — se `ScalewayClientRegistration`, som också säger varför ingen får läggas till (sändnings-endpointen bär ingen idempotensparameter); **prod-utskick aktiverat 2026-08-16 utan att §2.5-grinden passerades** (raden sa "grindat" till dess) — se §13.4 + release-checklist.md §2.5, som bär grindens oförändrade KVAR-status. [#183](https://github.com/klasolsson81/jobbliggaren/issues/183) |
-| Brevlådeläsning (DMARC-rapporter) | MailKit | 5.0.0 | MIT, .NET Foundation. Läser `dmarc@jobbliggaren.se` över IMAPS 993, enbart läsning (#1981 PR 4a, ADR 0185; Klas 2026-10-24 "Ja, MailKit 4.18.2 (Rek.)", och 2026-11-22 "Migrera här (Rek.)" för 5.0.0). Refereras **bara** av `Jobbliggaren.Infrastructure.Mailbox`, som bara Workern refererar — API:t får det aldrig. Drar på net10.0 bara in MimeKit.Core; ingen S/MIME eller PGP används. MimeKits parser används aldrig på avsändarens MIME-struktur (ADR 0185) |
+| Brevlådeläsning (DMARC-rapporter) | MailKit | 5.2.0 | MIT, .NET Foundation. Läser `dmarc@jobbliggaren.se` över IMAPS 993, enbart läsning (#1981 PR 4a, ADR 0185; Klas 2026-10-24 "Ja, MailKit 4.18.2 (Rek.)", och 2026-11-22 "Migrera här (Rek.)" för 5.0.0). Refereras **bara** av `Jobbliggaren.Infrastructure.Mailbox`, som bara Workern refererar — API:t får det aldrig. Drar på net10.0 bara in MimeKit.Core; ingen S/MIME eller PGP används. MimeKits parser används aldrig på avsändarens MIME-struktur (ADR 0185) |
 | Database | PostgreSQL | 18.3 | lokal Docker Compose nu; co-tenant container på Hetzner CAX31 (ADR 0050, ingen separat managed-DB) |
 | Cache | Redis | 8.6 | lokal Docker Compose nu; co-tenant container på Hetzner CAX31 (ADR 0050) |
 | Test-assertions | Shouldly | 4.3.x | MIT, ersätter commercial FluentAssertions |
@@ -153,7 +153,7 @@
 | Logging / monitoring | console (MEL) + Seq (`Seq.Extensions.Logging`) | **Två mekanismer, inte en** (ADR 0128): Seq self-hosted på produktionslådan för sökbarhet (retention **avsedd** — en policy som sätts för hand inne i Seq, det finns ingen miljövariabel för den; **varaktigheten står i `docs/runbooks/log-sink.md` §3 steg 7, och om policyn är satt på en given låda mäts i samma fils §4** — ingetdera påstås här), plus `jobbliggaren-logship` — timrad, `age`-krypterad off-box-arkivering av journal, auditd och app-loggar till OVH `hostlogs/`. Åldersgränsen för `json-file`-lagret är fortfarande öppen — [#1170](https://github.com/klasolsson81/jobbliggaren/issues/1170) |
 | Errors | — | Sentry (EU) planerat |
 | CI | GitHub Actions (build + test + coverage, inga moln-anrop) | oförändrat |
-| IaC | `infra/terraform/` bevarad som reversibilitets-mekanik (ADR 0066 Beslut 1) | retireras via egen ADR vid Hetzner-cutover |
+| IaC | — | Docker Compose + Caddy + systemd i `deploy/` (AWS-Terraformen raderad 2026-12-23) |
 
 ### 3.3 Miljöer
 
@@ -169,9 +169,8 @@
 > ej provisionerat (ADR 0050 Sekvensering: Hetzner sist, vid MVP före
 > beta-testare). Tag-baserad AWS-deploy (`v*-dev`/`v*-rc*`/`v*`) refererar
 > **avvecklad infra** — den AWS-baserade stacken är **riven** (ADR 0066,
-> 2026-05-26), inte pausad; deploy-workflowsen (`deploy-dev.yml` m.fl.) är
-> bevarade som reversibilitets-/historik-mekanik (ADR 0066 Beslut 1 + ADR
-> 0069 D3) och `deploy-dev.yml`:s auto-trigger är borttagen 2026-06-28.
+> 2026-05-26), inte pausad; deploy-workflowen `deploy-dev.yml` är raderad
+> 2026-12-23.
 
 | Miljö | Syfte | Deployment | Status |
 |-------|-------|-----------|--------|
@@ -264,10 +263,7 @@ Verifieras via ArchUnit.NET eller NetArchTest-regler i Domain.ArchitectureTests-
   /Jobbliggaren.Api.IntegrationTests    (Testcontainers + WebApplicationFactory)
   /Jobbliggaren.Architecture.Tests
   /jobbliggaren-web-tests       (Playwright e2e)
-/infra
-  /terraform
-    /modules
-    /environments
+/deploy                       (Compose, Caddy, systemd, backup)
 /docs
   /decisions                  (Architecture Decision Records — index: decisions/README.md)
   /api
@@ -561,7 +557,7 @@ Alla events loggas till `AuditLog`-tabellen via en gemensam `AuditLogHandler`.
 - `GET /api/v1/job-ads/{id}/salary-stats` (SCB-data för SSYK)
 - `GET /api/v1/public/job-ads/{id}` (anonym läsning av en listad annons utanför den inloggade gruppen; avslutad och raderad annons ger samma 410, egen IP-partitionerad rate limit, `no-store` — ADR 0160)
 - `GET /api/v1/public/job-ads/listed-ids?part=&parts=` (anonym läsning av id:na i en del av jobbsitemapen, ur en ögonblicksbild som API:t läser var femte minut; en saknad eller över 15 minuter gammal ögonblicksbild ger 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0174)
-- `GET /api/v1/public/job-ads/catalogue?page=` (anonym läsning av en sida i den publika katalogen `/lediga-jobb`: ordning och antal ur samma ögonblicksbild som jobbsitemapen, innehållet läst per anrop genom publiceringspredikatet, sex fält per rad; en sida efter den sista ger 404, en saknad eller för gammal ögonblicksbild 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0176)
+- `GET /api/v1/public/job-ads/catalogue?municipality=&region=&remote=&occupationGroup=&employmentType=&worktimeExtent=&sortBy=&page=` (anonym läsning av en sida i den publika katalogen `/lediga-jobb`: urval, ordning och antal ur samma ögonblicksbild som jobbsitemapen, innehållet läst per anrop genom publiceringspredikatet, sju fält per rad; två ordningar, nyast först eller sista ansökningsdag; en sida efter den sista ger 404, en saknad eller för gammal ögonblicksbild 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0176)
 - `GET /api/v1/public/job-ads/{id}/related` (anonym läsning av upp till fem andra listade annonser i ankarannonsens yrkesgrupp, nycklad enbart på ankaret: samma kommun, sedan län, sedan övriga landet, högst en per arbetsgivare och aldrig ankarets, innehållet läst per anrop genom publiceringspredikatet; varje icke-listat ankare ger samma 404, egen IP-partitionerad rate limit, `no-store` — ADR 0182)
 
 **Saved searches**
@@ -1677,24 +1673,16 @@ byggt:
 > (DNS/CDN/proxy)** — är **beslutat i ADR 0050 (Accepted 2026-06-08)** och
 > beskrivs nedan.
 >
-> `infra/terraform/` (den tidigare AWS-stacken) + `deploy-dev.yml` refererar **avvecklad infra** —
-> den AWS-baserade dev-stacken (ECS/ECR/RDS/Redis) är **riven** 2026-05-26
-> (ADR 0066, commit `a1d9abd`), inte pausad; bara prod-baseline (~$2/mån: Route 53,
-> KMS, CloudTrail, IAM) kvarstår. Filerna är **bevarade som reversibilitets-/
-> historik-mekanik** (ADR 0066 Beslut 1 + ADR 0069 D3) och retireras via egen
-> teardown-ADR/PR vid Hetzner-cutover, inte i en städ-PR. `deploy-dev.yml`:s
-> auto-trigger (`push: tags v*-dev`) är **borttagen** 2026-06-28 så den inte kan
-> köra mot riven infra; endast manuell `workflow_dispatch` kvarstår.
+> Den AWS-baserade dev-stacken (ECS/ECR/RDS/Redis) är **riven** 2026-05-26 (ADR 0066,
+> commit `a1d9abd`), inte pausad. Klas 2026-08-11: även den kvarvarande prod-baselinen är
+> riven. `deploy-dev.yml` och hela `infra/` är **raderade** 2026-12-23 (Klas: AWS används
+> inte längre) och finns bara i git-historiken.
 >
 > **#808 (2026-07-25):** `rds-ca-bundle-check.yml` är **raderad**. Till skillnad från
-> `deploy-dev.yml` var den inte passiv historik utan ett **aktivt månadsjobb** (cron
+> dåvarande `deploy-dev.yml` var den inte passiv historik utan ett **aktivt månadsjobb** (cron
 > `0 3 1 * *`, `issues: write`) som hämtade en AWS-upstream-URL och **öppnade ett
 > GitHub-issue** vid drift — mot en CA-bundle för en RDS-instans som revs 2026-05-26.
-> Den kunde alltså fila spöken i backloggen. `infra/certs/rds-global-bundle.pem`
-> BEHÅLLS: alla tre Dockerfiles `COPY` den fortfarande, och `.dockerignore` bär
-> avsiktliga negationer för att släppa igenom den. Dess borttagning har egen ägare
-> (#196, Hetzner-image). `infra/terraform/` är **orörd** — den retireras via
-> egen teardown-ADR/PR enligt stycket ovan, inte här.
+> Den kunde alltså fila spöken i backloggen.
 >
 > **Not om issue-länkarna (2026-08-02, PR #1173).** `TD-NNN`-markörer som pekade in i
 > det retirerade TD-registret är utbytta mot de issues som äger arbetet — i **§3, §7,
@@ -1869,8 +1857,7 @@ dokumenterad i ADR 0066 + sessions som historik.
 
 ### 15.2 IaC (ADR 0050)
 
-Befintlig AWS-Terraform under `infra/terraform/` bevarad som reversibilitets-
-mekanik (ADR 0066 Beslut 1), retireras via egen ADR/PR vid Hetzner-cutover.
+AWS-Terraformen är raderad 2026-12-23 och finns bara i git-historiken.
 Hetzner-provisioneringen är compose-centrerad (en box, Docker Compose + Caddy);
 VPS-härdnings-baseline (SSH-key-only, brandvägg, fail2ban, auto-patch, PG/Redis
 ej publika, swap/core-dump-hygien) = gate M-6, hemvist [#196](https://github.com/klasolsson81/jobbliggaren/issues/196).
@@ -1895,8 +1882,8 @@ den. Lådans reconcile-unit applicerar varje timme den record som `dev`-kanalen 
 andra låda.
 
 **Historiskt (deploy — refererar avvecklad AWS-infra):**
-Tag-baserad AWS-deploy (`deploy-dev.yml` m.fl.) refererar den **rivna** AWS-dev-stacken
-(ADR 0066, 2026-05-26) — avvecklad, inte pausad; auto-triggern är borttagen 2026-06-28.
+Den tag-baserade AWS-deployen (`deploy-dev.yml`) gick mot den AWS-dev-stack som revs
+2026-05-26 (ADR 0066). Workflowen är raderad 2026-12-23.
 
 ### 15.4 Deployment-strategi (ADR 0050)
 

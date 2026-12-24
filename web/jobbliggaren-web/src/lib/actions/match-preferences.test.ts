@@ -55,8 +55,10 @@ import {
   suggestOccupationsFromParsedResumeAction,
   searchSkillsAction,
   suggestSkillsFromParsedResumeAction,
+  readCvProposalKindsAction,
 } from "./match-preferences";
 import { pickPrimaryResume } from "@/components/settings/match-preferences-shared";
+import { rememberCriteriaList } from "@/lib/api/criteria-list-memo";
 
 type UpdateInput = Parameters<typeof updateMatchPreferencesAction>[0];
 
@@ -80,6 +82,25 @@ function resume(over: Partial<ResumeListItemDto>): ResumeListItemDto {
     ...over,
   };
 }
+
+describe("readCvProposalKindsAction (#2369)", () => {
+  it("says which kinds the import holds", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [{}] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toEqual({ occupations: true, skills: false });
+    expect(getParsedResumeOccupationsMock).toHaveBeenLastCalledWith(VALID_ID);
+    expect(getParsedResumeSkillsMock).toHaveBeenLastCalledWith(VALID_ID);
+  });
+
+  it("is null, never 'none', when either list could not be read", async () => {
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "error" });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
+    getParsedResumeOccupationsMock.mockResolvedValueOnce({ kind: "ok", data: [] });
+    getParsedResumeSkillsMock.mockResolvedValueOnce({ kind: "rateLimited" });
+    expect(await readCvProposalKindsAction(VALID_ID)).toBeNull();
+  });
+});
 
 describe("pickPrimaryResume", () => {
   it("tom lista → null", () => {
@@ -416,6 +437,26 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/oversikt");
   });
 
+  it.each([
+    ["a saved write", async () => new Response(null, { status: 204 })],
+    [
+      "a write whose answer was lost",
+      async () => {
+        throw new TypeError("fetch failed");
+      },
+    ],
+  ])("drops the kept list of Branschbevakningar after %s (ADR 0209)", async (_name, answer) => {
+    const read = vi.fn(async () => ({ kind: "ok" as const, data: [] }));
+    await rememberCriteriaList("sess-current", read);
+    read.mockClear();
+    authedFetchMock.mockImplementation(answer);
+
+    await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } });
+
+    await rememberCriteriaList("sess-current", read);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it("sends occupations without the years key when the caller leaves it out", async () => {
     await updateMatchPreferencesAction({ occupations: { preferredOccupationGroups: ["grp_a"] } });
 
@@ -449,7 +490,7 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
   ])("maps %i to its copy and revalidates nothing", async (status, error) => {
     authedFetchMock.mockResolvedValue(new Response(null, { status }));
 
-    expect(await updateMatchPreferencesAction({ experience: { experienceYears: 2 } })).toEqual({
+    expect(await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } })).toEqual({
       success: false,
       error,
     });
@@ -459,7 +500,7 @@ describe("updateMatchPreferencesAction (#1918, ADR 0147)", () => {
   it("answers a lost connection in its own copy", async () => {
     authedFetchMock.mockRejectedValue(new TypeError("fetch failed"));
 
-    expect(await updateMatchPreferencesAction({ experience: { experienceYears: 2 } })).toEqual({
+    expect(await updateMatchPreferencesAction({ skills: { preferredSkills: ["sk_a"] } })).toEqual({
       success: false,
       error: "Kunde inte nå servern. Kontrollera din nätverksanslutning.",
     });

@@ -24,7 +24,7 @@ public sealed record CvImportReplayTotals(
     int SkillProposalsNonEmpty,
     int OccupationProposalsEmpty,
     int OccupationProposalsNonEmpty,
-    CvImportReplaySkillTransitionCounts SkillTransitions,
+    CvImportReplayTransitionCounts SkillTransitions,
     CvImportReplayTransitionCounts OccupationTransitions)
 {
     /// <summary>
@@ -41,8 +41,8 @@ public sealed record CvImportReplayTotals(
         int processed = 0, skippedNoKey = 0, failedOpen = 0, failedAnalysis = 0, timedOut = 0, pnrNow = 0;
         int noUsableText = 0, notFound = 0, degraded = 0, readUnresolved = 0, readResolved = 0;
         int skillsNonEmpty = 0, occupationsNonEmpty = 0;
-        int skillsNonEmptyToEmpty = 0, skillsNoParseRow = 0;
-        var occupationTransitions = new int[5];
+        var skillTransitions = new List<CvImportReplayTransition?>();
+        var occupationTransitions = new List<CvImportReplayTransition?>();
 
         foreach (var (item, outcome) in files)
         {
@@ -75,18 +75,10 @@ public sealed record CvImportReplayTotals(
             if (o.OccupationProposalsNonEmpty) occupationsNonEmpty++;
             if (o.PersonnummerFoundNow) pnrNow++;
 
-            var skillTransition = CvImportReplayClassifier.SkillTransition(
-                item.HasParseRow, item.StoredSkillsOffered, o.SkillProposalsNonEmpty);
-            switch (skillTransition)
-            {
-                case CvImportReplaySkillTransition.NonEmptyToEmpty: skillsNonEmptyToEmpty++; break;
-                case CvImportReplaySkillTransition.NoParseRow: skillsNoParseRow++; break;
-                case null: break;
-                default: throw new InvalidOperationException($"Unhandled skill transition: {skillTransition}");
-            }
-
-            occupationTransitions[(int)CvImportReplayClassifier.Transition(
-                item.HasParseRow, item.OccupationsNonEmptyAtImport, o.OccupationProposalsNonEmpty)]++;
+            skillTransitions.Add(CvImportReplayClassifier.Transition(
+                item.HasParseRow, item.StoredSkillsOffered, o.SkillProposalsNonEmpty));
+            occupationTransitions.Add(CvImportReplayClassifier.Transition(
+                item.HasParseRow, item.StoredOccupationsOffered, o.OccupationProposalsNonEmpty));
         }
 
         var totals = new CvImportReplayTotals(
@@ -107,7 +99,7 @@ public sealed record CvImportReplayTotals(
             SkillProposalsNonEmpty: skillsNonEmpty,
             OccupationProposalsEmpty: processed - occupationsNonEmpty,
             OccupationProposalsNonEmpty: occupationsNonEmpty,
-            new CvImportReplaySkillTransitionCounts(skillsNonEmptyToEmpty, skillsNoParseRow),
+            CvImportReplayTransitionCounts.From(skillTransitions),
             CvImportReplayTransitionCounts.From(occupationTransitions));
 
         if (totals.Eligible != processed + skippedNoKey + failedOpen + failedAnalysis + timedOut)
@@ -121,18 +113,13 @@ public sealed record CvImportReplaySkillsSectionCounts(
     int NoUsableText, int NotFound, int Degraded, int ReadUnresolved, int ReadResolved);
 
 /// <summary>
-/// The skills comparison carries these two counts and no other (security-auditor, 2026-12-14, ADR 0197
-/// D6).
+/// A comparison with the stored proposals carries these two counts and no other. With the others, a line
+/// beside one made before the never-proposed filter would tell how many files' stored proposals were
+/// never-proposed ones only (security-auditor, 2026-12-14, ADR 0197 D6; for occupations since 2026-12-23).
 /// </summary>
-public sealed record CvImportReplaySkillTransitionCounts(int NonEmptyToEmpty, int NoParseRow);
-
-public sealed record CvImportReplayTransitionCounts(
-    int EmptyToNonEmpty, int NonEmptyToEmpty, int StayedEmpty, int StayedNonEmpty, int NoParseRow)
+public sealed record CvImportReplayTransitionCounts(int NonEmptyToEmpty, int NoParseRow)
 {
-    internal static CvImportReplayTransitionCounts From(int[] byTransition) => new(
-        byTransition[(int)CvImportReplayTransition.EmptyToNonEmpty],
-        byTransition[(int)CvImportReplayTransition.NonEmptyToEmpty],
-        byTransition[(int)CvImportReplayTransition.StayedEmpty],
-        byTransition[(int)CvImportReplayTransition.StayedNonEmpty],
-        byTransition[(int)CvImportReplayTransition.NoParseRow]);
+    internal static CvImportReplayTransitionCounts From(IReadOnlyCollection<CvImportReplayTransition?> transitions) => new(
+        transitions.Count(t => t == CvImportReplayTransition.NonEmptyToEmpty),
+        transitions.Count(t => t == CvImportReplayTransition.NoParseRow));
 }

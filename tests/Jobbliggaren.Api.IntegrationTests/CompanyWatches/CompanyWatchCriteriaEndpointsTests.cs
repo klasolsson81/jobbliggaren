@@ -434,12 +434,12 @@ public class CompanyWatchCriteriaEndpointsTests(ApiFactory factory)
 
     /// <summary>
     /// #1682 — the occupation block's read at the wire, and the one seam no other test crosses: the
-    /// profile is keyed on <c>job_ads.occupation_group_concept_id</c> as the ACL writes it, the deriver
-    /// answers <c>OccupationCandidate.OccupationGroupConceptId</c> out of the taxonomy, and the feature
+    /// profile is keyed on <c>job_ads.occupation_group_concept_id</c> as the ACL writes it, the occupation
+    /// search answers with group ids out of the taxonomy, and the feature
     /// is alive only while those are one keyspace. A drift there is SILENT — every word answers "too
     /// few ads" at zero, an honest refusal over a dead feature, green suite — so the ads here carry the
     /// deriver test's own golden id (<see cref="MjukvaraGroup"/>, provenance in
-    /// <c>OccupationCodeDeriverIntegrationTests</c>) and the assertion runs through the real deriver,
+    /// <c>OccupationCodeDeriverIntegrationTests</c>) and the assertion runs through the real search,
     /// the real builder out of the Api's own graph, and the real endpoint. The 400 and the cache
     /// header are proven only here: the handler unit test constructs the query directly.
     /// </summary>
@@ -474,6 +474,20 @@ public class CompanyWatchCriteriaEndpointsTests(ApiFactory factory)
         mjukvara.GetProperty("belowThresholdAdCount").GetInt32().ShouldBe(1, "the 78 ad: 1/21 = 4.76 %, under the cut");
         mjukvara.GetProperty("belowThresholdSharePercent").GetInt32().ShouldBe(5);
         mjukvara.GetProperty("withoutDivisionAdCount").GetInt32().ShouldBe(0);
+        mjukvara.GetProperty("matchedNames").EnumerateArray().Select(n => n.GetString())
+            .ShouldBe(["Systemutvecklare/Programmerare"]);
+
+        // #2209 — the common words the CV deriver's spread gate drops. Each group is listed once.
+        foreach (var (word, atLeast) in new[] { ("projektledare", 14), ("ingenjör", 30), ("chef", 47) })
+        {
+            var broad = await _client.GetFromJsonAsync<JsonElement>(
+                $"{Endpoint}/occupation-divisions?q={Uri.EscapeDataString(word)}", ct);
+            var groups = broad.GetProperty("occupations").EnumerateArray()
+                .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ToList();
+            groups.Count.ShouldBeGreaterThanOrEqualTo(atLeast, word);
+            groups.ShouldBeUnique();
+            (broad.GetProperty("hitsNotShown").GetInt32() > 0).ShouldBe(word == "chef", word);
+        }
 
         (await _client.GetAsync($"{Endpoint}/occupation-divisions?q=a", ct)).StatusCode
             .ShouldBe(HttpStatusCode.BadRequest);

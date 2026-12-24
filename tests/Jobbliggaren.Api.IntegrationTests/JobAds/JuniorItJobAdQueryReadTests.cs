@@ -11,6 +11,7 @@ using Jobbliggaren.Application.JobAds.Jobs.ClassifyJuniorJobAds;
 using Jobbliggaren.Application.JobAds.Jobs.ExpireJobAds;
 using Jobbliggaren.Application.JobAds.Junior;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds;
@@ -172,8 +173,8 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         page.Rows.Items.Select(r => r.Id).ShouldBe([titled, curated]);
         page.Rows.TotalCount.ShouldBe(2);
         page.Options.Municipalities.ShouldBe([
-            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 1),
-            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1),
+            new PublicJobAdOptionDto(Goteborg, "Göteborg", 1),
+            new PublicJobAdOptionDto(Stockholm, "Stockholm", 1),
         ]);
     }
 
@@ -185,7 +186,7 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
 
         var page = await PageAsync();
 
-        page.Rows.Items.ShouldBe([new PublicJuniorItJobAdDto(
+        page.Rows.Items.ShouldBe([new PublicJobAdListRowDto(
             ad.Id.Value, "Junior utvecklare", "Exempelbolaget AB", "Stockholm", "Stockholms län", Now.AddDays(-1), Now.AddDays(10))]);
     }
 
@@ -232,7 +233,7 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         var after = await PageAsync();
         after.Rows.Items.Select(r => r.Id).ShouldBe([kept]);
         after.Rows.TotalCount.ShouldBe(1);
-        after.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
+        after.Options.Municipalities.ShouldBe([new PublicJobAdOptionDto(Stockholm, "Stockholm", 1)]);
     }
 
     [Fact]
@@ -250,12 +251,12 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         var solnaTwo = await HandleAsync(Solna, page: 2);
 
         all.Rows.Items.Select(r => r.Id).ShouldBe([listed]);
-        all.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
+        all.Options.Municipalities.ShouldBe([new PublicJobAdOptionDto(Stockholm, "Stockholm", 1)]);
         solna.Rows.Items.ShouldBeEmpty();
         solna.Rows.TotalCount.ShouldBe(0);
         solna.Options.Municipalities.ShouldBe([
-            new PublicJuniorItOptionDto(Solna, "Solna", 0),
-            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1),
+            new PublicJobAdOptionDto(Solna, "Solna", 0),
+            new PublicJobAdOptionDto(Stockholm, "Stockholm", 1),
         ]);
         solnaTwo.ShouldBeOfType<PublicJuniorItJobAdsPage.NoSuchPage>();
     }
@@ -272,7 +273,7 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
 
         page.Rows.Items.Select(r => r.Id).ShouldBe([placed, unplaced]);
         page.Rows.TotalCount.ShouldBe(2);
-        page.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
+        page.Options.Municipalities.ShouldBe([new PublicJobAdOptionDto(Stockholm, "Stockholm", 1)]);
     }
 
     [Fact]
@@ -290,8 +291,8 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         var distans = await ViewAsync(PublicJobAdFilter.None with { Remote = true });
 
         all.Rows.TotalCount.ShouldBe(3);
-        all.Options.Municipalities.ShouldBe([new PublicJuniorItOptionDto(Stockholm, "Stockholm", 1)]);
-        all.Options.Regions.ShouldBe([new PublicJuniorItOptionDto(StockholmsLan, "Stockholms län", 2)]);
+        all.Options.Municipalities.ShouldBe([new PublicJobAdOptionDto(Stockholm, "Stockholm", 1)]);
+        all.Options.Regions.ShouldBe([new PublicJobAdOptionDto(StockholmsLan, "Stockholms län", 2)]);
         all.Options.Remote.ShouldBe(1);
         stockholm.Rows.Items.Select(r => r.Id).ShouldBe([placed]);
         lan.Rows.Items.Select(r => r.Id).ShouldBe([placed, lanOnly]);
@@ -356,8 +357,8 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         page.Rows.Items.Select(r => r.Id).ShouldBe([newer, older]);
         page.Rows.TotalCount.ShouldBe(2);
         page.Options.Municipalities.ShouldBe([
-            new PublicJuniorItOptionDto(Goteborg, "Göteborg", 1),
-            new PublicJuniorItOptionDto(Stockholm, "Stockholm", 2),
+            new PublicJobAdOptionDto(Goteborg, "Göteborg", 1),
+            new PublicJobAdOptionDto(Stockholm, "Stockholm", 2),
         ]);
     }
 
@@ -989,7 +990,7 @@ public sealed partial class JuniorItJobAdQueryReadTests(SharedPostgresFixture po
         }
     }
 
-    private static List<(string ConceptId, int Count)> Pairs(IReadOnlyList<PublicJuniorItOptionDto> options) =>
+    private static List<(string ConceptId, int Count)> Pairs(IReadOnlyList<PublicJobAdOptionDto> options) =>
         [.. options.Select(o => (o.ConceptId, o.Count)).OrderBy(o => o.ConceptId, StringComparer.Ordinal)];
 
     private static List<(string ConceptId, int Count)> Offered(

@@ -8,6 +8,7 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Commands.ImportResume;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention;
 using Jobbliggaren.Application.Resumes.Replay;
@@ -73,6 +74,9 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     private static readonly string[] SkillLines =
         ["KOMPETENSER", "C#", "PostgreSQL", "TypeScript", "SQL", "Git", "Docker", "Scrum"];
 
+    private const string DegreeWithASkill = "Civilingenjör, datateknik - Exempelhögskolan";
+    private const string DegreeWithoutASkill = "Civilingenjör - Exempelhögskolan";
+
     /// <summary>A CV whose skills section is read and resolves, with the sentinel in its profile.</summary>
     internal static byte[] CvWithSkills { get; } = CvPdfFixtures.HeadingsInPlace(
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
@@ -87,9 +91,14 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
             line == "Göteborg" ? new[] { line, $"Personnummer {SyntheticPersonnummer}" } : [line])]);
 
-    /// <summary>The same CV whose one skill resolves to a concept that is never proposed (K3 (A)).</summary>
+    /// <summary>The same CV whose one skill resolves to a concept that is never proposed (K3 (A)), and whose
+    /// jobs and education name no skill for the reserve (ADR 0210) to find.</summary>
     internal static byte[] CvWithOnlyANeverProposedSkill { get; } =
         CvPdfFixtures.HeadingsInPlace(WithSkills("politik"));
+
+    /// <summary>The same with a skill in its degree, which the reserve finds.</summary>
+    internal static byte[] CvWithOnlyANeverProposedSkillAndOneInItsDegree { get; } = CvPdfFixtures.HeadingsInPlace(
+        [.. WithSkills("politik").Select(line => line == DegreeWithoutASkill ? DegreeWithASkill : line)]);
 
     /// <summary>The same CV with one skill that is proposed and one that never is.</summary>
     internal static byte[] CvWithASkillAndANeverProposedSkill { get; } =
@@ -99,10 +108,20 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     internal static byte[] CvWithASkillAndALaterSortingNeverProposedSkill { get; } =
         CvPdfFixtures.HeadingsInPlace(WithSkills("C#", "jiddisch"));
 
+    /// <summary>The same CV with one job, a religious office, and an education that names no occupation:
+    /// nothing the import may propose (#2365).</summary>
+    internal static byte[] CvWithOnlyAReligiousOffice { get; } = CvPdfFixtures.HeadingsInPlace(
+    [
+        "Anna Andersson", "anna.andersson@example.com", "Göteborg",
+        "ARBETSLIVSERFARENHET", "Kyrkoherde - Exempelbolaget AB", "2018 - 2026",
+        "KOMPETENSER", "C#", "SQL",
+    ]);
+
     private static string[] WithSkills(params string[] skills) =>
     [
         .. CvPdfFixtures.DeveloperThenWarehouseCv
             .Where(line => line == SkillLines[0] || !SkillLines.Contains(line))
+            .Select(line => line == DegreeWithASkill ? DegreeWithoutASkill : line)
             .SelectMany(line => line == SkillLines[0] ? [line, .. skills] : new[] { line }),
     ];
 
@@ -203,6 +222,7 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
             new OccupationExperienceDeriver(deriver, clock),
             chain.GetRequiredService<ISkillResolver>(),
             chain.GetRequiredService<INeverProposedSkillConcepts>(),
+            chain.GetRequiredService<ICvParsingLexicon>(),
             services.GetRequiredService<IBinaryFieldSealer>(),
             correlation,
             Substitute.For<IRequestContextProvider>());
@@ -232,16 +252,37 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
             .Select(skill => new ProposedSkill(skill.ConceptId, skill.Label))
             .ToList();
 
-        return ([.. unfiltered.Select(skill => skill.ConceptId)], SerialiseAsTheColumnDoes(unfiltered));
+        return ([.. unfiltered.Select(skill => skill.ConceptId)], SerialiseAsTheColumnDoes("_skillProposals", unfiltered));
     }
 
-    /// <summary>The value the <c>skill_proposals</c> column's own EF converter writes.</summary>
-    internal string SerialiseAsTheColumnDoes(List<ProposedSkill> proposals)
+    /// <summary>
+    /// What an import before the rule of #2365 stored for a CV with these roles, rebuilt from the live
+    /// deriver, which still reads a religious office for the bransch picker. Today's import stores none
+    /// (OccupationProposalBoundaryTests, CvImportAnalysisTests, ImportNeverProposedOccupationsTests).
+    /// </summary>
+    internal async Task<List<ProposedOccupation>> OccupationProposalsBeforeTheRuleAsync(
+        IReadOnlyList<string> roles, CancellationToken ct)
+    {
+        var chain = _importChain ??= BuildReplay();
+        var derived = await chain.GetRequiredService<IOccupationCodeDeriver>().DeriveManyAsync(roles, ct);
+
+        return [.. derived.Candidates.Select(c =>
+            new ProposedOccupation(c.OccupationGroupConceptId, c.OccupationGroupLabel, c.MatchedOn))];
+    }
+
+    internal Task StoreOccupationProposalsAsync(
+        ParsedResumeId parsed, List<ProposedOccupation> proposals, CancellationToken ct) =>
+        ExecuteAsync(
+            "UPDATE parsed_resumes SET occupation_proposals = {1}::jsonb WHERE id = {0}", ct,
+            parsed.Value, SerialiseAsTheColumnDoes("_occupationProposals", proposals));
+
+    /// <summary>The value the column's own EF converter writes, by the property that maps it.</summary>
+    internal string SerialiseAsTheColumnDoes(string property, object proposals)
     {
         using var scope = fixture.Services.CreateScope();
         var converter = scope.ServiceProvider.GetRequiredService<AppDbContext>().Model
             .FindEntityType(typeof(ParsedResume)).ShouldNotBeNull()
-            .FindProperty("_skillProposals").ShouldNotBeNull()
+            .FindProperty(property).ShouldNotBeNull()
             .GetValueConverter().ShouldNotBeNull();
 
         return converter.ConvertToProvider(proposals).ShouldBeOfType<string>();
@@ -277,20 +318,21 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     /// The cohort statement's own predicate over one stored value per probe, in one statement. Nothing
     /// is stored: the values are bound, and the statement reads no table.
     /// </summary>
-    internal async Task<Dictionary<string, bool>> StoredSkillsOfferedAsync(
+    internal async Task<Dictionary<string, bool>> OfferedAsync(
+        string column, string predicate, string parameter,
         string[] probes, string[] storedValues, object neverProposed, CancellationToken ct)
     {
         await using var connection = new NpgsqlConnection(fixture.ConnectionString);
         await connection.OpenAsync(ct);
         await using var command = connection.CreateCommand();
         command.CommandText = $"""
-            SELECT p.probe, {CvImportReplaySql.StoredSkillsOffered}
-            FROM (SELECT bound.probe, bound.stored::jsonb AS skill_proposals
+            SELECT p.probe, {predicate}
+            FROM (SELECT bound.probe, bound.stored::jsonb AS {column}
                   FROM unnest(@probes, @stored) AS bound(probe, stored)) p
             """;
         command.Parameters.AddWithValue("probes", probes);
         command.Parameters.AddWithValue("stored", storedValues);
-        command.Parameters.Add(new NpgsqlParameter(CvImportReplaySql.NeverProposedParameter, NpgsqlDbType.Array | NpgsqlDbType.Text)
+        command.Parameters.Add(new NpgsqlParameter(parameter, NpgsqlDbType.Array | NpgsqlDbType.Text)
         {
             Value = neverProposed,
         });
@@ -305,7 +347,7 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
 
     /// <summary>
     /// The name and type of every column the cohort statement hands the process, read from PostgreSQL's
-    /// row description with the statement's own three parameters bound.
+    /// row description with the statement's own parameters bound.
     /// </summary>
     internal async Task<List<(string Name, Type Type)>> CohortColumnsAsync(CancellationToken ct)
     {
@@ -316,7 +358,9 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
         command.Parameters.AddWithValue(CvImportReplaySql.CutoffParameter, CvImportReplayPolicy.Cutoff.ToUniversalTime());
         command.Parameters.AddWithValue(CvImportReplaySql.DiscardedParameter, ParsedResumeStatus.Discarded.Name);
         command.Parameters.AddWithValue(
-            CvImportReplaySql.NeverProposedParameter, NeverProposedSkillConceptsLoader.LoadConceptIds());
+            CvImportReplaySql.NeverProposedSkillsParameter, NeverProposedSkillConceptsLoader.LoadConceptIds());
+        command.Parameters.AddWithValue(
+            CvImportReplaySql.NeverProposedOccupationsParameter, ProposableOccupations.NeverProposedGroups.ToArray());
 
         await using var reader = await command.ExecuteReaderAsync(ct);
 

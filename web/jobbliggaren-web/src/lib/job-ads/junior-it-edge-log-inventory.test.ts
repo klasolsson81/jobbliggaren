@@ -1,8 +1,8 @@
 import { createElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { render } from "@testing-library/react";
-import { PublicJuniorItFilters } from "@/components/job-ads/public-junior-it-filters";
-import type { PublicJuniorItOptions } from "@/lib/dto/public-junior-it-job-ads";
+import { PublicJobAdFilters } from "@/components/job-ads/public-job-ad-filters";
+import type { PublicJobAdOptions } from "@/lib/dto/public-job-ad-options";
 import {
   PIN_LIST,
   PIN_RELATIVE,
@@ -36,7 +36,7 @@ const MAXIMAL: JuniorItQuery = {
   page: 3,
 };
 
-const OPTIONS: PublicJuniorItOptions = {
+const OPTIONS: PublicJobAdOptions = {
   municipalities: [],
   regions: [],
   occupationGroups: [],
@@ -48,7 +48,7 @@ const OPTIONS: PublicJuniorItOptions = {
 const HREF_KEYS = emittedKeys(juniorItHref(MAXIMAL));
 const FORM_KEYS: ReadonlySet<string> = new Set(
   [
-    ...render(createElement(PublicJuniorItFilters, { options: OPTIONS, query: MAXIMAL, open: true, showClear: true, status: "" }))
+    ...render(createElement(PublicJobAdFilters, { list: "junior", options: OPTIONS, query: MAXIMAL, open: true, showClear: true, status: "" }))
       .container.querySelectorAll("form [name]"),
   ].map((field) => field.getAttribute("name")!)
 );

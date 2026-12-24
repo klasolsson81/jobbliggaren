@@ -22,6 +22,22 @@ public class CvImportReplayClassifierTests
         outcome.SkillProposalsNonEmpty.ShouldBe(skillProposals > 0);
     }
 
+    // The reserve's proposals (ADR 0210) count as what the import proposes, and never as what the declared
+    // section resolved.
+    [Theory]
+    [InlineData(SectionConfidenceLevel.NotFound, CvImportReplaySkillsSection.NotFound)]
+    [InlineData(SectionConfidenceLevel.Degraded, CvImportReplaySkillsSection.Degraded)]
+    [InlineData(SectionConfidenceLevel.Confident, CvImportReplaySkillsSection.ReadUnresolved)]
+    public void Classify_ProposalsFromTheReserve_DoNotMakeTheSectionResolved(
+        SectionConfidenceLevel level, CvImportReplaySkillsSection expected)
+    {
+        var outcome = CvImportReplayClassifier.Classify(
+            ReplayTestData.Analysis(skillsLevel: level, skillProposals: 3, proposalsFromReserve: true));
+
+        outcome.SkillsSection.ShouldBe(expected);
+        outcome.SkillProposalsNonEmpty.ShouldBeTrue();
+    }
+
     [Fact]
     public void Classify_NoSkillsVerdictAtAll_IsNotFound()
     {
@@ -62,32 +78,19 @@ public class CvImportReplayClassifierTests
             .PersonnummerFoundNow.ShouldBeFalse();
     }
 
+    // A comparison names two classes and leaves every other file unclassified: the stored side reaches
+    // the totals through NonEmptyToEmpty only (security-auditor, 2026-12-14, ADR 0197 D6).
     [Theory]
-    [InlineData(true, false, true, CvImportReplayTransition.EmptyToNonEmpty)]
     [InlineData(true, true, false, CvImportReplayTransition.NonEmptyToEmpty)]
-    [InlineData(true, false, false, CvImportReplayTransition.StayedEmpty)]
-    [InlineData(true, true, true, CvImportReplayTransition.StayedNonEmpty)]
-    [InlineData(false, false, true, CvImportReplayTransition.NoParseRow)]
-    [InlineData(false, true, false, CvImportReplayTransition.NoParseRow)]
-    public void Transition_ComparesNowWithWhatTheImportStored(
-        bool hasParseRow, bool atImport, bool now, CvImportReplayTransition expected)
-    {
-        CvImportReplayClassifier.Transition(hasParseRow, atImport, now).ShouldBe(expected);
-    }
-
-    // The skills comparison names two classes and leaves every other file unclassified: the stored side
-    // reaches the totals through NonEmptyToEmpty only (security-auditor, 2026-12-14, ADR 0197 D6).
-    [Theory]
-    [InlineData(true, true, false, CvImportReplaySkillTransition.NonEmptyToEmpty)]
     [InlineData(true, true, true, null)]
     [InlineData(true, false, true, null)]
     [InlineData(true, false, false, null)]
-    [InlineData(false, false, true, CvImportReplaySkillTransition.NoParseRow)]
-    [InlineData(false, false, false, CvImportReplaySkillTransition.NoParseRow)]
-    public void SkillTransition_NamesALostOfferAndAMissingParseRow_AndNothingElse(
-        bool hasParseRow, bool storedOffered, bool offeredNow, CvImportReplaySkillTransition? expected)
+    [InlineData(false, false, true, CvImportReplayTransition.NoParseRow)]
+    [InlineData(false, false, false, CvImportReplayTransition.NoParseRow)]
+    public void Transition_NamesALostOfferAndAMissingParseRow_AndNothingElse(
+        bool hasParseRow, bool storedOffered, bool offeredNow, CvImportReplayTransition? expected)
     {
-        CvImportReplayClassifier.SkillTransition(hasParseRow, storedOffered, offeredNow).ShouldBe(expected);
+        CvImportReplayClassifier.Transition(hasParseRow, storedOffered, offeredNow).ShouldBe(expected);
     }
 
     // DECLARED UNREACHABLE (AGENTS.md §5 Tests): no caller passes Processed. Asserts only that the

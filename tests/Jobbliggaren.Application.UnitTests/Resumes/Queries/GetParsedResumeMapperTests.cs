@@ -45,6 +45,10 @@ public class GetParsedResumeMapperTests
             [
                 new ProposedOccupation("q8wL_kdi_WaW", "Systemutvecklare", "Backend-utvecklare", 7),
                 new ProposedOccupation("a1B2_c3D4_e5F", "Mjukvaruutvecklare", "Backend-utvecklare", null),
+                // Stored before #2369: it rests on a role name without a trade, and is left out.
+                new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", "Teamledare", 21),
+                // Stored before #2365's rule: a religious office, left out.
+                new ProposedOccupation("x9mo_1VH_Rps", "Chefer och ledare inom trossamfund", "Kyrkoherde", 4),
             ],
             FakeDateTimeProvider.Default).Value;
     }

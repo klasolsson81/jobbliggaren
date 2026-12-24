@@ -30,6 +30,7 @@ internal static class GetParsedResumeMapper
                 resume.Personnummer.Kinds.Select(k => k.ToString()).ToList()),
             Content: ToContentDto(resume.Content, resume.Personnummer.Found),
             OccupationProposals: resume.OccupationProposals
+                .Where(ProposableOccupations.MayPropose)
                 .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
                 .ToList(),
             CreatedAt: resume.CreatedAt,

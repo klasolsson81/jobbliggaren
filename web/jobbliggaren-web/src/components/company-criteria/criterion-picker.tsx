@@ -159,7 +159,6 @@ export function CriterionPicker({
   // (never a pick made for her); the block owns that choice and is mounted under `key={trimmed}`
   // below, so a new word is a new block with no choice — no effect has to reset anything.
   const occupationData = useOccupationDivisions(trimmed, resolveOccupations);
-  const occupationAnswers = occupationData !== null && occupationData.occupations.length > 0;
 
   // Matches at EVERY level (#999): a section, a division and a leaf can all carry the searched word,
   // and the control this replaced searched all three. Leaf-only matching is why "hard to find" survived
@@ -187,6 +186,10 @@ export function CriterionPicker({
   }, [options, trimmed, isFiltering]);
 
   const tooMany = filteredOptions.length > MAX_FILTER_MATCHES;
+  // Not above the ceiling: a query that broad (`in`, `er`) has narrowed nothing on either axis, and the
+  // region then says "Skriv mer", which an answer under the tree would contradict.
+  const occupationAnswers =
+    !tooMany && occupationData !== null && occupationData.occupations.length > 0;
   const showFilterList = isFiltering && !tooMany && filteredOptions.length > 0;
   const hasSelection = selected.size > 0;
   const showInlineHeader = heading !== undefined || (onClear !== undefined && hasSelection);
@@ -277,20 +280,6 @@ export function CriterionPicker({
         >
           {hasSelection ? selectedCountLabel : ""}
         </p>
-      )}
-
-      {/* #1682 — the occupation block, OUTSIDE the box below and its zero-hits gate: `systemutvecklare`
-          matches no SNI name and used to end in "Inga träffar" with no box at all, and this is the
-          answer that survives that. Ticking a huvudgrupp here calls the same `onToggle(leafCodes)`
-          the rows do. */}
-      {isFiltering && occupationAnswers && occupationData !== null && (
-        <OccupationDivisionBlock
-          key={trimmed}
-          data={occupationData}
-          options={options}
-          selected={selected}
-          onToggle={onToggle}
-        />
       )}
 
       {/* The list cap is viewport-relative so the panel it sits in stays a SINGLE scroller. Measured at
@@ -440,6 +429,25 @@ export function CriterionPicker({
               collapseAria={collapseAria}
             />
           )}
+        </div>
+      )}
+
+      {/* #1682 — the occupation block, OUTSIDE the box above and its zero-hits gate: `projektledare`
+          matches no SNI name and would otherwise end in "Inga träffar" with no box at all.
+
+          AFTER the box (#2209): the occupation search also answers ordinary bransch words (`bygg`: 37
+          SNI rows and 12 occupation groups), and those rows are what this picker is for. Above them the
+          block would push them down, 400 ms after they rendered. Ticking a huvudgrupp here calls the same
+          `onToggle(leafCodes)` the rows do. */}
+      {isFiltering && occupationAnswers && (
+        <div className={cn(filteredOptions.length > 0 && "mt-1 border-t border-border pt-3")}>
+          <OccupationDivisionBlock
+            key={trimmed}
+            data={occupationData}
+            options={options}
+            selected={selected}
+            onToggle={onToggle}
+          />
         </div>
       )}
     </section>

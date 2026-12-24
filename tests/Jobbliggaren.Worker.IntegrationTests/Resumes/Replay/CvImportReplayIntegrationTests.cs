@@ -42,8 +42,12 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var second = await _lab.SeedOwnerAsync(Ct);
         for (var i = 0; i < 6; i++)
             await _lab.ImportAsync(first, CvImportReplayLab.CvWithSkills, Ct);
-        for (var i = 0; i < 5; i++)
+        // No skills section, so the reserve (ADR 0210) gives these their proposals.
+        for (var i = 0; i < 3; i++)
             await _lab.ImportAsync(second, CvImportReplayLab.CvWithoutSkills, Ct);
+        await _lab.ImportAsync(second, CvImportReplayLab.CvWithOnlyANeverProposedSkill, Ct);
+        // Read and unresolved like the one above, with a proposal from the reserve.
+        await _lab.ImportAsync(second, CvImportReplayLab.CvWithOnlyANeverProposedSkillAndOneInItsDegree, Ct);
         await _lab.ImportAsync(second, CvImportReplayLab.CvWithSkills, Ct);
         // Uploaded after the cutoff, so outside the series' cohort.
         await _lab.ImportAsync(second, CvImportReplayLab.CvWithSkills, Ct, uploadedAt: CvImportReplayPolicy.Cutoff.AddHours(1));
@@ -68,14 +72,13 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
             FailedTimedOut: 0,
             PersonnummerFoundNowCleanAtImport: 0,
             SkillsSection: new CvImportReplaySkillsSectionCounts(
-                NoUsableText: 0, NotFound: 5, Degraded: 0, ReadUnresolved: 0, ReadResolved: 7),
-            SkillProposalsEmpty: 5,
-            SkillProposalsNonEmpty: 7,
+                NoUsableText: 0, NotFound: 3, Degraded: 0, ReadUnresolved: 2, ReadResolved: 7),
+            SkillProposalsEmpty: 1,
+            SkillProposalsNonEmpty: 11,
             OccupationProposalsEmpty: 0,
             OccupationProposalsNonEmpty: 12,
-            SkillTransitions: new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0),
-            OccupationTransitions: new CvImportReplayTransitionCounts(
-                EmptyToNonEmpty: 0, NonEmptyToEmpty: 0, StayedEmpty: 0, StayedNonEmpty: 12, NoParseRow: 0)));
+            SkillTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0),
+            OccupationTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0)));
         _journal.Opens.Count.ShouldBe(12);
         // The replay's own buffer of each decrypted file is zeroed once the file is done.
         _journal.Plaintexts.Count.ShouldBe(12);
@@ -216,9 +219,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var record = await _lab.RunAsync(replay, Ct);
 
         record.Totals!.Processed.ShouldBe(11);
-        record.Totals.SkillTransitions.ShouldBe(new CvImportReplaySkillTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
-        record.Totals.OccupationTransitions.NoParseRow.ShouldBe(1);
-        record.Totals.OccupationTransitions.StayedNonEmpty.ShouldBe(10);
+        record.Totals.SkillTransitions.ShouldBe(new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
+        record.Totals.OccupationTransitions.ShouldBe(new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 1));
     }
 
     [Fact]

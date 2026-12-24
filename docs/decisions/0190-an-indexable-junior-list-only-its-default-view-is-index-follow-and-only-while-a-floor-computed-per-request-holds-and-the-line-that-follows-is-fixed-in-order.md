@@ -385,3 +385,11 @@ K7 as the driving session put it, with the rendered states sent beside it:
 **7. What does not change.** The floor, its definition and its thresholds; the seven-member row; the per-address bucket's number, 60 per 60 s (r6); `proxy.ts`, `robots.ts` and `marketing-sitemap.ts`; this ADR's lapse triggers 1–7, with ADR 0166's triggers 22, 20 and 21 as the Amendment 2026-12-06 there re-takes them; and Klas's rule of K3 (2026-11-22) that there is never free text and never an employer key on a public list (D1 item 5).
 
 ADR 0190 remains **Accepted**.
+
+## Amendment 2026-12-23 (#2394) — D1 item 4 delivered: `/lediga-jobb` has the six filters of `/junior`
+
+What item 4 asked for first is done: the load measurement and rule (d) are in ADR 0064's amendment of 2026-12-23, the trigger-12 re-take is in ADR 0166's, and the design is in ADR 0176's.
+
+- **How the counts are made**, which this ADR left open: in memory, over the listed-ad snapshot, and never by an aggregate per request. The in-memory filter that the CTO's F2 rejected as "a second filter implementation" is accepted with a test that holds it equal to the shared composition, because the measured alternative is at or over ADR 0045 class (a).
+- **The port.** `IJuniorItJobAdQuery` stays the junior list's own. PR 2's plan to widen it to one public list port is not carried out, because the catalogue asks the database no filtered question. What the lists share is the filter, the option types, the vocabulary, the validation and the form.
+- **The occupation filter.** D1 item 3 leaves out the four `ReligiousOccupationGroups` and the three assistance groups. The catalogue offers the four and leaves out the three; ADR 0166's amendment gives the reasons.

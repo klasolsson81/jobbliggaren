@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Auditing;
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Mediator;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResumeOccupations;
 
 /// <summary>
-/// Returns the OWNING job seeker's non-PII SSYK occupation proposals for a PendingReview or
+/// Returns the OWNING job seeker's SSYK occupation proposals for a PendingReview or
 /// Promoted parsed-CV staging artifact (F4-8). Mirrors <c>GetParsedResumeQueryHandler</c>'s fail-closed
 /// IDOR shape (resolve owner → owner-scoped find → cross-user/not-found → null + audit,
 /// no enumeration oracle). It PROJECTS the plain-jsonb
@@ -89,6 +90,7 @@ public sealed class GetParsedResumeOccupationsQueryHandler(
         }
 
         return found.Proposals
+            .Where(ProposableOccupations.MayPropose)
             .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
             .ToList();
     }

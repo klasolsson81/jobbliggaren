@@ -443,7 +443,7 @@ describe("SkillSection — CV-förslag pre-addas som chips (welcome/just-uppladd
     } satisfies SkillSuggestResult);
     render(<HostHarness autoSuggestFromCv parsedResumeId="parsed-1" />);
     expect(
-      await screen.findByText(/Vi kunde inte läsa några kompetenser ur ditt CV/)
+      await screen.findByText(/Vi har inga kompetenser att föreslå utifrån ditt CV/)
     ).toBeInTheDocument();
   });
 

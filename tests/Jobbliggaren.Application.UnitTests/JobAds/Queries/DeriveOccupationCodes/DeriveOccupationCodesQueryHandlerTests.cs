@@ -43,8 +43,31 @@ public class DeriveOccupationCodesQueryHandlerTests
 
         var result = await sut.Handle(new DeriveOccupationCodesQuery("Advokat"), ct);
 
-        // Tunn adapter — exakt samma instans tillbaka (ingen om-projektion).
-        result.ShouldBeSameAs(expected);
+        result.Title.ShouldBe(expected.Title);
+        result.Candidates.ShouldBe(expected.Candidates);
+    }
+
+    // #2365: the caller sends the latest role of the user's CV and preselects the answer.
+    [Fact]
+    public async Task Handle_ShouldLeaveOutAReligiousOffice()
+    {
+        var other = new OccupationCandidate(
+            "q8wL_kdi_WaW", "Advokater", OccupationMatchKind.StemmedTokenOverlap, "Advokat");
+        _deriver.DeriveAsync("Kyrkoherde, tidigare advokat", Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<OccupationDerivationResult>(new OccupationDerivationResult(
+                "Kyrkoherde, tidigare advokat",
+                [
+                    new OccupationCandidate(
+                        "x9mo_1VH_Rps", "Chefer och ledare inom trossamfund",
+                        OccupationMatchKind.StemmedTokenOverlap, "Kyrkoherde"),
+                    other,
+                ])));
+        var sut = new DeriveOccupationCodesQueryHandler(_deriver);
+
+        var result = await sut.Handle(
+            new DeriveOccupationCodesQuery("Kyrkoherde, tidigare advokat"), TestContext.Current.CancellationToken);
+
+        result.Candidates.ShouldBe([other]);
     }
 
     [Fact]
@@ -109,7 +132,7 @@ public class DeriveOccupationCodesQueryHandlerTests
         var result = await sut.Handle(
             new DeriveOccupationCodesQuery("xyzzy qwerty"), ct);
 
-        result.ShouldBeSameAs(empty);
+        result.Title.ShouldBe(empty.Title);
         result.Candidates.ShouldBeEmpty();
     }
 }

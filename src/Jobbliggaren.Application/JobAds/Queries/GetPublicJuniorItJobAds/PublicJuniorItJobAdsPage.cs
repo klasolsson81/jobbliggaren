@@ -18,8 +18,8 @@ public abstract record PublicJuniorItJobAdsPage
     /// <param name="FloorHolds">Whether the whole, unfiltered list meets <see cref="Publication.PublicListFloor"/> at the
     /// read's instant. It is the same for every filter, order and page; which view may be indexed is the web's rule.</param>
     public sealed record Available(
-        PagedResult<PublicJuniorItJobAdDto> Rows,
-        PublicJuniorItOptionsDto Options,
+        PagedResult<PublicJobAdListRowDto> Rows,
+        PublicJobAdOptionsDto Options,
         bool FloorHolds) : PublicJuniorItJobAdsPage;
 
     /// <summary>The page lies past the list's last page.</summary>

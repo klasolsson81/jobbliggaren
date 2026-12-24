@@ -485,3 +485,19 @@ D1–D9 and the earlier text stand and nothing above is rewritten. `/junior`'s d
 **D9: the legal pointer** for this entry is ADR 0166's Amendment 2026-11-22, triggers 8 and 20.
 
 ADR 0174 remains **Accepted**.
+
+## Amendment 2026-12-23 (#2483) — D5: readings 1 and 2, taken late
+
+Both were due (2026-11-02 and 2026-11-23) and neither was taken. They were read on 2026-12-23 from Search Console's history, by a session (ADR 0177, amendment of the same date). The full series is in `docs/runbooks/seo-measurement.md` §4.
+
+| Reading | Sitemap pages indexed | Not indexed |
+|---|---|---|
+| Reading 1, 2026-11-02 | 2 371 | 38 298 |
+| Reading 2, 2026-11-22 | 10 808 | 33 024 |
+| Latest, 2026-12-18 | 19 370 | 21 265 |
+
+- **Crawl stats, 90 days to 2026-12-21:** 276 838 requests to the apex, 211 ms on average. 78 % answered 200 and 22 % "not found", which is where Google files the 410 of an ended ad. No host problems.
+- **Server errors on sitemap pages:** 0. D5 (c) 3 asks for 503 on two or more days before a raise, so **the budgets stay**.
+- **Rate-limit rejections: not measured.** The API container had started 14 seconds before the reading, and its log does not survive a release.
+
+ADR 0174 remains **Accepted**.

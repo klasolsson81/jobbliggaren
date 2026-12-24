@@ -3,8 +3,7 @@
 # Runs on every PR, and every night on main in full; `on:` says why main has no run per merge.
 # A PR runs only what its changed files can affect. The `scope` job decides that through
 # `.github/scripts/ci-scope.sh`, whose header holds the rules (ADR 0207).
-# Inga AWS-anrop, inga deploys — ren CI-validering. Deploy hanteras separat via
-# deploy-dev.yml (tag-trigger).
+# No deploys here, only validation. `release-images.yml` builds the release, and the box applies it.
 #
 name: build
 
@@ -471,6 +470,9 @@ jobs:
 
       - name: priority board script (fake gh)
         run: node --test scripts/board.test.mjs
+
+      - name: follow a PR to its release (fake gh)
+        run: node --test scripts/follow-pr.test.mjs
 
       # Which checks a change may skip, and which skips `ci` accepts.
       - name: ci-scope (fixtures)
@@ -1165,8 +1167,8 @@ jobs:
   # images — bygger varje container-image PR:en kan bryta. INGEN push.
   #
   # VARFÖR DETTA JOBB FINNS, mätt 2026-08-05: `ci` byggde ingen Dockerfile alls, och de
-  # enda `docker build`-stegen i repot ligger i `deploy-dev.yml`, vars första rad säger
-  # HISTORICAL och vars auto-trigger togs bort 2026-06-28. Följden satt på `main` utan
+  # enda `docker build`-stegen i repot låg i `deploy-dev.yml`, AWS-flödet som inte längre
+  # kördes och som sedan raderades. Följden satt på `main` utan
   # att någon visste: alla tre .NET-images gick inte att bygga, därför att
   # `.editorconfig` — som markerar EF-migrationerna `generated_code = true` — aldrig
   # kopierades in i byggkontexten. Utanför containern finns filen, alltså var CI grön;

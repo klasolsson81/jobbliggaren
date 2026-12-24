@@ -4,7 +4,7 @@ using Mediator;
 
 namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills;
 
-// ADR 0079 STEG 3 (CV-seeded skill chips) — returns ONLY the non-PII JobTech skill
+// ADR 0079 STEG 3 (CV-seeded skill chips) — returns ONLY the JobTech skill
 // proposals (taxonomy concept-id + canonical label) resolved deterministically at import
 // time and stored as plain jsonb on the owner's ParsedResume. Drives the match-setup skill
 // section's CV-suggest for a freshly-uploaded CV, whether the import left it PendingReview or

@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common;
+using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 using Shouldly;
 
@@ -9,33 +10,28 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// The open junior IT list's wire (ADR 0186). The web parses each answer with strict schemas, so a member the API adds or
 /// drops would answer every <c>/junior</c> view with a 500, and only in production. These hold the web's keys equal to
-/// the API's: the row to <see cref="PublicJuniorItJobAdDto"/>, an option to <see cref="PublicJuniorItOptionDto"/>, the
-/// options to <see cref="PublicJuniorItOptionsDto"/> (#2297), the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>,
-/// and the page to <see cref="PagedResult{T}"/>.
+/// the API's: an option to <see cref="PublicJobAdOptionDto"/>, the
+/// options to <see cref="PublicJobAdOptionsDto"/> (#2297), the envelope to <see cref="PublicJuniorItJobAdsPage.Available"/>,
+/// and the page to <see cref="PagedResult{T}"/>. The row is the catalogue's, held by
+/// <see cref="PublicJobAdCatalogueBoundaryTests"/> (#2513).
 /// </summary>
 public class PublicJuniorItJobAdsBoundaryTests
 {
     private static readonly string[] SchemaPath = ["src", "lib", "dto", "public-junior-it-job-ads.ts"];
-
-    [Fact]
-    public void TheWebRowSchemaHasExactlyTheKeysOfTheRow()
-    {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItJobAdSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItJobAdDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
-    }
+    private static readonly string[] OptionsSchemaPath = ["src", "lib", "dto", "public-job-ad-options.ts"];
 
     [Fact]
     public void TheWebOptionSchemaHasExactlyTheKeysOfTheOption()
     {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItOptionDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+        ObjectKeysAfter(WebSource(OptionsSchemaPath), "publicJobAdOptionSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdOptionDto).GetProperties().Select(p => p.Name)), ignoreOrder: true);
     }
 
     [Fact]
     public void TheWebOptionsSchemaHasExactlyTheKeysOfTheOptions()
     {
-        ObjectKeysAfter(WebSource(SchemaPath), "publicJuniorItOptionsSchema = z").ShouldBe(
-            CamelCased(typeof(PublicJuniorItOptionsDto).GetProperties()
+        ObjectKeysAfter(WebSource(OptionsSchemaPath), "publicJobAdOptionsSchema = z").ShouldBe(
+            CamelCased(typeof(PublicJobAdOptionsDto).GetProperties()
                 .Where(p => p.Name != "EqualityContract")
                 .Select(p => p.Name)),
             ignoreOrder: true);
@@ -50,11 +46,11 @@ public class PublicJuniorItJobAdsBoundaryTests
                 .Where(p => p.Name != "EqualityContract")
                 .Select(p => p.Name)),
             ignoreOrder: true);
-        schema.ShouldContain("pagedResultWithTotalPages(publicJuniorItJobAdSchema).strict()",
+        schema.ShouldContain("pagedResultWithTotalPages(publicJobAdListRowSchema).strict()",
             customMessage: "the page schema is no longer the strict five-key form; update this test with it.");
 
         ObjectKeysAfter(WebSource("src", "lib", "dto", "_helpers.ts"), "export function pagedResultWithTotalPages").ShouldBe(
-            CamelCased(typeof(PagedResult<PublicJuniorItJobAdDto>).GetProperties().Select(p => p.Name)), ignoreOrder: true);
+            CamelCased(typeof(PagedResult<PublicJobAdListRowDto>).GetProperties().Select(p => p.Name)), ignoreOrder: true);
     }
 
     private static IEnumerable<string> ObjectKeysAfter(string source, string anchor)

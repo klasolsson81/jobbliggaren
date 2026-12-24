@@ -51,7 +51,7 @@ export type OccupationDerivationResult = z.infer<
 >;
 
 /**
- * Fas 4 onboarding (CTO Variant B 2026-06-21) — the non-PII SSYK occupation proposals returned
+ * Fas 4 onboarding (CTO Variant B 2026-06-21) — the SSYK occupation proposals returned
  * by `GET /api/v1/resumes/parsed/{id}/occupations` (backend `OccupationProposalDto[]`, wire
  * camelCase `{conceptId, label, matchedOn}`). Lets the match-setup wizard suggest occupations
  * from a freshly-uploaded-but-not-yet-promoted CV (the `latestRole` path only covers promoted

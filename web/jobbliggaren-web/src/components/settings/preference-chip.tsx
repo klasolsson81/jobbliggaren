@@ -11,6 +11,8 @@ import { useTranslations } from "next-intl";
 interface PreferenceChipProps {
   /** Visningsnamnet (svenskt taxonomi-label). */
   readonly label: string;
+  /** Uppgiften användaren angett om valet, t.ex. "5 år". Ingår inte i ⨯-knappens namn. */
+  readonly detail?: string;
   /**
    * Ta bort detta val: klick, Enter och Space (knappens egen aktivering) samt Delete/Backspace.
    * Ägaren flyttar fokus efteråt, oavsett väg (WCAG 2.4.3).
@@ -27,12 +29,21 @@ interface PreferenceChipProps {
  * till grannen efter borttagning (WCAG 2.4.3).
  */
 export const PreferenceChip = forwardRef<HTMLButtonElement, PreferenceChipProps>(
-  function PreferenceChip({ label, onRemove }, ref) {
+  function PreferenceChip({ label, detail, onRemove }, ref) {
     const t = useTranslations("settings");
     return (
       <span className="jp-chip jp-chip--removable">
         <span className="jp-chip__label">
           {label}
+          {detail !== undefined && (
+            <>
+              {" "}
+              <span className="jp-chip__detail">
+                <span aria-hidden="true">· </span>
+                {detail}
+              </span>
+            </>
+          )}
         </span>
         <button
           ref={ref}

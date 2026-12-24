@@ -5,7 +5,7 @@ using Mediator;
 
 namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResumeOccupations;
 
-// Fas 4 onboarding (ADR 0076/0040, CTO Variant B 2026-06-21) — returns ONLY the non-PII SSYK
+// Fas 4 onboarding (ADR 0076/0040, CTO Variant B 2026-06-21) — returns ONLY the SSYK
 // occupation proposals (taxonomy id + labels) already derived deterministically at import time
 // and stored as plain jsonb on the owner's ParsedResume (F4-8). Drives the match-setup wizard's
 // CV-suggest for a freshly-uploaded CV, whether the import left it PendingReview or auto-promoted

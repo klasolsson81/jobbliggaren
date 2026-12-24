@@ -40,7 +40,7 @@ const data: MatchSetupData = {
   persistedMunicipalities: ["municipality_0180"], persistedRemote: true,
   persistedEmploymentTypes: ["permanent"], persistedSkills: twinPair.memberConceptIds,
   persistedSkillGroups: [twinPair], persistedOccupationExperience: [],
-  importCvHref: "/cv/importera", resumeStep: 1,
+  importCvHref: "/cv/importera", cvProposalSource: null, resumeStep: 1,
   persistedNotices: {
     settings: { matchConsent: true, mailConsent: false, topMatchMail: true, summaryMail: false, cadence: "Daily" },
     followMailConsent: false,

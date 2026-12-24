@@ -15,6 +15,8 @@ import {
   cvImprovementDtoSchema,
   cvSectionSuggestionsDtoSchema,
   pendingParsedResumeResponseSchema,
+  cvProposalSourceResponseSchema,
+  type CvProposalSource,
   type ParsedResumeDetailDto,
   type CvReviewDto,
   type CvImprovementDto,
@@ -105,7 +107,32 @@ export async function getLatestPendingParsedResume(): Promise<PendingParsedResum
 }
 
 /**
- * Fas 4 onboarding (CTO Variant B 2026-06-21) — the OWNER's non-PII SSYK occupation proposals
+ * #2369 — the import the match setup's proposals come from, wherever in the product the CV was uploaded
+ * (`GET /api/v1/resumes/parsed/proposal-source`). `data: null` = no such import, an ordinary answer.
+ */
+export async function getCvProposalSource(): Promise<
+  ApiResult<CvProposalSource | null>
+> {
+  const sessionId = await getSessionId();
+  if (!sessionId) return { kind: "unauthorized" };
+
+  try {
+    const res = await authedFetch(
+      sessionId,
+      "/api/v1/resumes/parsed/proposal-source"
+    );
+    return await responseToResult(
+      res,
+      cvProposalSourceResponseSchema,
+      "GET /api/v1/resumes/parsed/proposal-source"
+    );
+  } catch {
+    return { kind: "error" };
+  }
+}
+
+/**
+ * Fas 4 onboarding (CTO Variant B 2026-06-21) — the OWNER's SSYK occupation proposals
  * for a PendingReview parsed CV (`GET /api/v1/resumes/parsed/{id}/occupations`). The backend
  * PROJECTS the plain-jsonb proposals and never decrypts the CV-PII (the query is not
  * `IRequiresFieldEncryptionKey`), so this read carries no CV-PII. Lets the match-setup wizard

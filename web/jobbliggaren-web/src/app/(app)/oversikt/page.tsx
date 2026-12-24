@@ -15,6 +15,7 @@ import {
   getCriterionReference,
 } from "@/lib/api/company-criteria";
 import { getTaxonomyTree } from "@/lib/api/taxonomy";
+import { getCvProposalSource } from "@/lib/api/resumes";
 import { resolveSkillLabels } from "@/lib/api/skills";
 import { hasSeenSetupWelcome } from "@/lib/onboarding/setup-welcome";
 import { getSetupState, hasSavedMatchingChoices } from "@/lib/onboarding/setup-state";
@@ -126,7 +127,8 @@ export default async function OversiktRoute({
     // lazy klient-side — samma CTO-dom som `getCompanyWatches` ovan.
     //
     // Rutten bär en EGEN rate-limit-hink (`CompanyWatchCriteriaList`, 5 burst / 3 per minut),
-    // inte `MeListRead`, så den här sidan lägger noll tokens på den delade hinken.
+    // inte `MeListRead`, så den här sidan lägger noll tokens på den delade hinken. Ett besök inom
+    // minuten får listan som sessionen redan har (ADR 0209), så tät navigering tömmer inte hinken.
     getCompanyWatchCriteria(),
   ]);
 
@@ -172,14 +174,16 @@ export default async function OversiktRoute({
   // Only an opening request consumes the eagerly started taxonomy read. A failed read
   // leaves the continuation available with a retry; saved skills keep their id fallback.
   const setupProfile = setupRequest !== null && profile.kind === "ok" ? profile.data : null;
-  const [taxonomy, persistedSkillGroups] = setupProfile
+  const [taxonomy, persistedSkillGroups, cvProposalSource] = setupProfile
     ? await Promise.all([
         taxonomyPromise.then((r) => (r.kind === "ok" ? r.data : null)),
         resolveSkillLabels(setupProfile.preferredSkills).then((r) =>
           r.kind === "ok" ? r.data : [],
         ),
+        // Unread is the same as none: the guide then offers the upload.
+        getCvProposalSource().then((r) => (r.kind === "ok" ? r.data : null)),
       ])
-    : [null, []];
+    : [null, [], null];
 
   return (
     <>
@@ -211,6 +215,7 @@ export default async function OversiktRoute({
           persistedSkillGroups,
           persistedOccupationExperience: setupProfile.preferredOccupationExperience,
           importCvHref: IMPORT_CV_HREF,
+          cvProposalSource,
           persistedNotices: persistedNoticesFromProfile(setupProfile),
           resumeStep: hasSavedMatchingChoices(setupProfile) ? 1 : 0,
         } : null}

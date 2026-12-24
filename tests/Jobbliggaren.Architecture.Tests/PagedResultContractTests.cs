@@ -132,7 +132,7 @@ public class PagedResultContractTests
 
         var available = typeof(PublicJobAdCataloguePage.Available).GetProperty(nameof(PublicJobAdCataloguePage.Available.Rows));
         available.ShouldNotBeNull();
-        available.PropertyType.ShouldBe(typeof(PagedResult<PublicJobAdSummaryDto>));
+        available.PropertyType.ShouldBe(typeof(PagedResult<PublicJobAdListRowDto>));
     }
 
     [Fact]
@@ -143,7 +143,7 @@ public class PagedResultContractTests
 
         var rows = typeof(PublicJuniorItJobAdsPage.Available).GetProperty(nameof(PublicJuniorItJobAdsPage.Available.Rows));
         rows.ShouldNotBeNull();
-        rows.PropertyType.ShouldBe(typeof(PagedResult<PublicJuniorItJobAdDto>));
+        rows.PropertyType.ShouldBe(typeof(PagedResult<PublicJobAdListRowDto>));
     }
 
     private static bool IsMediatorQuery(Type type) =>

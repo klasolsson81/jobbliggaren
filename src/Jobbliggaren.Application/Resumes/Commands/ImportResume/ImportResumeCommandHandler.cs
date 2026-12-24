@@ -40,6 +40,7 @@ public sealed class ImportResumeCommandHandler(
     IOccupationExperienceDeriver occupationExperienceDeriver,
     ISkillResolver skillResolver,
     INeverProposedSkillConcepts neverProposedSkills,
+    ICvParsingLexicon lexicon,
     IBinaryFieldSealer sealer,
     ICorrelationIdProvider correlationIdProvider,
     IRequestContextProvider requestContextProvider)
@@ -72,7 +73,7 @@ public sealed class ImportResumeCommandHandler(
         //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
-                extractor, segmenter, occupationDeriver, skillResolver, neverProposedSkills)
+                extractor, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
             .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;
@@ -107,7 +108,7 @@ public sealed class ImportResumeCommandHandler(
         //     entry's group(s) and parses its period, aggregating per group as the merged-interval
         //     union of contributing spans (Klas-val "lifetime in the field"). Education periods are
         //     study years, not work experience → excluded (only content.Experience is passed), so
-        //     an education-sourced group has no entry here → honest null. Only the non-PII int +
+        //     an education-sourced group has no entry here → honest null. Only the int +
         //     concept-id are projected; the raw periods stay DEK-encrypted (#159 precedent).
         var experienceYearsByGroup = await occupationExperienceDeriver
             .DeriveApproximateYearsAsync(content.Experience, cancellationToken);

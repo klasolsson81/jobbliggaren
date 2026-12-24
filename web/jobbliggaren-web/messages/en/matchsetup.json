@@ -17,7 +17,7 @@
     },
     "meta": {
       "frivilligtCv": "CV optional",
-      "cvInlast": "CV read",
+      "cvUppladdat": "CV uploaded",
       "cvSparat": "CV saved",
       "ejIfyllt": "Not filled in",
       "allaYrken": "All occupations",
@@ -46,9 +46,14 @@
     "uploadTitle": "Upload your CV and we will fill in suggestions for you",
     "uploadBody": "Max 10 MB.",
     "noCv": "<b>Continue without a CV</b>",
-    "cvDoneTitle": "CV read: {filename}",
+    "cvUploadedTitle": "CV uploaded: {filename}",
     "cvSavedTitle": "CV saved: {filename}",
-    "cvDoneBody": "We have filled in suggested occupations and skills in the steps."
+    "proposalsBoth": "You get suggested occupations and skills in the steps.",
+    "proposalsOccupations": "You get suggested occupations in the steps.",
+    "proposalsSkills": "You get suggested skills in the steps.",
+    "proposalsNone": "We have no occupations or skills to suggest from your CV. You choose them yourself in the steps.",
+    "replaceBody": "The suggestions from the previous CV are replaced. Max 10 MB.",
+    "replaceCv": "Upload a different CV"
   },
   "yrken": {
     "intro": "Choose the occupations you are looking for. The suggestions come from your CV.",

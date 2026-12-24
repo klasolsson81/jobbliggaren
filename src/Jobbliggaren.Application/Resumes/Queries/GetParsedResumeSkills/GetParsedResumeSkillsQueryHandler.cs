@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResumeSkills;
 
 /// <summary>
-/// Returns the OWNING job seeker's non-PII JobTech skill proposals for a PendingReview or
+/// Returns the OWNING job seeker's JobTech skill proposals for a PendingReview or
 /// Promoted parsed-CV staging artifact (ADR 0079 STEG 3). Mirrors
 /// <c>GetParsedResumeOccupationsQueryHandler</c>'s fail-closed IDOR shape
 /// (resolve owner → owner-scoped find → cross-user/not-found → null + audit, no

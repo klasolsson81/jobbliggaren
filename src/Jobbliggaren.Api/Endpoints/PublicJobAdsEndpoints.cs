@@ -61,16 +61,28 @@ public static class PublicJobAdsEndpoints
             })
             .RequireRateLimiting(RateLimitingExtensions.PublicJobAdListedIdsPolicy);
 
-        // A page past the end is a 404: the list moves, and a crawler must drop that address. A snapshot outside its
-        // bound is the availability axis's 503, as for the sitemap.
-        group.MapGet("/catalogue", async (int page, HttpContext http, IMediator mediator, CancellationToken ct) =>
+        // A page past the end is a 404: the list moves, and a crawler must drop that address. So is a value the list offers
+        // no option for (#2394); neither body names what was sent. A snapshot outside its bound is the availability axis's
+        // 503, as for the sitemap.
+        group.MapGet("/catalogue", async (
+                int page, string? municipality, string? region, string? occupationGroup, string? employmentType,
+                string? worktimeExtent, HttpContext http, IMediator mediator, CancellationToken ct, bool remote = false,
+                JobAdSortBy sortBy = JobAdSortBy.PublishedAtDesc) =>
             {
-                var answer = await mediator.Send(new GetPublicJobAdCatalogueQuery(page), ct);
+                var filter = new PublicJobAdFilter(
+                    Municipality: municipality,
+                    Region: region,
+                    Remote: remote,
+                    OccupationGroup: occupationGroup,
+                    EmploymentType: employmentType,
+                    WorktimeExtent: worktimeExtent);
+                var answer = await mediator.Send(new GetPublicJobAdCatalogueQuery(filter, sortBy, page), ct);
                 switch (answer)
                 {
                     case PublicJobAdCataloguePage.Available available:
-                        return Results.Ok(available.Rows);
+                        return Results.Ok(available);
                     case PublicJobAdCataloguePage.NoSuchPage:
+                    case PublicJobAdCataloguePage.NoSuchValue:
                         return Results.NotFound();
                     case PublicJobAdCataloguePage.Unavailable:
                         http.Response.Headers.RetryAfter = SnapshotRetryAfterSeconds;

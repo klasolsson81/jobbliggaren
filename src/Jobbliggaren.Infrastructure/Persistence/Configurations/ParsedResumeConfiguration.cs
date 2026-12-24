@@ -16,8 +16,8 @@ namespace Jobbliggaren.Infrastructure.Persistence.Configurations;
 /// encrypted via the interceptor pair (ADR 0074 Invariant 3): <see cref="ParsedResume.Content"/>
 /// is EF-Ignore'd → Form B shadow <c>parsed_content_enc</c>, and
 /// <see cref="ParsedResume.RawText"/> → Form A in-place <c>raw_text</c> (both registered
-/// in <c>EncryptedFieldRegistry</c>). Non-PII metadata (confidence, personnummer-scan
-/// outcome, occupation proposals) is plain jsonb. Greenfield ⇒ NO legacy plaintext
+/// in <c>EncryptedFieldRegistry</c>). Metadata (confidence, personnummer-scan
+/// outcome) and the occupation and skill proposals are plain jsonb. Greenfield ⇒ NO legacy plaintext
 /// column (unlike <c>resume_versions</c>).
 /// </summary>
 public sealed class ParsedResumeConfiguration : IEntityTypeConfiguration<ParsedResume>
@@ -132,7 +132,7 @@ public sealed class ParsedResumeConfiguration : IEntityTypeConfiguration<ParsedR
 
         builder.Ignore(p => p.OccupationProposals);
 
-        // ADR 0079 STEG 3 — CV-resolved skill proposals (non-PII concept-id + label),
+        // ADR 0079 STEG 3 — CV-resolved skill proposals (concept-id + label),
         // plain jsonb, symmetric with occupation_proposals. The migration backfills
         // existing rows with '[]' (the column default) so a pre-STEG-3 parsed_resume
         // deserializes to an empty proposal list.

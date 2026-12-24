@@ -32,7 +32,7 @@ const READY_DEADLINE_MS = 45_000;
 /** What each public page asks the API for, so a 200 can be told from a 200 this server's own render produced. */
 const PUBLIC_PAGES = [
   { path: `/jobb/${ID.listed}`, backendRead: `/api/v1/public/job-ads/${ID.listed}` },
-  { path: "/lediga-jobb", backendRead: "/api/v1/public/job-ads/catalogue?page=1" },
+  { path: "/lediga-jobb", backendRead: "/api/v1/public/job-ads/catalogue?sortBy=PublishedAtDesc&page=1" },
   { path: "/junior", backendRead: "/api/v1/public/job-ads/junior?sortBy=PublishedAtDesc&page=1" },
 ];
 

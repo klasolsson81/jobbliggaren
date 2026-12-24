@@ -47,6 +47,7 @@ public class ImportResumeCommandHandlerTests
     private readonly ISkillResolver _skillResolver = Substitute.For<ISkillResolver>();
     // The committed never-proposed concepts through the real loader, never a substitute (#2365, K3 (A)).
     private static readonly INeverProposedSkillConcepts NeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
+    private static readonly ICvParsingLexicon Lexicon = CvParsingLexiconFixture.Port();
     // Fas 4b PR-9a — the handler gained IBinaryFieldSealer (explicit Form C seal of the
     // original bytes, CTO Q2). Faked: the real sealer needs a warmed scoped DEK cache
     // (Infrastructure); the handler contract under test is the capture GATE + wiring.
@@ -93,7 +94,7 @@ public class ImportResumeCommandHandlerTests
 
     private ImportResumeCommandHandler CreateSut(Infrastructure.Persistence.AppDbContext db) =>
         new(db, _currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
-            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId, _requestContext);
+            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
     private static ImportResumeCommand PdfCommand(
         string fileName = "cv.pdf", bool personnummerAcknowledged = false) =>
@@ -959,7 +960,7 @@ public class ImportResumeCommandHandlerTests
         currentUser.UserId.Returns((Guid?)null);
         var sut = new ImportResumeCommandHandler(
             db, currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
-            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId, _requestContext);
+            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
         await Should.ThrowAsync<UnauthorizedException>(
             () => sut.Handle(PdfCommand(), CancellationToken.None).AsTask());
@@ -983,7 +984,7 @@ public class ImportResumeCommandHandlerTests
 
     private ImportResumeCommandHandler CreateSutWithTheRealExtractor(Infrastructure.Persistence.AppDbContext db) =>
         new(db, _currentUser, FakeDateTimeProvider.Default, new PdfPigOpenXmlCvTextExtractor(), _layoutAnalyzer,
-            _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, _sealer, _correlationId,
+            _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId,
             _requestContext);
 
     private static ImportResumeCommand DocxCommand(byte[] docx) =>

@@ -115,12 +115,9 @@ inference that enumeration makes cheap is ADR 0166's W5. A change to the predica
 the snapshot's bound or the wire alters this boundary.
 
 `GET /api/v1/public/job-ads/catalogue` is the anonymous list behind the public
-catalogue at `/lediga-jobb` (ADR 0176): one page of 20 listed ads, newest first, from
-the same snapshot as the sitemap for the order and the count, with each row's content
+catalogue at `/lediga-jobb` (ADR 0176): one page of 20 listed ads, newest first or by last application day, with the filter, the order and the counts from the same snapshot as the sitemap, with each row's content
 read and classified through `JobAdPublication.IsListed` per request, so an erased ad
-is absent from its page at once. A row has six pinned members (id, title, company
-name, kommun and län names, publication date), never the ad text, the deadline or the
-link to Arbetsförmedlingen. It makes the join from our id to a title and an employer
+is absent from its page at once. A row has seven pinned members (id, title, company name, kommun and län names, publication date, last application day), never the ad text or the link to Arbetsförmedlingen. It makes the join from our id to a title and an employer
 cheap, one catalogue walk instead of a page read per ad (ADR 0166 W5, at catalogue
 scale), and puts a sole trader's name on list pages too (W2); the list is marked
 `data-nosnippet`. Its own IP-partitioned policy relies on the same forwarded client
@@ -129,7 +126,7 @@ order's or the count's source alters this boundary (ADR 0166 D10 triggers 10–1
 
 `GET /api/v1/public/job-ads/{id}/related` is the anonymous read behind the related
 section on a job page (ADR 0182): up to five other listed ads in the anchor's
-occupation group, as the catalogue's six-member row, each read and classified through
+occupation group, as a six-member row of its own, each read and classified through
 `JobAdPublication.IsListed` per request. Every selection key comes from the anchor's
 row on the server, so it is no facet API, and every anchor that is not listed answers
 the same 404, which tells strictly less than the detail read. Its own IP-partitioned

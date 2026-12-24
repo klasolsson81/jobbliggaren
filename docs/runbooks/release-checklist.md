@@ -20,7 +20,7 @@
 | Rollback | En pin i `/etc/jobbliggaren/release-pin` (§5) | Klas GO |
 
 Lådan är den enda miljön; det finns ingen staging och ingen promotion (ADR 0154). Taggmodellen i
-ADR 0019 (`v*-dev`, `v*-rc*`, `v*`) är historik: `deploy-dev.yml`:s trigger togs bort 2026-06-28.
+ADR 0019 (`v*-dev`, `v*-rc*`, `v*`) är historik: `deploy-dev.yml` är raderad.
 
 ---
 

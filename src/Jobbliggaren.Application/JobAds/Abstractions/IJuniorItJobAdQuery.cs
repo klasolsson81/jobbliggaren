@@ -38,7 +38,7 @@ public interface IJuniorItJobAdQuery
     /// The ads behind each option of each axis. An axis is counted under every other axis of <paramref name="filter"/>
     /// and never its own, as <c>/jobb</c>'s facets are; kommun, län and distans are one place axis.
     /// </summary>
-    ValueTask<JuniorItOptionCounts> CountOptionsAsync(
+    ValueTask<PublicJobAdOptionCounts> CountOptionsAsync(
         DateTimeOffset now, PublicJobAdFilter filter, CancellationToken cancellationToken);
 
     /// <summary>
@@ -58,17 +58,3 @@ public sealed record JuniorItJobAdRow(
     string? RegionConceptId,
     DateTimeOffset PublishedAt,
     DateTimeOffset? ExpiresAt);
-
-/// <summary>
-/// The option counts of <see cref="IJuniorItJobAdQuery.CountOptionsAsync"/>. An ad with no value on an axis adds to no
-/// option of it; <see cref="Remote"/> is the number of distans ads under the other axes.
-/// </summary>
-public sealed record JuniorItOptionCounts(
-    IReadOnlyList<JuniorItOptionCount> Municipalities,
-    IReadOnlyList<JuniorItOptionCount> Regions,
-    int Remote,
-    IReadOnlyList<JuniorItOptionCount> OccupationGroups,
-    IReadOnlyList<JuniorItOptionCount> EmploymentTypes,
-    IReadOnlyList<JuniorItOptionCount> WorktimeExtents);
-
-public sealed record JuniorItOptionCount(string ConceptId, int Count);

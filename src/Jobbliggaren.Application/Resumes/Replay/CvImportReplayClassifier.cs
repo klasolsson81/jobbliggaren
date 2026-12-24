@@ -13,44 +13,29 @@ public static class CvImportReplayClassifier
     {
         ArgumentNullException.ThrowIfNull(analysis);
 
-        var skillProposalsNonEmpty = analysis.SkillProposals.Count > 0;
-
         return new CvImportReplayFileOutcome(
             CvImportReplayFileStage.Processed,
-            SkillsSectionOf(analysis, skillProposalsNonEmpty),
-            skillProposalsNonEmpty,
+            SkillsSectionOf(analysis),
+            SkillProposalsNonEmpty: analysis.SkillProposals.Count > 0,
             OccupationProposalsNonEmpty: analysis.OccupationCandidates.Count > 0,
             PersonnummerFoundNow: analysis.BodyPersonnummerMatches.Count > 0);
     }
 
-    public static CvImportReplayTransition Transition(bool hasParseRow, bool nonEmptyAtImport, bool nonEmptyNow)
+    /// <summary>
+    /// The comparison of one file, for skills or for occupations, or null for a file in neither of its two
+    /// classes. It names no third class: how many files' stored proposals offered one is counted nowhere.
+    /// </summary>
+    public static CvImportReplayTransition? Transition(bool hasParseRow, bool storedOffered, bool offeredNow)
     {
         if (!hasParseRow)
             return CvImportReplayTransition.NoParseRow;
 
-        return (nonEmptyAtImport, nonEmptyNow) switch
-        {
-            (false, true) => CvImportReplayTransition.EmptyToNonEmpty,
-            (true, false) => CvImportReplayTransition.NonEmptyToEmpty,
-            (false, false) => CvImportReplayTransition.StayedEmpty,
-            (true, true) => CvImportReplayTransition.StayedNonEmpty,
-        };
+        return storedOffered && !offeredNow ? CvImportReplayTransition.NonEmptyToEmpty : null;
     }
 
-    /// <summary>
-    /// The skills comparison of one file, or null for a file in neither of its two classes. It names
-    /// no third class: how many files' stored proposals offered a skill is counted nowhere.
-    /// </summary>
-    public static CvImportReplaySkillTransition? SkillTransition(bool hasParseRow, bool storedOffered, bool offeredNow)
-    {
-        if (!hasParseRow)
-            return CvImportReplaySkillTransition.NoParseRow;
-
-        return storedOffered && !offeredNow ? CvImportReplaySkillTransition.NonEmptyToEmpty : null;
-    }
-
-    private static CvImportReplaySkillsSection SkillsSectionOf(
-        CvImportAnalysisResult analysis, bool skillProposalsNonEmpty)
+    // What the declared section gives, and never what the reserve gives (ADR 0210): a section whose
+    // entries give nothing that may be proposed reads as unresolved also when the import has proposals.
+    private static CvImportReplaySkillsSection SkillsSectionOf(CvImportAnalysisResult analysis)
     {
         if (!analysis.Segmented)
             return CvImportReplaySkillsSection.NoUsableText;
@@ -69,7 +54,7 @@ public static class CvImportReplayClassifier
         {
             SectionConfidenceLevel.NotFound => CvImportReplaySkillsSection.NotFound,
             SectionConfidenceLevel.Degraded => CvImportReplaySkillsSection.Degraded,
-            SectionConfidenceLevel.Confident => skillProposalsNonEmpty
+            SectionConfidenceLevel.Confident => analysis.DeclaredSkillsProposed
                 ? CvImportReplaySkillsSection.ReadResolved
                 : CvImportReplaySkillsSection.ReadUnresolved,
             _ => throw new InvalidOperationException($"Unhandled section confidence level: {level}"),

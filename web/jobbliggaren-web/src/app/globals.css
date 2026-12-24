@@ -2025,8 +2025,9 @@ a.jp-hero__quicklink:hover {
    for the touch-target floor above but carry no code, so they are not in this selector. */
 .jp-criterionrow--filtered:hover { background: var(--jp-surface-3); }
 /* #1682 — the occupation block's choice rows ("Vilket yrke menar du?"): the same hover surface as
-   the rows above. Separate bordered boxes with room around them, so the global focus ring stands. */
+   the rows above. The list scrolls (#2209), and a scroll box clips an outer ring, so it sits inside. */
 .jp-occupation__choice:hover { background: var(--jp-surface-3); }
+.jp-occupation__choice:focus-visible { outline-offset: -2px; }
 .jp-checkitem:hover { background: var(--jp-surface-3); }
 .jp-checkitem__box {
   width: 20px;
@@ -2932,15 +2933,15 @@ a.jp-hero__quicklink:hover {
   text-decoration: underline;
 }
 
-/* #2297 — /junior's filters (design-reviewer 2026-12-06): one native <details> around one GET
+/* #2297, #2394 — the public lists' filters (design-reviewer 2026-12-06): one native <details> around one GET
    form, no new token. Each select is a .jp-sortfield; the hint is .jp-hint. The fieldset drops the
    browser's min-content inline size, which would scroll the page sideways at 320 px (WCAG 1.4.10).
    At 768 px and below every control takes the form's width, at most 640 px, one per row, and the
    distans row and the clear link reach the 44 px touch floor (DESIGN.md §5). */
-.jp-junior-filters {
+.jp-public-filters {
   margin-bottom: 24px;
 }
-.jp-junior-filters__summary {
+.jp-public-filters__summary {
   min-height: 44px;
   padding-block: 10px;
   cursor: pointer;
@@ -2948,17 +2949,23 @@ a.jp-hero__quicklink:hover {
   font-weight: var(--jp-fw-semibold);
   color: var(--jp-ink-1);
 }
-.jp-junior-filters__summary:focus-visible {
+.jp-public-filters__summary:focus-visible {
   outline: 2px solid var(--jp-accent-700);
   outline-offset: 2px;
 }
-.jp-junior-filters__form {
+.jp-public-filters__form {
   display: flex;
   flex-direction: column;
   gap: 16px;
   margin-top: 8px;
 }
-.jp-junior-filters__place {
+/* The whole catalogue comes without the form (#2394): the link to it, or the words while it is fetched. */
+.jp-public-filters__unsent {
+  margin: 8px 0 0;
+  font-size: var(--jp-control-fs);
+  color: var(--jp-ink-1);
+}
+.jp-public-filters__place {
   min-inline-size: 0;
   margin: 0;
   padding: 0;
@@ -2967,21 +2974,21 @@ a.jp-hero__quicklink:hover {
   flex-direction: column;
   gap: 8px;
 }
-.jp-junior-filters__legend {
+.jp-public-filters__legend {
   font-size: var(--jp-control-fs);
   font-weight: var(--jp-fw-semibold);
   color: var(--jp-ink-1);
 }
-.jp-junior-filters__row {
+.jp-public-filters__row {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px;
 }
-.jp-junior-filters .jp-sortfield__select {
+.jp-public-filters .jp-sortfield__select {
   max-width: 100%;
 }
-.jp-junior-filters__check {
+.jp-public-filters__check {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2990,44 +2997,44 @@ a.jp-hero__quicklink:hover {
   color: var(--jp-ink-1);
   cursor: pointer;
 }
-.jp-junior-filters__check input {
+.jp-public-filters__check input {
   width: 20px;
   height: 20px;
   accent-color: var(--jp-accent-800);
   cursor: pointer;
   flex: 0 0 auto;
 }
-.jp-junior-filters__check input:focus-visible {
+.jp-public-filters__check input:focus-visible {
   outline: 2px solid var(--jp-accent-700);
   outline-offset: 2px;
 }
-.jp-junior-filters__actions {
+.jp-public-filters__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 16px;
 }
-.jp-junior-filters__clear {
+.jp-public-filters__clear {
   color: var(--jp-accent-700);
   font-weight: var(--jp-fw-semibold);
   text-decoration: underline;
 }
 @media (max-width: 768px) {
-  .jp-junior-filters__form {
+  .jp-public-filters__form {
     max-width: 640px;
   }
-  .jp-junior-filters__row {
+  .jp-public-filters__row {
     flex-direction: column;
     align-items: stretch;
   }
-  .jp-junior-filters .jp-sortfield__select {
+  .jp-public-filters .jp-sortfield__select {
     width: 100%;
     min-width: 0;
   }
-  .jp-junior-filters__check {
+  .jp-public-filters__check {
     min-height: 44px;
   }
-  .jp-junior-filters__clear {
+  .jp-public-filters__clear {
     display: inline-flex;
     align-items: center;
     min-height: 44px;
@@ -4042,6 +4049,11 @@ a.jp-hero__quicklink:hover {
 .jp-chip__label {
   min-width: 0;
   overflow-wrap: anywhere;
+}
+/* What the user stated about the choice ("5 år"): quieter than the name, and never split. */
+.jp-chip__detail {
+  color: var(--jp-ink-2);
+  white-space: nowrap;
 }
 /* Borttagnings-kontrollen: en riktig <button> med en 14px-ikon. Hover =
    danger-tint ENBART på knappen (borttagning är mild-destruktiv — ärlig

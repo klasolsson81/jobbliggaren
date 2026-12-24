@@ -85,7 +85,6 @@ function renderCard() {
       initialEmploymentTypes={[]}
       initialSkills={[]}
       initialSkillGroups={[]}
-      initialExperienceYears={null}
       initialOccupationExperience={[]}
       degraded={false}
     />

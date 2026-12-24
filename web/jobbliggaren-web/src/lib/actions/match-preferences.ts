@@ -5,6 +5,7 @@ import { getTranslations } from "next-intl/server";
 import { getSessionId } from "@/lib/auth/session";
 import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { authedFetch } from "@/lib/http/authed-fetch";
+import { forgetCriteriaList } from "@/lib/api/criteria-list-memo";
 import { deriveOccupations } from "@/lib/api/occupation-derive";
 import { getResumes, getParsedResumeOccupations } from "@/lib/api/resumes";
 import { getParsedResumeSkills, searchSkills } from "@/lib/api/skills";
@@ -65,6 +66,9 @@ export async function updateMatchPreferencesAction(
       success: false,
       error: ts("matchPrefs.errors.network"),
     };
+  } finally {
+    // "N matchar dig" per Branschbevakning is graded against these preferences.
+    forgetCriteriaList(sessionId);
   }
 
   revalidatePath(MINA_SIDOR_HREF.matchning);
@@ -139,7 +143,7 @@ export async function suggestOccupationsFromCvAction(): Promise<CvSuggestResult>
  * freshly-uploaded `parsed_resume` (the wizard receives its `parsedResumeId` from the welcome
  * upload). Distinct from {@link suggestOccupationsFromCvAction}, which reads the promoted
  * `Resume`'s `latestRole` — one denormalised string, against the union over education and
- * experience the import itself derived from. This reads the non-PII
+ * experience the import itself derived from. This reads the
  * `occupation_proposals` already derived at import — no DEK, no CV-PII egress (the backend
  * projects the jsonb column).
  *
@@ -168,6 +172,21 @@ export async function suggestOccupationsFromParsedResumeAction(
     default:
       return { kind: "error" };
   }
+}
+
+/**
+ * #2369 — which kinds of proposal the CV just uploaded in the guide holds, so the guide can say it. Null
+ * when either list could not be read: the guide then says nothing about proposals.
+ */
+export async function readCvProposalKindsAction(
+  parsedResumeId: string
+): Promise<{ occupations: boolean; skills: boolean } | null> {
+  const [occupations, skills] = await Promise.all([
+    getParsedResumeOccupations(parsedResumeId),
+    getParsedResumeSkills(parsedResumeId),
+  ]);
+  if (occupations.kind !== "ok" || skills.kind !== "ok") return null;
+  return { occupations: occupations.data.length > 0, skills: skills.data.length > 0 };
 }
 
 export type SkillSearchResult =
@@ -233,14 +252,14 @@ export type SkillSuggestResult =
  * STEG 3 / ADR 0079 (Beslut 1) — CV skill proposals sourced from a SPECIFIC
  * freshly-uploaded `parsed_resume` (the welcome / just-uploaded path), parallel
  * to {@link suggestOccupationsFromParsedResumeAction}. Reads the owner-scoped,
- * non-PII `/skills` projection (no DEK, no CV-PII egress — the backend projects
+ * `/skills` projection (no DEK, no CV-PII egress — the backend projects
  * the resolved concept-ids/labels). Maps to the SAME {@link SkillSuggestResult}
  * union: an empty list → `noRole` (CV read, no skill resolvable — honest, not a
  * failure); a missing/cross-user/discarded artifact → `noCv` (404 from the
  * fail-closed read). Never written (propose-and-approve, ADR 0040/0071).
  *
  * This is the ONLY skill-suggest source there is; there is no `latestRole`-style
- * fallback. Settings users without an upload use the search-add affordance.
+ * fallback. The settings dialog offers the search-add affordance instead.
  */
 export async function suggestSkillsFromParsedResumeAction(
   parsedResumeId: string

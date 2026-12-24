@@ -91,6 +91,41 @@ public class ImportProposalsFromPdfTests(ApiFactory factory)
         occupations.ShouldBe(ExpectedOccupations);
     }
 
+    // #2365 PR 3 (ADR 0210): no skills section is read, so the reserve reads the jobs and the education. Neither
+    // the address nor the languages of the CV are among the proposals.
+    [Fact]
+    public async Task A_pdf_with_an_unlisted_skills_heading_after_the_last_job_proposes_the_skills_below_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pdf = CvPdfFixtures.HeadingsInPlace(
+            CvPdfFixtures.WithoutASkillsSection(
+                "TEKNIKER", "C#", "PostgreSQL", "TypeScript", "SQL", "Git", "Docker", "Scrum"),
+            alsoHeading: "TEKNIKER");
+
+        var (skills, occupations) = await ImportAndReadProposalsAsync(pdf, ct);
+
+        skills.ShouldBe([.. ExpectedSkills, "datateknik"]);
+        occupations.ShouldBe(ExpectedOccupations);
+    }
+
+    [Theory]
+    [InlineData("Arbetade med PostgreSQL, TypeScript, Git, Docker och Scrum.")]
+    [InlineData("Jag bygger gärna i TypeScript mot PostgreSQL. Teamet kör Scrum och vi driftsätter med Git och Docker.")]
+    public async Task A_pdf_without_a_skills_section_proposes_the_skills_its_job_text_names(string sentence)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var pdf = CvPdfFixtures.HeadingsInPlace(CvPdfFixtures.WithoutASkillsSection(sentence));
+
+        var (skills, occupations) = await ImportAndReadProposalsAsync(pdf, ct);
+
+        skills.ShouldBe(
+        [
+            "Docker, container-plattform", "Git, versionshanteringssystem", "PostgreSQL",
+            "Scrum, systemutvecklingsmetod", "TypeScript", "datateknik",
+        ]);
+        occupations.ShouldBe(ExpectedOccupations);
+    }
+
     // The fixture is what the test above says it is: each heading stands above the line it heads,
     // and enters the content stream after it.
     [Fact]

@@ -168,7 +168,7 @@ export const parsedContentDtoSchema = z.object({
 export type ParsedContentDto = z.infer<typeof parsedContentDtoSchema>;
 
 /** Ett obekräftat SSYK-yrkesgruppsförslag (ADR 0040 Beslut 4 — användaren
- * bekräftar nedströms, aldrig auto-valt). Icke-PII (taxonomi-id + etiketter).
+ * bekräftar nedströms). Personuppgift: det säger vad användaren har arbetat som.
  * Visas display-only i F1; derive/confirm-flödet är STEG B-2. */
 export const occupationProposalDtoSchema = z.object({
   conceptId: z.string(),
@@ -258,6 +258,21 @@ export type PendingParsedResumeSummary = z.infer<
  * — inget pending CV ger `null`, inte 404). Schemat är därför nullable. */
 export const pendingParsedResumeResponseSchema =
   pendingParsedResumeSummarySchema.nullable();
+
+/** The import the match setup's proposals come from (#2369): the backend's `CvProposalSourceDto`, or a
+ * literal `null` when there is none. The two flags say what the proposal reads will return. */
+export const cvProposalSourceResponseSchema = z
+  .object({
+    parsedResumeId: z.string(),
+    sourceFileName: z.string(),
+    isSaved: z.boolean(),
+    hasOccupationProposals: z.boolean(),
+    hasSkillProposals: z.boolean(),
+  })
+  .nullable();
+export type CvProposalSource = NonNullable<
+  z.infer<typeof cvProposalSourceResponseSchema>
+>;
 
 // --- CV-granska (F4-9) ------------------------------------------------------
 

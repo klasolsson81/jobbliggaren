@@ -105,7 +105,6 @@
       "saveSkills": "Save skills",
       "saveOrter": "Save places",
       "saveEmployment": "Save employment types",
-      "saveExperience": "Save experience",
       "cancel": "Cancel"
     },
     "occupation": {
@@ -122,15 +121,14 @@
       "openImportInstead": "Open the import page instead",
       "noCvTitle": "No CV uploaded",
       "uploadCv": "Upload CV",
-      "noRole": "We could not read an occupation from your CV. You can choose occupations from the list instead.",
+      "noRole": "We have no occupation to suggest from your CV. You can choose occupations from the list instead.",
       "unauthorized": "You are not logged in. Log in and try again.",
       "error": "Could not read your CV right now. Try again in a moment.",
       "yearsLabel": "Years in the occupation",
       "yearsAria": "Years in the occupation {label}",
       "yearsHint": "Optional, and it does not affect your match grade.",
       "yearsWhatIsThis": "About years in the occupation",
-      "reviewYearsValue": "{years, plural, one {# year} other {# years}}",
-      "reviewYearsEmpty": "Years not stated"
+      "yearsValue": "{years, plural, one {# year} other {# years}}"
     },
     "skill": {
       "addSkill": "Add skill",
@@ -141,14 +139,9 @@
       "added": "Added",
       "suggesting": "Reading skills from your CV…",
       "noCv": "We could not read your CV right now. You can search and add skills instead.",
-      "noSkills": "We could not read any skills from your CV. You can search and add them instead.",
+      "noSkills": "We have no skills to suggest from your CV. You can search and add them instead.",
       "unauthorized": "You are not logged in. Log in and try again.",
       "error": "Could not read your CV right now. Try again in a moment."
-    },
-    "experience": {
-      "label": "Years of experience",
-      "reviewValue": "{years, plural, one {# year} other {# years}}",
-      "reviewEmpty": "Not stated"
     },
     "errors": {
       "notLoggedIn": "You are not logged in.",

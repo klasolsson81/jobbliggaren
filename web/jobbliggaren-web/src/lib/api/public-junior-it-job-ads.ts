@@ -7,8 +7,8 @@ import {
   type PublicJuniorItJobAdsPage,
 } from "@/lib/dto/public-junior-it-job-ads";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
-import { FILTER_AXES } from "@/lib/job-ads/job-ad-url-contract";
 import type { JuniorItQuery } from "@/lib/job-ads/junior-it-params";
+import { publicListApiSearch } from "@/lib/job-ads/public-list-query";
 
 const PUBLIC_JUNIOR_IT_TIMEOUT_MS = 5_000;
 
@@ -21,19 +21,9 @@ export type PublicJuniorItJobAdsResult =
   | { readonly kind: "notFound" }
   | { readonly kind: "unavailable" };
 
-/**
- * One page of the list for a validated query (#2297). The API reads `page`, not the page's `sida`, and `remote=true` for
- * `distans`. The order and the page come first, then the chosen axes in the contract's order, so one query is one
- * request line. Nothing else the visitor sent travels.
- */
+/** One page of the list for a validated query (#2297). */
 export function getPublicJuniorItJobAds(query: JuniorItQuery): Promise<PublicJuniorItJobAdsResult> {
-  const search = new URLSearchParams({ sortBy: query.sortBy, page: String(query.page) });
-  for (const axis of FILTER_AXES) {
-    const value = query[axis];
-    if (value !== null) search.set(axis, value);
-  }
-  if (query.remote) search.set("remote", "true");
-  return readPublicJuniorItJobAds(search.toString());
+  return readPublicJuniorItJobAds(publicListApiSearch(query));
 }
 
 /**

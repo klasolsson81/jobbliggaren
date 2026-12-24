@@ -4,7 +4,7 @@
 the confirm step, the ingress copy, the two-PR split — all 2026-09-14), `senior-cto-advisor` (D1–D7
 and the scope shape, `docs/reviews/2026-09-14-1682-form-cto.md`), `dotnet-architect` (the layer form,
 `docs/reviews/2026-09-14-1682-form-architect.md`)
-**Amended:** 2026-12-15 (#2367, ADR 0201): what D7's Consequences say an occupation word resolves to, by the dated section at the end.
+**Amended:** 2026-12-15 (#2367, ADR 0201): what D7's Consequences say an occupation word resolves to, by the dated section at the end. 2026-12-24 (#2209): D7, the typed word is resolved by `IOccupationSearcher` instead of the deriver, by the last section.
 **Related:** [#1682](https://github.com/klasolsson81/jobbliggaren/issues/1682) · ADR 0139 (the
 materialisation precedent — its LAYER half is inherited whole, its GDPR half does not transfer) ·
 ADR 0113 (every `job_ads` read carries a written lifecycle decision) · ADR 0137 (sv and en are both
@@ -193,3 +193,31 @@ A word with no group yields no block, which is D7's own consequence for `chef`.
 ### What is accepted, and the remedy
 
 The wider set of words that yield no block is accepted (ADR 0201). The remedy is #2209: the picker moves to `IOccupationSearcher` (ADR 0180 D6), the surface where the user chooses. The deriver is not loosened for it, because ADR 0180 D2 rejects one engine with two modes. D7's text is not edited.
+
+## Amendment 2026-12-24 — the typed word is resolved by the occupation search, not the CV deriver (#2209)
+
+D7's choice of `IOccupationCodeDeriver` is superseded. D7's other points stand: one delivered engine and no matcher of this surface's own, the same endpoint, the same rate-limit bucket. D8 and D9 stand unchanged.
+
+**Why.** The deriver proposes an occupation from a CV, so it drops a word whose names span four or more groups. Here the user chooses, and the common words are the ones they type. `projektledare`, `chef` and `ingenjör` gave no block.
+
+**What applies now.**
+
+1. `ResolveOccupationDivisionsQueryHandler` calls `IOccupationSearcher` (ADR 0180) and folds its rows into distinct occupation groups, in the search's order. The profile exists per group, so a Word row's expansion would add a step that chooses nothing. The step is D8's list, "Vilket yrke menar du?".
+2. Each group carries every occupation-name that reached it (`matchedNames`), and the list shows them. A group reached only by its own label has none. `hitsNotShown` is the exact number of hits past the search's cap of 50 rows.
+3. The block renders after the bransch list, not before it, and not at all above the picker's ceiling of 300 matches.
+4. The status line says that the word is found among the occupations. It no longer says that the word is an occupation. The heading D9 quotes reads "X är en yrkesgrupp, inte en bransch", because X is a group's name.
+
+Points 3 and 4 follow from the search also answering words that name a bransch, and unfinished words. The Consequence "a word yields nothing until it is complete" no longer holds.
+
+**Measured 2026-12-24** over taxonomy version 30, with the real search rule, against the picker's own SNI names and aliases:
+
+| Typed word | SNI rows | Occupation groups |
+|---|---|---|
+| `projektledare` | 0 | 14 |
+| `chef` | 0 | 47, and 10 hits not shown |
+| `ingenjör` | 4 | 30 |
+| `sjuksköterska` | 10 | 12 |
+| `elektriker` | 1 | 5 |
+| `bygg` | 37 | 12 |
+| `transport` | 28 | 4 |
+| `in` | 649 | 50, and 13 hits not shown |

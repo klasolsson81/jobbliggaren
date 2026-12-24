@@ -69,13 +69,23 @@ interface OccupationSectionProps {
    */
   readonly autoSuggestFromCv?: boolean;
   /**
-   * Fas 4 onboarding (CTO Variant B): id för det just uppladdade `parsed_resume`:t
-   * (welcome-flödet). När satt läses CV-förslaget ur den staging-artefakten
-   * (`occupation_proposals`, ingen DEK/CV-PII) i stället för ur det promotade
-   * `Resume`:ts `latestRole` — en ny användare har ännu inget promotat Resume.
-   * Utelämnat (dialog/`/cv`/`/mina-sidor`) → faller tillbaka på latestRole-vägen.
+   * The import the CV proposals are read from (`occupation_proposals`, no DEK, no CV text). Left out,
+   * they are derived from the saved CV's `latestRole`: the settings dialog, and the guide when the
+   * import is gone.
    */
   readonly parsedResumeId?: string;
+  /**
+   * The host already holds this CV's proposals in its draft, or the user has chosen without them. The
+   * section mounts anew on every visit to its step, and must not put back an occupation the user removed.
+   */
+  readonly suggestionsSettled?: boolean;
+  /** The group ids the proposals added to the draft, those already chosen left out. */
+  readonly onSuggestionsAdded?: (conceptIds: ReadonlyArray<string>) => void;
+  /**
+   * A CV was uploaded inside this section. A host that takes it owns the CV: it hands back the new
+   * `parsedResumeId` with a new key, and the section then proposes as it mounts.
+   */
+  readonly onCvUploaded?: (outcome: UploadOutcome, fileName?: string) => void;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): erfarenhets-overlayn (draft) per
    * yrkesgrupp-concept-id. `null` = angiven men ej specificerad / tomt fält,
@@ -124,6 +134,9 @@ export function OccupationSection({
   initialPickerOpen = false,
   autoSuggestFromCv = false,
   parsedResumeId,
+  suggestionsSettled = false,
+  onSuggestionsAdded,
+  onCvUploaded,
   experienceByConceptId,
   onExperienceChange,
   onSeedExperience,
@@ -187,6 +200,7 @@ export function OccupationSection({
           (c) => c.occupationGroupConceptId
         );
         onReplace([...new Set([...selected, ...candidateIds])]);
+        onSuggestionsAdded?.(candidateIds.filter((id) => !selected.includes(id)));
         // exp-per-occ (ADR 0079-amendment PR-4): seeda CV-härledda år in i
         // overlayn. Bär bara med kandidater som FAKTISKT har ett härlett år
         // (`approximateYears` satt — `null`/`0` är båda giltiga, undefined inte:
@@ -208,8 +222,12 @@ export function OccupationSection({
 
   // Inline-uppladdning klar. Parsen är förslagskällan i BÅDA utfallen — läsningen
   // släpper igenom en promotad parse till dess ägare.
-  function handleCvUploaded(outcome: UploadOutcome) {
+  function handleCvUploaded(outcome: UploadOutcome, fileName?: string) {
     setUploadOpen(false);
+    if (onCvUploaded) {
+      onCvUploaded(outcome, fileName);
+      return;
+    }
     setLocalParsedId(outcome.parsedResumeId);
     runCvSuggest(outcome.parsedResumeId);
   }
@@ -219,7 +237,7 @@ export function OccupationSection({
   // hydrerad; inget av det går i en Server Component. Körs EN gång (ref-vakt).
   const autoRan = useRef(false);
   useEffect(() => {
-    if (autoSuggestFromCv && !autoRan.current) {
+    if (autoSuggestFromCv && !suggestionsSettled && !autoRan.current) {
       autoRan.current = true;
       runCvSuggest();
     }
@@ -491,7 +509,7 @@ const EXPERIENCE_YEARS_MAX = 70;
  * `number | null`. Tomt fält → `null` (ej angivet, ärligt — aldrig 0, som
  * betyder "noll år"). Klampar till 0..70 (speglar schemat/backend). Icke-numerisk
  * inmatning (en paste kan slinka förbi type=number) → `null` i stället för NaN.
- * Ren funktion (testbar utan rendering). Speglar ExperienceField-parsen.
+ * Ren funktion (testbar utan rendering).
  */
 export function parseYearsInput(raw: string): number | null {
   const trimmed = raw.trim();

@@ -5,13 +5,15 @@ using Mediator;
 namespace Jobbliggaren.Application.CompanyWatches.Queries.ResolveOccupationDivisions;
 
 /// <summary>
-/// Composes the two delivered ports and nothing else: the deriver answers "which occupation groups
-/// does this word denote", the profile query answers "where are those groups' employers". No
-/// <c>job_ads</c> read here — both ports own their own reads — so nothing is owed to ADR 0113 from
-/// this handler.
+/// Composes the two delivered ports and nothing else: the occupation search answers "which occupation
+/// groups does this word reach", the profile query answers "where are those groups' employers". The
+/// user chooses among the groups, so the search is used and not the CV deriver, whose spread gate
+/// drops exactly the common words (<c>projektledare</c>, <c>chef</c>) typed here (#2209, ADR 0141).
+/// No <c>job_ads</c> read here — both ports own their own reads — so nothing is owed to ADR 0113
+/// from this handler.
 /// </summary>
 public sealed class ResolveOccupationDivisionsQueryHandler(
-    IOccupationCodeDeriver deriver,
+    IOccupationSearcher searcher,
     IOccupationDivisionProfileQuery profiles)
     : IQueryHandler<ResolveOccupationDivisionsQuery, OccupationDivisionsDto>
 {
@@ -19,24 +21,61 @@ public sealed class ResolveOccupationDivisionsQueryHandler(
         ResolveOccupationDivisionsQuery query, CancellationToken cancellationToken)
     {
         var word = query.Word.Trim();
-        var derived = await deriver.DeriveAsync(word, cancellationToken);
-        if (derived.Candidates.Count == 0)
-            return new OccupationDivisionsDto(word, []);
+        var result = await searcher.SearchAsync(word, cancellationToken);
+        var groups = DistinctGroups(result.Rows);
+        if (groups.Count == 0)
+            return new OccupationDivisionsDto(word, [], 0);
 
-        var ids = derived.Candidates
-            .Select(c => c.OccupationGroupConceptId)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
-        var byId = await profiles.GetDivisionProfilesAsync(ids, cancellationToken);
+        var byId = await profiles.GetDivisionProfilesAsync(
+            groups.Select(g => g.ConceptId).ToList(), cancellationToken);
 
-        var occupations = derived.Candidates
-            .Select(c => ToCandidate(c, byId[c.OccupationGroupConceptId]))
-            .ToList();
-        return new OccupationDivisionsDto(word, occupations);
+        return new OccupationDivisionsDto(
+            word,
+            groups.Select(g => ToCandidate(g, byId[g.ConceptId])).ToList(),
+            result.TotalRows - result.Rows.Count);
     }
 
+    /// <summary>
+    /// The groups the rows reach, each once, in the searcher's order. The profile exists per group, so a
+    /// Word row's variants fold into their groups here, and every occupation-name that reached a group
+    /// stays with it as its evidence. A group reached only through its own label has none.
+    /// </summary>
+    private static List<ReachedGroup> DistinctGroups(IReadOnlyList<OccupationSearchRow> rows)
+    {
+        var groups = new List<ReachedGroup>();
+        var byId = new Dictionary<string, ReachedGroup>(StringComparer.Ordinal);
+
+        foreach (var row in rows)
+        {
+            if (row.Kind == OccupationSearchRowKind.Group)
+            {
+                Reach(row.GroupConceptId!, row.GroupLabel!)
+                    .MatchedNames.AddRange(row.MatchedNames.Select(n => n.NameLabel));
+                continue;
+            }
+
+            foreach (var variant in row.Variants)
+                Reach(variant.GroupConceptId, variant.GroupLabel).MatchedNames.Add(variant.NameLabel);
+        }
+
+        return groups;
+
+        ReachedGroup Reach(string conceptId, string label)
+        {
+            if (!byId.TryGetValue(conceptId, out var group))
+            {
+                byId[conceptId] = group = new ReachedGroup(conceptId, label, []);
+                groups.Add(group);
+            }
+
+            return group;
+        }
+    }
+
+    private sealed record ReachedGroup(string ConceptId, string Label, List<string> MatchedNames);
+
     private static OccupationDivisionCandidateDto ToCandidate(
-        OccupationCandidate candidate, OccupationDivisionProfile profile)
+        ReachedGroup group, OccupationDivisionProfile profile)
     {
         var state = profile.State switch
         {
@@ -49,7 +88,7 @@ public sealed class ResolveOccupationDivisionsQueryHandler(
         if (profile.State != OccupationDivisionProfileState.Profiled)
         {
             return new OccupationDivisionCandidateDto(
-                candidate.OccupationGroupConceptId, candidate.OccupationGroupLabel, candidate.MatchedOn,
+                group.ConceptId, group.Label, group.MatchedNames,
                 state, profile.TotalAds, null, null, null, null, null, profile.ProfiledAt);
         }
 
@@ -61,7 +100,7 @@ public sealed class ResolveOccupationDivisionsQueryHandler(
         var belowThreshold = total - divisions.Sum(d => d.AdCount) - withoutDivision;
 
         return new OccupationDivisionCandidateDto(
-            candidate.OccupationGroupConceptId, candidate.OccupationGroupLabel, candidate.MatchedOn,
+            group.ConceptId, group.Label, group.MatchedNames,
             state, total, divisions,
             belowThreshold, SharePercent(belowThreshold, total),
             withoutDivision, SharePercent(withoutDivision, total),

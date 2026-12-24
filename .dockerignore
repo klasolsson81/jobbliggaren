@@ -51,7 +51,7 @@ out/
 **/*.pem
 **/*.key
 
-# Terraform — separat lifecycle
+# Borta ur git, men gamla state- och planfiler kan ligga kvar i en checkout
 infra/
 
 # Docs — onödigt i image

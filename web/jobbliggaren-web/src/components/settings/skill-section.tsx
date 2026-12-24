@@ -78,13 +78,17 @@ interface SkillSectionProps {
    */
   readonly autoSuggestFromCv?: boolean;
   /**
-   * STEG 3 / ADR 0079: id för det just uppladdade `parsed_resume`:t
-   * (welcome/just-uppladdat-flödet). När satt läses CV-förslaget ur den
-   * staging-artefaktens `/skills`-projektion (ingen DEK/CV-PII). Utelämnat →
-   * inget CV-förslag (settings-användare täcks av sök-tillägget; ingen
-   * promotad-CV-auto-suggest byggd ännu, noterad uppföljning).
+   * STEG 3 / ADR 0079: the import the CV proposals are read from, by its `/skills` projection (no
+   * DEK, no CV text). Left out, the section proposes nothing: the settings dialog has the search.
    */
   readonly parsedResumeId?: string;
+  /**
+   * The host already holds this CV's proposals in its draft, or the user has chosen without them. The
+   * section mounts anew on every visit to its step, and must not put back a skill the user removed.
+   */
+  readonly suggestionsSettled?: boolean;
+  /** The member ids the proposals added to the draft, those already chosen left out. */
+  readonly onSuggestionsAdded?: (conceptIds: ReadonlyArray<string>) => void;
   /**
    * Pre-fyllda GRUPPER för redan-sparade kompetenser (settings-pre-fill /
    * welcome-förslag). Den platta skill-taxonomin skickas ALDRIG till FE som träd,
@@ -121,6 +125,8 @@ export function SkillSection({
   initialPickerOpen = false,
   autoSuggestFromCv = false,
   parsedResumeId,
+  suggestionsSettled = false,
+  onSuggestionsAdded,
   initialGroups = [],
   onGroupsChange,
 }: SkillSectionProps) {
@@ -234,9 +240,6 @@ export function SkillSection({
   const [isCvSuggesting, startCvSuggest] = useTransition();
 
   const runCvSuggest = useCallback(() => {
-    // Settings-användare har ingen CV-källa här (ingen promotad-CV-väg byggd
-    // ännu) → utan parsedResumeId finns inget att läsa. Welcome/just-uppladdat
-    // bär parsedResumeId.
     if (!parsedResumeId) return;
     setCvResult(null);
     startCvSuggest(async () => {
@@ -250,6 +253,7 @@ export function SkillSection({
         let next = [...selected];
         for (const group of result.candidates) next = addSkillGroup(next, group);
         onReplace(next);
+        onSuggestionsAdded?.(next.filter((id) => !selected.includes(id)));
       }
     });
     // `selected`/`onReplace` are intentionally captured at call time, not deps:
@@ -262,11 +266,11 @@ export function SkillSection({
   // via a ref guard.
   const autoRan = useRef(false);
   useEffect(() => {
-    if (autoSuggestFromCv && !autoRan.current && parsedResumeId) {
+    if (autoSuggestFromCv && !suggestionsSettled && !autoRan.current && parsedResumeId) {
       autoRan.current = true;
       runCvSuggest();
     }
-  }, [autoSuggestFromCv, parsedResumeId, runCvSuggest]);
+  }, [autoSuggestFromCv, suggestionsSettled, parsedResumeId, runCvSuggest]);
 
   // Stable panel id (aria-controls). useId is hydration-safe.
   const reactId = useId();

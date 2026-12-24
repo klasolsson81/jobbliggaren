@@ -100,7 +100,6 @@ function renderCard(overrides?: Partial<CardProps>) {
       initialEmploymentTypes={[]}
       initialSkills={[]}
       initialSkillGroups={[]}
-      initialExperienceYears={null}
       initialOccupationExperience={[]}
       degraded={false}
       {...overrides}
@@ -182,7 +181,7 @@ describe("filterOptions", () => {
   });
 });
 
-describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
+describe("U1: an h2 and four parts (#1918 Binding 1, #2516)", () => {
   it("names the card in an h2 and each part in an h3, in the settled order", () => {
     renderCard();
     expect(screen.getByRole("heading", { level: 2, name: "Matchning" })).toBeInTheDocument();
@@ -191,9 +190,8 @@ describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
       "Kompetenser",
       "Orter",
       "Anställningsformer",
-      "Antal års erfarenhet",
     ]);
-    for (const name of ["Yrken", "Kompetenser", "Orter", "Anställningsformer", "Antal års erfarenhet"]) {
+    for (const name of ["Yrken", "Kompetenser", "Orter", "Anställningsformer"]) {
       expect(part(name)).toBeInTheDocument();
     }
   });
@@ -206,7 +204,6 @@ describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
     expect(
       within(part("Anställningsformer")).getByText("Alla anställningsformer (inget valt)")
     ).toBeInTheDocument();
-    expect(within(part("Antal års erfarenhet")).getByText("Inget angivet")).toBeInTheDocument();
   });
 
   it("shows chosen values as removable chips with their names", () => {
@@ -215,13 +212,11 @@ describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
       initialRegions: ["region_sthlm"],
       initialRemote: true,
       initialEmploymentTypes: ["gro4_cWF_6D7"],
-      initialExperienceYears: 5,
     });
     expect(chipsOf("Yrken")).toEqual(["Backendutvecklare"]);
     // Distans first, the widest choice.
     expect(chipsOf("Orter")).toEqual(["Distans", "Stockholms län"]);
     expect(chipsOf("Anställningsformer")).toEqual(["Vikariat"]);
-    expect(within(part("Antal års erfarenhet")).getByText("5 år")).toBeInTheDocument();
   });
 
   it("names saved skills from the resolved groups on a cold load (ADR 0047), one chip per twin", () => {
@@ -241,7 +236,7 @@ describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
     const card = screen.getByRole("heading", { level: 2 }).closest("section")!;
     const statuses = within(card).getAllByRole("status");
     // One status line per part, inside the part.
-    expect(statuses).toHaveLength(5);
+    expect(statuses).toHaveLength(4);
     for (const status of statuses) expect(status.closest(".jp-settings-group")).not.toBeNull();
   });
 
@@ -253,9 +248,61 @@ describe("U1: an h2 and five parts (#1918 Binding 1)", () => {
   });
 });
 
+describe("the years stand on the occupation they are about (#2516)", () => {
+  const occupations = {
+    initialOccupationGroups: ["grp_backend", "grp_frontend", "grp_sjukskoterska"],
+    initialOccupationExperience: [
+      { conceptId: "grp_backend", years: 5 },
+      { conceptId: "grp_frontend", years: 0 },
+      { conceptId: "grp_sjukskoterska", years: null },
+    ],
+  };
+  const chipTexts = () =>
+    within(part("Yrken"))
+      .getAllByRole("listitem")
+      .map((chip) => chip.textContent);
+
+  it("each occupation shows its own years; zero is stated, and not stated shows nothing", () => {
+    renderCard(occupations);
+    expect(chipTexts()).toEqual([
+      "Backendutvecklare · 5 år",
+      "Frontendutvecklare · 0 år",
+      "Sjuksköterskor",
+    ]);
+  });
+
+  it("the ⨯ is named by the occupation alone", () => {
+    renderCard(occupations);
+    expect(chipsOf("Yrken")).toEqual(["Backendutvecklare", "Frontendutvecklare", "Sjuksköterskor"]);
+  });
+
+  it("years saved in the dialog show on the chip", async () => {
+    const user = userEvent.setup();
+    renderCard(occupations);
+
+    await user.click(screen.getByRole("button", { name: "Ändra Yrken" }));
+    const field = await screen.findByRole("spinbutton", { name: "År i yrket Sjuksköterskor" });
+    await user.type(field, "12");
+    await user.click(screen.getByRole("button", { name: "Spara yrken" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(chipTexts()[2]).toBe("Sjuksköterskor · 12 år");
+  });
+
+  it("removing one occupation leaves the others' years in place", async () => {
+    const user = userEvent.setup();
+    renderCard(occupations);
+
+    await user.click(screen.getByRole("button", { name: "Ta bort Frontendutvecklare" }));
+
+    await waitFor(() => expect(updateMock).toHaveBeenCalledTimes(1));
+    expect(chipTexts()).toEqual(["Backendutvecklare · 5 år", "Sjuksköterskor"]);
+  });
+});
+
 describe("the part's button (#1918 Binding 2)", () => {
   it("reads Lägg till when the part is empty and Ändra when it holds something, named with its part", () => {
-    renderCard({ initialSkills: ["skill_react"], initialExperienceYears: 0 });
+    renderCard({ initialSkills: ["skill_react"] });
 
     const add = screen.getByRole("button", { name: "Lägg till Yrken" });
     expect(add).toHaveTextContent(/^Lägg till$/);
@@ -263,8 +310,6 @@ describe("the part's button (#1918 Binding 2)", () => {
     expect(screen.getByRole("button", { name: "Ändra Kompetenser" })).toHaveTextContent(/^Ändra$/);
     expect(screen.getByRole("button", { name: "Lägg till Orter" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Lägg till Anställningsformer" })).toBeInTheDocument();
-    // Zero years is stated, not empty.
-    expect(screen.getByRole("button", { name: "Ändra Antal års erfarenhet" })).toBeInTheDocument();
   });
 
   it("switches Ändra to Lägg till when the last chip goes, and stays the same element", async () => {
@@ -635,17 +680,6 @@ describe("the part's dialog (#1918 Binding 3–5)", () => {
     );
   }, 15_000);
 
-  it("opens Antal års erfarenhet with the field focused", async () => {
-    const user = userEvent.setup();
-    renderCard({ initialExperienceYears: 4 });
-
-    await user.click(screen.getByRole("button", { name: "Ändra Antal års erfarenhet" }));
-
-    const field = await screen.findByRole("spinbutton", { name: "Antal års erfarenhet" });
-    expect(field).toHaveFocus();
-    expect(field).toHaveValue(4);
-  });
-
   it.each([
     ["Escape", async (user: ReturnType<typeof userEvent.setup>) => user.keyboard("{Escape}")],
     ["Avbryt", async (user: ReturnType<typeof userEvent.setup>) =>
@@ -712,25 +746,6 @@ describe("the part's dialog (#1918 Binding 3–5)", () => {
         },
       })
     );
-  });
-
-  it.each([
-    ["a number", "7", 7, "7 år", "Ändra Antal års erfarenhet"],
-    ["an emptied field", "", null, "Inget angivet", "Lägg till Antal års erfarenhet"],
-  ])("Antal års erfarenhet: %s is written and shown", async (_row, typed, years, text, button) => {
-    const user = userEvent.setup();
-    renderCard({ initialExperienceYears: 3 });
-
-    await user.click(screen.getByRole("button", { name: "Ändra Antal års erfarenhet" }));
-    const field = await screen.findByRole("spinbutton", { name: "Antal års erfarenhet" });
-    await user.clear(field);
-    if (typed !== "") await user.type(field, typed);
-    await user.click(screen.getByRole("button", { name: "Spara erfarenhet" }));
-
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    expect(updateMock).toHaveBeenCalledWith({ experience: { experienceYears: years } });
-    expect(within(part("Antal års erfarenhet")).getByText(text)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: button })).toBeInTheDocument();
   });
 
   it("a refused save stays open with its draft and says why in the foot", async () => {
@@ -958,7 +973,6 @@ describe("MatchPreferencesCard — locale en (#1537, #1918 m9)", () => {
           initialEmploymentTypes={[]}
           initialSkills={[]}
           initialSkillGroups={[]}
-          initialExperienceYears={null}
           initialOccupationExperience={[]}
           degraded={false}
           {...overrides}
@@ -982,7 +996,10 @@ describe("MatchPreferencesCard — locale en (#1537, #1918 m9)", () => {
     [1, "1 year"],
     [3, "3 years"],
   ])("says %i year(s) in the plural English needs", (years, text) => {
-    renderEnglish({ initialExperienceYears: years });
-    expect(screen.getByText(text)).toBeInTheDocument();
+    renderEnglish({
+      initialOccupationGroups: ["grp_backend"],
+      initialOccupationExperience: [{ conceptId: "grp_backend", years }],
+    });
+    expect(screen.getByRole("listitem")).toHaveTextContent(`Backendutvecklare · ${text}`);
   });
 });

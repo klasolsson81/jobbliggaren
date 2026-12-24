@@ -80,7 +80,7 @@ public class CvImportReplaySqlTests
         Named(CvImportReplaySql.Cohort).ShouldBe(
         [
             CvImportReplaySql.CutoffParameter, CvImportReplaySql.DiscardedParameter,
-            CvImportReplaySql.NeverProposedParameter,
+            CvImportReplaySql.NeverProposedSkillsParameter, CvImportReplaySql.NeverProposedOccupationsParameter,
         ], ignoreOrder: true);
         Named(CvImportReplaySql.SealedContent).ShouldBe(
         [
@@ -89,12 +89,26 @@ public class CvImportReplaySqlTests
         ], ignoreOrder: true);
     }
 
-    // The stored skill proposals are judged against the never-proposed concepts (K3 (A)) as a reported
-    // yes/no of the cohort statement. Which file is opened never depends on it.
-    [Fact]
-    public void TheStoredSkillsPredicate_IsInTheCohortStatement_AndInNoFragmentThatDecidesEligibility()
+    // The column, its predicate and the parameter that carries the ids that are never proposed.
+    public static TheoryData<string, string, string> StoredSides => new()
     {
-        CvImportReplaySql.Cohort.ShouldContain(CvImportReplaySql.StoredSkillsOffered);
+        {
+            "skill_proposals", CvImportReplaySql.StoredSkillsOffered, CvImportReplaySql.NeverProposedSkillsParameter
+        },
+        {
+            "occupation_proposals", CvImportReplaySql.StoredOccupationsOffered,
+            CvImportReplaySql.NeverProposedOccupationsParameter
+        },
+    };
+
+    // The stored proposals are judged against what is never proposed as a reported yes/no of the cohort
+    // statement. Which file is opened never depends on it.
+    [Theory]
+    [MemberData(nameof(StoredSides))]
+    public void AStoredSidesPredicate_IsInTheCohortStatement_AndInNoFragmentThatDecidesEligibility(
+        string column, string predicate, string parameter)
+    {
+        CvImportReplaySql.Cohort.ShouldContain(predicate);
 
         foreach (var fragmentName in new[] { "Exclusion", "Source" })
         {
@@ -102,34 +116,35 @@ public class CvImportReplaySqlTests
                 .GetField(fragmentName, BindingFlags.NonPublic | BindingFlags.Static)
                 .ShouldNotBeNull()
                 .GetRawConstantValue()!;
-            fragment.ShouldNotContain(CvImportReplaySql.NeverProposedParameter);
+            fragment.ShouldNotContain(parameter);
         }
 
-        CvImportReplaySql.SealedContent.ShouldNotContain(CvImportReplaySql.NeverProposedParameter);
-        CvImportReplaySql.SealedContent.ShouldNotContain("skill_proposals");
+        CvImportReplaySql.SealedContent.ShouldNotContain(parameter);
+        CvImportReplaySql.SealedContent.ShouldNotContain(column);
     }
 
-    [Fact]
-    public void TheStoredSkillsPredicate_GuardsANonArray_AndReadsAnUnknownComparisonAsOffered()
+    [Theory]
+    [MemberData(nameof(StoredSides))]
+    public void AStoredSidesPredicate_GuardsANonArray_AndReadsAnUnknownComparisonAsOffered(
+        string column, string predicate, string parameter)
     {
-        var predicate = CvImportReplaySql.StoredSkillsOffered;
-
-        predicate.TrimStart().ShouldStartWith("CASE WHEN jsonb_typeof(p.skill_proposals) = 'array'");
+        predicate.TrimStart().ShouldStartWith($"CASE WHEN jsonb_typeof(p.{column}) = 'array'");
         predicate.TrimEnd().ShouldEndWith("ELSE false END");
-        predicate.ShouldContain("= ANY (@never_proposed)) IS NOT TRUE");
+        predicate.ShouldContain($"= ANY (@{parameter})) IS NOT TRUE");
         predicate.ShouldNotContain("jsonb_array_length");
     }
 
-    // One yes/no per file: the raw emptiness of the stored skill proposals is not read beside the
-    // predicate, because the two together would say of one file that it held such concepts only.
-    [Fact]
-    public void TheCohortStatement_ReadsTheStoredSkillProposalsThroughThePredicateOnly()
+    // One yes/no per file: the raw emptiness of a stored list is not read beside its predicate, because the
+    // two together would say of one file that it held never-proposed ones only.
+    [Theory]
+    [MemberData(nameof(StoredSides))]
+    public void TheCohortStatement_ReadsAStoredListThroughItsPredicateOnly(
+        string column, string predicate, string parameter)
     {
-        var withoutThePredicate = CvImportReplaySql.Cohort.Replace(
-            CvImportReplaySql.StoredSkillsOffered, string.Empty, StringComparison.Ordinal);
+        var withoutThePredicate = CvImportReplaySql.Cohort.Replace(predicate, string.Empty, StringComparison.Ordinal);
 
-        withoutThePredicate.ShouldNotContain("skill_proposals");
-        withoutThePredicate.ShouldContain("occupation_proposals");
+        withoutThePredicate.ShouldNotContain(column);
+        withoutThePredicate.ShouldNotContain("@" + parameter);
     }
 
     // The statement hands the process seven columns. CvImportReplayStoredSkillsTests reads the same
@@ -150,7 +165,7 @@ public class CvImportReplaySqlTests
         columns.ShouldBe(
         [
             "exclusion", "file_id", "owner_id", "content_type", "has_parse_row", "stored_skills_offered",
-            "occupations_non_empty",
+            "stored_occupations_offered",
         ]);
     }
 

@@ -87,6 +87,24 @@ public class GetParsedResumeOccupationsQueryHandlerTests
         result.ShouldBeNull();
     }
 
+    // Proposals stored before #2369 and before #2365's rule. The one that may be proposed stays.
+    [Fact]
+    public async Task Handle_ShouldLeaveOutTheStoredProposals_ThatMayNotBeProposed()
+    {
+        var db = TestAppDbContextFactory.Create();
+        var parsed = await SeedOwnedAsync(db, _userId,
+        [
+            new ProposedOccupation("Pz9M_srJ_Lc9", "Försäljnings- och marknadschefer", "Teamledare", 21),
+            new ProposedOccupation("x9mo_1VH_Rps", "Chefer och ledare inom trossamfund", "Kyrkoherde", 4),
+            new ProposedOccupation("shkw_ojo_UL2", "Fordonsmontörer", "Fordonsmontör", 21),
+        ]);
+
+        var result = await CreateSut(db).Handle(
+            new GetParsedResumeOccupationsQuery(parsed.Id.Value), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull().ShouldHaveSingleItem().MatchedOn.ShouldBe("Fordonsmontör");
+    }
+
     [Fact]
     public async Task Handle_ShouldReturnNull_WhenJobSeekerNotFound()
     {

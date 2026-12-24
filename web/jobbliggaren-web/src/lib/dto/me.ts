@@ -103,14 +103,12 @@ export const jobSeekerProfileSchema = z.object({
   // antagandet. En required-nyckel utan pin på wire:t är en obevisad hypotes.
   preferredRemote: z.boolean(),
   preferredEmploymentTypes: z.array(z.string()).readonly(),
-  // STEG 3 / ADR 0079 (Beslut 1): the CV-seeded, editable, trusted skill chips
-  // and the single profile-level experience-years field. Backend always
-  // returns both additively (`IReadOnlyList<string>` never null; the int is
-  // nullable) → required keys (`undefined` would mask contract drift).
-  // `.readonly()` mirrors `IReadOnlyList<string>`. `experienceYears` is `null`
-  // when not stated.
+  // STEG 3 / ADR 0079 (Beslut 1): the CV-seeded, editable, trusted skill chips.
+  // Backend always returns the list (`IReadOnlyList<string>` never null) →
+  // required key (`undefined` would mask contract drift).
+  // The payload also carries a general `experienceYears`, dropped here: years
+  // belong to an occupation (#2516).
   preferredSkills: z.array(z.string()).readonly(),
-  experienceYears: z.number().int().nullable(),
   // exp-per-occ (ADR 0079-amendment PR-4): the persisted per-occupation
   // experience overlay — a SPARSE subset of `preferredOccupationGroups`, each
   // entry `{conceptId, years}` with `years` a nullable int (`null` = stated but

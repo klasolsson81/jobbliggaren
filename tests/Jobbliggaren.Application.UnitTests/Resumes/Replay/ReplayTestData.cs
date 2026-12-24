@@ -26,6 +26,7 @@ internal static class ReplayTestData
     public static CvImportAnalysisResult Analysis(
         SectionConfidenceLevel? skillsLevel = SectionConfidenceLevel.Confident,
         int skillProposals = 0,
+        bool proposalsFromReserve = false,
         int occupationCandidates = 0,
         bool segmented = true,
         string rawText = "Anna Andersson\nKompetenser\nC#",
@@ -46,12 +47,13 @@ internal static class ReplayTestData
             ParseConfidence.FromSections(sections),
             [.. Enumerable.Range(0, occupationCandidates).Select(i => new OccupationCandidate(
                 $"group-{i}", $"Yrkesgrupp {i}", OccupationMatchKind.ExactOccupationName, $"Yrke {i}"))],
-            [.. Enumerable.Range(0, skillProposals).Select(i => new ProposedSkill($"skill-{i}", $"Kompetens {i}"))]);
+            [.. Enumerable.Range(0, skillProposals).Select(i => new ProposedSkill($"skill-{i}", $"Kompetens {i}"))],
+            declaredSkillsProposed: skillProposals > 0 && !proposalsFromReserve);
     }
 
     public static CvImportReplayWorkItem Item(
-        JobSeekerId owner, bool hasParseRow = true, bool storedSkillsOffered = false, bool occupationsAtImport = false) =>
-        new(ResumeFileId.New(), owner, "application/pdf", hasParseRow, storedSkillsOffered, occupationsAtImport);
+        JobSeekerId owner, bool hasParseRow = true, bool storedSkillsOffered = false, bool storedOccupationsOffered = false) =>
+        new(ResumeFileId.New(), owner, "application/pdf", hasParseRow, storedSkillsOffered, storedOccupationsOffered);
 
     public static CvImportReplayFileOutcome Processed(
         CvImportReplaySkillsSection skills = CvImportReplaySkillsSection.ReadResolved,

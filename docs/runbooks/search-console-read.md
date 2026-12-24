@@ -10,7 +10,7 @@ It writes only to its run's job summary. The design is ADR 0177. The governance,
 **Who:**
 - **Klas** does the setup in §1 and the revocation in §4.
 - **A session** records only what §1.12 lists.
-- **No agent session** opens the Search Console or Google Cloud Console UI, through the browser pane, Claude in Chrome or Codex. Those pages show query rows and the users list, which is the same channel as the API (ADR 0177 D5).
+- **A session** may read the Search Console UI in the browser where Klas has signed in, within the rules at the top of `seo-measurement.md` (ADR 0177, amendment 2026-12-23). It never opens the Google Cloud Console or the users list.
 
 ## §0 Fixed values
 

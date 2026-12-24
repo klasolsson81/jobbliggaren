@@ -13,6 +13,7 @@ using Jobbliggaren.Application.Resumes.Commands.SetResumeLanguage;
 using Jobbliggaren.Application.Resumes.Commands.UpdateMasterContent;
 using Jobbliggaren.Application.Resumes.Queries;
 using Jobbliggaren.Application.Resumes.Queries.DownloadResumeFile;
+using Jobbliggaren.Application.Resumes.Queries.GetCvProposalSource;
 using Jobbliggaren.Application.Resumes.Queries.GetLatestPendingParsedResume;
 using Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 using Jobbliggaren.Application.Resumes.Queries.GetParsedResumeOccupations;
@@ -190,7 +191,7 @@ public static class ResumesEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
-        // The owner's non-PII SSYK occupation proposals for a PendingReview or Promoted parsed
+        // The owner's SSYK occupation proposals for a PendingReview or Promoted parsed
         // CV (F4-8), derived deterministically at import and stored as plain jsonb. Drives the
         // match-setup wizard's CV-suggest for a freshly-uploaded CV. Projects the jsonb
         // column ONLY — never reads/decrypts the CV-PII (PII-minimisation, CTO Variant B
@@ -204,7 +205,7 @@ public static class ResumesEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
-        // The owner's non-PII JobTech skill proposals for a PendingReview or Promoted parsed
+        // The owner's JobTech skill proposals for a PendingReview or Promoted parsed
         // CV (ADR 0079 STEG 3), resolved deterministically at import and stored as plain
         // jsonb. Drives the match-setup skill section's CV-suggest for a freshly-uploaded
         // CV. Projects the jsonb column ONLY — never reads/decrypts
@@ -231,6 +232,18 @@ public static class ResumesEndpoints
         group.MapGet("/parsed/latest-pending", async (IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetLatestPendingParsedResumeQuery(), ct);
+            return result is null
+                ? Results.Content("null", "application/json")
+                : Results.Json(result);
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
+
+        // The import the match setup's proposals come from (#2369): the latest upload that waits for review or
+        // became a CV the user still has, wherever it was uploaded. No client id, so no enumeration surface, and
+        // no CV text. No such import is 200 with the literal `null`, as in latest-pending above.
+        group.MapGet("/parsed/proposal-source", async (IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(new GetCvProposalSourceQuery(), ct);
             return result is null
                 ? Results.Content("null", "application/json")
                 : Results.Json(result);

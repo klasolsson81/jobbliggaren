@@ -69,6 +69,7 @@ function read(consents: { matching: boolean; mail: boolean }): MatchSetupData {
     persistedSkillGroups: [],
     persistedOccupationExperience: [],
     importCvHref: "/cv/importera",
+    cvProposalSource: null,
     persistedNotices: persistedNoticesFromProfile({
       backgroundMatchNotificationsEnabled: consents.matching,
       notificationMailConsentEnabled: consents.mail,

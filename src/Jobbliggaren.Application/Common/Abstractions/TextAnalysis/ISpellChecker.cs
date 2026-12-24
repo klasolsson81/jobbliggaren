@@ -21,6 +21,8 @@ public interface ISpellChecker
     /// <see cref="System.NotSupportedException"/>. A Swedish compound of known words is correct
     /// even when the dictionary has no entry for it (#2100). The outcome also says whether the
     /// answer took work, so a caller that reads a whole text can bound it (#2535).
+    /// A long or many-part hyphenated word that is no dictionary entry is rejected as a whole: ask
+    /// about its parts one by one.
     /// </summary>
     SpellCheckOutcome Examine(string word, TextLanguage language);
 

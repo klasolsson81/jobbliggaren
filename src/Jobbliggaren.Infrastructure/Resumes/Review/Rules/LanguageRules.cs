@@ -486,8 +486,8 @@ internal sealed partial class C7SpellingRule : ICriterionRule
 
         return (misspelled, ReadAll: true);
 
-        // Every look-up goes through here, so the parts of one long hyphenated word are bounded too.
-        // Over the limit the dictionary is not asked, and the caller discards the answer.
+        // Every look-up goes through here, so every one is counted. Over the limit the dictionary is
+        // not asked, and the caller discards the answer.
         bool IsInDictionary(string word)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -506,7 +506,7 @@ internal sealed partial class C7SpellingRule : ICriterionRule
         }
 
         // A word the dictionary rejects only because it does not hold an allowlisted loanword
-        // (#2100): every part of a hyphenated word is known on its own ("backend-utvecklare"), or
+        // (#2100), or because it answers for the parts alone (ISpellChecker.Examine): every part of a hyphenated word is known on its own ("backend-utvecklare"), or
         // an allowlisted word stands directly before a known one ("backendutvecklare", "scrumteam").
         bool IsBuiltOnAnAllowlistedWord(string word) =>
             word.Contains('-')

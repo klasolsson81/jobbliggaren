@@ -188,7 +188,7 @@ public class CvReviewLimitsTests
     }
 
     [Fact]
-    public async Task C7_ShouldCountThePartsOfAHyphenatedWord()
+    public async Task C7_ShouldCountEveryLookUp()
     {
         var checker = new CountingChecker(word => !word.Contains('-'));
 

@@ -27,6 +27,20 @@ public class HunspellSpellCheckerMemoryTests
         checker.RememberedAnswers.ShouldBe(takenApart ? 1 : 0);
     }
 
+    [Theory]
+    [InlineData("sol-och-vårare", true, false)] // an entry of the dictionary
+    [InlineData("trial-and-error", true, false)]
+    [InlineData("arbete-och-fritid", false, true)] // the caller asks about each part
+    [InlineData("utvecklingsprojekt-projektledare", false, true)]
+    public void Examine_ShouldLeaveAWordOfSeveralPartsToTheCaller_UnlessItIsAnEntry(
+        string word, bool isCorrect, bool takenApart)
+    {
+        using var checker = new HunspellSpellChecker();
+
+        checker.Examine(word, TextLanguage.Swedish).ShouldBe(new SpellCheckOutcome(isCorrect, takenApart));
+        checker.RememberedAnswers.ShouldBe(0);
+    }
+
     [Fact]
     public void Examine_ShouldKeepTheLanguagesApart()
     {

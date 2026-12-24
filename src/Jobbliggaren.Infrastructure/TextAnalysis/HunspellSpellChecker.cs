@@ -75,6 +75,13 @@ internal sealed class HunspellSpellChecker : ISpellChecker, IDisposable
         ArgumentNullException.ThrowIfNull(word);
         var wordList = GetWordList(language);
 
+        if (IsJudgedByItsParts(word))
+        {
+            // An entry of the dictionary such as "sol-och-vårare" is still a word of its own.
+            var isEntry = wordList.ContainsEntriesForRootWord(word);
+            return new SpellCheckOutcome(isEntry, TakenApart: !isEntry);
+        }
+
         var key = Digest(word, language);
         if (_answers.TryGetValue(key, out bool remembered))
         {
@@ -95,6 +102,16 @@ internal sealed class HunspellSpellChecker : ISpellChecker, IDisposable
             AbsoluteExpirationRelativeToNow = RememberedAnswerLifetime,
         });
         return new SpellCheckOutcome(isCorrect, TakenApart: true);
+    }
+
+    // The longest hyphenated word the dictionary is asked about as a whole.
+    private const int MaxHyphenatedLength = 30;
+
+    // The caller asks about the parts, so that each look-up is bounded and counted (#2535).
+    private static bool IsJudgedByItsParts(string word)
+    {
+        var hyphen = word.IndexOf('-');
+        return hyphen >= 0 && (word.Length > MaxHyphenatedLength || word.IndexOf('-', hyphen + 1) >= 0);
     }
 
     public void Dispose() => _answers.Dispose();

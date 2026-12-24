@@ -22,6 +22,22 @@ public class CvImportReplayClassifierTests
         outcome.SkillProposalsNonEmpty.ShouldBe(skillProposals > 0);
     }
 
+    // The reserve's proposals (ADR 0210) count as what the import proposes, and never as what the declared
+    // section resolved.
+    [Theory]
+    [InlineData(SectionConfidenceLevel.NotFound, CvImportReplaySkillsSection.NotFound)]
+    [InlineData(SectionConfidenceLevel.Degraded, CvImportReplaySkillsSection.Degraded)]
+    [InlineData(SectionConfidenceLevel.Confident, CvImportReplaySkillsSection.ReadUnresolved)]
+    public void Classify_ProposalsFromTheReserve_DoNotMakeTheSectionResolved(
+        SectionConfidenceLevel level, CvImportReplaySkillsSection expected)
+    {
+        var outcome = CvImportReplayClassifier.Classify(
+            ReplayTestData.Analysis(skillsLevel: level, skillProposals: 3, proposalsFromReserve: true));
+
+        outcome.SkillsSection.ShouldBe(expected);
+        outcome.SkillProposalsNonEmpty.ShouldBeTrue();
+    }
+
     [Fact]
     public void Classify_NoSkillsVerdictAtAll_IsNotFound()
     {

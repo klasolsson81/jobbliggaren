@@ -26,6 +26,7 @@ import {
 } from "@/lib/dto/company-criteria";
 import { responseToResult, type ApiResult } from "@/lib/dto/_helpers";
 import { isValidId } from "@/lib/validation/guid";
+import { forgetCriteriaList, rememberCriteriaList } from "./criteria-list-memo";
 
 /**
  * #560 PR-3 (CTO Fork G5) — server-only fetchers for the criteria-based company watches
@@ -41,6 +42,10 @@ const BASE = "/api/v1/me/company-watch-criteria";
 // ~100 kB on adjacent renders.
 const REFERENCE_REVALIDATE_SECONDS = 3600;
 
+// Visits that overlap share one list read (ADR 0209), so a read that never answers would hold every
+// reload with it. Past this it is an error, which is not kept.
+const LIST_READ_TIMEOUT_MS = 10_000;
+
 function authHeaders(sessionId: string): HeadersInit {
   return {
     Authorization: `Bearer ${sessionId}`,
@@ -51,6 +56,8 @@ function authHeaders(sessionId: string): HeadersInit {
 /**
  * List the current user's criteria for the "Branschbevakningar" section. Unpaginated (hard-capped at
  * 20 server-side). List semantics (ADR 0030): a 404 collapses to `error`, never `notFound`.
+ *
+ * Up to a minute old when nothing this session wrote has changed it (`criteria-list-memo.ts`, ADR 0209).
  */
 export async function getCompanyWatchCriteria(): Promise<
   ApiResult<ListCompanyWatchCriteriaResult>
@@ -58,16 +65,20 @@ export async function getCompanyWatchCriteria(): Promise<
   const sessionId = await getSessionId();
   if (!sessionId) return { kind: "unauthorized" };
 
-  try {
-    const res = await authedFetch(sessionId, BASE);
-    return await responseToResult(
-      res,
-      listCompanyWatchCriteriaResultSchema,
-      "GET /api/v1/me/company-watch-criteria",
-    );
-  } catch {
-    return { kind: "error" };
-  }
+  return rememberCriteriaList(sessionId, async () => {
+    try {
+      const res = await authedFetch(sessionId, BASE, {
+        signal: AbortSignal.timeout(LIST_READ_TIMEOUT_MS),
+      });
+      return await responseToResult(
+        res,
+        listCompanyWatchCriteriaResultSchema,
+        "GET /api/v1/me/company-watch-criteria",
+      );
+    } catch {
+      return { kind: "error" };
+    }
+  });
 }
 
 /**
@@ -352,6 +363,8 @@ export async function createCriterion(
     return await mapWriteFailure(res);
   } catch {
     return { kind: "error" };
+  } finally {
+    forgetCriteriaList(sessionId);
   }
 }
 
@@ -391,6 +404,8 @@ export async function updateCriterion(
     return await mapWriteFailure(res);
   } catch {
     return { kind: "error" };
+  } finally {
+    forgetCriteriaList(sessionId);
   }
 }
 
@@ -414,6 +429,8 @@ export async function deleteCriterion(criterionId: string): Promise<ApiResult<vo
     return { kind: "error" };
   } catch {
     return { kind: "error" };
+  } finally {
+    forgetCriteriaList(sessionId);
   }
 }
 

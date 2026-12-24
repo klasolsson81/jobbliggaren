@@ -1,4 +1,5 @@
 using FluentValidation;
+using Jobbliggaren.Application.JobAds.Publication;
 
 namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 
@@ -15,8 +16,8 @@ public sealed class GetPublicJuniorItJobAdsQueryValidator : AbstractValidator<Ge
             .WithMessage("Sidan finns inte i listan över juniora IT-jobb.");
 
         RuleFor(q => q.SortBy)
-            .Must(s => PublicJuniorItJobAdLimits.Orders.Contains(s))
-            .WithMessage("Listan kan sorteras på publiceringsdatum eller sista ansökningsdag.");
+            .Must(s => PublicJobAdListOrders.All.Contains(s))
+            .WithMessage(PublicJobAdListOrders.NotOffered);
 
         RuleFor(q => q.Filter).NotNull().SetValidator(new PublicJobAdFilterValidator());
     }

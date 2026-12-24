@@ -105,7 +105,6 @@
       "saveSkills": "Save skills",
       "saveOrter": "Save places",
       "saveEmployment": "Save employment types",
-      "saveExperience": "Save experience",
       "cancel": "Cancel"
     },
     "occupation": {
@@ -129,8 +128,7 @@
       "yearsAria": "Years in the occupation {label}",
       "yearsHint": "Optional, and it does not affect your match grade.",
       "yearsWhatIsThis": "About years in the occupation",
-      "reviewYearsValue": "{years, plural, one {# year} other {# years}}",
-      "reviewYearsEmpty": "Years not stated"
+      "yearsValue": "{years, plural, one {# year} other {# years}}"
     },
     "skill": {
       "addSkill": "Add skill",
@@ -144,11 +142,6 @@
       "noSkills": "We have no skills to suggest from your CV. You can search and add them instead.",
       "unauthorized": "You are not logged in. Log in and try again.",
       "error": "Could not read your CV right now. Try again in a moment."
-    },
-    "experience": {
-      "label": "Years of experience",
-      "reviewValue": "{years, plural, one {# year} other {# years}}",
-      "reviewEmpty": "Not stated"
     },
     "errors": {
       "notLoggedIn": "You are not logged in.",

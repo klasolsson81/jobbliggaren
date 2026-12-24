@@ -7,7 +7,7 @@ import {
   type PublicJobAdCataloguePage,
 } from "@/lib/dto/public-job-ad-catalogue";
 import { forwardedHeaders } from "@/lib/http/forwarded-headers";
-import { writeApiFilter, type PublicListQuery } from "@/lib/job-ads/public-list-query";
+import { publicListApiSearch, type PublicListQuery } from "@/lib/job-ads/public-list-query";
 
 const PUBLIC_CATALOGUE_TIMEOUT_MS = 5_000;
 
@@ -20,11 +20,9 @@ export type PublicJobAdCatalogueResult =
   | { readonly kind: "notFound" }
   | { readonly kind: "unavailable" };
 
-/** One catalogue page for a validated query (#2394): the page, then the chosen filter. Nothing else the visitor sent travels. */
+/** One catalogue page for a validated query (#2394, #2513). */
 export function getPublicJobAdCatalogue(query: PublicListQuery): Promise<PublicJobAdCatalogueResult> {
-  const search = new URLSearchParams({ page: String(query.page) });
-  writeApiFilter(search, query);
-  return readPublicJobAdCatalogue(search.toString());
+  return readPublicJobAdCatalogue(publicListApiSearch(query));
 }
 
 /**

@@ -33,6 +33,7 @@ namespace Jobbliggaren.Worker.Hosting;
 ///   04:00   — hard-delete-accounts (1h efter retention)
 ///   04:30   — purge-stale-raw-payloads (30-min padding efter hard-delete)
 ///   05:00   — backfill-field-encryption (30-min padding efter purge)
+///   05:05   — ended-ad-match-retention (deletes matches whose ad has ended, ADR 0208)
 ///   06:00   — digest-dispatch-daily (Strong-digest, daglig kadens, ADR 0080 Vag 4 PR-4b)
 ///   06:00 mån — digest-dispatch-weekly (Strong-digest, veckovis kadens — civic-default)
 ///   05:30   — materialise-company-watch-criteria (kriterium -> org.nr, ADR 0139; EGEN options-sektion)
@@ -136,6 +137,15 @@ public sealed partial class RecurringJobRegistrar(
             RecurringJobIds.BackfillFieldEncryption,
             job => job.RunAsync(CancellationToken.None),
             "0 5 * * *");  // 05:00 UTC — 30-min padding efter purge (TD-13 C5, ADR 0049 Beslut 4)
+
+        // #2138 (ADR 0208, Amendment 2026-12-23) — deletes the stored matches whose ad has ended. After the two jobs that
+        // end ads (03:15, 03:45) and after the reaper (04:45), so a stranded row it failed goes the same night, and an
+        // hour before the digest. Five past is between two matching ticks (:02 and :07). The slot keeps the jobs apart in
+        // the normal case; what makes an overlap safe is the job's own rule for Queued rows.
+        manager.AddOrUpdate<EndedAdMatchRetentionWorker>(
+            RecurringJobIds.EndedAdMatchRetention,
+            job => job.RunAsync(CancellationToken.None),
+            "5 5 * * *");
 
         manager.AddOrUpdate<ParsedResumeRetentionWorker>(
             RecurringJobIds.ParsedResumeRetention,

@@ -42,8 +42,12 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var second = await _lab.SeedOwnerAsync(Ct);
         for (var i = 0; i < 6; i++)
             await _lab.ImportAsync(first, CvImportReplayLab.CvWithSkills, Ct);
-        for (var i = 0; i < 5; i++)
+        // No skills section, so the reserve (ADR 0210) gives these their proposals.
+        for (var i = 0; i < 3; i++)
             await _lab.ImportAsync(second, CvImportReplayLab.CvWithoutSkills, Ct);
+        await _lab.ImportAsync(second, CvImportReplayLab.CvWithOnlyANeverProposedSkill, Ct);
+        // Read and unresolved like the one above, with a proposal from the reserve.
+        await _lab.ImportAsync(second, CvImportReplayLab.CvWithOnlyANeverProposedSkillAndOneInItsDegree, Ct);
         await _lab.ImportAsync(second, CvImportReplayLab.CvWithSkills, Ct);
         // Uploaded after the cutoff, so outside the series' cohort.
         await _lab.ImportAsync(second, CvImportReplayLab.CvWithSkills, Ct, uploadedAt: CvImportReplayPolicy.Cutoff.AddHours(1));
@@ -68,9 +72,9 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
             FailedTimedOut: 0,
             PersonnummerFoundNowCleanAtImport: 0,
             SkillsSection: new CvImportReplaySkillsSectionCounts(
-                NoUsableText: 0, NotFound: 5, Degraded: 0, ReadUnresolved: 0, ReadResolved: 7),
-            SkillProposalsEmpty: 5,
-            SkillProposalsNonEmpty: 7,
+                NoUsableText: 0, NotFound: 3, Degraded: 0, ReadUnresolved: 2, ReadResolved: 7),
+            SkillProposalsEmpty: 1,
+            SkillProposalsNonEmpty: 11,
             OccupationProposalsEmpty: 0,
             OccupationProposalsNonEmpty: 12,
             SkillTransitions: new CvImportReplayTransitionCounts(NonEmptyToEmpty: 0, NoParseRow: 0),

@@ -8,6 +8,8 @@ import { DISTANS_CHIP_ID } from "@/lib/job-ads/ort-selection";
 export interface Option {
   readonly conceptId: string;
   readonly label: string;
+  /** What the user stated about the choice, shown beside its name. Not part of the name. */
+  readonly detail?: string;
 }
 
 /**
@@ -257,7 +259,7 @@ export function isSkillGroupSelected(
   return group.memberConceptIds.every((id) => present.has(id));
 }
 
-// ── #1918 (ADR 0147) — the five parts, each written on its own ──────────────
+// ── #1918 (ADR 0147) — the four parts, each written on its own ──────────────
 // The card and the per-part dialog share these: what a part holds, what is left of it without
 // some chips, and the PATCH part that replaces it. Pure (testable without rendering).
 
@@ -288,18 +290,12 @@ export interface EmploymentTypesValue {
   readonly types: ReadonlyArray<string>;
 }
 
-export interface ExperienceValue {
-  readonly part: "experience";
-  readonly years: number | null;
-}
-
 /** One part's whole value: what its dialog edits and what one write replaces. */
 export type PartValue =
   | OccupationsValue
   | SkillsValue
   | LocationsValue
-  | EmploymentTypesValue
-  | ExperienceValue;
+  | EmploymentTypesValue;
 
 export type MatchPart = PartValue["part"];
 
@@ -314,8 +310,6 @@ export function hasValues(value: PartValue): boolean {
       return value.remote || value.regions.length > 0 || value.municipalities.length > 0;
     case "employmentTypes":
       return value.types.length > 0;
-    case "experience":
-      return value.years !== null;
   }
 }
 
@@ -360,8 +354,6 @@ export function withoutMembers(value: PartValue, members: ReadonlySet<string>): 
       };
     case "employmentTypes":
       return { ...value, types: value.types.filter(keep) };
-    case "experience":
-      return value;
   }
 }
 
@@ -387,7 +379,5 @@ export function toPatch(value: PartValue): UpdateMatchPreferencesInput {
       };
     case "employmentTypes":
       return { employmentTypes: { preferredEmploymentTypes: [...value.types] } };
-    case "experience":
-      return { experience: { experienceYears: value.years } };
   }
 }

@@ -557,7 +557,7 @@ Alla events loggas till `AuditLog`-tabellen via en gemensam `AuditLogHandler`.
 - `GET /api/v1/job-ads/{id}/salary-stats` (SCB-data för SSYK)
 - `GET /api/v1/public/job-ads/{id}` (anonym läsning av en listad annons utanför den inloggade gruppen; avslutad och raderad annons ger samma 410, egen IP-partitionerad rate limit, `no-store` — ADR 0160)
 - `GET /api/v1/public/job-ads/listed-ids?part=&parts=` (anonym läsning av id:na i en del av jobbsitemapen, ur en ögonblicksbild som API:t läser var femte minut; en saknad eller över 15 minuter gammal ögonblicksbild ger 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0174)
-- `GET /api/v1/public/job-ads/catalogue?page=` (anonym läsning av en sida i den publika katalogen `/lediga-jobb`: ordning och antal ur samma ögonblicksbild som jobbsitemapen, innehållet läst per anrop genom publiceringspredikatet, sex fält per rad; en sida efter den sista ger 404, en saknad eller för gammal ögonblicksbild 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0176)
+- `GET /api/v1/public/job-ads/catalogue?municipality=&region=&remote=&occupationGroup=&employmentType=&worktimeExtent=&sortBy=&page=` (anonym läsning av en sida i den publika katalogen `/lediga-jobb`: urval, ordning och antal ur samma ögonblicksbild som jobbsitemapen, innehållet läst per anrop genom publiceringspredikatet, sju fält per rad; två ordningar, nyast först eller sista ansökningsdag; en sida efter den sista ger 404, en saknad eller för gammal ögonblicksbild 503 med `Retry-After`, egen IP-partitionerad rate limit, `no-store` — ADR 0176)
 - `GET /api/v1/public/job-ads/{id}/related` (anonym läsning av upp till fem andra listade annonser i ankarannonsens yrkesgrupp, nycklad enbart på ankaret: samma kommun, sedan län, sedan övriga landet, högst en per arbetsgivare och aldrig ankarets, innehållet läst per anrop genom publiceringspredikatet; varje icke-listat ankare ger samma 404, egen IP-partitionerad rate limit, `no-store` — ADR 0182)
 
 **Saved searches**
@@ -1935,6 +1935,7 @@ inom 30 s består oavsett plattform.
 | `purge-stale-raw-payloads` | 04:30 daglig | Rensa mognad `raw_payload`-jsonb (TD-73 p2) |
 | `reap-stranded-matches` | 04:45 daglig | `UserJobAdMatch` fast i Queued → terminal Failed (TD-114) |
 | `backfill-field-encryption` | 05:00 daglig | DEK-backfill av PII-fält (ADR 0049) |
+| `ended-ad-match-retention` | 05:05 daglig | Delete the stored matches whose ad is no longer active; a Queued row waits for the next run (#2138, ADR 0208) |
 | `parsed-resume-retention` | 05:15 daglig | GDPR-svep av mognad ParsedResume-staging (TD-111, ADR 0074) |
 | `digest-dispatch-daily` | 06:00 daglig | Strong-match-digest, daglig kadens (ADR 0080 Våg 4 PR-4b) |
 | `digest-dispatch-weekly` | måndag 06:00 | Strong-match-digest, veckovis kadens (civic-default) |

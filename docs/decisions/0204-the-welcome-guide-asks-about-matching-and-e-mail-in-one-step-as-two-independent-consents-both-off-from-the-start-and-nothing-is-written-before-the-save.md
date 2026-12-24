@@ -148,6 +148,8 @@ the only effect seen is one line in the smart-watch card on Översikt, "Branschb
 revalidation that does not read the list again, and its home is [#1705](https://github.com/klasolsson81/jobbliggaren/issues/1705). It is not a raised limit, not a combined write (ADR
 0164 D5) and not a `revalidatePath` taken out of the shared `me.ts`.
 
+**Closed by ADR 0209 (2026-12-23).** The web server keeps the list for a minute and only the preference write drops it, so the whole save and its close spend one token.
+
 ### D9 — What does not change
 
 - **Legal basis and published text.** Art. 6(1)(a) for both consents, and no change to the policy or the terms. The policy's "Alla tre är avstängda som standard", "sker bara för det du

@@ -38,7 +38,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
 /// A withdrawal of the matching consent deletes the rows (ADR 0208), claimed ones too; a save that meets a
-/// deleted row is such a failure, and the next run continues.
+/// deleted row is such a failure, and the next run continues. The nightly <c>EndedAdMatchRetentionJob</c> leaves a
+/// claimed row alone.
 /// </para>
 /// </summary>
 public sealed partial class TopMatchMailDispatcher(

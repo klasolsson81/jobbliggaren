@@ -1,23 +1,25 @@
 import { MapPin } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
-import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-catalogue";
+import type { PublicJobAdListRow } from "@/lib/dto/public-job-ad-list-row";
+import type { PublicJobAdSummary } from "@/lib/dto/public-job-ad-related";
 import { formatDate } from "@/lib/i18n/format";
 
 interface PublicJobAdListProps {
-  rows: readonly PublicJobAdSummary[];
+  /** A public list's rows, or the related section's, which carry no last application day. */
+  rows: readonly (PublicJobAdListRow | PublicJobAdSummary)[];
   /** The id of the element that names the list. */
   labelledBy: string;
   /** The rows' heading level: 2 under a page's own h1, 3 under a section's h2. */
   headingLevel: 2 | 3;
   /** Prefixes every id a row carries, so two lists never share one. */
-  idPrefix: "catalogue" | "related";
+  idPrefix: "catalogue" | "junior" | "related";
 }
 
 const named = (name: string | null): name is string => name !== null && name.trim() !== "";
 
 /**
- * The public catalogue's rows (ADR 0176 F5), and the related section's under a job page (ADR 0182). Typed to the
- * six-member summary, so it can render nothing else: never the private `JobAdCard`, whose props carry save, follow,
+ * The rows of the public lists, `/lediga-jobb` (ADR 0176 F5) and `/junior` (ADR 0186), and of the related section under a
+ * job page (ADR 0182). Typed to their rows, so it can render nothing else: never the private `JobAdCard`, whose props carry save, follow,
  * applied and match state.
  *
  * Each title is a plain `<a>`, never `next/link` (F10): a prefetched row would spend the visitor's job-page budget
@@ -35,6 +37,8 @@ export function PublicJobAdList({ rows, labelledBy, headingLevel, idPrefix }: Pu
         const idBase = `${idPrefix}-${row.id}`;
         const place = named(row.municipalityName) ? row.municipalityName : named(row.regionName) ? row.regionName : null;
         const published = formatDate(format, row.publishedAt);
+        const expiresAt = "expiresAt" in row ? row.expiresAt : null;
+        const lastDay = expiresAt === null ? null : formatDate(format, expiresAt);
 
         return (
           <li key={row.id}>
@@ -69,6 +73,14 @@ export function PublicJobAdList({ rows, labelledBy, headingLevel, idPrefix }: Pu
                       {`${t("published")} `}
                       <b>
                         <time dateTime={row.publishedAt}>{published}</time>
+                      </b>
+                    </span>
+                  )}
+                  {lastDay !== null && expiresAt !== null && (
+                    <span>
+                      {`${t("lastApplication")} `}
+                      <b>
+                        <time dateTime={expiresAt}>{lastDay}</time>
                       </b>
                     </span>
                   )}

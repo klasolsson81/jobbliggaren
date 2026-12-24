@@ -12,7 +12,7 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue;
 
 /// <summary>
 /// One page of the public catalogue (ADR 0176). Membership, order and count come from the listed-ad snapshot that also
-/// serves the sitemap, under a filter too (#2394); each row's content is read now and classified again, so an ad that ended or was erased after
+/// serves the sitemap, under a filter (#2394) and in either order (#2513) too; each row's content is read now and classified again, so an ad that ended or was erased after
 /// the snapshot's read is absent from its page at once and is never served from memory.
 /// </summary>
 public sealed class GetPublicJobAdCatalogueQueryHandler(
@@ -36,7 +36,7 @@ public sealed class GetPublicJobAdCatalogueQueryHandler(
             return new PublicJobAdCataloguePage.NoSuchValue();
 
         const int pageSize = PublicJobAdCatalogueLimits.PageSize;
-        var selection = snapshot.Select(filter, (query.Page - 1) * pageSize, pageSize);
+        var selection = snapshot.Select(filter, query.SortBy, now, (query.Page - 1) * pageSize, pageSize);
         var lastPage = Math.Max(1, (selection.Count + pageSize - 1) / pageSize);
         if (query.Page > lastPage)
             return new PublicJobAdCataloguePage.NoSuchPage();
@@ -62,6 +62,7 @@ public sealed class GetPublicJobAdCatalogueQueryHandler(
                 j.MunicipalityConceptId,
                 j.RegionConceptId,
                 j.PublishedAt,
+                j.ExpiresAt,
             })
             .ToListAsync(cancellationToken);
 
@@ -74,19 +75,20 @@ public sealed class GetPublicJobAdCatalogueQueryHandler(
         var items = slice
             .Where(byId.ContainsKey)
             .Select(id => byId[id])
-            .Select(r => new PublicJobAdSummaryDto(
+            .Select(r => new PublicJobAdListRowDto(
                 r.Id,
                 r.Title,
                 r.CompanyName,
                 PublicTaxonomyNames.NameOf(names, r.MunicipalityConceptId),
                 PublicTaxonomyNames.NameOf(names, r.RegionConceptId),
-                r.PublishedAt))
+                r.PublishedAt,
+                r.ExpiresAt))
             .ToList();
 
         return Available(items, selection.Count, query.Page, options);
     }
 
     private static PublicJobAdCataloguePage.Available Available(
-        IReadOnlyList<PublicJobAdSummaryDto> items, int count, int page, PublicJobAdOptionsDto options) =>
-        new(new PagedResult<PublicJobAdSummaryDto>(items, count, page, PublicJobAdCatalogueLimits.PageSize), options);
+        IReadOnlyList<PublicJobAdListRowDto> items, int count, int page, PublicJobAdOptionsDto options) =>
+        new(new PagedResult<PublicJobAdListRowDto>(items, count, page, PublicJobAdCatalogueLimits.PageSize), options);
 }

@@ -403,3 +403,9 @@ Nothing detects these automatically. Each is read when the event is proposed or 
 - Google Search Central, as the CTO's brief read them on 2026-10-23: helpful content (updated 2026-10-05); and the *Robots meta tag* page, read 2026-10-18, for `data-nosnippet` on `section`.
   These pages change; the dates say what was read.
 - #2090 · #2203 · #2204 · #2198 · #2133
+
+## Amendment 2026-12-23 (#2513, ADR 0176) — the related row is no longer the catalogue's row
+
+The catalogue's row gained a seventh member, the last application day, and is now `PublicJobAdListRowDto`. The related section is unchanged: it answers the six-member `PublicJobAdSummaryDto`, which is now this slice's own type. Where this ADR says that the related row is the catalogue's row and the same type, read that it was so until this date. ADR 0166's trigger 15 still names the six.
+
+ADR 0182 remains **Accepted**.

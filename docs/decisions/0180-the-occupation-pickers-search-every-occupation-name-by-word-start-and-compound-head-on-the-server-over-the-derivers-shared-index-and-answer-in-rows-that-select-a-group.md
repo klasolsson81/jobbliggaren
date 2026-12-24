@@ -635,3 +635,7 @@ reuses this endpoint and bucket, the term never enters the `/jobb` URL (D1), and
 6. **D5, the status region.** While the field is idle on /jobb and occupation-names are selected, the field's own status region says "{n} valda yrken visas bland de aktiva filtren, inte här." (singular "# valt yrke …"): the browse columns cannot show a name, and the chips are the one path that is always true, also for an id the taxonomy no longer carries. The header's "Rensa" shows whenever a group or a name is selected, and clears both in one commit.
 
 7. **The counts' fetch.** The occupation-name counts are requested by the /jobb host only once an answer in the opening holds a name a tick could select, once per opening: the answer does not depend on the typed word or on the Yrke picks, which the backend leaves out of this dimension. NBomber `facet_counts_occupation_name` measures the request (ADR 0067's amendment of this date).
+
+## Amendment 2026-12-24 — D6: `/foretag` resolves its occupation word through this search (#2209)
+
+D6 is superseded on the resolver only: the bransch picker's occupation block reads `IOccupationSearcher`, by [ADR 0141](./0141-an-occupation-word-in-the-bransch-picker-is-answered-by-a-measured-profile-never-an-authored-crosswalk.md)'s Amendment 2026-12-24. The picker component is still not adopted there, for D6's own reasons. "ADR 0141 D7 holds" in the header, in D2 and in D6 no longer describes the code.

@@ -9,7 +9,7 @@ import type { useTranslations } from "next-intl";
 export type ValidationTranslator = ReturnType<typeof useTranslations<"validation">>;
 
 /**
- * The body of `PATCH /api/v1/me/match-preferences` (ADR 0147): one to five parts, each replacing
+ * The body of `PATCH /api/v1/me/match-preferences` (ADR 0147): one to four parts, each replacing
  * that whole part, and an absent part left as stored. Every member of a present part is required,
  * so no default can turn a forgotten member into a clearing value; the one optional member is
  * `preferredOccupationExperience`, which absent keeps the stated years (D2).
@@ -25,7 +25,7 @@ const conceptIdString = z.string().regex(/^[A-Za-z0-9_-]{1,32}$/);
 
 const conceptIdList = z.array(conceptIdString).max(MAX_CONCEPT_IDS);
 
-// STEG 3 / ADR 0079 (Beslut 1): a single profile-level "antal års erfarenhet".
+// The years a user states for one chosen occupation (ADR 0079, amendment 2026-06-23).
 // Nullable — `null` is the honest "not stated" state (never 0,
 // which would mean "stated zero years"). 0..70 mirrors the backend validator
 // (a sane human-career bound + a DoS-/typo-guard; backend is the last barrier).
@@ -62,10 +62,6 @@ const employmentTypesPart = z.strictObject({
   preferredEmploymentTypes: conceptIdList,
 });
 
-const experiencePart = z.strictObject({
-  experienceYears,
-});
-
 export function makeUpdateMatchPreferencesSchema(_t: ValidationTranslator) {
   return z
     .strictObject({
@@ -73,7 +69,6 @@ export function makeUpdateMatchPreferencesSchema(_t: ValidationTranslator) {
       skills: skillsPart.optional(),
       locations: locationsPart.optional(),
       employmentTypes: employmentTypesPart.optional(),
-      experience: experiencePart.optional(),
     })
     .refine((body) => Object.values(body).some((part) => part !== undefined));
 }

@@ -1,15 +1,10 @@
-using Jobbliggaren.Domain.JobAds;
-
 namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJuniorItJobAds;
 
-/// <summary>The junior IT list's page size, its depth cap and the two orders it offers (ADR 0186).</summary>
+/// <summary>The junior IT list's page size and its depth cap (ADR 0186).</summary>
 public static class PublicJuniorItJobAdLimits
 {
     public const int PageSize = 20;
 
     /// <summary>Bounds the URL space, not the list: a page past the list's end is a 404 before this is reached.</summary>
     public const int MaxPage = 100;
-
-    /// <summary>Newest first, or the soonest last publication day first, as on <c>/jobb</c>.</summary>
-    public static readonly IReadOnlyList<JobAdSortBy> Orders = [JobAdSortBy.PublishedAtDesc, JobAdSortBy.ExpiresAtAsc];
 }

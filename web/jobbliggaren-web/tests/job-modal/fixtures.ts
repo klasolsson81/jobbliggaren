@@ -83,7 +83,6 @@ export function profile(occupationStated: boolean) {
     preferredRemote: false,
     preferredEmploymentTypes: occupationStated ? [PERMANENT] : [],
     preferredSkills: [],
-    experienceYears: null,
     preferredOccupationExperience: [],
   };
 }

@@ -573,7 +573,9 @@ public sealed class RateLimitingOptions
     /// <b>~1 call per load</b>. It used to be three pages before <c>/oversikt</c> came;
     /// both detail pages left when <c>GetCriterionIdentityQuery</c> composed their heading into
     /// routes they already call, and that departure is pinned FE-side
-    /// (<c>expect(getCompanyWatchCriteria).not.toHaveBeenCalled()</c> in both page tests). Against
+    /// (<c>expect(getCompanyWatchCriteria).not.toHaveBeenCalled()</c> in both page tests). Since ADR 0209
+    /// the web server keeps a session's list for a minute and drops it on that session's own writes, so a
+    /// load that follows another within the minute does not reach this route. Against
     /// <see cref="MeListRead"/>'s ~7 calls per <c>/oversikt</c> load this is a seventh of the
     /// amplification — and it is not a debounce-burst surface: no typeahead, no popover, no poll.
     /// </para>
@@ -583,8 +585,8 @@ public sealed class RateLimitingOptions
     /// <c>/oversikt</c> can carry an "N nya" pill to <c>/foretag/branschbevakningar/{id}/nya</c>, and
     /// the way back is another <c>/oversikt</c> load, which calls this route again. That is not a new
     /// consumer page — <c>/nya</c> never calls this route, pinned FE-side as on the two detail pages —
-    /// but one of the two loaded more often: five fast round trips spend the burst, and after that one
-    /// return per 20 s is accepted knowingly. The pills' count is not this route's; it is
+    /// but one of the two loaded more often. The kept list (ADR 0209) answers those returns, except while
+    /// a criterion is still uncounted. The pills' count is not this route's; it is
     /// <see cref="CriterionNewAdCounts"/>, so half 2 below is unchanged.
     /// </para>
     ///
@@ -664,7 +666,8 @@ public sealed class RateLimitingOptions
     /// measured as 1 consumer on <c>c9599517</c>, 2 on <c>99e033da</c>.
     /// <c>security-auditor</c> re-derived the limit against that trigger and <b>declined to ratchet
     /// it</b>; her grounds are in
-    /// <c>docs/reviews/2026-09-07-1681-part3-security-auditor.md</c>. Residual filed as #1705.
+    /// <c>docs/reviews/2026-09-07-1681-part3-security-auditor.md</c>. The residual, #1705, was closed by
+    /// ADR 0209 without touching the limit.
     /// </para>
     ///
     /// <para>
@@ -723,7 +726,7 @@ public sealed class RateLimitingOptions
     /// <see cref="CriterionCountPreview"/> (~1 req/400 ms client debounce while the user types) and
     /// its OWN bucket for the same reason: the picker now has two live reads, and a shared budget
     /// would let a typing burst starve the magnitude preview or the reverse (bulkhead, Nygard). The
-    /// read is a PK lookup over ~5 000 profile rows plus an in-memory deriver call with no register
+    /// read is a PK lookup over ~5 000 profile rows plus an in-memory occupation search with no register
     /// join, so it is not a <c>CompanyBrowse</c> cost class. 30/10 s riktvärde, symmetri med
     /// FacetCounts/MatchCountPreview/CriterionCountPreview; security-auditor verifierar/justerar
     /// (BLOCKING). IOptions-bundet (§5.1).
@@ -970,9 +973,8 @@ public sealed class RateLimitingOptions
     /// <b>The arithmetic.</b> Against the house anchor of ~1 s of database time per minute per account
     /// from one route (<see cref="CompanyWatchCriteriaList"/> derives it), ⌊1 000 ÷ 113,6⌋ = <b>8/min</b> is the ceiling
     /// for the sustained rate, and the bucket sits on it: 8 × 113,6 ms ≈ <b>0,91 s/min</b>. Its one consumer,
-    /// <c>/oversikt</c>, is already held to 3 loads a minute with a burst of 5 by <see cref="CompanyWatchCriteriaList"/>,
-    /// so this bucket is still never the first to stop a legitimate load. When it does stop one, the page shows the cards
-    /// without pills, never a 0.
+    /// <c>/oversikt</c>, reads it on every load, and since ADR 0209 it is normally the first of the two to refuse a fast run of
+    /// loads. When it does stop one, the page shows the cards without pills, never a 0.
     /// </para>
     ///
     /// <para>

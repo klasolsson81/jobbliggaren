@@ -38,6 +38,9 @@ internal static class CvParsingLexiconFixture
     /// <summary>The LOADED lexicon — what production actually runs on.</summary>
     internal static CvParsingLexiconData Load() => CvParsingLexiconLoader.Load();
 
+    /// <summary>The port over the shipped lexicon, as production registers it.</summary>
+    internal static CvParsingLexiconProvider Port() => new(Load());
+
     private static readonly Lazy<CvPlaceLexicon> LazyPlaces = new(CvPlaceLexiconLoader.Load);
 
     /// <summary>The LOADED place vocabulary (SCB kommuner and tätorter), loaded once per test run.</summary>

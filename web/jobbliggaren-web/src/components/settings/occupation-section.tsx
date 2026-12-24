@@ -509,7 +509,7 @@ const EXPERIENCE_YEARS_MAX = 70;
  * `number | null`. Tomt fält → `null` (ej angivet, ärligt — aldrig 0, som
  * betyder "noll år"). Klampar till 0..70 (speglar schemat/backend). Icke-numerisk
  * inmatning (en paste kan slinka förbi type=number) → `null` i stället för NaN.
- * Ren funktion (testbar utan rendering). Speglar ExperienceField-parsen.
+ * Ren funktion (testbar utan rendering).
  */
 export function parseYearsInput(raw: string): number | null {
   const trimmed = raw.trim();

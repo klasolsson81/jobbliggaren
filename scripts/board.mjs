@@ -2,10 +2,17 @@
 // The priority board: the private GitHub project that holds the order of the open issues.
 //
 //   node scripts/board.mjs brief [issue]           what /start loads: the issue, or `list`
-//   node scripts/board.mjs list                    what is in progress, waiting and next
+//   node scripts/board.mjs list                    what is in progress, waiting and next, and
+//                                                  the open cards with an empty field
 //   node scripts/board.mjs start <issue>           card to Pågår, assignee and `wip`
 //   node scripts/board.mjs wait <issue>            card to Väntar på dig; `wip` stays
-//   node scripts/board.mjs add <issue> "<text>"    new card in Senare with its Kort sagt
+//   node scripts/board.mjs add <issue> "<text>" <size> "<start>" [ultracode]
+//                                                  new card in Senare with its fields
+//
+// size, from first commit to merge: S up to 1 hour, M 1 to 3, L 3 to 8, XL more than a day.
+// start is the model and effort to start the session with (CLAUDE.md §9.3), "Opus High" for
+// example. Choose it by how hard the work is, whatever the plan includes: Fable is for work
+// larger than one sitting. ultracode is for many independent parts examined in parallel.
 //
 // Nothing here changes the order within a column: Klas owns it. A GitHub that cannot be
 // reached is one line and exit 0, so the session's real work goes on.
@@ -18,13 +25,21 @@ const REPO = 'jobbliggaren';
 const PROJECT = 4;
 const TEXT_FIELD = 'Kort sagt';
 const TEXT_MAX = 120;
+const SIZES = ['S', 'M', 'L', 'XL'];
+const STARTS = ['Sonnet Low', 'Sonnet Medium', 'Opus Medium', 'Opus High', 'Opus XHigh',
+  'Fable Medium', 'Fable High', 'Fable XHigh', 'Startas inte'];
 // column, how many cards `list` prints
 const LISTED = [['Pågår', 5], ['Väntar på dig', 4], ['Härnäst', 10]];
+// GitHub puts every new issue on the board by itself, with these empty.
+const REQUIRED = [TEXT_FIELD, 'Storlek', 'Rek. start', 'Ultracode'];
+const MISSING = 'Saknar uppgifter';
+const MISSING_MAX = 5;
 // The owner's comments only: the status comment and the last three.
 const BRIEF_JQ = '{number,title,state,labels:[.labels[].name],author:.author.login,body} + '
   + `([.comments[]|select(.author.login=="${OWNER}")|.body] | `
   + '{status:(map(select(startswith("## Status")))|last), latest:.[-3:]})';
-const USAGE = 'usage: board.mjs brief [issue] | list | start <issue> | wait <issue> | add <issue> "<Kort sagt>"';
+const USAGE = 'usage: board.mjs brief [issue] | list | start <issue> | wait <issue> | '
+  + `add <issue> "<Kort sagt>" <${SIZES.join('|')}> "<${STARTS.join('|')}>" [ultracode]`;
 
 function runGh(args, input) {
   return execFileSync('gh', args, {
@@ -45,7 +60,10 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
       `query($owner:String!,$number:Int!){user(login:$owner){projectV2(number:$number){
         id
         status:field(name:"Status"){... on ProjectV2SingleSelectField{id options{id name}}}
-        text:field(name:"${TEXT_FIELD}"){... on ProjectV2Field{id}}}}}`,
+        text:field(name:"${TEXT_FIELD}"){... on ProjectV2Field{id}}
+        size:field(name:"Storlek"){... on ProjectV2SingleSelectField{id options{id name}}}
+        start:field(name:"Rek. start"){... on ProjectV2SingleSelectField{id options{id name}}}
+        ultracode:field(name:"Ultracode"){... on ProjectV2SingleSelectField{id options{id name}}}}}}`,
       { owner: OWNER, number: PROJECT },
     ).user.projectV2;
     cachedProject = {
@@ -53,6 +71,7 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
       statusField: found.status.id,
       textField: found.text.id,
       options: Object.fromEntries(found.status.options.map((o) => [o.name, o.id])),
+      ratings: { size: found.size, start: found.start, ultracode: found.ultracode },
     };
     return cachedProject;
   }
@@ -100,6 +119,15 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
   const move = (itemId, column) =>
     setField(itemId, project().statusField, { singleSelectOptionId: project().options[column] });
 
+  function rate(itemId, rating) {
+    for (const [name, value] of Object.entries(rating)) {
+      const field = project().ratings[name];
+      const option = field?.options.find((o) => o.name === value);
+      if (!option) throw new Error(`the project has no ${name} "${value}"`);
+      setField(itemId, field.id, { singleSelectOptionId: option.id });
+    }
+  }
+
   return {
     // The claim comes first and needs no project access: a board that is down must not leave
     // the issue free for another session.
@@ -124,12 +152,13 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
       return `#${number} is in Väntar på dig`;
     },
 
-    async add(number, text) {
+    async add(number, text, rating) {
       const found = await card(number);
       setField(found.itemId, project().textField, { text });
       // A card that is already somewhere else stays there: the order is Klas's.
       if (!found.status) move(found.itemId, 'Senare');
-      return `#${number} is in ${found.status ?? 'Senare'} with its Kort sagt`;
+      rate(found.itemId, rating);
+      return `#${number} is in ${found.status ?? 'Senare'} with its Kort sagt, ${rating.size}, ${rating.start}`;
     },
 
     async brief(number) {
@@ -138,15 +167,27 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
     },
 
     async list() {
-      const columns = LISTED.map(([name, max], i) =>
-        `c${i}:items(first:${max},query:${JSON.stringify(`status:"${name}"`)}){totalCount nodes{
+      const cards = (alias, max, filter) =>
+        `${alias}:items(first:${max},query:${JSON.stringify(filter)}){totalCount nodes{
           content{... on Issue{number}}
-          text:fieldValueByName(name:"${TEXT_FIELD}"){... on ProjectV2ItemFieldTextValue{text}}}}`);
+          text:fieldValueByName(name:"${TEXT_FIELD}"){... on ProjectV2ItemFieldTextValue{text}}
+          size:fieldValueByName(name:"Storlek"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+          start:fieldValueByName(name:"Rek. start"){... on ProjectV2ItemFieldSingleSelectValue{name}}
+          ultracode:fieldValueByName(name:"Ultracode"){... on ProjectV2ItemFieldSingleSelectValue{name}}}}`;
+      const columns = [
+        ...LISTED.map(([name, max], i) => cards(`c${i}`, max, `status:"${name}"`)),
+        ...REQUIRED.map((field, i) => cards(`m${i}`, 20, `-status:Klart no:"${field}"`)),
+      ];
       const found = graphql(
         `query($id:ID!){node(id:$id){... on ProjectV2{${columns.join(' ')}}}}`,
         { id: project().id },
       ).node;
-      return format(LISTED.map(([name], i) => ({ name, ...found[`c${i}`] })));
+      const missing = new Map(REQUIRED.flatMap((_, i) => found[`m${i}`].nodes)
+        .map((node) => [node.content?.number, node]));
+      return format([
+        ...LISTED.map(([name], i) => ({ name, ...found[`c${i}`] })),
+        { name: MISSING, totalCount: missing.size, nodes: [...missing.values()].slice(0, MISSING_MAX) },
+      ]);
     },
   };
 }
@@ -154,11 +195,14 @@ export function createBoard({ gh = runGh, sleep = sleepMs } = {}) {
 export function format(columns) {
   const lines = [];
   for (const { name, totalCount, nodes } of columns) {
-    if (nodes.length === 0) lines.push(`${name}: (tomt)`);
+    if (nodes.length === 0 && name !== MISSING) lines.push(`${name}: (tomt)`);
     for (const node of nodes) {
-      lines.push(`${name}: #${node.content?.number ?? '?'} ${node.text?.text ?? '(utan Kort sagt)'}`);
+      const rating = [node.size?.name, node.start?.name, node.ultracode?.name === 'Ja' && 'Ultracode']
+        .filter(Boolean).join(', ');
+      lines.push(`${name}: #${node.content?.number ?? '?'} ${node.text?.text ?? '(utan Kort sagt)'}`
+        + (rating && ` (${rating})`));
     }
-    // Härnäst is cut on purpose; the two short columns say what they leave out.
+    // Härnäst is cut on purpose; the other lists say what they leave out.
     if (name !== 'Härnäst' && totalCount > nodes.length) {
       lines.push(`${name}: +${totalCount - nodes.length} till`);
     }
@@ -172,19 +216,22 @@ function reason(error) {
 }
 
 export async function run(argv, board = createBoard()) {
-  const [given, rawNumber, text] = argv;
+  const [given, rawNumber, text, size, start, ultracode] = argv;
   const number = Number(String(rawNumber ?? '').replace(/^#/, ''));
   // `/start` without a number passes nothing, or the shell's own $0.
   const command = given === 'brief' && !(Number.isInteger(number) && number > 0) ? 'list' : given;
   const numbered = ['brief', 'start', 'wait', 'add'].includes(command);
   const usable = command === 'list'
-    || (numbered && Number.isInteger(number) && number > 0 && (command !== 'add' || text?.trim()));
+    || (numbered && Number.isInteger(number) && number > 0 && (command !== 'add'
+      || (text?.trim() && SIZES.includes(size) && STARTS.includes(start)
+        && [undefined, 'ultracode'].includes(ultracode))));
   if (!usable) return { code: 2, out: USAGE };
   if (command === 'add' && text.trim().length > TEXT_MAX) {
     return { code: 2, out: `Kort sagt is ${text.trim().length} characters; the limit is ${TEXT_MAX}` };
   }
   try {
-    return { code: 0, out: await board[command](number, text?.trim()) };
+    const rating = { size, start, ultracode: ultracode ? 'Ja' : 'Nej' };
+    return { code: 0, out: await board[command](number, text?.trim(), rating) };
   } catch (error) {
     const failed = command === 'brief'
       ? `could not read issue #${number}, read it with gh before going on`

@@ -50,7 +50,7 @@ const PROFILED: OccupationDivisions = {
     {
       occupationGroupConceptId: "DJh5_yyF_hEM",
       label: "Mjukvaru- och systemutvecklare m.fl.",
-      matchedOn: "Systemutvecklare/Programmerare",
+      matchedNames: ["Systemutvecklare/Programmerare"],
       state: "profiled",
       totalAds: 2249,
       divisions: [
@@ -66,6 +66,7 @@ const PROFILED: OccupationDivisions = {
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 };
 
 const TWO: OccupationDivisions = {
@@ -74,7 +75,7 @@ const TWO: OccupationDivisions = {
     {
       occupationGroupConceptId: "Z8ci_bBE_tmx",
       label: "Grundutbildade sjuksköterskor",
-      matchedOn: "Sjuksköterska, grundutbildad",
+      matchedNames: ["Sjuksköterska, grundutbildad"],
       state: "profiled",
       totalAds: 3317,
       divisions: [{ code: "78", adCount: 1146, sharePercent: 35 }],
@@ -88,7 +89,7 @@ const TWO: OccupationDivisions = {
     {
       occupationGroupConceptId: "6zAR_EHM_Kwj",
       label: "Övriga specialistsjuksköterskor",
-      matchedOn: "Medicinskt ansvarig sjuksköterska",
+      matchedNames: ["Medicinskt ansvarig sjuksköterska"],
       state: "tooFewAds",
       totalAds: 12,
       divisions: null,
@@ -99,6 +100,7 @@ const TWO: OccupationDivisions = {
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 };
 
 function renderBlock(data: OccupationDivisions) {
@@ -113,7 +115,7 @@ describe("OccupationDivisionBlock — one occupation", () => {
   it("says the word is an occupation, lists the divisions with share and count, and accounts for the rest", () => {
     const { container } = renderBlock(PROFILED);
     expect(
-      screen.getByText("Mjukvaru- och systemutvecklare m.fl. är ett yrke, inte en bransch."),
+      screen.getByText("Mjukvaru- och systemutvecklare m.fl. är en yrkesgrupp, inte en bransch."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("I de 2 249 annonser vi sett för yrket finns arbetsgivarna i:"),
@@ -188,6 +190,7 @@ describe("OccupationDivisionBlock — one occupation", () => {
           belowThresholdSharePercent: 0,
         },
       ],
+      hitsNotShown: 0,
     });
     expect(screen.queryByText(/Övriga branscher/)).not.toBeInTheDocument();
     expect(screen.getByText(/Arbetsgivare utan bransch i registret/)).toBeInTheDocument();
@@ -197,6 +200,7 @@ describe("OccupationDivisionBlock — one occupation", () => {
     renderBlock({
       word: "djursjukskötare",
       occupations: [{ ...TWO.occupations[1]!, label: "Djursjukskötare m.fl." }],
+      hitsNotShown: 0,
     });
     expect(
       screen.getByText("För få annonser (12) för att säga var arbetsgivarna finns."),
@@ -211,7 +215,7 @@ describe("OccupationDivisionBlock — one occupation", () => {
         {
           occupationGroupConceptId: "rev",
           label: "Revisorer m.fl.",
-          matchedOn: "Revisor",
+          matchedNames: ["Revisor"],
           state: "notProfiled",
           totalAds: null,
           divisions: null,
@@ -222,13 +226,14 @@ describe("OccupationDivisionBlock — one occupation", () => {
           profiledAt: null,
         },
       ],
+      hitsNotShown: 0,
     });
     expect(screen.getByText("Fördelningen kan inte visas just nu.")).toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
   });
 
   it("renders nothing for a word the taxonomy does not know", () => {
-    const { container } = renderBlock({ word: "chef", occupations: [] });
+    const { container } = renderBlock({ word: "bemanning", occupations: [], hitsNotShown: 0 });
     expect(container).toBeEmptyDOMElement();
   });
 });
@@ -242,7 +247,7 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
         {
           occupationGroupConceptId: "rev",
           label: "Revisorer m.fl.",
-          matchedOn: "Revisor",
+          matchedNames: ["Revisor"],
           state: "notProfiled",
           totalAds: null,
           divisions: null,
@@ -253,15 +258,43 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
           profiledAt: null,
         },
       ],
+      hitsNotShown: 0,
     });
     expect(screen.getByRole("button", { name: /Revisorer m\.fl\./ })).toHaveTextContent(
       "fördelningen kan inte visas",
     );
   });
 
+  it("names the occupations that reached each group, and nothing for a group its own label reached", () => {
+    renderBlock({
+      ...TWO,
+      occupations: [
+        { ...TWO.occupations[0]!, matchedNames: ["Alfa", "Beta, IT", "Gamma", "Delta", "Epsilon"] },
+        { ...TWO.occupations[1]!, matchedNames: [] },
+      ],
+    });
+    expect(screen.getByRole("button", { name: /Grundutbildade sjuksköterskor/ })).toHaveTextContent(
+      "träff på Alfa; Beta, IT; Gamma och 2 till",
+    );
+    expect(
+      screen.getByRole("button", { name: /Övriga specialistsjuksköterskor/ }),
+    ).not.toHaveTextContent("träff på");
+  });
+
+  it("says how many hits the search left out, and says nothing when it left out none", () => {
+    const { unmount } = renderBlock({ ...TWO, hitsNotShown: 10 });
+    expect(
+      screen.getByText("10 träffar bland yrkena visas inte. Skriv mer för att avgränsa."),
+    ).toBeInTheDocument();
+    unmount();
+    renderBlock(TWO);
+    expect(screen.queryByText(/visas inte\. Skriv mer/)).not.toBeInTheDocument();
+  });
+
   it("asks which occupation is meant and never picks one itself", () => {
     renderBlock(TWO);
     expect(screen.getByText("Vilket yrke menar du?")).toBeInTheDocument();
+    expect(screen.getByText("2 yrkesgrupper")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Grundutbildade sjuksköterskor/ })).toHaveTextContent(
       "3 317 annonser vi sett",
     );
@@ -276,7 +309,7 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Grundutbildade sjuksköterskor/ }));
 
-    const heading = screen.getByText("Grundutbildade sjuksköterskor är ett yrke, inte en bransch.");
+    const heading = screen.getByText("Grundutbildade sjuksköterskor är en yrkesgrupp, inte en bransch.");
     expect(heading).toBeInTheDocument();
     // The activated button unmounted with its view; focus lands on the group's name, not <body>.
     expect(heading).toHaveFocus();
@@ -317,6 +350,7 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
           divisions: [{ code: "99", adCount: 5, sharePercent: 50 }],
         },
       ],
+      hitsNotShown: 0,
     });
     const group = screen.getByRole("group");
     expect(within(group).queryByRole("checkbox")).not.toBeInTheDocument();

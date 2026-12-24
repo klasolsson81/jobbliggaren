@@ -13,12 +13,10 @@ public static class CvImportReplayClassifier
     {
         ArgumentNullException.ThrowIfNull(analysis);
 
-        var skillProposalsNonEmpty = analysis.SkillProposals.Count > 0;
-
         return new CvImportReplayFileOutcome(
             CvImportReplayFileStage.Processed,
-            SkillsSectionOf(analysis, skillProposalsNonEmpty),
-            skillProposalsNonEmpty,
+            SkillsSectionOf(analysis),
+            SkillProposalsNonEmpty: analysis.SkillProposals.Count > 0,
             OccupationProposalsNonEmpty: analysis.OccupationCandidates.Count > 0,
             PersonnummerFoundNow: analysis.BodyPersonnummerMatches.Count > 0);
     }
@@ -35,8 +33,9 @@ public static class CvImportReplayClassifier
         return storedOffered && !offeredNow ? CvImportReplayTransition.NonEmptyToEmpty : null;
     }
 
-    private static CvImportReplaySkillsSection SkillsSectionOf(
-        CvImportAnalysisResult analysis, bool skillProposalsNonEmpty)
+    // What the declared section gives, and never what the reserve gives (ADR 0210): a section whose
+    // entries give nothing that may be proposed reads as unresolved also when the import has proposals.
+    private static CvImportReplaySkillsSection SkillsSectionOf(CvImportAnalysisResult analysis)
     {
         if (!analysis.Segmented)
             return CvImportReplaySkillsSection.NoUsableText;
@@ -55,7 +54,7 @@ public static class CvImportReplayClassifier
         {
             SectionConfidenceLevel.NotFound => CvImportReplaySkillsSection.NotFound,
             SectionConfidenceLevel.Degraded => CvImportReplaySkillsSection.Degraded,
-            SectionConfidenceLevel.Confident => skillProposalsNonEmpty
+            SectionConfidenceLevel.Confident => analysis.DeclaredSkillsProposed
                 ? CvImportReplaySkillsSection.ReadResolved
                 : CvImportReplaySkillsSection.ReadUnresolved,
             _ => throw new InvalidOperationException($"Unhandled section confidence level: {level}"),

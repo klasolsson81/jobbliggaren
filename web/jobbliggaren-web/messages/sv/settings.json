@@ -105,7 +105,6 @@
       "saveSkills": "Spara kompetenser",
       "saveOrter": "Spara orter",
       "saveEmployment": "Spara anställningsformer",
-      "saveExperience": "Spara erfarenhet",
       "cancel": "Avbryt"
     },
     "occupation": {
@@ -129,8 +128,7 @@
       "yearsAria": "År i yrket {label}",
       "yearsHint": "Frivilligt, och påverkar inte din matchningsgrad.",
       "yearsWhatIsThis": "Om år i yrket",
-      "reviewYearsValue": "{years} år",
-      "reviewYearsEmpty": "År ej angivna"
+      "yearsValue": "{years} år"
     },
     "skill": {
       "addSkill": "Lägg till kompetens",
@@ -144,11 +142,6 @@
       "noSkills": "Vi har inga kompetenser att föreslå utifrån ditt CV. Du kan söka och lägga till dem i stället.",
       "unauthorized": "Du är inte inloggad. Logga in och försök igen.",
       "error": "Kunde inte läsa ditt CV just nu. Försök igen om en stund."
-    },
-    "experience": {
-      "label": "Antal års erfarenhet",
-      "reviewValue": "{years} år",
-      "reviewEmpty": "Inget angivet"
     },
     "errors": {
       "notLoggedIn": "Du är inte inloggad.",

@@ -85,6 +85,34 @@ public static class CvPdfFixtures
     ];
 
     /// <summary>
+    /// <see cref="DeveloperThenWarehouseCv"/> without its skills section and with the education first, so
+    /// that <paramref name="lastJobLines"/> stand last under the last job (#2365).
+    /// </summary>
+    public static IReadOnlyList<string> WithoutASkillsSection(params string[] lastJobLines) =>
+    [
+        "Anna Andersson",
+        "anna.andersson@example.com",
+        "070-123 45 67",
+        "Göteborg",
+        "PROFIL",
+        "Systemutvecklare med erfarenhet av betalflöden och integrationer.",
+        "UTBILDNING",
+        "Civilingenjör, datateknik - Exempelhögskolan",
+        "2013 - 2018",
+        "ARBETSLIVSERFARENHET",
+        "Lagerarbetare - Provlagret AB",
+        "2018 - 2021",
+        "Plock, pack och inleverans i ett centrallager.",
+        "Systemutvecklare - Exempelbolaget AB",
+        "2021 - 2026",
+        "Byggde tjänster för betalflöden och ansvarade för driften.",
+        .. lastJobLines,
+        "SPRÅK",
+        "Svenska - modersmål",
+        "Engelska - flytande",
+    ];
+
+    /// <summary>
     /// Every line in its slot, emitted top to bottom: the stream order is the page order.
     /// <paramref name="alsoHeading"/> is set in the headings' size as well.
     /// </summary>

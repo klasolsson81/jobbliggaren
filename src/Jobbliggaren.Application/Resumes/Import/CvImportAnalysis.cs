@@ -22,7 +22,8 @@ public sealed class CvImportAnalysis(
     IResumeSegmenter segmenter,
     IOccupationCodeDeriver occupationDeriver,
     ISkillResolver skillResolver,
-    INeverProposedSkillConcepts neverProposedSkills)
+    INeverProposedSkillConcepts neverProposedSkills,
+    ICvParsingLexicon lexicon)
 {
     public async ValueTask<CvImportAnalysisResult> AnalyzeAsync(
         ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
@@ -79,15 +80,29 @@ public sealed class CvImportAnalysis(
         // Skill resolution (ADR 0079 STEG 3): the CV's claimed skill names resolved to JobTech concept ids
         // through the same SkillTaxonomyIndex the ads are extracted against. Unresolvable names drop
         // silently, and a degraded parse has empty content.Skills, so no proposals.
+        var declaredSkills = skillResolver.ResolveDetailed(content.Skills, cancellationToken);
+
+        // The reserve (#2365, ADR 0210): only when the declared list gives nothing that may be proposed, so a
+        // list that gives a proposal is never diluted. One that gives only never-proposed concepts counts as
+        // one that resolves nothing.
+        var declaredSkillsProposed = declaredSkills.Any(MayPropose);
+        var reserveSkills = declaredSkillsProposed
+            ? []
+            : skillResolver.ResolveReserve(SkillReserveSources.Of(content, lexicon), cancellationToken);
+
         // K3 (A) (ADR 0079 STEG 3 amendment): a concept the never-proposed artefact lists is dropped here,
-        // after resolution and not in the resolver, which also serves the user's own additions.
-        var skillProposals = skillResolver
-            .ResolveDetailed(content.Skills, cancellationToken)
-            .Where(s => !neverProposedSkills.Contains(s.ConceptId))
+        // for both sources, after resolution and not in the resolver, which also serves the user's own
+        // additions.
+        var skillProposals = declaredSkills
+            .Concat(reserveSkills)
+            .Where(MayPropose)
             .Select(s => new ProposedSkill(s.ConceptId, s.Label))
             .ToList();
 
         return new CvImportAnalysisResult(
-            extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals);
+            extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals,
+            declaredSkillsProposed);
+
+        bool MayPropose(ResolvedSkill skill) => !neverProposedSkills.Contains(skill.ConceptId);
     }
 }

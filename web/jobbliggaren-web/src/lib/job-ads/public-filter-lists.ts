@@ -1,11 +1,9 @@
-import { DEFAULT_JUNIOR_IT_ORDER, JUNIOR_IT_PATH, juniorItHref, parseJuniorItParams, type JuniorItOrder } from "./junior-it-params";
+import { JUNIOR_IT_PATH, juniorItHref, parseJuniorItParams } from "./junior-it-params";
 import { parsePublicCatalogueParams, PUBLIC_CATALOGUE_PATH, publicCatalogueViewHref } from "./public-catalogue-url";
 import type { PublicListParams, PublicListQuery, RawParams } from "./public-list-query";
 
-/** A public list's view as the filter form holds it, with each list's own member. */
+/** A public list's view as the filter form holds it, with the catalogue's own member. */
 export interface PublicFilterQuery extends PublicListQuery {
-  /** `/junior`'s order; the catalogue has one order and nothing to choose. */
-  readonly sortBy?: JuniorItOrder;
   /** The catalogue's `filter=on`; `/junior` always sends its form. */
   readonly filterForm?: boolean;
 }
@@ -25,7 +23,7 @@ export const PUBLIC_FILTER_LISTS = {
   junior: {
     path: JUNIOR_IT_PATH,
     parse: parseJuniorItParams,
-    href: (query) => juniorItHref({ ...query, sortBy: query.sortBy ?? DEFAULT_JUNIOR_IT_ORDER }),
+    href: juniorItHref,
   },
   catalogue: {
     path: PUBLIC_CATALOGUE_PATH,

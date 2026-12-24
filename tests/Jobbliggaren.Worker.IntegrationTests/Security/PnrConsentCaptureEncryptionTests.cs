@@ -13,6 +13,7 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -133,6 +134,7 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
             experienceDeriver,
             skillResolver,
             NeverProposedSkillConceptsLoader.Load(),
+            new CvParsingLexiconProvider(CvParsingLexiconLoader.Load()),
             scope.ServiceProvider.GetRequiredService<IBinaryFieldSealer>(),
             correlation,
             requestContext);

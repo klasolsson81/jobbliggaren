@@ -5,6 +5,7 @@
 
 import { type FocusEvent, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
+import { Button } from "@/components/ui/button";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import { Outcome, type WriteOutcome } from "./write-outcome";
 
@@ -27,7 +28,6 @@ export function SwitchUnit({
   errorId,
   label,
   description,
-  status,
   className = "jp-settings-control",
 }: {
   write: ControlWrite<boolean>;
@@ -35,8 +35,6 @@ export function SwitchUnit({
   errorId: string;
   label: string;
   description?: string;
-  /** A line under the switch, read after its description. */
-  status?: { id: string; text: string };
   className?: string;
 }) {
   return (
@@ -47,34 +45,77 @@ export function SwitchUnit({
         checked={write.value}
         onChange={write.change}
         pending={write.saving}
-        describedBy={joinIds(status !== undefined && status.id, write.outcome?.ok === false && errorId)}
+        describedBy={joinIds(write.outcome?.ok === false && errorId)}
       />
-      {status && (
-        <p id={status.id} className="jp-settings-control__status">
-          {status.text}
-        </p>
-      )}
       <Outcome id={errorId} outcome={write.outcome} />
     </div>
   );
 }
 
 /**
+ * A consent that is on while its switch is not shown: one line and the button that withdraws it. It stands until the
+ * withdrawal is saved, so a refused one is told here.
+ */
+export function WithdrawUnit({
+  write,
+  unitRef,
+  textId,
+  errorId,
+  text,
+  action,
+  actionLabel,
+  onWithdraw,
+}: {
+  write: ControlWrite<boolean>;
+  unitRef: UnitRef;
+  textId: string;
+  errorId: string;
+  text: string;
+  action: string;
+  /** The button's name, which opens with `action` (2.5.3). */
+  actionLabel: string;
+  onWithdraw: () => void;
+}) {
+  const refused = write.outcome?.ok === false;
+  return (
+    <div ref={unitRef} className="jp-settings-group jp-settings-control">
+      <div className="jp-settings-withdraw">
+        <p id={textId} className="jp-settings-withdraw__text">
+          {text}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={actionLabel}
+          aria-describedby={joinIds(textId, refused && errorId)}
+          aria-disabled={write.saving || undefined}
+          onClick={() => {
+            if (!write.saving) onWithdraw();
+          }}
+        >
+          {action}
+        </Button>
+      </div>
+      {refused && <Outcome id={errorId} outcome={write.outcome} />}
+    </div>
+  );
+}
+
+/**
  * One control's value and its write: set optimistically, sent alone, reverted when refused. The
- * control is locked only while its own write is pending. `shown` may read the control's own value,
- * for a control whose value decides whether it renders.
+ * control is locked only while its own write is pending.
  */
 export function useControlWrite<T>(
   initial: T,
   send: (value: T) => Promise<ActionResult>,
-  shown: boolean | ((value: T) => boolean),
+  shown: boolean,
   [saving, startSave]: readonly [boolean, TransitionStartFunction],
   unit: UnitRef,
   focus: FocusKeeper,
 ): ControlWrite<T> {
   const [value, setValue] = useState(initial);
-  const shownAt = (v: T) => (typeof shown === "function" ? shown(v) : shown);
-  const { outcome, clear, land } = useShownOutcome(shownAt(value));
+  const { outcome, clear, land } = useShownOutcome(shown);
 
   function change(next: T) {
     const previous = value;
@@ -89,7 +130,7 @@ export function useControlWrite<T>(
       }
       focus.reverted(unit);
       setValue(previous);
-      land({ ok: false, error: result.error }, shownAt(previous));
+      land({ ok: false, error: result.error });
     });
   }
 
@@ -108,7 +149,7 @@ function useShownOutcome(shown: boolean) {
   return {
     outcome: view.outcome,
     clear: () => setView((current) => ({ ...current, outcome: null })),
-    land: (outcome: WriteOutcome, at?: boolean) => setView((current) => ({ shown: at ?? current.shown, outcome })),
+    land: (outcome: WriteOutcome) => setView((current) => ({ ...current, outcome })),
   };
 }
 

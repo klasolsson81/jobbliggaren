@@ -697,3 +697,9 @@ and are pinned in `legally-bound-copy.test.ts`.
   counts and the Branschbevakningar. The welcome guide renders it from the same key. People who gave the consent under the older text are mailed the counts and nothing more: the third section
   has its own consent.
 - **Row 14, the report's paragraph:** `{lista}` may end with "”Branschbevakningar via e-post”". The section it names ends with "Källa: SCB, egen bearbetning.", row 17's words.
+- **Rows 8 and 22 while the e-mail consent is off** (ADR 0203, Amendment 2026-12-24): a consent that is on is one line with a button.
+  - Row 8, `settings.followedCompanyNotifications.mailOffLine`: sv "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan e-postnotiser är av.", en "You have said yes to emails about new ads from companies you follow. They are not sent while email notifications are off."
+    The button's name, `.withdrawLabel`: sv "Stäng av mejl om företag du följer", en "Turn off emails about companies you follow".
+  - Row 22, `settings.criterionAdMailConsent.mailOffLine`: sv "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.", en "You have said yes to emails about new ads from your industry watches. They are not sent while email notifications are off."
+    The button's name, `.withdrawLabel`: sv "Stäng av mejl om branschbevakningar", en "Turn off emails about industry watches".
+  - The button on both, `settings.notices.withdraw`: sv "Stäng av", en "Turn off".

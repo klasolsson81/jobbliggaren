@@ -9,6 +9,7 @@ M1–M8 and the binding in-block list, `docs/reviews/2026-12-14-2413-form-cto.md
 `…-mapsql-second-run-security-auditor.md`) · `design-reviewer` (the page form, states 1–7, findings 1–16 and the renders R1–R20, `…-form-design-reviewer.md`) · `dotnet-architect`
 (F-K1–F-K4, F-V1–F-V9, N-1–N-4, `…-form-dotnet-architect.md`) · `db-migration-writer` (findings 1–3 on the migration, `docs/reviews/2026-12-15-2413-db-migration-writer.md`).
 **Amended by [ADR 0208](./0208-withdrawing-the-background-match-consent-deletes-the-stored-matches-and-a-new-grant-refills-seven-days-without-mailing-an-ad-twice.md) (2026-12-23, #2138):** for the background-match consent, a new grant after a withdrawal stamps `NotificationConsentAt` anew (rule 3 of its stamps). The other two consents keep their first stamp.
+**Amended by its own Amendment 2026-12-24 (#1665):** D7's block [3], states 1, 3, 4 and 7, the pin P and the status line. With e-mail off, a consent that is on is a line with its own button, not a switch.
 **Amends:** ADR 0164, per the part-by-part table in "Amendments to other ADRs" (D1 for mail, D3, D5, D6, D8's texts, D10, and the Negative section; D2, D4, D7 and D9 stand) ·
 ADR 0161's Amendment 2026-10-11 (#2107), whose gate sentence is no longer true · ADR 0144 Decision 4: rows 7 and 14 as now signed and a new row 21 · ADR 0080 Beslut 5 (local-only;
 the amendment text is in this ADR, D10) · ADR 0199 D12, the page-form statements this change replaces. Each stays as the record, carries one header line that points here and gets
@@ -496,3 +497,25 @@ and no DDL (the CTO's supplement of 2026-12-15, with `security-auditor`'s "Klas 
 - Martin, *Clean Architecture* (2017), ch. 7, 8, 13 · Evans, *Domain-Driven Design* (2003), ch. 2 and 9 · Fowler, *Refactoring* (2nd ed. 2018), the rule of three · Fowler, bliki
   "ParallelChange" · Hunt and Thomas, *The Pragmatic Programmer* (1999), DRY · Nygard, *Release It!* (2nd ed. 2018), Bulkheads · Ford, Parsons and Kua, *Building Evolutionary
   Architectures* (2017), fitness functions
+
+## Amendment 2026-12-24 (#1665) — with e-mail off, a consent that is on is a line and a button
+
+Klas, 2026-12-24, on the rendered card: with "Få e-postnotiser" off, no other switch is shown. `security-auditor` refused a form that hid the consents altogether (GDPR Art. 7(3): withdrawing one
+would first take granting another), and signed this one. Klas chose it the same day: "Bygg A. Kort rad med knappen 'Stäng av' per givet samtycke, inget grönt reglage."
+The text above stays as the record. What D7 says, and what holds instead, with C = row 22, the Branschbevakning mail consent (ADR 0211 D6):
+
+- **[3]**, now two groups, Företag du följer (row 8) and Branschbevakningar (row 22), renders **while E is on**, each row as a switch. While E is off, each of the two consents that is on renders as one
+  line with a button "Stäng av": no heading, no switch, no signed long text. The strings are in ADR 0144's Amendment 2026-12-24 (b).
+- **The button withdraws its own consent and nothing else.** The line stays, busy, until the withdrawal is saved; then it goes and focus moves to the e-mail switch, which writes nothing. A refused
+  withdrawal is told under the line, also when it was asked for on the switch just before E went off.
+- **[4] Hur ofta** renders when E ∧ ((M ∧ the report's matches) ∨ row 8 ∨ row 22).
+- **States:** (1) and (2) also need row 22 off. (3) E off with row 8 or row 22 on: [1] and one line per consent. (7) Switching E off unmounts everything but [1], and each consent that is on becomes its line;
+  every value is kept and is there when E comes back.
+- **Gone:** the pin P, the status line "Skickas inte medan e-postnotiser är av." (`settings.notices.mailPaused`), and the first bullet of "Recorded as built".
+- **"A switch never unmounts on its own change" stands**, now without the pin: a switch that can be changed is shown only while E is on.
+
+The rule, in `security-auditor`'s words (condition K18 for row 22), which also replaces ADR 0164's V2 for row 8:
+
+> Whenever the e-mail consent or this consent is on, this consent is visible on `/mina-sidor/notiser` and can be withdrawn there in one act, without turning anything else on and never disabled
+> by another control. While the e-mail consent is on, that is the switch with text T1. While it is off, a line with its own button is enough. The same applies to the followed-company consent
+> (row 8). While both the e-mail consent and this consent are off, nothing about it needs to be shown.

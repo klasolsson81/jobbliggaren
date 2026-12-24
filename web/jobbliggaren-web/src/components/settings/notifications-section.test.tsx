@@ -49,7 +49,13 @@ const FOLLOW_CONSENT =
 // Row 22's bound text (#1665).
 const CRITERION_CONSENT =
   "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.";
-const PAUSED = "Skickas inte medan e-postnotiser är av.";
+// While e-mail is off, a consent that is on is one line and a button (#1665), as security-auditor signed them.
+const FOLLOW_LINE =
+  "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan e-postnotiser är av.";
+const CRITERION_LINE =
+  "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.";
+const WITHDRAW_FOLLOW = "Stäng av mejl om företag du följer";
+const WITHDRAW_CRITERION = "Stäng av mejl om branschbevakningar";
 const TOP_TEXT = "Direkt när en ny annons kommer in.";
 const SUMMARY_TEXT = "Nya starka matchningar samlade i rapporten.";
 const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
@@ -102,6 +108,10 @@ function toggle(name: string) {
 /** Also finds a switch hidden from the accessibility tree, so "not in the document" means unmounted. */
 function maybeToggle(name: string) {
   return screen.queryByRole("switch", { name, hidden: true });
+}
+
+function maybeWithdraw(name: string) {
+  return screen.queryByRole("button", { name, hidden: true });
 }
 
 function region(name: string) {
@@ -211,9 +221,8 @@ describe("NotificationsSection — the e-mail consent", () => {
   });
 });
 
-// Every combination of the six saved values (design Major 7, Blocker 4). [1] always renders; [2] while E ∧ M; [3]
-// while E ∨ row 8, and while E ∨ row 22 (the pin is the row's value at load); [4] while E ∧ ((M ∧ summary) ∨ row 8 ∨
-// row 22); the status line under rows 8 and 22 while E is off. Hidden means unmounted.
+// Every combination of the six saved values (design Major 7, Blocker 4). [1] always renders; [2] while E ∧ M; [3],
+// rows 8 and 22, while E, and as a line with its button while a row is on and E is off; [4] while E ∧ ((M ∧ summary) ∨ row 8 ∨ row 22). Hidden means unmounted.
 const COMBINATIONS = Array.from({ length: 64 }, (_, n) => ({
   mail: (n & 1) !== 0,
   match: (n & 2) !== 0,
@@ -245,31 +254,23 @@ describe("NotificationsSection — what renders at load", () => {
         expect(toggle(SUMMARY)).toHaveAttribute("aria-checked", String(saved.summary));
       }
 
-      const followShown = saved.mail || saved.follow;
-      expect(maybeRegion(FOLLOWS) !== null).toBe(followShown);
-      expect(maybeToggle(FOLLOW) !== null).toBe(followShown);
-      if (followShown) {
-        expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", String(saved.follow));
-        expect(toggle(FOLLOW)).toBeEnabled();
-      }
-
-      const criterionShown = saved.mail || saved.criterion;
-      expect(maybeRegion(CRITERIA) !== null).toBe(criterionShown);
-      expect(maybeToggle(CRITERION) !== null).toBe(criterionShown);
-      if (criterionShown) {
-        expect(region(CRITERIA)).toContainElement(toggle(CRITERION));
-        expect(toggle(CRITERION)).toHaveAttribute("aria-checked", String(saved.criterion));
-        expect(toggle(CRITERION)).toBeEnabled();
-        expect(toggle(CRITERION)).toHaveAccessibleDescription(
-          saved.mail ? CRITERION_CONSENT : `${CRITERION_CONSENT} ${PAUSED}`,
-        );
+      for (const [name, group, value, line, withdraw] of [
+        [FOLLOW, FOLLOWS, saved.follow, FOLLOW_LINE, WITHDRAW_FOLLOW],
+        [CRITERION, CRITERIA, saved.criterion, CRITERION_LINE, WITHDRAW_CRITERION],
+      ] as const) {
+        expect(screen.queryByText(line) !== null).toBe(!saved.mail && value);
+        expect(maybeWithdraw(withdraw) !== null).toBe(!saved.mail && value);
+        expect(maybeRegion(group) !== null).toBe(saved.mail);
+        expect(maybeToggle(name) !== null).toBe(saved.mail);
+        if (!saved.mail) continue;
+        expect(region(group)).toContainElement(toggle(name));
+        expect(toggle(name)).toHaveAttribute("aria-checked", String(value));
+        expect(toggle(name)).toBeEnabled();
+        expect(toggle(name)).toHaveAccessibleDescription(name === FOLLOW ? FOLLOW_CONSENT : CRITERION_CONSENT);
       }
 
       expect(maybeSelector() !== null).toBe(
         saved.mail && ((saved.match && saved.summary) || saved.follow || saved.criterion),
-      );
-      expect(screen.queryAllByText(PAUSED)).toHaveLength(
-        saved.mail ? 0 : Number(saved.follow) + Number(saved.criterion),
       );
       expectHiddenMeansUnmounted(container);
     },
@@ -277,25 +278,15 @@ describe("NotificationsSection — what renders at load", () => {
 });
 
 describe("NotificationsSection — the states of the form", () => {
-  it.each([false, true])("1 and 2: e-mail and row 8 off show the e-mail consent alone (matching %s)", (match) => {
-    const { container } = renderSection({ mail: false, match, follow: false });
+  // Klas, 2026-12-24 (ADR 0203's amendment): no switch stands beside an e-mail consent that is off.
+  it.each([false, true])("1 to 3: e-mail off shows no other switch, heading or link (every other choice %s)", (on) => {
+    const { container } = renderSection({ mail: false, match: on, follow: on, criterion: on });
 
     expect(screen.getAllByRole("switch", { hidden: true })).toEqual([toggle(MAIL)]);
+    expect(screen.queryAllByRole("button", { hidden: true })).toHaveLength(on ? 2 : 0);
     expect(container.querySelectorAll("h3")).toHaveLength(0);
     expect(maybeSelector()).not.toBeInTheDocument();
-    expect(screen.queryByText(PAUSED)).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { hidden: true })).not.toBeInTheDocument();
-  });
-
-  it("3: e-mail off with row 8 on shows row 8 under its heading, saying it is not sent", () => {
-    renderSection({ mail: false, match: true, follow: true });
-
-    expect(screen.getAllByRole("switch")).toEqual([toggle(MAIL), toggle(FOLLOW)]);
-    expect(region(FOLLOWS)).toContainElement(toggle(FOLLOW));
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
-    expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED}`);
-    expect(screen.getByText(PAUSED)).toBeVisible();
-    expect(maybeRegion(MATCHES)).not.toBeInTheDocument();
   });
 
   // Design Major 6: with matching off, the only words about matching are the consent's own.
@@ -371,32 +362,31 @@ describe("NotificationsSection — the states of the form", () => {
     expect(toggle(MAIL)).toHaveAccessibleDescription(`${MAIL_CONSENT} nej`);
   });
 
-  it.each([
-    ["on, which stays with the status line", true],
-    ["off, which leaves with them", false],
-  ])("7: turning e-mail off unmounts the match mails and the cadence; row 8 %s", async (_row8, follow) => {
+  it("7: turning e-mail off by keyboard unmounts the rest, keeps focus on it and puts the receipt under it", async () => {
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, follow });
+    renderSection({ mail: true, match: true, follow: true, criterion: true });
 
-    await user.click(toggle(MAIL));
+    await user.tab();
+    expect(toggle(MAIL)).toHaveFocus();
+    await user.keyboard(" ");
 
     await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false }));
-    expect(maybeRegion(MATCHES)).not.toBeInTheDocument();
+    expect(screen.getAllByRole("switch", { hidden: true })).toEqual([toggle(MAIL)]);
     expect(maybeSelector()).not.toBeInTheDocument();
-    expect(maybeRegion(FOLLOWS) !== null).toBe(follow);
-    if (follow) expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED}`);
-    expect(document.activeElement).toBe(toggle(MAIL));
+    expect(toggle(MAIL)).toHaveFocus();
     expect(await within(unitOf(toggle(MAIL))).findByText(SAVED)).toBeInTheDocument();
   });
 
   it("7: e-mail off and on again brings back every saved value, with no other write", async () => {
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, top: true, summary: false, follow: true, cadence: "Daily" });
+    renderSection({ mail: true, match: true, top: true, summary: false, follow: true, criterion: true, cadence: "Daily" });
 
     await user.click(toggle(MAIL));
     await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false }));
     expect(maybeToggle(TOP)).not.toBeInTheDocument();
     expect(maybeToggle(SUMMARY)).not.toBeInTheDocument();
+    expect(maybeToggle(FOLLOW)).not.toBeInTheDocument();
+    expect(maybeToggle(CRITERION)).not.toBeInTheDocument();
     expect(maybeSelector()).not.toBeInTheDocument();
 
     await user.click(toggle(MAIL));
@@ -404,6 +394,7 @@ describe("NotificationsSection — the states of the form", () => {
     expect(toggle(TOP)).toHaveAttribute("aria-checked", "true");
     expect(toggle(SUMMARY)).toHaveAttribute("aria-checked", "false");
     expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
+    expect(toggle(CRITERION)).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "Dagligen" })).toHaveAttribute("aria-checked", "true");
     expect(within(unitOf(toggle(TOP))).queryByText(SAVED)).not.toBeInTheDocument();
     for (const mock of ALL_MOCKS.filter((candidate) => candidate !== mailMock)) {
@@ -412,142 +403,103 @@ describe("NotificationsSection — the states of the form", () => {
   });
 });
 
-// Design Blocker 1: a switch is never unmounted by its own change. Row 8 is pinned for the visit.
-describe("NotificationsSection — row 8 while e-mail is off", () => {
-  it("turning it off keeps the switch, shows the receipt under it and keeps focus on it", async () => {
+// security-auditor, 2026-12-24 (GDPR Art. 7(3)): a consent is withdrawn in one act, without turning anything else on.
+const LINES: ReadonlyArray<[string, Mock, Saved, string, string, string]> = [
+  ["row 8", followConsentMock, { follow: true }, FOLLOW_LINE, WITHDRAW_FOLLOW, FOLLOW],
+  ["row 22", criterionConsentMock, { criterion: true }, CRITERION_LINE, WITHDRAW_CRITERION, CRITERION],
+];
+
+describe("NotificationsSection — a consent that is on while e-mail is off", () => {
+  it.each(LINES)("%s is withdrawn from its line, by keyboard, with its own write alone", async (_row, mock, saved, line, button) => {
     const user = userEvent.setup();
-    renderSection({ mail: false, follow: true });
+    renderSection({ mail: false, ...saved });
 
-    await user.click(toggle(FOLLOW));
+    expect(screen.getByText(line)).toBeVisible();
+    expect(maybeWithdraw(button)).toHaveTextContent(/^Stäng av$/);
+    expect(maybeWithdraw(button)).toHaveAccessibleDescription(line);
+    await user.tab();
+    await user.tab();
+    expect(maybeWithdraw(button)).toHaveFocus();
+    await user.keyboard("{Enter}");
 
-    expect(followConsentMock).toHaveBeenCalledWith({ enabled: false });
-    const receipt = await screen.findByText(SAVED);
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "false");
-    expect(unitOf(receipt)).toBe(unitOf(toggle(FOLLOW)));
-    expect(document.activeElement).toBe(toggle(FOLLOW));
-    expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED}`);
-    expect(mailMock).not.toHaveBeenCalled();
-    expect(consentMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    expect(mock.mock.calls).toStrictEqual([[{ enabled: false }]]);
+    for (const other of ALL_MOCKS.filter((candidate) => candidate !== mock)) expect(other).not.toHaveBeenCalled();
+    expect(toggle(MAIL)).toHaveAttribute("aria-checked", "false");
+    expect(toggle(MAIL)).toHaveFocus();
   });
 
-  it("a refused withdrawal keeps the switch where it was, on, with the refusal under it", async () => {
-    followConsentMock.mockResolvedValue({ success: false, error: "nej" });
-    const user = userEvent.setup();
-    renderSection({ mail: false, follow: true });
-
-    await user.click(toggle(FOLLOW));
-
-    await waitFor(() => expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true"));
-    expect(within(unitOf(toggle(FOLLOW))).getByRole("alert")).toHaveTextContent("nej");
-    expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED} nej`);
-    expect(document.activeElement).toBe(toggle(FOLLOW));
-  });
-
-  it("stays usable for the visit: off and on again, still saying it is not sent", async () => {
-    const user = userEvent.setup();
-    renderSection({ mail: false, follow: true });
-
-    await user.click(toggle(FOLLOW));
-    await waitFor(() => expect(followConsentMock).toHaveBeenCalledTimes(1));
-    await user.click(toggle(FOLLOW));
-    await waitFor(() => expect(followConsentMock).toHaveBeenCalledTimes(2));
-
-    expect(followConsentMock.mock.calls).toEqual([[{ enabled: false }], [{ enabled: true }]]);
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
-    expect(screen.getByText(PAUSED)).toBeVisible();
-  });
-
-  it("is pinned again at each change of the e-mail consent", async () => {
-    const user = userEvent.setup();
-    renderSection({ mail: false, follow: true });
-
-    await user.click(toggle(FOLLOW));
-    await waitFor(() => expect(followConsentMock).toHaveBeenCalledWith({ enabled: false }));
-    expect(toggle(FOLLOW)).toBeInTheDocument();
-
-    await user.click(toggle(MAIL));
-    await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: true }));
-    expect(screen.queryByText(PAUSED)).not.toBeInTheDocument();
-    expect(toggle(FOLLOW)).toHaveAccessibleDescription(FOLLOW_CONSENT);
-
-    await user.click(toggle(MAIL));
-    await waitFor(() => expect(mailMock).toHaveBeenLastCalledWith({ enabled: false }));
-    expect(maybeRegion(FOLLOWS)).not.toBeInTheDocument();
-  });
-
-  // Security E12: a consent that is on is shown in every state, even when its refused withdrawal lands after e-mail
-  // went off.
-  it("shows row 8 again when its withdrawal is refused after e-mail went off", async () => {
-    const withdrawal = held();
-    followConsentMock.mockReturnValue(withdrawal.promise);
-    const user = userEvent.setup();
-    renderSection({ mail: true, follow: true });
-
-    await user.click(toggle(FOLLOW));
-    await user.click(toggle(MAIL));
-    await waitFor(() => expect(maybeRegion(FOLLOWS)).not.toBeInTheDocument());
-    await act(async () => withdrawal.settle({ success: false, error: "nej" }));
-
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
-    expect(toggle(FOLLOW)).toBeEnabled();
-    expect(screen.getByText(PAUSED)).toBeVisible();
-    expect(within(unitOf(toggle(FOLLOW))).getByRole("alert")).toHaveTextContent("nej");
-    expect(toggle(FOLLOW)).toHaveAccessibleDescription(`${FOLLOW_CONSENT} ${PAUSED} nej`);
-    expect(document.activeElement).toBe(toggle(MAIL));
-
-    followConsentMock.mockResolvedValue({ success: true });
-    await user.click(toggle(FOLLOW));
-    await waitFor(() => expect(followConsentMock).toHaveBeenCalledTimes(2));
-
-    const receipt = await within(unitOf(toggle(FOLLOW))).findByText(SAVED);
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "false");
-    expect(unitOf(receipt)).toBe(unitOf(toggle(FOLLOW)));
-    expect(document.activeElement).toBe(toggle(FOLLOW));
-  });
-});
-
-// #1665: row 22 holds the same rules as row 8, and the two never write or pin each other.
-describe("NotificationsSection — row 22, the Branschbevakning mail consent", () => {
-  it("turning it off while e-mail is off keeps the switch, its receipt and focus, and writes nothing else", async () => {
+  it.each(LINES)("withdrawing %s leaves the other line", async (_row, mock, _saved, line, button) => {
     const user = userEvent.setup();
     renderSection({ mail: false, follow: true, criterion: true });
 
-    await user.click(toggle(CRITERION));
+    await user.click(maybeWithdraw(button)!);
 
-    expect(criterionConsentMock.mock.calls).toEqual([[{ enabled: false }]]);
-    const receipt = await screen.findByText(SAVED);
-    expect(unitOf(receipt)).toBe(unitOf(toggle(CRITERION)));
-    expect(toggle(CRITERION)).toHaveAttribute("aria-checked", "false");
-    expect(document.activeElement).toBe(toggle(CRITERION));
-    expect(toggle(FOLLOW)).toHaveAttribute("aria-checked", "true");
-    for (const other of ALL_MOCKS.filter((candidate) => candidate !== criterionConsentMock)) {
-      expect(other).not.toHaveBeenCalled();
-    }
+    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    expect(screen.getByText(line === FOLLOW_LINE ? CRITERION_LINE : FOLLOW_LINE)).toBeVisible();
+    expect(mock).toHaveBeenCalledTimes(1);
   });
 
-  it("is pinned on its own: with only row 8 on, e-mail off shows row 8 and not row 22", async () => {
+  it.each(LINES)("%s keeps its line, busy and focused, until the withdrawal is saved", async (_row, mock, saved, line, button) => {
+    const save = held();
+    mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: true, follow: true, criterion: false });
+    renderSection({ mail: false, ...saved });
 
-    await user.click(toggle(MAIL));
+    await user.click(maybeWithdraw(button)!);
+    await user.click(maybeWithdraw(button)!);
 
-    await waitFor(() => expect(maybeRegion(CRITERIA)).not.toBeInTheDocument());
-    expect(region(FOLLOWS)).toContainElement(toggle(FOLLOW));
+    expect(mock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(line)).toBeVisible();
+    expect(maybeWithdraw(button)).toHaveAttribute("aria-disabled", "true");
+    expect(maybeWithdraw(button)).toHaveFocus();
+    await act(async () => save.settle({ success: true }));
+    expect(screen.queryByText(line)).not.toBeInTheDocument();
   });
 
-  it("shows again when its withdrawal is refused after e-mail went off", async () => {
-    const withdrawal = held();
-    criterionConsentMock.mockReturnValue(withdrawal.promise);
+  it.each(LINES)("%s says so under its line when the withdrawal is refused, and can be tried again", async (_row, mock, saved, line, button) => {
+    mock.mockResolvedValueOnce({ success: false, error: "nej" });
     const user = userEvent.setup();
-    renderSection({ mail: true, criterion: true });
+    renderSection({ mail: false, ...saved });
 
-    await user.click(toggle(CRITERION));
+    await user.click(maybeWithdraw(button)!);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("nej");
+    expect(unitOf(alert)).toBe(unitOf(screen.getByText(line)));
+    expect(maybeWithdraw(button)).toHaveAccessibleDescription(`${line} nej`);
+    expect(maybeWithdraw(button)).toHaveFocus();
+
+    await user.click(maybeWithdraw(button)!);
+    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    expect(mock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(LINES)("%s: a withdrawal refused after e-mail went off is told on the line", async (_row, mock, saved, line, button, name) => {
+    const save = held();
+    mock.mockReturnValue(save.promise);
+    const user = userEvent.setup();
+    renderSection({ mail: true, ...saved });
+
+    await user.click(toggle(name));
     await user.click(toggle(MAIL));
-    await waitFor(() => expect(maybeRegion(CRITERIA)).not.toBeInTheDocument());
-    await act(async () => withdrawal.settle({ success: false, error: "nej" }));
+    await act(async () => save.settle({ success: false, error: "nej" }));
 
-    expect(toggle(CRITERION)).toHaveAttribute("aria-checked", "true");
-    expect(toggle(CRITERION)).toHaveAccessibleDescription(`${CRITERION_CONSENT} ${PAUSED} nej`);
+    expect(screen.getByText(line)).toBeVisible();
+    expect(within(unitOf(screen.getByText(line))).getByRole("alert")).toHaveTextContent("nej");
+    expect(maybeWithdraw(button)).not.toHaveAttribute("aria-disabled");
+  });
+
+  it.each(LINES)("%s stays withdrawn when e-mail is turned on again", async (_row, _mock, saved, line, button, name) => {
+    const user = userEvent.setup();
+    renderSection({ mail: false, ...saved });
+
+    await user.click(maybeWithdraw(button)!);
+    await waitFor(() => expect(screen.queryByText(line)).not.toBeInTheDocument());
+    await user.click(toggle(MAIL));
+
+    expect(toggle(name)).toHaveAttribute("aria-checked", "false");
+    expect(within(unitOf(toggle(name))).queryByText(SAVED)).not.toBeInTheDocument();
   });
 });
 
@@ -709,11 +661,13 @@ describe("NotificationsSection — an outcome that lands while its control is hi
   it.each([
     [TOP, topMock],
     [SUMMARY, summaryMock],
+    [FOLLOW, followConsentMock],
+    [CRITERION, criterionConsentMock],
   ])("drops a refusal on %s that lands while e-mail is off, and keeps the reverted value", async (name, mock) => {
     const save = held();
     mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, top: true, summary: true });
+    renderSection({ mail: true, match: true, top: true, summary: true, follow: true, criterion: true });
 
     await user.click(toggle(name));
     await user.click(toggle(MAIL));
@@ -730,11 +684,13 @@ describe("NotificationsSection — an outcome that lands while its control is hi
   it.each([
     [TOP, topMock],
     [SUMMARY, summaryMock],
+    [FOLLOW, followConsentMock],
+    [CRITERION, criterionConsentMock],
   ])("drops a receipt on %s that lands while e-mail is off", async (name, mock) => {
     const save = held();
     mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, top: true, summary: true, follow: true });
+    renderSection({ mail: true, match: true, top: true, summary: true, follow: true, criterion: true });
 
     await user.click(toggle(name));
     await user.click(toggle(MAIL));
@@ -1035,16 +991,16 @@ describe("NotificationsSection — focus", () => {
 
   it("leaves focus alone when a removed control was not the one focused", async () => {
     const save = held();
-    mailMock.mockReturnValue(save.promise);
+    followConsentMock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: false, match: true, follow: true });
+    renderSection({ mail: true, match: true, summary: false });
 
-    await user.click(toggle(MAIL));
+    await user.click(toggle(FOLLOW));
+    screen.getByRole("radio", { name: "Veckovis" }).focus();
     toggle(TOP).focus();
-    toggle(FOLLOW).focus();
     await act(async () => save.settle({ success: false, error: "nej" }));
 
-    await waitFor(() => expect(maybeToggle(TOP)).not.toBeInTheDocument());
-    expect(toggle(FOLLOW)).toHaveFocus();
+    await waitFor(() => expect(maybeSelector()).not.toBeInTheDocument());
+    expect(toggle(TOP)).toHaveFocus();
   });
 });

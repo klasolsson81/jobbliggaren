@@ -197,17 +197,15 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
   });
 
-  it("shows the e-mail consent off: the mail switches hidden, row 8 on shows", async () => {
+  it("shows the e-mail consent off: every other switch hidden", async () => {
     getMyProfile.mockResolvedValue({
       kind: "ok",
       data: profile({ mail: false, match: true, follow: true }),
     });
     await renderPage();
 
+    expect(screen.getAllByRole("switch")).toEqual([screen.getByRole("switch", { name: MAIL })]);
     expect(screen.getByRole("switch", { name: MAIL })).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByRole("switch", { name: TOP })).not.toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: SUMMARY })).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", "true");
   });
 
   it.each([

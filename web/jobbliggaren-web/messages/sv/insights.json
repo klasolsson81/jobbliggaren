@@ -1,0 +1,100 @@
+{
+  "meta": {
+    "title": "Jobbmarknaden i siffror: nya annonser per vecka, län och yrke",
+    "description": "Nya jobbannonser i Platsbanken per vecka, län och yrke, och andelen distansjobb. Varje siffra har metod, period, källa och en CSV-fil att ladda ner."
+  },
+  "title": "Jobbmarknaden i siffror",
+  "lede": "Nya annonser i Platsbanken per vecka, län och yrke.",
+  "scope": "Siffrorna gäller {weeks}, {dates}. De räknades fram {date} kl. {time}.",
+  "contents": "På sidan",
+  "week": "vecka {week}",
+  "weekWithYear": "vecka {week} {year}",
+  "weekSpan": "{from} till {to}",
+  "weekSpanSameYear": "vecka {from} till {to}",
+  "weekShort": "v. {week}",
+  "cell": {
+    "belowThreshold": "färre än 10",
+    "withheld": "visas inte",
+    "noChange": "går inte att räkna ut"
+  },
+  "facts": {
+    "period": "Period",
+    "source": "Källa",
+    "sourceName": "Platsbanken, Arbetsförmedlingen",
+    "periodValue": "{weeks}, {dates}",
+    "file": "Ladda ner"
+  },
+  "weekly": {
+    "heading": "Nya annonser per vecka",
+    "headline": "nya annonser i hela landet {week}, {dates}.",
+    "change": "{direction, select, more {Det är {difference} fler än {previous}.} fewer {Det är {difference} färre än {previous}.} other {Det är lika många som {previous}.}}",
+    "method": "Antalet annonser som publicerades varje vecka i hela landet. En annons kan gälla flera tjänster, så det är inte antalet lediga jobb.",
+    "file": "Nya annonser per vecka (CSV)"
+  },
+  "regions": {
+    "heading": "Nya annonser per län",
+    "caption": "Nya annonser per län {week}, ändringen från {previous} och summan för {period}",
+    "region": "Län",
+    "change": "Ändring",
+    "changeFrom": "från {previous}",
+    "unspecified": "Inget län angivet",
+    "national": "Hela landet",
+    "method": "Annonsen räknas i det län som anges i annonsen. Filen har alla {count} veckor.",
+    "file": "Nya annonser per län och vecka (CSV)"
+  },
+  "occupations": {
+    "heading": "Yrken med flest nya annonser",
+    "nationalHeading": "Hela landet",
+    "regionsHeading": "Per län",
+    "empty": "Det finns inga yrken att visa för perioden.",
+    "method": "Yrkena är Arbetsförmedlingens yrkesgrupper. Varje lista har högst tio, och bara yrken med minst 10 nya annonser under perioden. Länkarna går till annonserna som är öppna nu, så antalet där är ett annat.",
+    "file": "Nya annonser per län och yrke (CSV)"
+  },
+  "remote": {
+    "heading": "Andel distansjobb",
+    "headline": "av de nya annonserna {week}, {dates}, gällde distansjobb: {remote} av {total}.",
+    "period": "För {period} var andelen {share}.",
+    "belowThreshold": "färre än 10 annonser",
+    "method": "Andelen av de nya annonserna i hela landet som Arbetsförmedlingen har märkt som distansjobb.",
+    "file": "Andel distansjobb per vecka (CSV)"
+  },
+  "about": {
+    "heading": "Så räknar vi",
+    "items": {
+      "ad": {
+        "term": "Ny annons",
+        "text": "En annons som publicerades i Platsbanken under veckan. En annons är inte en tjänst: den kan gälla flera."
+      },
+      "weeks": {
+        "term": "Veckor",
+        "text": "Måndag till söndag, svensk tid. Sidan visar {count} hela veckor. Perioden är de {periodCount} sista av dem, {period}."
+      },
+      "revised": {
+        "term": "Ändringar",
+        "text": "Siffrorna räknas om varje natt. En tidigare vecka kan ändras lite när källan ändrar en annons publiceringsdatum."
+      },
+      "small": {
+        "term": "Små antal",
+        "text": "Ett antal under 10 skrivs ”färre än 10”. ”Visas inte” är ett antal på minst 10 som döljs så att ett litet antal inte går att räkna ut från en summa."
+      },
+      "employers": {
+        "term": "Arbetsgivare",
+        "text": "Inget räknas per arbetsgivare."
+      },
+      "code": {
+        "term": "Uträkning",
+        "text": "Ett program räknar fram siffrorna, aldrig AI. <query>Se frågan som räknar fram dem</query>."
+      },
+      "source": {
+        "term": "Källa",
+        "text": "<source>Platsbanken</source> hos Arbetsförmedlingen, hämtad genom JobTechs öppna API."
+      }
+    }
+  },
+  "use": {
+    "heading": "Använd siffrorna",
+    "terms": "Du får använda siffrorna fritt om du anger Jobbliggaren som källa (<license>CC BY 4.0</license>).",
+    "citeLabel": "Skriv källan så här:",
+    "cite": "Källa: Jobbliggaren, jobbliggaren.se/insikter"
+  }
+}

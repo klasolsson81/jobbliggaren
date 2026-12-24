@@ -7,7 +7,7 @@ import svPublicJob from "../../../messages/sv/publicjob.json";
 
 /**
  * Fitness functions for the anonymous job-ad surface's route group (ADR 0165, ADR 0176): the public job page and its
- * states, and the public catalogue. Derived from the filesystem.
+ * states, the public lists, and the page of job market figures (#2485). Derived from the filesystem.
  *
  * What these protect is what a Server Component page cannot recover once it has started to stream: a
  * `loading.tsx` or a Suspense boundary above a `notFound()` or a thrown error commits a 200 first, so the
@@ -45,6 +45,13 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad-filters.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-list.tsx"),
   resolve(SRC, "components/job-ads/strip-bounce-marker.tsx"),
+  resolve(SRC, "components/insights/job-market-insights-view.tsx"),
+  resolve(SRC, "components/insights/occupation-list.tsx"),
+  resolve(SRC, "components/insights/week-chart.tsx"),
+  resolve(SRC, "lib/api/job-market-insights.ts"),
+  resolve(SRC, "lib/insights/insights-csv-response.ts"),
+  resolve(SRC, "lib/insights/insights-dataset-json-ld.ts"),
+  resolve(SRC, "lib/insights/insights-urls.ts"),
   resolve(SRC, "lib/api/public-job-ad.ts"),
   resolve(SRC, "lib/api/public-job-ad-catalogue.ts"),
   resolve(SRC, "lib/api/public-job-ad-probe.ts"),
@@ -66,6 +73,7 @@ describe("(public-job) route group", () => {
   it("finds the group's pages (the derivation is not vacuous)", () => {
     const pages = groupFiles.map((f) => toPosix(relative(GROUP, f))).filter((f) => f.endsWith("/page.tsx"));
     expect(pages.sort()).toEqual([
+      "insikter/page.tsx",
       "junior/page.tsx",
       "lediga-jobb/page.tsx",
       "publik/borttagen/page.tsx",
@@ -82,11 +90,16 @@ describe("(public-job) route group", () => {
     expect(PUBLIC_SURFACE.filter((f) => /<Suspense\b|from "react".*\bSuspense\b/.test(read(f)))).toEqual([]);
   });
 
-  it("never renders ad text as HTML; the JobPosting data block goes through JsonLdScript alone (ADR 0171)", () => {
+  it("never renders ad text as HTML; the JobPosting and Dataset blocks go through JsonLdScript alone (ADR 0171)", () => {
     expect(PUBLIC_SURFACE.filter((f) => read(f).includes("dangerouslySetInnerHTML"))).toEqual([]);
     const withJsonLd = PUBLIC_SURFACE.filter((f) => /ld\+json|JsonLdScript/.test(read(f))).map((f) => toPosix(relative(SRC, f)));
-    expect(withJsonLd).toEqual(["components/job-ads/public-job-ad.tsx"]);
-    expect(read(resolve(SRC, "components/job-ads/public-job-ad.tsx"))).toMatch(/import \{ JsonLdScript \} from "@\/components\/seo\/json-ld-script"/);
+    expect(withJsonLd).toEqual([
+      "components/job-ads/public-job-ad.tsx",
+      "components/insights/job-market-insights-view.tsx",
+    ]);
+    for (const file of withJsonLd) {
+      expect(read(resolve(SRC, file)), file).toMatch(/import \{ JsonLdScript \} from "@\/components\/seo\/json-ld-script"/);
+    }
   });
 
   it("builds the JobPosting from the DTO alone: no clock, no status, no fetch, no request state (ADR 0171)", () => {
@@ -156,6 +169,12 @@ describe("(public-job) route group", () => {
     const segmentNotFound = read(resolve(GROUP, "junior/not-found.tsx"));
     expect(segmentNotFound).not.toMatch(/from "next\/link"/);
     expect(segmentNotFound).not.toMatch(/getPublicJuniorItJobAds|fetch\(/);
+  });
+
+  it("renders the job market figures on the server alone, with plain anchors (#2485)", () => {
+    for (const file of ["job-market-insights-view.tsx", "occupation-list.tsx", "week-chart.tsx"]) {
+      expect(read(resolve(SRC, "components/insights", file)), file).not.toMatch(/["']use client["']|from "next\/link"/);
+    }
   });
 
   it("logs nothing on the page's own path: no console call carries an ad's title, company or description", () => {

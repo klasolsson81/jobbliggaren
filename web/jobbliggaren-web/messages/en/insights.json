@@ -1,0 +1,100 @@
+{
+  "meta": {
+    "title": "The job market in figures: new ads per week, county and occupation",
+    "description": "New job ads in Platsbanken per week, county and occupation, and the share of remote jobs. Each figure has its method, period, source and a CSV file to download."
+  },
+  "title": "The job market in figures",
+  "lede": "New ads in Platsbanken per week, county and occupation.",
+  "scope": "The figures cover {weeks}, {dates}. They were computed on {date} at {time}.",
+  "contents": "On this page",
+  "week": "week {week}",
+  "weekWithYear": "week {week} of {year}",
+  "weekSpan": "{from} to {to}",
+  "weekSpanSameYear": "weeks {from} to {to}",
+  "weekShort": "w. {week}",
+  "cell": {
+    "belowThreshold": "fewer than 10",
+    "withheld": "not shown",
+    "noChange": "cannot be worked out"
+  },
+  "facts": {
+    "period": "Period",
+    "source": "Source",
+    "sourceName": "Platsbanken, Arbetsförmedlingen",
+    "periodValue": "{weeks}, {dates}",
+    "file": "Download"
+  },
+  "weekly": {
+    "heading": "New ads per week",
+    "headline": "new ads in the whole country in {week}, {dates}.",
+    "change": "{direction, select, more {That is {difference} more than {previous}.} fewer {That is {difference} fewer than {previous}.} other {That is as many as {previous}.}}",
+    "method": "The number of ads published each week in the whole country. One ad can hold several positions, so this is not the number of vacancies.",
+    "file": "New ads per week (CSV)"
+  },
+  "regions": {
+    "heading": "New ads per county",
+    "caption": "New ads per county in {week}, the change from {previous} and the total for {period}",
+    "region": "County",
+    "change": "Change",
+    "changeFrom": "from {previous}",
+    "unspecified": "No county given",
+    "national": "Whole country",
+    "method": "The ad is counted in the county it names. The file has all {count} weeks.",
+    "file": "New ads per county and week (CSV)"
+  },
+  "occupations": {
+    "heading": "Occupations with the most new ads",
+    "nationalHeading": "Whole country",
+    "regionsHeading": "Per county",
+    "empty": "There are no occupations to show for the period.",
+    "method": "The occupations are Arbetsförmedlingen's occupation groups. Each list has at most ten, and only occupations with at least 10 new ads in the period. The links go to the ads that are open now, so the number there is a different one.",
+    "file": "New ads per county and occupation (CSV)"
+  },
+  "remote": {
+    "heading": "Share of remote jobs",
+    "headline": "of the new ads in {week}, {dates}, were for remote jobs: {remote} of {total}.",
+    "period": "For {period} the share was {share}.",
+    "belowThreshold": "fewer than 10 ads",
+    "method": "The share of the new ads in the whole country that Arbetsförmedlingen has marked as remote.",
+    "file": "Share of remote jobs per week (CSV)"
+  },
+  "about": {
+    "heading": "How we count",
+    "items": {
+      "ad": {
+        "term": "New ad",
+        "text": "An ad published in Platsbanken during the week. An ad is not a position: it can hold several."
+      },
+      "weeks": {
+        "term": "Weeks",
+        "text": "Monday to Sunday, Swedish time. The page shows {count} complete weeks. The period is the last {periodCount} of them, {period}."
+      },
+      "revised": {
+        "term": "Changes",
+        "text": "The figures are recomputed every night. A past week can change a little when the source changes an ad's publication date."
+      },
+      "small": {
+        "term": "Small numbers",
+        "text": "A number under 10 reads “fewer than 10”. “Not shown” is a number of at least 10 that is hidden so that a small number cannot be worked out from a total."
+      },
+      "employers": {
+        "term": "Employers",
+        "text": "Nothing is counted per employer."
+      },
+      "code": {
+        "term": "Computation",
+        "text": "A program computes the figures, never AI. <query>See the query behind them</query>."
+      },
+      "source": {
+        "term": "Source",
+        "text": "<source>Platsbanken</source> at Arbetsförmedlingen, fetched through JobTech's open API."
+      }
+    }
+  },
+  "use": {
+    "heading": "Use the figures",
+    "terms": "You may use the figures freely if you name Jobbliggaren as the source (<license>CC BY 4.0</license>).",
+    "citeLabel": "Write the source like this:",
+    "cite": "Source: Jobbliggaren, jobbliggaren.se/insikter"
+  }
+}

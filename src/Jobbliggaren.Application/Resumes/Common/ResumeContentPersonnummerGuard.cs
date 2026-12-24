@@ -42,16 +42,22 @@ internal static class ResumeContentPersonnummerGuard
     /// (distinct from the parse-gate's <c>ParsedResume.PersonnummerMustBeRemoved</c>) so telemetry
     /// can tell the write-content guard from the parse gate; the user message is identical.
     /// </summary>
-    public static Result Check(ResumeContentDto content)
-    {
-        var scanCopy = PersonnummerTextNormalizer.Normalize(CollectFreeText(content), PersonnummerGapProfile.ExtractedDocumentText);
-        var outcome = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan(scanCopy));
-
-        return outcome.Found
+    public static Result Check(ResumeContentDto content) =>
+        Scan(content).Found
             ? Result.Failure(DomainError.Validation(
                 "Resume.PersonnummerMustBeRemoved",
                 "Ta bort personnummer ur CV:t innan det kan användas."))
             : Result.Success();
+
+    /// <summary>
+    /// The outcome <see cref="Check"/> decides on: today's scan over every free-text field of
+    /// <paramref name="content"/>, as count and kinds only. <paramref name="foundInFileName"/> is
+    /// carried through unchanged, because a file name is not part of the content.
+    /// </summary>
+    public static PersonnummerScanOutcome Scan(ResumeContentDto content, bool foundInFileName = false)
+    {
+        var scanCopy = PersonnummerTextNormalizer.Normalize(CollectFreeText(content), PersonnummerGapProfile.ExtractedDocumentText);
+        return PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan(scanCopy), foundInFileName);
     }
 
     /// <summary>

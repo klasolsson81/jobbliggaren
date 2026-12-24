@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.Resumes.Queries;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
@@ -137,8 +138,7 @@ internal static class AutoPromoteGate
         // structured entries; one the Domain cannot build is kept word for word under its own heading,
         // unless moving it would empty its kind. It runs before the mapper (a content decision, not a
         // projection) and before the DQ6 guard below, so the guard scans the moved text too.
-        var offered = AutoPromoteEntryRouter.Route(parsed.Content);
-        var dto = AutoPromoteContentMapper.ToContentDto(offered);
+        var dto = Compose(parsed);
 
         // DQ6 on the COMPOSED content (arch-tripwire-required for every CreateFromParsed
         // caller — the tripwire's walk is transitive within the Application module, so the
@@ -164,6 +164,34 @@ internal static class AutoPromoteGate
                 AutoPromoteBlockReason.IncompleteContent, DomainErrorCode: created.Error.Code)
             : new AutoPromoteGateVerdict.Promotable(created.Value);
     }
+
+    /// <summary>
+    /// What this gate's two artifact arms know about a personnummer in <paramref name="parsed"/>:
+    /// the scan outcome stored at import, or else today's scan of the content a promote would
+    /// compose. The staging review's B4 reads this (#1811), so its row never passes a parse that
+    /// <see cref="Evaluate"/> blocks on <see cref="AutoPromoteBlockReason.PersonnummerPresent"/>
+    /// for the artifact itself. The label arm is left out: a label belongs to a submission.
+    ///
+    /// <para>The stored outcome wins when it is flagged, because its count covers text the
+    /// composed content does not carry (a DOCX's other stories, the whole raw extraction).</para>
+    /// </summary>
+    public static PersonnummerScanOutcome PersonnummerOutcome(ParsedResume parsed)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+
+        if (parsed.Personnummer.Found)
+        {
+            return parsed.Personnummer;
+        }
+
+        var composed = ResumeContentPersonnummerGuard.Scan(Compose(parsed), parsed.Personnummer.FoundInFileName);
+        return composed.Found ? composed : parsed.Personnummer;
+    }
+
+    // The content a promote offers the aggregate. One definition, so the DQ6 arm and
+    // PersonnummerOutcome scan the same text.
+    private static ResumeContentDto Compose(ParsedResume parsed) =>
+        AutoPromoteContentMapper.ToContentDto(AutoPromoteEntryRouter.Route(parsed.Content));
 }
 
 /// <summary>

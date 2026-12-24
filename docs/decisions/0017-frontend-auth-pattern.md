@@ -343,10 +343,15 @@ page ends on its route error surface instead of the control's own signed-out tex
 - **A cookieless `GET` or `HEAD`** is still answered with the login redirect.
 - **Any other method passes through.** The expired-session branch has held this rule since #1893.
 
-**What carries the gate for those requests.** The proxy's check was never the authorization. Every Server Action that calls the
-backend as the user authorizes itself: it reads the session cookie, answers with its signed-out outcome when there is none, and
-the backend validates the bearer token on every call. The others store a display choice in a cookie of the caller's own. An
-anonymous action POST could already reach every action through any public page (ADR 0165 D1), so no action becomes reachable
-that was not. A POST that renders a page meets the layout's `getServerSession()`, point 5's second layer.
+**What carries the gate for those requests.** The proxy's check was never the authorization: it sees that a session cookie is
+present, not that it is valid, and a POST with any cookie value already passed. Every Server Action that calls the backend as
+the user authorizes itself: it reads the session cookie, answers with its signed-out outcome when there is none, and the
+backend validates the bearer token on every call. A POST that renders a page meets the `getServerSession()` of the layout, and
+of each page that reads user data; the page's own check is the one that holds when a forged router state skips the layout.
+
+**A correction to ADR 0165 D1**, which says that an anonymous action POST already reaches every action through any public page.
+Next forwards an action the page does not have to the first page that has it, by a request of its own that passes this proxy.
+Where that page was protected, the redirect stopped a cookieless caller. It no longer does, and by the paragraph above no
+protection is lost (`security-auditor`, read from the source and the build's manifest).
 
 Additive amendment; no text above this block was edited.

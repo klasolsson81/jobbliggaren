@@ -1,5 +1,7 @@
+using System.Reflection;
 using Jobbliggaren.Application.CompanyWatches.Queries.ResolveOccupationDivisions;
 using Jobbliggaren.Application.JobAds.Queries.SearchOccupations;
+using Jobbliggaren.Infrastructure.Resumes.Import;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using NetArchTest.Rules;
 using Shouldly;
@@ -27,6 +29,9 @@ public class OccupationSearchLayerTests
 {
     private const string TaxonomyNamespace = "Jobbliggaren.Infrastructure.Taxonomy";
 
+    private const BindingFlags AnyInstanceConstructor =
+        BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+
     private static readonly System.Reflection.Assembly Application =
         typeof(Jobbliggaren.Application.AssemblyMarker).Assembly;
 
@@ -48,7 +53,10 @@ public class OccupationSearchLayerTests
     [Fact]
     public void The_index_the_rule_and_the_searcher_are_internal_to_Infrastructure()
     {
-        Type[] types = [typeof(OccupationNameIndex), typeof(OccupationSearchRule), typeof(OccupationSearcher)];
+        Type[] types =
+        [
+            typeof(OccupationNameIndex), typeof(OccupationWords), typeof(OccupationSearchRule), typeof(OccupationSearcher),
+        ];
 
         types.ShouldAllBe(t => t.Assembly == Infrastructure && t.Namespace == TaxonomyNamespace);
         types.Where(t => t.IsPublic).Select(t => t.FullName).ShouldBeEmpty();
@@ -65,6 +73,23 @@ public class OccupationSearchLayerTests
         dependents.ShouldBe([typeof(OccupationNameIndex)]);
     }
 
+    // The search and the CV proposal read the words the index resolved, with their refusals. A type that read
+    // the words itself would have to repeat both.
+    [Fact]
+    public void The_words_have_one_reader_the_shared_index_beside_what_loads_and_registers_them()
+    {
+        OutermostTypesDependingOn(Types.InAssembly(Infrastructure), $"{TaxonomyNamespace}.OccupationWordsLoader")
+            .Where(t => t != typeof(OccupationWordsLoader))
+            .ShouldBe([typeof(CvImportChainRegistration)]);
+
+        typeof(OccupationNameIndex).GetConstructors().ShouldHaveSingleItem()
+            .GetParameters().Select(p => p.ParameterType).ShouldContain(typeof(OccupationWords));
+        Infrastructure.GetTypes()
+            .Where(t => t.GetConstructors(AnyInstanceConstructor)
+                .Any(c => c.GetParameters().Any(p => p.ParameterType == typeof(OccupationWords))))
+            .ShouldBe([typeof(OccupationNameIndex)]);
+    }
+
     [Theory]
     [InlineData("Microsoft.Extensions.Logging")]
     [InlineData("System.Net.Http")]
@@ -74,6 +99,8 @@ public class OccupationSearchLayerTests
         [
             typeof(OccupationNameIndex), typeof(OccupationSearchRule), typeof(OccupationSearcher),
             typeof(OccupationCodeDeriver), typeof(OccupationNameHeadRule), typeof(OccupationNameHeadRuleLoader),
+            typeof(OccupationWords), typeof(OccupationWordsLoader),
+            typeof(OccupationTitleForm), typeof(OccupationTitleFormLoader),
             typeof(SearchOccupationsQueryHandler), typeof(ResolveOccupationDivisionsQueryHandler),
         ];
 

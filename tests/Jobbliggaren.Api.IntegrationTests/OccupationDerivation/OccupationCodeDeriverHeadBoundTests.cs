@@ -64,9 +64,11 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
 
     private OccupationCodeDeriver NewDeriver() =>
         new(
-            new OccupationNameIndex(new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>())),
+            new OccupationNameIndex(
+                new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()), OccupationWordsLoader.Load()),
             NewAnalyzer(),
-            OccupationNameHeadRuleLoader.Load());
+            OccupationNameHeadRuleLoader.Load(),
+            OccupationTitleFormLoader.Load());
 
     private string GroupOf(string occupationName)
     {
@@ -140,7 +142,7 @@ public sealed class OccupationCodeDeriverHeadBoundTests : IAsyncLifetime
     [InlineData("Koordinator", "Koordinator: kultur, media, film, dataspel")]
     [InlineData("Skötare", "Skötare (inom psykiatrisk vård)")]
     [InlineData("Lärare i grundskolan", "Lärare i grundskolan, årskurs 1-6")]
-    [InlineData("Länsantikvarie", "Länsantikvarie/1:e antikvarie")]
+    [InlineData("Länsantikvarie i Exempellän", "Länsantikvarie/1:e antikvarie")]
     [InlineData("Lärare grundskolan", "Lärare i grundskolan, årskurs 1-6")]
     [InlineData("sjuksköterskor", "Sjuksköterska, grundutbildad")]
     public async Task AFieldThatHoldsAWholeHeadOfTheName_ReachesTheNamesGroupThroughTheStemmedPass(

@@ -1,0 +1,101 @@
+{
+  "meta": {
+    "title": "The job market in figures: new ads per week, county and occupation",
+    "description": "New job ads in Platsbanken per week, county and occupation, and the share of remote jobs. Each figure has its method, period, source and a CSV file to download."
+  },
+  "title": "The job market in figures",
+  "lede": "New ads in Platsbanken per week, county and occupation.",
+  "scope": "The page shows {weeks}, {dates}. The figures were computed on {date} at {time}.",
+  "contents": "On this page",
+  "week": "week {week}",
+  "weekWithYear": "week {week} of {year}",
+  "weekSpan": "{from} to {to}",
+  "weekSpanSameYear": "weeks {from} to {to}",
+  "weekShort": "w. {week}",
+  "cell": {
+    "belowThreshold": "fewer than 10",
+    "withheld": "not shown",
+    "noChange": "cannot be worked out"
+  },
+  "facts": {
+    "period": "Period",
+    "source": "Source",
+    "sourceName": "Platsbanken, Arbetsförmedlingen",
+    "periodValue": "{weeks}, {dates}",
+    "file": "Download",
+    "license": "CC BY 4.0"
+  },
+  "weekly": {
+    "heading": "New ads per week",
+    "headline": "new ads in the whole country in {week}, {dates}.",
+    "change": "{direction, select, more {That is {difference} more than {previous}.} fewer {That is {difference} fewer than {previous}.} other {That is as many as {previous}.}}",
+    "method": "The number of ads published each week in the whole country. One ad can hold several positions, so this is not the number of vacancies.",
+    "file": "New ads per week (CSV)"
+  },
+  "regions": {
+    "heading": "New ads per county",
+    "caption": "New ads per county in {week}, the change from {previous} and the total for {period}",
+    "region": "County",
+    "change": "Change",
+    "changeFrom": "from {previous}",
+    "unspecified": "No county given",
+    "national": "Whole country",
+    "method": "The ad is counted in the county it names. The file has all {count} weeks: {weeks}, {dates}.",
+    "file": "New ads per county and week (CSV)",
+    "hidden": "“Not shown” and “–” mean that a figure is hidden, so that a number under 10 cannot be worked out.",
+    "period": "{week} ({weekDates}) and {weeks} ({dates})"
+  },
+  "occupations": {
+    "heading": "Occupations with the most new ads",
+    "nationalHeading": "Whole country",
+    "regionsHeading": "Per county",
+    "empty": "No occupation had at least 10 new ads in the period.",
+    "method": "The occupations are Arbetsförmedlingen's occupation groups. Each list has at most ten, and only occupations with at least 10 new ads in the period. The links go to the ads that are open now, so the number there is a different one.",
+    "file": "New ads per county and occupation (CSV)",
+    "period": "New ads in {weeks}, {dates}."
+  },
+  "remote": {
+    "heading": "Share of remote jobs",
+    "headline": "of the new ads in {week}, {dates}, were for remote jobs: {remote} of {total}.",
+    "period": "For {period} the share was {share}.",
+    "belowThreshold": "fewer than 10 ads",
+    "method": "The share of the new ads in the whole country that Arbetsförmedlingen has marked as remote.",
+    "file": "Share of remote jobs per week (CSV)"
+  },
+  "about": {
+    "heading": "How we count",
+    "items": {
+      "ad": {
+        "term": "New ad",
+        "text": "An ad published in Platsbanken during the week."
+      },
+      "weeks": {
+        "term": "Weeks",
+        "text": "Monday to Sunday, Swedish time. The weekly figures cover {count} complete weeks. Counties and occupations are totals for fixed periods of {periodCount} weeks, and the page shows the newest one that has ended: {period}."
+      },
+      "revised": {
+        "term": "Changes",
+        "text": "The figures are recomputed every night. A past week can change a little when the source changes an ad's publication date."
+      },
+      "small": {
+        "term": "Small numbers",
+        "text": "A number under 10 reads “fewer than 10”. Sometimes a larger number is hidden too, and then it reads “not shown”."
+      },
+      "code": {
+        "term": "Computation",
+        "text": "The figures are computed with a database query. <query>See how it is written (GitHub)</query>."
+      },
+      "source": {
+        "term": "Source",
+        "text": "<source>Platsbanken</source> at Arbetsförmedlingen, fetched through JobTech's open API."
+      }
+    }
+  },
+  "use": {
+    "heading": "Use the figures",
+    "terms": "You may use the figures, commercially too, if you name the source (<license>CC BY 4.0</license>).",
+    "scope": "The licence covers the figures on this page, not the ads or Jobbliggaren's code. Name the source like this:",
+    "cite": "Source: Jobbliggaren, based on ads from Platsbanken. jobbliggaren.se/insikter, {date}. CC BY 4.0."
+  },
+  "csvUnavailable": "The file could not be fetched. Try again in a moment."
+}

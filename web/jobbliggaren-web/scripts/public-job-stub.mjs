@@ -17,8 +17,9 @@
  * in a mode too: five rows under the listed ad and none under the one without a kommun, the budget, an outage, a row
  * with a member beyond the six, or an answer held past the web's 2-second timeout. It answers the open junior IT list
  * (ADR 0186, #2297) in a mode too: three pages of rows with the box's number of options on each axis, filtered by
- * kommun, a known kommun with no ad, an unknown value (the API's 404), an empty list, the budget or an outage. Any other
- * path is a 401.
+ * kommun, a known kommun with no ad, an unknown value (the API's 404), an empty list, the budget or an outage. It answers
+ * the job market figures and their CSV files (#2485) in a mode too: realistic made-up figures, nothing computed (the API's
+ * 503), or an outage. Any other path is a 401.
  */
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -354,6 +355,111 @@ function answerJunior(url, send) {
   }
 }
 
+/**
+ * The job market figures (#2485), made up at a realistic size: about 12 000 new ads a week, every län and ten groups in
+ * each, by the taxonomy's names. Gotland shows the hidden states: a week under 10 and the larger week hidden with it, and
+ * few occupations; Jämtland has no occupation to show. One group has no public filter, so its row carries no link.
+ */
+const exactCell = (value) => ({ state: "exact", value });
+const isoDay = (start, days) => new Date(Date.parse(start) + days * 86_400_000).toISOString().slice(0, 10);
+const REGION_ADS = {
+  "Stockholms län": 3150, "Västra Götalands län": 2080, "Skåne län": 1490, "Uppsala län": 520, "Östergötlands län": 540,
+  "Jönköpings län": 430, "Kronobergs län": 260, "Kalmar län": 270, "Gotlands län": 60, "Blekinge län": 160,
+  "Hallands län": 380, "Värmlands län": 310, "Örebro län": 360, "Västmanlands län": 330, "Dalarnas län": 350,
+  "Gävleborgs län": 330, "Västernorrlands län": 280, "Jämtlands län": 170, "Västerbottens län": 340,
+  "Norrbottens län": 370, "Södermanlands län": 300,
+};
+const WEEK_SHAPE = [1.02, 1.05, 1.04, 0.99, 0.93, 1.01, 1.06, 1.03, 1.0, 0.97, 0.9, 0.71];
+const BIG_GROUPS = [
+  "Grundutbildade sjuksköterskor", "Företagssäljare", "Städare", "Mjukvaru- och systemutvecklare m.fl.",
+  "Undersköterskor, hemtjänst, hemsjukvård, äldreboende och habilitering", "Vårdbiträden", "Lager- och terminalpersonal",
+  "Restaurang- och köksbiträden m.fl.", "Grundskollärare",
+];
+const ALL_GROUPS = uniqueById(TAXONOMY.occupationFields.flatMap((f) => f.occupationGroups));
+const TOP_GROUPS = [
+  ...BIG_GROUPS.map((label) => ALL_GROUPS.find((g) => g.label === label)).filter((g) => g !== undefined),
+  ...ALL_GROUPS.filter((g) => !BIG_GROUPS.includes(g.label) && !WITHHELD_GROUPS.includes(g.conceptId)),
+].slice(0, 9);
+TOP_GROUPS.push(ALL_GROUPS.find((g) => g.conceptId === WITHHELD_GROUPS[0]));
+const topGroups = (periodAds, howMany = 10) =>
+  TOP_GROUPS.slice(0, howMany).map((group, i) => ({
+    conceptId: group.conceptId,
+    name: group.label,
+    newAds: Math.max(10, Math.round(periodAds * (0.062 - i * 0.0045))),
+    hasPublicFilter: !WITHHELD_GROUPS.includes(group.conceptId),
+  }));
+// The period is a fixed block of four weeks, so it can end before the newest week: here two weeks before.
+const PERIOD_FIRST = 6;
+const inPeriod = (values) => values.slice(PERIOD_FIRST, PERIOD_FIRST + 4).reduce((sum, value) => sum + value, 0);
+
+function jobMarketInsights() {
+  const weeks = WEEK_SHAPE.map((_, i) => ({
+    isoYear: 2026,
+    isoWeek: 40 + i,
+    startDate: isoDay("2026-09-28", i * 7),
+    endDate: isoDay("2026-09-28", i * 7 + 6),
+  }));
+  const counts = (size, seed) => WEEK_SHAPE.map((shape, i) => Math.round(size * shape * (1 + (((seed + i) * 7) % 11) / 100)));
+  const unspecified = counts(210, 3);
+  const national = [...unspecified];
+  const regions = TAXONOMY.regions
+    .filter(({ label }) => label in REGION_ADS)
+    .sort((a, b) => a.label.localeCompare(b.label, "sv"))
+    .map(({ conceptId, label }, seed) => {
+      const weekly = counts(REGION_ADS[label], seed);
+      weekly.forEach((value, i) => (national[i] += value));
+      const cells = weekly.map(exactCell);
+      if (label === "Gotlands län") {
+        cells[11] = { state: "belowThreshold" };
+        cells[10] = { state: "withheld" };
+      }
+      return {
+        conceptId,
+        name: label,
+        weekly: cells,
+        period: label === "Gotlands län" ? { state: "withheld" } : exactCell(inPeriod(weekly)),
+        topOccupationGroups:
+          label === "Jämtlands län" ? [] : topGroups(inPeriod(weekly), label === "Gotlands län" ? 3 : 10),
+      };
+    });
+  // With one län under 10, another cell of the same week is hidden, or the sum would give it away.
+  const unspecifiedCells = unspecified.map(exactCell);
+  unspecifiedCells[11] = { state: "withheld" };
+  const remote = national.map((value, i) => Math.round(value * (0.041 + ((i * 5) % 7) / 1000)));
+  return {
+    computedAt: "2026-12-24T03:40:12Z",
+    weeks,
+    period: { startDate: weeks[PERIOD_FIRST].startDate, endDate: weeks[PERIOD_FIRST + 3].endDate, weekCount: 4 },
+    national: {
+      weekly: national.map((value, i) => ({ newAds: exactCell(value), remoteAds: exactCell(remote[i]) })),
+      period: { newAds: exactCell(inPeriod(national)), remoteAds: exactCell(inPeriod(remote)) },
+      topOccupationGroups: topGroups(inPeriod(national)),
+    },
+    regions,
+    unspecifiedRegion: { weekly: unspecifiedCells, period: { state: "withheld" } },
+  };
+}
+export const INSIGHTS = jobMarketInsights();
+/** Bytes a decoder would change: a BOM, CRLF line ends and a letter outside ASCII. */
+export const INSIGHTS_CSV = Buffer.from("\uFEFFvecka;län;nya annonser\r\n2026-W51;Skåne län;1234\r\n", "utf8");
+export const INSIGHTS_CSV_FIGURES = {
+  "nya-annonser-per-vecka.csv": "new-ads-by-week",
+  "nya-annonser-per-lan.csv": "new-ads-by-region-and-week",
+  "nya-annonser-per-yrke.csv": "new-ads-by-region-and-occupation-group",
+  "andel-distansjobb.csv": "remote-share-by-week",
+};
+/** How the stub answers the job market figures and their files, and with which; the checks reset the mode to "ok". */
+export const insights = { mode: "ok", answer: INSIGHTS };
+
+function answerInsights(url, res, send) {
+  if (insights.mode === "unavailable") return send(503, "", { "retry-after": "60" });
+  if (insights.mode !== "ok") return send(500, "{}");
+  if (url.pathname === "/api/v1/insights/job-market") return send(200, JSON.stringify(insights.answer));
+  const figure = url.pathname.slice("/api/v1/insights/job-market/csv/".length);
+  if (!Object.values(INSIGHTS_CSV_FIGURES).includes(figure)) return send(404, "{}");
+  return res.writeHead(200, { "content-type": "text/csv; charset=utf-8" }).end(INSIGHTS_CSV);
+}
+
 export function stubHandler(req, res) {
   seen.push({ method: req.method, path: req.url, headers: { ...req.headers } });
 
@@ -369,6 +475,9 @@ export function stubHandler(req, res) {
   }
   if (url.pathname === "/api/v1/public/job-ads/junior") {
     return answerJunior(url, send);
+  }
+  if (url.pathname.startsWith("/api/v1/insights/job-market")) {
+    return answerInsights(url, res, send);
   }
   const relatedMatch = /^\/api\/v1\/public\/job-ads\/([0-9a-f-]{36})\/related$/.exec(url.pathname);
   if (relatedMatch !== null) {

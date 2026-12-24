@@ -53,6 +53,12 @@ vi.mock("@/lib/api/public-job-ad-catalogue", () => ({
   }),
 }));
 
+// `/insikter` is indexable whenever its figures can be read (#2485).
+vi.mock("@/lib/api/job-market-insights", async () => {
+  const { jobMarketInsightsFixture } = await import("@/test/fixtures/job-market-insights");
+  return { getJobMarketInsights: async () => ({ kind: "ok", insights: jobMarketInsightsFixture() }) };
+});
+
 type PageModule = {
   generateMetadata?: (props: { searchParams: Promise<Record<string, string>> }) => Promise<Metadata>;
 };

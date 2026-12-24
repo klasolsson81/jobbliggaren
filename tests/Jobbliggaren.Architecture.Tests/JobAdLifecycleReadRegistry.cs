@@ -308,6 +308,10 @@ public static class JobAdLifecycleReadRegistry
             ["Jobbliggaren.Application.Admin.JuniorJobAds.Commands.DecideJuniorJobAd.DecideJuniorJobAdCommandHandler.Handle"] =
                 One(Active(".Where(JobAdPublication.IsListed(now)).Where(group in enabled fields) inside the assessment load's "
                     + "EXISTS — only a listed ad in an enabled field can be decided (ADR 0187); the ad itself is not loaded.")),
+            ["Jobbliggaren.Application.Matching.Queries.NewMatchSet.MatchesWhoseAdLeftActive"] =
+                One(Active("ADR 0208 - the Active ad ids whose COMPLEMENT EndedAdMatchRetentionJob deletes from "
+                    + "user_job_ad_matches: positive polarity (j.Status == Active), so an Archived or Erased ad and any "
+                    + "later status are included; no job_ads row is written.")),
             ["Jobbliggaren.Application.Matching.Queries.NewMatchSet.Matches"] =
                 One(Active("join JobAds where j.Status == Active — the single definition of the user's new "
                     + "matches, shared by the uncapped new-match count (#913 B3 witness), the notification "

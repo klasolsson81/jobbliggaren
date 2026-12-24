@@ -106,6 +106,9 @@ builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.DigestDispatchWorker>();
 // Marks a match notice left Queued past the threshold as Failed, without re-sending it.
 builder.Services.AddScoped<Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper.StrandedMatchReaperJob>();
 builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.StrandedMatchReaperWorker>();
+// Deletes the stored matches whose ad has ended (GDPR Art. 5(1)(e), ADR 0208).
+builder.Services.AddScoped<Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention.EndedAdMatchRetentionJob>();
+builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.EndedAdMatchRetentionWorker>();
 // Deletes parsed CVs left in staging past their retention (GDPR Art. 5(1)(e)) with one
 // set-based delete that needs no encryption key.
 builder.Services.AddScoped<Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention.ParsedResumeRetentionJob>();

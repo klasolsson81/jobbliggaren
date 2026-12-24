@@ -87,8 +87,8 @@ const SIGNED_COMPANY_WATCHES: ReadonlyArray<{ key: string; sv: string; en: strin
   {
     // #2138 (ADR 0208)
     key: "privacy.sections.9.list.12",
-    sv: "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. En annons som inte längre är aktiv visas inte i listan, men matchningen finns kvar lika länge. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket och när du senast återkallade det sparas så länge ditt konto finns.",
-    en: "Saved matches. The job ads we have saved for you in My matches are kept until you turn off the watch for new job ads or until your account is deleted in accordance with the points above. A job ad that is no longer active is not shown in the list, but the match is kept for just as long. If you turn the watch off, all matches are deleted immediately. When you gave the consent and when you last withdrew it are kept for as long as your account exists.",
+    sv: "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar så länge de är aktiva, men längst tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. När en annons inte längre är aktiv visas den inte i listan, och matchningen raderas automatiskt, oftast natten efter och senast inom en vecka. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket och när du senast återkallade det sparas så länge ditt konto finns.",
+    en: "Saved matches. The job ads we have saved for you in My matches are kept for as long as they are active, but no longer than until you turn off the watch for new job ads or until your account is deleted in accordance with the points above. When a job ad is no longer active it is not shown in the list, and the match is deleted automatically, usually the following night and within a week at the latest. If you turn the watch off, all matches are deleted immediately. When you gave the consent and when you last withdrew it are kept for as long as your account exists.",
   },
 ];
 

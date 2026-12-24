@@ -190,14 +190,31 @@ internal sealed partial class C4PerspectiveRule : ICriterionRule
 // NotAssessed with the asset-authored civic reason (parity A5/C1). Restoring a genuine
 // assessment needs function-word sentence-level detection + a rubric minor bump (forward-note).
 
-/// <summary>C6 Förkortningar förklarade (Low) — few unexplained acronyms.</summary>
+/// <summary>
+/// C6 Förkortningar förklarade (Low): few acronyms that are not written out. An acronym is written
+/// out when a parenthesis beside it pairs it with its own long form, in either order:
+/// "Key Performance Indicator (KPI)" or "KPI (Key Performance Indicator)" (#2089).
+/// </summary>
 internal sealed partial class C6AbbreviationsRule : ICriterionRule
 {
     public string CriterionId => "C6";
 
-    // 2–5 consecutive uppercase letters = a candidate acronym (AB, KTH, SaaS-ish).
+    // 2–5 consecutive uppercase letters = a candidate acronym (AB, KTH, API).
     [GeneratedRegex(@"\b\p{Lu}{2,5}\b", RegexOptions.CultureInvariant)]
     private static partial Regex AcronymRegex();
+
+    // "KPI (…)", "KPI:er (…)", "CI/CD (…)": the acronym first, then a parenthesis. At most five
+    // joined parts: an unbounded chain is scanned again from each of its parts.
+    [GeneratedRegex(
+        @"\b(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5}){0,4})(?::\p{Ll}+)?\s*\((?<long>[^()]*)\)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex AcronymThenParenthesisRegex();
+
+    // "… (KPI)", "… (KPI:er)", "… (CI/CD)": a parenthesis that holds only the acronym.
+    [GeneratedRegex(
+        @"\(\s*(?<short>\p{Lu}{2,5}(?:[/&-]\p{Lu}{2,5}){0,4})(?::\p{Ll}+)?\s*\)",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex ParenthesizedAcronymRegex();
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
@@ -210,27 +227,124 @@ internal sealed partial class C6AbbreviationsRule : ICriterionRule
             return ReviewText.NoProse(context, "förkortningarna");
         }
 
+        // The first occurrence of each distinct acronym, in reading order.
         var acronyms = AcronymRegex().Matches(prose)
-            .Select(m => m.Value)
-            .Distinct(StringComparer.Ordinal)
+            .DistinctBy(m => m.Value, StringComparer.Ordinal)
+            .Select(m => new TextSpan(m.Index, m.Length, m.Value))
             .ToList();
 
-        var hasExpansion = prose.Contains('(');
-
-        // A couple of acronyms are typically universal (AB, EU, IT); flag only a heavier,
-        // unexplained load. The count bound is rubric v1.2 DATA (thresholds.maxUnexplainedAcronyms),
-        // read fail-loud; the 2–5-letter candidate regex above is detection SHAPE and stays code
-        // (CTO-bind D1, ADR 0093 §D3).
-        if (acronyms.Count > context.Criterion.RequiredThreshold(RubricThresholdKeys.MaxUnexplainedAcronyms)
-            && !hasExpansion)
+        if (acronyms.Count == 0)
         {
-            return CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Warn,
-                ReviewText.Cite(ReviewText.Span(prose, acronyms[0],
-                    $"{acronyms.Count} förkortningar utan förklaring: skriv ut första gången")));
+            return Pass(ReviewText.Cite(ReviewText.Structural(
+                "Inga förkortningar med 2 till 5 versaler hittades i texten.")));
         }
 
-        return CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Pass,
-            ReviewText.Cite(ReviewText.Structural("Inga ovanliga oförklarade förkortningar.")));
+        var writtenOut = WrittenOutAcronyms(prose);
+        var unexplained = acronyms.Where(a => !writtenOut.Contains(a.Quote)).ToList();
+
+        if (unexplained.Count == 0)
+        {
+            return Pass(ReviewText.Cite(ReviewText.Structural(acronyms.Count == 1
+                ? "1 förkortning hittades, och den är utskriven intill."
+                : $"{acronyms.Count} förkortningar hittades, och alla är utskrivna intill.")));
+        }
+
+        // A couple of acronyms are typically universal (AB, EU, IT), so the rule warns only above a
+        // count that is rubric DATA (thresholds.maxUnexplainedAcronyms), read fail-loud. The
+        // candidate regexes are detection SHAPE and stay code (ADR 0093 §D3).
+        var max = context.Criterion.RequiredThreshold(RubricThresholdKeys.MaxUnexplainedAcronyms);
+        var found = unexplained.Count == 1
+            ? "1 förkortning är inte utskriven"
+            : $"{unexplained.Count} förkortningar är inte utskrivna";
+
+        return unexplained.Count > max
+            ? CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Warn,
+                ReviewText.CiteWords(unexplained, found, "Skriv ut dem första gången."))
+            : Pass(ReviewText.CiteWords(unexplained, $"{found}, gränsen är {max:0}"));
+
+        CvCriterionVerdict Pass(IReadOnlyList<CitedEvidence> evidence) =>
+            CvCriterionVerdict.Assessed("C6", category, CriterionVerdict.Pass, evidence);
+    }
+
+    private static HashSet<string> WrittenOutAcronyms(string prose)
+    {
+        var writtenOut = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (Match match in AcronymThenParenthesisRegex().Matches(prose))
+        {
+            var shortForm = match.Groups["short"].Value;
+            AddIfLongForm(shortForm, Words(match.Groups["long"].Value).Take(MaxWords(shortForm)));
+        }
+
+        foreach (Match match in ParenthesizedAcronymRegex().Matches(prose))
+        {
+            // The long form stands before the parenthesis, in the same sentence.
+            var shortForm = match.Groups["short"].Value;
+            var start = prose.AsSpan(0, match.Index).LastIndexOfAny(".!?()") + 1;
+            var sentence = prose[start..match.Index];
+            AddIfLongForm(shortForm, Words(sentence).TakeLast(MaxWords(shortForm)));
+        }
+
+        return writtenOut;
+
+        static string[] Words(string text) =>
+            text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+        // A longer stretch of text could supply the acronym's letters by chance. The bound is the
+        // one Schwartz and Hearst give: min(letters + 5, letters * 2) words.
+        static int MaxWords(string shortForm)
+        {
+            var letters = shortForm.Count(char.IsLetter);
+            return Math.Min(letters + 5, letters * 2);
+        }
+
+        void AddIfLongForm(string shortForm, IEnumerable<string> words)
+        {
+            if (HoldsLongForm(shortForm, string.Join(' ', words)))
+            {
+                writtenOut.UnionWith(AcronymRegex().Matches(shortForm).Select(m => m.Value));
+            }
+        }
+    }
+
+    // Schwartz and Hearst (2003): the acronym's letters are found from right to left in the words
+    // beside it, and the first letter must begin a word. That separates a long form from any other
+    // parenthesis, such as "AB (heltid)" or "CRM (Salesforce)".
+    private static bool HoldsLongForm(string shortForm, string candidate)
+    {
+        // The acronym repeated is not its long form: "SQL (Microsoft SQL)".
+        if (AcronymRegex().Matches(candidate).Any(m => shortForm.Contains(m.Value, StringComparison.Ordinal)))
+        {
+            return false;
+        }
+
+        var letters = shortForm.Where(char.IsLetter).ToArray();
+        var at = candidate.Length;
+        for (var i = letters.Length - 1; i >= 0; i--)
+        {
+            do
+            {
+                at--;
+            }
+            while (at >= 0 && !(IsLetterAt(letters[i], at) && (i > 0 || BeginsWord(at))));
+
+            if (at < 0)
+            {
+                return false;
+            }
+        }
+
+        return true;
+
+        bool IsLetterAt(char letter, int index) =>
+            char.ToUpperInvariant(candidate[index]) == letter;
+
+        // "Extensible" begins with the X of XML.
+        bool BeginsWord(int index) =>
+            IsWordStart(index)
+            || (letters[0] == 'X' && index > 0 && IsLetterAt('E', index - 1) && IsWordStart(index - 1));
+
+        bool IsWordStart(int index) => index == 0 || !char.IsLetterOrDigit(candidate[index - 1]);
     }
 }
 
@@ -273,6 +387,7 @@ internal sealed partial class C7SpellingRule : ICriterionRule
         }
 
         var misspelled = FindMisspelled(context, prose);
+        var found = misspelled.Count == 1 ? "1 möjligt stavfel" : $"{misspelled.Count} möjliga stavfel";
 
         // WARN-posture (CTO-bind PR-6 D-C / D4): the suspected-misspelling count FROM which
         // to warn is rubric v2 DATA (thresholds.warnFromMisspellingCount), read fail-loud;
@@ -281,34 +396,32 @@ internal sealed partial class C7SpellingRule : ICriterionRule
         if (misspelled.Count >= warnFrom)
         {
             return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Warn,
-                ReviewText.Cite(ReviewText.Span(prose, misspelled[0],
-                    $"{misspelled.Count} möjliga stavfel. Kontrollera stavningen mot ordlistan.")));
+                ReviewText.CiteWords(misspelled, found, "Kontrollera stavningen mot ordlistan."));
         }
 
         // Under the threshold is not none: cite what was found, so the Pass never states that
         // there was no suspected misspelling (A7's below-threshold Pass form).
         if (misspelled.Count > 0)
         {
-            var found = misspelled.Count == 1 ? "1 möjligt stavfel" : $"{misspelled.Count} möjliga stavfel";
             return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Pass,
-                ReviewText.Cite(ReviewText.Span(prose, misspelled[0], $"{found}, gränsen är {warnFrom:0}.")));
+                ReviewText.CiteWords(misspelled, $"{found}, gränsen är {warnFrom:0}"));
         }
 
         return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Pass,
             ReviewText.Cite(ReviewText.Structural("Inga misstänkta stavfel mot ordlistan.")));
     }
 
-    // The distinct misspelled tokens (verbatim, for a locatable citation), in first-seen
-    // order. A token is NFC-folded before the allowlist + dictionary lookup so a
-    // combining-diacritic drift never mis-classifies it; the RAW form is quoted so the offset
-    // resolves against the un-normalized prose.
-    private static List<string> FindMisspelled(CriterionEvaluationContext context, string prose)
+    // The first occurrence of each distinct misspelled token, in first-seen order. A token is
+    // NFC-folded before the allowlist + dictionary lookup so a combining-diacritic drift never
+    // mis-classifies it; the RAW form is quoted, at the offset where it stands in the
+    // un-normalized prose.
+    private static List<TextSpan> FindMisspelled(CriterionEvaluationContext context, string prose)
     {
         var language = context.Language;
         var allowlist = context.Allowlist;
         var checker = context.SpellChecker;
 
-        var misspelled = new List<string>();
+        var misspelled = new List<TextSpan>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         foreach (Match match in WordRegex().Matches(prose))
@@ -321,14 +434,50 @@ internal sealed partial class C7SpellingRule : ICriterionRule
                 continue;
             }
 
-            if (!checker.Check(token, language))
+            if (!checker.Check(token, language) && !IsBuiltOnAnAllowlistedWord(token))
             {
-                misspelled.Add(raw);
+                misspelled.Add(new TextSpan(match.Index, match.Length, raw));
             }
         }
 
         return misspelled;
+
+        // A word the dictionary rejects only because it does not hold an allowlisted loanword
+        // (#2100): every part of a hyphenated word is known on its own ("backend-utvecklare"), or
+        // an allowlisted word stands directly before a known one ("backendutvecklare", "scrumteam").
+        bool IsBuiltOnAnAllowlistedWord(string word) =>
+            word.Contains('-')
+                ? word.Split('-').All(part => IsKnown(part) || BeginsWithAnAllowlistedWord(part))
+                : BeginsWithAnAllowlistedWord(word);
+
+        bool IsKnown(string word) => allowlist.Contains(word) || checker.Check(word, language);
+
+        bool BeginsWithAnAllowlistedWord(string word)
+        {
+            // A longer run of letters is not a word, and every split of it copies a prefix.
+            if (word.Length > MaxCompoundLength)
+            {
+                return false;
+            }
+
+            for (var split = 1; split <= word.Length - MinCompoundTailLength; split++)
+            {
+                if (allowlist.Contains(word[..split]) && IsKnown(word[split..]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
+
+    // The shortest word accepted after an allowlisted one. A shorter tail would pass a slip of the
+    // allowlisted word itself ("javaa") and two words run together ("backendoch").
+    private const int MinCompoundTailLength = 4;
+
+    // The longest word the rule tries to split, the same bound as the Swedish compound fallback.
+    private const int MaxCompoundLength = 30;
 
     private static bool IsCheckable(string token) =>
         token.Length >= 2

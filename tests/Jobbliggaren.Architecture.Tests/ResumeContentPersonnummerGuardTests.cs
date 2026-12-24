@@ -91,6 +91,10 @@ public class ResumeContentPersonnummerGuardTests
 {
     private const string GuardTypeName = "ResumeContentPersonnummerGuard";
 
+    // Only Check blocks. The guard's Scan reports an outcome and stops nothing, so a handler
+    // that reaches Scan alone (through a review context, #2466) is not guarded.
+    private const string GuardMethodName = "Check";
+
     // Sink identity (#650): a call to a member DECLARED on Resume/ResumeVersion taking a Domain
     // ResumeContent parameter. Anchored on typeof(...).FullName so a rename of the aggregate or
     // the value object breaks THIS FILE's compilation (loud), never silently empties the probe.
@@ -593,7 +597,8 @@ public class ResumeContentPersonnummerGuardTests
             {
                 if ((instruction.OpCode == OpCodes.Call || instruction.OpCode == OpCodes.Callvirt)
                     && instruction.Operand is MethodReference mref
-                    && string.Equals(mref.DeclaringType?.Name, GuardTypeName, StringComparison.Ordinal))
+                    && string.Equals(mref.DeclaringType?.Name, GuardTypeName, StringComparison.Ordinal)
+                    && string.Equals(mref.Name, GuardMethodName, StringComparison.Ordinal))
                 {
                     return true;
                 }

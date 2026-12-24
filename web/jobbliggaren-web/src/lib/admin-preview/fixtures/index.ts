@@ -853,6 +853,7 @@ const KIND_COUNTS: Readonly<Record<EmailKind, {
   "account-email-change-requested-notification": { accepted: 3, failed: 0, latest: null },
   "email-changed-notification": { accepted: 2, failed: 1, latest: { day: "2026-10-03", outcomes: ["RateLimited"] } },
   "match-notification": { accepted: 118, failed: 3, latest: { day: "2026-10-04", outcomes: ["Unreachable", "ProviderError"] } },
+  "periodic-report": { accepted: 41, failed: 0, latest: null },
   "followed-company-notification": { accepted: 26, failed: 0, latest: null },
   "feedback-received-notification": { accepted: 4, failed: 1, latest: { day: "2026-10-03", outcomes: ["Other"] } },
   "feedback-reply": { accepted: 1, failed: 0, latest: null },

@@ -973,3 +973,9 @@ tail the one-off `ApplyContactScrubBackfill` probe counts the name too, pinned b
 
 **Cross-ref:** ADR 0134 amendment 2026-10-11 (2) (the separator forms the same detector now masks), ADR 0106 D4/D5, ADR 0160 and
 0165 (the public page), #2123, #2131, #841.
+
+## Amendment 2026-12-24 (#1665) — D5: the follow mail is a section of the periodic report
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D4. `DigestDispatchJob` and the separate follow mail are gone. The follow ads are a section of one report mail, which shares
+its envelope and its saves with the match section. What D5 protects stays: its own consent, its own read of the hits, its own
+section type and its own gate check, so a withdrawal takes out this section and no other. D5-addendum-2's `SeenAt` rule stands.

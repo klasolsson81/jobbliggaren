@@ -59,13 +59,13 @@ public sealed partial class ConsoleEmailSender(
         return Task.CompletedTask;
     }
 
-    public Task SendFollowedCompanyNotificationEmailAsync(
+    public Task SendPeriodicReportEmailAsync(
         string toEmail,
-        FollowedCompanyNotificationEmail content,
+        PeriodicReportEmail content,
         CancellationToken cancellationToken)
     {
-        var body = EmailTemplates.FollowedCompanyNotification(_options.BaseUrl, content);
-        WriteEmail(EmailKinds.FollowedCompanyNotificationToken, toEmail, body.Subject, body.PlainTextBody);
+        var body = EmailTemplates.PeriodicReport(_options.BaseUrl, content);
+        WriteEmail(EmailKinds.PeriodicReportToken, toEmail, body.Subject, body.PlainTextBody);
         return Task.CompletedTask;
     }
 

@@ -18,7 +18,8 @@ public interface ISpellChecker
     /// True if <paramref name="word"/> is spelled correctly for
     /// <paramref name="language"/>. Supports <see cref="TextLanguage.Swedish"/> (F4-2)
     /// and <see cref="TextLanguage.English"/> (F4-9); other languages throw
-    /// <see cref="System.NotSupportedException"/>.
+    /// <see cref="System.NotSupportedException"/>. A Swedish compound of known words is correct
+    /// even when the dictionary has no entry for it (#2100).
     /// </summary>
     bool Check(string word, TextLanguage language);
 

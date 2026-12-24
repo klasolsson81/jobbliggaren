@@ -209,12 +209,13 @@ export type EmailFailuresDto = z.infer<typeof emailFailuresSchema>;
 
 // ── Utskick per mejltyp (#1981 PR 3) ────────────────────────────────────────────────────────
 
-/** The seven mail kinds, in the order the API sends them and the page lists them. */
+/** The eight mail kinds, in the order the API sends them and the page lists them. */
 export const EMAIL_KINDS = [
   "login-challenge",
   "account-email-change-requested-notification",
   "email-changed-notification",
   "match-notification",
+  "periodic-report",
   "followed-company-notification",
   "feedback-received-notification",
   "feedback-reply",
@@ -278,7 +279,7 @@ export const emailKindsSchema = z
     }
     // Every kind once, in the API's order: a missing kind would read as one that sent nothing.
     if (read.kinds.length !== EMAIL_KINDS.length || read.kinds.some((row, index) => row.kind !== EMAIL_KINDS[index])) {
-      ctx.addIssue({ code: "custom", path: ["kinds"], message: "Not the seven kinds in their order." });
+      ctx.addIssue({ code: "custom", path: ["kinds"], message: "Not the eight kinds in their order." });
     }
     read.kinds.forEach((row, index) => {
       if ((row.failed === 0) !== (row.latestFailure === null)) {

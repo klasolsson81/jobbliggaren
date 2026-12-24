@@ -13,11 +13,11 @@ public sealed class CompanyWatchCriterionScanOptions
     public const string SectionName = "CompanyWatchCriterionScan";
 
     /// <summary>
-    /// UTC. The default, 03:55, follows the follow scan's 03:25 slot and its 1 800-second lock wait and precedes
-    /// the 05:30 materialisation. The slot is a latency choice only.
+    /// Swedish time. The default, 22:55, follows the follow scan's 22:25 slot and its 1 800-second lock wait and
+    /// precedes the periodic report's window at midnight (ADR 0211), so a nightly report can carry the same day's ads.
     /// <c>[Required]</c> rejects only an empty value; a malformed cron
     /// fails at Worker boot in <c>AddOrUpdate</c>.
     /// </summary>
     [Required]
-    public string CadenceCron { get; set; } = "55 3 * * *";
+    public string CadenceCron { get; set; } = "55 22 * * *";
 }

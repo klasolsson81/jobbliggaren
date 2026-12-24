@@ -809,6 +809,7 @@
         "account-email-change-requested-notification": "Address change requested",
         "email-changed-notification": "Address changed",
         "match-notification": "Matches",
+        "periodic-report": "Report",
         "followed-company-notification": "Followed companies",
         "feedback-received-notification": "New feedback",
         "feedback-reply": "Feedback reply"

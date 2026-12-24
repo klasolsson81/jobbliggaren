@@ -37,8 +37,7 @@ public static class RecurringJobIds
     public const string ReapStrandedMatches = "reap-stranded-matches";
     public const string BackfillFieldEncryption = "backfill-field-encryption";
     public const string ParsedResumeRetention = "parsed-resume-retention";
-    public const string DigestDispatchDaily = "digest-dispatch-daily";
-    public const string DigestDispatchWeekly = "digest-dispatch-weekly";
+    public const string PeriodicReport = "periodic-report";
     public const string RefreshLandingStats = "refresh-landing-stats";
 
     /// <summary>#560 (ADR 0091) — full SCB company-register population/refresh (legal-entities-only).
@@ -87,7 +86,7 @@ public static class RecurringJobIds
 
     /// <summary>
     /// ADR 0175 (#1663) — the nightly Branschbevakning scan: each criterion's new Active member-company ads
-    /// become hits. Cron is config-driven (<c>CompanyWatchCriterionScan:CadenceCron</c>, default 03:55 UTC) on its
+    /// become hits. Cron is config-driven (<c>CompanyWatchCriterionScan:CadenceCron</c>, default 22:55 Swedish time) on its
     /// own options section.
     /// </summary>
     public const string ScanCompanyWatchCriteria = "scan-company-watch-criteria";
@@ -128,8 +127,7 @@ public static class RecurringJobIds
         ReapStrandedMatches,
         BackfillFieldEncryption,
         ParsedResumeRetention,
-        DigestDispatchDaily,
-        DigestDispatchWeekly,
+        PeriodicReport,
         RefreshLandingStats,
         SyncScbCompanyRegister,
         MaterialiseCompanyWatchCriteria,

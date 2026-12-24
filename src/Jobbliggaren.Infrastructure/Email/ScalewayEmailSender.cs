@@ -105,12 +105,12 @@ internal sealed partial class ScalewayEmailSender(
             EmailKind.MatchNotification,
             cancellationToken);
 
-    public Task SendFollowedCompanyNotificationEmailAsync(
-        string toEmail, FollowedCompanyNotificationEmail content, CancellationToken cancellationToken) =>
+    public Task SendPeriodicReportEmailAsync(
+        string toEmail, PeriodicReportEmail content, CancellationToken cancellationToken) =>
         SendAsync(
             toEmail,
-            EmailTemplates.FollowedCompanyNotification(_options.BaseUrl, content),
-            EmailKind.FollowedCompanyNotification,
+            EmailTemplates.PeriodicReport(_options.BaseUrl, content),
+            EmailKind.PeriodicReport,
             cancellationToken);
 
     public Task SendEmailChangedNotificationAsync(

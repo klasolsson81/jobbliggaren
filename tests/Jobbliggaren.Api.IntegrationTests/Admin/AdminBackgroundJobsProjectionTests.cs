@@ -95,7 +95,7 @@ public class AdminBackgroundJobsProjectionTests
     {
         var recurring = new RecurringJobDto
         {
-            Id = "digest-dispatch-weekly",
+            Id = "periodic-report",
             Cron = "0 6 * * 1",
             LastExecution = null,
             LastJobState = null,

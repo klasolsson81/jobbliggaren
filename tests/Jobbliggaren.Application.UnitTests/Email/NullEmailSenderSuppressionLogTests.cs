@@ -84,7 +84,7 @@ public class NullEmailSenderSuppressionLogTests
             "user@example.com", new LoginChallengeEmail.RegistrationClosed(), ct);
         await sender.SendMatchNotificationEmailAsync(
             "user@example.com",
-            new MatchNotificationEmail(MatchNotificationKind.Direct, null, [], 0),
+            new MatchNotificationEmail([]),
             ct);
 
         var stranding = log.Records.Where(r => r.EventId.Id == 3007).ShouldHaveSingleItem();

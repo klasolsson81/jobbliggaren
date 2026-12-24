@@ -29,8 +29,7 @@ public class RecurringJobIdsTests
         RecurringJobIds.ReapStrandedMatches,
         RecurringJobIds.BackfillFieldEncryption,
         RecurringJobIds.ParsedResumeRetention,
-        RecurringJobIds.DigestDispatchDaily,
-        RecurringJobIds.DigestDispatchWeekly,
+        RecurringJobIds.PeriodicReport,
         RecurringJobIds.RefreshLandingStats,
         RecurringJobIds.SyncScbCompanyRegister,
         RecurringJobIds.MaterialiseCompanyWatchCriteria,
@@ -47,9 +46,9 @@ public class RecurringJobIdsTests
     ];
 
     [Fact]
-    public void All_HasExactlyTwentySevenMembers()
+    public void All_HasExactlyTwentySixMembers()
     {
-        RecurringJobIds.All.Count.ShouldBe(27);
+        RecurringJobIds.All.Count.ShouldBe(26);
     }
 
     [Fact]
@@ -57,8 +56,8 @@ public class RecurringJobIdsTests
     {
         // FrozenSet dedups silently; assert against the raw constant list so a duplicated
         // const value (copy-paste slip) is caught rather than absorbed by the set.
-        ExpectedIds.Length.ShouldBe(27);
-        ExpectedIds.Distinct(StringComparer.Ordinal).Count().ShouldBe(27);
+        ExpectedIds.Length.ShouldBe(26);
+        ExpectedIds.Distinct(StringComparer.Ordinal).Count().ShouldBe(26);
     }
 
     [Fact]

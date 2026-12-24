@@ -9,6 +9,7 @@ using Jobbliggaren.Application.JobAds.Jobs.PurgeRawPayloads;
 using Jobbliggaren.Application.JobAds.Jobs.RetainPlatsbankenJobAds;
 using Jobbliggaren.Application.Landing.Jobs.RefreshLandingStats;
 using Jobbliggaren.Infrastructure.CompanyRegister;
+using Jobbliggaren.Infrastructure.Time;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -27,16 +28,18 @@ namespace Jobbliggaren.Worker.Hosting;
 ///   02:00   — sync-platsbanken-snapshot (daglig fullbackfill mot stream-drift)
 ///   03:00   — audit-log-retention (atomisk partition-DDL, &lt; 100ms typiskt)
 ///   03:15   — retain-platsbanken-job-ads (snapshot-miss-retention, ADR 0032-amend 2026-05-23)
-///   03:25   — company-watch-scan (per-user följnings-scan: JobAds IN watched org.nr → FollowedCompanyAdHit, ADR 0087 D5)
 ///   03:45   — expire-job-ads (ExpiresAt-cron, defense-in-depth, ADR 0032-amend 2026-05-23)
-///   03:55   — scan-company-watch-criteria (Branschbevakning → CompanyWatchCriterionAdHit, ADR 0175; EGEN options-sektion)
 ///   04:00   — hard-delete-accounts (1h efter retention)
 ///   04:30   — purge-stale-raw-payloads (30-min padding efter hard-delete)
 ///   05:00   — backfill-field-encryption (30-min padding efter purge)
 ///   05:05   — ended-ad-match-retention (deletes matches whose ad has ended, ADR 0208)
-///   06:00   — digest-dispatch-daily (Strong-digest, daglig kadens, ADR 0080 Vag 4 PR-4b)
-///   06:00 mån — digest-dispatch-weekly (Strong-digest, veckovis kadens — civic-default)
 ///   05:30   — materialise-company-watch-criteria (kriterium -> org.nr, ADR 0139; EGEN options-sektion)
+///
+/// Three jobs follow Swedish time instead, daylight saving included, because a user reads their result as "tonight"
+/// (#1665, ADR 0211):
+///   22:25   — company-watch-scan (per-user följnings-scan: JobAds IN watched org.nr → FollowedCompanyAdHit, ADR 0087 D5)
+///   22:55   — scan-company-watch-criteria (Branschbevakning → CompanyWatchCriterionAdHit, ADR 0175; EGEN options-sektion)
+///   00:00–01:59 every minute — periodic-report
 ///
 /// 30-min-padding mellan jobben eliminerar kollision på Hangfire-dashboard
 /// vid pålastnings-toppar — även om jobben rör olika tabeller är padding
@@ -59,6 +62,11 @@ public sealed partial class RecurringJobRegistrar(
     IOptions<ClassifyJuniorJobAdsOptions> juniorOptions,
     ILogger<RecurringJobRegistrar> logger) : IHostedService
 {
+    private static readonly RecurringJobOptions SwedishTime = new()
+    {
+        TimeZone = TimeZoneInfo.FindSystemTimeZoneById(SwedishCalendar.ZoneId),
+    };
+
     public Task StartAsync(CancellationToken cancellationToken)
     {
         manager.AddOrUpdate<SyncPlatsbankenStreamWorker>(
@@ -89,10 +97,10 @@ public sealed partial class RecurringJobRegistrar(
         manager.AddOrUpdate<CompanyWatchScanWorker>(
             RecurringJobIds.CompanyWatchScan,
             job => job.RunAsync(CancellationToken.None),
-            "25 3 * * *");  // 03:25 UTC — nattfönstret, egen
-                            // watermark. Företagsföljnings-scan: läser JobAds (Active) IN watched org.nr
-                            // → skriver FollowedCompanyAdHit + JobSeeker.LastCompanyWatchScanAt (ortogonalt
-                            // mot background-matching; ingen scorer). Före digest (06:00). ADR 0087 D5.
+            "25 22 * * *",  // 22:25 Swedish time — the evening before the report's window, so a nightly report
+            SwedishTime);   // carries the same day's ads (ADR 0211). Reads Active JobAds in the watched org.nr and
+                            // writes FollowedCompanyAdHit + JobSeeker.LastCompanyWatchScanAt, its own watermark
+                            // (ADR 0087 D5). No scorer.
 
         manager.AddOrUpdate<ExpireJobAdsWorker>(
             RecurringJobIds.ExpireJobAds,
@@ -108,12 +116,13 @@ public sealed partial class RecurringJobRegistrar(
             juniorOptions.Value.Cron);
 
         // ADR 0175 (#1663) — the nightly Branschbevakning scan. Its own cron
-        // (CompanyWatchCriterionScan:CadenceCron, default 03:55 UTC): after the follow scan at 03:25 and its
-        // 1 800-second lock wait, before the 05:30 materialisation. The slot is a latency choice only.
+        // (CompanyWatchCriterionScan:CadenceCron, default 22:55 Swedish time): after the follow scan at 22:25
+        // and its 1 800-second lock wait, before the report's window at midnight (ADR 0211).
         manager.AddOrUpdate<CompanyWatchCriterionScanWorker>(
             RecurringJobIds.ScanCompanyWatchCriteria,
             job => job.RunAsync(CancellationToken.None),
-            criterionScanOptions.Value.CadenceCron);
+            criterionScanOptions.Value.CadenceCron,
+            SwedishTime);
 
         manager.AddOrUpdate<HardDeleteAccountsJob>(
             RecurringJobIds.HardDeleteAccounts,
@@ -129,8 +138,8 @@ public sealed partial class RecurringJobRegistrar(
             RecurringJobIds.ReapStrandedMatches,
             job => job.RunAsync(CancellationToken.None),
             "45 4 * * *");  // 04:45 UTC — TD-114. Reapar UserJobAdMatch som fastnat i Queued
-                            // (failad send) → terminal Failed. EFTER förra cykelns digest-fönster
-                            // (06:00 dagen innan) hunnit sätta sig, i hard-delete-klustrets lugna
+                            // (failad send) → terminal Failed. Efter rapportens nattfönster
+                            // (stänger 02:00 svensk tid), i hard-delete-klustrets lugna
                             // svans (mellan purge 04:30 och backfill 05:00). DisableConcurrentExecution-skyddad.
 
         manager.AddOrUpdate<BackfillFieldEncryptionWorker>(
@@ -139,8 +148,7 @@ public sealed partial class RecurringJobRegistrar(
             "0 5 * * *");  // 05:00 UTC — 30-min padding efter purge (TD-13 C5, ADR 0049 Beslut 4)
 
         // #2138 (ADR 0208, Amendment 2026-12-23) — deletes the stored matches whose ad has ended. After the two jobs that
-        // end ads (03:15, 03:45) and after the reaper (04:45), so a stranded row it failed goes the same night, and an
-        // hour before the digest. Five past is between two matching ticks (:02 and :07). The slot keeps the jobs apart in
+        // end ads (03:15, 03:45) and after the reaper (04:45), so a stranded row it failed goes the same night. Five past is between two matching ticks (:02 and :07). The slot keeps the jobs apart in
         // the normal case; what makes an overlap safe is the job's own rule for Queued rows.
         manager.AddOrUpdate<EndedAdMatchRetentionWorker>(
             RecurringJobIds.EndedAdMatchRetention,
@@ -152,22 +160,21 @@ public sealed partial class RecurringJobRegistrar(
             job => job.RunAsync(CancellationToken.None),
             "15 5 * * *");  // 05:15 UTC — TD-111 (ADR 0074 F4-8). Set-based ExecuteDelete-svep av
                             // mognade ParsedResume-staging-rader (Discarded/Promoted ≥30d, övergivna
-                            // PendingReview ≥90d) för GDPR Art. 5(1)(e). Efter backfill (05:00), före
-                            // digest (06:00); DEK-fritt (rör ingen interaktiv yta). DisableConcurrentExecution-skyddad.
+                            // PendingReview ≥90d) för GDPR Art. 5(1)(e). Efter backfill (05:00); DEK-fritt (rör ingen interaktiv yta). DisableConcurrentExecution-skyddad.
 
-        // ADR 0080 Vag 4 PR-4b — Strong-digest-dispatch. Två kadenser, en cron var (cron = fönstret):
-        // Daily 06:00 UTC and weekly Monday 06:00 UTC. Deliberately in the morning, clear of the
-        // hard-delete cluster (04:00/04:30), so the digest does not race the 03:xx/04:xx jobs. Matching
-        // runs every five minutes (ADR 0161), so a Strong match made before 06:00 is in this digest.
-        manager.AddOrUpdate<DigestDispatchWorker>(
-            RecurringJobIds.DigestDispatchDaily,
-            job => job.RunDailyAsync(CancellationToken.None),
-            Cron.Daily(6));  // 06:00 UTC — daglig digest, DisableConcurrentExecution(1800)-skyddad
+        // #1665 (ADR 0211) — the periodic report, every minute from 00:00 to 01:59 Swedish time. The committed rows are
+        // the queue and each run mails a few, so many recipients never mean many mails in one minute. The cron only
+        // wakes the job: PeriodicReportSchedule decides whether the window is open and who is due.
+        manager.AddOrUpdate<PeriodicReportWorker>(
+            RecurringJobIds.PeriodicReport,
+            job => job.RunAsync(CancellationToken.None),
+            PeriodicReportWorker.Cron,
+            SwedishTime);
 
-        manager.AddOrUpdate<DigestDispatchWorker>(
-            RecurringJobIds.DigestDispatchWeekly,
-            job => job.RunWeeklyAsync(CancellationToken.None),
-            Cron.Weekly(DayOfWeek.Monday, 6));  // Måndag 06:00 UTC — veckovis digest (civic-default kadens)
+        // The two digests the report replaced. Hangfire keeps a recurring job in its own storage, so an id that is only
+        // no longer registered would go on firing against a class that is gone.
+        manager.RemoveIfExists("digest-dispatch-daily");
+        manager.RemoveIfExists("digest-dispatch-weekly");
 
         // ADR 0064 — publik landing-stats pre-compute. Hot-path per ADR 0045
         // Beslut 1 klass (a). Var 5:e min UTC: räcker för att landingens
@@ -194,7 +201,7 @@ public sealed partial class RecurringJobRegistrar(
 
         // #1681 (ADR 0139) — materialisera kriterium → org.nr ur läsvägen. Config-driven cron
         // (CompanyWatchMaterialisation:CadenceCron; default dagligen 05:30 UTC — efter
-        // parsed-resume-retention 05:15, 30 min före digest-fönstret 06:00).
+        // parsed-resume-retention 05:15).
         //
         // EGEN options-sektion, och det är själva poängen (security-auditor Major 3, 2026-09-06):
         // den närliggande designen — räkna om medlemskapet i slutet av en registersynk — knyter
@@ -294,7 +301,7 @@ public sealed partial class RecurringJobRegistrar(
         // BEST-EFFORT, och det är en medveten asymmetri mot AddOrUpdate ovan: misslyckas en
         // REGISTRERING är Workern trasig och ska fail:a fast (inget jobb skulle ändå köra). Men
         // `Trigger` gör storage-I/O och tar ett distributed lock (15 s timeout) — ett kast här skulle
-        // fälla hela hosten (ingest, retention, digests) för en KOSMETISK uppvärmning. Att
+        // fälla hela hosten (ingest, retention, rapporten) för en KOSMETISK uppvärmning. Att
         // landningssidans siffra dyker upp fem minuter senare är aldrig värt en död Worker; cron
         // */5 fyller cachen ändå.
         try

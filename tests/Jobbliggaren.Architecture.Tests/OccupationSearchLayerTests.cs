@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.CompanyWatches.Queries.ResolveOccupationDivisions;
 using Jobbliggaren.Application.JobAds.Queries.SearchOccupations;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using NetArchTest.Rules;
@@ -73,7 +74,7 @@ public class OccupationSearchLayerTests
         [
             typeof(OccupationNameIndex), typeof(OccupationSearchRule), typeof(OccupationSearcher),
             typeof(OccupationCodeDeriver), typeof(OccupationNameHeadRule), typeof(OccupationNameHeadRuleLoader),
-            typeof(SearchOccupationsQueryHandler),
+            typeof(SearchOccupationsQueryHandler), typeof(ResolveOccupationDivisionsQueryHandler),
         ];
 
         var offenders = ProductionAssemblies.All

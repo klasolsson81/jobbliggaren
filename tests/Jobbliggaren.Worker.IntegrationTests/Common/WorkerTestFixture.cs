@@ -179,6 +179,10 @@ public sealed class WorkerTestFixture : IAsyncLifetime
         services.AddScoped<Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper.StrandedMatchReaperJob>();
         services.AddScoped<Jobbliggaren.Worker.Hosting.StrandedMatchReaperWorker>();
 
+        // #2138: same — the retention of matches whose ad has ended.
+        services.AddScoped<Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention.EndedAdMatchRetentionJob>();
+        services.AddScoped<Jobbliggaren.Worker.Hosting.EndedAdMatchRetentionWorker>();
+
         // ADR 0175 D11 — NOT a mirror: the same registration Worker/Program.cs makes.
         Jobbliggaren.Worker.Hosting.CompanyWatchCriterionScanRegistration.AddCompanyWatchCriterionScan(
             services, configuration);

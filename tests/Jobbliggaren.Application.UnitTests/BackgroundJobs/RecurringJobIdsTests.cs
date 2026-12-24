@@ -43,12 +43,13 @@ public class RecurringJobIdsTests
         RecurringJobIds.DmarcReportIngestion,
         RecurringJobIds.DmarcReportRetention,
         RecurringJobIds.ClassifyJuniorJobAds,
+        RecurringJobIds.EndedAdMatchRetention,
     ];
 
     [Fact]
-    public void All_HasExactlyTwentySixMembers()
+    public void All_HasExactlyTwentySevenMembers()
     {
-        RecurringJobIds.All.Count.ShouldBe(26);
+        RecurringJobIds.All.Count.ShouldBe(27);
     }
 
     [Fact]
@@ -56,8 +57,8 @@ public class RecurringJobIdsTests
     {
         // FrozenSet dedups silently; assert against the raw constant list so a duplicated
         // const value (copy-paste slip) is caught rather than absorbed by the set.
-        ExpectedIds.Length.ShouldBe(26);
-        ExpectedIds.Distinct(StringComparer.Ordinal).Count().ShouldBe(26);
+        ExpectedIds.Length.ShouldBe(27);
+        ExpectedIds.Distinct(StringComparer.Ordinal).Count().ShouldBe(27);
     }
 
     [Fact]

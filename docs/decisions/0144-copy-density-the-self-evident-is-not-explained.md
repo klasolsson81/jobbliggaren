@@ -668,3 +668,19 @@ ADR 0208. The label of row 7 is now "Bevaka nya annonser åt mig" / "Watch new j
 - Row 14, the two match mails: "du har slagit på matchningen" becomes "du har slagit på bevakningen av nya annonser".
 
 The processing is the same, so no new consent is asked for. The pins are the ones the earlier amendments name.
+
+## Amendment 2026-12-24 — #1665: row 14 for the periodic report
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md). The report replaces the summary and the follow mail, so their two paragraphs in row 14 are replaced by one, signed by
+`security-auditor` on 2026-12-24:
+
+"Du får rapporten för att det här är på hos dig: {lista}. Du kan ändra hur ofta den kommer, eller stänga av den helt eller delvis, i dina inställningar:"
+
+The HTML part ends at the colon without "i dina inställningar" and carries the link "Ändra dina inställningar". `{lista}` starts
+with "e-postnotiser" and then names only the switches of the sections in that mail, in this order: "bevakning av nya annonser" and
+"”Matchningar i rapporten”"; "”Nya annonser via e-post” för företag du följer". The Toppmatch mail's paragraph is unchanged.
+`EmailTemplatesPeriodicReportTests` pins each combination in both parts.
+
+The label of the summary switch is now "Matchningar i rapporten" / "Matches in the report". It is no consent: its value and meaning
+are unchanged. Rows 7, 8 and 21 are unchanged; row 21 still says "sammanfattning" and changes in #1665's second PR, with the
+privacy policy.

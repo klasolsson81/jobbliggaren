@@ -1480,7 +1480,7 @@ public static class DependencyInjection
 
         // #703 — the anti-email-bomb windows of the change-email and login-challenge requests. Api-only —
         // they run in the request path. ValidateOnStart + [Range] so a misconfigured window fails the host
-        // loud (a security invariant), parity DigestDispatchOptions.
+        // loud (a security invariant).
         services.AddOptions<AuthEmailCooldownOptions>()
             .Bind(configuration.GetSection(AuthEmailCooldownOptions.SectionName))
             .ValidateDataAnnotations()

@@ -34,4 +34,11 @@ public sealed record MailPacingRule
     /// matches are mailed "direkt" (security-auditor V4, 2026-10-11).
     /// </summary>
     public static MailPacingRule TopMatch { get; } = new(TimeSpan.Zero, 20);
+
+    /// <summary>
+    /// The periodic report (#1665, ADR 0211): one per recipient and night, and at most five a run. The gap is below 24
+    /// hours because a report may leave late one night and early the next, and above the two-hour window, so a row
+    /// found after tonight's report waits for the next one. Five a minute over 120 runs is 600 a night.
+    /// </summary>
+    public static MailPacingRule PeriodicReport { get; } = new(TimeSpan.FromHours(20), 5);
 }

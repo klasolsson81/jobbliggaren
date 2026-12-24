@@ -369,3 +369,9 @@ Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct
 - **The Consent section's reading that matching and the Toppmatch mail are one purpose under one consent (Q8) no longer holds.** Klas decided on 2026-12-14 that matching and e-mail are two things, each with its own consent. What Q8 decided for 2026-10-11 stays as the record; row 7 no longer names mail, and the mail has its own consent text (ADR 0203 D8, ADR 0144's Amendment 2026-12-15 (#2413)).
 - **The scan keeps the plain row-7 consent**, because it is not a mail, and so do the bell and `/matchningar` (ADR 0203 D10). #1664 and #1665 build their gate on `NotificationMailGate` and inherit the e-mail conjunct; a mail type the e-mail consent's text does not name needs its own consent first (ADR 0203 D9).
 - **D10's fifteen minutes, its three pins and the page's "Direkt när en ny annons kommer in."** are unchanged.
+
+## Amendment 2026-12-24 (#1665) — D4: the report's rule
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D2. `MailPacingRule.PeriodicReport` is a gap of 20 hours and 5 mails a run. The rule has the shape D4 gave it, and the last mail is
+read from the report's own rows: the newest `SentAt` of the recipient's Strong matches and follow hits. Top rows are the
+Toppmatch mail's and do not count. The digest named in D4 and D8 is this report, and it is the only claimer of Strong rows.

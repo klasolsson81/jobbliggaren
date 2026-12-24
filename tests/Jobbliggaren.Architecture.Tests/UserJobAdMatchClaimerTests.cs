@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
+using Jobbliggaren.Application.PeriodicReport;
+using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Worker.Hosting;
 using Mono.Cecil;
@@ -11,24 +12,29 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// ADR 0161 D8 — <c>user_job_ad_matches</c> has no concurrency token, so a claim is an unconditional
 /// update, and a row is mailed once only because exactly one method claims each grade's rows: the
-/// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the digest for Strong rows.
+/// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the periodic report for Strong rows under
+/// <c>PeriodicReportWorker</c>'s (ADR 0211). <c>followed_company_ad_hits</c> has no token either, and the report is its only claimer.
 /// An IL sweep of every production assembly for calls to <see cref="UserJobAdMatch.MarkQueued"/>,
 /// with async state machines and lambdas mapped back to the method that declared them.
 /// </summary>
 public sealed class UserJobAdMatchClaimerTests
 {
+    // Internal to Application, so they are named as text; a rename empties the sweep and fails the test.
+    private const string MatchRows = "Jobbliggaren.Application.PeriodicReport.MatchReportRows";
+    private const string FollowedRows = "Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportRows";
+
     [Fact]
-    public void MarkQueued_IsCalledOnlyByTheToppmatchDispatcherAndTheStrongDigest()
+    public void MarkQueued_IsCalledOnlyByTheToppmatchDispatcherAndTheReportsMatchSection()
     {
         var claimers = ReferencesTo(typeof(UserJobAdMatch), nameof(UserJobAdMatch.MarkQueued));
 
         claimers.ShouldContain($"{typeof(TopMatchMailDispatcher).FullName}.SendToRecipientAsync",
             "the sweep must see the claimer it guards");
-        claimers.ShouldContain($"{typeof(DigestDispatchJob).FullName}.DispatchUserDigestAsync",
+        claimers.ShouldContain($"{MatchRows}.MarkQueued",
             "the sweep must see the claimer it guards");
         claimers.ShouldBe(
             [
-                $"{typeof(DigestDispatchJob).FullName}.DispatchUserDigestAsync",
+                $"{MatchRows}.MarkQueued",
                 $"{typeof(TopMatchMailDispatcher).FullName}.SendToRecipientAsync",
             ],
             ignoreOrder: true,
@@ -50,9 +56,24 @@ public sealed class UserJobAdMatchClaimerTests
             + "Callers found: " + string.Join(", ", runCallers));
     }
 
-    internal static List<string> ReferencesTo(Type declaringType, string methodName)
+    [Fact]
+    public void TheReportsRows_AreClaimedOnlyThroughTheLockedWorkerRun()
     {
-        var declaringTypeName = declaringType.FullName;
+        const string Sections = "Jobbliggaren.Application.PeriodicReport.PeriodicReportJob/Sections.MarkQueued";
+        ReferencesTo(typeof(FollowedCompanyAdHit), nameof(FollowedCompanyAdHit.MarkQueued))
+            .ShouldBe([$"{FollowedRows}.MarkQueued"]);
+        ReferencesTo(MatchRows, "MarkQueued").ShouldBe([Sections]);
+        ReferencesTo(FollowedRows, "MarkQueued").ShouldBe([Sections]);
+        ReferencesTo(typeof(PeriodicReportJob), nameof(PeriodicReportJob.RunAsync))
+            .ShouldBe([$"{typeof(PeriodicReportWorker).FullName}.RunAsync"],
+                "the report claims without a concurrency token, so it runs only under its worker's lock (ADR 0211)");
+    }
+
+    internal static List<string> ReferencesTo(Type declaringType, string methodName) =>
+        ReferencesTo(declaringType.FullName!, methodName);
+
+    private static List<string> ReferencesTo(string declaringTypeName, string methodName)
+    {
         var referrers = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var production in ProductionAssemblies.All)
         {

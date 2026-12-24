@@ -238,7 +238,7 @@ ADR 0019 (`v*-dev`, `v*-rc*`, `v*`) är historik: `deploy-dev.yml` är raderad.
 > har **åtta** sorter varav **sex är kontolivscykel** (`EmailConfirmation`,
 > `EmailChangeConfirmation`, `EmailChangedNotification`, `AccountExistsNotice`,
 > `PasswordReset`, `PasswordChangedNotice`) och
-> två är notiser (`MatchNotification`, `FollowedCompanyNotification`). En release som
+> två är notiser (`MatchNotification`, `PeriodicReport`). En release som
 > aktiverar providern **bara** för e-postbekräftelse triggar därför varje punkt nedan
 > lika fullt — mottagar-adressen når en US-processor oavsett vilken mall som skickas.
 > Den tidigare avgränsningen "(bakgrundsmatchnings-notiser)" i den här blockquoten är

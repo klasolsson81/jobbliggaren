@@ -16,7 +16,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchScan;
 /// since that user's <see cref="Domain.JobSeekers.JobSeeker.LastCompanyWatchScanAt"/> watermark
 /// whose <c>organization_number</c> is one of the user's ACTIVE watched org.nrs, and persists a
 /// <see cref="FollowedCompanyAdHit"/> for each. Registered as a Hangfire RecurringJob in the nightly
-/// window (03:25 UTC), with its OWN watermark. NO AI/LLM, NO skill
+/// window (22:25 Swedish time, before the periodic report), with its OWN watermark. NO AI/LLM, NO skill
 /// scorer (a company hit requires only org.nr membership — ADR 0087 D5).
 /// <para>
 /// <b>7C consent split (bevakning-reconcile RF-7, 2026-07-12 — Klas-ratified; supersedes ADR 0087
@@ -52,7 +52,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchScan;
 /// <para>
 /// <b>GDPR (ADR 0087 D8 / CLAUDE.md §5 — highest-priority guard):</b> a sole-prop (enskild firma)
 /// org.nr can equal a personnummer, so this job NEVER logs an org.nr (its LoggerMessages carry only
-/// counts + opaque user ids). It does NOT dispatch email — the reused <c>DigestDispatchJob</c>
+/// counts + opaque user ids). It does NOT dispatch email — <c>PeriodicReportJob</c>
 /// surfaces the PUBLIC company NAME (never the org.nr) at send time.
 /// </para>
 /// </summary>

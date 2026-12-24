@@ -217,7 +217,7 @@ describe("emailFailuresSchema (#1981 PR 2)", () => {
   });
 });
 
-/** The per-kind read as the API sends it (#1981 PR 3): our own count, seven kinds in a fixed order. */
+/** The per-kind read as the API sends it (#1981 PR 3): our own count, eight kinds in a fixed order. */
 const quiet = (kind: string) => ({ kind, accepted: 5, failed: 0, latestFailure: null });
 const KINDS = {
   period: "d3", status: "Observed", from: "2026-10-20", coverage: "Complete", coveredFrom: null,
@@ -234,7 +234,7 @@ describe("emailKindsSchema (#1981 PR 3)", () => {
   const counts = (body: unknown) => emailKindsSchema.safeParse(body).success;
 
   it.each<readonly [string, unknown]>([
-    ["the seven kinds in their order", KINDS],
+    ["the eight kinds in their order", KINDS],
     ["a count that began inside the period", { ...KINDS, coverage: "Partial", coveredFrom: "2026-10-23T05:12:34+00:00" }],
     ["a start with the database's six decimals of a second", { ...KINDS, coverage: "Partial", coveredFrom: "2026-10-23T05:13:27.123456+00:00" }],
     ["every kind at zero", { ...KINDS, kinds: EMAIL_KINDS.map((kind) => ({ kind, accepted: 0, failed: 0, latestFailure: null })) }],
@@ -249,11 +249,11 @@ describe("emailKindsSchema (#1981 PR 3)", () => {
   });
 
   it.each<readonly [string, unknown]>([
-    ["six kinds", { ...KINDS, kinds: KINDS.kinds.slice(0, 6) }],
-    ["eight kinds", { ...KINDS, kinds: [...KINDS.kinds, quiet("feedback-reply")] }],
+    ["seven kinds", { ...KINDS, kinds: KINDS.kinds.slice(0, 7) }],
+    ["nine kinds", { ...KINDS, kinds: [...KINDS.kinds, quiet("feedback-reply")] }],
     ["a kind twice", withKind(1, { kind: "login-challenge" })],
     ["the kinds in another order", { ...KINDS, kinds: [...KINDS.kinds].reverse() }],
-    ["a kind outside the seven", withKind(6, { kind: "newsletter" })],
+    ["a kind outside the eight", withKind(7, { kind: "newsletter" })],
     ["a failure without its latest day", withKind(0, { latestFailure: null })],
     ["a latest day without a failure", withKind(1, { latestFailure: { day: "2026-10-22", outcomes: ["Refused"] } })],
     ["a latest day without a class", withKind(0, { latestFailure: { day: "2026-10-22", outcomes: [] } })],

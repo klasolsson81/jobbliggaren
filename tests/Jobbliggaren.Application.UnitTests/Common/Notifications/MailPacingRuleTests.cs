@@ -20,6 +20,14 @@ public class MailPacingRuleTests
         MailPacingRule.TopMatch.MaxMailsPerRun.ShouldBe(20);
     }
 
+    // ADR 0211 D2: 20 hours is less than a day, so a Daily report is never late a night, and more than the window.
+    [Fact]
+    public void PeriodicReport_IsOneMailPerRecipientAndNight_AndFivePerRun()
+    {
+        MailPacingRule.PeriodicReport.MinGapPerRecipient.ShouldBe(TimeSpan.FromHours(20));
+        MailPacingRule.PeriodicReport.MaxMailsPerRun.ShouldBe(5);
+    }
+
     [Fact]
     public void Constructor_NegativeGap_Throws()
     {

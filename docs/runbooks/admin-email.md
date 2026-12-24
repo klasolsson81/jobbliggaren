@@ -55,8 +55,9 @@ The kinds, in the table's order:
 | Inloggning och koder | `login-challenge` (sign-in, new-account, re-authentication and address-change codes, and the replies about a pending deletion or closed registration) |
 | Adressbyte begärt | `account-email-change-requested-notification` |
 | Adressbyte genomfört | `email-changed-notification` |
-| Matchningar | `match-notification` (Toppmatch and the digests) |
-| Bevakade företag | `followed-company-notification` |
+| Matchningar | `match-notification` (the Toppmatch mail; before ADR 0211 the summary of Strong matches too) |
+| Rapport | `periodic-report` (strong matches and followed companies' ads in one mail, ADR 0211) |
+| Bevakade företag | `followed-company-notification` (no longer sent; the row stays for the dates already counted) |
 | Ny feedback | `feedback-received-notification` |
 | Svar på feedback | `feedback-reply` |
 

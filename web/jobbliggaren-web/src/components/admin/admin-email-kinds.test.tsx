@@ -9,6 +9,7 @@ const LABELS = [
   "Adressbyte begärt",
   "Adressbyte genomfört",
   "Matchningar",
+  "Rapport",
   "Bevakade företag",
   "Ny feedback",
   "Svar på feedback",
@@ -22,7 +23,7 @@ const OUR_READ_FAILED = "Uppgifterna kunde inte hämtas. Försök igen om en stu
 function rows(overrides: Partial<Record<number, Partial<EmailKindCount>>> = {}): EmailKindCount[] {
   return EMAIL_KINDS.map((kind, index) => ({
     kind,
-    accepted: [1204, 3, 2, 118, 26, 4, 1][index] ?? 0,
+    accepted: [1204, 3, 2, 118, 41, 26, 4, 1][index] ?? 0,
     failed: index === 0 ? 2 : index === 3 ? 1 : 0,
     latestFailure: index === 0
       ? { day: "2026-10-22", outcomes: ["Refused", "Timeout"] }
@@ -68,17 +69,17 @@ describe("Utskick per mejltyp's structure (#1981 PR 3)", () => {
     expect(headers.map((th) => th.classList.contains("jp-admintable__num"))).toEqual([false, true, true, false]);
   });
 
-  it("names each of the seven kinds in a row header, in a fixed order, and has no total row", () => {
+  it("names each of the eight kinds in a row header, in a fixed order, and has no total row", () => {
     show();
 
     const headers = within(table()).getAllByRole("rowheader");
     expect(headers.map((th) => th.textContent)).toEqual(LABELS);
     expect(headers.every((th) => th.tagName === "TH" && th.getAttribute("scope") === "row")).toBe(true);
-    expect(bodyRows()).toHaveLength(7);
+    expect(bodyRows()).toHaveLength(8);
     expect(table().textContent).not.toMatch(/totalt|summa/i);
   });
 
-  it("keeps all seven rows when every count is zero", () => {
+  it("keeps all eight rows when every count is zero", () => {
     show({ kind: "loaded", data: observed(EMAIL_KINDS.map((kind) => ({ kind, accepted: 0, failed: 0, latestFailure: null }))) });
 
     expect(bodyRows().map(cells)).toEqual(LABELS.map((label) => [label, "0", "0", "Inget"]));
@@ -95,13 +96,14 @@ describe("Utskick per mejltyp's rows", () => {
       ["Adressbyte begärt", "3", "0", "Inget"],
       ["Adressbyte genomfört", "2", "0", "Inget"],
       ["Matchningar", "118", "1", "2026-10-21: annat fel"],
+      ["Rapport", "41", "0", "Inget"],
       ["Bevakade företag", "26", "0", "Inget"],
       ["Ny feedback", "4", "0", "Inget"],
       ["Svar på feedback", "1", "0", "Inget"],
     ]);
     const failed = bodyRows().map((row) => row.querySelectorAll("td")[1]);
     expect(failed.map((cell) => cell?.querySelector(".jp-admin-danger")?.textContent ?? null)).toEqual([
-      "2", null, null, "1", null, null, null,
+      "2", null, null, "1", null, null, null, null,
     ]);
   });
 
@@ -129,7 +131,7 @@ describe("Utskick per mejltyp's rows", () => {
   it("says a kind with no failure had none in words, never with the dash that means unknown", () => {
     show();
     expect(table().textContent).not.toMatch(/[–—]/);
-    expect(within(table()).getAllByText("Inget")).toHaveLength(5);
+    expect(within(table()).getAllByText("Inget")).toHaveLength(6);
   });
 });
 
@@ -167,7 +169,7 @@ describe("Utskick per mejltyp's note and caption", () => {
     expect(note.querySelector("time")).toHaveAttribute("dateTime", "2026-10-23T05:12:34.123Z");
     expect(note.textContent).not.toContain("från och med");
     expect(table()).toHaveAccessibleName("Utskick per mejltyp sedan 2026-10-23 07:12");
-    expect(bodyRows()).toHaveLength(7);
+    expect(bodyRows()).toHaveLength(8);
   });
 });
 

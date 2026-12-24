@@ -338,8 +338,8 @@ without changing its notice. A precommit conflict rolls back, while an unknown
 commit is never replayed. No transaction crosses transport,
 and mail already handed off cannot be recalled.
 
-Top-direct matching, match digests and followed-company digests recheck the live
-profile and the applicable consent after their persisted `Queued` claim and
+The Toppmatch mail and the periodic report recheck the live
+profile and each section's consent after their persisted `Queued` claim and
 immediately before transport. A deletion in that interval stops the send;
 the retained claim prevents automatic replay. Earlier due-set queries also
 exclude deleted profiles. These checks do not recall mail already handed off

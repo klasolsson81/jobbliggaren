@@ -15,7 +15,7 @@ public class EmailSubjectPinCoverageTests
     [
         nameof(EmailTemplates.LoginChallenge),
         nameof(EmailTemplates.MatchNotification),
-        nameof(EmailTemplates.FollowedCompanyNotification),
+        nameof(EmailTemplates.PeriodicReport),
         nameof(EmailTemplates.EmailChangedNotification),
         nameof(EmailTemplates.AccountEmailChangeRequestedNotification),
         nameof(EmailTemplates.FeedbackReceivedNotification),

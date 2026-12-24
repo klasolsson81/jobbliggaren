@@ -111,6 +111,7 @@ builder.Services.AddJobbliggarenRateLimiting(builder.Configuration);
 builder.Services.AddHostObservation(builder.Configuration);
 builder.Services.AddServiceObservation(builder.Configuration);
 builder.Services.AddListedJobAdSnapshot();
+builder.Services.AddJobMarketInsights();
 
 // A Hangfire client only, with no server: the API enqueues jobs that the Worker's Hangfire
 // server runs from the same storage, so Hangfire never sits in the request path (ADR 0023).
@@ -422,6 +423,7 @@ app.MapMeNotificationFeedEndpoints();
 app.MapMeFollowedCompanyAdsEndpoints();
 app.MapMeJobsEndpoints();
 app.MapLandingEndpoints();
+app.MapInsightsEndpoints();
 app.MapPublicJobAdsEndpoints();
 
 // DEV-ONLY — remove before launch (Klas), with everything they gate

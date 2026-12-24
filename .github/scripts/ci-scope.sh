@@ -27,6 +27,7 @@ is_integration_read() {
     deploy/redis/* | \
     deploy/systemd/fixtures/observations/* | \
     docs/runbooks/account-deletion.md | \
+    docs/runbooks/insikter-counts.sql | \
     docs/runbooks/junior-list-floor-count.sql) return 0 ;;
   esac
   return 1

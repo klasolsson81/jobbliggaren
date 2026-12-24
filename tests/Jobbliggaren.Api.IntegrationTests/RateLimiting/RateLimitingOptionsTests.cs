@@ -120,6 +120,17 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_InsightsPublicRead_Is60Per60sIn6Segments()
+    {
+        // ADR 0211 — the public job market figures and their CSV files, IP-partitioned TokenBucket.
+        var sut = new RateLimitingOptions();
+
+        sut.InsightsPublicRead.PermitLimit.ShouldBe(60);
+        sut.InsightsPublicRead.WindowSeconds.ShouldBe(60);
+        sut.InsightsPublicRead.SegmentsPerWindow.ShouldBe(6);
+    }
+
+    [Fact]
     public void Defaults_PublicJobAdJuniorItBulkhead_Is8InFlight_WithNoQueue()
     {
         // #2297 — the open junior IT list's route bulkhead, senior-cto-advisor's size; the member carries the derivation.

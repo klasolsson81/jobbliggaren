@@ -28,6 +28,7 @@ public static partial class RateLimitingExtensions
     public const string FacetCountsPolicy = "facet-counts";
     public const string MatchCountPreviewPolicy = "match-count-preview";
     public const string LandingPublicReadPolicy = "landing-public-read";
+    public const string InsightsPublicReadPolicy = "insights-public-read";
     public const string HealthCheckPolicy = "health-check";
     public const string PublicJobAdReadPolicy = "public-job-ad-read";
     public const string PublicJobAdListedIdsPolicy = "public-job-ad-listed-ids";
@@ -395,6 +396,11 @@ public static partial class RateLimitingExtensions
             // numbers, their derivation and the route's bulkhead in the global limiter live in RateLimitingOptions, and
             // only there.
             AddIpTokenBucketPolicy(options, PublicJobAdJuniorItPolicy, rateLimitOpts.PublicJobAdJuniorIt);
+
+            // Partition: IP. The public job market figures and their CSV files (ADR 0211), their own budget, so a reader
+            // downloading them cannot drain the job pages' budget, or the reverse. Each call is one read from memory; the limit
+            // protects availability, not confidentiality.
+            AddIpTokenBucketPolicy(options, InsightsPublicReadPolicy, rateLimitOpts.InsightsPublicRead);
 
             // Partition: UserId (claim "sub"). Auth-gated GET-ytor under /me/* +
             // /applications/pipeline + /resumes (Pre-4 STEG 5, TD-92). Egen policy

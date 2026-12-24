@@ -63,6 +63,7 @@ public class SkillResolverReserveTests
     [InlineData("Ansvarade för teknik och catering")]
     [InlineData("TEKNIKER")]
     [InlineData("Blöjbyten och vila")]
+    [InlineData("Sålde bilar (Vi var tre)")]
     [InlineData("Man lärde sig en rad rutiner")]
     [InlineData("Såg till att godset kom i väg")]
     [InlineData("Jobbade natt. Såg till att godset kom i väg")]

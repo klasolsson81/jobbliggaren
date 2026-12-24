@@ -22,7 +22,8 @@ internal static class WrittenLabels
                 {
                     foreach (var form in index.ResolveForms(part))
                     {
-                        if (StandsAsWritten(part, form.MatchedOn, first))
+                        // A label that is a stop word ("Vi", an editor) has no lexeme and is never read here.
+                        if (form.Lexemes.Count == 1 && StandsAsWritten(part, form.MatchedOn, first))
                             yield return form;
                     }
                 }

@@ -261,7 +261,8 @@ public static class ResumesEndpoints
             var result = await mediator.Send(new ReviewParsedResumeQuery(id, profile ?? string.Empty), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .RequireRateLimiting(RateLimitingExtensions.ResumeReviewPolicy);
 
         // GET /parsed/{id}/improvements (the propose-half of propose-and-approve, F4-10) was
         // REMOVED with the åtgärda-lager's deferral (CV-pivot 2026-07-16, ADR 0112 amending
@@ -333,7 +334,8 @@ public static class ResumesEndpoints
             var result = await mediator.Send(new ReviewResumeQuery(id, profile ?? string.Empty), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .RequireRateLimiting(RateLimitingExtensions.ResumeReviewPolicy);
 
         // ATS text view of a canonical Resume (Fas 4b PR-8.2, ADR 0093 §D5(e); CTO-bind
         // Q3): the shared-linearizer text — the "what we generate from your app copy"
@@ -399,6 +401,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // Promote a PendingReview parsed CV into a canonical Resume (Fas 4 STEG A). The body
@@ -414,6 +417,7 @@ public static class ResumesEndpoints
                 ? Results.Created($"/api/v1/resumes/{result.Value}", new { id = result.Value })
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // Discard a PendingReview parsed CV (Fas 4b PR-8, CTO-bind Q6 — the action card's
@@ -448,6 +452,8 @@ public static class ResumesEndpoints
                 : result.Error.ToProblemResult();
         }).RequireAuthorization();
 
+        // #2535: a save takes in a whole new CV text and reviews it under both profiles, as an import
+        // does, so it shares the import's budget.
         group.MapPut("/{id:guid}/master", async (
             Guid id, ResumeContentDto content, IMediator mediator, CancellationToken ct) =>
         {
@@ -455,7 +461,9 @@ public static class ResumesEndpoints
             return result.IsSuccess
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .RequireRateLimiting(RateLimitingExtensions.ResumeImportPolicy);
 
         // #2353: the review page's language choice writes here, and every write re-runs the review
         // under both profiles to reconcile the finding ledger, so it carries MeWritePolicy, as the
@@ -468,6 +476,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(ReviewsCvTextMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // PUT /{id}/template-options (the CvTemplateOptions write-half, 8b.2) was REMOVED with

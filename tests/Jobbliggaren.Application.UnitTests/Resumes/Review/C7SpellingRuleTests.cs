@@ -41,10 +41,10 @@ public class C7SpellingRuleTests
     private static ISpellChecker CheckerRejecting(params string[] misspelled)
     {
         var checker = Substitute.For<ISpellChecker>();
-        checker.Check(Arg.Any<string>(), Arg.Any<TextLanguage>()).Returns(true);
+        checker.Examine(Arg.Any<string>(), Arg.Any<TextLanguage>()).Returns(new SpellCheckOutcome(IsCorrect: true, TakenApart: false));
         foreach (var word in misspelled)
         {
-            checker.Check(word, Arg.Any<TextLanguage>()).Returns(false);
+            checker.Examine(word, Arg.Any<TextLanguage>()).Returns(new SpellCheckOutcome(IsCorrect: false, TakenApart: true));
         }
 
         return checker;
@@ -330,6 +330,22 @@ public class C7SpellingRuleTests
             new HunspellSpellChecker(), Resume(profile: $"Jag arbetar som {word} i ett litet lag."));
 
         Quotes(c7).ShouldBe([word]);
+    }
+
+    [Theory] // #2535: judged part by part on the real dictionary
+    [InlineData("arbete-och-fritid", true)]
+    [InlineData("trial-and-error", true)]
+    [InlineData("utvecklingsprojekt-projektledare", true)]
+    [InlineData("backend-och-databasarbete", true)]
+    [InlineData("arbete-och-fritdi", false)]
+    [InlineData("utvecklingsprojekt-projektledrae", false)]
+    public async Task C7_ShouldJudgeAWordOfSeveralPartsByItsParts(string word, bool isCorrect)
+    {
+        using var checker = new HunspellSpellChecker();
+
+        var c7 = await C7Async(checker, Resume(profile: $"Jag arbetar med {word} i ett litet lag."));
+
+        c7.Evidence.OfType<TextSpanEvidence>().Select(e => e.Span.Quote).ShouldBe(isCorrect ? [] : [word]);
     }
 
     private static List<string> Quotes(CvCriterionVerdict verdict) =>

@@ -20,6 +20,8 @@ internal sealed class D1FileFormatRule : ICriterionRule
 {
     public string CriterionId => "D1";
 
+    public bool ReadsText => false;
+
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
         var category = context.Criterion.Category;
@@ -107,6 +109,8 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
 internal sealed class D3StandardFontRule : ICriterionRule
 {
     public string CriterionId => "D3";
+
+    public bool ReadsText => false;
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
@@ -202,6 +206,8 @@ internal sealed class D3StandardFontRule : ICriterionRule
 internal sealed class D9FileSizeRule : ICriterionRule
 {
     public string CriterionId => "D9";
+
+    public bool ReadsText => false;
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {

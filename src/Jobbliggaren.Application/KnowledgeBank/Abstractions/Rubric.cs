@@ -63,7 +63,8 @@ public enum CriterionAssessability
 /// <see cref="TextOnly"/> outside the text (layout, geometry, the file itself);
 /// <see cref="InsufficientData"/> in the text, but what is there does not settle it;
 /// <see cref="NotInVersion"/> no measurement exists yet; <see cref="RequiresJobAd"/> it is
-/// judged against a job ad. The kind always agrees with the reason sentence it travels with.
+/// judged against a job ad; <see cref="BeyondLimit"/> the CV holds more than one review reads
+/// (#2535), set by the engine and never by the asset. The kind always agrees with the reason sentence it travels with.
 /// </summary>
 public enum NotAssessedKind
 {
@@ -71,6 +72,7 @@ public enum NotAssessedKind
     InsufficientData,
     NotInVersion,
     RequiresJobAd,
+    BeyondLimit,
 }
 
 /// <summary>

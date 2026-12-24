@@ -128,7 +128,7 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
         await using var replay = _lab.BuildReplay();
         var owner = await _lab.SeedOwnerAsync(Ct);
         var withSkills = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithSkills, Ct);
-        var withoutSkills = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithoutSkills, Ct);
+        var withoutSkills = await _lab.ImportAsync(owner, CvImportReplayLab.CvWithOnlyANeverProposedSkill, Ct);
         (await _lab.StoredSkillConceptIdsAsync(withSkills, Ct)).ShouldNotBeEmpty();
         (await _lab.StoredSkillConceptIdsAsync(withoutSkills, Ct)).ShouldBeEmpty();
 
@@ -313,6 +313,10 @@ public sealed class CvImportReplayStoredSkillsTests(WorkerTestFixture fixture) :
             IEnumerable<string> freeTextSkills, CancellationToken cancellationToken) =>
             inner.ResolveDetailed(
                 freeTextSkills.Where(skill => !string.Equals(skill, name, StringComparison.Ordinal)), cancellationToken);
+
+        public IReadOnlyList<ResolvedSkill> ResolveReserve(
+            IEnumerable<string> lines, CancellationToken cancellationToken) =>
+            inner.ResolveReserve(lines, cancellationToken);
 
         public IReadOnlyList<ResolvedSkill> Search(string query, CancellationToken cancellationToken) =>
             inner.Search(query, cancellationToken);

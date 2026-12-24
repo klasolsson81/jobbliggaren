@@ -320,6 +320,9 @@ internal sealed class SkillTaxonomyIndex
         return MatchForms(lexemes);
     }
 
+    /// <summary>True when the trimmed text is a label or a synonym as written, ignoring case.</summary>
+    public bool IsLabel(string text) => _index.Value.ExactByLabel.ContainsKey(text.Trim());
+
     /// <summary>
     /// The ad-side / shared matching core (F4-4 skill pass, lifted verbatim): the
     /// most-specific form per concept-id whose label lexemes are ALL present in

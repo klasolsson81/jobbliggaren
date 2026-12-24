@@ -40,6 +40,7 @@ public sealed class ImportResumeCommandHandler(
     IOccupationExperienceDeriver occupationExperienceDeriver,
     ISkillResolver skillResolver,
     INeverProposedSkillConcepts neverProposedSkills,
+    ICvParsingLexicon lexicon,
     IBinaryFieldSealer sealer,
     ICorrelationIdProvider correlationIdProvider,
     IRequestContextProvider requestContextProvider)
@@ -72,7 +73,7 @@ public sealed class ImportResumeCommandHandler(
         //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
-                extractor, segmenter, occupationDeriver, skillResolver, neverProposedSkills)
+                extractor, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
             .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;

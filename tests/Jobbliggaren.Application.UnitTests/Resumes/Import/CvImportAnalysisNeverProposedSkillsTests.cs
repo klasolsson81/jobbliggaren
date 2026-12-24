@@ -183,7 +183,7 @@ public class CvImportAnalysisNeverProposedSkillsTests
 
         var analysis = new CvImportAnalysis(
             new PdfPigOpenXmlCvTextExtractor(), CvParsingLexiconFixture.Segmenter(), deriver, Resolver.Value,
-            NeverProposed.Value);
+            NeverProposed.Value, CvParsingLexiconFixture.Port());
 
         return analysis.AnalyzeAsync(Docx(lines), CvFileKind.Docx, CancellationToken.None);
     }

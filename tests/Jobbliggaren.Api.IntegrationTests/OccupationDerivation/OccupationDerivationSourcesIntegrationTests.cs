@@ -112,7 +112,8 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         return await new CvImportAnalysis(
                 new PdfPigOpenXmlCvTextExtractor(),
                 new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()),
-                deriver, skills, NeverProposedSkillConceptsLoader.Load())
+                deriver, skills, NeverProposedSkillConceptsLoader.Load(),
+                new CvParsingLexiconProvider(CvParsingLexiconLoader.Load()))
             .AnalyzeAsync(cv, CvFileKind.Docx, ct);
     }
 

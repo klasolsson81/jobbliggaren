@@ -7,7 +7,7 @@ using Mediator;
 namespace Jobbliggaren.Api.Endpoints;
 
 /// <summary>
-/// The public job market figures (#2485, ADR 0211), as JSON for the page and as CSV files. Anonymous by omitting
+/// The public job market figures (#2485, ADR 0212), as JSON for the page and as CSV files. Anonymous by omitting
 /// <c>RequireAuthorization</c>. Both read the finished publication from memory and never the database.
 /// </summary>
 public static class InsightsEndpoints

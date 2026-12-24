@@ -1,4 +1,4 @@
-# ADR 0211 — The public job market figures count new ads by publication week, and withhold what would reveal a small count
+# ADR 0212 — The public job market figures count new ads by publication week, and withhold what would reveal a small count
 
 **Date:** 2026-12-24
 **Status:** Accepted

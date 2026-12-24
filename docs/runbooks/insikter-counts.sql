@@ -1,4 +1,4 @@
--- The public job market figures on /insikter (#2485, ADR 0211), counted again straight from the database.
+-- The public job market figures on /insikter (#2485, ADR 0212), counted again straight from the database.
 --
 -- How to run it and how to read it: docs/runbooks/insikter.md.
 --

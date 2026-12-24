@@ -265,7 +265,7 @@ public class ScalewayEmailProviderGateTests
     ///     right.</item>
     ///   <item><b>The timeout is bounded and is not the <see cref="HttpClient"/> default</b> of 100
     ///     seconds. There is no retry anywhere on this path, so this is the only bound that exists,
-    ///     and <c>DigestDispatchJob</c> would otherwise hold the default PER RECIPIENT against an
+    ///     and <c>PeriodicReportJob</c> would otherwise hold the default PER RECIPIENT against an
     ///     unreachable provider. Asserted as a band rather than an exact literal: the property is
     ///     "a real bound, far under the default", and pinning the number would make this a
     ///     change-detector for a value nothing else depends on.</item>
@@ -376,7 +376,7 @@ public class ScalewayEmailProviderGateTests
 
     /// <summary>
     /// The sender is a lazy singleton by type, so a tally it cannot be given would surface at the first mail, in the
-    /// Worker as a lost digest. Built with scope and build validation, from the email registration alone: the tally
+    /// Worker as a lost report. Built with scope and build validation, from the email registration alone: the tally
     /// asks for nothing at construction beyond a scope factory and a logger.
     /// </summary>
     [Fact]

@@ -6,7 +6,7 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// The job market figures are counted by the Api and nowhere else (ADR 0211), like the listed-ad snapshot: the figures live in
+/// The job market figures are counted by the Api and nowhere else (ADR 0212), like the listed-ad snapshot: the figures live in
 /// the Api's memory, so a count in the Worker would have no reader. And only the publication namespace knows a true count.
 /// </summary>
 public class JobMarketInsightsBoundaryTests

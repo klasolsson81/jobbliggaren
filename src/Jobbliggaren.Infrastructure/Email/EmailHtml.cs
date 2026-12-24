@@ -23,9 +23,9 @@ namespace Jobbliggaren.Infrastructure.Email;
 /// <b>The audit surface is found by TYPE, never by constructor spelling.</b> All of them use
 /// target-typed <c>new(...)</c>, so a search for <c>new Markup(</c> matches none of them and would
 /// report a clean repo while missing every site it claims to cover. The measurement that bears the
-/// claim is a type-name search — <c>grep -rl "Markup" src/ --include=*.cs</c>, measured 2026-08-12 =
-/// TWO files, this one and <c>EmailTemplates.cs</c>, which reaches the list only through
-/// <c>Markup.Empty</c> and a helper return type and constructs nothing. (Across <c>tests/</c> the
+/// claim is a type-name search — <c>grep -rl "Markup" src/ --include=*.cs</c>, which finds
+/// this file and the template files, which reach the list only through <c>Markup.Empty</c> and
+/// construct nothing. (Across <c>tests/</c> the
 /// count rises without meaning anything: those hits are the <c>liveMarkup</c> identifier and a test
 /// name, not the type.)
 /// <b>What that search does NOT close, named rather than left implied:</b> a target-typed
@@ -172,6 +172,10 @@ internal static class EmailHtml
     private const string BodyStyle =
         $"margin:0 0 14px 0;font-family:{FontStack};font-size:16px;line-height:1.55;color:{Ink};";
 
+    /// <summary>The section rung, DESIGN.md §11.5 point 3: between the mail's title and its body text.</summary>
+    private const string SectionHeadingStyle =
+        $"font-family:{FontStack};font-size:18px;line-height:1.35;font-weight:700;color:{Heading};";
+
     /// <summary>
     /// The code rung, DESIGN.md §11.5 point 3; <c>tabular-nums</c> because the digits are read and typed
     /// (DESIGN.md §4).
@@ -253,6 +257,13 @@ internal static class EmailHtml
     /// <summary>A body paragraph. The text is encoded.</summary>
     public static Markup P(string text) =>
         new($"""<p style="{BodyStyle}">{Encode(text)}</p>""");
+
+    /// <summary>
+    /// The heading of one section in a mail with several, under the title's <c>&lt;h1&gt;</c>. A later section stands
+    /// further from the button above it than that button does from its own list. The text is encoded.
+    /// </summary>
+    public static Markup SectionHeading(string text, bool isFirst) =>
+        new($"""<h2 style="margin:{(isFirst ? 12 : 32)}px 0 10px 0;{SectionHeadingStyle}">{Encode(text)}</h2>""");
 
     /// <summary>
     /// Text a person typed (#2069): one paragraph per block between blank lines, a line break per line

@@ -15,7 +15,7 @@ public static class InsightWeeks
     /// <summary>
     /// A Monday that starts a period. Every period is a block of four weeks counted from it, so two periods are the same or
     /// share no week. Never change it: a period that overlaps one already published gives counts under ten away, because the
-    /// difference between them is the difference between single weeks (ADR 0211).
+    /// difference between them is the difference between single weeks (ADR 0212).
     /// </summary>
     public static readonly DateOnly PeriodAnchor = new(2026, 11, 23);
 

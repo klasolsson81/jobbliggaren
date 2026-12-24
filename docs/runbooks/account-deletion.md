@@ -99,8 +99,8 @@ change, success-only audit, save and commit. It refuses a deleted reporter,
 rolls back concurrent-write conflicts and never replays an unknown commit.
 Application timeline status changes receive the same scheduling stamp as their
 aggregate; the scheduler explicitly loads that navigation before soft deletion.
-Matching and watch scans exclude deleted profiles. Top-direct, match digest and
-followed-company digest recheck the current live profile and corresponding
+Matching and watch scans exclude deleted profiles. The Toppmatch mail and
+the periodic report recheck the current live profile and each section's
 consent after their persisted `Queued` claim, immediately before transport.
 A refused claimed row stays `Queued`; a job rerun never replays it. No database
 transaction spans email transport; already handed-off mail cannot be recalled.

@@ -22,7 +22,7 @@ namespace Jobbliggaren.Domain.Matching;
 /// </para>
 /// <para>
 /// <b>Routing (ADR 0080 D4, Klas 2026-06-24):</b> <see cref="Top"/> = direct (notified the
-/// same scan run); <see cref="Strong"/> = digest (capped, user cadence default Weekly);
+/// same scan run); <see cref="Strong"/> = the periodic report (capped, user cadence default Weekly);
 /// <see cref="Good"/> = in-app count only (no email). Serialized by NAME.
 /// </para>
 /// </summary>
@@ -32,7 +32,7 @@ public enum NotifiableMatchGrade
     /// <summary>"Bra match" — surfaced in the in-app count only, never emailed.</summary>
     Good,
 
-    /// <summary>"Stark match" — accumulates into the (capped) digest.</summary>
+    /// <summary>"Stark match" — accumulates into the (capped) periodic report.</summary>
     Strong,
 
     /// <summary>"Toppmatch" — notified directly (the FULL grade the Worker is the first to produce).</summary>

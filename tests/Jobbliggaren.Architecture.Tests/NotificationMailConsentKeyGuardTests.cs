@@ -57,12 +57,13 @@ public sealed class NotificationMailConsentKeyGuardTests
 
     // A scan or a bell that applied a gate would read the consent through it without naming it.
     [Fact]
-    public void Only_the_two_senders_use_a_mail_gate()
+    public void Only_the_two_mail_jobs_use_a_mail_gate()
     {
         FilesMatching(@"\bNotificationMail\.(TopMatch|MatchSummary|FollowedCompany)\b").ShouldBe(
             [
                 "Jobbliggaren.Application/Matching/Jobs/BackgroundMatching/TopMatchMailDispatcher.cs",
-                "Jobbliggaren.Application/Matching/Jobs/DigestDispatch/DigestDispatchJob.cs",
+                "Jobbliggaren.Application/PeriodicReport/FollowedCompanyReportSection.cs",
+                "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
             ]);
     }
 

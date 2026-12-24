@@ -7,7 +7,7 @@ using static Jobbliggaren.Application.UnitTests.Insights.InsightsTestData;
 namespace Jobbliggaren.Application.UnitTests.Insights;
 
 /// <summary>
-/// What a reader gains by saving every week's publication (ADR 0211). With an unchanged table the answer must be nothing: a
+/// What a reader gains by saving every week's publication (ADR 0212). With an unchanged table the answer must be nothing: a
 /// period never overlaps another, and a number that was withheld once is not shown later, or the reverse.
 /// </summary>
 public class PublicationsOverTimeTests

@@ -101,7 +101,7 @@ public sealed class FollowedCompanyAdHitConfiguration : IEntityTypeConfiguration
             .IsUnique()
             .HasDatabaseName("ux_followed_company_ad_hits_user_jobad_watch");
 
-        // Dispatch query (DigestDispatchJob: WHERE user_id = ? AND notification_status = 'Pending').
+        // Dispatch query (PeriodicReportJob: WHERE user_id = ? AND notification_status = 'Pending').
         // A plain full B-tree — the aggregate carries no soft-delete axis (#868), so the
         // `WHERE deleted_at IS NULL` partial-index question that CompanyWatch weighs does not arise here.
         builder.HasIndex(h => new { h.UserId, h.NotificationStatus })

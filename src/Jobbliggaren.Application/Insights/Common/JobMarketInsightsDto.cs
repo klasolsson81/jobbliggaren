@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Jobbliggaren.Application.Insights.Common;
 
 /// <summary>
-/// The public job market figures (#2485, ADR 0211), as <c>GET /api/v1/insights/job-market</c> answers them. Every count
+/// The public job market figures (#2485, ADR 0212), as <c>GET /api/v1/insights/job-market</c> answers them. Every count
 /// has passed the privacy floor. The web page is written against this shape.
 /// </summary>
 /// <param name="ComputedAt">When the counts were read, in UTC and whole seconds.</param>

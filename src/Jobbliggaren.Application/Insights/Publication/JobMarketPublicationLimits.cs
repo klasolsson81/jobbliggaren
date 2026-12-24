@@ -1,6 +1,6 @@
 namespace Jobbliggaren.Application.Insights.Publication;
 
-/// <summary>When the public job market figures are counted and how long they are served (ADR 0211). Constants, not options.</summary>
+/// <summary>When the public job market figures are counted and how long they are served (ADR 0212). Constants, not options.</summary>
 public static class JobMarketPublicationLimits
 {
     /// <summary>How often the Api asks whether a count is due, and so how soon it tries again after a failed one.</summary>

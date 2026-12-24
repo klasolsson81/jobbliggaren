@@ -13,7 +13,7 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.Hosting;
 
 /// <summary>
-/// The job market figures' composition and hosted service (ADR 0211): one singleton serves the reader and the tick, a failing
+/// The job market figures' composition and hosted service (ADR 0212): one singleton serves the reader and the tick, a failing
 /// count cannot stop the API, and its log line names the failure's type alone. The loop is <c>SamplerLoopTests</c>'.
 /// </summary>
 public sealed class JobMarketInsightsServiceTests

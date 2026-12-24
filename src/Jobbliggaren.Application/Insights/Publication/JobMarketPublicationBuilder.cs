@@ -6,7 +6,7 @@ using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 namespace Jobbliggaren.Application.Insights.Publication;
 
 /// <summary>
-/// Turns the true counts into what may be published (ADR 0211). Pure and deterministic: the same counts, weeks and taxonomy
+/// Turns the true counts into what may be published (ADR 0212). Pure and deterministic: the same counts, weeks and taxonomy
 /// give the same publication.
 /// </summary>
 /// <remarks>

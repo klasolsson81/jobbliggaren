@@ -49,7 +49,7 @@ public sealed class GetMyMatchesQueryHandler(
     // are ordered CreatedAt desc and "new" = CreatedAt > watermark, the visible IsNew rows equal
     // min(newCount, 50) — coherent below the cap, a documented bounded window above it. Do NOT
     // raise/remove this cap to "match the badge": the two surfaces measure different things.
-    private const int MaxItems = 50;
+    public const int MaxItems = 50;
 
     private static readonly IReadOnlyList<MatchListItemDto> Empty = [];
 

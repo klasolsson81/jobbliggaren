@@ -1,4 +1,4 @@
-# The job market figures on /insikter (#2485, ADR 0211)
+# The job market figures on /insikter (#2485, ADR 0212)
 
 The Api counts the figures when it starts, when a week has closed (Monday 00:00 in Sweden) and daily at 04:10 UTC. It
 holds them in memory. Nothing is stored, and there is nothing to back up or migrate.
@@ -16,7 +16,7 @@ holds them in memory. Nothing is stored, and there is nothing to back up or migr
 - **New ads:** ads imported from Platsbanken, by the week they were published, whatever happened to them later.
 - **Week:** a complete ISO week between Swedish midnights. The newest 12 are shown.
 - **Period:** a fixed block of four weeks, counted from Monday 2026-11-23. The figures show the newest block that has closed,
-  so they change every fourth week and can end up to three weeks before the newest week. Never move that Monday (ADR 0211).
+  so they change every fourth week and can end up to three weeks before the newest week. Never move that Monday (ADR 0212).
 - **Remote:** the ad is marked as remote in our table. Share = remote ads / all new ads in the week, one decimal.
 - **"färre än 10":** the count is 0 to 9. **"visas inte":** it is 10 or more, but would reveal a smaller one.
 

@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Insights;
 
 /// <summary>
-/// ADR 0211 — which counts may be published. The random tables are judged by an enumeration of every table a reader cannot
+/// ADR 0212 — which counts may be published. The random tables are judged by an enumeration of every table a reader cannot
 /// rule out, which shares no code with the function under test.
 /// </summary>
 public class SmallCellSuppressionTests

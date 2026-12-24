@@ -10,7 +10,7 @@ namespace Jobbliggaren.Application.Insights.Publication;
 public readonly record struct CountedCell(int Count, int From, int To, CellState? Decided = null);
 
 /// <summary>
-/// Decides which counts may be published (ADR 0211). A count under <see cref="Threshold"/> never is. A larger one is
+/// Decides which counts may be published (ADR 0212). A count under <see cref="Threshold"/> never is. A larger one is
 /// withheld when it would help a reader work out a smaller one.
 /// </summary>
 /// <remarks>

@@ -139,7 +139,7 @@ public class TopMatchMailDispatcherTests
         Sends.Count.ShouldBe(1);
         Sends[0].Mail.Items.Select(item => item.JobAdId).ShouldBe([top.JobAdId.Value]);
         (await StatusOfAsync(top)).ShouldBe(NotificationStatus.Sent);
-        (await StatusOfAsync(strong)).ShouldBe(NotificationStatus.Pending, "Strong is the digest's");
+        (await StatusOfAsync(strong)).ShouldBe(NotificationStatus.Pending, "Strong is the periodic report's");
         (await StatusOfAsync(good)).ShouldBe(NotificationStatus.Pending, "Good is never mailed");
     }
 
@@ -278,10 +278,7 @@ public class TopMatchMailDispatcherTests
         Sends.Count.ShouldBe(1);
         var (to, mail) = Sends[0];
         to.ShouldBe(EmailOf(seeker.UserId));
-        mail.Kind.ShouldBe(MatchNotificationKind.Direct);
-        mail.Cadence.ShouldBeNull();
         mail.Items.Count.ShouldBe(3);
-        mail.TotalCount.ShouldBe(mail.Items.Count, "the mail lists exactly the rows it claimed (#864)");
         mail.Items.Select(item => item.JobAdId).ShouldBe(rows.Select(row => row.JobAdId.Value));
         mail.Items.Select(item => item.JobTitle).ShouldBe(titles);
         mail.Items.ShouldAllBe(item => item.CompanyName == "Acme AB" && item.GradeLabel == "Toppmatch");
@@ -309,7 +306,7 @@ public class TopMatchMailDispatcherTests
         Sends[0].Mail.Items.Select(item => item.JobAdId)
             .ShouldBe(rows.Take(TopMatchMailDispatcher.MaxItemsPerMail).Select(row => row.JobAdId.Value),
                 "the oldest rows are listed first");
-        Sends[0].Mail.TotalCount.ShouldBe(TopMatchMailDispatcher.MaxItemsPerMail);
+        Sends[0].Mail.Items.Count.ShouldBe(TopMatchMailDispatcher.MaxItemsPerMail);
         foreach (var row in rows.SkipLast(1))
             (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Sent);
         (await StatusOfAsync(newest)).ShouldBe(NotificationStatus.Pending);
@@ -318,7 +315,6 @@ public class TopMatchMailDispatcherTests
 
         Sends.Count.ShouldBe(2);
         Sends[1].Mail.Items.Select(item => item.JobAdId).ShouldBe([newest.JobAdId.Value]);
-        Sends[1].Mail.TotalCount.ShouldBe(1);
         foreach (var row in rows)
             (await StatusOfAsync(row)).ShouldBe(NotificationStatus.Sent);
 

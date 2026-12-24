@@ -6,7 +6,7 @@ namespace Jobbliggaren.Domain.CompanyWatches;
 /// ADR 0087 D5 (#311 PR-4) — the dedup state machine for a persisted
 /// <see cref="FollowedCompanyAdHit"/>. A hit is born <see cref="Pending"/> (the
 /// <c>CompanyWatchScanJob</c> persisted it but nothing was delivered yet), moves to
-/// <see cref="Queued"/> when the dispatch step (the reused <c>DigestDispatchJob</c>) claims it, and
+/// <see cref="Queued"/> when the periodic report (<c>PeriodicReportJob</c>) claims it, and
 /// ends <see cref="Sent"/> when the follow-notification email was delivered. The transitions are
 /// one-way and guarded in <see cref="FollowedCompanyAdHit"/> — re-running the scan never re-notifies
 /// because an existing row in any non-<see cref="Pending"/> status is skipped (idempotency by
@@ -41,7 +41,7 @@ public enum FollowedCompanyAdHitStatus
     /// <summary>Claimed by the dispatch step; delivery in flight.</summary>
     Queued,
 
-    /// <summary>The follow-notification (digest) email was delivered.</summary>
+    /// <summary>The periodic report with the hit was delivered.</summary>
     Sent,
 
     /// <summary>

@@ -34,12 +34,12 @@ public interface IAppDbContext
     DbSet<SavedSearch> SavedSearches { get; }
     DbSet<RecentJobSearch> RecentJobSearches { get; }
     DbSet<SavedJobAd> SavedJobAds { get; }
-    // ADR 0080 Vag 4 — background match results (read by digest/dispatch handlers).
+    // ADR 0080 Vag 4 — background match results (read by the Toppmatch mail and the periodic report).
     DbSet<UserJobAdMatch> UserJobAdMatches { get; }
     // ADR 0087 D3 (#311 PR-3) — user follows of an employer by org.nr.
     DbSet<CompanyWatch> CompanyWatches { get; }
     // ADR 0087 D5 (#311 PR-4) — company-follow notification hits (written by CompanyWatchScanJob,
-    // read/dispatched by DigestDispatchJob).
+    // mailed by PeriodicReportJob).
     DbSet<FollowedCompanyAdHit> FollowedCompanyAdHits { get; }
     // #560 Fork A1 — criteria-based company watches (SNI ∧ kommun predicate). The criterion is
     // browsed against the SCB register through a dedicated Infrastructure port (PR-2), because

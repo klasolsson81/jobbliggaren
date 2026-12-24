@@ -3,7 +3,7 @@ using Jobbliggaren.Application.Insights.Publication;
 namespace Jobbliggaren.Api.Hosting;
 
 /// <summary>
-/// Keeps the public job market figures counted on <see cref="SamplerLoop"/> (ADR 0211): once when the API starts, so a
+/// Keeps the public job market figures counted on <see cref="SamplerLoop"/> (ADR 0212): once when the API starts, so a
 /// release answers as soon as the first count is done, then when a check finds that the daily count is due.
 /// </summary>
 public sealed partial class JobMarketInsightsService(

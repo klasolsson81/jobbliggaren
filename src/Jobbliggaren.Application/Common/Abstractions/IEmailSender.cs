@@ -77,7 +77,7 @@ public interface IEmailSender
     bool CanDeliver { get; }
 
     /// <summary>
-    /// Skickar en bakgrundsmatchnings-notis (ADR 0080 Vag 4 PR-4). <paramref name="content"/>
+    /// Skickar ett Toppmatch-mejl (ADR 0080 Vag 4 PR-4, ADR 0161). <paramref name="content"/>
     /// är icke-PII (jobbtitlar + företag + grad-labels, aldrig en siffra/CV-data); mottagar-
     /// adressen bärs separat i <paramref name="toEmail"/>. Mallen lägger en OBLIGATORISK
     /// inställnings-/avregistreringslänk (GDPR Art. 7(3)). Consent-grindas av anroparen
@@ -94,21 +94,15 @@ public interface IEmailSender
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Skickar en företagsföljnings-notis (ADR 0087 D5, #311 PR-4) — en sammanfattning av nya
-    /// annonser från arbetsgivare användaren följer. En SEPARAT väg från
-    /// <see cref="SendMatchNotificationEmailAsync"/> (senior-cto-advisor D1): en följnings-träff har
-    /// INGEN grad, så <paramref name="content"/> bär bara publika annons-fält (titel + företag),
-    /// aldrig en grad-label/siffra/CV-data eller org.nr (ADR 0087 D8 — personnummer-formad org.nr
-    /// surfas aldrig; följnings-mejlet visar det publika företagsNAMNET). Mottagar-adressen bärs
-    /// separat i <paramref name="toEmail"/>; mallen lägger en OBLIGATORISK inställnings-/
-    /// avregistreringslänk (GDPR Art. 7(3)). Consent-grindas av anroparen.
-    /// <para>
-    /// Dubbel-leverans förhindras av samma claim-then-send-spine som matchnings-vägen (ADR 0124).
-    /// </para>
+    /// Sends the periodic report (#1665, ADR 0211): one mail with a section per source the recipient has switched on.
+    /// <paramref name="content"/> holds public ad fields and counts only; the address is <paramref name="toEmail"/>.
+    /// The template always adds the link to the settings page where each section can be turned off (GDPR Art. 7(3)),
+    /// and the caller checks each section's consent. The caller's claim keeps the same rows from being mailed twice
+    /// (ADR 0124).
     /// </summary>
-    Task SendFollowedCompanyNotificationEmailAsync(
+    Task SendPeriodicReportEmailAsync(
         string toEmail,
-        FollowedCompanyNotificationEmail content,
+        PeriodicReportEmail content,
         CancellationToken cancellationToken);
 
     /// <summary>

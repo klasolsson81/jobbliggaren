@@ -2,7 +2,7 @@ using System.Text.Json.Serialization;
 
 namespace Jobbliggaren.Application.Insights.Common;
 
-/// <summary>How a count is published (ADR 0211).</summary>
+/// <summary>How a count is published (ADR 0212).</summary>
 [JsonConverter(typeof(JsonStringEnumConverter<CellState>))]
 public enum CellState
 {

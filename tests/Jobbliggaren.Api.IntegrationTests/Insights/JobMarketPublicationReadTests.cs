@@ -23,7 +23,7 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.Insights;
 
 /// <summary>
-/// The job market figures counted on real Postgres (#2485, ADR 0211), with the real taxonomy snapshot. Its own database per
+/// The job market figures counted on real Postgres (#2485, ADR 0212), with the real taxonomy snapshot. Its own database per
 /// test, because the exact counts are the assertion. Every ad is imported through <c>JobAd.Import</c>, created as
 /// <c>POST /api/v1/job-ads</c> stores it, archived through <c>Archive()</c> and erased through <c>Erase()</c>.
 /// </summary>

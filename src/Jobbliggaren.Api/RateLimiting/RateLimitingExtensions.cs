@@ -397,7 +397,7 @@ public static partial class RateLimitingExtensions
             // only there.
             AddIpTokenBucketPolicy(options, PublicJobAdJuniorItPolicy, rateLimitOpts.PublicJobAdJuniorIt);
 
-            // Partition: IP. The public job market figures and their CSV files (ADR 0211), their own budget, so a reader
+            // Partition: IP. The public job market figures and their CSV files (ADR 0212), their own budget, so a reader
             // downloading them cannot drain the job pages' budget, or the reverse. Each call is one read from memory; the limit
             // protects availability, not confidentiality.
             AddIpTokenBucketPolicy(options, InsightsPublicReadPolicy, rateLimitOpts.InsightsPublicRead);

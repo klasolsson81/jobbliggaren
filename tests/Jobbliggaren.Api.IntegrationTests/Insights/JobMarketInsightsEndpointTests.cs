@@ -17,7 +17,7 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.Insights;
 
 /// <summary>
-/// The public job market figures on the real host, without a session (#2485, ADR 0211). The timer is taken out of the host so
+/// The public job market figures on the real host, without a session (#2485, ADR 0212). The timer is taken out of the host so
 /// the test drives the count itself. The shared database holds other classes' rows, so the numbers are asserted in
 /// <c>JobMarketPublicationReadTests</c>.
 /// </summary>

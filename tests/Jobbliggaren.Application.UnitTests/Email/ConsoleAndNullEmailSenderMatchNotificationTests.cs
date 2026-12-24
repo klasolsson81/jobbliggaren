@@ -18,10 +18,7 @@ public class ConsoleAndNullEmailSenderMatchNotificationTests
 {
     private static MatchNotificationEmail SampleContent() =>
         new(
-            MatchNotificationKind.Direct,
-            Cadence: null,
-            Items: [new MatchNotificationItem(Guid.NewGuid(), "Backend-utvecklare", "Acme AB", "Toppmatch")],
-            TotalCount: 1);
+            Items: [new MatchNotificationItem(Guid.NewGuid(), "Backend-utvecklare", "Acme AB", "Toppmatch")]);
 
 
     [Fact]

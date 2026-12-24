@@ -102,7 +102,7 @@ describe("Leverans's structure (#1981 PR 2)", () => {
       "Utskick per mejltyp",
     ]);
     expect(section.lastElementChild).toBe(subsections[1]);
-    expect(within(subsections[1] as HTMLElement).getAllByRole("rowheader")).toHaveLength(7);
+    expect(within(subsections[1] as HTMLElement).getAllByRole("rowheader")).toHaveLength(8);
     expect(section.textContent).not.toContain("Kommer snart");
   });
 });

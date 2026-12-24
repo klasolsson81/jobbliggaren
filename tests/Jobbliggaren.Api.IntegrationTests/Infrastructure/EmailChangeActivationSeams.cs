@@ -111,8 +111,8 @@ internal sealed class ActivationEmailSender(IEmailSender inner, EmailChangeActiv
     public bool CanDeliver => inner.CanDeliver;
     public Task SendMatchNotificationEmailAsync(string toEmail, MatchNotificationEmail content, CancellationToken ct) =>
         inner.SendMatchNotificationEmailAsync(toEmail, content, ct);
-    public Task SendFollowedCompanyNotificationEmailAsync(string toEmail, FollowedCompanyNotificationEmail content,
-        CancellationToken ct) => inner.SendFollowedCompanyNotificationEmailAsync(toEmail, content, ct);
+    public Task SendPeriodicReportEmailAsync(string toEmail, PeriodicReportEmail content,
+        CancellationToken ct) => inner.SendPeriodicReportEmailAsync(toEmail, content, ct);
     public Task SendEmailChangedNotificationAsync(string toEmail, CancellationToken ct) =>
         inner.SendEmailChangedNotificationAsync(toEmail, ct);
     public Task SendFeedbackReceivedNotificationAsync(string toEmail, FeedbackReceivedNotificationEmail content,

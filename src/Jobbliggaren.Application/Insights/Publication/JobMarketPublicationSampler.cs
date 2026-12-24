@@ -11,7 +11,7 @@ namespace Jobbliggaren.Application.Insights.Publication;
 
 /// <summary>
 /// Counts the new ads of the newest complete weeks, applies the privacy floor and holds the result in memory (#2485, ADR
-/// 0211). The true counts live in one call of <see cref="SampleAsync"/> alone: they are not kept, logged or returned.
+/// 0212). The true counts live in one call of <see cref="SampleAsync"/> alone: they are not kept, logged or returned.
 /// </summary>
 /// <remarks>
 /// <para>

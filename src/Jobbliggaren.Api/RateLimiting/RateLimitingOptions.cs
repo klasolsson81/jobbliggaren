@@ -1176,7 +1176,7 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
-    /// The public job market figures <c>GET /api/v1/insights/job-market</c> and their CSV files (ADR 0211) — partitioned per
+    /// The public job market figures <c>GET /api/v1/insights/job-market</c> and their CSV files (ADR 0212) — partitioned per
     /// client IP, TokenBucket, at the other public reads' numbers. Neither route reaches the database.
     /// </summary>
     public PolicyOptions InsightsPublicRead { get; init; } = new()

@@ -122,7 +122,7 @@ public class RateLimitingOptionsTests
     [Fact]
     public void Defaults_InsightsPublicRead_Is60Per60sIn6Segments()
     {
-        // ADR 0211 — the public job market figures and their CSV files, IP-partitioned TokenBucket.
+        // ADR 0212 — the public job market figures and their CSV files, IP-partitioned TokenBucket.
         var sut = new RateLimitingOptions();
 
         sut.InsightsPublicRead.PermitLimit.ShouldBe(60);

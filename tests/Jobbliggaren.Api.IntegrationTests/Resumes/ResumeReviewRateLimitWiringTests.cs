@@ -8,8 +8,8 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.Resumes;
 
 /// <summary>
-/// #2535: the routes that run a CV review on request carry a policy sized for it, read from the built
-/// endpoint graph.
+/// #2535, #2538: the routes that read or review a whole CV on request carry a policy sized for it, read
+/// from the built endpoint graph.
 /// </summary>
 [Collection("Api")]
 public class ResumeReviewRateLimitWiringTests(ApiFactory factory)
@@ -17,6 +17,7 @@ public class ResumeReviewRateLimitWiringTests(ApiFactory factory)
     [Theory]
     [InlineData("GET", "/api/v1/resumes/parsed/{id:guid}/review", RateLimitingExtensions.ResumeReviewPolicy)]
     [InlineData("GET", "/api/v1/resumes/{id:guid}/review", RateLimitingExtensions.ResumeReviewPolicy)]
+    [InlineData("GET", "/api/v1/resumes/parsed/{id:guid}/section-suggestions", RateLimitingExtensions.ResumeReviewPolicy)]
     [InlineData("PUT", "/api/v1/resumes/{id:guid}/master", RateLimitingExtensions.ResumeImportPolicy)]
     public void Route_CarriesItsPolicy(string method, string pattern, string policy)
     {

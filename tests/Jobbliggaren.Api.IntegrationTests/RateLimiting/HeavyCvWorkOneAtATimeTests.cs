@@ -12,17 +12,19 @@ using Shouldly;
 namespace Jobbliggaren.Api.IntegrationTests.RateLimiting;
 
 /// <summary>
-/// #2535: one user's CV reviews run one at a time, whichever endpoint runs them. Read from the host's own
-/// global limiter, the instance the middleware acquires from; the test holds every lease.
+/// #2535, #2538: one user's heavy CV requests run one at a time, whichever endpoint they go to. Read from
+/// the host's own global limiter, the instance the middleware acquires from; the test holds every lease.
 /// </summary>
 [Collection("StrictRateLimit")]
-public sealed class CvReviewOneAtATimeTests(StrictRateLimitApiFactory factory)
+public sealed class HeavyCvWorkOneAtATimeTests(StrictRateLimitApiFactory factory)
 {
     private const string UploadedReview = "/api/v1/resumes/parsed/{id:guid}/review";
 
     private static readonly (string Method, string Route)[] Marked =
     [
         ("GET", UploadedReview),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}/skills"),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}/section-suggestions"),
         ("GET", "/api/v1/resumes/{id:guid}/review"),
         ("PUT", "/api/v1/resumes/{id:guid}/review/findings/{criterionId}/status"),
         ("POST", "/api/v1/resumes/parsed/{id:guid}/promote"),
@@ -34,7 +36,7 @@ public sealed class CvReviewOneAtATimeTests(StrictRateLimitApiFactory factory)
         factory.Services.GetRequiredService<IOptions<RateLimiterOptions>>().Value.GlobalLimiter.ShouldNotBeNull();
 
     [Fact]
-    public async Task A_second_review_of_the_same_user_waits_on_every_endpoint_and_runs_when_the_first_is_done()
+    public async Task A_second_heavy_request_of_the_same_user_waits_on_every_endpoint_and_runs_when_the_first_is_done()
     {
         foreach (var (method, route) in Marked)
         {
@@ -52,6 +54,19 @@ public sealed class CvReviewOneAtATimeTests(StrictRateLimitApiFactory factory)
         }
     }
 
+    // The occupation proposals cost the same whatever was uploaded (#2538).
+    [Fact]
+    public void The_occupation_proposals_do_not_wait()
+    {
+        var user = Guid.NewGuid();
+        using var review = Limiter.AttemptAcquire(Request("GET", UploadedReview, user));
+        using var occupations = Limiter.AttemptAcquire(
+            Request("GET", "/api/v1/resumes/parsed/{id:guid}/occupations", user));
+
+        review.IsAcquired.ShouldBeTrue();
+        occupations.IsAcquired.ShouldBeTrue();
+    }
+
     [Fact]
     public void Another_user_does_not_wait()
     {
@@ -67,7 +82,7 @@ public sealed class CvReviewOneAtATimeTests(StrictRateLimitApiFactory factory)
         var user = Guid.NewGuid();
         using var stop = new CancellationTokenSource();
         using var first = Limiter.AttemptAcquire(Request("GET", UploadedReview, user));
-        var waiting = Enumerable.Range(0, RateLimitingExtensions.CvReviewsWaitingPerUser)
+        var waiting = Enumerable.Range(0, RateLimitingExtensions.HeavyCvRequestsWaitingPerUser)
             .Select(_ => Limiter.AcquireAsync(Request("GET", UploadedReview, user), cancellationToken: stop.Token).AsTask())
             .ToList();
 

@@ -211,13 +211,15 @@ public static class ResumesEndpoints
         // CV. Projects the jsonb column ONLY — never reads/decrypts
         // the CV-PII (PII-minimisation, mirrors the occupations projection). Cross-user/
         // unknown/discarded → 404 (status allow-list + fail-closed handler, no
-        // enumeration oracle).
+        // enumeration oracle). One at a time per user (#2538): the answer grows with the number
+        // of skills the import found.
         group.MapGet("/parsed/{id:guid}/skills", async (
             Guid id, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetParsedResumeSkillsQuery(id), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
         // The CURRENT user's most-recent PendingReview parsed-CV summary (id + file name + upload
@@ -261,7 +263,7 @@ public static class ResumesEndpoints
             var result = await mediator.Send(new ReviewParsedResumeQuery(id, profile ?? string.Empty), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeReviewPolicy);
 
         // GET /parsed/{id}/improvements (the propose-half of propose-and-approve, F4-10) was
@@ -276,14 +278,16 @@ public static class ResumesEndpoints
         // ADR 0112) /improvements surface: a section suggestion is not a diff (no Before, no
         // After, no transform), and the improve panel would have labelled it "Ändra
         // sektionsordning". Owner-scoped; the suggestions are offered, never applied (§5 — the
-        // engine never rewrites the CV silently).
+        // engine never rewrites the CV silently). It decrypts and reads the whole CV on every call,
+        // so it is limited as the review is (#2538).
         group.MapGet("/parsed/{id:guid}/section-suggestions", async (
             Guid id, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetCvSectionSuggestionsQuery(id), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
-          .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
+          .RequireRateLimiting(RateLimitingExtensions.ResumeReviewPolicy);
 
         // Deterministic CV render (F4-10): the QuestPDF PDF (ATS-plain | visual), streamed
         // compute-on-demand and never persisted (Invariant 3). Returned as the raw PDF body
@@ -334,7 +338,7 @@ public static class ResumesEndpoints
             var result = await mediator.Send(new ReviewResumeQuery(id, profile ?? string.Empty), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeReviewPolicy);
 
         // ATS text view of a canonical Resume (Fas 4b PR-8.2, ADR 0093 §D5(e); CTO-bind
@@ -401,7 +405,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // Promote a PendingReview parsed CV into a canonical Resume (Fas 4 STEG A). The body
@@ -417,7 +421,7 @@ public static class ResumesEndpoints
                 ? Results.Created($"/api/v1/resumes/{result.Value}", new { id = result.Value })
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // Discard a PendingReview parsed CV (Fas 4b PR-8, CTO-bind Q6 — the action card's
@@ -462,7 +466,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeImportPolicy);
 
         // #2353: the review page's language choice writes here, and every write re-runs the review
@@ -476,7 +480,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
-          .WithMetadata(ReviewsCvTextMetadata.Instance)
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         // PUT /{id}/template-options (the CvTemplateOptions write-half, 8b.2) was REMOVED with

@@ -85,8 +85,8 @@ public static partial class RateLimitingExtensions
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             {
                 var endpoint = context.GetEndpoint();
-                if (endpoint?.Metadata.GetMetadata<ReviewsCvTextMetadata>() is not null)
-                    return OneCvReviewAtATime(context);
+                if (endpoint?.Metadata.GetMetadata<HeavyCvWorkMetadata>() is not null)
+                    return OneHeavyCvRequestAtATime(context);
 
                 return endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName switch
                 {
@@ -850,8 +850,9 @@ public static partial class RateLimitingExtensions
                     });
             });
 
-            // #2535 — the CV review, per UserId, on the uploaded and the saved CV. Its own bucket: a review
-            // works through the whole text on every call, which MeListRead's light reads do not.
+            // #2535 — the CV review, per UserId, on the uploaded and the saved CV, and the section suggestions
+            // of an uploaded CV (#2538). Its own bucket: these read the whole CV on every call, which
+            // MeListRead's light reads do not.
             options.AddPolicy(ResumeReviewPolicy, ctx =>
             {
                 var userId = ctx.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
@@ -957,24 +958,25 @@ public static partial class RateLimitingExtensions
         return RateLimitPartition.GetTokenBucketLimiter(userId, _ => PerUserTokenBucketOptions(policy));
     }
 
-    // #2535: one user's reviews run one after the other, so together they use one processor core at most.
+    // #2535, #2538: one user's heavy CV requests run one after the other, so together they use one processor
+    // core and the memory of one request at most.
     // A few wait in turn: two open tabs, or a profile switch during a page load, must not be refused.
-    private static RateLimitPartition<string> OneCvReviewAtATime(HttpContext ctx)
+    private static RateLimitPartition<string> OneHeavyCvRequestAtATime(HttpContext ctx)
     {
         var userId = ctx.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
         if (string.IsNullOrEmpty(userId))
-            return RateLimitPartition.GetNoLimiter("anonymous-cv-review");
+            return RateLimitPartition.GetNoLimiter("anonymous-heavy-cv-work");
 
-        return RateLimitPartition.GetConcurrencyLimiter($"cv-review:{userId}", _ =>
+        return RateLimitPartition.GetConcurrencyLimiter($"heavy-cv-work:{userId}", _ =>
             new ConcurrencyLimiterOptions
             {
                 PermitLimit = 1,
-                QueueLimit = CvReviewsWaitingPerUser,
+                QueueLimit = HeavyCvRequestsWaitingPerUser,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
             });
     }
 
-    internal const int CvReviewsWaitingPerUser = 4;
+    internal const int HeavyCvRequestsWaitingPerUser = 4;
 
     internal static ConcurrencyLimiterOptions RouteBulkheadOptions(RateLimitingOptions.ConcurrencyPolicyOptions policy) =>
         new()

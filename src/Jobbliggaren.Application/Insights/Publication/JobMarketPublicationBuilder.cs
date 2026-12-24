@@ -13,7 +13,8 @@ namespace Jobbliggaren.Application.Insights.Publication;
 /// Every count that can be worked out is a cell, also those no surface shows: ads without a län, ads without an occupation
 /// group and ads that are not remote. The cells form one closed chain of balances, period total → groups → län × group →
 /// län → län × week → week → remote or not → period total, which <see cref="SmallCellSuppression"/> reads as a network. The
-/// sums <c>P = Σ P(l)</c> and <c>P = Σ N(w)</c> follow from the chain, so they need no balance of their own.
+/// sums <c>P = Σ P(l)</c> and <c>P = Σ N(w)</c> follow from the chain, so they need no balance of their own. A hidden group
+/// cell, and the ads that are not remote, are the cells a reader sees no label for.
 /// </remarks>
 public static class JobMarketPublicationBuilder
 {
@@ -165,7 +166,7 @@ public static class JobMarketPublicationBuilder
             {
                 _week[w] = _weeks.Add(week[w], weekIn[w], weekOut[w]);
                 _remoteWeek[w] = _weeks.Add(remoteWeek[w], weekOut[w], Outside);
-                onSiteWeek[w] = _weeks.Add(week[w] - remoteWeek[w], weekOut[w], Outside);
+                onSiteWeek[w] = _weeks.Add(week[w] - remoteWeek[w], weekOut[w], Outside, hasLabel: false);
                 for (var l = 0; l <= _noRegion; l++)
                     _regionWeek[l, w] = _weeks.Add(regionWeek[l, w], Outside, weekIn[w]);
             }
@@ -176,7 +177,7 @@ public static class JobMarketPublicationBuilder
             {
                 _inPeriod.Add(week[w], weekIn[w], weekOut[w], _weeks.StateOf(_week[w]));
                 _inPeriod.Add(remoteWeek[w], weekOut[w], RemoteTotal, _weeks.StateOf(_remoteWeek[w]));
-                _inPeriod.Add(week[w] - remoteWeek[w], weekOut[w], OnSiteTotal, _weeks.StateOf(onSiteWeek[w]));
+                _inPeriod.Add(week[w] - remoteWeek[w], weekOut[w], OnSiteTotal, _weeks.StateOf(onSiteWeek[w]), hasLabel: false);
                 for (var l = 0; l <= _noRegion; l++)
                     _inPeriod.Add(regionWeek[l, w], regionOut[l], weekIn[w], _weeks.StateOf(_regionWeek[l, w]));
             }
@@ -185,16 +186,16 @@ public static class JobMarketPublicationBuilder
             var remotePeriod = remoteWeek[periodStart..periodEnd].Sum();
             _period = _inPeriod.Add(period, PeriodOut, PeriodIn);
             _remotePeriod = _inPeriod.Add(remotePeriod, RemoteTotal, PeriodOut);
-            _inPeriod.Add(period - remotePeriod, OnSiteTotal, PeriodOut);
+            _inPeriod.Add(period - remotePeriod, OnSiteTotal, PeriodOut, hasLabel: false);
 
             for (var l = 0; l <= _noRegion; l++)
                 _regionPeriod[l] = _inPeriod.Add(Enumerable.Range(0, noGroup + 1).Sum(g => regionGroup[l, g]), regionIn[l], regionOut[l]);
 
             for (var g = 0; g <= noGroup; g++)
             {
-                _group[g] = _inPeriod.Add(Enumerable.Range(0, _noRegion + 1).Sum(l => regionGroup[l, g]), PeriodIn, groupBalance[g]);
+                _group[g] = _inPeriod.Add(Enumerable.Range(0, _noRegion + 1).Sum(l => regionGroup[l, g]), PeriodIn, groupBalance[g], hasLabel: false);
                 for (var l = 0; l <= _noRegion; l++)
-                    _regionGroup[l, g] = _inPeriod.Add(regionGroup[l, g], groupBalance[g], regionIn[l]);
+                    _regionGroup[l, g] = _inPeriod.Add(regionGroup[l, g], groupBalance[g], regionIn[l], hasLabel: false);
             }
 
             _inPeriod.Decide(next);
@@ -242,9 +243,9 @@ public static class JobMarketPublicationBuilder
         private IReadOnlyList<CellState> _states = [];
 
         /// <returns>The index of the cell, for the other members.</returns>
-        public int Add(int count, int from, int to, CellState? decided = null)
+        public int Add(int count, int from, int to, CellState? decided = null, bool hasLabel = true)
         {
-            _cells.Add(new CountedCell(count, from, to, decided));
+            _cells.Add(new CountedCell(count, from, to, decided, hasLabel));
             return _cells.Count - 1;
         }
 

@@ -72,12 +72,111 @@ public class PublishedFloorTests
         var publication = RandomPublication(new Random(seed), out var truth, weeksAfter);
 
         var exact = Published(publication).Where(c => c.Value.State == CellState.Exact).Select(c => c.Key).ToHashSet();
-        var withNumbers = new Reader(truth, exact, weeksAfter);
-        var labelsOnly = new Reader(truth, [], weeksAfter);
+        var withNumbers = new Reader(truth, exact, weeksAfter, knowsEveryLabel: true);
+        var labelsOnly = new Reader(truth, [], weeksAfter, knowsEveryLabel: true);
 
         exact.Count.ShouldBeGreaterThan(20);
         foreach (var (name, count) in truth.Where(cell => cell.Value is > 0 and < 10))
             withNumbers.RangeOf(name).ShouldBe(labelsOnly.RangeOf(name), $"{name} holds {count}");
+    }
+
+    [Fact]
+    public void ANearlyEmptyTable_IsPublishedWithTheWholeRangeThatTheLabelsGive_OrNotAtAll()
+    {
+        const int tables = 1500;
+        var (refused, small) = (0, 0);
+        for (var seed = 1; seed <= tables; seed++)
+        {
+            var counts = SparseCounts(new Random(seed));
+            JobMarketPublication publication;
+            try
+            {
+                publication = Build(counts);
+            }
+            catch (SmallCountExposedException)
+            {
+                refused++;
+                continue;
+            }
+
+            var truth = TrueCells(counts, weeksAfter: 0);
+            var published = Published(publication).Where(c => c.Value.State == CellState.Exact).Select(c => c.Key).ToHashSet();
+            var withNumbers = new Reader(truth, published, weeksAfter: 0);
+            var labelsOnly = new Reader(truth, [], weeksAfter: 0);
+
+            // The same question when a small count may be ten as well: do the numbers show that hidden cells are fewer
+            // than ten together?
+            var tenWithNumbers = new Reader(truth, published, weeksAfter: 0, highest: 10);
+            var tenLabelsOnly = new Reader(truth, [], weeksAfter: 0, highest: 10);
+            foreach (var (name, count) in truth.Where(cell => cell.Value is > 0 and < 10))
+            {
+                small++;
+                withNumbers.RangeOf(name).ShouldBe(labelsOnly.RangeOf(name), $"seed {seed}: {name} holds {count}");
+                tenWithNumbers.RangeOf(name).High.ShouldBe(tenLabelsOnly.RangeOf(name).High, $"seed {seed}: {name} holds {count}");
+            }
+        }
+
+        small.ShouldBeGreaterThan(10_000);
+        refused.ShouldBeLessThan(tables / 100);
+    }
+
+    [Fact]
+    public void AMissingGroup_CanBeAnythingToAReader_SoTheWeeksDoNotGiveASmallCountAway()
+    {
+        // security-auditor 2026-12-24: l0 has 30 - 10 = 20 in week 11 and l1 has 0, l2 is hidden with at least ten, and the
+        // country has 31. That left 0 or 1 for the ads without a län, because no group was allowed to be under ten.
+        List<NewAdCount> counts =
+        [
+            new(8, null, "g0", false, 10),
+            new(9, "l0", "g3", false, 10), new(9, "l1", "g3", false, 2), new(9, "l1", "g0", false, 9),
+            new(9, null, "g2", false, 18),
+            new(10, null, "g3", false, 7), new(10, null, "g1", false, 3),
+            new(11, "l0", "g2", false, 10), new(11, "l0", "g1", false, 10), new(11, "l2", "g1", false, 10),
+            new(11, null, "g3", false, 1),
+        ];
+
+        var published = Published(Build(counts)).Where(c => c.Value.State == CellState.Exact).Select(c => c.Key).ToHashSet();
+
+        published.ShouldContain("week 11");
+        new Reader(TrueCells(counts, weeksAfter: 0), published, weeksAfter: 0).RangeOf("- week 11").ShouldBe((0, 9));
+    }
+
+    [Fact]
+    public void ATableThatCannotKeepThePromise_IsNotPublished()
+    {
+        // Eleven ads in all. The week says 11 whatever the period does, and l0 is labelled under ten, so at least two of the
+        // ads have a group: one more than the labels say.
+        List<NewAdCount> counts =
+            [new(10, "l0", null, false, 3), new(10, "l2", "g3", false, 2), new(10, null, "g3", false, 6)];
+
+        Should.Throw<SmallCountExposedException>(() => Build(counts));
+    }
+
+    /// <summary>Few ads in few län and groups, with weeks that are nearly empty, all in the period.</summary>
+    private static List<NewAdCount> SparseCounts(Random random)
+    {
+        var counts = new List<NewAdCount>();
+        for (var week = 8; week < 12; week++)
+        {
+            var scale = random.Next(3) switch { 0 => 4.5, 1 => 15, _ => 30 };
+            foreach (var region in (string?[])["l0", "l1", "l2", null])
+            {
+                if (random.Next(3) == 0)
+                    continue;
+
+                foreach (var group in (string?[])["g0", "g1", "g2", "g3", null])
+                {
+                    if (random.Next(2) == 0)
+                        continue;
+
+                    var count = (int)(random.NextDouble() * random.NextDouble() * scale);
+                    if (count > 0)
+                        counts.Add(new NewAdCount(week, region, group, random.Next(5) == 0, count));
+                }
+            }
+        }
+
+        return counts;
     }
 
     /// <summary>A plausible table: two large län and three small, groups of very different size, and a few remote ads.</summary>
@@ -104,6 +203,11 @@ public class PublishedFloorTests
         }
 
         truth = TrueCells(counts, weeksAfter);
+        return Build(counts, weeksAfter);
+    }
+
+    private static JobMarketPublication Build(IEnumerable<NewAdCount> counts, int weeksAfter = 0)
+    {
         var taxonomy = TaxonomyOf(
             Enumerable.Range(0, RegionCount).Select(l => (Region(l)!, $"Län {l}")),
             [.. Enumerable.Range(0, GroupCount).Select(g => (Group(g)!, $"Grupp {g}"))]);
@@ -296,21 +400,28 @@ public class PublishedFloorTests
     }
 
     /// <summary>
-    /// Knows every label, which is more than is published, and the numbers it is given. Finds the exact range of a cell as a
-    /// largest flow: each cell runs from one sum to another, between the lowest and the highest count the reader allows it.
+    /// Knows the numbers it is given, the labels that are published and which counts are zero. One that knows every label also
+    /// knows which of the missing groups hold fewer than ten. Finds the range of a cell, up to <c>highest</c>, as a largest flow: each
+    /// cell runs from one sum to another, between the lowest and the highest count the reader allows it.
     /// </summary>
     private sealed class Reader
     {
         private const int Unbounded = 100_000;
+        private readonly int _highest;
         private readonly Dictionary<string, (int From, int To, int Value, int Low, int High)> _cells = [];
         private readonly Dictionary<string, int> _sums = [];
 
-        public Reader(Dictionary<string, int> truth, HashSet<string> numbers, int weeksAfter)
+        public Reader(
+            Dictionary<string, int> truth, HashSet<string> numbers, int weeksAfter, bool knowsEveryLabel = false, int highest = 9)
         {
+            _highest = highest;
             foreach (var (name, count) in truth)
             {
                 var (from, to) = Ends(name, weeksAfter);
-                var (low, high) = numbers.Contains(name) || count == 0 ? (count, count) : count < 10 ? (0, 9) : (10, Unbounded);
+                var hasLabel = knowsEveryLabel || HasLabel(name);
+                var (low, high) = numbers.Contains(name) || count == 0 ? (count, count)
+                    : !hasLabel ? (0, Unbounded)
+                    : count < 10 ? (0, highest) : (10, Unbounded);
                 _cells[name] = (Sum(from), Sum(to), count, low, high);
             }
         }
@@ -319,8 +430,13 @@ public class PublishedFloorTests
         {
             var cell = _cells[name];
             return (cell.Value - Flow(name, cell.From, cell.To, cell.Value - cell.Low),
-                cell.Value + Flow(name, cell.To, cell.From, cell.High - cell.Value));
+                cell.Value + Flow(name, cell.To, cell.From, Math.Min(cell.High, _highest) - cell.Value));
         }
+
+        private static bool HasLabel(string name) =>
+            name.Contains("week", StringComparison.Ordinal)
+            || name.StartsWith("remote", StringComparison.Ordinal)
+            || (name.EndsWith("period", StringComparison.Ordinal) && !name.StartsWith("onsite", StringComparison.Ordinal));
 
         private int Sum(string name) => _sums.TryGetValue(name, out var sum) ? sum : _sums[name] = _sums.Count;
 
@@ -352,12 +468,12 @@ public class PublishedFloorTests
             }
 
             var flow = 0;
-            while (flow < wanted && Step())
-                flow++;
+            while (flow < wanted && Step(wanted - flow) is > 0 and var step)
+                flow += step;
 
             return flow;
 
-            bool Step()
+            int Step(int most)
             {
                 var cameFrom = Enumerable.Repeat(-1, _sums.Count).ToArray();
                 cameFrom[start] = start;
@@ -375,15 +491,18 @@ public class PublishedFloorTests
                 }
 
                 if (cameFrom[end] < 0)
-                    return false;
+                    return 0;
+
+                for (var at = end; at != start; at = cameFrom[at])
+                    most = Math.Min(most, room[cameFrom[at], at]);
 
                 for (var at = end; at != start; at = cameFrom[at])
                 {
-                    room[cameFrom[at], at]--;
-                    room[at, cameFrom[at]]++;
+                    room[cameFrom[at], at] -= most;
+                    room[at, cameFrom[at]] += most;
                 }
 
-                return true;
+                return most;
             }
         }
     }

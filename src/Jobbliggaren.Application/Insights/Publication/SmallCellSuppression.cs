@@ -7,7 +7,12 @@ namespace Jobbliggaren.Application.Insights.Publication;
 /// what goes out. <c>P(l) = Σ G(l,g)</c> is a balance that the group cells enter and the total leaves.
 /// </summary>
 /// <param name="Decided">The state an earlier decision gave the cell. It is kept as it is.</param>
-public readonly record struct CountedCell(int Count, int From, int To, CellState? Decided = null);
+/// <param name="HasLabel">
+/// Whether the publication says why a hidden number is missing. An occupation group is left out without a word, so its
+/// count can be anything to a reader.
+/// </param>
+public readonly record struct CountedCell(
+    int Count, int From, int To, CellState? Decided = null, bool HasLabel = true);
 
 /// <summary>
 /// Decides which counts may be published (ADR 0212). A count under <see cref="Threshold"/> never is. A larger one is
@@ -17,7 +22,8 @@ public readonly record struct CountedCell(int Count, int From, int To, CellState
 /// <para>
 /// <b>The promise.</b> For every cell that holds 1 to 9 ads, the published numbers tell a reader nothing beyond what the
 /// labels already say: neither a narrower range for the cell, nor that a group of hidden cells holds fewer than ten
-/// ads together. A zero is not sensitive, and the reader is assumed to know it.
+/// ads together. The reader is one who sees everything that is published and knows which counts are zero, which is not
+/// sensitive. A table for which the promise cannot be kept is refused with <see cref="SmallCountExposedException"/>.
 /// </para>
 /// <para>
 /// <b>Why it is exact and not a rule of thumb.</b> Because each cell sits between two balances, the tables consistent
@@ -29,6 +35,11 @@ public readonly record struct CountedCell(int Count, int From, int To, CellState
 /// <b>What is withheld.</b> The cycle that hides the fewest ads. Withholding only widens what a reader must consider, so
 /// a cell already protected stays protected, and one pass over the cells is enough.
 /// </para>
+/// <para>
+/// <b>Cells without a label.</b> The search first treats them as labelled, which also protects against a reader who has
+/// guessed which missing counts are small and which are large. Only where that leads nowhere does it use that they can be
+/// anything, zero included. So the stronger reader is protected in nearly every table, and the promised one in all.
+/// </para>
 /// </remarks>
 public static class SmallCellSuppression
 {
@@ -39,6 +50,7 @@ public static class SmallCellSuppression
     /// <param name="cells">Every cell of the publication, also those no surface shows.</param>
     /// <returns>The state of each cell, in the order given.</returns>
     /// <exception cref="ArgumentException">A count is negative or a balance does not add up.</exception>
+    /// <exception cref="SmallCountExposedException">The decided cells leave no way to protect a small count.</exception>
     public static IReadOnlyList<CellState> Decide(int balanceCount, IReadOnlyList<CountedCell> cells)
     {
         ArgumentNullException.ThrowIfNull(cells);
@@ -86,9 +98,13 @@ public static class SmallCellSuppression
         private readonly int[][] _cellsAt;
         private readonly CellState[] _states;
         private readonly bool[] _isFixed;
+        private readonly bool[] _hasLabel;
 
         // The table the reader cannot rule out, as far as the current cell has been moved in it.
         private readonly int[] _values;
+
+        // Whether a hidden cell without a label can be anything in that table.
+        private bool _missingCanBeAnything;
 
         private readonly int[] _arrivedBy;
         private readonly bool[] _reached;
@@ -103,6 +119,7 @@ public static class SmallCellSuppression
             _to = [.. cells.Select(c => c.To)];
             _states = [.. cells.Select(c => c.Decided ?? (c.Count >= Threshold ? CellState.Exact : CellState.BelowThreshold))];
             _isFixed = [.. cells.Select(c => c.Decided == CellState.Exact)];
+            _hasLabel = [.. cells.Select(c => c.HasLabel)];
             _values = new int[cells.Count];
             _arrivedBy = new int[balanceCount];
             _reached = new bool[balanceCount];
@@ -131,13 +148,29 @@ public static class SmallCellSuppression
         /// Moves the cell by <paramref name="units"/> in a table the reader cannot rule out, and withholds the numbers
         /// that stand in the way. It stops short only where the labels themselves, and no number, set the limit.
         /// </summary>
+        /// <exception cref="SmallCountExposedException">A decided number, which cannot be withheld, sets the limit.</exception>
         public void Protect(int cell, bool raise, int units, int cap)
         {
             Array.Copy(_counts, _values, _counts.Length);
 
             var (start, end) = raise ? (_to[cell], _from[cell]) : (_from[cell], _to[cell]);
-            while (units > 0 && (FindHiddenPath(start, end, cell, cap) || FindCheapestPath(start, end, cell, cap)))
-                units -= Follow(start, end, units, cap);
+            _missingCanBeAnything = false;
+            units -= Move(start, end, cell, units, cap);
+            _missingCanBeAnything = true;
+            units -= Move(start, end, cell, units, cap);
+
+            // The flow is as large as it can be. If it could be larger without the decided numbers, they are the limit.
+            if (units > 0 && FindCheapestPath(start, end, cell, cap, throughDecided: true))
+                throw new SmallCountExposedException();
+        }
+
+        private int Move(int start, int end, int cell, int units, int cap)
+        {
+            var moved = 0;
+            while (moved < units && (FindHiddenPath(start, end, cell, cap) || FindCheapestPath(start, end, cell, cap)))
+                moved += Follow(start, end, units - moved, cap);
+
+            return moved;
         }
 
         /// <summary>A path of cells that are hidden already. Nearly every search ends here.</summary>
@@ -172,7 +205,7 @@ public static class SmallCellSuppression
         }
 
         /// <summary>The path that hides the fewest ads. Ties fall to the balance and cell that come first.</summary>
-        private bool FindCheapestPath(int start, int end, int except, int cap)
+        private bool FindCheapestPath(int start, int end, int except, int cap, bool throughDecided = false)
         {
             Array.Clear(_reached);
             Array.Fill(_cost, long.MaxValue);
@@ -192,7 +225,7 @@ public static class SmallCellSuppression
                 foreach (var cell in _cellsAt[balance])
                 {
                     var next = OtherEnd(cell, balance);
-                    if (cell == except || _isFixed[cell] || _reached[next] || Room(cell, balance, cap) == 0)
+                    if (cell == except || (_isFixed[cell] && !throughDecided) || _reached[next] || Room(cell, balance, cap) == 0)
                         continue;
 
                     var cost = _cost[balance] + (_states[cell] == CellState.Exact ? _counts[cell] : 0);
@@ -236,10 +269,11 @@ public static class SmallCellSuppression
         private int Room(int cell, int balance, int cap)
         {
             var isSmall = _states[cell] == CellState.BelowThreshold;
+            var canBeAnything = _missingCanBeAnything && !_hasLabel[cell];
             if (_from[cell] == balance)
-                return (isSmall ? cap : int.MaxValue) - _values[cell];
+                return (isSmall && !canBeAnything ? cap : int.MaxValue) - _values[cell];
 
-            return _values[cell] - (isSmall ? 0 : Threshold);
+            return _values[cell] - (isSmall || canBeAnything ? 0 : Threshold);
         }
     }
 }

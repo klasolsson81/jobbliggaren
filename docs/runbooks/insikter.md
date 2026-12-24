@@ -47,6 +47,6 @@ If it lasts, look in the Api's log:
 |---|---|
 | 5911 | figures were published |
 | 5912 | the taxonomy table was empty when the Api read it. The taxonomy is read once per process: check the seeding, then restart the Api |
-| 6402 | a count failed, with the type of the error. It is tried again after five minutes |
+| 6402 | a count failed, with the type of the error. It is tried again after five minutes. `SmallCountExposedException` means that no publication of these counts keeps the floor, so nothing new is published. It takes an almost empty table, so look at the import first |
 
 After eight days without a successful count, the last figures are no longer served.

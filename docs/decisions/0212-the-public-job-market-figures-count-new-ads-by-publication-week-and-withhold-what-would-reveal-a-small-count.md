@@ -33,6 +33,16 @@ or archived.
    hidden cells holds fewer than ten together. When a number stands in the way, the path that hides the fewest ads is
    withheld. Each week is decided alone first, and the period is decided after it with the weekly numbers as they are. A week
    is therefore published the same way before, in and after its period, and no saved copy shows what another withheld.
+
+   The promise is made to a reader who sees everything that is published and knows which counts are zero. A hidden week,
+   län or total has a label, but a hidden occupation group is only missing from the list, so to that reader it can be
+   anything. The search first treats a missing group as labelled, which also protects against a reader who has guessed the
+   labels, and uses that it can be anything only where nothing else helps.
+
+   **When the promise cannot be kept, nothing is published.** The weekly numbers are locked when the period is decided, so in
+   a nearly empty table they can narrow a small count whatever else is withheld. `SmallCellSuppression` then refuses the
+   table and the previous figures stand. It happened in 14 of 20,000 constructed tables with about 20 small counts each,
+   and never in simulations with 21 län and 400 groups at 60 to 12,000 ads a week, also with one nearly empty week.
 5. **The Api counts and holds the result in memory**, as it does the listed ads (ADR 0174). A check every five minutes
    counts when nothing is published, when a new Swedish Monday has closed a week, and daily at 04:10 UTC, after the night's
    import. The start of the Api does not wait for it. A failed count keeps the previous figures and is tried again at the
@@ -65,6 +75,8 @@ or archived.
     publications (2026-12-24): 18 small counts went from 0–9 to 0–8, and none was solved. A cutoff on when an ad was imported
     would not stop the commoner cause, a source that moves an ad's publication date.
   - A reader who knows the algorithm can reason about why a certain cell was withheld.
+  - A reader who knew which missing occupation groups hold fewer than ten and which hold more could narrow some counts in a
+    nearly empty table. The publication does not say it.
   - Other public pages show counts of open ads, which are another measure and are not weighed here.
   - A zero is not protected: that there were no ads says nothing about anyone's ad.
 

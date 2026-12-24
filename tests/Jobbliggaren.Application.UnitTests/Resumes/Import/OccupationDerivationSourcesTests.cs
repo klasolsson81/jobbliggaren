@@ -1,6 +1,8 @@
 using System.Security.Cryptography;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Import;
+using Jobbliggaren.Application.UnitTests.Taxonomy;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Shouldly;
 
@@ -13,7 +15,7 @@ public class OccupationDerivationSourcesTests
 {
     // ADR 0197 reads this digest as a key of the replay's occupation boundary. A change to what the policy
     // feeds re-records it on purpose, and that re-record is the change's declaration.
-    private const string RecordedPolicy = "726DFD3F1AAA971AB1D7572677C0F4D369EAEF52A2AA0F9A3C267A4493B88EEA";
+    private const string RecordedPolicy = "668FC818EF29C3359A6773BFCEB00F6624C67D901A66EE231F0FC6ABB2D0AF25";
 
     [Fact]
     public void AnExperienceEntry_GivesItsTitle_AndNeverItsOrganization()
@@ -41,6 +43,49 @@ public class OccupationDerivationSourcesTests
     {
         OccupationDerivationSources.Of(new ParsedExperience(null, "Exempel AB", "2020", "raw")).ShouldBeEmpty();
         OccupationDerivationSources.Of(new ParsedEducation("Exempelskolan", null, "2020", "raw")).ShouldBeEmpty();
+    }
+
+    // What a proposal costs must not follow the length of a line in the file.
+    [Fact]
+    public void ALineTooLongToBeATitle_GivesNothing_AndTakesNoPlaceInTheContent()
+    {
+        var longest = new string('x', 200);
+        var tooLong = longest + "x";
+
+        OccupationDerivationSources.Of(new ParsedExperience($" {longest} ", "Exempel AB", "2020", "raw")).ShouldBe([longest]);
+        OccupationDerivationSources.Of(new ParsedExperience(tooLong, "Exempel AB", "2020", "raw")).ShouldBeEmpty();
+        OccupationDerivationSources.Of(new ParsedEducation("Exempelskolan", tooLong, "2020", "raw")).ShouldBeEmpty();
+        OccupationDerivationSources.Of(Content(
+                education: [new ParsedEducation("Exempelskolan", tooLong, "2018", "raw")],
+                experience: [new ParsedExperience(tooLong, "Exempel AB", "2020", "raw"), new ParsedExperience("Lagerarbetare", "Exempel AB", "2019", "raw")]))
+            .ShouldBe(["Lagerarbetare"]);
+    }
+
+    // The limit's reason: a line that is not read could not be saved as a role or a degree either.
+    [Theory]
+    [InlineData(200, true)]
+    [InlineData(201, false)]
+    public void TheLimit_IsTheLongestRoleAndDegreeASavedCvMayHave(int length, bool allowed)
+    {
+        var line = new string('x', length);
+
+        ResumeEntryBuildability.Validate(new Experience("Exempel AB", line, null, null, null)).IsSuccess.ShouldBe(allowed);
+        ResumeEntryBuildability.Validate(new Education("Exempelskolan", line, null, null)).IsSuccess.ShouldBe(allowed);
+        OccupationDerivationSources.Of(new ParsedExperience(line, null, "2020", "raw")).Any().ShouldBe(allowed);
+        OccupationDerivationSources.Of(new ParsedEducation(null, line, "2020", "raw")).Any().ShouldBe(allowed);
+    }
+
+    // The limit is far above every title the taxonomy knows, so no ordinary one is lost to it.
+    [Fact]
+    public async Task EveryOccupationNameAndJobTitle_IsRead()
+    {
+        var index = await SnapshotOccupations.Index.GetAsync(TestContext.Current.CancellationToken);
+        var titles = index.Names.Select(name => name.NameLabel).Concat(index.Words.Values.Select(word => word.Word)).ToList();
+        titles.Count.ShouldBeGreaterThan(10_000);
+
+        titles.Where(title => OccupationDerivationSources.Of(new ParsedExperience(title, null, "2020", "raw")) is not [var read] || read != title)
+            .ShouldBeEmpty();
+        titles.Max(title => title.Length).ShouldBeLessThan(OccupationDerivationSources.MaxSourceLength / 2);
     }
 
     [Fact]
@@ -138,6 +183,8 @@ public class OccupationDerivationSourcesTests
                 Education("Exempelskolan", "Systemutvecklare .NET", "2016–2018"),
                 Education(null, "Kandidatexamen i företagsekonomi", "2010–2013"),
                 Education("Exempel universitet", null, "2009"),
+                Education("Exempelskolan", new string('u', 200), "2008"),
+                Education("Exempelskolan", new string('v', 201), "2007"),
             ],
             experience:
             [
@@ -147,6 +194,8 @@ public class OccupationDerivationSourcesTests
                 Experience(null, "Exempel Tandvård AB, Göteborg", "2015"),
                 Experience("Lagerarbetare", null, "2014"),
                 Experience("systemutvecklare .net", "Exempel IT AB", "2012"),
+                Experience(new string('e', 200), "Exempel AB", "2010"),
+                Experience(new string('f', 201), "Exempel AB", "2009"),
                 .. Roles(roles),
             ]);
     }

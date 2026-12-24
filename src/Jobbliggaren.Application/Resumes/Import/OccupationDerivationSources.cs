@@ -18,6 +18,12 @@ public static class OccupationDerivationSources
     // Bounds the in-memory taxonomy scan a long CV can fan out (the DoS/UX bound, CTO Decision 2).
     internal const int MaxDerivationSources = 40;
 
+    // The other half of that bound: the deriver compares every word of a title with every occupation name, and a
+    // line of a CV has no limit of its own. A longer line is prose: no saved CV may have it as a role or a degree
+    // (ResumeEntryBuildability). It is not cut: what a cut leaves of "Fritidsledare i församling" could be another
+    // occupation.
+    internal const int MaxSourceLength = 200;
+
     public static IReadOnlyList<string> Of(ParsedExperience entry) => Field(entry.Title);
 
     public static IReadOnlyList<string> Of(ParsedEducation entry) => Field(entry.Degree);
@@ -43,5 +49,5 @@ public static class OccupationDerivationSources
     }
 
     private static IReadOnlyList<string> Field(string? value) =>
-        string.IsNullOrWhiteSpace(value) ? [] : [value.Trim()];
+        value?.Trim() is { Length: > 0 and <= MaxSourceLength } source ? [source] : [];
 }

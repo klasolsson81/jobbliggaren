@@ -72,6 +72,15 @@ public class SmallCellSuppressionTests
     }
 
     [Fact]
+    public void Decide_ANeighbourThatCannotBeZero_StillLeavesTheCellFreeToBeNine()
+    {
+        // security-auditor 2026-12-24: without the search up to nine, the 3 under 24 is known to be 0 to 8.
+        var table = new[,] { { 24, 9, 6 }, { 3, 3, 4 } };
+
+        ConsistentValues(table, Decide(table))[(1, 0)].Order().ShouldBe(Enumerable.Range(0, 10));
+    }
+
+    [Fact]
     public void Decide_AHiddenCellThatAloneJoinsTwoHiddenBlocks_CannotBeSubtractedOut()
     {
         // Every row and every column hides at least two cells, so checking one sum at a time accepts this table as it is.

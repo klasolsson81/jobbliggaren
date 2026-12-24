@@ -4,16 +4,20 @@
 --
 -- It prints figur | vecka | lan | yrkesgrupp | antal. A count under ten is printed as "färre än 10", never as a number.
 -- It does NOT withhold the larger counts that the page shows as "visas inte", so its output is not for publishing.
+-- The period is the newest closed block of four weeks counted from Monday 2026-11-23 (InsightWeeks.PeriodAnchor).
 -- JobMarketPublicationReadTests runs this file over its own ads and compares it with what the Api publishes.
 BEGIN TRANSACTION READ ONLY;
 WITH week AS (
   SELECT to_char(monday, 'IYYY"-W"IW') AS vecka,
-         n <= 4 AS in_period,
+         n - weeks_after BETWEEN 1 AND 4 AS in_period,
          monday AT TIME ZONE 'Europe/Stockholm' AS starts,
          (monday + interval '7 days') AT TIME ZONE 'Europe/Stockholm' AS ends
   FROM (
-    SELECT n, date_trunc('week', now() AT TIME ZONE 'Europe/Stockholm') - n * interval '7 days' AS monday
-    FROM generate_series(1, 12) AS n
+    SELECT n,
+           this_monday - n * interval '7 days' AS monday,
+           (this_monday::date - DATE '2026-11-23') / 7 % 4 AS weeks_after
+    FROM generate_series(1, 12) AS n,
+         date_trunc('week', now() AT TIME ZONE 'Europe/Stockholm') AS this_monday
   ) AS mondays
 ),
 region AS (

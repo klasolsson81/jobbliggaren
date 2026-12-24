@@ -9,8 +9,15 @@ public static class InsightWeeks
 {
     public const int Count = 12;
 
-    /// <summary>The newest weeks that the period totals add up.</summary>
+    /// <summary>How many weeks the period adds up.</summary>
     public const int InPeriod = 4;
+
+    /// <summary>
+    /// A Monday that starts a period. Every period is a block of four weeks counted from it, so two periods are the same or
+    /// share no week. Never change it: a period that overlaps one already published gives counts under ten away, because the
+    /// difference between them is the difference between single weeks (ADR 0211).
+    /// </summary>
+    public static readonly DateOnly PeriodAnchor = new(2026, 11, 23);
 
     /// <returns>The weeks, oldest first.</returns>
     public static IReadOnlyList<InsightWeekDto> NewestCompleteAt(DateTimeOffset now, ISwedishCalendar calendar)
@@ -22,6 +29,20 @@ public static class InsightWeeks
         var runningWeek = today.AddDays(-daysSinceMonday);
 
         return [.. Enumerable.Range(0, Count).Select(i => WeekFrom(runningWeek.AddDays(7 * (i - Count))))];
+    }
+
+    /// <returns>The index of the first week in the newest period that has closed.</returns>
+    public static int PeriodStartIn(IReadOnlyList<InsightWeekDto> weeks)
+    {
+        ArgumentNullException.ThrowIfNull(weeks);
+
+        for (var first = weeks.Count - InPeriod; first >= 0; first--)
+        {
+            if ((weeks[first].StartDate.DayNumber - PeriodAnchor.DayNumber) % (7 * InPeriod) == 0)
+                return first;
+        }
+
+        throw new ArgumentException("The weeks hold no whole period.", nameof(weeks));
     }
 
     private static InsightWeekDto WeekFrom(DateOnly monday)

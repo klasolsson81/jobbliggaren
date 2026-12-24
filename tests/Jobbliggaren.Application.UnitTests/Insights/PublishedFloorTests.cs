@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Insights.Common;
 using Jobbliggaren.Application.Insights.Publication;
+using Jobbliggaren.Infrastructure.Time;
 using Shouldly;
 using static Jobbliggaren.Application.UnitTests.Insights.InsightsTestData;
 
@@ -8,13 +9,12 @@ namespace Jobbliggaren.Application.UnitTests.Insights;
 /// <summary>
 /// The privacy floor (security-auditor 2026-10-18, #2090) read from the outside: a reader takes everything that is
 /// published, knows every way the figures add up, and tries to work out a count of 1 to 9. The reader here shares no code
-/// with the suppression.
+/// with the suppression. The period is followed by zero to three weeks outside it.
 /// </summary>
 public class PublishedFloorTests
 {
     private const int RegionCount = 5;
     private const int GroupCount = 8;
-    private const int FirstPeriodWeek = 8;
 
     public static TheoryData<int> Seeds => [.. Enumerable.Range(1, 40)];
 
@@ -22,7 +22,8 @@ public class PublishedFloorTests
     [MemberData(nameof(Seeds))]
     public void EveryPublishedNumber_IsTheTrueCountAndAtLeastTen(int seed)
     {
-        var publication = RandomPublication(new Random(seed), out var truth);
+        var weeksAfter = seed % 4;
+        var publication = RandomPublication(new Random(seed), out var truth, weeksAfter);
 
         var known = Published(publication);
 
@@ -40,11 +41,12 @@ public class PublishedFloorTests
     [MemberData(nameof(Seeds))]
     public void NoSmallCount_FollowsFromThePublishedSums(int seed)
     {
-        var publication = RandomPublication(new Random(seed), out var truth);
+        var weeksAfter = seed % 4;
+        var publication = RandomPublication(new Random(seed), out var truth, weeksAfter);
         truth.Values.Count(count => count is > 0 and < 10).ShouldBeGreaterThan(5, "the table must hold something to hide");
 
         var known = Published(publication);
-        var determined = SolvedByElimination(known, truth.Keys);
+        var determined = SolvedByElimination(known, truth.Keys, weeksAfter);
 
         determined.Where(name => truth[name] is > 0 and < 10).ShouldBeEmpty();
     }
@@ -53,16 +55,34 @@ public class PublishedFloorTests
     [MemberData(nameof(Seeds))]
     public void NoSmallCount_IsNarrowedByTheLabelsAndSumsTogether(int seed)
     {
-        var publication = RandomPublication(new Random(seed), out var truth);
+        var weeksAfter = seed % 4;
+        var publication = RandomPublication(new Random(seed), out var truth, weeksAfter);
 
-        var highest = HighestPossible(Published(publication), truth.Keys);
+        var highest = HighestPossible(Published(publication), truth.Keys, weeksAfter);
 
         foreach (var (name, count) in truth.Where(cell => cell.Value is > 0 and < 10))
             highest[name].ShouldBeGreaterThanOrEqualTo(9, $"{name} holds {count}");
     }
 
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void ASmallCount_HasTheWholeRangeThatTheLabelsGive(int seed)
+    {
+        var weeksAfter = seed % 4;
+        var publication = RandomPublication(new Random(seed), out var truth, weeksAfter);
+
+        var exact = Published(publication).Where(c => c.Value.State == CellState.Exact).Select(c => c.Key).ToHashSet();
+        var withNumbers = new Reader(truth, exact, weeksAfter);
+        var labelsOnly = new Reader(truth, [], weeksAfter);
+
+        exact.Count.ShouldBeGreaterThan(20);
+        foreach (var (name, count) in truth.Where(cell => cell.Value is > 0 and < 10))
+            withNumbers.RangeOf(name).ShouldBe(labelsOnly.RangeOf(name), $"{name} holds {count}");
+    }
+
     /// <summary>A plausible table: two large län and three small, groups of very different size, and a few remote ads.</summary>
-    internal static JobMarketPublication RandomPublication(Random random, out Dictionary<string, int> truth)
+    internal static JobMarketPublication RandomPublication(
+        Random random, out Dictionary<string, int> truth, int weeksAfter = 0)
     {
         double[] regionWeight = [12, 6, 1, 0.6, 0.3, 0.5];
         var counts = new List<NewAdCount>();
@@ -83,21 +103,25 @@ public class PublishedFloorTests
             }
         }
 
-        truth = TrueCells(counts);
+        truth = TrueCells(counts, weeksAfter);
         var taxonomy = TaxonomyOf(
             Enumerable.Range(0, RegionCount).Select(l => (Region(l)!, $"Län {l}")),
             [.. Enumerable.Range(0, GroupCount).Select(g => (Group(g)!, $"Grupp {g}"))]);
-        return JobMarketPublicationBuilder.Build(Now, Weeks, counts, taxonomy);
+        var now = Now.AddDays(7 * weeksAfter);
+        return JobMarketPublicationBuilder.Build(
+            now, InsightWeeks.NewestCompleteAt(now, new SwedishCalendar()), counts, taxonomy);
     }
+
+    private static bool IsInPeriod(int week, int weeksAfter) => week >= 8 - weeksAfter && week < 12 - weeksAfter;
 
     private static string? Region(int l) => l == RegionCount ? null : $"l{l}";
 
     private static string? Group(int g) => g == GroupCount ? null : $"g{g}";
 
-    private static Dictionary<string, int> TrueCells(List<NewAdCount> counts)
+    private static Dictionary<string, int> TrueCells(List<NewAdCount> counts, int weeksAfter)
     {
         var cells = new Dictionary<string, int>();
-        foreach (var name in Sums().SelectMany(s => (string[])[s.Total, .. s.Parts]))
+        foreach (var name in Sums(weeksAfter).SelectMany(s => (string[])[s.Total, .. s.Parts]))
             cells[name] = 0;
 
         foreach (var c in counts)
@@ -108,7 +132,7 @@ public class PublishedFloorTests
             cells[$"week {c.Week}"] += c.Count;
             cells[$"{place} {c.Week}"] += c.Count;
             cells[$"{l} week {c.Week}"] += c.Count;
-            if (c.Week < FirstPeriodWeek)
+            if (!IsInPeriod(c.Week, weeksAfter))
                 continue;
 
             cells["period"] += c.Count;
@@ -122,11 +146,11 @@ public class PublishedFloorTests
     }
 
     /// <summary>Every way the figures add up, the sums that follow from the others included.</summary>
-    private static IEnumerable<(string Total, string[] Parts)> Sums()
+    private static IEnumerable<(string Total, string[] Parts)> Sums(int weeksAfter)
     {
         string[] regions = [.. Enumerable.Range(0, RegionCount + 1).Select(l => Region(l) ?? "-")];
         string[] groups = [.. Enumerable.Range(0, GroupCount + 1).Select(g => Group(g) ?? "-")];
-        int[] period = [.. Enumerable.Range(FirstPeriodWeek, 4)];
+        int[] period = [.. Enumerable.Range(8 - weeksAfter, 4)];
         for (var week = 0; week < 12; week++)
         {
             var w = week;
@@ -182,11 +206,11 @@ public class PublishedFloorTests
 
     /// <summary>Solves the sums as linear equations and names every unpublished cell they leave with a single value.</summary>
     private static List<string> SolvedByElimination(
-        Dictionary<string, InsightCellDto> published, IEnumerable<string> names)
+        Dictionary<string, InsightCellDto> published, IEnumerable<string> names, int weeksAfter)
     {
         var unknown = names.Where(n => !published.TryGetValue(n, out var cell) || cell.State != CellState.Exact).ToArray();
         var column = unknown.Select((name, i) => (name, i)).ToDictionary(c => c.name, c => c.i);
-        var rows = Sums().Select(sum =>
+        var rows = Sums(weeksAfter).Select(sum =>
         {
             var row = new double[unknown.Length];
             if (column.TryGetValue(sum.Total, out var total))
@@ -230,7 +254,7 @@ public class PublishedFloorTests
 
     /// <summary>Tightens the range of every cell from the labels and the sums until nothing moves.</summary>
     private static Dictionary<string, long> HighestPossible(
-        Dictionary<string, InsightCellDto> published, IEnumerable<string> names)
+        Dictionary<string, InsightCellDto> published, IEnumerable<string> names, int weeksAfter)
     {
         const long unbounded = 1_000_000;
         var low = new Dictionary<string, long>();
@@ -246,7 +270,7 @@ public class PublishedFloorTests
             };
         }
 
-        var sums = Sums().ToList();
+        var sums = Sums(weeksAfter).ToList();
         var moved = true;
         while (moved)
         {
@@ -268,6 +292,99 @@ public class PublishedFloorTests
                 (low[name], moved) = (atLeast, true);
             if (atMost < high[name])
                 (high[name], moved) = (atMost, true);
+        }
+    }
+
+    /// <summary>
+    /// Knows every label, which is more than is published, and the numbers it is given. Finds the exact range of a cell as a
+    /// largest flow: each cell runs from one sum to another, between the lowest and the highest count the reader allows it.
+    /// </summary>
+    private sealed class Reader
+    {
+        private const int Unbounded = 100_000;
+        private readonly Dictionary<string, (int From, int To, int Value, int Low, int High)> _cells = [];
+        private readonly Dictionary<string, int> _sums = [];
+
+        public Reader(Dictionary<string, int> truth, HashSet<string> numbers, int weeksAfter)
+        {
+            foreach (var (name, count) in truth)
+            {
+                var (from, to) = Ends(name, weeksAfter);
+                var (low, high) = numbers.Contains(name) || count == 0 ? (count, count) : count < 10 ? (0, 9) : (10, Unbounded);
+                _cells[name] = (Sum(from), Sum(to), count, low, high);
+            }
+        }
+
+        public (int Low, int High) RangeOf(string name)
+        {
+            var cell = _cells[name];
+            return (cell.Value - Flow(name, cell.From, cell.To, cell.Value - cell.Low),
+                cell.Value + Flow(name, cell.To, cell.From, cell.High - cell.Value));
+        }
+
+        private int Sum(string name) => _sums.TryGetValue(name, out var sum) ? sum : _sums[name] = _sums.Count;
+
+        private static (string From, string To) Ends(string name, int weeksAfter)
+        {
+            var parts = name.Split(' ');
+            var week = int.TryParse(parts[^1], out var w) ? w : -1;
+            var alone = !IsInPeriod(week, weeksAfter);
+            return parts switch
+            {
+                ["period"] => ("out", "in"),
+                ["week", _] => ($"into {week}", $"of {week}"),
+                [_, "week", _] => (alone ? "outside" : $"{parts[0]} total", $"into {week}"),
+                ["remote" or "onsite", "period"] => (parts[0], "out"),
+                ["remote" or "onsite", _] => ($"of {week}", alone ? "outside" : parts[0]),
+                [_, "period"] => ($"{parts[0]} groups", $"{parts[0]} total"),
+                ["all", _] => ("in", $"group {parts[1]}"),
+                _ => ($"group {parts[1]}", $"{parts[0]} groups"),
+            };
+        }
+
+        private int Flow(string except, int start, int end, int wanted)
+        {
+            var room = new int[_sums.Count, _sums.Count];
+            foreach (var cell in _cells.Where(c => c.Key != except).Select(c => c.Value))
+            {
+                room[cell.From, cell.To] += cell.High - cell.Value;
+                room[cell.To, cell.From] += cell.Value - cell.Low;
+            }
+
+            var flow = 0;
+            while (flow < wanted && Step())
+                flow++;
+
+            return flow;
+
+            bool Step()
+            {
+                var cameFrom = Enumerable.Repeat(-1, _sums.Count).ToArray();
+                cameFrom[start] = start;
+                var open = new Queue<int>([start]);
+                while (cameFrom[end] < 0 && open.TryDequeue(out var at))
+                {
+                    for (var next = 0; next < _sums.Count; next++)
+                    {
+                        if (cameFrom[next] >= 0 || room[at, next] == 0)
+                            continue;
+
+                        cameFrom[next] = at;
+                        open.Enqueue(next);
+                    }
+                }
+
+                if (cameFrom[end] < 0)
+                    return false;
+
+                for (var at = end; at != start; at = cameFrom[at])
+                {
+                    room[cameFrom[at], at]--;
+                    room[at, cameFrom[at]]++;
+                }
+
+                return true;
+            }
         }
     }
 }

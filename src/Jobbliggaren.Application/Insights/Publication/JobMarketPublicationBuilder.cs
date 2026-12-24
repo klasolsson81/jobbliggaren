@@ -37,12 +37,14 @@ public static class JobMarketPublicationBuilder
             .SelectMany(f => f.OccupationGroups)
             .Select(g => new Concept(g.ConceptId, g.Label)));
 
-        var table = new Table(weeks.Count, regions, groups, counts);
+        var periodStart = InsightWeeks.PeriodStartIn(weeks);
+        var table = new Table(weeks.Count, periodStart, regions, groups, counts);
 
         var insights = new JobMarketInsightsDto(
             ToWholeSeconds(computedAt),
             weeks,
-            new InsightPeriodDto(weeks[^InsightWeeks.InPeriod].StartDate, weeks[^1].EndDate, InsightWeeks.InPeriod),
+            new InsightPeriodDto(
+                weeks[periodStart].StartDate, weeks[periodStart + InsightWeeks.InPeriod - 1].EndDate, InsightWeeks.InPeriod),
             new NationalInsightsDto(
                 [.. weeks.Select((_, w) => new NationalCountsDto(table.Week(w), table.RemoteWeek(w)))],
                 new NationalCountsDto(table.Period, table.RemotePeriod),
@@ -87,7 +89,8 @@ public static class JobMarketPublicationBuilder
     /// exact group counts come out.</summary>
     private sealed class Table
     {
-        // The balances of the chain. A week before the period has no län or remote total to enter, so its ends meet in Outside.
+        // The balances of the chain. A week that is counted alone has no län or remote total to enter, so its ends meet in
+        // Outside.
         private const int Outside = 0;
         private const int PeriodIn = 1;
         private const int PeriodOut = 2;
@@ -97,8 +100,8 @@ public static class JobMarketPublicationBuilder
 
         private readonly IReadOnlyList<Concept> _groups;
         private readonly int _noRegion;
-        private readonly List<CountedCell> _cells = [];
-        private readonly IReadOnlyList<CellState> _states;
+        private readonly Surface _weeks = new();
+        private readonly Surface _inPeriod = new();
 
         private readonly int[] _week;
         private readonly int[] _remoteWeek;
@@ -109,12 +112,17 @@ public static class JobMarketPublicationBuilder
         private readonly int[] _group;
         private readonly int[,] _regionGroup;
 
-        public Table(int weekCount, IReadOnlyList<Concept> regions, IReadOnlyList<Concept> groups, IEnumerable<NewAdCount> counts)
+        public Table(
+            int weekCount,
+            int periodStart,
+            IReadOnlyList<Concept> regions,
+            IReadOnlyList<Concept> groups,
+            IEnumerable<NewAdCount> counts)
         {
             _groups = groups;
             _noRegion = regions.Count;
             var noGroup = groups.Count;
-            var firstPeriodWeek = weekCount - InsightWeeks.InPeriod;
+            var periodEnd = periodStart + InsightWeeks.InPeriod;
 
             var week = new int[weekCount];
             var remoteWeek = new int[weekCount];
@@ -132,7 +140,7 @@ public static class JobMarketPublicationBuilder
                 regionWeek[l, c.Week] += c.Count;
                 if (c.Remote)
                     remoteWeek[c.Week] += c.Count;
-                if (c.Week >= firstPeriodWeek)
+                if (c.Week >= periodStart && c.Week < periodEnd)
                     regionGroup[l, g] += c.Count;
             }
 
@@ -150,47 +158,60 @@ public static class JobMarketPublicationBuilder
             _group = new int[noGroup + 1];
             _regionGroup = new int[_noRegion + 1, noGroup + 1];
 
+            // Every week is decided alone, so it is published the same way before, in and after its period. If the period had
+            // a say, a number withheld for its sake would come out exact in the publication where the week stands outside it.
+            var onSiteWeek = new int[weekCount];
             for (var w = 0; w < weekCount; w++)
             {
-                var inPeriod = w >= firstPeriodWeek;
-                _week[w] = Add(week[w], weekIn[w], weekOut[w]);
-                _remoteWeek[w] = Add(remoteWeek[w], weekOut[w], inPeriod ? RemoteTotal : Outside);
-                Add(week[w] - remoteWeek[w], weekOut[w], inPeriod ? OnSiteTotal : Outside);
+                _week[w] = _weeks.Add(week[w], weekIn[w], weekOut[w]);
+                _remoteWeek[w] = _weeks.Add(remoteWeek[w], weekOut[w], Outside);
+                onSiteWeek[w] = _weeks.Add(week[w] - remoteWeek[w], weekOut[w], Outside);
                 for (var l = 0; l <= _noRegion; l++)
-                    _regionWeek[l, w] = Add(regionWeek[l, w], inPeriod ? regionOut[l] : Outside, weekIn[w]);
+                    _regionWeek[l, w] = _weeks.Add(regionWeek[l, w], Outside, weekIn[w]);
             }
 
-            var period = week[firstPeriodWeek..].Sum();
-            var remotePeriod = remoteWeek[firstPeriodWeek..].Sum();
-            _period = Add(period, PeriodOut, PeriodIn);
-            _remotePeriod = Add(remotePeriod, RemoteTotal, PeriodOut);
-            Add(period - remotePeriod, OnSiteTotal, PeriodOut);
+            _weeks.Decide(next);
+
+            for (var w = periodStart; w < periodEnd; w++)
+            {
+                _inPeriod.Add(week[w], weekIn[w], weekOut[w], _weeks.StateOf(_week[w]));
+                _inPeriod.Add(remoteWeek[w], weekOut[w], RemoteTotal, _weeks.StateOf(_remoteWeek[w]));
+                _inPeriod.Add(week[w] - remoteWeek[w], weekOut[w], OnSiteTotal, _weeks.StateOf(onSiteWeek[w]));
+                for (var l = 0; l <= _noRegion; l++)
+                    _inPeriod.Add(regionWeek[l, w], regionOut[l], weekIn[w], _weeks.StateOf(_regionWeek[l, w]));
+            }
+
+            var period = week[periodStart..periodEnd].Sum();
+            var remotePeriod = remoteWeek[periodStart..periodEnd].Sum();
+            _period = _inPeriod.Add(period, PeriodOut, PeriodIn);
+            _remotePeriod = _inPeriod.Add(remotePeriod, RemoteTotal, PeriodOut);
+            _inPeriod.Add(period - remotePeriod, OnSiteTotal, PeriodOut);
 
             for (var l = 0; l <= _noRegion; l++)
-                _regionPeriod[l] = Add(Enumerable.Range(0, noGroup + 1).Sum(g => regionGroup[l, g]), regionIn[l], regionOut[l]);
+                _regionPeriod[l] = _inPeriod.Add(Enumerable.Range(0, noGroup + 1).Sum(g => regionGroup[l, g]), regionIn[l], regionOut[l]);
 
             for (var g = 0; g <= noGroup; g++)
             {
-                _group[g] = Add(Enumerable.Range(0, _noRegion + 1).Sum(l => regionGroup[l, g]), PeriodIn, groupBalance[g]);
+                _group[g] = _inPeriod.Add(Enumerable.Range(0, _noRegion + 1).Sum(l => regionGroup[l, g]), PeriodIn, groupBalance[g]);
                 for (var l = 0; l <= _noRegion; l++)
-                    _regionGroup[l, g] = Add(regionGroup[l, g], groupBalance[g], regionIn[l]);
+                    _regionGroup[l, g] = _inPeriod.Add(regionGroup[l, g], groupBalance[g], regionIn[l]);
             }
 
-            _states = SmallCellSuppression.Decide(next, _cells);
+            _inPeriod.Decide(next);
         }
 
-        public InsightCellDto Period => Publish(_period);
+        public InsightCellDto Period => _inPeriod.Publish(_period);
 
-        public InsightCellDto RemotePeriod => Publish(_remotePeriod);
+        public InsightCellDto RemotePeriod => _inPeriod.Publish(_remotePeriod);
 
-        public InsightCellDto Week(int w) => Publish(_week[w]);
+        public InsightCellDto Week(int w) => _weeks.Publish(_week[w]);
 
-        public InsightCellDto RemoteWeek(int w) => Publish(_remoteWeek[w]);
+        public InsightCellDto RemoteWeek(int w) => _weeks.Publish(_remoteWeek[w]);
 
-        public InsightCellDto RegionPeriod(int l) => Publish(_regionPeriod[l]);
+        public InsightCellDto RegionPeriod(int l) => _inPeriod.Publish(_regionPeriod[l]);
 
         public IReadOnlyList<InsightCellDto> RegionWeeks(int l) =>
-            [.. Enumerable.Range(0, _week.Length).Select(w => Publish(_regionWeek[l, w]))];
+            [.. Enumerable.Range(0, _week.Length).Select(w => _weeks.Publish(_regionWeek[l, w]))];
 
         public IEnumerable<GroupCount> NationalGroups() => Published(g => _group[g]);
 
@@ -199,17 +220,9 @@ public static class JobMarketPublicationBuilder
         // The groups arrive in Swedish order and the sort is stable, so equal counts keep it.
         private IEnumerable<GroupCount> Published(Func<int, int> cellOf) =>
             Enumerable.Range(0, _groups.Count)
-                .Where(g => _states[cellOf(g)] == CellState.Exact)
-                .Select(g => new GroupCount(_groups[g], _cells[cellOf(g)].Count))
+                .Where(g => _inPeriod.StateOf(cellOf(g)) == CellState.Exact)
+                .Select(g => new GroupCount(_groups[g], _inPeriod.CountOf(cellOf(g))))
                 .OrderByDescending(g => g.Count);
-
-        private InsightCellDto Publish(int cell) => InsightCellDto.Of(_states[cell], _cells[cell].Count);
-
-        private int Add(int count, int from, int to)
-        {
-            _cells.Add(new CountedCell(count, from, to));
-            return _cells.Count - 1;
-        }
 
         private static int[] Balances(int count, ref int next)
         {
@@ -220,5 +233,27 @@ public static class JobMarketPublicationBuilder
 
         private static Dictionary<string, int> IndexOf(IReadOnlyList<Concept> concepts) =>
             concepts.Select((c, i) => (c.ConceptId, i)).ToDictionary(c => c.ConceptId, c => c.i, StringComparer.Ordinal);
+    }
+
+    /// <summary>Cells that are decided together.</summary>
+    private sealed class Surface
+    {
+        private readonly List<CountedCell> _cells = [];
+        private IReadOnlyList<CellState> _states = [];
+
+        /// <returns>The index of the cell, for the other members.</returns>
+        public int Add(int count, int from, int to, CellState? decided = null)
+        {
+            _cells.Add(new CountedCell(count, from, to, decided));
+            return _cells.Count - 1;
+        }
+
+        public void Decide(int balanceCount) => _states = SmallCellSuppression.Decide(balanceCount, _cells);
+
+        public CellState StateOf(int cell) => _states[cell];
+
+        public int CountOf(int cell) => _cells[cell].Count;
+
+        public InsightCellDto Publish(int cell) => InsightCellDto.Of(_states[cell], _cells[cell].Count);
     }
 }

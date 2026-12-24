@@ -6,7 +6,8 @@ namespace Jobbliggaren.Application.Insights.Publication;
 /// One counted cell. It is counted out of one balance and into another, and every balance adds up: what goes in equals
 /// what goes out. <c>P(l) = Σ G(l,g)</c> is a balance that the group cells enter and the total leaves.
 /// </summary>
-public readonly record struct CountedCell(int Count, int From, int To);
+/// <param name="Decided">The state an earlier decision gave the cell. It is kept as it is.</param>
+public readonly record struct CountedCell(int Count, int From, int To, CellState? Decided = null);
 
 /// <summary>
 /// Decides which counts may be published (ADR 0211). A count under <see cref="Threshold"/> never is. A larger one is
@@ -50,12 +51,12 @@ public static class SmallCellSuppression
             if (count is 0 or >= Threshold)
                 continue;
 
-            // First down to zero, then up to ten. In the second search the hidden small cells may hold ten as well, so it
-            // asks whether the numbers alone reveal that the cell, with others or without, stays under ten. Together they
-            // also leave the cell free to be 9: across any sum that kept it lower, either a cell on the other side could
-            // not be zero, or the hidden cells on its own side would hold fewer than ten.
+            // Down to zero, up to ten and up to nine. In the second search the hidden small cells may hold ten as well, so it
+            // asks whether the numbers alone reveal that the cell, with others or without, stays under ten. The third is
+            // needed too: where a label alone stops a neighbour from being zero, the first two can leave a cell at 0 to 8.
             search.Protect(cell, raise: false, units: count, cap: Threshold - 1);
             search.Protect(cell, raise: true, units: Threshold - count, cap: Threshold);
+            search.Protect(cell, raise: true, units: Threshold - 1 - count, cap: Threshold - 1);
         }
 
         return search.States;
@@ -84,6 +85,7 @@ public static class SmallCellSuppression
         private readonly int[] _to;
         private readonly int[][] _cellsAt;
         private readonly CellState[] _states;
+        private readonly bool[] _isFixed;
 
         // The table the reader cannot rule out, as far as the current cell has been moved in it.
         private readonly int[] _values;
@@ -99,7 +101,8 @@ public static class SmallCellSuppression
             _counts = [.. cells.Select(c => c.Count)];
             _from = [.. cells.Select(c => c.From)];
             _to = [.. cells.Select(c => c.To)];
-            _states = [.. cells.Select(c => c.Count >= Threshold ? CellState.Exact : CellState.BelowThreshold)];
+            _states = [.. cells.Select(c => c.Decided ?? (c.Count >= Threshold ? CellState.Exact : CellState.BelowThreshold))];
+            _isFixed = [.. cells.Select(c => c.Decided == CellState.Exact)];
             _values = new int[cells.Count];
             _arrivedBy = new int[balanceCount];
             _reached = new bool[balanceCount];
@@ -189,7 +192,7 @@ public static class SmallCellSuppression
                 foreach (var cell in _cellsAt[balance])
                 {
                     var next = OtherEnd(cell, balance);
-                    if (cell == except || _reached[next] || Room(cell, balance, cap) == 0)
+                    if (cell == except || _isFixed[cell] || _reached[next] || Room(cell, balance, cap) == 0)
                         continue;
 
                     var cost = _cost[balance] + (_states[cell] == CellState.Exact ? _counts[cell] : 0);

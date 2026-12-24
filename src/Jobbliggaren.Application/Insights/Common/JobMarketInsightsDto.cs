@@ -8,7 +8,7 @@ namespace Jobbliggaren.Application.Insights.Common;
 /// </summary>
 /// <param name="ComputedAt">When the counts were read, in UTC and whole seconds.</param>
 /// <param name="Weeks">The newest complete ISO weeks, oldest first.</param>
-/// <param name="Period">The newest of those weeks taken together.</param>
+/// <param name="Period">The newest closed block of four of those weeks, taken together. It is not always the last four.</param>
 /// <param name="UnspecifiedRegion">Ads without a län, or with one the taxonomy does not know.</param>
 public sealed record JobMarketInsightsDto(
     DateTime ComputedAt,

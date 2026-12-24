@@ -18,8 +18,12 @@ or archived.
 1. **New ads by publication week**, not ads open now. A count over `PublishedAt`, län, occupation group, `Remote` and the
    import source reads only what `Erase()` and `Archive()` keep, so neither can move it. A count of open ads would. Ads
    of every status count the same, and an ad written by hand is never counted.
-2. **The window** is the 12 newest complete ISO weeks, from Swedish midnight on Monday. The period for occupation groups is
-   the newest 4. A län or group that is missing or unknown to the taxonomy is counted as none, never dropped, so sums hold.
+2. **The window** is the 12 newest complete ISO weeks, from Swedish midnight on Monday. **The period**, which the occupation
+   groups are counted over, is a fixed block of four weeks counted from Monday 2026-11-23, and the figures show the newest
+   block that has closed. Two publications have the same period or periods that share no week. The Monday is a constant and
+   never moves: a period that overlaps one already published gives small counts away. It was chosen so that the first period
+   published is the four weeks before the release. A län or group that is missing or unknown to the taxonomy is counted as
+   none, never dropped, so sums hold.
 3. **A cell is `exact`, `belowThreshold` (under ten, zero included) or `withheld`** (ten or more, hidden to protect another).
    Group lists and the län × group file carry exact cells only.
 4. **What is withheld is computed, not a rule of thumb.** The tables form one closed chain in which every count leaves one
@@ -27,7 +31,8 @@ or archived.
    out are then the circulations of a network, and `SmallCellSuppression` reads each small cell's range from it. For every
    count of 1 to 9, the published numbers add nothing to what the labels say: no narrower range, and no sign that a group of
    hidden cells holds fewer than ten together. When a number stands in the way, the path that hides the fewest ads is
-   withheld.
+   withheld. Each week is decided alone first, and the period is decided after it with the weekly numbers as they are. A week
+   is therefore published the same way before, in and after its period, and no saved copy shows what another withheld.
 5. **The Api counts and holds the result in memory**, as it does the listed ads (ADR 0174). A check every five minutes
    counts when nothing is published, when a new Swedish Monday has closed a week, and daily at 04:10 UTC, after the night's
    import. The start of the Api does not wait for it. A failed count keeps the previous figures and is tried again at the
@@ -41,17 +46,27 @@ or archived.
 - Checking one sum at a time ("a row that hides one cell must hide two") is not enough. A hidden cell that alone joins two
   groups of hidden cells is the difference of their sums, and two cells labelled "under ten" that add up to 18 are both 9.
   The tests hold both cases.
+- A sliding period, the newest four weeks, was built first and refused by `security-auditor`: the difference between two
+  weekly publications is the difference between two single weeks, and one län cell published as 11, 18, 13, 17, 11 has only
+  one solution, eight weekly counts under ten.
+- The fixed period costs freshness. The occupation figures change every fourth week, and can end up to three weeks before
+  the newest week.
 - Counted on the production database on 2026-12-24: 11,000 to 13,000 new ads a week, and in the period 1,069 län × group
   cells of at least ten against 3,606 of 1 to 9. The rule works mostly in that table.
-- The stronger rule costs little. In a simulation with 22 län rows, 401 groups and 4,000 to 15,000 ads a week, no national,
-  weekly or remote number was withheld, and at most 3 national group counts and 12 of about 1,000 län × group counts. At 1,500
-  ads a week, 16 of 247 län-week numbers and 2 of 22 län totals were.
+- The stronger rule costs little. In a simulation with 22 län rows, 400 groups and 8,000 to 15,000 ads a week, no national,
+  weekly or remote number was withheld, and at most 2 national group counts and 11 of about 930 län × group counts. At 4,000
+  a week, 1 of 263 län-week numbers was, and at 1,500 a week 6 of 256 and 4 of 22 län totals.
 - Every release restarts the Api, so it counts again. A past week can therefore move by a few ads within a day, when the
   source imported late or corrected an ad. `computedAt` is the stamp that tells two versions apart, and the page shows it.
-- **What the floor does not cover.** A reader who saves every day's figures can compare them, and a late import or a
-  correction can move a cell across ten. A reader who knows the algorithm can reason about why a certain cell was withheld.
-  Other public pages show counts of open ads, which are another measure and are not weighed here. A zero is not protected:
-  that there were no ads says nothing about anyone's ad.
+- **What the floor does not cover.**
+  - The same period is counted again every day and at every release. Someone who saves every day's figures can sometimes, when
+    a late or corrected ad changes which numbers are hidden, work out a ceiling for a count under ten in one län and one
+    occupation group, but never see which ad or whom it concerns. `security-auditor` measured it on 120 simulated
+    publications (2026-12-24): 18 small counts went from 0–9 to 0–8, and none was solved. A cutoff on when an ad was imported
+    would not stop the commoner cause, a source that moves an ad's publication date.
+  - A reader who knows the algorithm can reason about why a certain cell was withheld.
+  - Other public pages show counts of open ads, which are another measure and are not weighed here.
+  - A zero is not protected: that there were no ads says nothing about anyone's ad.
 
 ## Alternatives considered
 

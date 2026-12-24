@@ -212,15 +212,23 @@ public sealed class JobMarketPublicationReadTests(SharedPostgresFixture postgres
         sampler.Current.ShouldBeSameAs(good);
     }
 
-    [Fact]
-    public async Task TheRunbooksQuery_CountsWhatIsPublished()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(3)]
+    public async Task TheRunbooksQuery_CountsWhatIsPublished(int weeksAfterThePeriod)
     {
         await AddAMixedMarketAsync();
+        _clock.UtcNow = Now.AddDays(7 * weeksAfterThePeriod);
+        for (var week = 1; week <= weeksAfterThePeriod; week++)
+            await AddAsync(Ads(16, NewestWeek.AddDays(7 * week), StockholmsLan, GroupA));
 
         var publication = await PublishAsync();
         var counted = await RunbookAsync();
 
         var insights = publication.Insights;
+        insights.Period.EndDate.ShouldBe(new DateOnly(2026, 12, 20));
+        insights.Weeks[^1].EndDate.ShouldBe(insights.Period.EndDate.AddDays(7 * weeksAfterThePeriod));
         var withheld = 0;
         for (var w = 0; w < insights.Weeks.Count; w++)
         {

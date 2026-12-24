@@ -52,3 +52,33 @@ i Översikt påverkas inte."
 - **Hide the rows instead.** They would still be stored without a basis, and every reader would need the gate.
 - **Keep the rows on another basis.** `security-auditor` found none that holds.
 - **Keep the ids of the mailed ads.** It is the same personal data under another name.
+
+## Amendment 2026-12-23 — a match is deleted when its ad has ended
+
+A row whose ad has ended was never shown but stayed until the consent was withdrawn or the account deleted. `security-auditor`
+called that storage without a purpose (Art. 5(1)(e)). Klas, asked on 2026-12-23: "skapa direkt i en undersession, då det rör ditt
+egna issue".
+
+1. **`EndedAdMatchRetentionJob` deletes, daily at 05:05 UTC, every match whose ad is not Active.** The ad's status decides, not the
+   row's age, for every user alike. One set-based delete that logs a count. It uses the set the bell and the new-match count are the
+   complement of (`NewMatchSet`), so nothing a surface shows is removed.
+2. **An ad never returns to Active.** `JobAd` is born Active and every transition leads away from it. When the source sends an ended
+   ad again, the row is updated and stays Archived. The scan reads Active ads only, so a deleted match is never created again and its
+   ad is never mailed a second time, also after the consent has been turned off and on. A repost under a new id at the source is a
+   new ad, as before.
+3. **The bell does not change.** Its match source, its unread count and the set of ads it holds against the other sources (ADR 0173)
+   all read Active ads only, and so do the other sources. An ended ad has left every one of them before its match is deleted, so no
+   followed-company notification takes its place.
+4. **A `Queued` row waits for the next run.** A mail job holds it between its claim and its last save, and a row deleted there would
+   fail that save and leave the recipient's other rows `Queued`. The row becomes `Sent`, or `StrandedMatchReaperJob` marks it `Failed`
+   after 48 hours, 20 minutes before this job runs. The admin page can start any job at any time, so this rule and not the clock
+   keeps the jobs apart. What remains is a row deleted between a mail job's read and its claim: the claim fails before anything is
+   sent, and the next run of that mail job continues. A withdrawal that meets a deleted row is replayed (ADR 0146).
+5. **The policy says "oftast natten efter och senast inom en vecka".** A row normally goes within a day, and a `Queued` one within
+   about three. The week leaves room for runs that fail. A new schedule, or a longer hold, is checked against that sentence.
+
+The time of a recipient's last Toppmatch mail is read from these rows. It decides nothing while `MailPacingRule.TopMatch` has no gap
+per recipient. A gap above zero needs another source for that time, since a withdrawal and this job both delete rows.
+
+ADR 0087's note that `user_job_ad_matches` grows without a retention sweep no longer holds. Its other half, `followed_company_ad_hits`,
+is unchanged: the policy says those rows are kept with the account.

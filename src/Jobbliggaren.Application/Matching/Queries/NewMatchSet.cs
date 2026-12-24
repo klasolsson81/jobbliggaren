@@ -47,4 +47,22 @@ internal static class NewMatchSet
                where j.Status == JobAdStatus.Active
                select m;
     }
+
+    /// <summary>
+    /// Every user's matches whose ad is no longer Active: the complement of what <see cref="Matches"/> and
+    /// <c>/matchningar</c> can show, and what <c>EndedAdMatchRetentionJob</c> deletes (ADR 0208 Amendment 2026-12-23).
+    /// Active is an allow-list (<c>NOT EXISTS</c> an Active ad with the match's id), so an Archived or Erased ad and any
+    /// status added later are included. An ad never returns to Active, so no row in this set is ever shown again.
+    ///
+    /// <para>
+    /// The <c>JobAds</c> read sits at statement level on purpose: written inside the lambda it compiles to an
+    /// expression tree, which the lifecycle registry's IL scan cannot see. The caller deletes on this query, whose
+    /// element type is the match, so no ad can be deleted through it.
+    /// </para>
+    /// </summary>
+    public static IQueryable<UserJobAdMatch> MatchesWhoseAdLeftActive(IAppDbContext db)
+    {
+        var activeAds = db.JobAds.AsNoTracking().Where(j => j.Status == JobAdStatus.Active);
+        return db.UserJobAdMatches.Where(m => !activeAds.Any(j => j.Id == m.JobAdId));
+    }
 }

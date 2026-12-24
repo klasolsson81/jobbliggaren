@@ -274,9 +274,13 @@ internal static class ReviewText
     /// <summary>True if some sentence that contains <paramref name="phrase"/> (word-bounded) also
     /// carries a MEASURABLE digit (employment dates masked, #487) — the soft skill is backed by a
     /// concrete example sitting beside it, not merely by a date elsewhere in the CV (#490: the old
-    /// "any digit anywhere" check left A9's Fail branch effectively dead).</summary>
+    /// "any digit anywhere" check left A9's Fail branch effectively dead). Dates are masked before the
+    /// sentence split, because the split cuts a dotted date ("15.3.2021") into bare digits (#2355), and
+    /// line by line, so a mask never joins two sentences across a line break.</summary>
     public static bool HasMeasurableExampleNear(string prose, string phrase) =>
-        Sentences(prose).Any(s => ContainsWord(s, phrase) && ContainsMeasurableDigit(s));
+        prose.Split('\n')
+            .SelectMany(line => Sentences(DatePatterns.StripDates(line)))
+            .Any(s => ContainsWord(s, phrase) && ContainsDigit(s));
 
     // ── Cited-evidence builders (Invariant 2) ────────────────────────────
 

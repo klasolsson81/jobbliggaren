@@ -623,19 +623,19 @@ public class CvReviewEngineTests
     }
 
     [Fact]
-    public async Task ReviewAsync_ShouldMaskABareFourDigitYearEvenWhenItIsACount_DocumentedV1Tradeoff()
+    public async Task ReviewAsync_ShouldMaskA1900To2099Number_OnlyWhenItCanBeAYear()
     {
-        // Documented deterministic v1 tradeoff (CTO date-masking bind, #487): DatePatterns.Year()
-        // masks any bare 1900–2099 number, so a rare count that happens to be a four-digit year
-        // ("2000 ärenden") is masked like a date and A1 does not count it — honest-absent over
-        // confidently-wrong (ADR 0071: a lone four-digit year is far more often a date than a
-        // metric). A count OUTSIDE that band ("2500 ärenden") is unaffected. Pinned so the
-        // tradeoff is visible and intentional, never a silent mis-report.
-        var masked = Resume(experience: [Experience(bullets: ["Hanterade 2000 ärenden per år."])]);
-        var unmasked = Resume(experience: [Experience(bullets: ["Hanterade 2500 ärenden per år."])]);
+        // This test used to pin "2000 ärenden per år" as masked, the v1 tradeoff that read every bare
+        // 1900–2099 number as a year. #2095 replaced it with a rule (DateMask): a number the text ties
+        // to something counted is a result, and one that can be either stays masked (#487). A count
+        // outside the band was never affected.
+        var quantity = Resume(experience: [Experience(bullets: ["Hanterade 2000 ärenden per år."])]);
+        var outsideTheBand = Resume(experience: [Experience(bullets: ["Hanterade 2500 ärenden per år."])]);
+        var ambiguous = Resume(experience: [Experience(bullets: ["Genomförde 2018 utbildningar för personalen."])]);
 
-        Verdict(await ReviewAsync(masked), "A1").Verdict.ShouldBe(CriterionVerdict.Fail);
-        Verdict(await ReviewAsync(unmasked), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(quantity), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(outsideTheBand), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(ambiguous), "A1").Verdict.ShouldBe(CriterionVerdict.Fail);
     }
 
     [Fact]

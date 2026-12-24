@@ -296,6 +296,42 @@ public class C7SpellingRuleTests
         Quotes(c7).ShouldBe(["erfarehet", "utvekling"]);
     }
 
+    [Theory]
+    // A hyphenated word: the loanword part is allowlisted, the other part is a dictionary word.
+    [InlineData("backend-utvecklare")]
+    [InlineData("frontend-utveckling")]
+    [InlineData("devops-ingenjör")]
+    // The same kind of word written together.
+    [InlineData("backendutvecklare")]
+    [InlineData("frontendutvecklare")]
+    [InlineData("scrumteam")]
+    [InlineData("devopsmiljö")]
+    public async Task C7_ShouldNotFlagAWord_BuiltOnAnAllowlistedWordAndAKnownOne(string word)
+    {
+        var checker = new HunspellSpellChecker();
+        checker.Check(word, TextLanguage.Swedish).ShouldBeFalse(
+            "the dictionary rejects it, because it does not hold the loanword.");
+
+        var c7 = await C7Async(checker, Resume(profile: $"Jag arbetar som {word} i ett litet lag."));
+
+        c7.Verdict.ShouldBe(CriterionVerdict.Pass);
+        c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<StructuralEvidence>();
+    }
+
+    [Theory]
+    [InlineData("backend-utveklare")] // a slip in the dictionary part
+    [InlineData("bakend-utvecklare")] // a slip in the allowlisted part
+    [InlineData("backendutveklare")]
+    [InlineData("bakendutvecklare")]
+    [InlineData("backendoch")] // two words run together
+    public async Task C7_ShouldStillFlagASlip_InAWordBuiltOnAnAllowlistedWord(string word)
+    {
+        var c7 = await C7Async(
+            new HunspellSpellChecker(), Resume(profile: $"Jag arbetar som {word} i ett litet lag."));
+
+        Quotes(c7).ShouldBe([word]);
+    }
+
     private static List<string> Quotes(CvCriterionVerdict verdict) =>
         verdict.Evidence.Select(e => e.ShouldBeOfType<TextSpanEvidence>().Span.Quote).ToList();
 

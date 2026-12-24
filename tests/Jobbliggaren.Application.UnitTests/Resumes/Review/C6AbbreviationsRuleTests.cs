@@ -124,4 +124,29 @@ public class C6AbbreviationsRuleTests
         c6.Evidence.ShouldHaveSingleItem().ShouldBeOfType<StructuralEvidence>()
             .Observation.ShouldBe("Inga förkortningar med 2 till 5 versaler hittades i texten.");
     }
+
+    [Theory]
+    // A translation or synonym does not hold the acronym's letters.
+    [InlineData("Följde upp KPI (nyckeltal) varje vecka.")]
+    // The long form stands without a parenthesis.
+    [InlineData("Följde upp KPI, Key Performance Indicator, varje vecka.")]
+    // The parenthesis holds more than the acronym.
+    [InlineData("Följde upp Key Performance Indicators (KPI, nyckeltal) varje vecka.")]
+    public async Task Residual_AnExplanationTheRuleDoesNotRecognise_IsCitedAsNotWrittenOut(string profile)
+    {
+        var c6 = await C6Async(profile);
+
+        c6.Verdict.ShouldBe(CriterionVerdict.Pass, "one acronym is within the rubric's bound of 2.");
+        Quotes(c6).ShouldBe(["KPI"]);
+    }
+
+    [Fact]
+    public async Task Residual_AWordThatHappensToHoldTheLetters_ExcusesTheAcronym()
+    {
+        // "arbetsledare" begins with A and holds a b, which is all the method asks of a long form.
+        var c6 = await C6Async("Anställd i Firman AB (arbetsledare).");
+
+        c6.Evidence.ShouldHaveSingleItem().ShouldBeOfType<StructuralEvidence>()
+            .Observation.ShouldBe("1 förkortning hittades, och den är utskriven intill.");
+    }
 }

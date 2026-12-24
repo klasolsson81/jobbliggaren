@@ -428,14 +428,41 @@ internal sealed partial class C7SpellingRule : ICriterionRule
                 continue;
             }
 
-            if (!checker.Check(token, language))
+            if (!checker.Check(token, language) && !IsBuiltOnAnAllowlistedWord(token))
             {
                 misspelled.Add(new TextSpan(match.Index, match.Length, raw));
             }
         }
 
         return misspelled;
+
+        // A word the dictionary rejects only because it does not hold an allowlisted loanword
+        // (#2100): every part of a hyphenated word is known on its own ("backend-utvecklare"), or
+        // an allowlisted word stands directly before a known one ("backendutvecklare", "scrumteam").
+        bool IsBuiltOnAnAllowlistedWord(string word) =>
+            word.Contains('-')
+                ? word.Split('-').All(part => IsKnown(part) || BeginsWithAnAllowlistedWord(part))
+                : BeginsWithAnAllowlistedWord(word);
+
+        bool IsKnown(string word) => allowlist.Contains(word) || checker.Check(word, language);
+
+        bool BeginsWithAnAllowlistedWord(string word)
+        {
+            for (var split = 1; split <= word.Length - MinCompoundTailLength; split++)
+            {
+                if (allowlist.Contains(word[..split]) && IsKnown(word[split..]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
     }
+
+    // The shortest word accepted after an allowlisted one. A shorter tail would pass a slip of the
+    // allowlisted word itself ("javaa") and two words run together ("backendoch").
+    private const int MinCompoundTailLength = 4;
 
     private static bool IsCheckable(string token) =>
         token.Length >= 2

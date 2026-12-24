@@ -348,7 +348,7 @@ export interface CriterionPredicateInput {
 
 /**
  * #1682 — `GET /api/v1/me/company-watch-criteria/occupation-divisions?q=`: a typed OCCUPATION word
- * resolved to the occupation groups it denotes and, per group, where that occupation's employers sit
+ * resolved to the occupation groups it reaches and, per group, where that occupation's employers sit
  * by SNI huvudgrupp, counted from our own ads. Codes only — the division names come from the
  * reference tree the picker already holds (ADR 0137: a term that translates travels as a code).
  * The three states are the wire form of the backend's `OccupationDivisionProfileState`; the nullable
@@ -356,7 +356,9 @@ export interface CriterionPredicateInput {
  * that invariant — the renderer branches on `state` and never reads a number the state does not carry.
  * Under `profiled` every ad is in exactly one of three places — `divisions`, `belowThreshold*` (real
  * huvudgrupper under the share cut) or `withoutDivision*` (no huvudgrupp known) — so the surface can
- * account for the whole denominator.
+ * account for the whole denominator. `matchedNames` is the evidence: every occupation-name that reached
+ * the group, empty when only the group's own label did. `hitsNotShown` counts the search hits past the
+ * server's cap.
  */
 export const divisionShareSchema = z.object({
   code: z.string(),
@@ -368,7 +370,7 @@ export type DivisionShare = z.infer<typeof divisionShareSchema>;
 export const occupationDivisionCandidateSchema = z.object({
   occupationGroupConceptId: z.string(),
   label: z.string(),
-  matchedOn: z.string(),
+  matchedNames: z.array(z.string()),
   state: z.enum(["profiled", "tooFewAds", "notProfiled"]),
   totalAds: z.number().int().nullable(),
   divisions: z.array(divisionShareSchema).nullable(),
@@ -383,5 +385,6 @@ export type OccupationDivisionCandidate = z.infer<typeof occupationDivisionCandi
 export const occupationDivisionsSchema = z.object({
   word: z.string(),
   occupations: z.array(occupationDivisionCandidateSchema),
+  hitsNotShown: z.number().int().nonnegative(),
 });
 export type OccupationDivisions = z.infer<typeof occupationDivisionsSchema>;

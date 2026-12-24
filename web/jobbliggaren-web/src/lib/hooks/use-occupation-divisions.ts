@@ -15,8 +15,7 @@ import {
  * CriterionCountPreview), and the rate-limit bucket on the other side is derived against it.
  *
  * The answer is stored WITH the word it answers and exposed only while that word is still the
- * current one: a block that answered a previous word would be a claim about the wrong thing, and
- * the deriver matches whole stemmed words, so mid-word there is nothing to show anyway. Without a
+ * current one: a block that answered a previous word would be a claim about the wrong thing. Without a
  * resolver (the kommun axis) the hook is inert. No pending flag: the block appears when the answer
  * does, and nothing renders a spinner for a read this short (the spinner doctrine).
  */

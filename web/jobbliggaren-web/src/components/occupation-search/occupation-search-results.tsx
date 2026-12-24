@@ -8,6 +8,7 @@ import { useTranslations } from "next-intl";
 import { CheckItem } from "@/components/settings/section-helpers";
 import { useFocusAfterCommit } from "@/lib/hooks/use-focus-after-commit";
 import type { OccupationSearchState } from "@/lib/hooks/use-occupation-search";
+import { occupationEvidence } from "./occupation-evidence";
 import { revealColumn } from "./reveal-column";
 import type {
   OccupationSearchGroupRow,
@@ -77,14 +78,6 @@ export interface OccupationSearchResultsProps {
   /** The /jobb mapping. Omitted, every row renders exactly as it did before #2199. */
   readonly nameSelection?: OccupationNameSelection;
 }
-
-// How many matched names a group row spells out before "och N till".
-const MAX_EVIDENCE_NAMES = 3;
-
-// Many occupation names carry a comma of their own ("Projektledare, IT"), so a comma between names
-// would merge them. The semicolon is the list separator Swedish and English both use when the items
-// contain commas.
-const EVIDENCE_NAME_SEPARATOR = "; ";
 
 /**
  * The search answer (#2198, ADR 0180), placed by the host in the box its browse view occupies.
@@ -540,13 +533,9 @@ function distinctGroupCount(variants: ReadonlyArray<OccupationSearchVariant>): n
   return new Set(variants.map((v) => v.groupConceptId)).size;
 }
 
-/** "träff på A; B; C och 4 till", in the server's order; nothing for a label-only hit. */
 function groupEvidence(t: Translate, row: OccupationSearchGroupRow): string | undefined {
-  if (row.matchedNames.length === 0) return undefined;
-  const names = row.matchedNames
-    .slice(0, MAX_EVIDENCE_NAMES)
-    .map((n) => n.nameLabel)
-    .join(EVIDENCE_NAME_SEPARATOR);
-  const more = row.matchedNames.length - MAX_EVIDENCE_NAMES;
-  return more > 0 ? t("groupEvidenceMore", { names, more }) : t("groupEvidence", { names });
+  return occupationEvidence(
+    t,
+    row.matchedNames.map((n) => n.nameLabel),
+  );
 }

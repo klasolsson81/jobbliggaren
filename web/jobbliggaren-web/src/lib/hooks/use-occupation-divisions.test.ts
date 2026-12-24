@@ -10,7 +10,7 @@ const answer = (word: string): OccupationDivisions => ({
     {
       occupationGroupConceptId: "og-" + word,
       label: word,
-      matchedOn: word,
+      matchedNames: [word],
       state: "tooFewAds",
       totalAds: 3,
       divisions: null,
@@ -21,6 +21,7 @@ const answer = (word: string): OccupationDivisions => ({
       profiledAt: "2026-09-14T03:35:00+00:00",
     },
   ],
+  hitsNotShown: 0,
 });
 
 describe("useOccupationDivisions", () => {

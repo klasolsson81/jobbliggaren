@@ -37,19 +37,15 @@ public class OccupationProposalBoundaryTests
             .ShouldBe(Asking);
     }
 
-    // The two that do not ask propose nothing: the bransch picker answers the word the user typed, and the
-    // years pass only adds years to the groups the import chain let through.
+    // The one that does not ask proposes nothing: the years pass only adds years to the groups the import
+    // chain let through. The bransch picker answers a word the user typed, through the search (#2209).
     [Fact]
-    public void Only_the_picker_and_the_years_pass_derive_occupations_without_asking()
+    public void Only_the_years_pass_derives_occupations_without_asking()
     {
         TypesThat(reference => reference.Name is "DeriveAsync" or "DeriveManyAsync"
                 && reference.DeclaringType.FullName is Deriver or DeriverImplementation)
             .Except([DeriverImplementation, .. Asking])
-            .ShouldBe(
-            [
-                "Jobbliggaren.Application.CompanyWatches.Queries.ResolveOccupationDivisions.ResolveOccupationDivisionsQueryHandler",
-                "Jobbliggaren.Infrastructure.Resumes.Parsing.OccupationExperienceDeriver",
-            ]);
+            .ShouldBe(["Jobbliggaren.Infrastructure.Resumes.Parsing.OccupationExperienceDeriver"]);
     }
 
     [Fact]

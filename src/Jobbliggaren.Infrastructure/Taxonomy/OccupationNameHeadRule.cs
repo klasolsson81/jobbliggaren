@@ -87,10 +87,6 @@ internal sealed class OccupationNameHeadRule
         return alternatives;
     }
 
-    // No occupation name is near this long. A line of a CV has no such limit, and reading every beginning of a
-    // very long one would take time that grows with the square of its length.
-    private const int MaxNameLength = 200;
-
     // Longest first: the whole alternative, and then what stands before each qualifier in it.
     private IEnumerable<string> UpToEachQualifier(string alternative)
     {
@@ -98,7 +94,7 @@ internal sealed class OccupationNameHeadRule
         foreach (var opener in _qualifierOpeners)
         {
             for (var at = alternative.IndexOf(opener, StringComparison.Ordinal);
-                at is >= 0 and <= MaxNameLength;
+                at >= 0;
                 at = alternative.IndexOf(opener, at + opener.Length, StringComparison.Ordinal))
             {
                 ends.Add(at);

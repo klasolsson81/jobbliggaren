@@ -7,7 +7,7 @@ namespace Jobbliggaren.Application.UnitTests.Taxonomy;
 
 /// <summary>
 /// #2365 — declared unreachable: the committed list is well-formed, which
-/// <see cref="OccupationsThatTellAnAffiliationTests"/> pins through the real load. The streams below assert how
+/// <see cref="NeverProposedOccupationsTests"/> pins through the real load. The streams below assert how
 /// the loader degrades if that broke: a malformed list stops the load and never becomes an empty one, and the
 /// error names no occupation.
 /// </summary>
@@ -24,7 +24,7 @@ public sealed class NeverProposedOccupationsLoaderTests
     [Fact]
     public void LoadFrom_AWellFormedList_LoadsItsGroupsNamesAndWords()
     {
-        var loaded = OccupationsThatTellAnAffiliation.LoadFrom(Stream(List()));
+        var loaded = NeverProposedOccupations.LoadFrom(Stream(List()));
 
         loaded.GroupConceptIds.ShouldBe(["aaa_1"]);
         loaded.Titles.ShouldBe(["hemligt namn", "hemligt ord"], ignoreOrder: true);
@@ -35,7 +35,7 @@ public sealed class NeverProposedOccupationsLoaderTests
     [InlineData("not json")]
     [InlineData("""{"listVersion":"1",/* a comment */"taxonomyVersion":"30"}""")]
     public void LoadFrom_WhatIsNotStrictJson_Throws(string json) =>
-        Should.Throw<JsonException>(() => OccupationsThatTellAnAffiliation.LoadFrom(Stream(json)));
+        Should.Throw<JsonException>(() => NeverProposedOccupations.LoadFrom(Stream(json)));
 
     public static TheoryData<string, string> Malformed => new()
     {
@@ -61,7 +61,7 @@ public sealed class NeverProposedOccupationsLoaderTests
     [MemberData(nameof(Malformed))]
     public void LoadFrom_AMalformedList_ThrowsNamingTheRuleAndNoOccupation(string json, string named)
     {
-        var message = Should.Throw<InvalidOperationException>(() => OccupationsThatTellAnAffiliation.LoadFrom(Stream(json)))
+        var message = Should.Throw<InvalidOperationException>(() => NeverProposedOccupations.LoadFrom(Stream(json)))
             .Message;
 
         message.ShouldContain(named);

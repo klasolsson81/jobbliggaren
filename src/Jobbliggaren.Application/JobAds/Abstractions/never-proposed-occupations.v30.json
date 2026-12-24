@@ -1,11 +1,12 @@
 {
-  "//": "The occupations a CV never proposes because the proposal could reveal faith, a political opinion or union membership (GDPR Art. 9(1), #2365, ADR 0197 Amendment 2026-12-24). A group is listed only when all of it is left out. A name is listed when its group is open to other names. A word is a job title JobTech files under a listed name. The four groups of religious offices are ReligiousOccupationGroups. security-auditor signs the membership.",
-  "listVersion": "1",
+  "//": "The occupations a CV never proposes because the proposal could reveal faith, a political opinion, union membership or health (GDPR Art. 9(1), #2365, ADR 0197 Amendments 2026-12-24). A group is listed only when all of it is left out. A name is listed when its group is open to other names. A word is a job title JobTech files under a listed name. The four groups of religious offices are ReligiousOccupationGroups. security-auditor signs the membership.",
+  "listVersion": "2",
   "taxonomyVersion": "30",
   "reasons": {
     "faith": "The name places its holder in a congregation, or has a church or its burial ground as the workplace.",
     "political-office": "The holder is elected for a party, or appointed by a government and leaves with it.",
-    "union-or-party": "JobTech files unions, parties and other associations together as interest organisations, so the name can tell a union or a party. In the group, its label tells it whatever the name says. An interest organisation in itself is no reason."
+    "union-or-party": "JobTech files unions, parties and other associations together as interest organisations, so the name can tell a union or a party. In the group, its label tells it whatever the name says. An interest organisation in itself is no reason.",
+    "health": "The occupation is usually described as building on the holder's own experience of mental ill-health, so the name can reveal it. Klas decided it for this one name. A workplace in health care is no reason."
   },
   "groups": [
     {"conceptId":"qVHD_Hj5_PXh","label":"Politiker","reason":"political-office"},
@@ -27,7 +28,8 @@
     {"conceptId":"u9g1_LAk_2PX","label":"Handläggare, intresseorganisation","reason":"union-or-party"},
     {"conceptId":"7YVF_kE4_aPm","label":"Ombudsman","reason":"union-or-party"},
     {"conceptId":"S46w_C6B_hxh","label":"Organisationssekreterare, intresseorganisation","reason":"union-or-party"},
-    {"conceptId":"6FAe_TXj_2vw","label":"Telefonkommunikatör på intresseorganisation","reason":"union-or-party"}
+    {"conceptId":"6FAe_TXj_2vw","label":"Telefonkommunikatör på intresseorganisation","reason":"union-or-party"},
+    {"conceptId":"GEaX_Yq9_zfB","label":"Brukarspecialist","reason":"health"}
   ],
   "words": [
     {"word":"Medlemshandläggare","reason":"union-or-party"},

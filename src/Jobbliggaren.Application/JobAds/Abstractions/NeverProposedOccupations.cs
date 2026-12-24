@@ -6,10 +6,11 @@ using System.Text.Json.Serialization;
 namespace Jobbliggaren.Application.JobAds.Abstractions;
 
 /// <summary>
-/// The occupations that can reveal their holder's faith, political opinion or union membership (GDPR
-/// Art. 9(1)): they place the holder in a congregation, a party, a government or a union. A CV proposes none of
-/// them, because a proposal is preselected and is stored with the name it matched. Klas decided it on 2026-12-24
-/// (#2365). The religious offices are <see cref="RecentJobSearches.Common.ReligiousOccupationGroups"/>.
+/// The occupations that can reveal their holder's faith, political opinion, union membership or health (GDPR
+/// Art. 9(1)): they place the holder in a congregation, a party, a government or a union, or are usually
+/// described as building on the holder's own experience of mental ill-health. A CV proposes none of them, because
+/// a proposal is preselected and is stored with the name it matched. Klas decided it on 2026-12-24 (#2365). The
+/// religious offices are <see cref="RecentJobSearches.Common.ReligiousOccupationGroups"/>.
 ///
 /// <para>The list is <c>never-proposed-occupations.v30.json</c>, which gives the reason of each entry. It is read
 /// once, when the import chain is registered, so a malformed file stops the host instead of leaving an empty
@@ -18,7 +19,7 @@ namespace Jobbliggaren.Application.JobAds.Abstractions;
 /// <para>Only what is read from a CV: <see cref="IOccupationSearcher"/> still finds every one of them for a user
 /// who looks for it, and what a user has chosen stays.</para>
 /// </summary>
-public static class OccupationsThatTellAnAffiliation
+public static class NeverProposedOccupations
 {
     private const string ResourceName = "Jobbliggaren.Application.JobAds.never-proposed-occupations.v30.json";
 
@@ -28,7 +29,7 @@ public static class OccupationsThatTellAnAffiliation
         ReadCommentHandling = JsonCommentHandling.Disallow,
     };
 
-    private static readonly OccupationAffiliations List = Load();
+    private static readonly NeverProposedOccupationList List = Load();
 
     /// <summary>The groups that are left out whole.</summary>
     public static FrozenSet<string> GroupConceptIds => List.GroupConceptIds;
@@ -39,15 +40,15 @@ public static class OccupationsThatTellAnAffiliation
 
     public static bool Contains(string title) => Titles.Contains(title);
 
-    private static OccupationAffiliations Load()
+    private static NeverProposedOccupationList Load()
     {
-        using var stream = typeof(OccupationsThatTellAnAffiliation).Assembly.GetManifestResourceStream(ResourceName)
+        using var stream = typeof(NeverProposedOccupations).Assembly.GetManifestResourceStream(ResourceName)
             ?? throw new InvalidOperationException($"Embedded resource {ResourceName} is missing.");
         return LoadFrom(stream);
     }
 
     /// <summary>Test seam: drives a synthetic stream through the real path.</summary>
-    internal static OccupationAffiliations LoadFrom(Stream stream)
+    internal static NeverProposedOccupationList LoadFrom(Stream stream)
     {
         var file = JsonSerializer.Deserialize<ListFile>(stream, JsonOptions)
             ?? throw new InvalidOperationException("The never-proposed occupations deserialised to null.");
@@ -59,7 +60,7 @@ public static class OccupationsThatTellAnAffiliation
         if (file.Reasons is not { Count: > 0 } reasons || reasons.Values.Any(string.IsNullOrWhiteSpace))
             throw new InvalidOperationException("The never-proposed occupations have a reason without a meaning, or no reasons.");
 
-        return new OccupationAffiliations(
+        return new NeverProposedOccupationList(
             Read("groups", file.Groups, reasons, StringComparer.Ordinal, entry => entry.ConceptId),
             Read("names", file.Names, reasons, StringComparer.OrdinalIgnoreCase, entry => entry.Label)
                 .Union(Read("words", file.Words, reasons, StringComparer.OrdinalIgnoreCase, entry => entry.Word))
@@ -104,4 +105,4 @@ public static class OccupationsThatTellAnAffiliation
         [property: JsonPropertyName("reason")] string? Reason);
 }
 
-internal sealed record OccupationAffiliations(FrozenSet<string> GroupConceptIds, FrozenSet<string> Titles);
+internal sealed record NeverProposedOccupationList(FrozenSet<string> GroupConceptIds, FrozenSet<string> Titles);

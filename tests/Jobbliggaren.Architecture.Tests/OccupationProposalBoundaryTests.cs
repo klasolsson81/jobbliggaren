@@ -5,8 +5,8 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// #2365: a religious office, and an occupation that can reveal faith, a political opinion or union
-/// membership, is never proposed from a CV. The rule is <c>ProposableOccupations</c>, and it
+/// #2365: a religious office, and an occupation that can reveal faith, a political opinion, union
+/// membership or health, is never proposed from a CV. The rule is <c>ProposableOccupations</c>, and it
 /// holds only as long as every type that turns a CV into an occupation proposal, or a stored one into an
 /// answer, asks it. A new path fails here by name.
 /// </summary>

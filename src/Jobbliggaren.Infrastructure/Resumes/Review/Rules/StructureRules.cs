@@ -234,6 +234,8 @@ internal sealed class B4PersonnummerRule : ICriterionRule
 {
     public string CriterionId => "B4";
 
+    public bool ReadsText => false;
+
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
         var category = context.Criterion.Category;
@@ -426,6 +428,8 @@ internal sealed partial class B8FileNameRule : ICriterionRule
 {
     public string CriterionId => "B8";
 
+    public bool ReadsText => false;
+
     [GeneratedRegex(@"^CV[_\- ]\p{L}+([_\- ]\p{L}+)+\.(pdf|docx)$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex RecommendedRegex();
@@ -474,6 +478,8 @@ internal sealed partial class B8FileNameRule : ICriterionRule
 internal sealed class B2PageCountRule : ICriterionRule
 {
     public string CriterionId => "B2";
+
+    public bool ReadsText => false;
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {

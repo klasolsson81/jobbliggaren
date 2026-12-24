@@ -958,7 +958,7 @@ The question was: "Ska vi sluta föreslå yrken från ett CV när de kan avslöj
 - **Another title beside it still answers.** "Fastighetsskötare/Kyrkvaktmästare" gives Fastighetsskötare.
 - **The longest known name decides.** "Organisationschef" proposes nothing, and "Organisationschef, kommun" is an ordinary name and is proposed.
 - **No listed name is cited** by any pass: not by a title that only shares its stem, such as "Regional ombudsman", and not by what is left when another listed title beside it is taken out.
-- **A name is looked for in the first 200 characters of a title,** which is more than twice the longest name. A line of a CV has no limit of its own, and the time to read it must not grow with the square of its length.
+- **A title over 200 characters is not read at all** (ADR 0202, Amendment 2026-12-24), so no part of it can answer for a listed name. That limit replaced the one this rule first had of its own.
 - **The gate does not move.** The names still count in the group-spread (ADR 0201), so no other title gets other proposals. Compared over 12 432 titles, every name and word of the taxonomy among them: 44 changed, each of them a title of this list or of a never-proposed group, or one built on such a title.
 - **The user's own choice is untouched,** as for the religious offices: the occupation search, the bransch picker, saved preferences and the recent-search rule (ADR 0067) are not changed.
 
@@ -971,6 +971,19 @@ A new import stores none of them. Rows from earlier imports are not rewritten. T
 The proposal-rule digest (`ProposableOccupationsTests.TheRule_IsTheRecordedOne`) now covers the listed titles as well as the groups, and has moved. That declares the occupation boundary, for the list and for the new way a listed title is read, which arrive in the same commit. The keys are still five. The stored side filters the groups and not the titles, as it does for the role names without a trade.
 
 A change of the list is security-auditor's to review. No run is allowed by this section.
+
+## Amendment 2026-12-24 (#2365) — "Brukarspecialist" is never proposed from a CV
+
+Additive. It adds one name to the list of the Amendment above and changes no rule.
+
+**Klas's answer.** The question was: "Ska vi sluta föreslå Brukarspecialist från ett CV?". He answered on 2026-12-24, word for word: **"Ja, sluta föreslå det"**. (In English: "Shall we stop proposing Brukarspecialist from a CV?" — "Yes, stop proposing it.")
+
+- **Why.** The occupation is usually described as building on the holder's own experience of mental ill-health, so a preselected proposal, stored with the name it matched, can reveal health (GDPR Art. 9(1)). The description is that of the press and of job adverts; no definition from Arbetsförmedlingen was found. The list has a reason of its own for it, `health`.
+- **It is one occupation, not a rule for every occupation that touches health.** Working in health care says nothing about the holder's own health. In the same exchange Klas was told that Modersmålslärare, Modersmålspedagog and Eurytmist are still proposed.
+- **Its group stays open.** JobTech files it under Skötare, and "Skötare (inom psykiatrisk vård)", Skötarstuderande, Mentalskötare, Psykvårdare and Överskötare still give that group. JobTech files no job title under Brukarspecialist, so the list gets no word.
+- **Measured.** Over the 12 377 distinct names and words of the taxonomy, this one changed and no other. Titles built on it change with it, such as "Brukarspecialist i psykiatrin".
+- **The name of the class.** `OccupationsThatTellAnAffiliation` is now `NeverProposedOccupations`, because health is no affiliation.
+- **The boundary.** The proposal-rule digest has moved, which declares the occupation boundary. The keys are still five. No run is allowed by this section.
 
 ## References
 

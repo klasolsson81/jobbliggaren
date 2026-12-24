@@ -31,6 +31,10 @@ import {
   CATALOGUE_OPTIONS,
   catalogueRow,
   freePort,
+  INSIGHTS,
+  INSIGHTS_CSV,
+  INSIGHTS_CSV_FIGURES,
+  insights,
   JUNIOR_AXIS_VALUES,
   JUNIOR_EMPTY_PLACE,
   JUNIOR_PLACES,
@@ -529,15 +533,16 @@ try {
     assert.equal(res.status, 200);
   });
 
-  await check("the pages part lists the 14 marketing pages, the catalogue's first page and the junior list, a loc each and nothing else", async () => {
+  await check("the pages part lists the 14 marketing pages, the catalogue's first page, the junior list and the job market figures, a loc each and nothing else", async () => {
     const res = await get(origin, "/sitemap-sidor.xml");
     assert.equal(res.status, 200);
     assert.match(res.headers.get("cache-control") ?? "", /no-store/);
     const paths = locsOf(res.body).map(pathOf);
-    assert.equal(paths.length, 16);
+    assert.equal(paths.length, 17);
     assert.equal(paths[0], "/");
     assert.equal(paths[14], "/lediga-jobb");
     assert.equal(paths[15], "/junior");
+    assert.equal(paths[16], "/insikter");
     assert.ok(locsOf(res.body).every((loc) => !loc.includes("?")), "no later page and no parameter address of either list");
     assert.doesNotMatch(res.body, /<(lastmod|changefreq|priority)>/);
   });
@@ -1024,6 +1029,68 @@ try {
       assert.doesNotMatch(tag, /IT-bolag|Junior utvecklare \d|Göteborg/, tag);
     }
   });
+
+  await check("the job market figures are a 200, uncacheable, indexable with their own canonical, whole in the document, read once for the visitor with no credential (#2485)", async () => {
+    insights.mode = "ok";
+    seen.length = 0;
+    const res = await get(origin, "/insikter", { headers: { cookie: "other=1", authorization: "Bearer x" } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(res.body, /<meta name="robots" content="index, follow"/);
+    assert.match(res.body, /<link rel="canonical" href="[^"?]*\/insikter"/);
+    assert.match(res.body, /<script type="application\/ld\+json">[^<]*"@type":"Dataset"/);
+    const main = /<main[\s\S]*?<\/main>/.exec(res.body)?.[0] ?? "";
+    assert.equal((main.match(/<details/g) ?? []).length, INSIGHTS.regions.length, "every län's list");
+    const linked = INSIGHTS.regions.flatMap((r) => r.topOccupationGroups.filter((g) => g.hasPublicFilter));
+    assert.equal((main.match(/href="\/lediga-jobb\?occupationGroup=[^"]*region=/g) ?? []).length, linked.length);
+    assert.match(main, /färre än 10/);
+    assert.match(main, /visas inte/);
+    const kilobytes = gzipSync(res.body).length / 1024;
+    assert.ok(kilobytes < 30, `the document is ${kilobytes.toFixed(1)} KB compressed, over ADR 0045's 30`);
+    const calls = seen.filter((r) => r.path?.startsWith("/api/v1/insights/"));
+    assert.deepEqual(calls.map((c) => c.path), ["/api/v1/insights/job-market"]);
+    assert.equal(calls[0].headers["x-forwarded-for"], CLIENT_IP);
+    assert.equal(calls[0].headers.cookie, undefined);
+    assert.equal(calls[0].headers.authorization, undefined);
+  });
+
+  for (const mode of ["unavailable", "outage"]) {
+    await check(`the job market figures the backend cannot give (${mode}) are a real 5xx, never zeros and never a 404`, async () => {
+      insights.mode = mode;
+      try {
+        const res = await get(origin, "/insikter");
+        assert.equal(res.status, 500);
+        assert.doesNotMatch(res.body, /<link rel="canonical"|"@type":"Dataset"/);
+      } finally {
+        insights.mode = "ok";
+      }
+    });
+  }
+
+  for (const [file, figure] of Object.entries(INSIGHTS_CSV_FIGURES)) {
+    await check(`/insikter/${file} is the API's own bytes as a noindexed download, and its outage a 503`, async () => {
+      insights.mode = "ok";
+      seen.length = 0;
+      const res = await fetch(`${origin}/insikter/${file}`, { headers: { "x-forwarded-for": CLIENT_IP, "x-forwarded-proto": "http" } });
+      assert.equal(res.status, 200);
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), INSIGHTS_CSV);
+      assert.equal(res.headers.get("content-type"), "text/csv; charset=utf-8");
+      assert.equal(res.headers.get("content-disposition"), `attachment; filename="jobbliggaren-${file}"`);
+      assert.equal(res.headers.get("x-robots-tag"), "noindex");
+      assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+      assert.deepEqual(seen.map((r) => r.path), [`/api/v1/insights/job-market/csv/${figure}`]);
+      insights.mode = "unavailable";
+      try {
+        const outage = await get(origin, `/insikter/${file}`);
+        assert.equal(outage.status, 503);
+        assert.equal(outage.headers.get("retry-after"), "60");
+        assert.equal(outage.headers.get("content-type"), "text/plain; charset=utf-8");
+        assert.equal(outage.body, "Filen kunde inte hämtas. Försök igen om en stund.");
+      } finally {
+        insights.mode = "ok";
+      }
+    });
+  }
 
   await check("the job parts list every listed id once, at its page's canonical path, read per request with the crawler's address and no credential", async () => {
     listedIds.mode = "ok";

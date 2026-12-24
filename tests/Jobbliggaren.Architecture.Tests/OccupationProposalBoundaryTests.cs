@@ -5,7 +5,8 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// #2365: a religious office is never proposed from a CV. The rule is <c>ProposableOccupations</c>, and it
+/// #2365: a religious office, and an occupation that can reveal faith, a political opinion or union
+/// membership, is never proposed from a CV. The rule is <c>ProposableOccupations</c>, and it
 /// holds only as long as every type that turns a CV into an occupation proposal, or a stored one into an
 /// answer, asks it. A new path fails here by name.
 /// </summary>
@@ -92,13 +93,14 @@ public class OccupationProposalBoundaryTests
         readers.ShouldBeSubsetOf(Asking);
     }
 
-    // Everyone else asks MayPropose. The replay applies the rule inside the database, so it needs the ids.
+    // Everyone else asks MayPropose. The replay applies the rule inside the database, so it needs the ids. The
+    // deriver takes every title of these groups out whole, so that its parts do not answer in its place.
     [Fact]
-    public void Only_the_replays_cohort_reads_the_never_proposed_groups()
+    public void Only_the_replays_cohort_and_the_deriver_read_the_never_proposed_groups()
     {
         TypesThat(reference => reference.Name == "get_NeverProposedGroups" && reference.DeclaringType.FullName == Rule)
             .Except([Rule])
-            .ShouldBe(["Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayCohort"]);
+            .ShouldBe(["Jobbliggaren.Infrastructure.Resumes.Replay.CvImportReplayCohort", DeriverImplementation]);
     }
 
     // The outermost types that name such a method, sorted, so a call inside an async method's state machine or

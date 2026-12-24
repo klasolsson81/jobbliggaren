@@ -6,6 +6,7 @@
   "common": {
     "loginLink": "Logga in",
     "catalogueLink": "Lediga jobb",
+    "insightsLink": "Jobbmarknaden i siffror",
     "cvReviewLink": "Så granskar vi ditt CV",
     "headerNavAriaLabel": "Webbplatsnavigation",
     "skipToContent": "Hoppa till huvudinnehåll"

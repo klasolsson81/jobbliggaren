@@ -10,7 +10,7 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// the leading words come from the committed <c>occupation-title-form.v1.json</c>, read by
 /// <see cref="OccupationTitleFormLoader"/>.
 /// <para>
-/// Used only to look up <see cref="OccupationWords"/>, whole. A JobTech name is read by
+/// Used only to look up <see cref="OccupationWords"/>, whole, and what a CV never proposes. A JobTech name is read by
 /// <see cref="OccupationNameHeadRule"/> as before.
 /// </para>
 /// </summary>
@@ -24,18 +24,35 @@ internal sealed class OccupationTitleForm(OccupationNameHeadRule heads, IEnumera
         [.. heads.HeadsOf(title).Select(WithoutLeadingModifiers)];
 
     /// <summary>
+    /// What is left to read of <paramref name="title"/> once the titles that <paramref name="leftOut"/> answers
+    /// true for are taken out, or null where nothing is. The others keep their qualifiers. It answers null for
+    /// what it does not know.
+    /// </summary>
+    internal string? Without(string title, Func<string, bool?> leftOut) =>
+        leftOut(WithoutLeadingModifiers(title)) switch
+        {
+            true => null,
+            false => title,
+            null => heads.WithoutAlternatives(title, stated => leftOut(WithoutLeadingModifiers(stated))),
+        };
+
+    /// <summary>
     /// The title without its leading seniority, employment form or licence. Keeps the last word whatever it
-    /// is: a title of modifiers alone states no trade either way.
+    /// is: a title of modifiers alone states no trade either way. The rest is cut out once, at the end, because
+    /// a line of a CV has no length limit.
     /// </summary>
     internal string WithoutLeadingModifiers(string title)
     {
-        var rest = title;
+        var start = 0;
         while (true)
         {
-            var space = rest.IndexOf(' ', StringComparison.Ordinal);
-            if (space < 0 || !_leadingModifiers.Contains(rest[..space]))
-                return rest;
-            rest = rest[(space + 1)..].TrimStart();
+            var space = title.IndexOf(' ', start);
+            if (space < 0 || !_leadingModifiers.Contains(title[start..space]))
+                return title[start..];
+
+            start = space + 1;
+            while (start < title.Length && char.IsWhiteSpace(title[start]))
+                start++;
         }
     }
 }

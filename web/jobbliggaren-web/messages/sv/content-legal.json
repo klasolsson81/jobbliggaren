@@ -565,6 +565,7 @@
         ]
       }
     ],
+    "insightsText": "Siffrorna på sidan <insights>Jobbmarknaden i siffror</insights> kan du ladda ner som CSV-filer.",
     "repoHeading": "Koden på GitHub",
     "repoText": "Du hittar källkoden och licensen i kodförrådet.",
     "repoLinkLabel": "github.com/klasolsson81/jobbliggaren",

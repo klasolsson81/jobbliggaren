@@ -115,7 +115,13 @@ public sealed class OccupationWordsProposalTests
     public async Task EveryWordThatMayBeProposed_ProposesExactlyItsOwnGroup()
     {
         var failures = new List<string>();
-        var proposable = (await WordsAsync()).Values.Where(OccupationCodeDeriver.GroundsAProposal).ToList();
+        // Every name of a never-proposed group is taken out before the words are read
+        // (OccupationsThatTellAnAffiliationTests).
+        var proposable = (await WordsAsync()).Values
+            .Where(OccupationCodeDeriver.GroundsAProposal)
+            .Where(w => !w.Names.Any(n => n.NameLabel == w.Word
+                && ProposableOccupations.NeverProposedGroups.Contains(n.GroupConceptId)))
+            .ToList();
         proposable.Count.ShouldBeGreaterThan(8_000);
 
         foreach (var word in proposable)

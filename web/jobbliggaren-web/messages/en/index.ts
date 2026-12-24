@@ -17,6 +17,7 @@ import fallback from "./fallback.json";
 import feedback from "./feedback.json";
 import information from "./information.json";
 import guest from "./guest.json";
+import insights from "./insights.json";
 import jobads from "./jobads.json";
 import landing from "./landing.json";
 import matchsetup from "./matchsetup.json";
@@ -46,6 +47,7 @@ const messages = {
   feedback,
   information,
   guest,
+  insights,
   jobads,
   landing,
   matchsetup,

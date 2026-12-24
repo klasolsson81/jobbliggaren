@@ -1,0 +1,62 @@
+{
+  "about": "The cases that define when a surface of skill-additions.v30.json stands as written in a text (#2368, ADR 0213). The product's rule (WrittenSurface.StandsIn) and the measuring tool (measure.mjs --self-test) both run every case, so the two cannot drift apart.",
+  "cases": [
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Vi söker en utvecklare med C# och .NET.", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Erfarenhet av .net core", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "C#/.NET", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Backend (.NET)", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": ".NET-utvecklare till Göteborg", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Du kan .NET 8 och SQL", "stands": true },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "VB.NET och .NET", "stands": true, "why": "the second occurrence stands alone" },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Erfarenhet av ASP.NET", "stands": false, "why": "a letter stands directly before" },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Läs mer på foretag.net", "stands": false, "why": "an address" },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Kontakt: info@exempel.net", "stands": false, "why": "an address" },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Vi arbetar i Visma.net", "stands": false },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Strong net sales last year", "stands": false, "why": "no dot" },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Net Insight söker", "stands": false },
+    { "surface": { "text": ".NET", "capitalOnly": false }, "text": "Vi bygger i .NET8", "stands": false, "why": "a digit stands directly after; a known miss" },
+
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "Goda kunskaper i Excel", "stands": true },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "KRAV: EXCEL OCH WORD", "stands": true },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "Excel-kunskaper är meriterande", "stands": true },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "Vana vid MS Excel.", "stands": true },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "You will excel in this role", "stands": false, "why": "the English verb" },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "goda kunskaper i excel", "stands": false, "why": "written without a capital; a known miss" },
+    { "surface": { "text": "Excel", "capitalOnly": true }, "text": "Goda Excelkunskaper", "stands": false, "why": "a letter stands directly after; a known miss" },
+
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "React och TypeScript", "stands": true },
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "Frontend i React.js", "stands": true },
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "Frontend (React)", "stands": true },
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "we react to incidents", "stands": false, "why": "the English verb" },
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "Reactor operator", "stands": false },
+    { "surface": { "text": "React", "capitalOnly": true }, "text": "Vi använder ReactJS", "stands": false, "why": "a letter stands directly after; a known miss" },
+
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Erfarenhet av Azure", "stands": true },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Microsoft Azure och AWS", "stands": true },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Drift i Azure-miljö", "stands": true },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Azure, DevOps och Kubernetes", "stands": true, "why": "a comma parts them: two things" },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Azure DevOps och Azure", "stands": true, "why": "the second occurrence stands alone" },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Azure\nDevOps\nKubernetes", "stands": true, "why": "a line break parts them: a list" },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Vi använder Azure DevOps", "stands": false, "why": "another product" },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "Vi använder Azure-DevOps", "stands": false },
+    { "surface": { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps"] }, "text": "vi använder azure  devops", "stands": false },
+
+    { "surface": { "text": "Kubernetes", "capitalOnly": false }, "text": "Drift av Kubernetes-kluster", "stands": true },
+    { "surface": { "text": "Kubernetes", "capitalOnly": false }, "text": "docker och kubernetes", "stands": true },
+
+    { "surface": { "text": "Truckkort", "capitalOnly": false }, "text": "Truckkort A och B", "stands": true },
+    { "surface": { "text": "Truckkort", "capitalOnly": false }, "text": "truckkort är ett krav", "stands": true },
+    { "surface": { "text": "Truckkort", "capitalOnly": false }, "text": "KRAV: TRUCKKORT", "stands": true },
+    { "surface": { "text": "Truckkort", "capitalOnly": false }, "text": "Truckkort/förarbevis", "stands": true },
+    { "surface": { "text": "Truckkort", "capitalOnly": false }, "text": "Du har truckkortet", "stands": false, "why": "a letter stands directly after; a known miss" },
+
+    { "surface": { "text": "Agile", "capitalOnly": true }, "text": "Agile och Scrum", "stands": true },
+    { "surface": { "text": "Agile", "capitalOnly": true }, "text": "a fast paced and agile environment", "stands": false, "why": "an ordinary adjective" },
+
+    { "surface": { "text": "agila arbetssätt", "capitalOnly": false }, "text": "vana vid agila arbetssätt", "stands": true },
+    { "surface": { "text": "agila arbetssätt", "capitalOnly": false }, "text": "Agila arbetssätt och Scrum", "stands": true },
+    { "surface": { "text": "agila arbetssätt", "capitalOnly": false }, "text": "vana vid agila  arbetssätt", "stands": true, "why": "any run of blanks parts the words" },
+    { "surface": { "text": "agila arbetssätt", "capitalOnly": false }, "text": "agila och moderna arbetssätt", "stands": false, "why": "the words do not stand next to each other" },
+    { "surface": { "text": "agila arbetssätt", "capitalOnly": false }, "text": "agila\narbetssätt", "stands": false, "why": "a line break is not a blank" }
+  ]
+}

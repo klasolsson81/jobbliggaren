@@ -958,7 +958,7 @@ The question was: "Ska vi sluta föreslå yrken från ett CV när de kan avslöj
 - **Another title beside it still answers.** "Fastighetsskötare/Kyrkvaktmästare" gives Fastighetsskötare.
 - **The longest known name decides.** "Organisationschef" proposes nothing, and "Organisationschef, kommun" is an ordinary name and is proposed.
 - **No listed name is cited** by any pass: not by a title that only shares its stem, such as "Regional ombudsman", and not by what is left when another listed title beside it is taken out.
-- **A name is looked for in the first 200 characters of a title,** which is more than twice the longest name. A line of a CV has no limit of its own, and the time to read it must not grow with the square of its length.
+- **A title over 200 characters is not read at all** (ADR 0202, Amendment 2026-12-24), so no part of it can answer for a listed name. That limit replaced the one this rule first had of its own.
 - **The gate does not move.** The names still count in the group-spread (ADR 0201), so no other title gets other proposals. Compared over 12 432 titles, every name and word of the taxonomy among them: 44 changed, each of them a title of this list or of a never-proposed group, or one built on such a title.
 - **The user's own choice is untouched,** as for the religious offices: the occupation search, the bransch picker, saved preferences and the recent-search rule (ADR 0067) are not changed.
 

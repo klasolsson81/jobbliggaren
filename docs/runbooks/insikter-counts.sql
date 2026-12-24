@@ -22,10 +22,10 @@ WITH week AS (
 ),
 region AS (
   SELECT concept_id, label FROM taxonomy_concepts WHERE kind = 'Region'
-  UNION ALL SELECT '-', 'Utan län'
+  UNION ALL SELECT '-', 'Inget län angivet'
 ),
 ad AS (
-  SELECT w.vecka, w.in_period, j.remote, coalesce(l.label, 'Utan län') AS lan, g.label AS yrkesgrupp
+  SELECT w.vecka, w.in_period, j.remote, coalesce(l.label, 'Inget län angivet') AS lan, g.label AS yrkesgrupp
   FROM job_ads j
   JOIN week w ON j.published_at >= w.starts AND j.published_at < w.ends
   LEFT JOIN taxonomy_concepts l ON l.concept_id = j.region_concept_id AND l.kind = 'Region'
@@ -34,27 +34,27 @@ ad AS (
     AND j.external_source = 'Platsbanken'
 ),
 counted AS (
-  SELECT 1 AS del, 'nya annonser' AS figur, w.vecka, 'Hela Sverige' AS lan, '' AS yrkesgrupp, count(a.vecka) AS n
+  SELECT 1 AS del, 'nya annonser' AS figur, w.vecka, 'Hela landet' AS lan, '' AS yrkesgrupp, count(a.vecka) AS n
   FROM week w LEFT JOIN ad a ON a.vecka = w.vecka GROUP BY w.vecka
   UNION ALL
-  SELECT 2, 'distansannonser', w.vecka, 'Hela Sverige', '', count(a.vecka)
+  SELECT 2, 'distansannonser', w.vecka, 'Hela landet', '', count(a.vecka)
   FROM week w LEFT JOIN ad a ON a.vecka = w.vecka AND a.remote GROUP BY w.vecka
   UNION ALL
   SELECT 3, 'nya annonser', w.vecka, r.label, '', count(a.vecka)
   FROM week w CROSS JOIN region r LEFT JOIN ad a ON a.vecka = w.vecka AND a.lan = r.label GROUP BY w.vecka, r.label
   UNION ALL
-  SELECT 4, 'nya annonser', 'perioden', 'Hela Sverige', '', count(*) FROM ad WHERE in_period
+  SELECT 4, 'nya annonser', 'perioden', 'Hela landet', '', count(*) FROM ad WHERE in_period
   UNION ALL
-  SELECT 5, 'distansannonser', 'perioden', 'Hela Sverige', '', count(*) FROM ad WHERE in_period AND remote
+  SELECT 5, 'distansannonser', 'perioden', 'Hela landet', '', count(*) FROM ad WHERE in_period AND remote
   UNION ALL
   SELECT 6, 'nya annonser', 'perioden', r.label, '', count(a.vecka)
   FROM region r LEFT JOIN ad a ON a.in_period AND a.lan = r.label GROUP BY r.label
   UNION ALL
-  SELECT 7, 'nya annonser', 'perioden', 'Hela Sverige', yrkesgrupp, count(*)
+  SELECT 7, 'nya annonser', 'perioden', 'Hela landet', yrkesgrupp, count(*)
   FROM ad WHERE in_period AND yrkesgrupp IS NOT NULL GROUP BY yrkesgrupp
   UNION ALL
   SELECT 8, 'nya annonser', 'perioden', lan, yrkesgrupp, count(*)
-  FROM ad WHERE in_period AND yrkesgrupp IS NOT NULL AND lan <> 'Utan län' GROUP BY lan, yrkesgrupp
+  FROM ad WHERE in_period AND yrkesgrupp IS NOT NULL AND lan <> 'Inget län angivet' GROUP BY lan, yrkesgrupp
 )
 SELECT figur, vecka, lan, yrkesgrupp, CASE WHEN n < 10 THEN 'färre än 10' ELSE n::text END AS antal
 FROM counted

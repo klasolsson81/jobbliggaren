@@ -62,21 +62,6 @@ public sealed class OccupationNameHeadRuleTests
             _ => null,
         }).ShouldBe(expected);
 
-    // A line of a CV can be as long as the CV. The number of beginnings that are read must not follow it.
-    [Fact]
-    public void AVeryLongLine_IsReadAFixedNumberOfTimes()
-    {
-        var asked = 0;
-
-        Rule.WithoutAlternatives("Exempelmakare" + string.Concat(Enumerable.Repeat(", x", 5_000)), name =>
-        {
-            asked++;
-            return name == "Exempelmakare" ? true : null;
-        }).ShouldBeNull();
-
-        asked.ShouldBeLessThan(200);
-    }
-
     [Fact]
     public void ASlashBeforeADigit_SeparatesAlternatives() =>
         Rule.HeadsOf("Exempelantikvarie/1:e exempelantikvarie").ShouldBe(["Exempelantikvarie", "1:e exempelantikvarie"]);

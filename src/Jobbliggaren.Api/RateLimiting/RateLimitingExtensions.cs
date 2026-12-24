@@ -85,8 +85,8 @@ public static partial class RateLimitingExtensions
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             {
                 var endpoint = context.GetEndpoint();
-                if (endpoint?.Metadata.GetMetadata<HeavyCvWorkMetadata>() is not null)
-                    return OneHeavyCvRequestAtATime(context);
+                if (endpoint?.Metadata.GetMetadata<HeavyCvWorkMetadata>() is { } heavyCvWork)
+                    return HeavyCvRequestsInTurn(context, heavyCvWork);
 
                 return endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName switch
                 {
@@ -960,23 +960,24 @@ public static partial class RateLimitingExtensions
 
     // #2535, #2538: one user's heavy CV requests run one after the other, so together they use one processor
     // core and the memory of one request at most.
-    // A few wait in turn: two open tabs, or a profile switch during a page load, must not be refused.
-    private static RateLimitPartition<string> OneHeavyCvRequestAtATime(HttpContext ctx)
+    // The rest wait in turn. The browser fetches the linked reviews of the CV list ahead of a click, several
+    // at once and in every open tab, and none of that may be refused. A waiting request has read no body.
+    private static RateLimitPartition<string> HeavyCvRequestsInTurn(HttpContext ctx, HeavyCvWorkMetadata work)
     {
         var userId = ctx.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
         if (string.IsNullOrEmpty(userId))
             return RateLimitPartition.GetNoLimiter("anonymous-heavy-cv-work");
 
-        return RateLimitPartition.GetConcurrencyLimiter($"heavy-cv-work:{userId}", _ =>
+        return RateLimitPartition.GetConcurrencyLimiter($"{work.Line}:{userId}", _ =>
             new ConcurrencyLimiterOptions
             {
-                PermitLimit = 1,
+                PermitLimit = work.AtOnce,
                 QueueLimit = HeavyCvRequestsWaitingPerUser,
                 QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
             });
     }
 
-    internal const int HeavyCvRequestsWaitingPerUser = 4;
+    internal const int HeavyCvRequestsWaitingPerUser = 16;
 
     internal static ConcurrencyLimiterOptions RouteBulkheadOptions(RateLimitingOptions.ConcurrencyPolicyOptions policy) =>
         new()

@@ -28,6 +28,7 @@ using Jobbliggaren.Application.Resumes.Review.Queries.ReviewResume;
 using Jobbliggaren.Application.Resumes.Sections.Queries.GetCvSectionSuggestions;
 using Mediator;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Mvc;
 
 namespace Jobbliggaren.Api.Endpoints;
 
@@ -44,6 +45,12 @@ public static class ResumesEndpoints
     // the handler (CvFileSignature).
     private const long MaxUploadBytes = ImportResumeCommandValidator.MaxFileBytes + (1L * 1024 * 1024);
 
+    // #2538: what a JSON body here may weigh, below the app-wide ceiling. A CV is kept and read back whole, so
+    // its body is what every later read of it costs; the limit has room for the longest text an upload can
+    // give. The other bodies hold a name or a choice. Above the limit the answer is 413.
+    private static readonly RequestSizeLimitAttribute WholeCv = new(4L * 1024 * 1024);
+    private static readonly RequestSizeLimitAttribute FewFields = new(64L * 1024);
+
     public static void MapResumesEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/v1/resumes").WithTags("Resumes");
@@ -59,11 +66,13 @@ public static class ResumesEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
+        // No rate policy: the CV list's links to the review are fetched ahead by the browser, one read each.
         group.MapGet("/{id:guid}", async (Guid id, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(new GetResumeByIdQuery(id), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance);
 
         // CV import + parse + auto-promote (F4-8; CV-pivot 5c — R4 "spara direkt"). One
         // multipart/form-data upload: a "file" part (PDF/DOCX), an optional
@@ -178,6 +187,7 @@ public static class ResumesEndpoints
                     $"Ohanterat AutoPromoteOutcome '{autoPromoteResult.Value.GetType().Name}'."),
             };
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Import)
           .RequireRateLimiting(RateLimitingExtensions.ResumeImportPolicy);
 
         // The PendingReview parsed-CV staging artifact (F4-8), owner-scoped — drives the
@@ -189,6 +199,7 @@ public static class ResumesEndpoints
             var result = await mediator.Send(new GetParsedResumeQuery(id), ct);
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
         // The owner's SSYK occupation proposals for a PendingReview or Promoted parsed
@@ -250,6 +261,7 @@ public static class ResumesEndpoints
                 ? Results.Content("null", "application/json")
                 : Results.Json(result);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
         // Deterministic CV review (F4-9): PASS/WARN/FAIL + cited evidence, owner-scoped. The
@@ -301,6 +313,7 @@ public static class ResumesEndpoints
                 ? Results.NotFound()
                 : Results.File(result.PdfBytes, result.ContentType, $"cv-{result.Profile.ToLowerInvariant()}.pdf");
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeRenderPolicy);
 
         // Deterministic render of a PROMOTED, canonical Resume by its id (TD-112 / #202) — the
@@ -316,6 +329,7 @@ public static class ResumesEndpoints
                 ? Results.NotFound()
                 : Results.File(result.PdfBytes, result.ContentType, $"cv-{result.Profile.ToLowerInvariant()}.pdf");
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeRenderPolicy);
 
         // The mallbyggare's two read surfaces — the ephemeral live-preview
@@ -353,6 +367,7 @@ public static class ResumesEndpoints
             http.Response.Headers.CacheControl = "private, no-store";
             return result is null ? Results.NotFound() : Results.Ok(result);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeListReadPolicy);
 
         // Owner-scoped reads of a stored ORIGINAL CV file (Fas 4b PR-9b, ADR 0100 §D3 read-path,
@@ -380,6 +395,7 @@ public static class ResumesEndpoints
                 ? Results.NotFound()
                 : Results.File(dto.Content, dto.ContentType, dto.FileName, enableRangeProcessing: false);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.FileDownload)
           .RequireRateLimiting(RateLimitingExtensions.ResumeRenderPolicy);
 
         group.MapGet("/parsed/{id:guid}/original", async (
@@ -390,6 +406,7 @@ public static class ResumesEndpoints
                 ? Results.NotFound()
                 : Results.File(dto.Content, dto.ContentType, dto.FileName, enableRangeProcessing: false);
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.FileDownload)
           .RequireRateLimiting(RateLimitingExtensions.ResumeRenderPolicy);
 
         // The user's decision on one review finding — "markera som klar" (Resolved),
@@ -405,6 +422,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(FewFields)
           .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
@@ -421,6 +439,7 @@ public static class ResumesEndpoints
                 ? Results.Created($"/api/v1/resumes/{result.Value}", new { id = result.Value })
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(WholeCv)
           .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
@@ -436,6 +455,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
         group.MapPost("/", async (
@@ -445,7 +465,8 @@ public static class ResumesEndpoints
             return result.IsSuccess
                 ? Results.Created($"/api/v1/resumes/{result.Value}", new { id = result.Value })
                 : result.Error.ToProblemResult();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(FewFields);
 
         group.MapPatch("/{id:guid}", async (
             Guid id, RenameResumeBody body, IMediator mediator, CancellationToken ct) =>
@@ -454,7 +475,8 @@ public static class ResumesEndpoints
             return result.IsSuccess
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(FewFields);
 
         // #2535: a save takes in a whole new CV text and reviews it under both profiles, as an import
         // does, so it shares the import's budget.
@@ -466,6 +488,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(WholeCv)
           .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.ResumeImportPolicy);
 
@@ -480,6 +503,7 @@ public static class ResumesEndpoints
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
         }).RequireAuthorization()
+          .WithMetadata(FewFields)
           .WithMetadata(HeavyCvWorkMetadata.Instance)
           .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
 
@@ -498,6 +522,7 @@ public static class ResumesEndpoints
                 : result.Error.ToProblemResult();
         }).RequireAuthorization();
 
+        // Both deletes load every version of the CV, text included, before they remove anything (#2538).
         group.MapDelete("/{id:guid}", async (
             Guid id, IMediator mediator, CancellationToken ct) =>
         {
@@ -505,7 +530,8 @@ public static class ResumesEndpoints
             return result.IsSuccess
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance);
 
         group.MapDelete("/{id:guid}/versions/{versionId:guid}", async (
             Guid id, Guid versionId, IMediator mediator, CancellationToken ct) =>
@@ -514,7 +540,8 @@ public static class ResumesEndpoints
             return result.IsSuccess
                 ? Results.NoContent()
                 : result.Error.ToProblemResult();
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+          .WithMetadata(HeavyCvWorkMetadata.Instance);
 
         // POST /{id}/improvements/preview (the EFTER-preview, Fas 4b PR-7 #656) and
         // POST /{id}/improvements/apply (the apply-half of propose-and-approve, ADR 0093 §D2)

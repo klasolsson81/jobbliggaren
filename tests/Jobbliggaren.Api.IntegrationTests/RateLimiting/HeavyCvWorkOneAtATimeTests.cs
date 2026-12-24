@@ -23,6 +23,15 @@ public sealed class HeavyCvWorkOneAtATimeTests(StrictRateLimitApiFactory factory
     private static readonly (string Method, string Route)[] Marked =
     [
         ("GET", UploadedReview),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}"),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}/render"),
+        ("GET", "/api/v1/resumes/parsed/proposal-source"),
+        ("GET", "/api/v1/resumes/{id:guid}"),
+        ("GET", "/api/v1/resumes/{id:guid}/ats-text"),
+        ("GET", "/api/v1/resumes/{id:guid}/render"),
+        ("POST", "/api/v1/resumes/parsed/{id:guid}/discard"),
+        ("DELETE", "/api/v1/resumes/{id:guid}"),
+        ("DELETE", "/api/v1/resumes/{id:guid}/versions/{versionId:guid}"),
         ("GET", "/api/v1/resumes/parsed/{id:guid}/skills"),
         ("GET", "/api/v1/resumes/parsed/{id:guid}/section-suggestions"),
         ("GET", "/api/v1/resumes/{id:guid}/review"),
@@ -30,6 +39,25 @@ public sealed class HeavyCvWorkOneAtATimeTests(StrictRateLimitApiFactory factory
         ("POST", "/api/v1/resumes/parsed/{id:guid}/promote"),
         ("PUT", "/api/v1/resumes/{id:guid}/master"),
         ("PUT", "/api/v1/resumes/{id:guid}/language"),
+    ];
+
+    private static readonly (string Method, string Route)[] Downloads =
+    [
+        ("GET", "/api/v1/resumes/{id:guid}/original"),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}/original"),
+    ];
+
+    private static readonly (string Method, string Route) Import = ("POST", "/api/v1/resumes/import");
+
+    // These cost the same whatever the CV holds (#2538).
+    private static readonly (string Method, string Route)[] NotMarked =
+    [
+        ("GET", "/api/v1/resumes/"),
+        ("GET", "/api/v1/resumes/parsed/latest-pending"),
+        ("GET", "/api/v1/resumes/parsed/{id:guid}/occupations"),
+        ("POST", "/api/v1/resumes/"),
+        ("PATCH", "/api/v1/resumes/{id:guid}"),
+        ("PUT", "/api/v1/resumes/{id:guid}/set-as-primary"),
     ];
 
     private PartitionedRateLimiter<HttpContext> Limiter =>
@@ -54,17 +82,72 @@ public sealed class HeavyCvWorkOneAtATimeTests(StrictRateLimitApiFactory factory
         }
     }
 
-    // The occupation proposals cost the same whatever was uploaded (#2538).
     [Fact]
-    public void The_occupation_proposals_do_not_wait()
+    public void The_other_endpoints_do_not_wait()
+    {
+        foreach (var (method, route) in NotMarked)
+        {
+            var user = Guid.NewGuid();
+            using var review = Limiter.AttemptAcquire(Request("GET", UploadedReview, user));
+            using var other = Limiter.AttemptAcquire(Request(method, route, user));
+
+            review.IsAcquired.ShouldBeTrue();
+            other.IsAcquired.ShouldBeTrue($"{method} {route}");
+        }
+    }
+
+    // A new endpoint is measured and then named in one of the lists above.
+    [Fact]
+    public void Every_CV_endpoint_is_named_here() =>
+        factory.Services.GetRequiredService<EndpointDataSource>().Endpoints
+            .OfType<RouteEndpoint>()
+            .Where(e => e.RoutePattern.RawText!.StartsWith("/api/v1/resumes", StringComparison.Ordinal))
+            .SelectMany(e => e.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods
+                .Select(method => (method, e.RoutePattern.RawText!)))
+            .ShouldBe([.. Marked, .. Downloads, Import, .. NotMarked], ignoreOrder: true);
+
+    [Fact]
+    public async Task A_download_never_holds_up_a_page_and_a_third_download_waits()
     {
         var user = Guid.NewGuid();
-        using var review = Limiter.AttemptAcquire(Request("GET", UploadedReview, user));
-        using var occupations = Limiter.AttemptAcquire(
-            Request("GET", "/api/v1/resumes/parsed/{id:guid}/occupations", user));
+        var first = Limiter.AttemptAcquire(Request(Downloads[0].Method, Downloads[0].Route, user));
+        using var second = Limiter.AttemptAcquire(Request(Downloads[1].Method, Downloads[1].Route, user));
+        first.IsAcquired.ShouldBeTrue();
+        second.IsAcquired.ShouldBeTrue();
 
-        review.IsAcquired.ShouldBeTrue();
-        occupations.IsAcquired.ShouldBeTrue();
+        using (var page = Limiter.AttemptAcquire(Request("GET", UploadedReview, user)))
+        {
+            page.IsAcquired.ShouldBeTrue();
+        }
+
+        var third = Limiter.AcquireAsync(
+            Request(Downloads[0].Method, Downloads[0].Route, user), cancellationToken: TestContext.Current.CancellationToken);
+        third.IsCompleted.ShouldBeFalse();
+
+        first.Dispose();
+        using var lease = await third;
+        lease.IsAcquired.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task An_import_never_holds_up_a_page_and_a_second_import_waits()
+    {
+        var user = Guid.NewGuid();
+        var first = Limiter.AttemptAcquire(Request(Import.Method, Import.Route, user));
+        first.IsAcquired.ShouldBeTrue();
+
+        using (var page = Limiter.AttemptAcquire(Request("GET", UploadedReview, user)))
+        {
+            page.IsAcquired.ShouldBeTrue();
+        }
+
+        var second = Limiter.AcquireAsync(
+            Request(Import.Method, Import.Route, user), cancellationToken: TestContext.Current.CancellationToken);
+        second.IsCompleted.ShouldBeFalse();
+
+        first.Dispose();
+        using var lease = await second;
+        lease.IsAcquired.ShouldBeTrue();
     }
 
     [Fact]

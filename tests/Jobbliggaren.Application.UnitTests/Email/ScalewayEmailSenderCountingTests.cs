@@ -20,7 +20,7 @@ public sealed partial class ScalewayEmailSenderTests
     public static TheoryData<string, EmailKind> SendMethods => new()
     {
         { nameof(IEmailSender.SendMatchNotificationEmailAsync), EmailKind.MatchNotification },
-        { nameof(IEmailSender.SendFollowedCompanyNotificationEmailAsync), EmailKind.FollowedCompanyNotification },
+        { nameof(IEmailSender.SendPeriodicReportEmailAsync), EmailKind.PeriodicReport },
         { nameof(IEmailSender.SendEmailChangedNotificationAsync), EmailKind.EmailChangedNotification },
         {
             nameof(IEmailSender.SendAccountEmailChangeRequestedNotificationAsync),
@@ -231,8 +231,8 @@ public sealed partial class ScalewayEmailSenderTests
     {
         nameof(IEmailSender.SendMatchNotificationEmailAsync) =>
             sut.SendMatchNotificationEmailAsync(Recipient, SampleMatchContent(), ct),
-        nameof(IEmailSender.SendFollowedCompanyNotificationEmailAsync) =>
-            sut.SendFollowedCompanyNotificationEmailAsync(Recipient, SampleFollowContent(), ct),
+        nameof(IEmailSender.SendPeriodicReportEmailAsync) =>
+            sut.SendPeriodicReportEmailAsync(Recipient, SampleReportContent(), ct),
         nameof(IEmailSender.SendEmailChangedNotificationAsync) =>
             sut.SendEmailChangedNotificationAsync(Recipient, ct),
         nameof(IEmailSender.SendAccountEmailChangeRequestedNotificationAsync) =>

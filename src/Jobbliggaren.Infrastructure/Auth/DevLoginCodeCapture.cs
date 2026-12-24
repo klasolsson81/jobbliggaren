@@ -92,9 +92,9 @@ internal sealed class DevLoginCodeCapturingEmailSender(IEmailSender inner, DevLo
         string toEmail, MatchNotificationEmail content, CancellationToken cancellationToken) =>
         inner.SendMatchNotificationEmailAsync(toEmail, content, cancellationToken);
 
-    public Task SendFollowedCompanyNotificationEmailAsync(
-        string toEmail, FollowedCompanyNotificationEmail content, CancellationToken cancellationToken) =>
-        inner.SendFollowedCompanyNotificationEmailAsync(toEmail, content, cancellationToken);
+    public Task SendPeriodicReportEmailAsync(
+        string toEmail, PeriodicReportEmail content, CancellationToken cancellationToken) =>
+        inner.SendPeriodicReportEmailAsync(toEmail, content, cancellationToken);
 
     public Task SendEmailChangedNotificationAsync(string toEmail, CancellationToken cancellationToken) =>
         inner.SendEmailChangedNotificationAsync(toEmail, cancellationToken);

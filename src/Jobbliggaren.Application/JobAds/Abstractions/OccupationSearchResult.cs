@@ -68,7 +68,10 @@ public sealed record OccupationSearchRow
     /// </summary>
     public IReadOnlyList<OccupationSearchMatchedName> MatchedNames { get; }
 
-    /// <summary>The group's own label matched the query.</summary>
+    /// <summary>
+    /// The query reached the group itself: its label matched, or the query is a word the taxonomy files under
+    /// an occupation-name our snapshot does not hold, so the group has no name to cite (#2213).
+    /// </summary>
     public bool LabelHit { get; }
 
     /// <summary>The head word in its source spelling; null on a Group row.</summary>

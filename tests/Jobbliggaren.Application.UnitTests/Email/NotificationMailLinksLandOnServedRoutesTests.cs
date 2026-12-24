@@ -1,7 +1,6 @@
 using System.Net;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Email;
 using Shouldly;
 
@@ -38,7 +37,7 @@ public class NotificationMailLinksLandOnServedRoutesTests
         Regex.Escape(BaseUrl) + @"[^\s""<]*", RegexOptions.CultureInvariant);
 
     public static TheoryData<string> Mails =>
-        new() { "MatchNotification", "MatchNotificationDigest", "FollowedCompanyNotification" };
+        new() { "MatchNotification", "PeriodicReport" };
 
     [Theory]
     [MemberData(nameof(Mails))]
@@ -63,7 +62,7 @@ public class NotificationMailLinksLandOnServedRoutesTests
     /// else holds the old path (security-auditor, #1891 row 14).
     /// </summary>
     public static TheoryData<string> PathsSentMailsCarry =>
-        new() { "/mina-sidor", "/mina-sidor/notiser", "/matchningar", "/jobb" };
+        new() { "/mina-sidor", "/mina-sidor/notiser", "/matchningar", "/jobb", "/foretag", "/foretag/bevakade/nya" };
 
     [Theory]
     [MemberData(nameof(PathsSentMailsCarry))]
@@ -75,36 +74,25 @@ public class NotificationMailLinksLandOnServedRoutesTests
     }
 
     /// <summary>
-    /// Every mail in the form that renders every link it can carry: a direct match mail links its one ad and a
-    /// digest the list, and the followed-company mail links to <c>/foretag</c> only from its filter
-    /// disclosure, so the summary is set.
+    /// Every mail in the form that renders every link it can carry: a match mail with one ad links it, and
+    /// the report links to <c>/foretag</c> only from its filter disclosure, so both sections and the summary are set.
     /// </summary>
     private static EmailTemplates.EmailContent Render(string mail) => mail switch
     {
         "MatchNotification" => EmailTemplates.MatchNotification(
             BaseUrl,
             new MatchNotificationEmail(
-                MatchNotificationKind.Direct,
-                Cadence: null,
                 Items: [new MatchNotificationItem(
-                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Toppmatch")],
-                TotalCount: 1)),
-        "MatchNotificationDigest" => EmailTemplates.MatchNotification(
+                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Toppmatch")])),
+        "PeriodicReport" => EmailTemplates.PeriodicReport(
             BaseUrl,
-            new MatchNotificationEmail(
-                MatchNotificationKind.Digest,
-                DigestCadence.Weekly,
-                Items: [new MatchNotificationItem(
-                    Guid.Parse("0b7f3c1e-5a2d-4e8f-9c61-2d4a8e7b3f10"), "Backend-utvecklare", "Acme AB", "Stark match")],
-                TotalCount: 1)),
-        "FollowedCompanyNotification" => EmailTemplates.FollowedCompanyNotification(
-            BaseUrl,
-            new FollowedCompanyNotificationEmail(
-                DigestCadence.Weekly,
-                Items: [new FollowedCompanyAdItem("Backend-utvecklare", "Acme AB")],
-                TotalCount: 1,
-                FilterSummary: new FollowedCompanyFilterSummary(
-                    OnlyMatchedActive: true, LocationFilterActive: true))),
+            new PeriodicReportEmail(
+                new MatchReportContent(
+                    [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
+                new FollowedCompanyReportContent(
+                    [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
+                    new PeriodicReportCount(1, 100),
+                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)))),
         _ => throw new ArgumentOutOfRangeException(nameof(mail), mail, "no such mail in this test"),
     };
 

@@ -4,8 +4,8 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Common.Notifications;
 
 /// <summary>
-/// The run's own contract. The gapped rule here is the rule type's input domain; the only rule a sender
-/// constructs today is <see cref="MailPacingRule.TopMatch"/>, pinned in <see cref="MailPacingRuleTests"/>.
+/// The run's own contract. The rules senders use, <see cref="MailPacingRule.TopMatch"/> and
+/// <see cref="MailPacingRule.PeriodicReport"/>, are pinned in <see cref="MailPacingRuleTests"/>.
 /// </summary>
 public class MailPacingRunTests
 {
@@ -60,6 +60,17 @@ public class MailPacingRunTests
         var run = new MailPacingRun(new MailPacingRule(TimeSpan.FromHours(1), 5));
 
         run.Decide(null, Now).ShouldBe(MailPacingDecision.Admitted);
+    }
+
+    [Fact]
+    public void IsTooSoon_AnswersAsDecideDoes_AndCountsNothing()
+    {
+        var run = new MailPacingRun(new MailPacingRule(TimeSpan.FromHours(1), 5));
+
+        run.IsTooSoon(Now.AddMinutes(-59), Now).ShouldBeTrue();
+        run.IsTooSoon(Now.AddHours(-1), Now).ShouldBeFalse();
+        run.IsTooSoon(null, Now).ShouldBeFalse();
+        run.Admitted.ShouldBe(0);
     }
 
     [Fact]

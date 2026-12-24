@@ -29,8 +29,7 @@ public class RecurringJobIdsTests
         RecurringJobIds.ReapStrandedMatches,
         RecurringJobIds.BackfillFieldEncryption,
         RecurringJobIds.ParsedResumeRetention,
-        RecurringJobIds.DigestDispatchDaily,
-        RecurringJobIds.DigestDispatchWeekly,
+        RecurringJobIds.PeriodicReport,
         RecurringJobIds.RefreshLandingStats,
         RecurringJobIds.SyncScbCompanyRegister,
         RecurringJobIds.MaterialiseCompanyWatchCriteria,
@@ -43,6 +42,7 @@ public class RecurringJobIdsTests
         RecurringJobIds.DmarcReportIngestion,
         RecurringJobIds.DmarcReportRetention,
         RecurringJobIds.ClassifyJuniorJobAds,
+        RecurringJobIds.EndedAdMatchRetention,
     ];
 
     [Fact]

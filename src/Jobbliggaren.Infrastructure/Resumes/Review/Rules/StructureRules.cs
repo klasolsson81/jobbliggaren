@@ -228,7 +228,8 @@ internal sealed class B3ContactRule : ICriterionRule
     }
 }
 
-/// <summary>B4 Personnummer ej angivet (Critical) — reads the PII-safe scan outcome (Inv.1).</summary>
+/// <summary>B4 Personnummer ej angivet (Critical) — reads the PII-safe scan outcome (Inv.1). Every
+/// text says what the scan found, never that the CV holds no personnummer (#1811).</summary>
 internal sealed class B4PersonnummerRule : ICriterionRule
 {
     public string CriterionId => "B4";
@@ -238,18 +239,16 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         var category = context.Criterion.Category;
         var outcome = context.Personnummer;
 
-        // Canonical arm (Fas 4b PR-4, CTO-bind Q6): the canonical Resume is
-        // personnummer-guarded BY CONSTRUCTION — ResumeContentPersonnummerGuard runs on
-        // every write path (promote gap-fill + master edits) and EnsureReadyForPromotion
-        // blocks a flagged import. B4's clean verdict is a KNOWN result here, evidenced
-        // structurally (OQ3 cuts both ways: never fabricate a pass, never hide a known
-        // one). The adapter supplies the clean outcome; this branch carries the honest
-        // provenance of that knowledge in its citation.
+        // Canonical arm (Fas 4b PR-4, CTO-bind Q6): ResumeContentPersonnummerGuard runs on every
+        // write path (promote gap-fill + master edits) and EnsureReadyForPromotion blocks a flagged
+        // import, so the last save found no personnummer. That is what this Pass knows and all it
+        // says (#1811): a scan can miss a form it does not model (ADR 0134 D1), so the citation
+        // states what was found and where the knowledge comes from, never that none exists.
         if (context.Source == CvReviewSourceKind.Canonical)
         {
             return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Pass,
                 ReviewText.Cite(ReviewText.Structural(
-                    "Inget personnummer i CV-texten. Innehållet kontrolleras vid varje sparning.")));
+                    "Inget personnummer hittat i CV-texten. Innehållet kontrolleras vid varje sparning.")));
         }
 
         // Auto-fail when a personnummer is present IN THE CV BODY — cite only the count/
@@ -274,7 +273,7 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         {
             return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Warn,
                 ReviewText.Cite(ReviewText.Structural(
-                    "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). Inget personnummer i själva CV-texten.")));
+                    "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). Inget personnummer hittat i själva CV-texten.")));
         }
 
         return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Pass,

@@ -59,7 +59,7 @@ internal static class ScalewayClientRegistration
     /// <summary>
     /// Bounds one send attempt. There is no retry anywhere on this path, so this is the only bound
     /// that exists: without it the <see cref="HttpClient"/> default of 100 s applies, and
-    /// <c>DigestDispatchJob</c> would hold that long PER RECIPIENT against an unreachable provider.
+    /// <c>TopMatchMailDispatcher</c> would hold that long PER RECIPIENT against an unreachable provider.
     /// A transactional send that has not been accepted within this window is not going to be
     /// rescued by waiting longer; the reaper owns the recovery, not the transport.
     /// </summary>

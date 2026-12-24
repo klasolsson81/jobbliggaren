@@ -5,7 +5,7 @@
       "description": "Hur Jobbliggaren behandlar dina personuppgifter: ändamål, laglig grund, lagringstid, dina rättigheter och säkerhet. Ingen spårning och ingen AI."
     },
     "title": "Integritetspolicy",
-    "updated": "Senast uppdaterad: 2026-12-23",
+    "updated": "Senast uppdaterad: 2026-12-24",
     "intro": "Den här integritetspolicyn beskriver hur Jobbliggaren behandlar dina personuppgifter, varför, med vilken laglig grund och hur länge. Här finns också dina rättigheter och hur du använder dem. Jobbliggaren är en kostnadsfri tjänst som hjälper dig att hitta och hålla ordning på dina jobbansökningar, byggd på öppna data om lediga jobb från Arbetsförmedlingens JobTech (Platsbanken).",
     "sections": [
       {
@@ -138,7 +138,7 @@
           "Senaste inloggning och användning. Tidpunkterna sparas så länge ditt konto finns. Varje ny tidpunkt ersätter den förra, och när ditt konto raderas slutgiltigt raderas tidpunkterna med det.",
           "Företag du följer. Vilka företag du följer och träffarna på deras annonser sparas så länge ditt konto finns. Slutar du följa ett företag visas varken företaget eller dess träffar längre, men uppgifterna finns kvar tills ditt konto raderas enligt punkterna ovan.",
           "Branschbevakningar. En branschbevakning sparas tills du tar bort den eller tills ditt konto raderas enligt punkterna ovan. Tar du bort den raderas den direkt, tillsammans med dess träffar och de företag vi har räknat fram för den. En träff rensas automatiskt vid den nattliga genomgången efter att annonsen har slutat vara aktiv, och den visas inte någonstans efter att annonsen har slutat vara aktiv.",
-          "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. En annons som inte längre är aktiv visas inte i listan, men matchningen finns kvar lika länge. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket och när du senast återkallade det sparas så länge ditt konto finns.",
+          "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar så länge de är aktiva, men längst tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. När en annons inte längre är aktiv visas den inte i listan, och matchningen raderas automatiskt, oftast natten efter och senast inom en vecka. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket och när du senast återkallade det sparas så länge ditt konto finns.",
           "Uppföljning av e-postleverans. Våra egna antal per dag och mejltyp raderas automatiskt senast åtta dagar efter den dag de gäller.",
           "Rapporter om e-post som skickas i vårt namn. Rapporterna sparas i tolv månader från det att de kom in och raderas därefter. I vår databas sker raderingen automatiskt.",
           "Säkerhetskopior. Uppgifter som har raderats ur tjänsten finns kvar i våra säkerhetskopior tills kopiorna har raderats helt. Hur länge kopiorna sparas står i avsnittet Säkerhet längre ner."

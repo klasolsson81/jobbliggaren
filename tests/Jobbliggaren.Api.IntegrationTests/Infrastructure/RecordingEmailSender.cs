@@ -122,12 +122,12 @@ internal sealed class RecordingEmailSender : IEmailSender
         return Task.CompletedTask;
     }
 
-    public Task SendFollowedCompanyNotificationEmailAsync(
+    public Task SendPeriodicReportEmailAsync(
         string toEmail,
-        FollowedCompanyNotificationEmail content,
+        PeriodicReportEmail content,
         CancellationToken cancellationToken)
     {
-        _sent.Enqueue(new RecordedEmail(RecordedEmailKind.FollowedCompanyNotification, toEmail));
+        _sent.Enqueue(new RecordedEmail(RecordedEmailKind.PeriodicReport, toEmail));
         return Task.CompletedTask;
     }
 
@@ -187,7 +187,7 @@ internal sealed class RecordingEmailSender : IEmailSender
 internal enum RecordedEmailKind
 {
     MatchNotification,
-    FollowedCompanyNotification,
+    PeriodicReport,
     EmailChangedNotification,
     AccountEmailChangeRequestedNotification,
     LoginChallenge,

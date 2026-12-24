@@ -75,9 +75,11 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
 
     private OccupationCodeDeriver NewDeriver() =>
         new(
-            new OccupationNameIndex(new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>())),
+            new OccupationNameIndex(
+                new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()), OccupationWordsLoader.Load()),
             new LocalTextAnalyzer(new SnowballStemmer()),
-            OccupationNameHeadRuleLoader.Load());
+            OccupationNameHeadRuleLoader.Load(),
+            OccupationTitleFormLoader.Load());
 
     private string GroupOf(string occupationName)
     {

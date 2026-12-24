@@ -94,18 +94,16 @@ builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.ScbCompanyRegisterSyncWor
 // contract of this host.
 builder.Services.AddScoped<CompanyWatchCriterionMaterialisationWorker>();
 builder.Services.AddScoped<OccupationDivisionProfileWorker>();
-// The match digest (ADR 0080): daily and weekly cron entries; each run sends to the users its mail
-// gates admit who chose that cadence. Its cap comes from the validated Digest options.
-builder.Services.AddOptions<Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchOptions>()
-    .Bind(builder.Configuration.GetSection(
-        Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchOptions.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-builder.Services.AddScoped<Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchJob>();
-builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.DigestDispatchWorker>();
+// The periodic report (ADR 0211): one mail per recipient and period, in the night window.
+builder.Services.AddSingleton<Jobbliggaren.Application.PeriodicReport.HeldBackFollowers>();
+builder.Services.AddScoped<Jobbliggaren.Application.PeriodicReport.PeriodicReportJob>();
+builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.PeriodicReportWorker>();
 // Marks a match notice left Queued past the threshold as Failed, without re-sending it.
 builder.Services.AddScoped<Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper.StrandedMatchReaperJob>();
 builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.StrandedMatchReaperWorker>();
+// Deletes the stored matches whose ad has ended (GDPR Art. 5(1)(e), ADR 0208).
+builder.Services.AddScoped<Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention.EndedAdMatchRetentionJob>();
+builder.Services.AddScoped<Jobbliggaren.Worker.Hosting.EndedAdMatchRetentionWorker>();
 // Deletes parsed CVs left in staging past their retention (GDPR Art. 5(1)(e)) with one
 // set-based delete that needs no encryption key.
 builder.Services.AddScoped<Jobbliggaren.Application.Resumes.Jobs.ParsedResumeRetention.ParsedResumeRetentionJob>();

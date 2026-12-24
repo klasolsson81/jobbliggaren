@@ -1,4 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
+using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Commands.UpsertExternalJobAd;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Domain.Common;
@@ -11,6 +14,7 @@ using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.Hosting;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Jobbliggaren.Worker.IntegrationTests.Hosting;
+using Mediator;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -62,7 +66,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         foreach (var user in new[] { userA, userB })
         {
             var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-            mail.Kind.ShouldBe(MatchNotificationKind.Direct);
             mail.Items.Select(item => item.JobAdId)
                 .ShouldBe([settled.Value, insideTheWindow.Value], ignoreOrder: true);
             foreach (var ad in new[] { settled, insideTheWindow })
@@ -120,7 +123,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         await RunAtAsync(nextRun, sender);
 
         var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-        mail.Kind.ShouldBe(MatchNotificationKind.Direct);
         mail.Items.ShouldHaveSingleItem().JobAdId.ShouldBe(ad.Value);
         var match = (await MatchesAsync(user, ad)).ShouldHaveSingleItem();
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -212,7 +214,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         match.Grade.ShouldBe(NotifiableMatchGrade.Top);
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-        mail.Kind.ShouldBe(MatchNotificationKind.Direct);
         mail.Items.ShouldHaveSingleItem().JobAdId.ShouldBe(ad.Value);
     }
 
@@ -257,6 +258,95 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
 
         (await MatchesAsync(control, onSiteForControl)).ShouldHaveSingleItem().Grade.ShouldBe(NotifiableMatchGrade.Top);
         MailsTo(sender, control).ShouldHaveSingleItem().Items.ShouldHaveSingleItem().JobAdId.ShouldBe(onSiteForControl.Value);
+    }
+
+    // #2138 (ADR 0208, Amendment 2026-12-23). The mailed match is deleted when its ad has ended. The source then sends the
+    // ad again, the next run reads its ingest time a second time (the settle window, D2), and the consent is turned off
+    // and on, which refills seven days back. The ad stays Archived, so it gets no new row and no second mail. The active
+    // ad is the control: its row stays, and the refill writes it anew, so both later runs did reach this user.
+    [Fact]
+    public async Task RunAsync_AfterTheMatchOfAnEndedAdWasDeleted_WritesNoNewRow_AndMailsTheAdOnce()
+    {
+        var first = CronMinuteField.NextAfter(Cron, new DateTimeOffset(2031, 4, 28, 10, 0, 0, TimeSpan.Zero));
+        var second = CronMinuteField.NextAfter(Cron, first);
+        var third = CronMinuteField.NextAfter(Cron, second);
+        var user = await RegisterAsync(Mine, first.AddHours(-1));
+        var ended = await SaveAsync(ImportTopAd(Mine, first.AddMinutes(-1)));
+        var active = await SaveAsync(ImportTopAd(Mine, first.AddMinutes(-1)));
+        var sender = Substitute.For<IEmailSender>();
+        await RunAtAsync(first, sender);
+        MailsTo(sender, user).ShouldHaveSingleItem().Items.Select(item => item.JobAdId)
+            .ShouldBe([ended.Value, active.Value], ignoreOrder: true);
+
+        await ArchiveAsync(ended, first);
+        await RunEndedAdRetentionAsync();
+
+        (await MatchesAsync(user, ended)).ShouldBeEmpty();
+        var kept = (await MatchesAsync(user, active)).ShouldHaveSingleItem();
+        kept.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+
+        (await SendAgainFromTheSourceAsync(ended, first)).ShouldBe(JobAdStatus.Archived);
+        await RunAtAsync(second, sender);
+
+        (await MatchesAsync(user, ended)).ShouldBeEmpty();
+        (await MatchesAsync(user, active)).ShouldHaveSingleItem().Id.ShouldBe(kept.Id);
+
+        await SetConsentAsync(user, enabled: false, second.AddSeconds(1));
+        (await MatchesAsync(user, active)).ShouldBeEmpty();
+        await SetConsentAsync(user, enabled: true, second.AddSeconds(2));
+        await RunAtAsync(third, sender);
+
+        (await MatchesAsync(user, ended)).ShouldBeEmpty();
+        (await MatchesAsync(user, active)).ShouldHaveSingleItem()
+            .NotificationStatus.ShouldBe(NotificationStatus.Withheld);
+        MailsTo(sender, user).Count.ShouldBe(1);
+    }
+
+    private async Task ArchiveAsync(JobAdId id, DateTimeOffset at)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.JobAds.SingleAsync(ad => ad.Id == id, Ct)).Archive(new FixedClock(at)).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private async Task RunEndedAdRetentionAsync()
+    {
+        using var scope = fixture.Services.CreateScope();
+        await scope.ServiceProvider.GetRequiredService<EndedAdMatchRetentionWorker>().RunAsync(Ct);
+    }
+
+    // The ingest's own path: the same external id through the real command, whose handler updates the stored ad.
+    private async Task<JobAdStatus> SendAgainFromTheSourceAsync(JobAdId id, DateTimeOffset at)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var externalId = (await db.JobAds.AsNoTracking().SingleAsync(ad => ad.Id == id, Ct)).External!.ExternalId;
+        var payload = $"{{\"id\":\"{externalId}\",\"occupation_group\":{{\"concept_id\":\"{Mine.Group}\"}}}}";
+        var outcome = await scope.ServiceProvider.GetRequiredService<IMediator>().Send(
+            new UpsertExternalJobAdCommand(JobSource.Platsbanken, externalId, new JobAdImportItem(
+                ExternalId: externalId, Title: "Testtjänst igen", CompanyName: "Test AB", Description: "beskrivning",
+                Url: $"https://example.test/jobs/{externalId}", ApplicationUrl: null, PublishedAt: at,
+                ExpiresAt: at.AddDays(60), SanitizedRawPayload: payload, Facets: TestFacets.FromPayload(payload),
+                Requirements: [], DeclaredContacts: [])), Ct);
+        outcome.IsSuccess.ShouldBeTrue();
+
+        using var readScope = fixture.Services.CreateScope();
+        var stored = await readScope.ServiceProvider.GetRequiredService<AppDbContext>().JobAds.AsNoTracking()
+            .SingleAsync(ad => ad.Id == id, Ct);
+        stored.Title.ShouldBe("Testtjänst igen", "the source's update must reach the stored ad");
+        return stored.Status;
+    }
+
+    private async Task SetConsentAsync(Recipient user, bool enabled, DateTimeOffset at)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var owner = Substitute.For<ICurrentUser>();
+        owner.UserId.Returns(user.UserId);
+        (await new UpdateNotificationConsentCommandHandler(db, owner, new FixedClock(at))
+            .Handle(new UpdateNotificationConsentCommand(enabled), Ct)).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(Ct);
     }
 
     private async Task RunAtAsync(DateTimeOffset at, IEmailSender sender, IServiceScopeFactory? scopes = null)

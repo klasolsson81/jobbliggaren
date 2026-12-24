@@ -12,7 +12,6 @@ using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 using Jobbliggaren.Application.Matching.Profiles;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
@@ -26,12 +25,12 @@ using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.IntegrationTests.Common;
+using Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -42,12 +41,12 @@ namespace Jobbliggaren.Worker.IntegrationTests.Matching;
 /// Identity and its address survive scheduling, so an absent recipient cannot satisfy these assertions.
 /// </summary>
 [Collection("Worker")]
-public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
+public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsyncLifetime
 {
-    public enum MailArm { TopDirect, MatchDigest, FollowDigest }
+    public enum MailArm { TopDirect, ReportMatches, ReportFollowed }
     public enum MailStop { MailConsentWithdrawn, OwnMailTypePaused }
 
-    private static readonly DateTimeOffset Now = new(2025, 4, 7, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = new(2025, 4, 6, 22, 30, 0, TimeSpan.Zero); // Monday 00:30 in Sweden, inside the report's window.
     // The tracked taxonomy snapshot's software/system-development occupation group.
     private const string OccupationGroup = "DJh5_yyF_hEM";
     private readonly string _run = Guid.NewGuid().ToString("N")[..20];
@@ -59,10 +58,14 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     private sealed record Seeker(Guid UserId, JobSeekerId ProfileId, string Email);
     private sealed record Scenario(MailArm Arm, Seeker Target, Seeker Control, JobAdId AdId);
 
+    public ValueTask InitializeAsync() => PeriodicReportRig.EmptyTheQueueAsync(fixture);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
     [Theory]
     [InlineData(MailArm.TopDirect)]
-    [InlineData(MailArm.MatchDigest)]
-    [InlineData(MailArm.FollowDigest)]
+    [InlineData(MailArm.ReportMatches)]
+    [InlineData(MailArm.ReportFollowed)]
     public async Task RunAsync_ShouldLeaveTheClaimQueuedAndSendOnlyToLiveControl_WhenDeletionCommitsAfterTheClaim(MailArm arm)
     {
         var scenario = await SeedAsync(arm);
@@ -96,8 +99,8 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
 
     [Theory]
     [InlineData(MailArm.TopDirect)]
-    [InlineData(MailArm.MatchDigest)]
-    [InlineData(MailArm.FollowDigest)]
+    [InlineData(MailArm.ReportMatches)]
+    [InlineData(MailArm.ReportFollowed)]
     public async Task RunAsync_ShouldSkipProcessingAndSendOnlyToLiveControl_WhenDeletionCommitsBeforeTheDueSet(MailArm arm)
     {
         var scenario = await SeedAsync(arm);
@@ -160,9 +163,9 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     [Theory]
     [InlineData(MailArm.TopDirect, MailStop.MailConsentWithdrawn)]
     [InlineData(MailArm.TopDirect, MailStop.OwnMailTypePaused)]
-    [InlineData(MailArm.MatchDigest, MailStop.MailConsentWithdrawn)]
-    [InlineData(MailArm.MatchDigest, MailStop.OwnMailTypePaused)]
-    [InlineData(MailArm.FollowDigest, MailStop.MailConsentWithdrawn)]
+    [InlineData(MailArm.ReportMatches, MailStop.MailConsentWithdrawn)]
+    [InlineData(MailArm.ReportMatches, MailStop.OwnMailTypePaused)]
+    [InlineData(MailArm.ReportFollowed, MailStop.MailConsentWithdrawn)]
     public async Task RunAsync_ShouldLeaveTheClaimQueuedAndSendOnlyToLiveControl_WhenAStopCommitsAfterTheClaim(
         MailArm arm, MailStop stop)
     {
@@ -195,8 +198,8 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     // row is never claimed; for the Toppmatch the scan still writes the row, which waits in the app.
     [Theory]
     [InlineData(MailArm.TopDirect)]
-    [InlineData(MailArm.MatchDigest)]
-    [InlineData(MailArm.FollowDigest)]
+    [InlineData(MailArm.ReportMatches)]
+    [InlineData(MailArm.ReportFollowed)]
     public async Task RunAsync_ShouldNeverClaimTheTargetAndSendOnlyToLiveControl_WhenTheMailConsentIsWithdrawnBeforeTheDueSet(
         MailArm arm)
     {
@@ -231,7 +234,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
             {
                 using var scope = fixture.Services.CreateScope();
                 var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                if (arm == MailArm.MatchDigest)
+                if (arm == MailArm.ReportMatches)
                 {
                     var match = UserJobAdMatch.Create(seeker.UserId, ad, NotifiableMatchGrade.Strong, [], new FixedClock(Now));
                     match.IsSuccess.ShouldBeTrue();
@@ -277,7 +280,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
         preferences.IsSuccess.ShouldBeTrue();
         profile.UpdateMatchPreferences(preferences.Value, clock);
         profile.SetDigestCadence(DigestCadence.Weekly, clock).IsSuccess.ShouldBeTrue();
-        if (arm == MailArm.FollowDigest)
+        if (arm == MailArm.ReportFollowed)
         {
             profile.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
             profile.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
@@ -374,7 +377,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
                 .Handle(new UpdateNotificationMailConsentCommand(Enabled: false), ct),
             (MailStop.OwnMailTypePaused, MailArm.TopDirect) => await new SetTopMatchMailCommandHandler(db, owner, clock)
                 .Handle(new SetTopMatchMailCommand(Enabled: false), ct),
-            (MailStop.OwnMailTypePaused, MailArm.MatchDigest) => await new SetMatchSummaryMailCommandHandler(db, owner, clock)
+            (MailStop.OwnMailTypePaused, MailArm.ReportMatches) => await new SetMatchSummaryMailCommandHandler(db, owner, clock)
                 .Handle(new SetMatchSummaryMailCommand(Enabled: false), ct),
             _ => throw new ArgumentOutOfRangeException(nameof(stop), "The follow mail has no type switch."),
         };
@@ -387,7 +390,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
             : scenario.Arm == MailArm.TopDirect
                 ? stored.Preferences.TopMatchMailOffAt
                 : stored.Preferences.MatchSummaryMailOffAt;
-        var consent = scenario.Arm == MailArm.FollowDigest
+        var consent = scenario.Arm == MailArm.ReportFollowed
             ? NotificationConsent.FollowedCompany
             : NotificationConsent.BackgroundMatch;
         return stamp == Now && consent.IsSatisfiedBy(stored);
@@ -425,7 +428,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
         deleted.DeletedAt.ShouldBe(receipt.DeletedAt);
         var control = await db.JobSeekers.AsNoTracking().SingleAsync(value => value.Id == scenario.Control.ProfileId, Ct);
         control.DeletedAt.ShouldBeNull();
-        if (scenario.Arm == MailArm.FollowDigest)
+        if (scenario.Arm == MailArm.ReportFollowed)
         {
             deleted.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
             control.Preferences.FollowedCompanyNotificationsEnabled.ShouldBeTrue();
@@ -446,7 +449,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     {
         using var scope = fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        if (scenario.Arm == MailArm.FollowDigest)
+        if (scenario.Arm == MailArm.ReportFollowed)
             return (await db.FollowedCompanyAdHits.IgnoreQueryFilters().AsNoTracking()
                 .SingleAsync(value => value.UserId == seeker.UserId && value.JobAdId == scenario.AdId, ct))
                 .NotificationStatus.ToString();
@@ -474,10 +477,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
             var sp = scope.ServiceProvider;
             await using var db = ContextWith(sp, interceptor);
             RecordTransport(sender, () => HasActiveTransaction(db, sp), transactionsAtTransport);
-            await new DigestDispatchJob(db, sender, sp.GetRequiredService<IUserAccountService>(),
-                sp.GetRequiredService<IMatchProfileBuilder>(), sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
-                new FixedClock(Now), sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-                NullLogger<DigestDispatchJob>.Instance).RunAsync(DigestCadence.Weekly, Ct);
+            await PeriodicReportRig.RunAsync(sp, db, sender, Now, Ct);
         }
 
         return transactionsAtTransport;
@@ -487,12 +487,12 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture)
     {
         sender.SendMatchNotificationEmailAsync(Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
             .Returns(_ => { observations.Add(transactionActive()); return Task.CompletedTask; });
-        sender.SendFollowedCompanyNotificationEmailAsync(Arg.Any<string>(), Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>())
+        sender.SendPeriodicReportEmailAsync(Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(_ => { observations.Add(transactionActive()); return Task.CompletedTask; });
     }
 
     private static int SendsFor(IEmailSender sender, Seeker seeker) => sender.ReceivedCalls().Count(call =>
-        (call.GetMethodInfo().Name is nameof(IEmailSender.SendMatchNotificationEmailAsync) or nameof(IEmailSender.SendFollowedCompanyNotificationEmailAsync))
+        (call.GetMethodInfo().Name is nameof(IEmailSender.SendMatchNotificationEmailAsync) or nameof(IEmailSender.SendPeriodicReportEmailAsync))
         && call.GetArguments()[0] is string recipient && recipient == seeker.Email);
 
     private static AppDbContext ContextWith(IServiceProvider sp, IInterceptor? interceptor)

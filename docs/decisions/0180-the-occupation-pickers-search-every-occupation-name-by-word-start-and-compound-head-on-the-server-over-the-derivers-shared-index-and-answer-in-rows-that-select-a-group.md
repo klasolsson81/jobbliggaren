@@ -4,6 +4,7 @@
 hotspot, order and E1 answers of 2026-10-23), `senior-cto-advisor` (the ruling and its addendum, after plan reads by
 `dotnet-architect`, `security-auditor` and `design-reviewer`)
 **Amends:** ADR 0043 and ADR 0067, by their Amendments of 2026-10-23 (#2198). ADR 0141 D7 holds and is not superseded.
+**Amended:** by the dated sections at the end. The one of 2026-12-24 (#2213, #2365) changes D7: job titles are searched.
 **Related:** [#2198](https://github.com/klasolsson81/jobbliggaren/issues/2198) (PR 1 of 2) · #2199 (the parked name-axis
 filter) · ADR 0018 (no state change on GET) · ADR 0040 Beslut 4 (the user confirms every group) · ADR 0042 Beslut C (the
 short-lived client read) · ADR 0043 Beslut A and D · ADR 0045 (the 150 ms class (b) budget and the document-size budget) ·
@@ -639,3 +640,58 @@ reuses this endpoint and bucket, the term never enters the `/jobb` URL (D1), and
 ## Amendment 2026-12-24 — D6: `/foretag` resolves its occupation word through this search (#2209)
 
 D6 is superseded on the resolver only: the bransch picker's occupation block reads `IOccupationSearcher`, by [ADR 0141](./0141-an-occupation-word-in-the-bransch-picker-is-answered-by-a-measured-profile-never-an-authored-crosswalk.md)'s Amendment 2026-12-24. The picker component is still not adopted there, for D6's own reasons. "ADR 0141 D7 holds" in the header, in D2 and in D6 no longer describes the code.
+
+## Amendment 2026-12-24 (#2213, #2365) — the taxonomy's own words are searched, and one that means one trade is proposed from a CV
+
+**Status:** Accepted 2026-12-24. D7 rejected `job-title` for the picker and left `alternative_labels` for later. This section takes both. The rest of D7, a refresh of the occupation-names, is not taken.
+
+### Why D7 is changed
+
+"Lastbilschaufför", "Lokalvårdare" and "Webbutvecklare" are no occupation-names in v30. They gave no row in the search and no proposal from a CV. JobTech files all three as job titles under the right names. D7's three objections were read again against the data:
+
+- **"Not a synonym."** True, and nothing is shown or stored as one. A word is a way in: the row shows the occupation-names the word is filed under, and the user picks those.
+- **"Noisy."** 9 402 of 9 713 job titles reach exactly one group. Those were read by hand. 1 236 words are refused as grounds for a proposal, each under a reason, in `tools/occupation-words/refused-words.v30.json`.
+- **"A title of many names needs row semantics of its own."** It does not. The word's names go into the rows D3 already builds.
+
+### The words
+
+`occupation-words.v30.json` is an embedded file, made by `tools/occupation-words/generate.mjs` from taxonomy v30: job titles, alternative labels, and the 26 v30 names our snapshot does not hold. It holds 10 098 words. 9 787 reach one group and 311 reach several. The seeded taxonomy tables are not changed. `OccupationNameIndex` resolves the words to names and groups, so D2's one index stands. Words are compared without case, spaces and hyphens, and a name is a word for itself, so "frontendutvecklare" finds "Frontend-utvecklare".
+
+### In the search
+
+- A query that is, whole, a word reaches every name and group the word is filed under. Such a row comes after a whole-label match and before a partial one (D3's order).
+- When nothing at all is hit, the words that start with the query answer, so the row is there while the user types.
+- A refused word is still found, after every other row. The user chooses here, so a doubtful row costs little.
+- The wire does not change. A word is not on it.
+
+### In a CV
+
+A proposal is a preselected chip, so a wrong one is worse than a missing one.
+
+- A word grounds a proposal when the whole title is the word, the word reaches one group, and it is not refused. "Chaufför" reaches three groups and proposes nothing.
+- A title may be written in a form: "Lastbilschaufför, vikarie", "Sjuksköterska (natt)", "Undersköterska/Vårdbiträde", "Junior webbutvecklare". `occupation-title-form.v1.json` holds the separators and the leading words. "Lastbilschaufför CE" and "Lokalvårdare på Exempelskolan" are not read: what follows can be a specialty, and that would be a guess.
+- When the whole title is such a word, the stemmed pass is not asked. For 212 of the words it gave another group, and for 176 of them only another group: "HR-koordinator" gave a film producer.
+- `MaxGroupSpread`, the whole-head bound (ADR 0201) and the lexemes the gate reads are unchanged. A test holds the spread to be the same with and without the words.
+- `ProposableOccupations` still decides what may be proposed, so no word proposes a religious office. "Teamledare" still proposes nothing.
+- The matched word is stored with the proposal in plain text. Words that place the holder in a congregation, a party, a union or an interest organisation, or that suggest their belief or ethnic origin, are therefore refused as well. This adds no such word. It does not change what the occupation-names already propose: "Kantor" still gives the name "Kantor/Kyrkomusiker" through the stemmed pass, as before.
+
+### Measured 2026-12-24
+
+166 ordinary job titles, Swedish and English, over the whole labour market. The expected groups were written down before the first run. 16 of the titles are ambiguous, and for them nothing is the right answer.
+
+| Proposal from a CV | Before | After |
+|---|---|---|
+| The right group | 89 | 123 |
+| Two groups, both right | 2 | 2 |
+| Two groups, one wrong | 1 | 1 |
+| Nothing | 58 | 24 |
+| Ambiguous title, nothing | 14 | 14 |
+| Ambiguous title, a group anyway | 2 | 2 |
+
+The three wrong ones were there before and come from the stemmed pass or from a name: "Grafisk formgivare" also gives Industridesigner, "Läkare" gives Övriga läkare, and "Produktionsledare" gives Regissörer och producenter av film, teater m.m. No new wrong one was found.
+
+Search time over 20 144 queries, every word and the first half of every word, on a developer machine: median 0.3 ms, slowest 77 ms in two runs. The budget is 150 ms (ADR 0045). The file is 701 kB, 128 kB compressed, and the words take about 7 MB of memory in each host.
+
+### ADR 0201's accepted losses
+
+"Fartygsingenjör" is recovered. "Utvecklare", "Lärare", "Säljare", "Jurist", "Arkitekt" (the IT group), "sjuksköterska" (the specialist group), "Styrman", "Kundtjänst", "Teamledare kundtjänst", "Supporttekniker", "Lärare i svenska", "Lärare i engelska", "Systemutveckling med inriktning mot webb" and "Konsult inom systemutveckling" stay lost from the CV: they are ambiguous, or the taxonomy has no such word. "Lärare i matematik" and "Föreståndare camping" still give a wrong group, through the stemmed pass, as before.

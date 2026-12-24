@@ -21,8 +21,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// <b>Exactly one claimer of Top rows, under one lock.</b> <c>user_job_ad_matches</c> has no concurrency
 /// token, so the claim is an unconditional update: two claimers running at once would both read a row
 /// as Pending and both send it. This class runs only inside the job's run, under
-/// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>, and the digest claims Strong
-/// rows only. A second sender of Top rows must share that lock or claim with a conditional update.
+/// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>, and <c>PeriodicReportJob</c> claims
+/// Strong rows only. A second sender of Top rows must share that lock or claim with a conditional update.
 /// </para>
 /// <para>
 /// <b>Due</b> means Top, Pending, an Active ad, and both the ad and the row younger than
@@ -38,7 +38,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
 /// A withdrawal of the matching consent deletes the rows (ADR 0208), claimed ones too; a save that meets a
-/// deleted row is such a failure, and the next run continues.
+/// deleted row is such a failure, and the next run continues. The nightly <c>EndedAdMatchRetentionJob</c> leaves a
+/// claimed row alone.
 /// </para>
 /// </summary>
 public sealed partial class TopMatchMailDispatcher(
@@ -191,7 +192,7 @@ public sealed partial class TopMatchMailDispatcher(
         // No idempotency key, by design (ADR 0124): the rows are Queued before the send, so no later run
         // sends them again, and the Scaleway arm has no transport retry within a send.
         await emailSender.SendMatchNotificationEmailAsync(
-            toEmail, new MatchNotificationEmail(MatchNotificationKind.Direct, null, items, items.Count), ct);
+            toEmail, new MatchNotificationEmail(items), ct);
 
         foreach (var row in claimed)
             row.Match.MarkSent(clock);

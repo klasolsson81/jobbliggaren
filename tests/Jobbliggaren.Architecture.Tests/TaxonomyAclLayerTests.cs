@@ -194,6 +194,9 @@ public class TaxonomyAclLayerTests
             // after the rows are read through the publication predicate. Sorts "GetR" between "GetP" and "GetT".
             nameof(Jobbliggaren.Application.JobAds.Queries.GetRelatedPublicJobAds.GetRelatedPublicJobAdsQueryHandler),
             nameof(Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree.GetTaxonomyTreeQueryHandler),
+            // #2485 / ADR 0212 — the public job market figures: the sampler lists the län and occupation groups by name, once
+            // per daily count. It writes nothing to the database. Sorts "JobM" after "GetT" and before "ListJ".
+            nameof(Jobbliggaren.Application.Insights.Publication.JobMarketPublicationSampler),
             // #2264 / ADR 0187 (2026-11-20) — an admin read-side consumer: the junior queue names its rows' kommun through
             // the same port, one call per page, after the rows are read through the publication predicate. Sorts "ListJ"
             // after "GetT" and before "ListR".

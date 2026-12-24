@@ -151,13 +151,9 @@ public sealed class WorkerTestFixture : IAsyncLifetime
         // calls AddMatchingEngine() — the Worker does not call AddInfrastructure).
         services.AddMatchingEngine();
 
-        // ADR 0080 Vag 4 PR-4b: mirror Worker/Program.cs's email + digest surface so the
-        // DigestDispatchJob/Worker resolve from this SP (the digest integration test runs them
-        // end-to-end). The Worker is HTTP-free (ADR 0023) so it registers the extracted
-        // AddEmailSender directly (the Api uses the same method). The test env below is "Test" → the
-        // Console branch registers ConsoleEmailSender (the default unset Provider → "Console";
-        // dev/test-only — a real send is never attempted in-process). The digest options carry the
-        // anti-spam cap; bound + validated exactly as Program.cs does.
+        // Mirrors Worker/Program.cs's e-mail and periodic-report surface. The Worker is HTTP-free (ADR 0023), so it
+        // registers AddEmailSender directly. The env below is "Test" and Provider is unset, so the sender is
+        // ConsoleEmailSender and a real send is never attempted in-process.
         var emailEnv = new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
         {
             EnvironmentName = "Test",
@@ -165,19 +161,19 @@ public sealed class WorkerTestFixture : IAsyncLifetime
             ContentRootPath = AppContext.BaseDirectory,
         };
         services.AddEmailSender(configuration, emailEnv);
-        services.AddOptions<Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchOptions>()
-            .Bind(configuration.GetSection(
-                Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchOptions.SectionName))
-            .ValidateDataAnnotations()
-            .ValidateOnStart();
-        services.AddScoped<Jobbliggaren.Application.Matching.Jobs.DigestDispatch.DigestDispatchJob>();
-        services.AddScoped<Jobbliggaren.Worker.Hosting.DigestDispatchWorker>();
+        services.AddSingleton<Jobbliggaren.Application.PeriodicReport.HeldBackFollowers>();
+        services.AddScoped<Jobbliggaren.Application.PeriodicReport.PeriodicReportJob>();
+        services.AddScoped<Jobbliggaren.Worker.Hosting.PeriodicReportWorker>();
 
         // TD-114: mirror Worker/Program.cs's stranded-match reaper registration so its
         // integration test can resolve the worker (WorkerTestFixture does NOT replicate
         // Program.cs DI — it registers explicitly).
         services.AddScoped<Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper.StrandedMatchReaperJob>();
         services.AddScoped<Jobbliggaren.Worker.Hosting.StrandedMatchReaperWorker>();
+
+        // #2138: same — the retention of matches whose ad has ended.
+        services.AddScoped<Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention.EndedAdMatchRetentionJob>();
+        services.AddScoped<Jobbliggaren.Worker.Hosting.EndedAdMatchRetentionWorker>();
 
         // ADR 0175 D11 — NOT a mirror: the same registration Worker/Program.cs makes.
         Jobbliggaren.Worker.Hosting.CompanyWatchCriterionScanRegistration.AddCompanyWatchCriterionScan(

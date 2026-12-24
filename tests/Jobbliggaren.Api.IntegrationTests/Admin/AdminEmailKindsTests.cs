@@ -195,16 +195,17 @@ public sealed class AdminEmailKindsTests(ApiFactory factory) : IAsyncLifetime
         kinds.Select(k => k.GetProperty("kind").GetString()).ShouldBe(
         [
             "login-challenge", "account-email-change-requested-notification", "email-changed-notification",
-            "match-notification", "followed-company-notification", "feedback-received-notification", "feedback-reply",
+            "match-notification", "periodic-report", "followed-company-notification", "feedback-received-notification",
+            "feedback-reply",
         ]);
         kinds[0].GetProperty("accepted").GetInt64().ShouldBe(2);
         kinds[0].GetProperty("failed").GetInt64().ShouldBe(2);
         var latest = kinds[0].GetProperty("latestFailure");
         latest.GetProperty("day").GetString().ShouldBe(Iso(Calendar.DayOf(now)));
         latest.GetProperty("outcomes").EnumerateArray().Select(o => o.GetString()).ShouldBe(["Refused", "Timeout"]);
-        kinds[6].GetProperty("accepted").GetInt64().ShouldBe(1);
-        kinds[6].GetProperty("failed").GetInt64().ShouldBe(0);
-        kinds[6].GetProperty("latestFailure").ValueKind.ShouldBe(JsonValueKind.Null);
+        kinds[7].GetProperty("accepted").GetInt64().ShouldBe(1);
+        kinds[7].GetProperty("failed").GetInt64().ShouldBe(0);
+        kinds[7].GetProperty("latestFailure").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]

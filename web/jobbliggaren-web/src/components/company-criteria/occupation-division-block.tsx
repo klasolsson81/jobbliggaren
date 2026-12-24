@@ -14,7 +14,7 @@ import type {
 } from "@/lib/dto/company-criteria";
 
 /**
- * #1682 — the bransch picker's answer to an occupation word: "X är ett yrke, inte en bransch", then
+ * #1682 — the bransch picker's answer to an occupation word: "X är en yrkesgrupp, inte en bransch", then
  * where X's employers actually are, counted from our own ads, as checkable huvudgrupper. Ticking one
  * calls the picker's own `onToggle(leafCodes)` — exactly what picking it from the tree does, so no
  * new criterion axis exists and the saved watch stays SNI-based.
@@ -129,7 +129,7 @@ export function OccupationDivisionBlock({
         </ul>
         {data.hitsNotShown > 0 && (
           <p className="text-body-sm text-text-primary">
-            {tSearch("notShown", { count: data.hitsNotShown })}
+            {t("occupationHitsNotShown", { count: data.hitsNotShown })}
           </p>
         )}
       </div>

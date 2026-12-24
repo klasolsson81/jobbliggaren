@@ -167,13 +167,13 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     // … while the block appears beside it with the measured answer.
     await waitFor(() =>
       expect(
-        screen.getByText("Mjukvaru- och systemutvecklare m.fl. är ett yrke, inte en bransch."),
+        screen.getByText("Mjukvaru- och systemutvecklare m.fl. är en yrkesgrupp, inte en bransch."),
       ).toBeInTheDocument(),
     );
     expect(screen.getAllByRole("status")).toHaveLength(1);
     // … and the same region now names the block, instead of telling the reader to clear the field.
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Inga träffar bland branscherna, men systemutvecklare finns bland yrkena. Svaret står nedan",
+      "Inga träffar bland branscherna, men systemutvecklare finns bland yrkena. Se nedan",
     );
     expect(
       screen.getByRole("checkbox", {
@@ -190,17 +190,17 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     renderPicker();
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Sök bransch"), "personal");
-    await screen.findByText("Personal- och HR-specialister är ett yrke, inte en bransch.", undefined, SLOW);
+    await screen.findByText("Personal- och HR-specialister är en yrkesgrupp, inte en bransch.", undefined, SLOW);
 
     expect(screen.getByRole("status")).toHaveTextContent(
-      "1 träff. personal finns också bland yrkena, se under listan.",
+      "1 träff. Det finns också yrken som matchar personal, se under listan.",
     );
     // The SNI row is still there, and before the block: the branches are what the picker is for, and
     // the block arriving 400 ms later must not push them down (#2209).
     const row = within(screen.getByRole("group", { name: "Branscher" })).getByRole("checkbox", {
       name: "78200 Personaluthyrning",
     });
-    const block = screen.getByRole("group", { name: /är ett yrke, inte en bransch/ });
+    const block = screen.getByRole("group", { name: /är en yrkesgrupp, inte en bransch/ });
     expect(row.compareDocumentPosition(block) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
       screen.getByText("För få annonser (7) för att säga var arbetsgivarna finns."),
@@ -238,7 +238,7 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     });
 
     expect(screen.getByRole("status")).toHaveTextContent(/^301 träffar\. Skriv mer/);
-    expect(screen.queryByRole("group", { name: /är ett yrke/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /är en yrkesgrupp/ })).not.toBeInTheDocument();
   });
 
   it("ticks a division through the picker's own onToggle, with the division's leaf codes", async () => {
@@ -264,13 +264,13 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
 
     await user.click(screen.getByRole("button", { name: /Grundutbildade sjuksköterskor/ }));
     expect(
-      screen.getByText("Grundutbildade sjuksköterskor är ett yrke, inte en bransch."),
+      screen.getByText("Grundutbildade sjuksköterskor är en yrkesgrupp, inte en bransch."),
     ).toBeInTheDocument();
 
     await user.clear(filter);
     await user.type(filter, "systemutvecklare");
     await screen.findByText(
-      "Mjukvaru- och systemutvecklare m.fl. är ett yrke, inte en bransch.",
+      "Mjukvaru- och systemutvecklare m.fl. är en yrkesgrupp, inte en bransch.",
       undefined,
       SLOW,
     );
@@ -287,13 +287,13 @@ describe("CriterionPicker — the occupation block (#1682)", () => {
     const user = userEvent.setup();
     await user.type(screen.getByLabelText("Sök bransch"), "systemutvecklare");
     await new Promise((r) => setTimeout(r, 500));
-    expect(screen.queryByRole("group", { name: /är ett yrke/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /är en yrkesgrupp/ })).not.toBeInTheDocument();
     unmount();
 
     renderPicker();
     await user.type(screen.getByLabelText("Sök bransch"), "data");
     await new Promise((r) => setTimeout(r, 500));
-    expect(screen.queryByText(/är ett yrke, inte en bransch/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/är en yrkesgrupp, inte en bransch/)).not.toBeInTheDocument();
     // The SNI rows still render as before, and the region carries the plain count.
     expect(
       within(screen.getByRole("group", { name: "Branscher" })).getByRole("checkbox", {

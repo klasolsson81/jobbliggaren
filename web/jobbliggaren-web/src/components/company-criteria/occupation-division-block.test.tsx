@@ -115,7 +115,7 @@ describe("OccupationDivisionBlock — one occupation", () => {
   it("says the word is an occupation, lists the divisions with share and count, and accounts for the rest", () => {
     const { container } = renderBlock(PROFILED);
     expect(
-      screen.getByText("Mjukvaru- och systemutvecklare m.fl. är ett yrke, inte en bransch."),
+      screen.getByText("Mjukvaru- och systemutvecklare m.fl. är en yrkesgrupp, inte en bransch."),
     ).toBeInTheDocument();
     expect(
       screen.getByText("I de 2 249 annonser vi sett för yrket finns arbetsgivarna i:"),
@@ -284,7 +284,7 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
   it("says how many hits the search left out, and says nothing when it left out none", () => {
     const { unmount } = renderBlock({ ...TWO, hitsNotShown: 10 });
     expect(
-      screen.getByText("10 träffar visas inte. Skriv mer för att avgränsa."),
+      screen.getByText("10 träffar bland yrkena visas inte. Skriv mer för att avgränsa."),
     ).toBeInTheDocument();
     unmount();
     renderBlock(TWO);
@@ -309,7 +309,7 @@ describe("OccupationDivisionBlock — several occupations (the confirm step, ADR
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: /Grundutbildade sjuksköterskor/ }));
 
-    const heading = screen.getByText("Grundutbildade sjuksköterskor är ett yrke, inte en bransch.");
+    const heading = screen.getByText("Grundutbildade sjuksköterskor är en yrkesgrupp, inte en bransch.");
     expect(heading).toBeInTheDocument();
     // The activated button unmounted with its view; focus lands on the group's name, not <body>.
     expect(heading).toHaveFocus();

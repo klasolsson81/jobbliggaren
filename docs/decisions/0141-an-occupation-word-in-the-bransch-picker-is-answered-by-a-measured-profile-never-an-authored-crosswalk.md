@@ -205,7 +205,7 @@ D7's choice of `IOccupationCodeDeriver` is superseded. D7's other points stand: 
 1. `ResolveOccupationDivisionsQueryHandler` calls `IOccupationSearcher` (ADR 0180) and folds its rows into distinct occupation groups, in the search's order. The profile exists per group, so a Word row's expansion would add a step that chooses nothing. The step is D8's list, "Vilket yrke menar du?".
 2. Each group carries every occupation-name that reached it (`matchedNames`), and the list shows them. A group reached only by its own label has none. `hitsNotShown` is the exact number of hits past the search's cap of 50 rows.
 3. The block renders after the bransch list, not before it, and not at all above the picker's ceiling of 300 matches.
-4. The status line says that the word is found among the occupations. It no longer says that the word is an occupation.
+4. The status line says that the word is found among the occupations. It no longer says that the word is an occupation. The heading D9 quotes reads "X är en yrkesgrupp, inte en bransch", because X is a group's name.
 
 Points 3 and 4 follow from the search also answering words that name a bransch, and unfinished words. The Consequence "a word yields nothing until it is complete" no longer holds.
 

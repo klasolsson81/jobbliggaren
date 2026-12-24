@@ -65,6 +65,26 @@ public class MeRateLimitTests(MeRateLimitApiFactory factory)
             "RFC 6585: 429-respons ska inkludera Retry-After-header");
     }
 
+    [Theory] // #2535: the review of an uploaded and of a saved CV, one shared budget below MeListRead's.
+    [InlineData("/api/v1/resumes/parsed/{0}/review?profile=Ats")]
+    [InlineData("/api/v1/resumes/{0}/review?profile=Ats")]
+    public async Task GET_review_repeated_requests_returns_429_with_RetryAfter_before_MeListRead_would(string path)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = factory.CreateClient();
+        var sessionId = await AuthTestHelpers.RegisterAndGetSessionIdAsync(factory, ct: ct);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", sessionId);
+        var url = string.Format(System.Globalization.CultureInfo.InvariantCulture, path, Guid.NewGuid());
+
+        // PermitLimit is 2 here and 3 for MeListRead, so the third answer tells the policies apart.
+        (await client.GetAsync(url, ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await client.GetAsync(url, ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var rejected = await client.GetAsync(url, ct);
+
+        rejected.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+        rejected.Headers.RetryAfter.ShouldNotBeNull();
+    }
+
     [Fact]
     public async Task POST_job_ad_status_anonymous_repeated_requests_returns_429_with_RetryAfter()
     {

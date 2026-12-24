@@ -410,7 +410,7 @@ internal sealed partial class C7SpellingRule : ICriterionRule
             return ReviewText.NoProse(context, "stavningen");
         }
 
-        var misspelled = FindMisspelled(context, prose);
+        var (misspelled, readAll) = FindMisspelled(context, prose);
         var found = misspelled.Count == 1 ? "1 möjligt stavfel" : $"{misspelled.Count} möjliga stavfel";
 
         // WARN-posture (CTO-bind PR-6 D-C / D4): the suspected-misspelling count FROM which
@@ -419,8 +419,17 @@ internal sealed partial class C7SpellingRule : ICriterionRule
         var warnFrom = context.Criterion.RequiredThreshold(RubricThresholdKeys.WarnFromMisspellingCount);
         if (misspelled.Count >= warnFrom)
         {
+            // The words that were not read can only add to the count, so the Warn stands.
             return CvCriterionVerdict.Assessed("C7", category, CriterionVerdict.Warn,
-                ReviewText.CiteWords(misspelled, found, "Kontrollera stavningen mot ordlistan."));
+                ReviewText.CiteWords(misspelled, readAll ? found : $"Minst {found}",
+                    "Kontrollera stavningen mot ordlistan."));
+        }
+
+        // Below the threshold the unread words could still change the verdict (#2535).
+        if (!readAll)
+        {
+            return CvCriterionVerdict.NotAssessed("C7", category,
+                NotAssessedKind.BeyondLimit, CvReviewLimits.TooManyWordsReason);
         }
 
         // Under the threshold is not none: cite what was found, so the Pass never states that
@@ -438,8 +447,10 @@ internal sealed partial class C7SpellingRule : ICriterionRule
     // The first occurrence of each distinct misspelled token, in first-seen order. A token is
     // NFC-folded before the allowlist + dictionary lookup so a combining-diacritic drift never
     // mis-classifies it; the RAW form is quoted, at the offset where it stands in the
-    // un-normalized prose.
-    private static List<TextSpan> FindMisspelled(CriterionEvaluationContext context, string prose)
+    // un-normalized prose. ReadAll is false when the reading stopped at
+    // CvReviewLimits.MaxWordsTakenApart.
+    private static (List<TextSpan> Misspelled, bool ReadAll) FindMisspelled(
+        CriterionEvaluationContext context, string prose)
     {
         var language = context.Language;
         var allowlist = context.Allowlist;
@@ -447,9 +458,12 @@ internal sealed partial class C7SpellingRule : ICriterionRule
 
         var misspelled = new List<TextSpan>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var takenApart = 0;
 
         foreach (Match match in WordRegex().Matches(prose))
         {
+            context.CancellationToken.ThrowIfCancellationRequested();
+
             var raw = match.Value;
             var token = raw.Normalize(NormalizationForm.FormC);
 
@@ -458,13 +472,38 @@ internal sealed partial class C7SpellingRule : ICriterionRule
                 continue;
             }
 
-            if (!checker.Check(token, language) && !IsBuiltOnAnAllowlistedWord(token))
+            var isCorrect = IsInDictionary(token) || IsBuiltOnAnAllowlistedWord(token);
+            if (takenApart > CvReviewLimits.MaxWordsTakenApart)
+            {
+                return (misspelled, ReadAll: false);
+            }
+
+            if (!isCorrect)
             {
                 misspelled.Add(new TextSpan(match.Index, match.Length, raw));
             }
         }
 
-        return misspelled;
+        return (misspelled, ReadAll: true);
+
+        // Every look-up goes through here, so the parts of one long hyphenated word are bounded too.
+        // Over the limit the dictionary is not asked, and the caller discards the answer.
+        bool IsInDictionary(string word)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (takenApart > CvReviewLimits.MaxWordsTakenApart)
+            {
+                return false;
+            }
+
+            var outcome = checker.Examine(word, language);
+            if (outcome.TakenApart)
+            {
+                takenApart++;
+            }
+
+            return outcome.IsCorrect;
+        }
 
         // A word the dictionary rejects only because it does not hold an allowlisted loanword
         // (#2100): every part of a hyphenated word is known on its own ("backend-utvecklare"), or
@@ -474,7 +513,7 @@ internal sealed partial class C7SpellingRule : ICriterionRule
                 ? word.Split('-').All(part => IsKnown(part) || BeginsWithAnAllowlistedWord(part))
                 : BeginsWithAnAllowlistedWord(word);
 
-        bool IsKnown(string word) => allowlist.Contains(word) || checker.Check(word, language);
+        bool IsKnown(string word) => allowlist.Contains(word) || IsInDictionary(word);
 
         bool BeginsWithAnAllowlistedWord(string word)
         {

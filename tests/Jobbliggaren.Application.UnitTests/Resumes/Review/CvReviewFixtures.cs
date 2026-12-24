@@ -170,7 +170,7 @@ internal static class CvReviewFixtures
     // The allowlist is the REAL committed asset (golden source, parity RealRubricProvider).
     private sealed class AllCorrectSpellCheckerStub : ISpellChecker
     {
-        public bool Check(string word, TextLanguage language) => true;
+        public SpellCheckOutcome Examine(string word, TextLanguage language) => new(IsCorrect: true, TakenApart: false);
         public IReadOnlyList<string> Suggest(string word, TextLanguage language) => [];
     }
 

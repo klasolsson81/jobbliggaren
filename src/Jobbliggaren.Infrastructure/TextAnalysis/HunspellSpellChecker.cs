@@ -1,4 +1,8 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
+using System.Text;
 using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
+using Microsoft.Extensions.Caching.Memory;
 using WeCantSpell.Hunspell;
 
 namespace Jobbliggaren.Infrastructure.TextAnalysis;
@@ -15,10 +19,15 @@ namespace Jobbliggaren.Infrastructure.TextAnalysis;
 /// <b>Lazy load.</b> Each <see cref="WordList"/> loads on first
 /// <see cref="Check"/>/<see cref="Suggest"/> for that language, not at boot
 /// (architect/CTO review). A loaded <see cref="WordList"/> is immutable, so it is
-/// shared from this singleton. The one-time load is serialised by a plain monitor
-/// (not <c>SemaphoreSlim</c> → no <see cref="IDisposable"/> field/CA1001); a failed
+/// shared from this singleton. The one-time load is serialised by a plain monitor; a failed
 /// load is NOT cached (the field stays null and the next call retries), avoiding a
 /// permanent fault-cache.
+/// </para>
+///
+/// <para>
+/// <b>Remembered answers (#2535).</b> The answer for a word the dictionary had to take apart is kept
+/// for a short while, so reading the same CV again does not repeat the work. The key is a digest
+/// under a random key made for this process: no word from a CV is kept.
 /// </para>
 ///
 /// <para>The first <see cref="ISpellChecker"/> consumer is the review engine's C7
@@ -27,7 +36,7 @@ namespace Jobbliggaren.Infrastructure.TextAnalysis;
 /// (Stavning/grammatik) stays NotAssessedV1 (ADR 0071 OQ3) — Hunspell is not a grammar
 /// checker, so C7 never takes the grammar half nor the critical slot.</para>
 /// </summary>
-internal sealed class HunspellSpellChecker : ISpellChecker
+internal sealed class HunspellSpellChecker : ISpellChecker, IDisposable
 {
     /// <summary>Runtime path of the sv_SE DSSO dictionary file (Content, copied to output).</summary>
     internal static string DictionaryPath { get; } =
@@ -50,20 +59,56 @@ internal sealed class HunspellSpellChecker : ISpellChecker
     private volatile WordList? _swedishWordList;
     private volatile WordList? _englishWordList;
 
-    public bool Check(string word, TextLanguage language)
+    // Bounded in number and in time. The dictionary stops looking at a compound after a time limit of
+    // its own, so on a loaded machine it can reject a correct word. The lifetime keeps such an answer
+    // from outliving the load that caused it.
+    private const int MaxRememberedAnswers = 10_000;
+    private static readonly TimeSpan RememberedAnswerLifetime = TimeSpan.FromMinutes(10);
+
+    private readonly MemoryCache _answers = new(new MemoryCacheOptions { SizeLimit = MaxRememberedAnswers });
+    private readonly byte[] _digestKey = RandomNumberGenerator.GetBytes(32);
+
+    internal int RememberedAnswers => _answers.Count;
+
+    public SpellCheckOutcome Examine(string word, TextLanguage language)
     {
         ArgumentNullException.ThrowIfNull(word);
         var wordList = GetWordList(language);
-        return wordList.Check(word)
+
+        var key = Digest(word, language);
+        if (_answers.TryGetValue(key, out bool remembered))
+        {
+            return new SpellCheckOutcome(remembered, TakenApart: true);
+        }
+
+        var details = wordList.CheckDetails(word);
+        if (details.Correct && !details.Info.HasFlag(SpellCheckResultType.Compound))
+        {
+            return new SpellCheckOutcome(IsCorrect: true, TakenApart: false);
+        }
+
+        var isCorrect = details.Correct
             || (language == TextLanguage.Swedish && IsUnlistedSwedishCompound(wordList, word));
+        _answers.Set(key, isCorrect, new MemoryCacheEntryOptions
+        {
+            Size = 1,
+            AbsoluteExpirationRelativeToNow = RememberedAnswerLifetime,
+        });
+        return new SpellCheckOutcome(isCorrect, TakenApart: true);
     }
+
+    public void Dispose() => _answers.Dispose();
+
+    private UInt128 Digest(string word, TextLanguage language) =>
+        BinaryPrimitives.ReadUInt128LittleEndian(
+            HMACSHA256.HashData(_digestKey, Encoding.UTF8.GetBytes($"{(int)language}:{word}")));
 
     public IReadOnlyList<string> Suggest(string word, TextLanguage language)
     {
         ArgumentNullException.ThrowIfNull(word);
 
         // A compound that Check accepts is correctly spelled, so it has no suggestions.
-        if (Check(word, language))
+        if (Examine(word, language).IsCorrect)
         {
             return [];
         }

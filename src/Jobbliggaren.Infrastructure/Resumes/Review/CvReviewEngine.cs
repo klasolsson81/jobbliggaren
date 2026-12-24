@@ -105,30 +105,36 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         var verbs = _verbMapper.GetVerbMapping(context.Language);
         var allowlist = _spellingAllowlist.GetAllowlist();
         var language = TextLanguageMap.For(context.Language);
-        var datedExperiences = BuildDatedExperiences(context);
+
+        // #2535: a text over the cap is not read at all, here or by a rule that reads text. LinearText
+        // is the whole CV on both arms, so its length bounds every text a rule can reach.
+        var isTooLong = context.LinearText.Length > CvReviewLimits.MaxTextLength;
+        var datedExperiences = isTooLong ? [] : BuildDatedExperiences(context);
 
         // Fas 4b 8b.4b (ADR 0108) — B1's ORDER half, computed ONCE per review (not per criterion)
         // from the linear citation substrate. The SAME analyzer the improvement engine's
         // SectionReorderTransform proposes against: one definition of "the order deviates", so the
         // criterion that JUDGES and the transform that PROPOSES cannot contradict each other.
         var sectionOrder = SectionOrderAnalyzer.Analyze(
-            context.LinearText, _parsingLexicon, _conventions);
+            isTooLong ? string.Empty : context.LinearText, _parsingLexicon, _conventions);
 
         // #2357 (dotnet-architect, 2026-12-01): which typed kinds of the user's text the CV holds as
         // free text, read once per review off each free section's heading line through the
         // segmenter's own line classification. Only the heading is read, never a section's body.
-        var freeSectionKinds = FreeSectionKinds(context, _parsingLexicon);
+        var freeSectionKinds = isTooLong ? [] : FreeSectionKinds(context, _parsingLexicon);
 
         var inProfile = rubric.Criteria.Where(c => InProfile(c.Profile, profile)).ToList();
 
         var scored = new List<CvCriterionVerdict>(inProfile.Count);
         foreach (var criterion in inProfile)
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var evaluation = new CriterionEvaluationContext(
                 context, criterion, profile, language, cliches, verbs, _analyzer,
                 _spellChecker, allowlist, datedExperiences, sectionOrder, _conventions.FontAllowlist,
-                freeSectionKinds);
-            scored.Add(Evaluate(evaluation));
+                freeSectionKinds, cancellationToken);
+            scored.Add(Evaluate(evaluation, isTooLong));
         }
 
         // PII hardening (ADR 0074 Invariant 1, security-auditor binding obligation): strip any
@@ -149,7 +155,7 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         return ValueTask.FromResult(result);
     }
 
-    private CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
+    private CvCriterionVerdict Evaluate(CriterionEvaluationContext context, bool isTooLong)
     {
         var criterion = context.Criterion;
 
@@ -164,9 +170,15 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         // A registered rule assesses it; anything without a rule reports honest NotAssessed
         // (missing input signal — layout/file metadata or a target ad), reason and kind carried
         // by data as one pair (#2083).
-        return _rules.TryGetValue(criterion.Id, out var rule)
-            ? rule.Evaluate(context)
-            : context.NotAssessedFromRubric(NotAssessedKind.NotInVersion, NotAssessedFallbackReason);
+        if (!_rules.TryGetValue(criterion.Id, out var rule))
+        {
+            return context.NotAssessedFromRubric(NotAssessedKind.NotInVersion, NotAssessedFallbackReason);
+        }
+
+        return isTooLong && rule.ReadsText
+            ? CvCriterionVerdict.NotAssessed(
+                criterion.Id, criterion.Category, NotAssessedKind.BeyondLimit, CvReviewLimits.TextTooLongReason)
+            : rule.Evaluate(context);
     }
 
     // Internal so a test can read the ruled ids (the passCriterion set is pinned against them).

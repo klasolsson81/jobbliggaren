@@ -500,7 +500,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         // ADR 0175 D7 — the Branschbevakning count, page and seen write each have a derived per-user bucket, and
         // the shared collection reaches them more often with one user than a person would. Raised here, never by
         // rounding the production numbers.
-        foreach (var policy in (string[])["CriterionNewAdCounts", "CriterionNewAds", "CriterionNewAdsSeen"])
+        foreach (var policy in (string[])["CriterionNewAdCounts", "CriterionNewAds", "CriterionNewAdsSeen", "ResumeReview"])
         {
             Environment.SetEnvironmentVariable($"RateLimiting__{policy}__PermitLimit", "10000");
             Environment.SetEnvironmentVariable($"RateLimiting__{policy}__WindowSeconds", "60");
@@ -604,7 +604,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
             "RateLimiting__CompanyWatchCriteriaList__PermitLimit", null);
         Environment.SetEnvironmentVariable(
             "RateLimiting__CompanyWatchCriteriaList__WindowSeconds", null);
-        foreach (var policy in (string[])["CriterionNewAdCounts", "CriterionNewAds", "CriterionNewAdsSeen"])
+        foreach (var policy in (string[])["CriterionNewAdCounts", "CriterionNewAds", "CriterionNewAdsSeen", "ResumeReview"])
         {
             Environment.SetEnvironmentVariable($"RateLimiting__{policy}__PermitLimit", null);
             Environment.SetEnvironmentVariable($"RateLimiting__{policy}__WindowSeconds", null);

@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.KnowledgeBank.Abstractions;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Infrastructure.KnowledgeBank;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
@@ -128,6 +129,28 @@ public class CvReviewCorpusStressTests(ITestOutputHelper output)
                 }
             }
         }
+    }
+
+    // The limits on what one review reads (#2535) are for texts no CV has: only the stratum made of
+    // text that is not a CV may meet one.
+    [Theory]
+    [InlineData(RenderProfile.Ats)]
+    [InlineData(RenderProfile.Visual)]
+    public async Task NoReviewOfACv_MeetsALimit(RenderProfile profile)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var engine = NewEngine();
+
+        var stopped = new List<string>();
+        foreach (var c in Corpus().Where(c => c.Stratum != CorpusStratum.Adversarial))
+        {
+            var result = await engine.ReviewAsync(CvReviewContext.FromParsed(c.Cv), profile, ct);
+            stopped.AddRange(result.Verdicts
+                .Where(v => v.NotAssessedKind == NotAssessedKind.BeyondLimit)
+                .Select(v => $"{c.Label}/{v.CriterionId}"));
+        }
+
+        stopped.ShouldBeEmpty();
     }
 
     // ===============================================================

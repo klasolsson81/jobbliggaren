@@ -114,7 +114,8 @@
       "TextOnly": "Gäller filen, inte texten",
       "InsufficientData": "För lite underlag i CV:t",
       "NotInVersion": "Ingår inte i den här versionen",
-      "RequiresJobAd": "Bedöms mot en jobbannons"
+      "RequiresJobAd": "Bedöms mot en jobbannons",
+      "BeyondLimit": "Mer än vi kan granska"
     },
     "status": {
       "markResolved": "Markera som åtgärdad",

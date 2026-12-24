@@ -46,7 +46,9 @@ internal sealed record CriterionEvaluationContext(
     // read by the engine off each free section's heading (CvHeadingDetector.KindOfHeadingLine). A
     // rule that asserts something about a kind's structured entries asks this before it asserts an
     // absence the free text may refute (senior-cto-advisor R6). Empty on the staging arm.
-    IReadOnlySet<ParsedSectionKind> FreeSectionKinds)
+    IReadOnlySet<ParsedSectionKind> FreeSectionKinds,
+    // #2535: a rule that works through the text word by word checks this in its loop.
+    CancellationToken CancellationToken)
 {
     /// <summary>The source-agnostic structured content view (CV-PII, decrypted upstream).</summary>
     public ReviewableCv Content => Review.Content;

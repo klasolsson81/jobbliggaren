@@ -227,12 +227,12 @@ public class KnowledgeBankLayerTests
     // ===============================================================
 
     [Fact]
-    public void NotAssessedKind_is_the_locked_four_member_set()
+    public void NotAssessedKind_is_the_locked_five_member_set()
     {
-        // The review UI tags and filters on these names (#2083); a fifth member would reach a
+        // The review UI tags and filters on these names (#2083); another member would reach a
         // client that has no label for it.
         Enum.GetNames<Jobbliggaren.Application.KnowledgeBank.Abstractions.NotAssessedKind>()
-            .ShouldBe(["TextOnly", "InsufficientData", "NotInVersion", "RequiresJobAd"],
+            .ShouldBe(["TextOnly", "InsufficientData", "NotInVersion", "RequiresJobAd", "BeyondLimit"],
                 ignoreOrder: true);
     }
 

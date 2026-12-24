@@ -339,6 +339,7 @@ export const NOT_ASSESSED_KINDS = [
   "InsufficientData",
   "NotInVersion",
   "RequiresJobAd",
+  "BeyondLimit",
 ] as const;
 export type NotAssessedKind = (typeof NOT_ASSESSED_KINDS)[number];
 

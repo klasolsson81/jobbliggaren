@@ -52,6 +52,7 @@ public static partial class RateLimitingExtensions
     public const string CompanyLookupPolicy = "company-lookup";
     public const string ResumeImportPolicy = "resume-import";
     public const string ResumeRenderPolicy = "resume-render";
+    public const string ResumeReviewPolicy = "resume-review";
     public const string AdminWritePolicy = "admin-write";
     public const string AdminReadPolicy = "admin-read";
     public const string FeedbackSubmitPolicy = "feedback-submit";
@@ -82,7 +83,12 @@ public static partial class RateLimitingExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                context.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName switch
+            {
+                var endpoint = context.GetEndpoint();
+                if (endpoint?.Metadata.GetMetadata<ReviewsCvTextMetadata>() is not null)
+                    return OneCvReviewAtATime(context);
+
+                return endpoint?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName switch
                 {
                     FeedbackSubmitPolicy => RateLimitPartition.GetConcurrencyLimiter("feedback-ingress", _ =>
                         new ConcurrencyLimiterOptions
@@ -94,7 +100,8 @@ public static partial class RateLimitingExtensions
                         PublicJobAdJuniorItBulkheadPartition,
                         _ => RouteBulkheadOptions(rateLimitOpts.PublicJobAdJuniorItBulkhead)),
                     _ => RateLimitPartition.GetNoLimiter("other-endpoints"),
-                });
+                };
+            });
 
             // OnRejected — strukturerad warning + Retry-After-header (Sec-Major-3).
             // Loggar inte PII (klient-IP är personuppgift per GDPR Recital 30; email/
@@ -824,7 +831,7 @@ public static partial class RateLimitingExtensions
             // Partition: UserId (claim "sub"). Dedikerad CV-render-policy (ej MeListRead-
             // återanvändning) — least common mechanism (Saltzer/Schroeder) + bulkhead (Nygard):
             // QuestPDF-generering + dubbel DEK-decrypt är CPU+krypto-tungt och delar inte budget
-            // med den lätta in-memory /review (/improvements retirerad, ADR 0112; 40 renders/min
+            // med de lätta läsningarna (/improvements retirerad, ADR 0112; 40 renders/min
             // hade kunnat svälta MeListRead som gatar /oversikt + /resumes). Auth-gated → anonym fångas av
             // RequireAuthorization (NoLimiter bypass). senior-cto-advisor 2026-06-16 (B2),
             // riktvärde 8/min; security-auditor verifierar (BLOCKING). Parametrar IOptions (§5.1).
@@ -839,6 +846,23 @@ public static partial class RateLimitingExtensions
                     {
                         PermitLimit = rateLimitOpts.ResumeRender.PermitLimit,
                         Window = TimeSpan.FromSeconds(rateLimitOpts.ResumeRender.WindowSeconds),
+                        QueueLimit = 0,
+                    });
+            });
+
+            // #2535 — the CV review, per UserId, on the uploaded and the saved CV. Its own bucket: a review
+            // works through the whole text on every call, which MeListRead's light reads do not.
+            options.AddPolicy(ResumeReviewPolicy, ctx =>
+            {
+                var userId = ctx.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                if (string.IsNullOrEmpty(userId))
+                    return RateLimitPartition.GetNoLimiter("anonymous-resume-review");
+
+                return RateLimitPartition.GetFixedWindowLimiter(userId, _ =>
+                    new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = rateLimitOpts.ResumeReview.PermitLimit,
+                        Window = TimeSpan.FromSeconds(rateLimitOpts.ResumeReview.WindowSeconds),
                         QueueLimit = 0,
                     });
             });
@@ -932,6 +956,25 @@ public static partial class RateLimitingExtensions
 
         return RateLimitPartition.GetTokenBucketLimiter(userId, _ => PerUserTokenBucketOptions(policy));
     }
+
+    // #2535: one user's reviews run one after the other, so together they use one processor core at most.
+    // A few wait in turn: two open tabs, or a profile switch during a page load, must not be refused.
+    private static RateLimitPartition<string> OneCvReviewAtATime(HttpContext ctx)
+    {
+        var userId = ctx.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+        if (string.IsNullOrEmpty(userId))
+            return RateLimitPartition.GetNoLimiter("anonymous-cv-review");
+
+        return RateLimitPartition.GetConcurrencyLimiter($"cv-review:{userId}", _ =>
+            new ConcurrencyLimiterOptions
+            {
+                PermitLimit = 1,
+                QueueLimit = CvReviewsWaitingPerUser,
+                QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+            });
+    }
+
+    internal const int CvReviewsWaitingPerUser = 4;
 
     internal static ConcurrencyLimiterOptions RouteBulkheadOptions(RateLimitingOptions.ConcurrencyPolicyOptions policy) =>
         new()

@@ -41,10 +41,10 @@ public class C7SpellingRuleTests
     private static ISpellChecker CheckerRejecting(params string[] misspelled)
     {
         var checker = Substitute.For<ISpellChecker>();
-        checker.Check(Arg.Any<string>(), Arg.Any<TextLanguage>()).Returns(true);
+        checker.Examine(Arg.Any<string>(), Arg.Any<TextLanguage>()).Returns(new SpellCheckOutcome(IsCorrect: true, TakenApart: false));
         foreach (var word in misspelled)
         {
-            checker.Check(word, Arg.Any<TextLanguage>()).Returns(false);
+            checker.Examine(word, Arg.Any<TextLanguage>()).Returns(new SpellCheckOutcome(IsCorrect: false, TakenApart: true));
         }
 
         return checker;

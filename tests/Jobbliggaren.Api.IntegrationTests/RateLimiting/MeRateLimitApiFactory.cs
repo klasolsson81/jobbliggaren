@@ -82,6 +82,8 @@ public sealed class MeRateLimitApiFactory : WebApplicationFactory<Program>, IAsy
         // partition UserId (claim "sub").
         Environment.SetEnvironmentVariable("RateLimiting__MeWrite__PermitLimit", "3");
         Environment.SetEnvironmentVariable("RateLimiting__MeWrite__WindowSeconds", "60");
+        Environment.SetEnvironmentVariable("RateLimiting__ResumeReview__PermitLimit", "2");
+        Environment.SetEnvironmentVariable("RateLimiting__ResumeReview__WindowSeconds", "60");
 
         using var scope = Services.CreateScope();
         // F6 P4 — pg_trgm krävs av F6P4aJobAdTrigramIndexes (se ApiFactory).
@@ -102,6 +104,8 @@ public sealed class MeRateLimitApiFactory : WebApplicationFactory<Program>, IAsy
         Environment.SetEnvironmentVariable("RateLimiting__JobAdStatusBatch__WindowSeconds", null);
         Environment.SetEnvironmentVariable("RateLimiting__MeWrite__PermitLimit", null);
         Environment.SetEnvironmentVariable("RateLimiting__MeWrite__WindowSeconds", null);
+        Environment.SetEnvironmentVariable("RateLimiting__ResumeReview__PermitLimit", null);
+        Environment.SetEnvironmentVariable("RateLimiting__ResumeReview__WindowSeconds", null);
 
         await Task.WhenAll(_postgres.StopAsync(), _redisBoundary.DisposeAsync().AsTask());
         await base.DisposeAsync();

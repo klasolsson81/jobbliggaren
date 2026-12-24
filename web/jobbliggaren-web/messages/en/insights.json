@@ -23,7 +23,7 @@
     "sourceName": "Platsbanken, Arbetsförmedlingen",
     "periodValue": "{weeks}, {dates}",
     "file": "Download",
-    "license": "CC BY 4.0"
+    "license": "CC BY 4.0"
   },
   "weekly": {
     "heading": "New ads per week",
@@ -93,9 +93,9 @@
   },
   "use": {
     "heading": "Use the figures",
-    "terms": "You may use the figures, commercially too, if you name the source (<license>CC BY 4.0</license>).",
+    "terms": "You may use the figures, commercially too, if you name the source (<license>CC BY 4.0</license>).",
     "scope": "The licence covers the figures on this page, not the ads or Jobbliggaren's code. Name the source like this:",
-    "cite": "Source: Jobbliggaren, based on ads from Platsbanken. jobbliggaren.se/insikter, {date}. CC BY 4.0."
+    "cite": "Source: Jobbliggaren, based on ads from Platsbanken. jobbliggaren.se/insikter, {date}. CC BY 4.0."
   },
   "csvUnavailable": "The file could not be fetched. Try again in a moment."
 }

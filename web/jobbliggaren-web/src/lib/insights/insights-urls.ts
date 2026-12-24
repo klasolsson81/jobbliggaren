@@ -32,8 +32,8 @@ export function occupationAdsHref(occupationGroup: string, region: string | null
   return publicCatalogueViewHref({ ...WHOLE_CATALOGUE, occupationGroup, region });
 }
 
-/** The query behind the figures and how it is run, in the public repository. */
-export const INSIGHTS_QUERY_URL = "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter.md";
+/** The query that counts every figure, in the public repository. A backend test holds it equal to what the API publishes. */
+export const INSIGHTS_QUERY_URL = "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter-counts.sql";
 /** The licence's own address, for machines. */
 export const INSIGHTS_LICENSE_URL = "https://creativecommons.org/licenses/by/4.0/";
 /** The licence's summary for people, in the reader's language. */

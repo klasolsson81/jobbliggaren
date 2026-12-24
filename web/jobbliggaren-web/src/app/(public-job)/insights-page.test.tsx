@@ -58,7 +58,7 @@ describe("/insikter (#2485)", () => {
       const facts = within(section(name)).getAllByRole("definition").map(plain);
       expect(facts.slice(0, 2), name).toEqual([period, "Platsbanken, Arbetsförmedlingen"]);
       expect(within(section(name)).getByRole("link", { name: /\(CSV\)$/ })).toHaveAttribute("href", `/insikter/${file}`);
-      expect(within(section(name)).getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute("href", "#anvand");
+      expect(within(section(name)).getByRole("link", { name: "CC\u00A0BY\u00A04.0" })).toHaveAttribute("href", "#anvand");
     }
   });
 
@@ -211,12 +211,12 @@ describe("/insikter (#2485)", () => {
     await renderPage();
     expect(within(section("Så räknar vi")).getByRole("link", { name: "Se hur den är skriven (GitHub, på engelska)" })).toHaveAttribute(
       "href",
-      "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter.md"
+      "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter-counts.sql"
     );
     expect(plain(section("Använd siffrorna"))).toContain(
       "Du får använda siffrorna, även kommersiellt, om du anger källan (CC BY 4.0).Licensen gäller siffrorna på den här sidan, inte annonserna eller Jobbliggarens kod. Ange källan så här:"
     );
-    expect(within(section("Använd siffrorna")).getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute(
+    expect(within(section("Använd siffrorna")).getByRole("link", { name: "CC\u00A0BY\u00A04.0" })).toHaveAttribute(
       "href",
       "https://creativecommons.org/licenses/by/4.0/deed.sv"
     );

@@ -1,0 +1,12 @@
+{
+  "//": "Words that were measured for skill-additions.v30.json and refused (#2368, ADR 0213). Written by hand. A word stands here so that it is not measured twice, and a test fails if one of them becomes a surface. The reasons are explained in README.md.",
+  "taxonomyVersion": "30",
+  "words": [
+    {
+      "word": "Entity Framework",
+      "reason": "says-more",
+      "note": "The only concept is \"Entity Framework Core, ramverk\", one generation of the product. A CV that names it can pick that concept in the search.",
+      "measured": { "ads": 16 }
+    }
+  ]
+}

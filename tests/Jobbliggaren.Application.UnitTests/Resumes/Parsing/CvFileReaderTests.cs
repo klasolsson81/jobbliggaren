@@ -1,0 +1,238 @@
+using System.Diagnostics;
+using System.IO.Compression;
+using System.Text;
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Microsoft.Extensions.Logging.Abstractions;
+using QuestPDF.Fluent;
+using QuestPDF.Infrastructure;
+using Shouldly;
+
+namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+
+// #2538: what reading one PDF may cost, and that the reader process returns what the extractor and the
+// layout analyser return in this one.
+public sealed class CvFileReaderTests : IDisposable
+{
+    private readonly CvFileReader _reader = new(NullLogger<CvFileReader>.Instance);
+
+    static CvFileReaderTests() => QuestPDF.Settings.License = LicenseType.Community;
+
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _reader.Dispose();
+
+    [Fact]
+    public async Task ReadAsync_ARealPdf_GivesTheSameReadingAsInThisProcess()
+    {
+        var pdf = Cv(pages: 2);
+
+        var reading = await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
+
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(pdf, CvFileKind.Pdf, Ct);
+        extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        extraction.RawText.ShouldContain("Göteborg");
+        extraction.Provenance.LineCount.ShouldBeGreaterThan(0);
+        ShouldBeTheSame(reading.Extraction, extraction);
+        ShouldBeTheSame(reading.Layout, PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, Ct));
+    }
+
+    [Fact]
+    public async Task ReadAsync_AFileThatIsNoPdf_IsEmptyAndNotRefused()
+    {
+        var reading = await _reader.ReadAsync("%PDF-1.7 no more"u8.ToArray(), CvFileKind.Pdf, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Empty);
+        reading.Layout.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
+    }
+
+    [Theory]
+    [InlineData(PdfReaderLimitsUnderTest.Letters)]
+    [InlineData(PdfReaderLimitsUnderTest.Unpacked)]
+    public async Task ReadAsync_APdfOverTheHeapLimit_IsRefusedWhole(PdfReaderLimitsUnderTest what)
+    {
+        var pdf = what == PdfReaderLimitsUnderTest.Letters
+            ? OnePage($"BT /F1 10 Tf ({string.Concat(Enumerable.Repeat("abcd efg ", 100_000))}) Tj ET")
+            : OnePage(new string(' ', 400_000_000));
+
+        var reading = await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
+
+        ShouldBeRefused(reading, pdf.Length);
+    }
+
+    [Fact]
+    public async Task ReadAsync_AtTheDeadline_EndsTheReaderAndRefusesTheFile()
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeSpan.Zero);
+        var pdf = Cv(pages: 1);
+
+        ShouldBeRefused(await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct), pdf.Length);
+    }
+
+    [Fact]
+    public async Task ReadAsync_WhenTheReaderCannotStart_IsAFaultAndNotARefusedFile()
+    {
+        var missing = Path.Combine(AppContext.BaseDirectory, "no-such-reader.dll");
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, missing);
+
+        await Should.ThrowAsync<InvalidOperationException>(
+            async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
+    }
+
+    [Fact]
+    public async Task ReadAsync_WhenTheCallerGivesUp_IsCancelledAndNotRefused()
+    {
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(Ct);
+        var started = Stopwatch.GetTimestamp();
+
+        // The call returns with the reader process running.
+        var reading = _reader.ReadAsync(Cv(pages: 40), CvFileKind.Pdf, caller.Token).AsTask();
+        await caller.CancelAsync();
+
+        await Should.ThrowAsync<OperationCanceledException>(async () => await reading);
+
+        Stopwatch.GetElapsedTime(started).ShouldBeLessThan(PdfReaderLimits.Deadline);
+        // The slot is free again.
+        (await _reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct))
+            .Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+    }
+
+    [Theory]
+    [InlineData(50, CvExtractionStatus.Extracted)]
+    [InlineData(51, CvExtractionStatus.TooDemanding)]
+    public async Task ReadAsync_APdfOverFiftyPages_IsRefusedAndNotReadInPart(int pages, CvExtractionStatus expected)
+    {
+        var reading = await _reader.ReadAsync(Cv(pages), CvFileKind.Pdf, Ct);
+
+        reading.Extraction.Status.ShouldBe(expected);
+        if (expected == CvExtractionStatus.TooDemanding)
+            reading.Extraction.RawText.ShouldBeEmpty();
+        else
+            reading.Extraction.RawText.ShouldContain($"Sida {pages}.");
+    }
+
+    [Fact]
+    public void Answer_CarriesEveryPartUnchanged_ALoneSurrogateIncluded()
+    {
+        const string RawText = "Å\uD800\nrad två";
+        var reading = new CvFileReading(
+            new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
+            {
+                Provenance = CvTextProvenance.For(
+                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured]),
+            },
+            CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]));
+
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, reading);
+        var read = PdfReaderAnswer.TryRead(answer.ToArray()).ShouldNotBeNull();
+
+        ShouldBeTheSame(read.Extraction, reading.Extraction);
+        ShouldBeTheSame(read.Layout, reading.Layout);
+    }
+
+    [Fact]
+    public void Answer_ThatIsCutShortOrClaimsMoreThanItHolds_IsNoReading()
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, string.Empty),
+            CvLayoutMetrics.Failed(1)));
+        var bytes = answer.ToArray();
+
+        for (var length = 0; length < bytes.Length; length++)
+            PdfReaderAnswer.TryRead(bytes.AsMemory(0, length)).ShouldBeNull();
+
+        PdfReaderAnswer.TryRead((byte[])[.. bytes, 0]).ShouldBeNull();
+        // The length of the first text.
+        BitConverter.GetBytes(int.MaxValue).CopyTo(bytes, sizeof(int));
+        PdfReaderAnswer.TryRead(bytes).ShouldBeNull();
+    }
+
+    private static void ShouldBeRefused(CvFileReading reading, int fileSize)
+    {
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.TooDemanding);
+        reading.Extraction.RawText.ShouldBeEmpty();
+        reading.Layout.ShouldBe(CvLayoutMetrics.Failed(fileSize));
+    }
+
+    private static void ShouldBeTheSame(CvExtractionResult actual, CvExtractionResult expected)
+    {
+        actual.Status.ShouldBe(expected.Status);
+        string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
+        actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
+        actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.Provenance.LineCount.ShouldBe(expected.Provenance.LineCount);
+        for (var line = 0; line < expected.Provenance.LineCount; line++)
+            actual.Provenance[line].ShouldBe(expected.Provenance[line]);
+    }
+
+    private static void ShouldBeTheSame(CvLayoutMetrics actual, CvLayoutMetrics expected)
+    {
+        (actual with { FontRuns = null }).ShouldBe(expected with { FontRuns = null });
+        actual.FontRuns.ShouldBe(expected.FontRuns);
+    }
+
+    private static byte[] Cv(int pages) => Document.Create(document =>
+    {
+        for (var number = 1; number <= pages; number++)
+        {
+            var page = number;
+            document.Page(p =>
+            {
+                p.Margin(40);
+                p.Content().Column(column =>
+                {
+                    column.Item().Text($"Sida {page}. Anna Andersson, Göteborg").FontSize(16);
+                    column.Item().Text("Erfarenhet").Bold();
+                    column.Item().Text(string.Join(' ', Enumerable.Repeat("Ansvarade för drift och förvaltning av system.", 12)));
+                });
+            });
+        }
+    }).GeneratePdf();
+
+    // A one-page PDF with this content stream, packed.
+    private static byte[] OnePage(string content)
+    {
+        using var packed = new MemoryStream();
+        using (var zlib = new ZLibStream(packed, CompressionLevel.Optimal, leaveOpen: true))
+        using (var writer = new StreamWriter(zlib, Encoding.ASCII))
+            writer.Write(content);
+
+        using var pdf = new MemoryStream();
+        var offsets = new List<long>();
+        void Text(string text) => pdf.Write(Encoding.ASCII.GetBytes(text));
+        void Start()
+        {
+            offsets.Add(pdf.Position);
+            Text($"{offsets.Count} 0 obj\n");
+        }
+
+        Text("%PDF-1.7\n");
+        Start();
+        Text("<</Type/Catalog/Pages 2 0 R>>\nendobj\n");
+        Start();
+        Text("<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n");
+        Start();
+        Text("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>\nendobj\n");
+        Start();
+        Text($"<</Filter/FlateDecode/Length {packed.Length}>>\nstream\n");
+        packed.WriteTo(pdf);
+        Text("\nendstream\nendobj\n");
+        Start();
+        Text("<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>\nendobj\n");
+        var table = pdf.Position;
+        Text($"xref\n0 {offsets.Count + 1}\n0000000000 65535 f \n");
+        foreach (var offset in offsets)
+            Text($"{offset:D10} 00000 n \n");
+        Text($"trailer<</Size {offsets.Count + 1}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF");
+        return pdf.ToArray();
+    }
+
+    public enum PdfReaderLimitsUnderTest
+    {
+        Letters,
+        Unpacked,
+    }
+}

@@ -22,7 +22,7 @@ public class RubricThresholdCompletenessTests
     // fail here. Mirrors the rule reads: ContentRules (A1/A2/A4/A6/A7/A8/A9), StructureRules
     // (B1/B2/B6), LanguageRules (C2/C3/C6/C7), AtsRules (D9), VisualRules (E2). C7 (Stavning
     // maskinell kontroll) joined in Fas 4b PR-6a (#655); B2 (sidantal) / D9 (filstorlek) /
-    // E2 (whitespace) joined in Fas 4b PR-6b — geometry thresholds from ICvLayoutAnalyzer.
+    // E2 (whitespace) joined in Fas 4b PR-6b — geometry thresholds from ICvFileReader.
     private static readonly Dictionary<string, string[]> RequiredKeysByCriterion =
         new(StringComparer.Ordinal)
         {

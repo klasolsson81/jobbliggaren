@@ -37,6 +37,27 @@ const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024;
 // typar inte fältet ännu → en explicit intersektion (ingen `any`).
 type StreamingRequestInit = RequestInit & { duplex: "half" };
 
+/**
+ * Copyn för de nekanden användaren kan göra något åt. Backend sätter koden i
+ * ProblemDetails `title` (`ImportResumeCommandHandler`, `CvSize`).
+ */
+async function refusalCopyKey(
+  response: Response
+): Promise<"pdfTooDemanding" | "tooLong" | "unreadable"> {
+  let code: unknown;
+  try {
+    const problem: unknown = await response.json();
+    if (typeof problem === "object" && problem !== null && "title" in problem) {
+      code = problem.title;
+    }
+  } catch {
+    return "unreadable";
+  }
+  if (code === "Resume.PdfTooDemanding") return "pdfTooDemanding";
+  if (code === "Resume.TooLong") return "tooLong";
+  return "unreadable";
+}
+
 export async function POST(request: NextRequest): Promise<NextResponse> {
   if (!isSameOriginRequest(request)) {
     return NextResponse.json({ error: "error" }, { status: 403 });
@@ -121,9 +142,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     );
   }
   if (!backendRes.ok) {
-    // 400/415/… — backend-body EKAS ALDRIG (PII-disciplin). Statusbaserad copy.
+    // 400/415/… — backend-body EKAS ALDRIG (PII-disciplin). Copyn är vår egen; bara
+    // felkoden läses, och bara de koder vi har copy för.
     return NextResponse.json(
-      { error: t("unreadable") },
+      { error: t(await refusalCopyKey(backendRes)) },
       { status: 400 }
     );
   }

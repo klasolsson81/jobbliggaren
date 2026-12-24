@@ -1,0 +1,207 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Microsoft.Extensions.Logging;
+
+namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
+
+/// <summary>
+/// <see cref="ICvFileReader"/>. A DOCX is read here, under the byte limits of
+/// <see cref="PdfPigOpenXmlCvTextExtractor"/>. A PDF is read in a process of its own, started for that file
+/// and ended with it (#2538): PdfPig cannot be interrupted, and what a page costs is not known before it is
+/// built. A process has a heap the runtime enforces, a deadline, and an end that takes nothing else with it.
+/// </summary>
+internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFileReader, IDisposable
+{
+    internal const string ReaderAssembly = "Jobbliggaren.PdfReader.dll";
+
+    // What the runtime needs to start and to compare text as this process does. Nothing else is handed
+    // over: a host's environment holds connection strings and keys.
+    private static readonly string[] InheritedVariables =
+    [
+        "SystemRoot", "LANG", "LC_ALL", "DOTNET_SYSTEM_GLOBALIZATION_INVARIANT",
+        "DOTNET_SYSTEM_GLOBALIZATION_PREDEFINED_CULTURES_ONLY",
+    ];
+
+    private readonly SemaphoreSlim _readers = new(PdfReaderLimits.ReadersAtOnce);
+    private readonly TimeSpan _deadline = PdfReaderLimits.Deadline;
+    private readonly string _readerPath = ReaderPath;
+
+    /// <summary>For a test: a deadline it need not wait out, or a reader that cannot start.</summary>
+    internal CvFileReader(ILogger<CvFileReader> logger, TimeSpan deadline, string? readerPath = null)
+        : this(logger) => (_deadline, _readerPath) = (deadline, readerPath ?? ReaderPath);
+
+    /// <summary>Called when a host registers the reader, so a build without it stops at start.</summary>
+    internal static void EnsureReaderIsDeployed()
+    {
+        if (!File.Exists(ReaderPath))
+        {
+            throw new InvalidOperationException(
+                $"{ReaderAssembly} is missing beside the application. The host has to reference the Jobbliggaren.PdfReader project.");
+        }
+    }
+
+    private static string ReaderPath => Path.Combine(AppContext.BaseDirectory, ReaderAssembly);
+
+    public async ValueTask<CvFileReading> ReadAsync(
+        ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        if (kind != CvFileKind.Pdf)
+        {
+            return new CvFileReading(
+                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken),
+                PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken));
+        }
+
+        await _readers.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await ReadPdfAsync(file, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            _readers.Release();
+        }
+    }
+
+    public void Dispose() => _readers.Dispose();
+
+    private async Task<CvFileReading> ReadPdfAsync(ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
+    {
+        var started = Stopwatch.GetTimestamp();
+        using var process = Process.Start(StartInfo(_readerPath))
+            ?? throw new InvalidOperationException("The PDF reader did not start.");
+        using var clock = new CancellationTokenSource(_deadline);
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(clock.Token, cancellationToken);
+
+        byte[]? answer;
+        Task errors = Task.CompletedTask;
+        // Ending the process is what ends the reads and writes below, on every platform.
+        await using (deadline.Token.Register(() => Kill(process)).ConfigureAwait(false))
+        {
+            try
+            {
+                // Read and thrown away: an unhandled exception's text may quote the file.
+                errors = process.StandardError.BaseStream.CopyToAsync(Stream.Null, CancellationToken.None);
+                await SendAsync(process, file).ConfigureAwait(false);
+                answer = await ReceiveAsync(process.StandardOutput.BaseStream).ConfigureAwait(false);
+            }
+            finally
+            {
+                Kill(process);
+                await errors.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+        }
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        // A fault of ours, not of the file: the user must not be told to change the CV.
+        if (answer is ([] or [not PdfReaderProcess.Started, ..]) && !deadline.IsCancellationRequested)
+            throw new InvalidOperationException($"The PDF reader ended before it started to read. Exit code: {process.ExitCode}.");
+
+        if (answer is [PdfReaderProcess.Started, ..] && PdfReaderAnswer.TryRead(answer.AsMemory(1)) is { } reading)
+            return reading;
+
+        LogRefused(
+            logger, file.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            deadline.IsCancellationRequested, process.ExitCode);
+        return new CvFileReading(
+            new CvExtractionResult(string.Empty, CvExtractionStatus.TooDemanding, string.Empty, string.Empty),
+            CvLayoutMetrics.Failed(file.Length));
+    }
+
+    private static ProcessStartInfo StartInfo(string readerPath)
+    {
+        var start = new ProcessStartInfo(DotnetPath())
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = AppContext.BaseDirectory,
+        };
+        start.ArgumentList.Add(readerPath);
+
+        start.Environment.Clear();
+        foreach (var name in InheritedVariables)
+        {
+            if (Environment.GetEnvironmentVariable(name) is { Length: > 0 } value)
+                start.Environment[name] = value;
+        }
+
+        start.Environment["DOTNET_GCHeapHardLimit"] =
+            PdfReaderLimits.HeapBytes.ToString("X", CultureInfo.InvariantCulture);
+        start.Environment["DOTNET_gcServer"] = "0";
+        start.Environment["DOTNET_gcConcurrent"] = "0";
+        // No diagnostics socket or crash dump: either would leave a trace of the file on disk.
+        start.Environment["DOTNET_EnableDiagnostics"] = "0";
+        start.Environment["DOTNET_TieredPGO"] = "0";
+        return start;
+    }
+
+    // The runtime this process runs on: <root>/shared/Microsoft.NETCore.App/<version>/.
+    private static string DotnetPath() => Path.GetFullPath(Path.Combine(
+        RuntimeEnvironment.GetRuntimeDirectory(), "..", "..", "..",
+        OperatingSystem.IsWindows() ? "dotnet.exe" : "dotnet"));
+
+    private static async Task SendAsync(Process process, ReadOnlyMemory<byte> file)
+    {
+        try
+        {
+            await using var input = process.StandardInput.BaseStream;
+            await input.WriteAsync(file).ConfigureAwait(false);
+        }
+        catch (IOException)
+        {
+            // The reader is gone. It gives no answer, and that is what the caller acts on.
+        }
+    }
+
+    // Null when the reader answers with more than an answer can be.
+    private static async Task<byte[]?> ReceiveAsync(Stream output)
+    {
+        using var answer = new MemoryStream();
+        var buffer = new byte[81920];
+        try
+        {
+            int read;
+            while ((read = await output.ReadAsync(buffer).ConfigureAwait(false)) > 0)
+            {
+                if (answer.Length + read > PdfReaderLimits.AnswerBytes)
+                    return null;
+
+                answer.Write(buffer, 0, read);
+            }
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+
+        return answer.ToArray();
+    }
+
+    private static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill();
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // It has already ended.
+        }
+    }
+
+    [LoggerMessage(
+        EventId = 25380, Level = LogLevel.Warning,
+        Message = "A PDF was refused by the reader. Bytes: {Bytes}, elapsed ms: {ElapsedMs}, deadline reached: {DeadlineReached}, exit code: {ExitCode}")]
+    private static partial void LogRefused(
+        ILogger logger, int bytes, long elapsedMs, bool deadlineReached, int exitCode);
+}

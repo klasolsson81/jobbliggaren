@@ -8,7 +8,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 // Fas 4 STEG 8 (F4-8, NO AI/LLM) — HeadingDrivenResumeSegmenter is the pure
 // string-algorithm port impl (internal; visible via InternalsVisibleTo). The split
-// from ICvTextExtractor exists precisely so the segmentation logic is unit-testable on
+// from ICvFileReader exists precisely so the segmentation logic is unit-testable on
 // a plain string with no binary PDF/DOCX fixture (CLAUDE.md §2.4). SPEC-DRIVEN tests of
 // the documented behaviour: Swedish heading detection → Confident sections, English CV
 // → En, headingless text → Degraded + NoSectionsDetected, determinism, and a degraded

@@ -108,13 +108,13 @@ internal static class CvDocumentComposer
 
                 if (!string.IsNullOrWhiteSpace(model.FullName))
                 {
-                    col.Item().Text(model.FullName).FontSize(18).SemiBold().FontColor(body);
+                    Block(col.Item(), model.FullName, t => t.FontSize(18).SemiBold().FontColor(body));
                 }
 
                 var contact = Join("  ·  ", model.Email, model.Phone, model.Location);
                 if (contact.Length > 0)
                 {
-                    col.Item().Text(contact).FontSize(9).FontColor(secondary);
+                    Block(col.Item(), contact, t => t.FontSize(9).FontColor(secondary));
                 }
 
                 // Klar: a thin accent line under the header (handoff §8 "namn + tunn accentlinje").
@@ -128,7 +128,7 @@ internal static class CvDocumentComposer
                 if (!string.IsNullOrWhiteSpace(model.Profile))
                 {
                     Heading(labels.Profile);
-                    col.Item().Text(model.Profile);
+                    Block(col.Item(), model.Profile);
                 }
 
                 ExperienceSection(col, labels.Experience, model.Experiences, Heading, secondary, body);
@@ -219,7 +219,7 @@ internal static class CvDocumentComposer
                                 .FontSize(10).SemiBold().FontColor(panelText);
                             foreach (var line in contactLines)
                             {
-                                panel.Item().Text(line).FontSize(9).FontColor(panelText);
+                                Block(panel.Item(), line, t => t.FontSize(9).FontColor(panelText));
                             }
                         }
 
@@ -239,7 +239,7 @@ internal static class CvDocumentComposer
 
                         if (!string.IsNullOrWhiteSpace(model.FullName))
                         {
-                            main.Item().Text(model.FullName).FontSize(20).SemiBold().FontColor(body);
+                            Block(main.Item(), model.FullName, t => t.FontSize(20).SemiBold().FontColor(body));
                         }
 
                         void MainHeading(string text) => main.Item()
@@ -248,7 +248,7 @@ internal static class CvDocumentComposer
                         if (!string.IsNullOrWhiteSpace(model.Profile))
                         {
                             MainHeading(labels.Profile);
-                            main.Item().Text(model.Profile);
+                            Block(main.Item(), model.Profile);
                         }
 
                         ExperienceSection(main, labels.Experience, model.Experiences, MainHeading, secondary, body);
@@ -304,17 +304,17 @@ internal static class CvDocumentComposer
         {
             col.Item().Row(row =>
             {
-                row.RelativeItem().Text(title).SemiBold().FontColor(bodyColor);
+                Block(row.RelativeItem(), title, t => t.SemiBold().FontColor(bodyColor));
                 if (!string.IsNullOrWhiteSpace(period))
                 {
-                    row.ConstantItem(130).AlignRight().Text(period).FontSize(9).FontColor(secondaryColor);
+                    Block(row.ConstantItem(130).AlignRight(), period, t => t.FontSize(9).FontColor(secondaryColor));
                 }
             });
         }
 
         if (!string.IsNullOrWhiteSpace(text))
         {
-            col.Item().Text(text).FontColor(bodyColor);
+            Block(col.Item(), text, t => t.FontColor(bodyColor));
         }
     }
 
@@ -347,19 +347,27 @@ internal static class CvDocumentComposer
 
         foreach (var (name, members) in renderableGroups)
         {
+            var list = string.Join(", ", members);
+            if (name.Length + list.Length > MaxBlockLength)
+            {
+                Block(col.Item(), $"{name}:", t => t.SemiBold().FontColor(groupNameColor));
+                Block(col.Item(), list, t => t.FontColor(bodyColor));
+                continue;
+            }
+
             col.Item().Text(text =>
             {
                 if (!string.IsNullOrWhiteSpace(name))
                 {
                     text.Span($"{name}: ").SemiBold().FontColor(groupNameColor);
                 }
-                text.Span(string.Join(", ", members)).FontColor(bodyColor);
+                text.Span(list).FontColor(bodyColor);
             });
         }
 
         if (ungrouped.Count > 0)
         {
-            col.Item().Text(string.Join(", ", ungrouped)).FontColor(bodyColor);
+            Block(col.Item(), string.Join(", ", ungrouped), t => t.FontColor(bodyColor));
         }
     }
 
@@ -378,7 +386,7 @@ internal static class CvDocumentComposer
         }
 
         heading(label);
-        col.Item().Text(string.Join(", ", values)).FontColor(bodyColor);
+        Block(col.Item(), string.Join(", ", values), t => t.FontColor(bodyColor));
     }
 
     /// <summary>
@@ -424,6 +432,57 @@ internal static class CvDocumentComposer
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// The longest text laid out as one block (#2538). A longer one is laid out as several, one below
+    /// the other, because the time for one block grows faster than its length.
+    /// </summary>
+    internal const int MaxBlockLength = 4_000;
+
+    private static void Block(IContainer container, string? text, Action<TextBlockDescriptor>? style = null)
+    {
+        if (text is null || text.Length <= MaxBlockLength)
+        {
+            var block = container.Text(text);
+            style?.Invoke(block);
+            return;
+        }
+
+        container.Column(column =>
+        {
+            foreach (var part in Parts(text))
+            {
+                var block = column.Item().Text(part);
+                style?.Invoke(block);
+            }
+        });
+    }
+
+    /// <summary>
+    /// The text in parts of at most <see cref="MaxBlockLength"/> characters. A part ends at a line
+    /// break, which the start of the next part replaces, else after a space, else between two
+    /// characters. Nothing else is left out.
+    /// </summary>
+    internal static IEnumerable<string> Parts(string text)
+    {
+        var start = 0;
+        while (text.Length - start > MaxBlockLength)
+        {
+            var window = text.AsSpan(start, MaxBlockLength);
+            var lineBreak = window.LastIndexOf('\n');
+            var space = window.LastIndexOf(' ');
+            var length = lineBreak > 0 ? lineBreak
+                : space > 0 ? space + 1
+                : char.IsHighSurrogate(window[^1]) ? MaxBlockLength - 1
+                : MaxBlockLength;
+
+            yield return text.Substring(start, length);
+            start += lineBreak > 0 ? length + 1 : length;
+        }
+
+        if (start < text.Length)
+            yield return text[start..];
     }
 
     private static string Join(string separator, params string?[] parts) =>

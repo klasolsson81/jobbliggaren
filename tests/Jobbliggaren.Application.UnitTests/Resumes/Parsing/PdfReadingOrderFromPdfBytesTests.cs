@@ -49,8 +49,6 @@ public class PdfReadingOrderFromPdfBytesTests
         "TypeScript",
     ];
 
-    private readonly PdfPigOpenXmlCvTextExtractor _extractor = new();
-
     public PdfReadingOrderFromPdfBytesTests()
     {
         QuestPDF.Settings.License = LicenseType.Community;
@@ -120,8 +118,8 @@ public class PdfReadingOrderFromPdfBytesTests
 
     // ── reading ─────────────────────────────────────────────────────────────────────────────
 
-    private CvExtractionResult Extract(byte[] pdf) =>
-        _extractor.Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken);
+    private static CvExtractionResult Extract(byte[] pdf) =>
+        PdfPigOpenXmlCvTextExtractor.Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken);
 
     // The extraction before #2365: every page in the content stream's order, its wraps joined over
     // the stream's own lines when every page is measured.
@@ -366,7 +364,7 @@ public class PdfReadingOrderFromPdfBytesTests
     }
 
     [Fact]
-    public void ADocumentPastTheCharacterCap_EndsInTheStreamsOrder_AtTheCap()
+    public void ADocumentPastTheCharacterCap_IsRefusedWhole_AndNotReadInPart()
     {
         // One page read top to bottom, then 31 one-page columns of about 36 000 characters each:
         // the cap of 1 000 000 falls inside the document, well before the page cap of 50.
@@ -385,19 +383,12 @@ public class PdfReadingOrderFromPdfBytesTests
         using (var document = PdfDocument.Open(pdf))
             document.NumberOfPages.ShouldBe(32);
 
-        var pageTexts = PageTexts(pdf);
-        var before = Normalised(pageTexts);
-        before.Length.ShouldBeGreaterThan(1_000_000);
+        Normalised(PageTexts(pdf)).Length.ShouldBeGreaterThan(1_000_000);
 
         var result = Extract(pdf);
 
-        // The first page is read top to bottom. Every later page, and the page the cap cuts, stands
-        // as GetText gave it, unjoined: a document cut at the cap is not measured whole.
-        result.RawText.ShouldStartWith(string.Join('\n', Cv) + "\n" + filler);
-        result.RawText.Length.ShouldBeLessThanOrEqualTo(1_000_000);
-        result.RawText.Length.ShouldBeGreaterThan(990_000);
-        result.RawText[Cv.Sum(l => l.Length + 1)..].ShouldBe(before[Cv.Sum(l => l.Length + 1)..result.RawText.Length]);
-        result.RawText.Length.ShouldBe(Normalised(pageTexts[..1_000_000]).Length);
+        result.Status.ShouldBe(CvExtractionStatus.TooDemanding);
+        result.ScanText.ShouldBeEmpty();
         result.Provenance.LineCount.ShouldBe(0);
     }
 

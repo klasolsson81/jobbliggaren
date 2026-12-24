@@ -208,6 +208,31 @@ export function makeRenameResumeSchema(t: ValidationTranslator) {
   });
 }
 
+// Speglar domänens `CvSize` (#2538): hela CV:t räknas, och domänen är auktoriteten.
+// Ett fält, en rad i en post och en radbrytning i en text räknas som en rad var. Här
+// räknas också datum och språknivå, så klienten nekar aldrig senare än domänen.
+const CV_MAX_CHARACTERS = 200_000;
+const CV_MAX_LINES = 10_000;
+const LINE_BREAK = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g;
+
+function fitsCvSize(content: unknown): boolean {
+  let characters = 0;
+  let lines = 0;
+  const pending: unknown[] = [content];
+  while (pending.length > 0) {
+    const value = pending.pop();
+    if (typeof value === "string") {
+      characters += value.length;
+      lines += 1 + (value.match(LINE_BREAK)?.length ?? 0);
+    } else if (Array.isArray(value)) {
+      for (const item of value) pending.push(item);
+    } else if (typeof value === "object" && value !== null) {
+      for (const item of Object.values(value)) pending.push(item);
+    }
+  }
+  return characters <= CV_MAX_CHARACTERS && lines <= CV_MAX_LINES;
+}
+
 export function makeResumeContentSchema(t: ValidationTranslator) {
   return z.object({
     personalInfo: makePersonalInfoSchema(t),
@@ -225,7 +250,7 @@ export function makeResumeContentSchema(t: ValidationTranslator) {
     // scope (CTO Q7(b)) and deliberately not modelled here.
     languages: z.array(makeSpokenLanguageSchema(t)).optional(),
     sections: z.array(makeResumeSectionSchema(t)).optional(),
-  });
+  }).refine(fitsCvSize, { message: t("resume.contentTooLong") });
 }
 
 export function makeUpdateMasterContentSchema(t: ValidationTranslator) {

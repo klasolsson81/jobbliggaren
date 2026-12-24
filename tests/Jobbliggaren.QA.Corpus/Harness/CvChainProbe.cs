@@ -84,8 +84,7 @@ internal static class CvChainProbe
     private static readonly IResumeSegmenter RealSegmenter =
         new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load());
 
-    private static readonly PdfPigOpenXmlCvTextExtractor RealExtractor = new();
-    private static readonly PdfPigCvLayoutAnalyzer RealLayoutAnalyzer = new();
+    private static readonly ICvFileReader RealReader = new InProcessFileReader();
     private static readonly INeverProposedSkillConcepts RealNeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
     private static readonly ICvParsingLexicon RealLexicon = new CvParsingLexiconProvider(CvParsingLexiconLoader.Load());
 
@@ -170,7 +169,7 @@ internal static class CvChainProbe
         // over the same bytes.
         var rawText = parsed?.RawText ?? string.Empty;
         var status = CvFileSignature.TryResolve(contentType, bytes.AsSpan(), out var kind)
-            ? RealExtractor.Extract(bytes, kind, ct).Status
+            ? PdfPigOpenXmlCvTextExtractor.Extract(bytes, kind, ct).Status
             : (CvExtractionStatus?)null;
         var lines = rawText.Split('\n');
 
@@ -221,11 +220,24 @@ internal static class CvChainProbe
         sealer.Seal(Arg.Any<ReadOnlyMemory<byte>>()).Returns(ci => ci.Arg<ReadOnlyMemory<byte>>().ToArray());
 
         var handler = new ImportResumeCommandHandler(
-            db, currentUser, clock, RealExtractor, RealLayoutAnalyzer, RealSegmenter,
+            db, currentUser, clock, RealReader, RealSegmenter,
             occupationDeriver, experienceDeriver, skillResolver, RealNeverProposedSkills, RealLexicon, sealer,
             Substitute.For<ICorrelationIdProvider>(), Substitute.For<IRequestContextProvider>());
 
         return await handler.Handle(new ImportResumeCommand(fileName, contentType, bytes), ct);
+    }
+
+    /// <summary>
+    /// The production extractor and layout analyser, called here and not in the reader process: the corpus
+    /// reads hundreds of files, and <c>CvFileReaderTests</c> pins that the process returns the same reading.
+    /// </summary>
+    private sealed class InProcessFileReader : ICvFileReader
+    {
+        public ValueTask<CvFileReading> ReadAsync(
+            ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken) =>
+            ValueTask.FromResult(new CvFileReading(
+                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken),
+                PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken)));
     }
 
     /// <summary>The MEL structured-property name the handler emits the domain code under. It is

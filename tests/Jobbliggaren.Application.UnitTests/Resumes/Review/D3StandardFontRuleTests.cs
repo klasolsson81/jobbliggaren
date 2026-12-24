@@ -10,7 +10,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Review;
 
 /// <summary>
 /// Fas 4b #891 (ADR 0108) — D3 "Standardtypsnitt", the body-font criterion driven off the
-/// font runs the <c>ICvLayoutAnalyzer</c> collected at import. Driven through the REAL
+/// font runs the <c>ICvFileReader</c> collected at import. Driven through the REAL
 /// <see cref="CvReviewEngine"/> (all-correct spell-checker stub so C7 never interferes). D3 is
 /// an AtsOnly criterion → assessed in the ATS profile, absent from a Visual review. Semantics:
 ///   • no font runs (null layout / null runs / empty runs / DOCX / failed / canonical) → NotAssessed;

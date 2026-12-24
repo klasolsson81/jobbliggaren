@@ -6,9 +6,9 @@ using UglyToad.PdfPig.Content;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// <see cref="ICvLayoutAnalyzer"/> via PdfPig (Fas 4b PR-6b, ADR 0093 §D4, NO AI/LLM). PdfPig
-/// lives ONLY here — no SDK type crosses the Application port (parity
-/// <see cref="PdfPigOpenXmlCvTextExtractor"/>). Reads ONLY non-PII structural geometry (page
+/// The page geometry of a CV file, for <see cref="ICvFileReader"/>, via PdfPig (Fas 4b PR-6b, ADR 0093
+/// §D4, NO AI/LLM). Like <see cref="PdfPigOpenXmlCvTextExtractor"/> it opens a PDF only inside the reader
+/// process (#2538), and no SDK type crosses the Application port. Reads ONLY non-PII structural geometry (page
 /// count + the tightest page margin); it never reconstructs CV text. Fail-soft: a
 /// corrupt/encrypted/scanned/non-PDF file never throws — it returns
 /// <see cref="LayoutGeometryStatus.Failed"/>/<see cref="LayoutGeometryStatus.NotApplicable"/>
@@ -16,7 +16,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// geometry). Bounded (a page cap) to stay within the ADR 0045 memory budget and to bound a
 /// pathological input; cancellation is honoured between pages (#272 SEC-2 parity).
 /// </summary>
-internal sealed class PdfPigCvLayoutAnalyzer : ICvLayoutAnalyzer
+internal static class PdfPigCvLayoutAnalyzer
 {
     // Defence-in-depth bound (the import validator already caps input at 10 MiB); parity with
     // the extractor's page cap. Page count is read from the page tree (NumberOfPages) — the cap
@@ -24,7 +24,7 @@ internal sealed class PdfPigCvLayoutAnalyzer : ICvLayoutAnalyzer
     // B2 while only 50 pages are geometry-scanned.
     private const int MaxMarginScanPages = 50;
 
-    public CvLayoutMetrics Analyze(
+    public static CvLayoutMetrics Analyze(
         ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();

@@ -564,6 +564,7 @@
         ]
       }
     ],
+    "insightsText": "You can download the figures on the page <insights>The job market in figures</insights> as CSV files.",
     "repoHeading": "The code on GitHub",
     "repoText": "You will find the source code and the licence in the repository.",
     "repoLinkLabel": "github.com/klasolsson81/jobbliggaren",

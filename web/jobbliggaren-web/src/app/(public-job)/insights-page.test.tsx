@@ -214,9 +214,13 @@ describe("/insikter (#2485)", () => {
       "https://github.com/klasolsson81/jobbliggaren/blob/main/docs/runbooks/insikter.md"
     );
     expect(plain(section("Använd siffrorna"))).toContain(
-      "Du får använda siffrorna fritt (CC BY 4.0). Ange källan så här:"
+      "Du får använda siffrorna, även kommersiellt, om du anger källan (CC BY 4.0).Licensen gäller siffrorna på den här sidan, inte annonserna eller Jobbliggarens kod. Ange källan så här:"
     );
-    expect(plain(section("Använd siffrorna"))).toContain("Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, 24 dec. 2026");
+    expect(within(section("Använd siffrorna")).getByRole("link", { name: "CC BY 4.0" })).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by/4.0/deed.sv"
+    );
+    expect(plain(section("Använd siffrorna"))).toContain("Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, 24 dec. 2026. CC BY 4.0.");
   });
 
   it("carries one Dataset with the contract's dates, the licence and the four files, and no count", async () => {

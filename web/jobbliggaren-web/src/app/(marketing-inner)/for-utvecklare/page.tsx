@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { InformationLink as Link } from "@/components/information/InformationLink";
 import { getTranslations } from "next-intl/server";
 import { absoluteUrl } from "@/lib/site-url";
+import { INSIGHTS_PATH } from "@/lib/insights/insights-urls";
 import { REPOSITORY_URL } from "@/lib/seo/official-profiles";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -52,6 +53,19 @@ export default async function ForUtvecklarePage() {
                   ))}
                 </ul>
               ) : null}
+              {/* The last section says there is no public API. A plain <a>, which never prefetches: `/insikter` is read
+                  per request (ADR 0176 F14/F15). */}
+              {section === sections.at(-1) && (
+                <p className="mt-3 text-body text-text-primary">
+                  {t.rich("developers.insightsText", {
+                    insights: (chunks) => (
+                      <a href={INSIGHTS_PATH} className="underline">
+                        {chunks}
+                      </a>
+                    ),
+                  })}
+                </p>
+              )}
             </div>
           ))}
         </div>

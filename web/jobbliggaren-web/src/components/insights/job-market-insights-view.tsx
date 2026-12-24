@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { JsonLdScript } from "@/components/seo/json-ld-script";
 import { periodRange, type InsightsCell, type InsightsWeek, type JobMarketInsights } from "@/lib/dto/job-market-insights";
 import { formatDate, formatNumber, formatTime } from "@/lib/i18n/format";
 import { insightsDatasetJsonLd } from "@/lib/insights/insights-dataset-json-ld";
 import {
-  INSIGHTS_LICENSE_URL,
   INSIGHTS_QUERY_URL,
   INSIGHTS_SOURCE_URL,
   insightsCsvHref,
+  insightsLicenseDeedUrl,
   type InsightsFigure,
 } from "@/lib/insights/insights-urls";
 import { OccupationList } from "./occupation-list";
@@ -121,6 +121,7 @@ function Figure({
 export function JobMarketInsightsView({ insights }: { insights: JobMarketInsights }) {
   const t = useTranslations("insights");
   const tMeta = useTranslations("metadata");
+  const locale = useLocale();
   const text = useInsightsText();
   const { weeks, national, regions, unspecifiedRegion } = insights;
 
@@ -427,12 +428,13 @@ export function JobMarketInsightsView({ insights }: { insights: JobMarketInsight
           <p className={styles.method}>
             {t.rich("use.terms", {
               license: (chunks) => (
-                <a href={INSIGHTS_LICENSE_URL} rel="license">
+                <a href={insightsLicenseDeedUrl(locale)} rel="license">
                   {chunks}
                 </a>
               ),
             })}
           </p>
+          <p className={styles.method}>{t("use.scope")}</p>
           <p className={`${styles.method} ${styles.cite}`}>{t("use.cite", { date: computedAt.date })}</p>
         </section>
       </div>

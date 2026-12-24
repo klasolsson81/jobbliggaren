@@ -93,8 +93,9 @@
   },
   "use": {
     "heading": "Använd siffrorna",
-    "terms": "Du får använda siffrorna fritt (<license>CC BY 4.0</license>). Ange källan så här:",
-    "cite": "Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, {date}"
+    "terms": "Du får använda siffrorna, även kommersiellt, om du anger källan (<license>CC BY 4.0</license>).",
+    "scope": "Licensen gäller siffrorna på den här sidan, inte annonserna eller Jobbliggarens kod. Ange källan så här:",
+    "cite": "Källa: Jobbliggaren, bearbetning av annonser från Platsbanken. jobbliggaren.se/insikter, {date}. CC BY 4.0."
   },
   "csvUnavailable": "Filen kunde inte hämtas. Försök igen om en stund."
 }

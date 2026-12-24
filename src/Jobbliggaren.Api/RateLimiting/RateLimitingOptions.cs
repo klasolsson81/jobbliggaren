@@ -1176,6 +1176,16 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
+    /// The public job market figures <c>GET /api/v1/insights/job-market</c> and their CSV files (ADR 0212) — partitioned per
+    /// client IP, TokenBucket, at the other public reads' numbers. Neither route reaches the database.
+    /// </summary>
+    public PolicyOptions InsightsPublicRead { get; init; } = new()
+    {
+        PermitLimit = 60,
+        WindowSeconds = 60,
+    };
+
+    /// <summary>
     /// The open junior IT list <c>GET /api/v1/public/job-ads/junior</c> (ADR 0186) — partitioned per client IP,
     /// TokenBucket, its own bucket beside the catalogue's and the detail's, at their numbers. It began as their
     /// starting number (ADR 0186 D7); since 2026-11-22 it rests on the two halves below (ADR 0190), re-read for #2297.

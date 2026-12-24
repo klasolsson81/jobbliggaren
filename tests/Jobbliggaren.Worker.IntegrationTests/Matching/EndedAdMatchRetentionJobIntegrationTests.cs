@@ -1,7 +1,4 @@
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Abstractions;
-using Jobbliggaren.Application.Matching.Abstractions;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 using Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
@@ -12,11 +9,11 @@ using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.Hosting;
 using Jobbliggaren.Worker.IntegrationTests.Common;
+using Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -107,32 +104,33 @@ public sealed class EndedAdMatchRetentionJobIntegrationTests(WorkerTestFixture f
         (await AdsWithAMatchAsync(user)).ShouldBeEmpty();
     }
 
-    // The collision the Queued rule prevents. The digest claims every Pending Strong row, an ended ad's too, and sends
-    // before it marks them Sent. Were the ended ad's row deleted during the send, that save would find one row too few
-    // and roll back, and the active ad's row would stay Queued although its mail went out.
+    // The collision the Queued rule prevents. The report claims its rows and sends before it marks them Sent. Were the
+    // row of an ad that ends meanwhile deleted during the send, that save would find one row too few and roll back, and
+    // the other ad's row would stay Queued although its mail went out.
     [Fact]
-    public async Task RunAsync_WhileADigestIsBeingSent_LeavesTheClaimedRows_AndTheDigestRecordsItsMail()
+    public async Task RunAsync_WhileAReportIsBeingSent_LeavesTheClaimedRows_AndTheReportRecordsItsMail()
     {
-        var (user, email) = await RegisterDigestUserAsync();
+        await PeriodicReportRig.EmptyTheQueueAsync(fixture);
+        var (user, email) = await RegisterReportUserAsync();
         var active = await SeedAdAsync("Aktiv");
-        var ended = await SeedAdAsync("Avslutad");
-        await SeedMatchAsync(user, active, Now);
-        await SeedMatchAsync(user, ended, Now);
-        await ChangeAdAsync(ended, ad => ad.Archive(new FixedClock(Now)));
+        var ending = await SeedAdAsync("Avslutas");
+        await SeedMatchAsync(user, active, PeriodicReportRig.MondayNight);
+        await SeedMatchAsync(user, ending, PeriodicReportRig.MondayNight);
         var sender = Substitute.For<IEmailSender>();
         var sends = 0;
-        sender.SendMatchNotificationEmailAsync(email, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
+        sender.SendPeriodicReportEmailAsync(email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(async _ =>
             {
                 sends++;
+                await ChangeAdAsync(ending, ad => ad.Archive(new FixedClock(Now)));
                 await RunRetentionAsync();
             });
 
-        await RunDigestAsync(sender);
+        await PeriodicReportRig.RunAsync(fixture, sender, PeriodicReportRig.MondayNight, Ct);
 
         sends.ShouldBe(1, "the retention must run during the send");
         (await MatchAsync(user, active)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
-        (await MatchAsync(user, ended)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        (await MatchAsync(user, ending)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
 
         await RunRetentionAsync();
 
@@ -145,18 +143,7 @@ public sealed class EndedAdMatchRetentionJobIntegrationTests(WorkerTestFixture f
         await scope.ServiceProvider.GetRequiredService<EndedAdMatchRetentionWorker>().RunAsync(Ct);
     }
 
-    private async Task RunDigestAsync(IEmailSender sender)
-    {
-        using var scope = fixture.Services.CreateScope();
-        var sp = scope.ServiceProvider;
-        await new DigestDispatchJob(sp.GetRequiredService<AppDbContext>(), sender,
-            sp.GetRequiredService<IUserAccountService>(), sp.GetRequiredService<IMatchProfileBuilder>(),
-            sp.GetRequiredService<IPerUserJobAdSearchQuery>(), new FixedClock(Now),
-            sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-            NullLogger<DigestDispatchJob>.Instance).RunAsync(DigestCadence.Weekly, Ct);
-    }
-
-    private async Task<(Guid UserId, string Email)> RegisterDigestUserAsync()
+    private async Task<(Guid UserId, string Email)> RegisterReportUserAsync()
     {
         using var scope = fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;

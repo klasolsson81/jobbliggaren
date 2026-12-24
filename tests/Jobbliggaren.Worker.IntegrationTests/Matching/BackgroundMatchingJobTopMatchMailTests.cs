@@ -66,7 +66,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         foreach (var user in new[] { userA, userB })
         {
             var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-            mail.Kind.ShouldBe(MatchNotificationKind.Direct);
             mail.Items.Select(item => item.JobAdId)
                 .ShouldBe([settled.Value, insideTheWindow.Value], ignoreOrder: true);
             foreach (var ad in new[] { settled, insideTheWindow })
@@ -124,7 +123,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         await RunAtAsync(nextRun, sender);
 
         var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-        mail.Kind.ShouldBe(MatchNotificationKind.Direct);
         mail.Items.ShouldHaveSingleItem().JobAdId.ShouldBe(ad.Value);
         var match = (await MatchesAsync(user, ad)).ShouldHaveSingleItem();
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -216,7 +214,6 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         match.Grade.ShouldBe(NotifiableMatchGrade.Top);
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         var mail = MailsTo(sender, user).ShouldHaveSingleItem();
-        mail.Kind.ShouldBe(MatchNotificationKind.Direct);
         mail.Items.ShouldHaveSingleItem().JobAdId.ShouldBe(ad.Value);
     }
 

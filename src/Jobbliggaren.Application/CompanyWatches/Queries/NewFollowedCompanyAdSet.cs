@@ -37,13 +37,16 @@ internal static class NewFollowedCompanyAdSet
     /// <summary>
     /// The per-user reading context. A <c>null</c> return from <see cref="LoadScopeAsync"/> means "no
     /// active follows" — both consumers answer empty rather than querying hits.
+    /// <see cref="HasLocationFilter"/> is true when any active watch is narrowed to a municipality or a whole county (a
+    /// county leaves the municipalities empty); the periodic report discloses it.
     /// </summary>
-    internal sealed record Scope(DateTimeOffset? LastSeen, IReadOnlySet<CompanyWatchId> GradeWatchIds);
+    internal sealed record Scope(
+        DateTimeOffset? LastSeen, IReadOnlySet<CompanyWatchId> GradeWatchIds, bool HasLocationFilter);
 
     /// <summary>
     /// Watermark + active watches. <c>LastSeen == null</c> (never acknowledged) means every hit is
     /// new. The <c>Filter</c> is a property-converted opaque jsonb blob, so OnlyMatched can only be
-    /// inspected in memory (never a server-side predicate) — parity DigestDispatchJob.
+    /// inspected in memory (never a server-side predicate).
     /// </summary>
     public static async Task<Scope?> LoadScopeAsync(
         IAppDbContext db, Guid userId, CancellationToken cancellationToken)
@@ -79,7 +82,10 @@ internal static class NewFollowedCompanyAdSet
             .Select(w => w.Id)
             .ToHashSet();
 
-        return new Scope(lastSeen, gradeWatchIds);
+        var hasLocationFilter = activeWatches
+            .Any(w => w.Filter is { } filter && (filter.Municipalities.Count > 0 || filter.Regions.Count > 0));
+
+        return new Scope(lastSeen, gradeWatchIds, hasLocationFilter);
     }
 
     /// <summary>

@@ -294,10 +294,10 @@ export type KindsScenario = "observed" | "noneFailed" | "nothingSent" | "partial
 
 const EMAIL_KINDS = [
   "login-challenge", "account-email-change-requested-notification", "email-changed-notification", "match-notification",
-  "followed-company-notification", "feedback-received-notification", "feedback-reply",
+  "periodic-report", "followed-company-notification", "feedback-received-notification", "feedback-reply",
 ] as const;
 const PERIOD_HOURS: Readonly<Record<EmailPeriod, number>> = { h24: 24, d3: 72, d7: 168 };
-const KIND_HANDOVERS = [12, 3, 2, 35, 8, 4, 1] as const;
+const KIND_HANDOVERS = [12, 3, 2, 35, 21, 8, 4, 1] as const;
 
 /** The Swedish civil date an instant falls on, as the API's per-kind read dates its days. */
 const swedishDate = (ms: number) => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Stockholm" }).format(ms);

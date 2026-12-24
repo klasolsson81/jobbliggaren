@@ -113,7 +113,7 @@ public class CompanyWatchScanJobIntegrationTests(WorkerTestFixture fixture)
         // hit-creation side): creating a hit is part of the SERVICE the user requested by following the
         // company (GDPR Art. 6(1)(b)), so the scan persists a hit for EVERY active follower with NO
         // consent predicate. The email opt-in (FollowedCompanyNotificationsEnabled, Art. 6(1)(a)) gates
-        // ONLY the DigestDispatchJob email pass — never hit creation here. This INVERTS the pre-7C
+        // ONLY the periodic report — never hit creation here. This INVERTS the pre-7C
         // assertion (email consent OFF/withdrawn → no hit) that this test used to make: the scan-time
         // consent gate (ADR 0087 D5) is superseded (explicit supersession #2).
         var ct = TestContext.Current.CancellationToken;

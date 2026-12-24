@@ -62,7 +62,7 @@ builder.Services.AddApplication();
 //
 // Registered here, not in AddApplication(), which both hosts call. The memo is keyed on the
 // criterion id but its value is per user, so it is safe only where a scope is a request. A
-// Worker scope is not (DigestDispatchJob iterates users inside one scope), so the Worker must
+// Worker scope is not (PeriodicReportJob iterates users inside one scope), so the Worker must
 // not be able to resolve it at all.
 builder.Services.AddScoped<CriterionMatchingAdSetResolver>();
 

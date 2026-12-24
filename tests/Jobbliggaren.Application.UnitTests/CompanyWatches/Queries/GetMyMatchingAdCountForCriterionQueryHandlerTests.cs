@@ -474,7 +474,7 @@ public class GetMyMatchingAdCountForCriterionQueryHandlerTests
     public void AddApplication_DoesNotRegisterTheResolver_BecauseBothHostsCallIt()
     {
         // The memo is keyed on criterion id while its value is per-user, so it is safe exactly where
-        // a scope IS a request. Api's is; a Worker scope is not -- DigestDispatchJob iterates users
+        // a scope IS a request. Api's is; a Worker scope is not -- PeriodicReportJob iterates users
         // inside one. AddApplication() is called by BOTH hosts, so the registration lives in the Api
         // composition root and the Worker container cannot resolve the type at all.
         Jobbliggaren.Application.Common.DependencyInjection

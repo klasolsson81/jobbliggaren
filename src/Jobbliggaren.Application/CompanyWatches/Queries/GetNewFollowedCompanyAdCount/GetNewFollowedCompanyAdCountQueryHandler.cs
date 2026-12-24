@@ -23,7 +23,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries.GetNewFollowedCompanyA
 /// predicate here — that would silently redefine the rail.
 /// </para>
 /// <para>
-/// <b>Read-time grade filter (8C) — MIRRORS <c>DigestDispatchJob</c>'s grade mechanic EXACTLY, NOT
+/// <b>Read-time grade filter (8C) — the same grade mechanic as the periodic report's, NOT
 /// its due-set:</b> a per-watch "endast matchade" (<c>OnlyMatched</c>) filter narrows the count to
 /// ≥Good ads via the shared <c>GradeRankExpression</c> SSOT (read-time; the grade is NEVER persisted
 /// — Goodhart, C-E2). The ort filter was already applied SCAN-time (8A, F1), so only the grade axis
@@ -37,8 +37,7 @@ namespace Jobbliggaren.Application.CompanyWatches.Queries.GetNewFollowedCompanyA
 /// <c>COUNT</c> over the hit↔active-watch join — no row materialization, no unpaginated fetch (§5).
 /// Only when an OnlyMatched watch contributes do we materialize the (per-user-bounded) new hits to
 /// grade-filter them (parity the dispatch loading its pending set). An unfollowed watch's hit is
-/// excluded (no active watch on the join) — deliberate, "företag du bevakar" is present-tense
-/// (diverges from the dispatch, which treats an absent watch as no-filter-passes).
+/// excluded (no active watch on the join) — deliberate, "företag du bevakar" is present-tense.
 /// </para>
 /// <para>
 /// <b>D8:</b> this query reads NO org.nr — the hit↔watch join is on the opaque

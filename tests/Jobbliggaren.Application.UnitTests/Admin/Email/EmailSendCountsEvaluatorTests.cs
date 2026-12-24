@@ -33,6 +33,7 @@ public sealed class EmailSendCountsEvaluatorTests
             EmailKind.AccountEmailChangeRequestedNotification,
             EmailKind.EmailChangedNotification,
             EmailKind.MatchNotification,
+            EmailKind.PeriodicReport,
             EmailKind.FollowedCompanyNotification,
             EmailKind.FeedbackReceivedNotification,
             EmailKind.FeedbackReply,

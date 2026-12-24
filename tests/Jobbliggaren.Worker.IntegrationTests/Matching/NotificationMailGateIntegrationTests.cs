@@ -4,9 +4,9 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
 using Jobbliggaren.Application.NotificationFeed;
 using Jobbliggaren.Application.NotificationFeed.Queries.GetMyNotificationFeed;
+using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
@@ -18,11 +18,11 @@ using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.Hosting;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Jobbliggaren.Worker.IntegrationTests.Hosting;
+using Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
@@ -30,24 +30,25 @@ namespace Jobbliggaren.Worker.IntegrationTests.Matching;
 
 /// <summary>
 /// ADR 0164 (#2107), #2413 — every notification mail sender through its own gate, on real Postgres: the real scan
-/// with <see cref="TopMatchMailDispatcher"/>, and both passes of <see cref="DigestDispatchJob"/>
+/// with <see cref="TopMatchMailDispatcher"/>, and both sections of <see cref="PeriodicReportJob"/>
 /// (security-auditor V1). The Top and Strong rows are written by the real scan; a follow hit is seeded by
 /// <see cref="FollowedCompanyAdHit.Create"/>, the write <c>CompanyWatchScanJob</c> makes. Every consent and switch is
 /// set by the aggregate's own methods, the e-mail consent granted unless a test names otherwise, except in the two
 /// legacy-row tests, which name their actor where they write.
 /// <para>
 /// The clocks are in 2032, after every other class's in this collection, so no other class's Top row is
-/// inside the dispatcher's window, and each test has its own day.
+/// inside the dispatcher's window, and each test has its own day. The report runs in the night to the next Monday.
 /// </para>
 /// </summary>
 [Collection("Worker")]
-public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixture)
+public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixture) : IAsyncLifetime
 {
     private readonly string _run = Guid.NewGuid().ToString("N")[..20];
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
     private static string Cron => BackgroundMatchingWorker.Cron;
 
     private sealed record Recipient(Guid UserId, string Email);
+    // Toppmatch mails, and the reports that held each section.
     private sealed record Mails(int TopMatch, int Summary, int FollowedCompany);
     private sealed record Ads(JobAdId Top, JobAdId Strong, JobAdId FollowedCompany);
 
@@ -55,6 +56,10 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
     private string Region => $"reg-{_run}";
     private string Employment => $"emp-{_run}";
     private string Skill => $"skill-{_run}";
+
+    public ValueTask InitializeAsync() => PeriodicReportRig.EmptyTheQueueAsync(fixture);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     // architect Kritiskt (#2107 form round). The actor is every row written before migration
     // AddNotificationMailPauses, whose writer's Preferences had no pause keys, as #2413's migration left it: its carry
@@ -73,7 +78,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 1, Summary: 1, FollowedCompany: 1));
         (await MatchAsync(user, ads.Top)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -98,7 +103,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, legacy).ShouldBe(new Mails(0, 0, 0));
         MailsTo(sender, control).ShouldBe(new Mails(1, 1, 1));
@@ -124,7 +129,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, withdrawn).ShouldBe(new Mails(0, 0, 0));
         MailsTo(sender, control).ShouldBe(new Mails(1, 1, 1));
@@ -158,7 +163,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 0, Summary: 0, FollowedCompany: 1));
         MailsTo(sender, control).ShouldBe(new Mails(1, 1, 1));
@@ -175,14 +180,14 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var ads = await SeedAdsAsync(at, user);
         var whilePaused = Substitute.For<IEmailSender>();
         await RunMatchingAsync(at, whilePaused);
-        await RunDigestAsync(at, whilePaused);
+        await RunReportAsync(at, whilePaused);
         MailsTo(whilePaused, user).ShouldBe(new Mails(0, 0, 0));
 
         var later = Occurrence(at + TopMatchMailDispatcher.DirectMailWindow + TimeSpan.FromDays(1));
         await SwitchAsync(user, later, (seeker, clock) => seeker.UpdateNotificationMailConsent(enabled: true, clock));
         var afterLift = Substitute.For<IEmailSender>();
         await RunMatchingAsync(later, afterLift);
-        await RunDigestAsync(later, afterLift);
+        await RunReportAsync(later, afterLift);
 
         MailsTo(afterLift, user).ShouldBe(new Mails(TopMatch: 0, Summary: 1, FollowedCompany: 1));
         (await MatchAsync(user, ads.Strong)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -202,7 +207,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 1, Summary: 0, FollowedCompany: 0));
         (await MatchAsync(user, ads.Top)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -221,7 +226,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 0, Summary: 1, FollowedCompany: 0));
         var top = await MatchAsync(user, ads.Top);
@@ -245,7 +250,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         var sender = Substitute.For<IEmailSender>();
 
         await RunMatchingAsync(at, sender);
-        await RunDigestAsync(at, sender);
+        await RunReportAsync(at, sender);
 
         MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 0, Summary: 0, FollowedCompany: 1));
         (await HitStatusAsync(user, ads.FollowedCompany)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
@@ -269,36 +274,18 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
             .RunAsync(Ct);
     }
 
-    private async Task RunDigestAsync(DateTimeOffset at, IEmailSender sender)
-    {
-        using var scope = fixture.Services.CreateScope();
-        var sp = scope.ServiceProvider;
-        await new DigestDispatchJob(
-                sp.GetRequiredService<IAppDbContext>(),
-                sender,
-                sp.GetRequiredService<IUserAccountService>(),
-                sp.GetRequiredService<IMatchProfileBuilder>(),
-                sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
-                new FixedClock(at),
-                sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-                NullLogger<DigestDispatchJob>.Instance)
-            .RunAsync(DigestCadence.Weekly, Ct);
-    }
+    private Task<int> RunReportAsync(DateTimeOffset after, IEmailSender sender) =>
+        PeriodicReportRig.RunAsync(fixture, sender, PeriodicReportRig.MondayNightAfter(after), Ct);
 
     private static Mails MailsTo(IEmailSender sender, Recipient recipient)
     {
-        var calls = sender.ReceivedCalls()
-            .Where(call => (string?)call.GetArguments()[0] == recipient.Email)
-            .ToList();
-        var matchMails = calls
-            .Where(call => call.GetMethodInfo().Name == nameof(IEmailSender.SendMatchNotificationEmailAsync))
-            .Select(call => (MatchNotificationEmail)call.GetArguments()[1]!)
-            .ToList();
+        var reports = PeriodicReportRig.ReportsTo(sender, recipient.Email);
         return new Mails(
-            matchMails.Count(mail => mail.Kind == MatchNotificationKind.Direct),
-            matchMails.Count(mail => mail.Kind == MatchNotificationKind.Digest),
-            calls.Count(call =>
-                call.GetMethodInfo().Name == nameof(IEmailSender.SendFollowedCompanyNotificationEmailAsync)));
+            sender.ReceivedCalls().Count(call =>
+                call.GetMethodInfo().Name == nameof(IEmailSender.SendMatchNotificationEmailAsync)
+                && (string?)call.GetArguments()[0] == recipient.Email),
+            reports.Count(report => report.Matches is not null),
+            reports.Count(report => report.FollowedCompanies is not null));
     }
 
     // ─────────────────────────── Seeding ───────────────────────────

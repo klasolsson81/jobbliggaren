@@ -71,7 +71,7 @@ const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
 const SAVE_FAILED = "Ändringen kunde inte sparas. Försök igen.";
 const NETWORK = "Kunde inte nå servern. Kontrollera din nätverksanslutning.";
 const CADENCE_HINT =
-  "Gäller sammanfattningen och mejlen om företag du följer. De kommer på morgonen, varje dag eller på måndagar.";
+  "Gäller rapporten, inte toppmatchningar. Finns det något nytt kommer den varje natt eller natten till måndag.";
 
 type Profile = Parameters<typeof persistedNoticesFromProfile>[0];
 
@@ -138,7 +138,7 @@ function railItem(label: string): HTMLElement {
 const matchingSwitch = () => screen.getByRole("switch", { name: "Bevaka nya annonser åt mig" });
 const mailSwitch = () => screen.getByRole("switch", { name: "Få e-postnotiser" });
 const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar via e-post" });
-const summarySwitch = () => screen.getByRole("switch", { name: "Sammanfattning via e-post" });
+const summarySwitch = () => screen.getByRole("switch", { name: "Matchningar i rapporten" });
 const cadenceGroup = () => screen.queryByRole("radiogroup", { name: "Hur ofta" });
 const daily = () => within(cadenceGroup()!).getByRole("radio", { name: "Dagligen" });
 const saveButton = () => screen.getByRole("button", { name: /^(Spara dina val|Sparar…)$/ });
@@ -294,7 +294,7 @@ describe("Bevakning och e-post — the step", () => {
 describe("Bevakning och e-post — the rail and Granska mirror the step", () => {
   const M = "Bevaka nya annonser åt mig";
   const E = "Få e-postnotiser";
-  const TYPES = ["Toppmatchningar via e-post", "Sammanfattning via e-post"] as const;
+  const TYPES = ["Toppmatchningar via e-post", "Matchningar i rapporten"] as const;
 
   it.each([
     { profile: {}, meta: "Båda av", chips: [`${M}: Av`, `${E}: Av`] },
@@ -541,7 +541,7 @@ describe("Bevakning och e-post — a save that is not confirmed whole", () => {
     await choose(user, matchingSwitch, mailSwitch, topSwitch, summarySwitch, daily);
     await save(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Sammanfattning via e-post” och ”Hur ofta”.",
+      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Matchningar i rapporten” och ”Hur ofta”.",
     );
     expect(calls).toEqual(["preferences"]);
   });

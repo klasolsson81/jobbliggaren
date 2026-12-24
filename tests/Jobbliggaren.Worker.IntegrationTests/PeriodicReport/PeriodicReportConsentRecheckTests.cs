@@ -1,7 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
-using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
-using Jobbliggaren.Application.Matching.Jobs.DigestDispatch;
+using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
@@ -14,17 +13,15 @@ using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 using NSubstitute;
 using Shouldly;
 
-namespace Jobbliggaren.Worker.IntegrationTests.Matching;
+namespace Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 
 /// <summary>
-/// ADR 0146 — <see cref="DigestDispatchJob"/> reads each pass's consent again before it claims a
-/// user's rows, and the follow pass also before it builds a CV-derived profile, against REAL
-/// Postgres. The due set is read once at the start of a pass, so a consent that ends after it must
+/// ADR 0146 — <see cref="PeriodicReportJob"/> reads each section's gate again before it claims a
+/// user's rows, and the followed companies' section also before it builds a CV-derived profile, against REAL
+/// Postgres. The recipients are read once at the start of a run, so a consent that ends after it must
 /// still stop that user: no claim, no email, the rows left Pending.
 /// <para>
 /// The consent is ended by the aggregate's own methods in a context of their own: a withdrawal, or
@@ -34,7 +31,7 @@ namespace Jobbliggaren.Worker.IntegrationTests.Matching;
 /// </para>
 /// </summary>
 [Collection("Worker")]
-public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
+public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture) : IAsyncLifetime
 {
     public enum ConsentEnd
     {
@@ -50,12 +47,16 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
 
     private readonly WorkerTestFixture _fixture = fixture;
 
-    private static readonly DateTimeOffset Now = new(2026, 6, 1, 6, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset Now = PeriodicReportRig.MondayNight;
+
+    public ValueTask InitializeAsync() => PeriodicReportRig.EmptyTheQueueAsync(_fixture);
+
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
 
     [Theory]
     [InlineData(ConsentEnd.Withdrawal)]
     [InlineData(ConsentEnd.SoftDelete)]
-    public async Task RunAsync_MatchPass_WhenConsentEndsAfterTheDueSet_ThatUserIsNeitherClaimedNorEmailed(
+    public async Task RunAsync_Matches_WhenConsentEndsAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
         ConsentEnd end)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -68,8 +69,8 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var pair = new FirstOfThePair(a, b, other => EndConsent(
             other.UserId, end, seeker => seeker.UpdateNotificationConsent(enabled: false, new FixedClock(Now))));
         var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendMatchNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
                 pair.Reached(ci.ArgAt<string>(0));
@@ -79,10 +80,10 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         await RunJobAsync(emailSender, profileBuilder: null, ct);
 
         var (first, other) = pair.Resolved();
-        await emailSender.Received(1).SendMatchNotificationEmailAsync(
-            first.Email, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendMatchNotificationEmailAsync(
-            other.Email, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.Received(1).SendPeriodicReportEmailAsync(
+            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await MatchStatusAsync(first.UserId, adId, ct)).ShouldBe(NotificationStatus.Sent);
         (await MatchStatusAsync(other.UserId, adId, ct)).ShouldBe(NotificationStatus.Pending);
 
@@ -100,12 +101,10 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         }
     }
 
-    // The consent ends inside the follow pass, after its due-set query. Ending it during the match
-    // pass would take the user out of the follow due set before the pass began.
     [Theory]
     [InlineData(ConsentEnd.Withdrawal)]
     [InlineData(ConsentEnd.SoftDelete)]
-    public async Task RunAsync_FollowPass_WhenConsentEndsAfterTheDueSet_ThatUserIsNeitherClaimedNorEmailed(
+    public async Task RunAsync_FollowedCompanies_WhenConsentEndsAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
         ConsentEnd end)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -119,8 +118,8 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
             end,
             seeker => seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now))));
         var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendFollowedCompanyNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>())
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
                 pair.Reached(ci.ArgAt<string>(0));
@@ -130,10 +129,10 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         await RunJobAsync(emailSender, profileBuilder: null, ct);
 
         var (first, other) = pair.Resolved();
-        await emailSender.Received(1).SendFollowedCompanyNotificationEmailAsync(
-            first.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendFollowedCompanyNotificationEmailAsync(
-            other.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.Received(1).SendPeriodicReportEmailAsync(
+            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(first == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
         (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
 
@@ -151,11 +150,11 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         }
     }
 
-    // An OnlyMatched watch makes the follow pass build the user's CV-derived profile to grade the
-    // hits. A withdrawal committed after the due set must stop that user before the build, not only
+    // An OnlyMatched watch makes the section build the user's CV-derived profile to grade the
+    // hits. A withdrawal committed after the recipients are read must stop that user before the build, not only
     // before the claim.
     [Fact]
-    public async Task RunAsync_FollowPass_WhenConsentIsWithdrawnAfterTheDueSet_ThatUsersProfileIsNeverBuilt()
+    public async Task RunAsync_FollowedCompanies_WhenConsentIsWithdrawnAfterTheRecipientsAreRead_ThatUsersProfileIsNeverBuilt()
     {
         var ct = TestContext.Current.CancellationToken;
         var a = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
@@ -178,15 +177,15 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var (first, other) = pair.Resolved();
         profileBuilder.ShouldNotBeNull();
         profileBuilder.BuiltFor.Where(id => id == a.UserId || id == b.UserId).ShouldBe([first.UserId]);
-        await emailSender.Received(1).SendFollowedCompanyNotificationEmailAsync(
-            first.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendFollowedCompanyNotificationEmailAsync(
-            other.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.Received(1).SendPeriodicReportEmailAsync(
+            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
     [Fact]
-    public async Task RunAsync_FollowPass_WhenConsentIsWithdrawnDuringTheProfileBuild_ThatUserIsNeitherClaimedNorEmailed()
+    public async Task RunAsync_FollowedCompanies_WhenConsentIsWithdrawnDuringTheProfileBuild_ThatUserIsNeitherClaimedNorEmailed()
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
@@ -209,19 +208,19 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
 
         profileBuilder.ShouldNotBeNull();
         profileBuilder.BuiltFor.ShouldContain(seeker.UserId);
-        await emailSender.DidNotReceive().SendFollowedCompanyNotificationEmailAsync(
-            seeker.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            seeker.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(hit, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
         (await ReadSeekerIgnoringTheQueryFilterAsync(seeker.UserId, ct))
             .Preferences.FollowedCompanyNotificationConsentWithdrawnAt.ShouldNotBeNull();
     }
 
     // ADR 0164 (#2107), #2413 (T2) — the check before the claim is the mail gate, so a withdrawal of the e-mail consent or
-    // a pause of the summary committed after the due set stops that user, while the match consent stays standing.
+    // a pause of the summary committed after the recipients are read stops that user, while the match consent stays standing.
     [Theory]
     [InlineData(MatchMailStop.MailConsentWithdrawn)]
     [InlineData(MatchMailStop.SummaryPaused)]
-    public async Task RunAsync_MatchPass_WhenAStopCommitsAfterTheDueSet_ThatUserIsNeitherClaimedNorEmailed(
+    public async Task RunAsync_Matches_WhenAStopCommitsAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
         MatchMailStop stop)
     {
         var ct = TestContext.Current.CancellationToken;
@@ -239,8 +238,8 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
                 seeker.SetMatchSummaryMail(on: false, new FixedClock(Now));
         }));
         var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendMatchNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>())
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
                 pair.Reached(ci.ArgAt<string>(0));
@@ -250,10 +249,10 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         await RunJobAsync(emailSender, profileBuilder: null, ct);
 
         var (first, other) = pair.Resolved();
-        await emailSender.Received(1).SendMatchNotificationEmailAsync(
-            first.Email, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendMatchNotificationEmailAsync(
-            other.Email, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.Received(1).SendPeriodicReportEmailAsync(
+            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await MatchStatusAsync(first.UserId, adId, ct)).ShouldBe(NotificationStatus.Sent);
         (await MatchStatusAsync(other.UserId, adId, ct)).ShouldBe(NotificationStatus.Pending);
 
@@ -267,7 +266,7 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
     }
 
     [Fact]
-    public async Task RunAsync_FollowPass_WhenTheMailConsentIsWithdrawnAfterTheDueSet_ThatUserIsNeitherClaimedNorEmailed()
+    public async Task RunAsync_FollowedCompanies_WhenTheMailConsentIsWithdrawnAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed()
     {
         var ct = TestContext.Current.CancellationToken;
         var a = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
@@ -278,8 +277,8 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var pair = new FirstOfThePair(a, b, other => StopMail(
             other.UserId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, new FixedClock(Now))));
         var emailSender = Substitute.For<IEmailSender>();
-        emailSender.SendFollowedCompanyNotificationEmailAsync(
-                Arg.Any<string>(), Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>())
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
             .Returns(ci =>
             {
                 pair.Reached(ci.ArgAt<string>(0));
@@ -289,10 +288,10 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         await RunJobAsync(emailSender, profileBuilder: null, ct);
 
         var (first, other) = pair.Resolved();
-        await emailSender.Received(1).SendFollowedCompanyNotificationEmailAsync(
-            first.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
-        await emailSender.DidNotReceive().SendFollowedCompanyNotificationEmailAsync(
-            other.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.Received(1).SendPeriodicReportEmailAsync(
+            first.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(first == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
         (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
 
@@ -303,9 +302,9 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
     }
 
     // The profile is CV-derived, so the follow mail gate is read again before it is built, and a withdrawal of the
-    // e-mail consent committed after the due set stops the build.
+    // e-mail consent committed after the recipients are read stops the build.
     [Fact]
-    public async Task RunAsync_FollowPass_WhenTheMailConsentIsWithdrawnAfterTheDueSet_ThatUsersProfileIsNeverBuilt()
+    public async Task RunAsync_FollowedCompanies_WhenTheMailConsentIsWithdrawnAfterTheRecipientsAreRead_ThatUsersProfileIsNeverBuilt()
     {
         var ct = TestContext.Current.CancellationToken;
         var a = await SeedSeekerAsync(matchConsent: false, followConsent: true, ct);
@@ -326,9 +325,56 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var (first, other) = pair.Resolved();
         profileBuilder.ShouldNotBeNull();
         profileBuilder.BuiltFor.Where(id => id == a.UserId || id == b.UserId).ShouldBe([first.UserId]);
-        await emailSender.DidNotReceive().SendFollowedCompanyNotificationEmailAsync(
-            other.Email, Arg.Any<FollowedCompanyNotificationEmail>(), Arg.Any<CancellationToken>());
+        await emailSender.DidNotReceive().SendPeriodicReportEmailAsync(
+            other.Email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
         (await HitStatusAsync(other == a ? hitA : hitB, ct)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
+    }
+
+    // Each section has its own consent (ADR 0211): one that ends stops its own section and never the other one.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_BothSections_WhenOneConsentEndsAfterTheRecipientsAreRead_TheOtherSectionIsStillMailed(
+        bool matchConsentEnds)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var adId = await SeedActiveAdAsync(ct);
+        var a = await SeedSeekerAsync(matchConsent: true, followConsent: true, ct);
+        var b = await SeedSeekerAsync(matchConsent: true, followConsent: true, ct);
+        await SeedStrongPendingMatchAsync(a.UserId, adId, ct);
+        await SeedStrongPendingMatchAsync(b.UserId, adId, ct);
+        var hitA = await SeedFollowHitAsync(a.UserId, onlyMatched: false, ct);
+        var hitB = await SeedFollowHitAsync(b.UserId, onlyMatched: false, ct);
+
+        var pair = new FirstOfThePair(a, b, other => EndConsent(other.UserId, ConsentEnd.Withdrawal, seeker =>
+        {
+            if (matchConsentEnds)
+                seeker.UpdateNotificationConsent(enabled: false, new FixedClock(Now));
+            else
+                seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, new FixedClock(Now));
+        }));
+        var emailSender = Substitute.For<IEmailSender>();
+        emailSender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(ci =>
+            {
+                pair.Reached(ci.ArgAt<string>(0));
+                return Task.CompletedTask;
+            });
+
+        await RunJobAsync(emailSender, profileBuilder: null, ct);
+
+        var (first, other) = pair.Resolved();
+        var whole = PeriodicReportRig.ReportsTo(emailSender, first.Email).ShouldHaveSingleItem();
+        whole.Matches.ShouldNotBeNull();
+        whole.FollowedCompanies.ShouldNotBeNull();
+        var half = PeriodicReportRig.ReportsTo(emailSender, other.Email).ShouldHaveSingleItem();
+        (half.Matches is null).ShouldBe(matchConsentEnds);
+        (half.FollowedCompanies is null).ShouldBe(!matchConsentEnds);
+        (await MatchStatusAsync(other.UserId, adId, ct))
+            .ShouldBe(matchConsentEnds ? NotificationStatus.Pending : NotificationStatus.Sent);
+        (await HitStatusAsync(other == a ? hitA : hitB, ct))
+            .ShouldBe(matchConsentEnds ? FollowedCompanyAdHitStatus.Sent : FollowedCompanyAdHitStatus.Pending);
     }
 
     // ─────────────────────────── SUT ───────────────────────────
@@ -338,20 +384,7 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         Func<IMatchProfileBuilder, IMatchProfileBuilder>? profileBuilder,
         CancellationToken ct)
     {
-        using var scope = _fixture.Services.CreateScope();
-        var sp = scope.ServiceProvider;
-        var realBuilder = sp.GetRequiredService<IMatchProfileBuilder>();
-        var job = new DigestDispatchJob(
-            sp.GetRequiredService<IAppDbContext>(),
-            emailSender,
-            sp.GetRequiredService<IUserAccountService>(),
-            profileBuilder is null ? realBuilder : profileBuilder(realBuilder),
-            sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
-            new FixedClock(Now),
-            sp.GetRequiredService<IOptions<DigestDispatchOptions>>(),
-            sp.GetRequiredService<ILoggerFactory>().CreateLogger<DigestDispatchJob>());
-
-        await job.RunAsync(DigestCadence.Weekly, ct);
+        await PeriodicReportRig.RunAsync(_fixture, emailSender, Now, ct, profileBuilder);
     }
 
     private sealed record Seeker(Guid UserId, string Email);
@@ -447,7 +480,7 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var db = sp.GetRequiredService<AppDbContext>();
         var clock = new FixedClock(Now);
 
-        var email = $"digest-recheck-{Guid.NewGuid():N}@test.local";
+        var email = $"report-recheck-{Guid.NewGuid():N}@test.local";
         var user = new ApplicationUser { UserName = email, Email = email };
         (await userManager.CreateAsync(user)).Succeeded.ShouldBeTrue();
 
@@ -466,7 +499,7 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var jobAd = NewActiveAd($"digest-recheck-{Guid.NewGuid():N}", orgNr: null);
+        var jobAd = NewActiveAd($"report-recheck-{Guid.NewGuid():N}", orgNr: null);
         db.JobAds.Add(jobAd);
         await db.SaveChangesAsync(ct);
         return jobAd.Id;
@@ -491,7 +524,7 @@ public class DigestDispatchJobConsentRecheckTests(WorkerTestFixture fixture)
         var orgNr = "55" + (Math.Abs(Guid.NewGuid().GetHashCode()) % 100000000).ToString(
             "D8", System.Globalization.CultureInfo.InvariantCulture);
 
-        var jobAd = NewActiveAd($"digest-recheck-{Guid.NewGuid():N}", orgNr);
+        var jobAd = NewActiveAd($"report-recheck-{Guid.NewGuid():N}", orgNr);
         db.JobAds.Add(jobAd);
 
         var watch = CompanyWatch.Follow(userId, OrganizationNumber.Create(orgNr).Value, clock).Value;

@@ -31,6 +31,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
     private const string ProfilePath = "/api/v1/me/profile";
     private const string MatchPreferencesPath = "/api/v1/me/match-preferences";
     private const string MailConsentPath = "/api/v1/me/notification-mail-consent";
+    private const string CriterionConsentPath = "/api/v1/me/criterion-ad-mail-consent";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string FeedMatchesPath = "/api/v1/me/notification-feed/matches";
 
@@ -224,6 +225,61 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         added.ShouldBe(
             ["JobSeeker.NotificationMailConsentUpdated", "JobSeeker.TopMatchMailUpdated"],
             ignoreOrder: true);
+    }
+
+    // #1665 — the withdrawal of the Branschbevakning mail consent commits while the e-mail consent's save is held. The
+    // re-run lays only its own consent over the withdrawal, so granting one consent never restores the other.
+    [Fact]
+    public async Task A_criterion_ad_mail_withdrawal_committed_inside_a_mail_consent_save_stands_and_the_mail_consent_still_lands()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(CriterionConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        var granted = await ReadSeekerAsync(userId, ct);
+        granted.Preferences.CriterionAdMailConsentEnabled.ShouldBeTrue();
+        var auditBefore = (await ReadAuditEntriesAsync(granted.Id.Value, ct)).Select(a => a.Id).ToHashSet();
+
+        HttpStatusCode? withdrawalStatus = null;
+        Preferences? rightAfterWithdrawal = null;
+        _factory.JobSeekerSaveRace.Arm(userId, times: 1, async raceCt =>
+        {
+            withdrawalStatus = (await _competitor.PutAsJsonAsync(CriterionConsentPath, new { enabled = false }, raceCt))
+                .StatusCode;
+            rightAfterWithdrawal = (await ReadSeekerAsync(userId, raceCt)).Preferences;
+        });
+        HttpResponseMessage mailConsentSave;
+        try
+        {
+            mailConsentSave = await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct);
+        }
+        finally
+        {
+            _factory.JobSeekerSaveRace.Disarm();
+        }
+
+        _factory.JobSeekerSaveRace.Fired.ShouldBe(1);
+        withdrawalStatus.ShouldBe(HttpStatusCode.NoContent);
+        mailConsentSave.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        rightAfterWithdrawal.ShouldNotBeNull();
+        rightAfterWithdrawal.CriterionAdMailConsentWithdrawnAt.ShouldNotBeNull();
+
+        var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
+        stored.NotificationMailConsentEnabled.ShouldBeTrue();
+        stored.ShouldBe(granted.Preferences with
+        {
+            CriterionAdMailConsentEnabled = false,
+            CriterionAdMailConsentWithdrawnAt = rightAfterWithdrawal.CriterionAdMailConsentWithdrawnAt,
+            NotificationMailConsentEnabled = true,
+            NotificationMailConsentAt = stored.NotificationMailConsentAt,
+        });
+
+        (await ReadAuditEntriesAsync(granted.Id.Value, ct))
+            .Where(a => !auditBefore.Contains(a.Id))
+            .Select(a => a.EventType)
+            .ShouldBe(
+                ["JobSeeker.CriterionAdMailConsentUpdated", "JobSeeker.NotificationMailConsentUpdated"],
+                ignoreOrder: true);
     }
 
     // ADR 0162 (#2130) - the withdrawal of the match consent commits while a bell-switch save is held. The held save is re-run

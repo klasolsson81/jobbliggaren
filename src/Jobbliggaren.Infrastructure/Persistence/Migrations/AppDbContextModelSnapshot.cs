@@ -423,11 +423,22 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("job_ad_id");
 
+                    b.Property<string>("NotificationStatus")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Withheld")
+                        .HasColumnName("notification_status");
+
                     b.Property<bool>("ReadInNotificationFeed")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("read_in_notification_feed");
+
+                    b.Property<DateTimeOffset?>("SentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("sent_at");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -2511,6 +2522,12 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("JobSeekerId");
 
                             b1.Property<bool>("BackgroundMatchNotificationsEnabled");
+
+                            b1.Property<DateTimeOffset?>("CriterionAdMailConsentAt");
+
+                            b1.Property<bool>("CriterionAdMailConsentEnabled");
+
+                            b1.Property<DateTimeOffset?>("CriterionAdMailConsentWithdrawnAt");
 
                             b1.Property<int>("DigestCadence");
 

@@ -4,6 +4,7 @@ using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Review;
+using Jobbliggaren.Infrastructure.TextAnalysis;
 using NSubstitute;
 using Shouldly;
 using static Jobbliggaren.Application.UnitTests.Resumes.Review.CvReviewFixtures;
@@ -58,11 +59,11 @@ public class C7SpellingRuleTests
     }
 
     // ===============================================================
-    // (a) 2+ distinct misspellings → Warn, quotes the first, note carries the count, never Fail
+    // (a) 2+ distinct misspellings → Warn, quotes each of them, note carries the count, never Fail
     // ===============================================================
 
     [Fact]
-    public async Task C7_ShouldWarnCitingTheFirstMisspelling_WhenDistinctCountReachesTheThreshold()
+    public async Task C7_ShouldWarnCitingEachMisspelling_WhenDistinctCountReachesTheThreshold()
     {
         // Exactly 2 distinct lowercase misspellings → 2 >= warnFrom(2) → Warn.
         var resume = Resume(profile: "Jag har erfarenhet av stavfle och felstav i arbetet.");
@@ -71,11 +72,38 @@ public class C7SpellingRuleTests
         var c7 = await C7Async(checker, resume);
 
         c7.Verdict.ShouldBe(CriterionVerdict.Warn);
-        var span = c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>();
-        span.Span.Quote.ShouldBe("stavfle", "C7 quotes the FIRST distinct misspelling in prose order.");
-        span.Note.ShouldNotBeNull();
-        // The note carries the distinct-misspelling count ("2 möjliga stavfel ...").
-        span.Note!.ShouldContain("2");
+        // Every word is quoted, in prose order, and the note leads the list once (#2099).
+        Quotes(c7).ShouldBe(["stavfle", "felstav"]);
+        Notes(c7).ShouldBe(["2 möjliga stavfel. Kontrollera stavningen mot ordlistan.", null]);
+    }
+
+    [Fact]
+    public async Task C7_ShouldCiteARepeatedMisspellingOnce_AtItsOwnWordNotInsideAnother()
+    {
+        // "arbt" also stands inside "arbtade": the span points at the standalone word.
+        const string profile = "Jag arbtade med arbt och Arbt och arbt.";
+        var c7 = await C7Async(CheckerRejecting("arbtade", "arbt"), Resume(profile: profile));
+
+        var spans = c7.Evidence.Cast<TextSpanEvidence>().Select(e => e.Span).ToList();
+        spans.Select(s => (s.Start, s.Quote)).ShouldBe(
+            [(profile.IndexOf("arbtade", StringComparison.Ordinal), "arbtade"),
+             (profile.IndexOf(" arbt ", StringComparison.Ordinal) + 1, "arbt")]);
+    }
+
+    [Theory]
+    [InlineData(10, 10, "10 möjliga stavfel. Kontrollera stavningen mot ordlistan.")]
+    [InlineData(12, 10, "12 möjliga stavfel. De 10 första visas här. Kontrollera stavningen mot ordlistan.")]
+    public async Task C7_ShouldSayHowManyAreShown_WhenTheListIsCut(int found, int shown, string note)
+    {
+        var words = Enumerable.Range(0, found).Select(i => $"felord{(char)('a' + i)}").ToArray();
+        var resume = Resume(profile: $"Jag har {string.Join(' ', words)} i arbetet.");
+
+        var c7 = await C7Async(CheckerRejecting(words), resume);
+
+        c7.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Quotes(c7).ShouldBe(words.Take(shown));
+        Notes(c7)[0].ShouldBe(note);
+        Notes(c7).Skip(1).ShouldAllBe(n => n == null);
     }
 
     [Fact]
@@ -125,8 +153,8 @@ public class C7SpellingRuleTests
         var c7 = await C7Async(CheckerRejecting("stavfle", "skrivfle"), resume, rubric);
 
         c7.Verdict.ShouldBe(CriterionVerdict.Pass);
-        c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>()
-            .Note.ShouldBe("2 möjliga stavfel, gränsen är 3.");
+        Quotes(c7).ShouldBe(["stavfle", "skrivfle"]);
+        Notes(c7).ShouldBe(["2 möjliga stavfel, gränsen är 3.", null]);
     }
 
     [Fact]
@@ -248,8 +276,79 @@ public class C7SpellingRuleTests
         var c7 = await C7Async(checker, resume);
 
         c7.Verdict.ShouldBe(CriterionVerdict.Warn);
-        var quote = c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>().Span.Quote;
-        quote.ShouldNotBeNullOrEmpty();
-        quote.ShouldAllBe(ch => char.IsLetter(ch), "the cited token is letters only — never a digit run.");
+        Quotes(c7).Count.ShouldBe(2);
+        Quotes(c7).ShouldAllBe(q => q.Length > 0 && q.All(char.IsLetter),
+            "every cited token is letters only — never a digit run.");
+    }
+
+    // ===============================================================
+    // (i) Swedish compounds, on the real sv_SE dictionary (#2100)
+    // ===============================================================
+
+    [Fact]
+    public async Task C7_ShouldFlagOnlyTheTypos_WhenTheTextAlsoHoldsCompoundsTheDictionaryCannotBuild()
+    {
+        var resume = Resume(profile: "Jag levererar produktionsredo och affärsnära lösningar med god erfarehet av utvekling.");
+
+        var c7 = await C7Async(new HunspellSpellChecker(), resume);
+
+        c7.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Quotes(c7).ShouldBe(["erfarehet", "utvekling"]);
+    }
+
+    [Theory]
+    // A hyphenated word: the loanword part is allowlisted, the other part is a dictionary word.
+    [InlineData("backend-utvecklare")]
+    [InlineData("frontend-utveckling")]
+    [InlineData("devops-ingenjör")]
+    // The same kind of word written together.
+    [InlineData("backendutvecklare")]
+    [InlineData("frontendutvecklare")]
+    [InlineData("scrumteam")]
+    [InlineData("devopsmiljö")]
+    public async Task C7_ShouldNotFlagAWord_BuiltOnAnAllowlistedWordAndAKnownOne(string word)
+    {
+        var checker = new HunspellSpellChecker();
+        checker.Check(word, TextLanguage.Swedish).ShouldBeFalse(
+            "the dictionary rejects it, because it does not hold the loanword.");
+
+        var c7 = await C7Async(checker, Resume(profile: $"Jag arbetar som {word} i ett litet lag."));
+
+        c7.Verdict.ShouldBe(CriterionVerdict.Pass);
+        c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<StructuralEvidence>();
+    }
+
+    [Theory]
+    [InlineData("backend-utveklare")] // a slip in the dictionary part
+    [InlineData("bakend-utvecklare")] // a slip in the allowlisted part
+    [InlineData("backendutveklare")]
+    [InlineData("bakendutvecklare")]
+    [InlineData("backendoch")] // two words run together
+    public async Task C7_ShouldStillFlagASlip_InAWordBuiltOnAnAllowlistedWord(string word)
+    {
+        var c7 = await C7Async(
+            new HunspellSpellChecker(), Resume(profile: $"Jag arbetar som {word} i ett litet lag."));
+
+        Quotes(c7).ShouldBe([word]);
+    }
+
+    private static List<string> Quotes(CvCriterionVerdict verdict) =>
+        verdict.Evidence.Select(e => e.ShouldBeOfType<TextSpanEvidence>().Span.Quote).ToList();
+
+    private static List<string?> Notes(CvCriterionVerdict verdict) =>
+        verdict.Evidence.Select(e => e.ShouldBeOfType<TextSpanEvidence>().Note).ToList();
+
+    [Fact]
+    public async Task C7_StaysFast_OnAVeryLongRunOfLetters()
+    {
+        // CV text is user input: a run of letters far longer than any word is cited as it stands,
+        // and is not split at each of its letters to look for an allowlisted beginning.
+        var run = new string('å', 100_000);
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+
+        var c7 = await C7Async(CheckerRejecting(run), Resume(profile: $"Jag arbetar med {run} varje dag."));
+
+        stopwatch.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(10));
+        c7.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>().Span.Quote.ShouldBe(run);
     }
 }

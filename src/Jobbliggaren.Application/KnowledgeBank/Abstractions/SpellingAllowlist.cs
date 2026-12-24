@@ -14,8 +14,9 @@ namespace Jobbliggaren.Application.KnowledgeBank.Abstractions;
 /// compared <see cref="StringComparer.OrdinalIgnoreCase"/> so a precomposed "å" matches a
 /// combining-ring "å" and casing never matters (the Swedish å/ä/ö have unambiguous 1:1 case
 /// maps, so ordinal-ignore-case is culture-safe — CTO-bind PR-6 D-D). Whole-token only — a
-/// caller checks a full word, never a substring (so "java" never suppresses the misspelling
-/// "javaa").
+/// caller checks a full word, or the full first part of a compound whose rest is a word of its own
+/// ("backend" in "backendutvecklare", #2100), never a loose substring (so "java" never suppresses
+/// the misspelling "javaa").
 /// </para>
 /// </summary>
 public sealed class SpellingAllowlist

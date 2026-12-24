@@ -60,7 +60,8 @@ internal sealed record CriterionEvaluationContext(
 
     public CvReviewSourceKind Source => Review.Source;
 
-    /// <summary>PII-safe scan outcome (B4) — real for staging, guaranteed-clean for canonical.</summary>
+    /// <summary>PII-safe scan outcome (B4): the gate's outcome for staging, the clean outcome of
+    /// the save guard for canonical. It says what a scan found, never that none exists.</summary>
     public PersonnummerScanOutcome Personnummer => Review.Personnummer;
 
     /// <summary>Source filename (B8) — null on the canonical arm until PR-9's Form C.</summary>

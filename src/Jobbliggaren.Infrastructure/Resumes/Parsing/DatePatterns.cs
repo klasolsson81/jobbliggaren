@@ -222,9 +222,10 @@ internal static partial class DatePatterns
     public static partial Regex Year();
 
     /// <summary>
-    /// Replaces every date range and bare year in <paramref name="text"/> with a space, so a
-    /// downstream digit test cannot mistake an employment date for a quantified result (#487).
-    /// Ranges are masked before bare years so a range's inner years are consumed with the range.
+    /// Replaces every date in <paramref name="text"/> with a space, so a downstream digit test cannot
+    /// mistake an employment date for a quantified result (#487): ranges, whole lone points
+    /// ("03/2021", #2355) and bare years, except a number that reads as a quantity ("2000 kunder",
+    /// #2095). <see cref="DateMask"/> owns the lone points and the quantity rule.
     ///
     /// <para>Masking is a LINE/MASK question, never a VALUE one — nothing here is stored — so it
     /// reads the ROW grammar, the same one <see cref="StripTrailingDate"/> reads (ADR 0136). Before
@@ -236,7 +237,7 @@ internal static partial class DatePatterns
     /// <c>DateRangeYearFirstCharacterisationTests.StripDates_MasksASlashRangeInsideProse</c>.</para>
     /// </summary>
     public static string StripDates(string text) =>
-        Year().Replace(DateRowRange().Replace(text, " "), " ");
+        DateMask.Apply(text, DateRowRange(), Year());
 
     /// <summary>
     /// Removes a TRAILING date range or bare year from <paramref name="line"/>, together with the

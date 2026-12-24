@@ -972,6 +972,19 @@ The proposal-rule digest (`ProposableOccupationsTests.TheRule_IsTheRecordedOne`)
 
 A change of the list is security-auditor's to review. No run is allowed by this section.
 
+## Amendment 2026-12-24 (#2365) — "Brukarspecialist" is never proposed from a CV
+
+Additive. It adds one name to the list of the Amendment above and changes no rule.
+
+**Klas's answer.** The question was: "Ska vi sluta föreslå Brukarspecialist från ett CV?". He answered on 2026-12-24, word for word: **"Ja, sluta föreslå det"**. (In English: "Shall we stop proposing Brukarspecialist from a CV?" — "Yes, stop proposing it.")
+
+- **Why.** The occupation is usually described as building on the holder's own experience of mental ill-health, so a preselected proposal, stored with the name it matched, can reveal health (GDPR Art. 9(1)). The description is that of the press and of job adverts; no definition from Arbetsförmedlingen was found. The list has a reason of its own for it, `health`.
+- **It is one occupation, not a rule for every occupation that touches health.** Working in health care says nothing about the holder's own health. In the same exchange Klas was told that Modersmålslärare, Modersmålspedagog and Eurytmist are still proposed.
+- **Its group stays open.** JobTech files it under Skötare, and "Skötare (inom psykiatrisk vård)", Skötarstuderande, Mentalskötare, Psykvårdare and Överskötare still give that group. JobTech files no job title under Brukarspecialist, so the list gets no word.
+- **Measured.** Over the 12 377 distinct names and words of the taxonomy, this one changed and no other. Titles built on it change with it, such as "Brukarspecialist i psykiatrin".
+- **The name of the class.** `OccupationsThatTellAnAffiliation` is now `NeverProposedOccupations`, because health is no affiliation.
+- **The boundary.** The proposal-rule digest has moved, which declares the occupation boundary. The keys are still five. No run is allowed by this section.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

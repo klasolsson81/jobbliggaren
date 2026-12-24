@@ -9,7 +9,8 @@ import { ReloadedAfterUpdateNotice } from "@/components/site/reloaded-after-upda
 /**
  * Layout for the anonymous job-ad surface (ADR 0165, ADR 0176): the public job page and its states, which `proxy.ts`
  * rewrites a cookieless `/jobb/<uuid>` into (a direct request for `/publik/**` is a 404), and the public catalogue at
- * `/lediga-jobb`, which is a URL of its own.
+ * `/lediga-jobb`, which is a URL of its own. The page of job market figures at `/insikter` (#2485) is here for the same
+ * contract: an anonymous page read from the API on every request, whose outage must be a real 5xx.
  *
  * The `(marketing-inner)` frame, so a visitor from a search result or a shared link is never outside the site's
  * frame. Each page owns its `<main id="main">`, which the header's skip link points at.

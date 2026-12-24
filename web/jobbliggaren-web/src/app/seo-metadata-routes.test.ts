@@ -3,6 +3,7 @@ import { SITE_URL } from "@/lib/site-url";
 import robots from "./robots";
 import { marketingSitemapLocs } from "@/lib/seo/marketing-sitemap";
 import { publicCatalogueUrl } from "@/lib/job-ads/public-catalogue-url";
+import { insightsUrl } from "@/lib/insights/insights-urls";
 import { publicJuniorUrl } from "@/lib/job-ads/junior-it-params";
 import { urlsetXml } from "@/lib/seo/sitemap-xml";
 import { PROTECTED_PREFIXES } from "@/lib/auth/protected-routes";
@@ -128,6 +129,9 @@ describe("robots.ts", () => {
     // Other public marketing pages are unaffected; the demo subtree is blocked.
     expect(crawlable("/om")).toBe(true);
     expect(crawlable("/gast/jobb")).toBe(false);
+    // A CSV file's noindex header is only read where the file may be fetched.
+    expect(crawlable("/insikter")).toBe(true);
+    expect(crawlable("/insikter/nya-annonser-per-vecka.csv")).toBe(true);
   });
 
   it("crawls the public job page at /jobb/<uuid> with or without a query, and nothing else under /jobb", () => {
@@ -168,17 +172,23 @@ describe("the sitemap's marketing part", () => {
       `${SITE_URL}/cv-granskning`,
       `${SITE_URL}/lediga-jobb`,
       `${SITE_URL}/junior`,
+      `${SITE_URL}/insikter`,
     ]);
   });
 
   it("lists the catalogue's first page at exactly its canonical, and no other catalogue page (ADR 0176 F8)", () => {
-    expect(urls.at(-2)).toBe(publicCatalogueUrl(1));
+    expect(urls.at(-3)).toBe(publicCatalogueUrl(1));
     expect(urls.filter((u) => u.includes("sida="))).toEqual([]);
   });
 
   it("lists the junior list's indexable view at exactly its canonical, and no other view (ADR 0166, the Amendment 2026-11-22)", () => {
-    expect(urls.at(-1)).toBe(publicJuniorUrl());
+    expect(urls.at(-2)).toBe(publicJuniorUrl());
     expect(urls.filter((u) => u.includes("/junior?"))).toEqual([]);
+  });
+
+  it("lists the page of job market figures, and none of its CSV files (#2485)", () => {
+    expect(urls.at(-1)).toBe(insightsUrl());
+    expect(urls.filter((u) => u.endsWith(".csv"))).toEqual([]);
   });
 
   it("never lists an authed app route or the /gast demo", () => {

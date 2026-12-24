@@ -1,5 +1,6 @@
 import { absoluteUrl } from "@/lib/site-url";
 import { publicCatalogueUrl } from "@/lib/job-ads/public-catalogue-url";
+import { insightsUrl } from "@/lib/insights/insights-urls";
 import { publicJuniorUrl } from "@/lib/job-ads/junior-it-params";
 
 /**
@@ -27,10 +28,10 @@ export const MARKETING_PATHS = [
 
 /**
  * The pages part's locations: the marketing pages in the order above, then the public catalogue's first page (ADR 0176
- * F8) and the junior IT list's indexable view (ADR 0166, the Amendment 2026-11-22), each built by the same function as
- * that page's canonical. No other page of either list is listed: a later page is a position in a moving list, not a
+ * F8) and the junior IT list's indexable view (ADR 0166, the Amendment 2026-11-22), and the page of job market
+ * figures (#2485), each built by the same function as that page's canonical. No other page of either list is listed: a later page is a position in a moving list, not a
  * document.
  */
 export function marketingSitemapLocs(): string[] {
-  return [...MARKETING_PATHS.map((path) => absoluteUrl(path)), publicCatalogueUrl(1), publicJuniorUrl()];
+  return [...MARKETING_PATHS.map((path) => absoluteUrl(path)), publicCatalogueUrl(1), publicJuniorUrl(), insightsUrl()];
 }

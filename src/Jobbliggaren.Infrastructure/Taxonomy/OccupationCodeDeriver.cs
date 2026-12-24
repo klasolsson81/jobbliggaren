@@ -277,12 +277,12 @@ internal sealed class OccupationCodeDeriver(
     }
 
     // A proposal is preselected, so a word grounds one only where it reaches a single group, is not refused in
-    // the artefact, is not filed under a name that says no trade (#2369), and tells no affiliation (#2365).
+    // the artefact, is not filed under a name that says no trade (#2369), and is not listed (#2365).
     internal static bool GroundsAProposal(OccupationWordEntry word) =>
         !word.Refused
         && word.Groups.Count == 1
         && !word.Names.Any(name => RoleNamesWithoutATrade.Contains(name.NameLabel))
-        && !OccupationsThatTellAnAffiliation.Contains(word.Word);
+        && !NeverProposedOccupations.Contains(word.Word);
 
     // #2367: a shared stem is not enough. The title must hold every lexeme of one head of the name, so
     // a title that shares only a qualifier ("..., social inriktning") or the last part of a compound
@@ -362,14 +362,14 @@ internal sealed class OccupationCodeDeriver(
         // "Kantor/Kyrkomusiker/Ombudsman" is "Kantor/Kyrkomusiker" once the ombudsman is taken out. The name
         // still counts in the group-spread below, so leaving it out changes no other title's proposals.
         var citable = entries
-            .Where(e => !OccupationsThatTellAnAffiliation.Contains(e.OccupationNameLabel))
+            .Where(e => !NeverProposedOccupations.Contains(e.OccupationNameLabel))
             .ToList();
 
         // The titles that are taken out whole: what is listed, and every name of a group that is never proposed.
         var leftOut = contents.Names
             .Select(name => (Title: name.NameLabel, LeftOut: ProposableOccupations.NeverProposedGroups.Contains(name.GroupConceptId)))
             .Concat(contents.Words.Values.Select(word => (Title: word.Word, LeftOut: false)))
-            .Concat(OccupationsThatTellAnAffiliation.Titles.Select(title => (Title: title, LeftOut: true)))
+            .Concat(NeverProposedOccupations.Titles.Select(title => (Title: title, LeftOut: true)))
             .GroupBy(title => LeftOutKeyOf(title.Title), title => title.LeftOut, StringComparer.Ordinal)
             .ToFrozenDictionary(title => title.Key, title => title.Any(isLeftOut => isLeftOut), StringComparer.Ordinal);
 

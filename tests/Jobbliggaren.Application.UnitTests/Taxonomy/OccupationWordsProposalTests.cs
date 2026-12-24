@@ -116,7 +116,7 @@ public sealed class OccupationWordsProposalTests
     {
         var failures = new List<string>();
         // Every name of a never-proposed group is taken out before the words are read
-        // (OccupationsThatTellAnAffiliationTests).
+        // (NeverProposedOccupationsTests).
         var proposable = (await WordsAsync()).Values
             .Where(OccupationCodeDeriver.GroundsAProposal)
             .Where(w => !w.Names.Any(n => n.NameLabel == w.Word

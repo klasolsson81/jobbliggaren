@@ -7,16 +7,16 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Taxonomy;
 
 /// <summary>
-/// #2365: a CV proposes no occupation that can reveal faith, a political opinion or union membership, over the
-/// real snapshot. Klas, 2026-12-24. The titles are ordinary ones, never a user's.
+/// #2365: a CV proposes no occupation that can reveal faith, a political opinion, union membership or health, over
+/// the real snapshot. Klas, 2026-12-24. The titles are ordinary ones, never a user's.
 /// </summary>
-public sealed class OccupationsThatTellAnAffiliationTests
+public sealed class NeverProposedOccupationsTests
 {
     private const string Beside = "Lokalvårdare";
 
     private static readonly Lazy<JsonElement> File = new(() =>
     {
-        using var stream = typeof(OccupationsThatTellAnAffiliation).Assembly
+        using var stream = typeof(NeverProposedOccupations).Assembly
             .GetManifestResourceStream("Jobbliggaren.Application.JobAds.never-proposed-occupations.v30.json")!;
         return JsonDocument.Parse(stream).RootElement;
     });
@@ -31,7 +31,7 @@ public sealed class OccupationsThatTellAnAffiliationTests
     public async Task NoListedOccupation_ProposesAnything_InAnyFormATitleIsWrittenIn()
     {
         var titles = await NeverProposedAsync();
-        titles.Count.ShouldBeGreaterThan(OccupationsThatTellAnAffiliation.Titles.Count);
+        titles.Count.ShouldBeGreaterThan(NeverProposedOccupations.Titles.Count);
         var form = Artefact("Jobbliggaren.Infrastructure.Taxonomy.occupation-title-form.v1.json");
         var openers = Strings(form, "qualifierOpeners");
         var modifiers = Strings(form, "leadingModifiers");
@@ -98,17 +98,19 @@ public sealed class OccupationsThatTellAnAffiliationTests
     [InlineData("Kyrkvaktmästare i Exempel församling")]
     [InlineData("Riksdagsledamot för Exempelpartiet")]
     [InlineData("Förbundsordförande i Exempelförbundet")]
+    [InlineData("Brukarspecialist inom psykiatrisk vård")]
+    [InlineData("Ansvarig brukarspecialist")]
     public async Task ATitleThatHoldsAListedOne_ProposesNothing(string title) =>
         (await ProposedAsync(title)).ShouldBeEmpty();
 
     [Fact]
     public async Task AListedName_IsNeverCited_WhateverStandsBesideIt()
     {
-        foreach (var title in OccupationsThatTellAnAffiliation.Titles)
+        foreach (var title in NeverProposedOccupations.Titles)
         {
             string[] forms = [$"{title} och {Beside}", $"{Beside} och {title}", $"{title} i Exempelorten", $"Ansvarig {title}"];
             foreach (var written in forms)
-                (await ProposedAsync(written)).ShouldAllBe(c => !OccupationsThatTellAnAffiliation.Contains(c.MatchedOn), written);
+                (await ProposedAsync(written)).ShouldAllBe(c => !NeverProposedOccupations.Contains(c.MatchedOn), written);
         }
     }
 
@@ -117,8 +119,8 @@ public sealed class OccupationsThatTellAnAffiliationTests
     public async Task ANeutralNameInTheSameGroup_IsStillProposed()
     {
         var names = (await SnapshotOccupations.Index.GetAsync(Ct)).Names;
-        var open = names.Where(n => OccupationsThatTellAnAffiliation.Contains(n.NameLabel)).Select(n => n.GroupConceptId).ToHashSet();
-        var neutral = names.Where(n => open.Contains(n.GroupConceptId) && !OccupationsThatTellAnAffiliation.Contains(n.NameLabel)).ToList();
+        var open = names.Where(n => NeverProposedOccupations.Contains(n.NameLabel)).Select(n => n.GroupConceptId).ToHashSet();
+        var neutral = names.Where(n => open.Contains(n.GroupConceptId) && !NeverProposedOccupations.Contains(n.NameLabel)).ToList();
         neutral.Select(n => n.GroupConceptId).Distinct().Count().ShouldBe(open.Count);
 
         foreach (var name in neutral)
@@ -126,6 +128,20 @@ public sealed class OccupationsThatTellAnAffiliationTests
             (await ProposedAsync(name.NameLabel)).ShouldContain(
                 c => c.OccupationGroupConceptId == name.GroupConceptId && c.MatchedOn == name.NameLabel, name.NameLabel);
         }
+    }
+
+    // Klas, 2026-12-24: one occupation is left out for health, not its group and not a workplace in health care.
+    [Theory]
+    [InlineData("Skötare (inom psykiatrisk vård)")]
+    [InlineData("Skötarstuderande")]
+    [InlineData("Mentalskötare")]
+    [InlineData("Psykvårdare")]
+    [InlineData("Överskötare")]
+    public async Task ATitleInTheGroupOfBrukarspecialist_IsStillProposed(string title)
+    {
+        var candidate = (await ProposedAsync(title)).ShouldHaveSingleItem();
+        candidate.OccupationGroupConceptId.ShouldBe("7fNG_sve_JWU");
+        candidate.MatchedOn.ShouldBe(title);
     }
 
     // The taxonomy names both. The longer one is an ordinary trade, with or without a qualifier of its own.
@@ -151,8 +167,8 @@ public sealed class OccupationsThatTellAnAffiliationTests
     public async Task TheSearch_StillFindsEveryOne()
     {
         var index = await SnapshotOccupations.Index.GetAsync(Ct);
-        foreach (var name in index.Names.Where(n => OccupationsThatTellAnAffiliation.Contains(n.NameLabel)
-            || OccupationsThatTellAnAffiliation.GroupConceptIds.Contains(n.GroupConceptId)))
+        foreach (var name in index.Names.Where(n => NeverProposedOccupations.Contains(n.NameLabel)
+            || NeverProposedOccupations.GroupConceptIds.Contains(n.GroupConceptId)))
         {
             (await FoundAsync(name.NameLabel)).ShouldContain(name.GroupConceptId, name.NameLabel);
         }
@@ -191,7 +207,7 @@ public sealed class OccupationsThatTellAnAffiliationTests
         foreach (var word in Entries("words").Select(e => e.GetProperty("word").GetString()!))
         {
             index.Words[OccupationWords.KeyOf(word)].Names
-                .ShouldAllBe(name => OccupationsThatTellAnAffiliation.Contains(name.NameLabel), word);
+                .ShouldAllBe(name => NeverProposedOccupations.Contains(name.NameLabel), word);
         }
     }
 
@@ -199,13 +215,13 @@ public sealed class OccupationsThatTellAnAffiliationTests
     [Fact]
     public async Task ANameThatSoundsLikeOne_IsListed()
     {
-        string[] parts = ["kyrk", "församling", "kapellvakt", "trossamfund", "ombudsman", "förbund", "intresseorganisation", "facklig", "parti ", "riksdag", "minister"];
+        string[] parts = ["kyrk", "församling", "kapellvakt", "trossamfund", "ombudsman", "förbund", "intresseorganisation", "facklig", "parti ", "riksdag", "minister", "brukarspecialist"];
         var sounding = (await SnapshotOccupations.Index.GetAsync(Ct)).Names
             .Where(n => parts.Any(part => n.NameLabel.Contains(part, StringComparison.OrdinalIgnoreCase)))
             .ToList();
         sounding.Count.ShouldBeGreaterThan(15);
 
-        sounding.Where(n => !OccupationsThatTellAnAffiliation.Contains(n.NameLabel)
+        sounding.Where(n => !NeverProposedOccupations.Contains(n.NameLabel)
                 && !ProposableOccupations.NeverProposedGroups.Contains(n.GroupConceptId))
             .Select(n => n.NameLabel)
             .ShouldBeEmpty();
@@ -213,7 +229,7 @@ public sealed class OccupationsThatTellAnAffiliationTests
 
     private static async Task<List<string>> NeverProposedAsync() =>
     [
-        .. OccupationsThatTellAnAffiliation.Titles,
+        .. NeverProposedOccupations.Titles,
         .. (await SnapshotOccupations.Index.GetAsync(Ct)).Names
             .Where(n => ProposableOccupations.NeverProposedGroups.Contains(n.GroupConceptId))
             .Select(n => n.NameLabel),

@@ -127,10 +127,11 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
             .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
     }
 
-    // Klas, 2026-12-24: nor is an occupation that places its holder in a congregation, a party or a union. Two
-    // of the three are filed under ordinary groups, so the stored name is what would tell it.
+    // Klas, 2026-12-24: nor is an occupation that places its holder in a congregation, a party or a union, or one that
+    // is usually described as building on the holder's own experience of mental ill-health. Three of the four are
+    // filed under ordinary groups, so the stored name is what would tell it.
     [Fact]
-    public async Task An_occupation_that_tells_an_affiliation_is_not_stored_and_both_searches_still_find_it()
+    public async Task A_listed_occupation_is_not_stored_and_both_searches_still_find_it()
     {
         var ct = TestContext.Current.CancellationToken;
         var client = await SignedInClientAsync(ct);
@@ -140,7 +141,8 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
             "Kyrkvaktmästare — Exempelbolaget AB 2021 – 2024",
             "Riksdagsledamot — Exempelbolaget AB 2018 – 2021",
             "Ombudsman — Exempelbolaget AB 2015 – 2018",
-            "Fordonsmontör — Provfabriken AB 2012 – 2015");
+            "Brukarspecialist — Exempelbolaget AB 2014 – 2015",
+            "Fordonsmontör — Provfabriken AB 2012 – 2014");
 
         (await ReadAsync(client, $"/api/v1/resumes/parsed/{id}/occupations", ct)).EnumerateArray()
             .Select(p => p.GetProperty("conceptId").GetString()).ShouldBe(["shkw_ojo_UL2"]);
@@ -149,6 +151,7 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
         foreach (var (name, group) in new[]
         {
             ("Kyrkvaktmästare", "df9D_e6y_61z"), ("Riksdagsledamot", "qVHD_Hj5_PXh"), ("Ombudsman", "vPP6_rsw_dck"),
+            ("Brukarspecialist", "7fNG_sve_JWU"),
         })
         {
             stored.ShouldNotContain(name);
@@ -161,6 +164,23 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
                 .GetProperty("occupations").EnumerateArray()
                 .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(group, name);
         }
+    }
+
+    // The group stays open to its other titles, and the stored proposal cites the one the CV may be read by.
+    [Fact]
+    public async Task Another_title_in_the_group_of_brukarspecialist_still_gives_the_group()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await SignedInClientAsync(ct);
+
+        var id = await ImportAsync(
+            client, ct, "Brukarspecialist — Exempelbolaget AB 2021 – 2024", "Mentalskötare — Provfabriken AB 2015 – 2021");
+
+        (await ReadAsync(client, $"/api/v1/resumes/parsed/{id}/occupations", ct)).EnumerateArray()
+            .Select(p => p.GetProperty("conceptId").GetString()).ShouldBe(["7fNG_sve_JWU"]);
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("Mentalskötare");
+        stored.ShouldNotContain("Brukarspecialist");
     }
 
     private async Task<HttpClient> SignedInClientAsync(CancellationToken ct)

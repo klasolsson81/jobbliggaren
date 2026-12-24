@@ -7,7 +7,7 @@ namespace Jobbliggaren.Application.Resumes.Common;
 
 /// <summary>
 /// Which occupations may be proposed from a CV. A religious office never is, and neither is an occupation that
-/// can reveal faith, a political opinion or union membership (<see cref="OccupationsThatTellAnAffiliation"/>):
+/// can reveal faith, a political opinion, union membership or health (<see cref="NeverProposedOccupations"/>):
 /// the guide preselects what it proposes, so the proposal would state it for the user (GDPR Art. 9).
 /// Klas decided it on 2026-12-23 and 2026-12-24 (#2365). The user can still look the occupation up and choose it.
 ///
@@ -22,10 +22,10 @@ public static class ProposableOccupations
     /// statement, and read by the deriver to take their titles out whole; everyone else asks <c>MayPropose</c>.</summary>
     public static IReadOnlySet<string> NeverProposedGroups { get; } =
         ReligiousOccupationGroups.ConceptIds
-            .Union(OccupationsThatTellAnAffiliation.GroupConceptIds)
+            .Union(NeverProposedOccupations.GroupConceptIds)
             .ToFrozenSet(StringComparer.Ordinal);
 
-    /// <summary>What the deriver answers now. It cites no name that says no trade and none that tells an affiliation,
+    /// <summary>What the deriver answers now. It cites no name that says no trade and none that is listed,
     /// so the group is all there is to ask about.</summary>
     public static bool MayPropose(OccupationCandidate candidate)
     {
@@ -41,6 +41,6 @@ public static class ProposableOccupations
 
         return !NeverProposedGroups.Contains(stored.ConceptId)
             && !RoleNamesWithoutATrade.Contains(stored.MatchedOn)
-            && !OccupationsThatTellAnAffiliation.Contains(stored.MatchedOn);
+            && !NeverProposedOccupations.Contains(stored.MatchedOn);
     }
 }

@@ -12,8 +12,9 @@ namespace Jobbliggaren.Application.Insights.Queries.GetJobMarketInsightsCsv;
 internal static class JobMarketCsv
 {
     private const string Separator = ";";
-    private const string WholeCountry = "Hela Sverige";
-    private const string NoRegion = "Utan län";
+    // The names the page /insikter uses for the same rows.
+    private const string WholeCountry = "Hela landet";
+    private const string NoRegion = "Inget län angivet";
 
     private static readonly CultureInfo Swedish = CultureInfo.GetCultureInfo("sv-SE");
 

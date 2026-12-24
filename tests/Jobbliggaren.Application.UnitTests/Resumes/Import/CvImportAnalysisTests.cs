@@ -2,6 +2,7 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Import;
+using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
@@ -79,6 +80,6 @@ public class CvImportAnalysisTests
     private ValueTask<CvImportAnalysisResult> AnalyzeAsync() =>
         new CvImportAnalysis(
                 _extractor, _segmenter, _deriver, Substitute.For<ISkillResolver>(),
-                NeverProposedSkillConceptsLoader.Load())
+                NeverProposedSkillConceptsLoader.Load(), CvParsingLexiconFixture.Port())
             .AnalyzeAsync(new byte[] { 1 }, CvFileKind.Pdf, CancellationToken.None);
 }

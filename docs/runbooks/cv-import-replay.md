@@ -71,8 +71,8 @@ The totals of a completed run:
 | `eligible` | What the run set out to read. |
 | `processed`, `skippedNoKey`, `failedOpen`, `failedAnalysis`, `failedTimedOut` | Add up to `eligible`. `failedOpen` is a file that was no longer eligible when its bytes were read, or whose envelope or owner's key did not open. |
 | `personnummerFoundNowCleanAtImport` | Files the import stored as clean in which this release's extraction finds a personnummer. |
-| `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. |
-| `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. |
+| `skillsSection` | `noUsableText`, `notFound`, `degraded`, `readUnresolved`, `readResolved`; they add up to `processed`. They describe the declared Skills section only, never the reserve (ADR 0210). |
+| `skillProposalsEmpty` / `NonEmpty`, `occupationProposalsEmpty` / `NonEmpty` | What the chain proposes now. For skills that includes the reserve, from the first release with ADR 0210. |
 | `occupationTransitions` | Now against the stored occupation proposals: `nonEmptyToEmpty`, and `noParseRow` where the import's parse row is gone. The stored side is behind the never-proposed filter (ADR 0197, Amendment 2026-12-23): it is non-empty only when the stored list holds at least one group that may be proposed. |
 | `skillTransitions` | `nonEmptyToEmpty` and `noParseRow` only (security-auditor's allowance under D6, 2026-12-14). The stored side is behind the never-proposed filter (K3 (A)): it is non-empty only when the stored list holds at least one concept that may be proposed. |
 
@@ -114,9 +114,10 @@ nothing is compared and it goes to Klas (below).
 | G1, a lost section | `noUsableText + notFound + degraded` is above the previous sum plus A | above 34 |
 | G2, lost occupations | `occupationProposalsEmpty` is above the previous value plus A | above 23 |
 | G3, the chain no longer completes | `failedAnalysis + failedTimedOut` is above A | above 0 |
-| G4, lost skill proposals | `skillProposalsEmpty` is above the previous value plus A | not across a boundary |
+| G4, a declared section that no longer resolves | `noUsableText + notFound + degraded + readUnresolved` is above the previous sum plus A | not across a boundary |
+| G5, lost skill proposals | `skillProposalsEmpty` is above the previous value plus A | not across a boundary |
 
-G4 applies only between two lines on the same side of a boundary. A gate that fires is certain: a file that leaves the cohort and a
+G4 and G5 apply only between two lines on the same side of a boundary. A gate that fires is certain: a file that leaves the cohort and a
 file that gains both lower these counts. A gate that does not fire does not prove there was no loss.
 
 **What is not compared across a boundary:** `readUnresolved` and `readResolved` each alone, and `skillProposalsEmpty` and
@@ -127,6 +128,17 @@ boundary, every field compares again.
 
 **Under the filter**, `readResolved` is a Skills section with entries, at least one of which resolves to a concept that may be
 proposed, and `readUnresolved` one with entries, none of which does.
+
+**The reserve** (ADR 0210; ADR 0197, Amendment 2026-12-24 (ADR 0210)). When the declared Skills section resolves no concept, the
+import proposes skills from the text about the user's own work.
+
+- **Before that release,** in a filtered line, a file had skill proposals exactly when its section was `readResolved`, so
+  `skillProposalsEmpty` equals G4's sum. That sum is the baseline G4 compares with.
+- **From that release on,** a file whose proposals all come from the reserve stays `notFound`, `degraded` or `readUnresolved`
+  and counts in `skillProposalsNonEmpty`. Within one line, `skillProposalsNonEmpty − readResolved` is the number of such files.
+- **Why G4 reads the sum:** the reserve can hide a lost reading of the declared section from G0a and G5.
+- **It is no boundary.** The skills members compare across that release as they stand. A rise in `skillProposalsNonEmpty` there
+  is the reserve's effect together with any better reading; a rise in `readResolved` is better reading alone.
 
 **Expected, and no gate:** `notFound` falls and `processed − (noUsableText + notFound + degraded)`, the sections read with entries,
 rises when a release reads more sections.
@@ -188,8 +200,8 @@ Each of these, before anything else is done with the run:
 2. The run left two rows in `audit_log`, `System.CvImportReplayStarted` and `System.CvImportReplayCompleted`, with the run id as
    their aggregate id. A start row without its end row means the process was killed (out of memory, `SIGKILL`), or the end row could
    not be written, in which case the run line says `Failed`; say so in the run log. On `docker stop` the run stops at its next file and writes its end row, if it gets there within the stop's grace period.
-3. Compare with the previous line under "Comparing a line with the one before it", and write each gate's outcome, G0a to G3 and G4
-   where it applies, in the run log's notes. The series never extends any retention: a file its owner deleted, or the retention sweep
+3. Compare with the previous line under "Comparing a line with the one before it", and write each gate's outcome, G0a to G3, and G4 and G5
+   where they apply, in the run log's notes. The series never extends any retention: a file its owner deleted, or the retention sweep
    removed, is simply no longer in the cohort.
 
 ## If the run is refused or fails

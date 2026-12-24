@@ -18,7 +18,8 @@ public sealed class CvImportAnalysisResult(
     ResumeLanguage language,
     ParseConfidence confidence,
     IReadOnlyList<OccupationCandidate> occupationCandidates,
-    IReadOnlyList<ProposedSkill> skillProposals)
+    IReadOnlyList<ProposedSkill> skillProposals,
+    bool declaredSkillsProposed)
 {
     public CvExtractionResult Extraction { get; } = extraction;
 
@@ -39,6 +40,10 @@ public sealed class CvImportAnalysisResult(
     public IReadOnlyList<OccupationCandidate> OccupationCandidates { get; } = occupationCandidates;
 
     public IReadOnlyList<ProposedSkill> SkillProposals { get; } = skillProposals;
+
+    /// <summary>True when the proposals come from the CV's Skills section, false when there are none or
+    /// they come from the reserve (ADR 0210). Read by the replay; the import stores no source.</summary>
+    public bool DeclaredSkillsProposed { get; } = declaredSkillsProposed;
 
     public override string ToString() => nameof(CvImportAnalysisResult);
 }

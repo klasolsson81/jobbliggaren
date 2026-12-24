@@ -696,4 +696,4 @@ Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the
 
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D2. The scan runs at 22:55 Swedish time, 30 minutes after the follow scan at 22:25, so that both are done when the periodic
 report's window opens at midnight. D11's order and its distance of one lock wait are kept; "03:55 UTC or later" and "before the
-05:30 materialisation" are replaced. D13's "stamped once" is replaced by [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6 when that PR lands.
+05:30 materialisation" are replaced. D13's "stamped once" is replaced by [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6, and the consent, policy, register entry and copy it asks for landed with #1665's second PR.

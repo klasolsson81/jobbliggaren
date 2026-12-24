@@ -684,3 +684,16 @@ with "e-postnotiser" and then names only the switches of the sections in that ma
 The label of the summary switch is now "Matchningar i rapporten" / "Matches in the report". It is no consent: its value and meaning
 are unchanged. Rows 7, 8 and 21 are unchanged; row 21 still says "sammanfattning" and changes in #1665's second PR, with the
 privacy policy.
+
+## Amendment 2026-12-24 (b) — #1665 PR 2: row 22, row 21 with the report's words, and row 14's third section
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6, as built. The strings were signed by `security-auditor` on 2026-12-24 (DPIA Part D addendum §D10, texts T1, T2-B and T6)
+and are pinned in `legally-bound-copy.test.ts`.
+
+- **Row 22 (new), the Branschbevakning mail consent.** `settings.criterionAdMailConsent.toggleLabel`: sv "Branschbevakningar via e-post", en "Industry watches by email".
+  `settings.criterionAdMailConsent.toggleDescription`: sv "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.", en "New ads from your industry watches appear in the app. Turning this on means you consent to us also emailing them to you in the report, with the ad's title and the employer's name. You only get ads that we find after you have turned it on. You can withdraw your consent at any time by turning this off."
+  Its elements: that turning it on is a consent, what is mailed and in which mail, that only ads found after it are, and how it is withdrawn. It stands on `/mina-sidor/notiser` alone.
+- **Row 21, `settings.notificationMailConsent.toggleDescription`:** sv "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.", en "Turning this on means you consent to us emailing you top matches right away and strong matches in a report, which also shows how many good matches and top matches you have had, while the watch for new job ads is on. It also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time." This replaces the string of Amendment 2026-12-23. It names the report, the
+  counts and the Branschbevakningar. The welcome guide renders it from the same key. People who gave the consent under the older text are mailed the counts and nothing more: the third section
+  has its own consent.
+- **Row 14, the report's paragraph:** `{lista}` may end with "”Branschbevakningar via e-post”". The section it names ends with "Källa: SCB, egen bearbetning.", row 17's words.

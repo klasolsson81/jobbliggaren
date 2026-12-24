@@ -64,7 +64,7 @@ import { MatchSetupRailModal } from "./match-setup-rail-modal";
 const ROW_7_SV =
   "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
 const ROW_21_SV =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när bevakningen av nya annonser är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
 const CHANGE_ELSEWHERE =
   "Du ändrar dina val när som helst under Matchning och E-postnotiser på Mina sidor.";
 const TOO_MANY = "För många försök. Vänta en stund och försök igen.";

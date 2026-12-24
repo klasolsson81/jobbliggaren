@@ -79,6 +79,17 @@ export type UpdateNotificationMailConsentInput = z.infer<
   ReturnType<typeof makeUpdateNotificationMailConsentSchema>
 >;
 
+/** #1665 — `updateCriterionAdMailConsentAction`: the Branschbevakning mail consent alone. */
+export function makeUpdateCriterionAdMailConsentSchema(_t: ValidationTranslator) {
+  return z.strictObject({
+    enabled: z.boolean(),
+  });
+}
+
+export type UpdateCriterionAdMailConsentInput = z.infer<
+  ReturnType<typeof makeUpdateCriterionAdMailConsentSchema>
+>;
+
 /** ADR 0164 (#2107) — `updateTopMatchMailAction`: the Toppmatch mail alone. */
 export function makeUpdateTopMatchMailSchema(_t: ValidationTranslator) {
   return z.strictObject({

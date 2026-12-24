@@ -56,7 +56,7 @@ public sealed class NotificationMailConsentKeyGuardTests
     }
 
     // #1665 (K1): the Branschbevakning mail consent is named by its own files alone, so no other command, migration,
-    // backfill or nudge can set it, and no surface but the mail gate can read it.
+    // backfill or nudge can set it, and nothing but the mail gate and the report's own section and job can read it.
     [Fact]
     public void Only_the_consents_own_files_name_the_criterion_ad_mail_consent()
     {
@@ -69,6 +69,8 @@ public sealed class NotificationMailConsentKeyGuardTests
                 CriterionCommand + "UpdateCriterionAdMailConsentCommand.cs",
                 CriterionCommand + "UpdateCriterionAdMailConsentCommandHandler.cs",
                 "Jobbliggaren.Application/JobSeekers/Queries/GetMyProfile/JobSeekerProfileDto.cs",
+                "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",
+                "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
                 Domain + "JobSeeker.cs",
                 Domain + "NotificationConsent.cs",
                 Domain + "Preferences.cs",
@@ -85,6 +87,7 @@ public sealed class NotificationMailConsentKeyGuardTests
         FilesMatching(@"\bNotificationMail\.(TopMatch|MatchSummary|FollowedCompany|CriterionAds)\b").ShouldBe(
             [
                 "Jobbliggaren.Application/Matching/Jobs/BackgroundMatching/TopMatchMailDispatcher.cs",
+                "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",
                 "Jobbliggaren.Application/PeriodicReport/FollowedCompanyReportSection.cs",
                 "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
             ]);

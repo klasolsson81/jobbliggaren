@@ -24,6 +24,8 @@ import {
  * line naming where matching is turned off, shows only while e-mail and matching are both on; otherwise the only
  * words about matching on the page are the e-mail consent's own (V45). Row 8 shows while e-mail is on or row 8 is.
  *
+ * #1665: the Branschbevakning mail consent (row 22) follows row 8's rules.
+ *
  * With VISUAL_SHOTS_DIR set, every state is also saved as a screenshot for the design verdict.
  */
 
@@ -53,6 +55,7 @@ const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Matchningar i rapporten";
 const FOLLOW = "Nya annonser via e-post";
+const CRITERION = "Branschbevakningar via e-post";
 const PAUSED = "Skickas inte medan e-postnotiser är av.";
 const CADENCE = "Hur ofta";
 const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
@@ -61,6 +64,7 @@ const CONSENT_ROUTE = "PUT /api/v1/me/background-match-notification-consent";
 const switchNamed = (page: Page, name: string) => page.getByRole("switch", { name, exact: true });
 const refusal = (page: Page) =>
   page.getByRole("alert").filter({ hasText: "Ändringen kunde inte sparas. Försök igen." });
+const MAIL_AND_ROW_22 = { notificationMailConsentEnabled: true, criterionAdMailConsentEnabled: true };
 const emailCard = (page: Page) => page.locator("section.jp-card").filter({ has: switchNamed(page, MAIL) });
 
 async function open(page: Page, settings: Partial<NotificationSettings>) {
@@ -87,17 +91,19 @@ const STATES: ReadonlyArray<{
   settings: Partial<NotificationSettings>;
   mailTypeSwitches: 0 | 1;
   follow: 0 | 1;
+  criterion: 0 | 1;
   cadence: boolean;
-  paused: boolean;
+  paused: 0 | 1 | 2;
 }> = [
-  { name: "new-account", settings: {}, mailTypeSwitches: 0, follow: 0, cadence: false, paused: false },
+  { name: "new-account", settings: {}, mailTypeSwitches: 0, follow: 0, criterion: 0, cadence: false, paused: 0 },
   {
     name: "email-on-matching-off",
     settings: { notificationMailConsentEnabled: true },
     mailTypeSwitches: 0,
     follow: 1,
+    criterion: 1,
     cadence: false,
-    paused: false,
+    paused: 0,
   },
   {
     name: "all-on",
@@ -105,11 +111,13 @@ const STATES: ReadonlyArray<{
       notificationMailConsentEnabled: true,
       backgroundMatchNotificationsEnabled: true,
       followedCompanyNotificationsEnabled: true,
+      criterionAdMailConsentEnabled: true,
     },
     mailTypeSwitches: 1,
     follow: 1,
+    criterion: 1,
     cadence: true,
-    paused: false,
+    paused: 0,
   },
   {
     name: "toppmatch-on-summary-off",
@@ -120,16 +128,18 @@ const STATES: ReadonlyArray<{
     },
     mailTypeSwitches: 1,
     follow: 1,
+    criterion: 1,
     cadence: false,
-    paused: false,
+    paused: 0,
   },
   {
     name: "cadence-via-follow-only",
     settings: { notificationMailConsentEnabled: true, followedCompanyNotificationsEnabled: true },
     mailTypeSwitches: 0,
     follow: 1,
+    criterion: 1,
     cadence: true,
-    paused: false,
+    paused: 0,
   },
   {
     name: "email-off-with-saved-choices",
@@ -141,8 +151,27 @@ const STATES: ReadonlyArray<{
     },
     mailTypeSwitches: 0,
     follow: 1,
+    criterion: 0,
     cadence: false,
-    paused: true,
+    paused: 1,
+  },
+  {
+    name: "branschbevakning-on",
+    settings: MAIL_AND_ROW_22,
+    mailTypeSwitches: 0,
+    follow: 1,
+    criterion: 1,
+    cadence: true,
+    paused: 0,
+  },
+  {
+    name: "email-off-branschbevakning-on",
+    settings: { criterionAdMailConsentEnabled: true },
+    mailTypeSwitches: 0,
+    follow: 0,
+    criterion: 1,
+    cadence: false,
+    paused: 1,
   },
 ];
 
@@ -159,12 +188,13 @@ for (const width of [1280, 1920, 3440, 375] as const) {
       await expect(switchNamed(page, TOP)).toHaveCount(state.mailTypeSwitches);
       await expect(switchNamed(page, SUMMARY)).toHaveCount(state.mailTypeSwitches);
       await expect(switchNamed(page, FOLLOW)).toHaveCount(state.follow);
+      await expect(switchNamed(page, CRITERION)).toHaveCount(state.criterion);
       // Row 7 and the bell's switches are not on this page (#2402).
       await expect(switchNamed(page, MATCH)).toHaveCount(0);
       await expect(page.getByRole("switch", { name: /notis i appen/ })).toHaveCount(0);
       await expect(emailCard(page).getByText(WHERE, { exact: true })).toHaveCount(state.mailTypeSwitches);
       await expect(page.getByRole("radiogroup", { name: CADENCE })).toHaveCount(state.cadence ? 1 : 0);
-      await expect(page.getByText(PAUSED, { exact: true })).toHaveCount(state.paused ? 1 : 0);
+      await expect(page.getByText(PAUSED, { exact: true })).toHaveCount(state.paused);
       await shot(page, `${state.name}-${width}`);
     });
   }
@@ -231,6 +261,22 @@ test("with e-mail off, row 8 stays usable, says it is not sent, and stays after 
   await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
   await expect.poll(() => harness.notificationSettings.followedCompanyNotificationsEnabled).toBe(false);
   expect(harness.notificationSettings.notificationMailConsentEnabled).toBe(false);
+});
+
+test("the Branschbevakning consent writes only its own route, survives a reload and shows the cadence", async ({ page }) => {
+  await open(page, { notificationMailConsentEnabled: true });
+  await expect(page.getByRole("radiogroup", { name: CADENCE })).toHaveCount(0);
+
+  await switchNamed(page, CRITERION).click();
+  await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: CADENCE })).toBeVisible();
+  await page.reload();
+
+  await expect(switchNamed(page, CRITERION)).toHaveAttribute("aria-checked", "true");
+  await expect(switchNamed(page, FOLLOW)).toHaveAttribute("aria-checked", "false");
+  expect(harness.settingsWrites).toEqual([
+    { route: "PUT /api/v1/me/criterion-ad-mail-consent", body: { enabled: true } },
+  ]);
 });
 
 test("Toppmatch on with the summary off survives a reload, and its receipt shows", async ({ page }) => {

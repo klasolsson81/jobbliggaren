@@ -325,6 +325,12 @@ public static class JobAdLifecycleReadRegistry
                 One(Active("join JobAds where j.Status == Active and its last day has not passed — the report's match rows, claimed and listed from one read (#2118, ADR 0211). An ended ad's row is left for EndedAdMatchRetentionJob.")),
             ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.PageIsCrowdedAsync"] =
                 One(Active("join JobAds where ad.Status == Active — how many rows the /matchningar list holds down to the report's oldest, by that list's own predicate (ADR 0120, ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.CountOthersAsync"] =
+                One(Active("join JobAds where ad.Status == Active and its last day has not passed — the numbers of Good and Top matches beside the report's Strong ones (ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.CriterionReportSection.UsersWithRows"] =
+                One(Active("join JobAds where ad.Status == Active and its last day has not passed — who has a Branschbevakning's ad to report (#1665, ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.CriterionReportSection.ReadAsync"] =
+                One(Active("NewCriterionAdSet.NewHits, whose own join is Active-gated, joined to JobAds for the title and employer and for the last day (#1665, ADR 0211).")),
             ["Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportSection.UsersWithRows"] =
                 One(Active("join JobAds where j.Status == Active and its last day has not passed — who has a followed company's ad to report (ADR 0211).")),
             ["Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportSection.ReadAsync"] =

@@ -287,6 +287,7 @@ export type NotificationSettings = {
   topMatchMailEnabled: boolean;
   matchSummaryMailEnabled: boolean;
   followedCompanyNotificationsEnabled: boolean;
+  criterionAdMailConsentEnabled: boolean;
   digestCadence: "Daily" | "Weekly";
 };
 
@@ -297,6 +298,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
   followedCompanyNotificationsEnabled: false,
+  criterionAdMailConsentEnabled: false,
   digestCadence: "Weekly",
 };
 
@@ -306,6 +308,7 @@ const SETTINGS_WRITES: Record<string, keyof NotificationSettings> = {
   "PUT /api/v1/me/top-match-mail": "topMatchMailEnabled",
   "PUT /api/v1/me/match-summary-mail": "matchSummaryMailEnabled",
   "PUT /api/v1/me/followed-company-notification-consent": "followedCompanyNotificationsEnabled",
+  "PUT /api/v1/me/criterion-ad-mail-consent": "criterionAdMailConsentEnabled",
   "PUT /api/v1/me/digest-cadence": "digestCadence",
 };
 

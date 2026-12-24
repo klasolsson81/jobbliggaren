@@ -18,8 +18,8 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// <para>
 /// <b>Never twice for the same rows:</b> per recipient the rows are read, claimed (<c>Pending → Queued</c>) in one
 /// save, mailed once and marked <c>Sent</c> in one save. A row whose send did not complete stays Queued and is never
-/// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong rows and of follow
-/// hits, and it must run under its worker's lock: neither table has a concurrency token.
+/// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong rows, of follow
+/// hits and of Branschbevakning hits, and it must run under its worker's lock: no table has a concurrency token.
 /// </para>
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
@@ -49,6 +49,7 @@ public sealed partial class PeriodicReportJob(
 
     private readonly MatchReportSection _matches = new(db);
     private readonly FollowedCompanyReportSection _followed = new(db, profileBuilder, perUserSearch, heldBack);
+    private readonly CriterionReportSection _criteria = new(db);
 
     /// <summary>Runs once. Returns the number of reports sent.</summary>
     public async Task<int> RunAsync(CancellationToken ct)
@@ -131,13 +132,21 @@ public sealed partial class PeriodicReportJob(
                 .ToListAsync(ct))
             .ToHashSet();
 
-        var userIds = withMatches.Union(withFollowed).ToList();
+        var criterionDue = Due(NotificationMail.CriterionAds);
+        var withCriteria = (await _criteria.UsersWithRows(now)
+                .Where(userId => criterionDue.Contains(userId))
+                .Distinct()
+                .ToListAsync(ct))
+            .ToHashSet();
+
+        var userIds = withMatches.Union(withFollowed).Union(withCriteria).ToList();
         if (userIds.Count == 0)
             return [];
 
-        // The last report is the newest of the two sections' own times: each source keeps when it was mailed.
+        // The last report is the newest of the sections' own times: each source keeps when it was mailed.
         var lastMatches = await _matches.LastSentAsync(userIds, ct);
         var lastFollowed = await _followed.LastSentAsync(userIds, ct);
+        var lastCriteria = await _criteria.LastSentAsync(userIds, ct);
 
         return
         [
@@ -146,7 +155,11 @@ public sealed partial class PeriodicReportJob(
                     userId,
                     withMatches.Contains(userId),
                     withFollowed.Contains(userId),
-                    Later(lastMatches.GetValueOrDefault(userId), lastFollowed.GetValueOrDefault(userId))))
+                    withCriteria.Contains(userId),
+                    Latest(
+                        lastMatches.GetValueOrDefault(userId),
+                        lastFollowed.GetValueOrDefault(userId),
+                        lastCriteria.GetValueOrDefault(userId))))
                 .OrderBy(recipient => recipient.LastReportAt ?? DateTimeOffset.MinValue)
                 .ThenBy(recipient => recipient.UserId),
         ];
@@ -157,8 +170,9 @@ public sealed partial class PeriodicReportJob(
     {
         var userId = recipient.UserId;
         var sections = new Sections(
-            recipient.HasMatches ? await _matches.ReadAsync(userId, now, ct) : null,
-            recipient.HasFollowed ? await _followed.ReadAsync(userId, night, now, ct) : null);
+            recipient.HasMatches ? await _matches.ReadAsync(userId, now, recipient.LastReportAt, ct) : null,
+            recipient.HasFollowed ? await _followed.ReadAsync(userId, night, now, ct) : null,
+            recipient.HasCriteria ? await _criteria.ReadAsync(userId, now, ct) : null);
         if (sections.IsEmpty)
             return Outcome.Nothing;
 
@@ -209,7 +223,8 @@ public sealed partial class PeriodicReportJob(
 
         sections.MarkSent(clock);
         await db.SaveChangesAsync(ct);
-        LogSent(logger, userId, content.Matches?.Count.Total ?? 0, content.FollowedCompanies?.Count.Total ?? 0);
+        LogSent(logger, userId, content.Matches?.Count.Total ?? 0, content.FollowedCompanies?.Count.Total ?? 0,
+            content.CriterionAds?.Count.Total ?? 0);
         return Outcome.Sent;
     }
 
@@ -220,19 +235,33 @@ public sealed partial class PeriodicReportJob(
     {
         var matches = NotificationMail.MatchSummary.Apply(db.JobSeekers);
         var followed = NotificationMail.FollowedCompany.Apply(db.JobSeekers);
+        var criteria = NotificationMail.CriterionAds.Apply(db.JobSeekers);
         var read = await db.JobSeekers
             .Where(js => js.UserId == userId)
             .Select(js => new
             {
                 Matches = matches.Any(open => open.UserId == js.UserId),
                 Followed = followed.Any(open => open.UserId == js.UserId),
+                Criteria = criteria.Any(open => open.UserId == js.UserId),
+                js.Preferences.CriterionAdMailConsentAt,
             })
             .FirstOrDefaultAsync(ct);
-        return new Gates(read?.Matches ?? false, read?.Followed ?? false);
+        return read is null
+            ? default
+            : new Gates(read.Matches, read.Followed, read.Criteria ? read.CriterionAdMailConsentAt : null);
     }
 
-    private static DateTimeOffset? Later(DateTimeOffset? one, DateTimeOffset? other) =>
-        one is null || other > one ? other : one;
+    private static DateTimeOffset? Latest(params ReadOnlySpan<DateTimeOffset?> times)
+    {
+        DateTimeOffset? latest = null;
+        foreach (var time in times)
+        {
+            if (latest is null || time > latest)
+                latest = time;
+        }
+
+        return latest;
+    }
 
     private enum Outcome
     {
@@ -242,35 +271,46 @@ public sealed partial class PeriodicReportJob(
         RunFull,
     }
 
-    private readonly record struct Gates(bool Matches, bool Followed);
+    /// <summary><paramref name="CriteriaSince"/> is when the open Branschbevakning consent was given, or null when that gate is closed.</summary>
+    private readonly record struct Gates(bool Matches, bool Followed, DateTimeOffset? CriteriaSince);
 
-    private sealed record Recipient(Guid UserId, bool HasMatches, bool HasFollowed, DateTimeOffset? LastReportAt);
+    private sealed record Recipient(
+        Guid UserId, bool HasMatches, bool HasFollowed, bool HasCriteria, DateTimeOffset? LastReportAt);
 
     /// <summary>
     /// The rows of the sections still in the mail. The content is composed from what is left when it is sent, so an ad
-    /// both sections hold moves to the second when the first is left out.
+    /// two sections hold moves to the later one when the first is left out.
     /// </summary>
-    private sealed record Sections(MatchReportRows? Matches, FollowedCompanyReportRows? Followed)
+    private sealed record Sections(
+        MatchReportRows? Matches, FollowedCompanyReportRows? Followed, CriterionReportRows? Criteria)
     {
-        public bool IsEmpty => Matches is null && Followed is null;
+        public bool IsEmpty => Matches is null && Followed is null && Criteria is null;
 
-        public Sections Admitted(Gates gates) =>
-            new(gates.Matches ? Matches : null, gates.Followed ? Followed : null);
+        public Sections Admitted(Gates gates) => new(
+            gates.Matches ? Matches : null,
+            gates.Followed ? Followed : null,
+            gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
 
-        public PeriodicReportEmail Compose() => new(
-            Matches?.Compose(),
-            Followed?.Compose(Matches?.AdIds ?? new HashSet<JobAdId>()));
+        public PeriodicReportEmail Compose()
+        {
+            var shown = new HashSet<JobAdId>(Matches?.AdIds ?? new HashSet<JobAdId>());
+            var followed = Followed?.Compose(shown);
+            shown.UnionWith(Followed?.AdIds ?? new HashSet<JobAdId>());
+            return new PeriodicReportEmail(Matches?.Compose(), followed, Criteria?.Compose(shown));
+        }
 
         public void MarkQueued()
         {
             Matches?.MarkQueued();
             Followed?.MarkQueued();
+            Criteria?.MarkQueued();
         }
 
         public void MarkSent(IDateTimeProvider clock)
         {
             Matches?.MarkSent(clock);
             Followed?.MarkSent(clock);
+            Criteria?.MarkSent(clock);
         }
     }
 
@@ -287,8 +327,8 @@ public sealed partial class PeriodicReportJob(
     private static partial void LogDone(ILogger logger, int sent, int due, int graded);
 
     [LoggerMessage(Level = LogLevel.Information,
-        Message = "PeriodicReportJob: report sent to user {UserId} with {Matches} matches and {Followed} followed companies' ads")]
-    private static partial void LogSent(ILogger logger, Guid userId, int matches, int followed);
+        Message = "PeriodicReportJob: report sent to user {UserId} with {Matches} matches, {Followed} followed companies' ads and {Criteria} Branschbevakning ads")]
+    private static partial void LogSent(ILogger logger, Guid userId, int matches, int followed, int criteria);
 
     [LoggerMessage(Level = LogLevel.Information,
         Message = "PeriodicReportJob: the run's cap of {Admitted} mails is reached; the rest wait for the next run")]

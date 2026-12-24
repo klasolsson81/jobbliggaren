@@ -18,7 +18,13 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
     public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
         { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
-        { "PeriodicReport", ["backgroundMatch.summaryLabel", "followedCompanyNotifications.toggleLabel"] },
+        {
+            "PeriodicReport",
+            [
+                "backgroundMatch.summaryLabel", "followedCompanyNotifications.toggleLabel",
+                "criterionAdMailConsent.toggleLabel",
+            ]
+        },
     };
 
     [Theory]
@@ -62,7 +68,9 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
                 new FollowedCompanyReportContent(
                     [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
                     new PeriodicReportCount(1, 100),
-                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)))),
+                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)),
+                new CriterionReportContent(
+                    [new PeriodicReportAdItem("Snickare", "Gamma AB")], new PeriodicReportCount(1, 100)))),
         _ => throw new ArgumentOutOfRangeException(nameof(mail), mail, "no such mail in this test"),
     };
 

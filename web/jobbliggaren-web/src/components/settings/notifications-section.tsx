@@ -9,6 +9,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { DigestCadence } from "@/lib/dto/me";
 import {
+  updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
   updateMatchSummaryMailAction,
@@ -33,6 +34,8 @@ interface NotificationsSectionProps {
   readonly initialSummaryEnabled: boolean;
   /** The saved followed-company mail consent (row 8; default off, Art. 6(1)(a)/7). */
   readonly initialFollowEnabled: boolean;
+  /** The saved Branschbevakning mail consent (row 22, #1665; default off, Art. 6(1)(a)/7). */
+  readonly initialCriterionEnabled: boolean;
   readonly initialCadence: DigestCadence;
 }
 
@@ -42,12 +45,12 @@ interface NotificationsSectionProps {
  *
  * The e-mail consent comes first with its bound text (ADR 0144 Decision 4), always renders, and is locked only by its own
  * write. Under it: the match mails, while the e-mail consent and the matching consent are both on, with one passive line
- * naming where matching is turned off; the followed-company mail consent (row 8); and the cadence the summary and the
- * follow mail share (ADR 0087 D2), while a mail it paces can be sent.
+ * naming where matching is turned off; the followed-company and the Branschbevakning mail consents (rows 8 and 22); and
+ * the cadence the report's sections share (ADR 0087 D2), while a section it paces can be sent.
  *
- * Row 8 renders while the e-mail consent is on, while row 8 is on, and while it is pinned. Row 8's own change never
- * clears the pin, so the switch is never unmounted by its own change. With the e-mail consent off it carries a line saying
- * it is not sent.
+ * Rows 8 and 22 each render while the e-mail consent is on, while they are on, and while they are pinned. A row's own
+ * change never clears its pin, so the switch is never unmounted by its own change. With the e-mail consent off it carries
+ * a line saying it is not sent.
  *
  * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
@@ -57,6 +60,7 @@ export function NotificationsSection({
   initialTopMatchEnabled,
   initialSummaryEnabled,
   initialFollowEnabled,
+  initialCriterionEnabled,
   initialCadence,
 }: NotificationsSectionProps) {
   const t = useTranslations("settings");
@@ -69,7 +73,10 @@ export function NotificationsSection({
     summaryError: `${id}-summary-error`,
     followTitle: `${id}-follow`,
     followError: `${id}-follow-error`,
+    criterionTitle: `${id}-criterion`,
+    criterionError: `${id}-criterion-error`,
     paused: `${id}-paused`,
+    criterionPaused: `${id}-criterion-paused`,
     cadenceHint: `${id}-cadence-hint`,
     cadenceError: `${id}-cadence-error`,
   };
@@ -79,6 +86,7 @@ export function NotificationsSection({
     top: useTransition(),
     summary: useTransition(),
     follow: useTransition(),
+    criterion: useTransition(),
     cadence: useTransition(),
   };
   const focus = useFocusKeeper(Object.values(saves).some(([saving]) => saving));
@@ -88,6 +96,7 @@ export function NotificationsSection({
   const topUnit = useRef<HTMLDivElement>(null);
   const summaryUnit = useRef<HTMLDivElement>(null);
   const followUnit = useRef<HTMLDivElement>(null);
+  const criterionUnit = useRef<HTMLDivElement>(null);
   const cadenceUnit = useRef<HTMLDivElement>(null);
 
   const mail = useControlWrite(
@@ -99,20 +108,41 @@ export function NotificationsSection({
     focus,
   );
 
-  // Row 8's pin.
-  const [pin, setPin] = useState({ mail: initialMailConsentEnabled, follow: initialFollowEnabled });
-  const pinned = pin.mail === mail.value && pin.follow;
+  // The pins of rows 8 and 22.
+  const [pin, setPin] = useState({
+    mail: initialMailConsentEnabled,
+    follow: initialFollowEnabled,
+    criterion: initialCriterionEnabled,
+  });
+  const followPinned = pin.mail === mail.value && pin.follow;
+  const criterionPinned = pin.mail === mail.value && pin.criterion;
   const follow = useControlWrite(
     initialFollowEnabled,
     (enabled) => updateFollowedCompanyNotificationConsentAction({ enabled }),
-    (on) => mail.value || on || pinned,
+    (on) => mail.value || on || followPinned,
     saves.follow,
     followUnit,
     focus,
   );
-  if (pin.mail !== mail.value) setPin({ mail: mail.value, follow: follow.value });
-  else if (follow.value && !pin.follow) setPin({ mail: pin.mail, follow: true });
-  const followShown = mail.value || follow.value || pinned;
+  const criterion = useControlWrite(
+    initialCriterionEnabled,
+    (enabled) => updateCriterionAdMailConsentAction({ enabled }),
+    (on) => mail.value || on || criterionPinned,
+    saves.criterion,
+    criterionUnit,
+    focus,
+  );
+  if (pin.mail !== mail.value) {
+    setPin({ mail: mail.value, follow: follow.value, criterion: criterion.value });
+  } else if ((follow.value && !pin.follow) || (criterion.value && !pin.criterion)) {
+    setPin({
+      mail: pin.mail,
+      follow: pin.follow || follow.value,
+      criterion: pin.criterion || criterion.value,
+    });
+  }
+  const followShown = mail.value || follow.value || followPinned;
+  const criterionShown = mail.value || criterion.value || criterionPinned;
 
   const matchMailsShown = mail.value && matchConsent;
   const top = useControlWrite(
@@ -131,7 +161,7 @@ export function NotificationsSection({
     summaryUnit,
     focus,
   );
-  const cadenceShown = mail.value && ((matchConsent && summary.value) || follow.value);
+  const cadenceShown = mail.value && ((matchConsent && summary.value) || follow.value || criterion.value);
   const cadence = useControlWrite(
     initialCadence,
     (next) => updateDigestCadenceAction({ cadence: next }),
@@ -202,6 +232,22 @@ export function NotificationsSection({
             label={t("followedCompanyNotifications.toggleLabel")}
             description={t("followedCompanyNotifications.toggleDescription")}
             status={mail.value ? undefined : { id: ids.paused, text: t("notices.mailPaused") }}
+          />
+        </section>
+      )}
+
+      {criterionShown && (
+        <section className="jp-settings-group" aria-labelledby={ids.criterionTitle}>
+          <h3 id={ids.criterionTitle} className="jp-settings-group__title">
+            {t("notices.criterionTitle")}
+          </h3>
+          <SwitchUnit
+            write={criterion}
+            unitRef={criterionUnit}
+            errorId={ids.criterionError}
+            label={t("criterionAdMailConsent.toggleLabel")}
+            description={t("criterionAdMailConsent.toggleDescription")}
+            status={mail.value ? undefined : { id: ids.criterionPaused, text: t("notices.mailPaused") }}
           />
         </section>
       )}

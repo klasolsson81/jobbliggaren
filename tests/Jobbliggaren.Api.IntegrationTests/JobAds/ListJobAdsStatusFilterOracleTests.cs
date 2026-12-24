@@ -417,7 +417,6 @@ public class ListJobAdsStatusFilterOracleTests(ApiFactory factory)
 
     private static FullCandidateMatchProfile Profile() => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: [PrefGroup],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],

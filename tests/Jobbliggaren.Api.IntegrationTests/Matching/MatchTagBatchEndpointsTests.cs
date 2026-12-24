@@ -176,7 +176,7 @@ public class MatchTagBatchEndpointsTests(ApiFactory factory)
     // =================================================================
 
     [Fact]
-    public async Task POST_match_tags_capsAtGood_withoutCv_forMatchingAds()
+    public async Task POST_match_tags_capsAtGood_withoutCv_andSendsNoTitleSimilarity()
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
@@ -212,8 +212,8 @@ public class MatchTagBatchEndpointsTests(ApiFactory factory)
         ceilingEntry.GetProperty("employmentFit").GetString().ShouldBe(Wire(MatchDimensionVerdict.Match));
         // No CV → must-have coverage NotAssessed (no resolved CV skills to assess against).
         ceilingEntry.GetProperty("mustHaveCoverage").GetString().ShouldBe(Wire(MatchDimensionVerdict.NotAssessed));
-        // Title is always NotAssessed on the preference path.
-        ceilingEntry.GetProperty("titleSimilarity").GetString().ShouldBe(Wire(MatchDimensionVerdict.NotAssessed));
+        // The retired title dimension (#1871) is not on the wire.
+        ceilingEntry.TryGetProperty("titleSimilarity", out _).ShouldBeFalse();
 
         TryGetEntry(dto, flooredAd, out var flooredEntry).ShouldBeTrue();
         // #552: the ad is silent on the stated employment dimension → NoMatch → Basic.

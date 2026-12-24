@@ -1,11 +1,9 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
-using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,7 +23,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// Contract pinned here (the regression + omission rules):
 /// <list type="bullet">
 /// <item>Per-key <see cref="FullMatchScore"/> EQUALS <see cref="IMatchScorer.ScoreFullAsync"/>
-/// for that ad + the same profile — the four embedded Fast dims AND the three new dims
+/// for that ad + the same profile — the three embedded Fast dims AND the three new dims
 /// (SkillOverlap / MustHaveCoverage / NiceToHaveCoverage).</item>
 /// <item>Missing / non-existent ids are SILENTLY OMITTED (no NotFoundException — parity
 /// <c>ScoreBatchAsync</c>).</item>
@@ -57,8 +55,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return (scope, new MatchScorer(db, analyzer));
+        return (scope, new MatchScorer(db));
     }
 
     private static ExtractedTerm SkillTerm(string conceptId, string display) =>
@@ -215,7 +212,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
     private static void AssertSameFull(FullMatchScore single, FullMatchScore batched)
     {
         AssertSameDimension(single.Fast.SsykOverlap, batched.Fast.SsykOverlap);
-        AssertSameDimension(single.Fast.TitleSimilarity, batched.Fast.TitleSimilarity);
         AssertSameDimension(single.Fast.RegionFit, batched.Fast.RegionFit);
         AssertSameDimension(single.Fast.EmploymentFit, batched.Fast.EmploymentFit);
         AssertSameDimension(single.SkillOverlap, batched.SkillOverlap);
@@ -225,7 +221,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
 
     // =================================================================
     // 8. Per-key regression contract: ScoreFullBatchAsync == ScoreFullAsync per ad
-    //    (the four Fast dims AND the three new dims), incl. the jsonb materialisation.
+    //    (the three Fast dims AND the three new dims), incl. the jsonb materialisation.
     // =================================================================
 
     // The per-key contract above compares batch against single, which catches a transposed
@@ -250,7 +246,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
         var employmentSilent = await SeedJobAdAsync("Systemutvecklare", grp, reg, null, terms: null, ct);
 
         var fast = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [reg],
             PreferredEmploymentTypeConceptIds: [emp],
@@ -299,7 +294,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
         var ad3 = await SeedJobAdAsync("Lastbilschaufför", null, null, null, terms: null, ct);
 
         var fast = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [reg],
             PreferredEmploymentTypeConceptIds: [emp],
@@ -358,7 +352,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
         var ad = await SeedJobAdAsync("Arkitekt utvecklare", grp, reg, emp, terms, ct);
 
         var fast = new CandidateMatchProfile(
-            Title: "Utvecklare arkitekt",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [reg],
             PreferredEmploymentTypeConceptIds: [emp],
@@ -373,7 +366,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
 
         // The embedded Fast in the batch result equals the standalone Fast ScoreAsync.
         AssertSameDimension(fastScore.SsykOverlap, batch[ad].Score.Fast.SsykOverlap);
-        AssertSameDimension(fastScore.TitleSimilarity, batch[ad].Score.Fast.TitleSimilarity);
         AssertSameDimension(fastScore.RegionFit, batch[ad].Score.Fast.RegionFit);
         AssertSameDimension(fastScore.EmploymentFit, batch[ad].Score.Fast.EmploymentFit);
         batch[ad].Score.Fast.SsykOverlap.Verdict.ShouldBe(MatchDimensionVerdict.Match);
@@ -407,7 +399,6 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
             municipalityConceptId: NewConceptId("mun"));
 
         var fast = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [prefRegion],
             PreferredEmploymentTypeConceptIds: [],
@@ -448,7 +439,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
             ExtractedTerms.From([SkillTerm(CSharpConceptId, CSharpDisplay)]), ct);
         var ghost = JobAdId.New();
 
-        var profile = FullProfile(new CandidateMatchProfile("Titel", [grp], [], [], []), CSharpConceptId);
+        var profile = FullProfile(new CandidateMatchProfile([grp], [], [], []), CSharpConceptId);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -487,7 +478,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
         var archived = await SeedJobAdAsync("Arkitekt", grp, null, null, terms, ct);
         await ArchiveAsync(archived, ct);
 
-        var profile = FullProfile(new CandidateMatchProfile("Titel", [grp], [], [], []), CSharpConceptId);
+        var profile = FullProfile(new CandidateMatchProfile([grp], [], [], []), CSharpConceptId);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -528,7 +519,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
         var erased = await SeedJobAdAsync("Raderad", grp, null, null, terms, ct);
         await EraseAsync(erased, ct);
 
-        var profile = FullProfile(new CandidateMatchProfile("Titel", [grp], [], [], []), CSharpConceptId);
+        var profile = FullProfile(new CandidateMatchProfile([grp], [], [], []), CSharpConceptId);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -553,7 +544,7 @@ public class FullMatchScorerBatchIntegrationTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         var profile = FullProfile(
-            new CandidateMatchProfile("Titel", [NewConceptId("grp")], [], [], []), CSharpConceptId);
+            new CandidateMatchProfile([NewConceptId("grp")], [], [], []), CSharpConceptId);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;

@@ -97,11 +97,11 @@ public class BackgroundMatchingJobPoisonIsolationTests(WorkerTestFixture fixture
         // consenting users accumulated in the shared container get the empty-SSYK profile → the SSYK
         // gate (watermark bump, no scoring, no rows — harmless and order-independent).
         var emptySsyk = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("", [], [], [], []), []);
+            new CandidateMatchProfile([], [], [], []), []);
         var poisonProfile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Poison", ["ssyk-poison"], [], [], []), []);
+            new CandidateMatchProfile(["ssyk-poison"], [], [], []), []);
         var cleanProfile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Clean", ["ssyk-clean"], [], [], []), []);
+            new CandidateMatchProfile(["ssyk-clean"], [], [], []), []);
 
         var poisonedUserId = Guid.Empty;
         var cleanUserId = Guid.Empty;
@@ -229,7 +229,7 @@ public class BackgroundMatchingJobPoisonIsolationTests(WorkerTestFixture fixture
     // Strong: Ssyk/Region/Employment Match + must-have Match (gate met), no skill/nice signal →
     // Strong (a notifiable grade that is NOT Top → no Top-direct email).
     private static FullMatchScore StrongScore() => new(
-        Fast: new MatchScore(Match(), NotAssessed(), Match(), Match()),
+        Fast: new MatchScore(Match(), Match(), Match()),
         SkillOverlap: NotAssessed(),
         MustHaveCoverage: Match(),
         NiceToHaveCoverage: NotAssessed());

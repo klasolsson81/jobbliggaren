@@ -66,10 +66,10 @@ public class BrowseCriterionAdsMatchingArmTests
     private readonly ICompanyWatchBrowseQuery _browse = Substitute.For<ICompanyWatchBrowseQuery>();
 
     private static FullCandidateMatchProfile AssessableProfile() =>
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
     private static FullCandidateMatchProfile ProfilelessProfile() =>
-        new(new CandidateMatchProfile("", [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     [Fact]
     public async Task Handle_OnlyMatching_PagesTheMatchingSet_NotThePortsPage()

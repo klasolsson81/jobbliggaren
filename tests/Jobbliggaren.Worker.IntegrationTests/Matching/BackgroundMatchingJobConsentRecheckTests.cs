@@ -42,9 +42,9 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
     private static readonly DateTimeOffset ScannedThrough = Now - BackgroundMatchingJob.IngestSettleWindow;
 
     private static readonly FullCandidateMatchProfile TopProfile = new(
-        new CandidateMatchProfile("Top", ["ssyk-recheck"], [], [], []), []);
+        new CandidateMatchProfile(["ssyk-recheck"], [], [], []), []);
     private static readonly FullCandidateMatchProfile EmptySsykProfile = new(
-        new CandidateMatchProfile("", [], [], [], []), []);
+        new CandidateMatchProfile([], [], [], []), []);
 
     [Fact]
     public async Task RunAsync_WhenTheConsentIsWithdrawnBetweenTheLoadAndTheCommit_NothingIsStoredOrSent()
@@ -279,7 +279,7 @@ public class BackgroundMatchingJobConsentRecheckTests(WorkerTestFixture fixture)
 
     // Top: the Strong gate plus a skill signal (parity BackgroundMatchingJobTopDirectTests.TopScore).
     private static FullMatchScore TopScore() => new(
-        Fast: new MatchScore(Match(), NotAssessed(), Match(), Match()),
+        Fast: new MatchScore(Match(), Match(), Match()),
         SkillOverlap: Match(),
         MustHaveCoverage: Match(),
         NiceToHaveCoverage: NotAssessed());

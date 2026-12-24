@@ -241,10 +241,10 @@ public class CriterionNewAdHandlersTests
     }
 
     private static FullCandidateMatchProfile AssessableProfile() =>
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
     private static FullCandidateMatchProfile ProfilelessProfile() =>
-        new(new CandidateMatchProfile("", [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private sealed class FixedClock(DateTimeOffset now) : IDateTimeProvider
     {

@@ -111,14 +111,13 @@ public sealed class GetJobAdMatchDetailQueryHandler(
         // that vanished would make the row read as one that cited nothing. Employment type is
         // a common noun whose word the catalogue owns, so it stays coded on the wire and the
         // client names it (#1537) — its naming cannot fail, since the catalogue is independent
-        // of the snapshot. The skill/title dimensions already carry Display labels / lexemes,
+        // of the snapshot. The skill dimensions already carry Display labels,
         // so they are passed through unchanged.
         var labels = await ResolveRegisterLabelsAsync(score.Fast, cancellationToken);
 
         return Result.Success<JobAdMatchDetailDto?>(new JobAdMatchDetailDto(
             Grade: grade,
             SsykOverlap: ToRegisterRow(score.Fast.SsykOverlap, labels, scored.Causes.SsykOverlap),
-            TitleSimilarity: ToRow(score.Fast.TitleSimilarity),
             RegionFit: ToRegisterRow(score.Fast.RegionFit, labels, scored.Causes.RegionFit),
             EmploymentFit: ToCodedRow(score.Fast.EmploymentFit, scored.Causes.EmploymentFit),
             SkillOverlap: ToSkillRow(score.SkillOverlap, scored.ConceptEvidence.SkillOverlap, cancellationToken),
@@ -145,9 +144,6 @@ public sealed class GetJobAdMatchDetailQueryHandler(
 
     private static readonly IReadOnlyDictionary<string, string> EmptyLabels =
         new Dictionary<string, string>(StringComparer.Ordinal);
-
-    private static MatchDimensionDetailDto ToRow(MatchDimension dimension) =>
-        new(dimension.Verdict, dimension.Matched, dimension.Missing);
 
     private MatchSkillDimensionDetailDto ToSkillRow(
         MatchDimension dimension, MatchConceptPartition evidence, CancellationToken cancellationToken) =>

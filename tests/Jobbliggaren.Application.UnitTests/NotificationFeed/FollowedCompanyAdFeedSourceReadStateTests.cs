@@ -28,7 +28,7 @@ public class FollowedCompanyAdFeedSourceReadStateTests
 
     public FollowedCompanyAdFeedSourceReadStateTests() =>
         _profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>())
-            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []));
+            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []));
 
     private void GradeAsMatching(params JobAdId[] matching) =>
         _perUserSearch.FilterToMatchingAsync(

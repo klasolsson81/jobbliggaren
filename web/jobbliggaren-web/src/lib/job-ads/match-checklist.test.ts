@@ -11,7 +11,6 @@ import type {
   MatchCause,
   MatchCodedDimensionDetail,
   MatchConceptGroup,
-  MatchDimensionDetail,
   MatchRegisterDimensionDetail,
   MatchSkillDimensionDetail,
   MatchVerdict,
@@ -40,14 +39,6 @@ function coded(
   cause: MatchCause | null = null,
 ): MatchCodedDimensionDetail {
   return { verdict, matchedConceptIds, missingConceptIds, cause };
-}
-
-// ScoreTitle splits the ad title's lexemes by the CV role: all matched, some, or none.
-function title(verdict: MatchVerdict): MatchDimensionDetail {
-  if (verdict === "Match") return { verdict, matched: ["utvecklar"], missing: [] };
-  if (verdict === "Partial") return { verdict, matched: ["utvecklar"], missing: ["system"] };
-  if (verdict === "NoMatch") return { verdict, matched: [], missing: ["utvecklar"] };
-  return { verdict, matched: [], missing: [] };
 }
 
 function group(display: string, ...members: Array<[string, string]>): MatchConceptGroup {
@@ -84,7 +75,6 @@ function detail(over: Partial<JobAdMatchDetail> = {}): JobAdMatchDetail {
   return {
     grade: "Good",
     ssykOverlap: register("Match", [["DJh5_yyF_hEM", "Mjukvaru- och systemutvecklare m.fl."]]),
-    titleSimilarity: title("NotAssessed"),
     regionFit: register("Match", [["PVZL_BQT_XtL", "Göteborg"]]),
     employmentFit: coded("Match", ["kpPX_CNN_gDU"]),
     skillOverlap: skill("Vacuous"),
@@ -150,11 +140,10 @@ describe("buildDimensionRows", () => {
     ]);
   });
 
-  it("hides every dimension without an assessment (unstated preferences, no CV role)", () => {
+  it("hides every dimension without an assessment (unstated preferences)", () => {
     const rows = buildDimensionRows(
       detail({
         grade: "Basic",
-        titleSimilarity: title("NotAssessed"),
         regionFit: register("NotAssessed", [], [], "PreferenceUnstated"),
         employmentFit: coded("NotAssessed", [], [], "PreferenceUnstated"),
       }),
@@ -254,18 +243,6 @@ describe("buildDimensionRows", () => {
   it("words the Yrke row Related in the warning tone under a Related grade (verdict Match)", () => {
     const [yrke] = buildDimensionRows(detail({ grade: "Related" }), options);
     expect(yrke).toMatchObject({ key: "ssykOverlap", tone: "warn", word: "Related" });
-  });
-
-  it.each([
-    ["Match", "match"],
-    ["Partial", "warn"],
-    ["NoMatch", "warn"],
-  ] as const)("renders a %s title (ScoreTitle with a CV role) with its summary", (verdict, tone) => {
-    const rows = buildDimensionRows(detail({ titleSimilarity: title(verdict) }), options);
-    expect(rows[1]).toEqual({
-      key: "titleSimilarity", tone, word: verdict, unnamedCount: 0,
-      value: { kind: "titleSummary", verdict },
-    });
   });
 });
 

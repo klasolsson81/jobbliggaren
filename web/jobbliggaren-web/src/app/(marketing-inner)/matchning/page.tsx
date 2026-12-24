@@ -15,7 +15,7 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-type CompareRow = { part: string; what: string; cv: boolean };
+type CompareRow = { part: string; what: string };
 type GradeItem = { grade: MatchGrade; req: string };
 type OrderStep = { rule: string; outcome: string };
 
@@ -88,14 +88,7 @@ export default async function MatchningPage() {
               key={row.part}
               className="rounded-md border border-border-default p-3"
             >
-              <p className="flex flex-wrap items-center gap-2 text-body font-semibold text-text-primary">
-                {row.part}
-                {row.cv ? (
-                  <span className="jp-tag" data-tag="status-neutral">
-                    {t("compare.needsCv")}
-                  </span>
-                ) : null}
-              </p>
+              <p className="text-body font-semibold text-text-primary">{row.part}</p>
               <p className="mt-1 text-body-sm text-text-primary">{row.what}</p>
             </li>
           ))}

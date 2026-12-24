@@ -106,7 +106,6 @@ public class BackgroundMatchingJobTests
     // A valid FULL profile with a STATED occupation (non-empty SSYK) → passes the SSYK gate.
     private static FullCandidateMatchProfile ProfileWithOccupation() =>
         new(new CandidateMatchProfile(
-                Title: "Systemutvecklare",
                 SsykGroupConceptIds: ["2512"],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],
@@ -116,7 +115,6 @@ public class BackgroundMatchingJobTests
     // The honest EMPTY-SSYK profile → hits the SSYK gate (advance watermark, 0 matches, no scorer call).
     private static FullCandidateMatchProfile ProfileWithoutOccupation() =>
         new(new CandidateMatchProfile(
-                Title: "",
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

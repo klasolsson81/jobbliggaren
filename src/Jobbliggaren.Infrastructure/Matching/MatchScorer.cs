@@ -1,4 +1,3 @@
-using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.Common.Exceptions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Domain.JobAds;
@@ -11,13 +10,10 @@ namespace Jobbliggaren.Infrastructure.Matching;
 /// Fas 4 STEG 5 (F4-5, ADR 0074 row U5a; senior-cto-advisor Decision 3/4/5 = V3-a /
 /// V4-b / V5-a) — the deterministic "Fast mode" <see cref="IMatchScorer"/>. NO
 /// AI/LLM (ADR 0071, CLAUDE.md §5). Scores ONE job ad against a caller-supplied
-/// <see cref="CandidateMatchProfile"/> over four dimensions:
+/// <see cref="CandidateMatchProfile"/> over three dimensions:
 /// <list type="number">
 /// <item>SSYK level-4 overlap — the ad's STORED <c>occupation_group_concept_id</c>
 /// shadow vs the profile's confirmed ssyk-4 ids (set membership);</item>
-/// <item>title similarity — stemmed lexeme overlap of the ad title vs the CV title
-/// via <see cref="ITextAnalyzer"/> (F4-2 Snowball, <c>to_tsvector('swedish')</c>
-/// parity);</item>
 /// <item>location ("ort") fit — the ad's <c>region_concept_id</c> ∪
 /// <c>municipality_concept_id</c> shadows vs the preferred region/municipality ids
 /// (Spår 3, ADR 0076-amendment 2026-06-21; the verdict keeps the name <c>RegionFit</c>,
@@ -25,31 +21,31 @@ namespace Jobbliggaren.Infrastructure.Matching;
 /// <item>employment-type fit — the ad's <c>employment_type_concept_id</c> shadow vs
 /// preferred ids.</item>
 /// </list>
-/// All scoring maths (set intersection, lexeme overlap, NotAssessed rules, Ordinal
+/// All scoring maths (set intersection, NotAssessed rules, Ordinal
 /// ordering) lives inline here (CTO Decision 4 = V4-b; the result types are BCL-only
 /// in Application and Application has no <c>InternalsVisibleTo</c> for Infrastructure,
 /// so a separate Application calculator would be invisible). Mirrors
 /// <c>OccupationCodeDeriver</c>: <c>internal sealed</c>, reads via the shadow columns,
-/// takes no <see cref="Microsoft.Extensions.Logging.ILogger"/> — the title is never
-/// logged (CLAUDE.md §5 / BUILD §13). Reads no raw CV PII (the title is a plain
-/// caller-supplied string, the F4-3 boundary; the personnummer guard +
-/// field-encryption pipeline live at the F4-8 call-site that builds the profile).
+/// takes no <see cref="Microsoft.Extensions.Logging.ILogger"/>. Reads no CV content:
+/// the profile carries the user's stated preferences and confirmed skills only. The
+/// title-similarity dimension, which compared the ad title with the CV's latest role,
+/// was retired in #1871 (ADR 0076 amendment 2026-12-24).
 /// <para>
 /// <b>Explainable, category-primary (Goodhart guard, CLAUDE.md §5 / ADR 0074):</b>
 /// every dimension surfaces matched + missing evidence and a verdict; there is no
 /// aggregate total. A dimension whose CV-side input is empty, or whose ad-side value
-/// is absent (NULL shadow / no lexemes), is <see cref="MatchDimensionVerdict.NotAssessed"/>
+/// is absent (NULL shadow), is <see cref="MatchDimensionVerdict.NotAssessed"/>
 /// — never <see cref="MatchDimensionVerdict.NoMatch"/> (the honest "not assessed v1"
 /// state). <b>#552 carve-out (ADR 0076 amendment):</b> the two STATED-preference
 /// secondaries — ort (<see cref="ScoreOrtUnion"/>) and employment
 /// (<see cref="ScoreEmploymentMembership"/>) — invert the ad-side-absent rule: a
 /// stated preference against a NULL ad shadow is a contradiction (NoMatch, empty
-/// evidence), so the RB1 floor keeps such ads out of ≥Good. SSYK/title keep
+/// evidence), so the RB1 floor keeps such ads out of ≥Good. SSYK keeps
 /// the original rule. Scoped (touches <see cref="AppDbContext"/>), unlike the
 /// singleton-cached deriver.
 /// </para>
 /// </summary>
-internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMatchScorer
+internal sealed class MatchScorer(AppDbContext db) : IMatchScorer
 {
     // Shadow-property names (EF.Property keys) — the CLR-side names EF maps to the
     // STORED generated columns. Parity JobAdSearchQuery.ShadowColumn; the column
@@ -81,8 +77,8 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        // Project only the title + the three facet columns (no wide row,
-        // no raw_payload). EF.Property reads the shadows (Npgsql-bound — stays in
+        // Project only the facet columns (no wide row, no raw_payload).
+        // EF.Property reads the shadows (Npgsql-bound — stays in
         // Infrastructure, ADR 0062). AsNoTracking: read-only.
         //
         // NO *ACTIVE* GATE HERE, DELIBERATELY (#864 S-split, CTO D2/D3). The SINGLE methods serve
@@ -117,7 +113,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             .AsNoTracking()
             .Where(j => j.Id == jobAdId && j.Status != JobAdStatus.Erased)
             .Select(j => new AdFacetRow(
-                j.Title,
                 EF.Property<string?>(j, OccupationGroupColumn),
                 EF.Property<string?>(j, RegionColumn),
                 EF.Property<string?>(j, EmploymentTypeColumn),
@@ -133,7 +128,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
         return new MatchScore(
             SsykOverlap: ScoreSsykMembership(
                 profile.SsykGroupConceptIds, profile.RelatedSsykGroupConceptIds, ad.OccupationGroupConceptId).Dimension,
-            TitleSimilarity: ScoreTitle(profile.Title, ad.Title),
             RegionFit: ScoreOrtUnion(
                 profile.PreferredRegionConceptIds, profile.PreferredMunicipalityConceptIds,
                 profile.ContainmentRegionConceptIds,
@@ -191,7 +185,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             .Where(j => j.Status == JobAdStatus.Active)
             .Select(j => new AdBatchShadowRow(
                 j.Id,
-                j.Title,
                 EF.Property<string?>(j, OccupationGroupColumn),
                 EF.Property<string?>(j, RegionColumn),
                 EF.Property<string?>(j, EmploymentTypeColumn),
@@ -199,20 +192,12 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
                 EF.Property<bool>(j, RemoteColumn)))
             .ToListAsync(cancellationToken);
 
-        // Hoist the CV-title lexeme computation OUT of the per-ad loop (CTO Decision E):
-        // the profile — hence the CV title — is constant across the batch. For F4-13's
-        // preference profile Title is always empty ⇒ cvTitleLexemes is empty ⇒ every title
-        // dimension reads NotAssessed; the hoist keeps the port general (a future
-        // non-empty-title caller is not re-stemmed per ad).
-        var cvTitleLexemes = TryCvTitleLexemes(profile.Title);
-
         var result = new Dictionary<JobAdId, MatchScore>(rows.Count);
         foreach (var ad in rows)
         {
             result[ad.Id] = new MatchScore(
                 SsykOverlap: ScoreSsykMembership(
                     profile.SsykGroupConceptIds, profile.RelatedSsykGroupConceptIds, ad.OccupationGroupConceptId).Dimension,
-                TitleSimilarity: ScoreTitle(cvTitleLexemes, ad.Title),
                 RegionFit: ScoreOrtUnion(
                     profile.PreferredRegionConceptIds, profile.PreferredMunicipalityConceptIds,
                     profile.ContainmentRegionConceptIds,
@@ -228,16 +213,16 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     // Fas 4 STEG 6 (F4-6, ADR 0074 row U5b; senior-cto-advisor Decision A=A2 /
     // B=B2 / C=C1 / D=DD-shape-1+DD-verdict-A / E=DE-combine-2(skill-only)+DE-display-1
     // / F=F1) — the FULL match scorer. Built ON TOP of the Fast vertical: it loads
-    // the ad's title + the three facet columns + the extracted_terms VO in
+    // the ad's facet columns + the extracted_terms VO in
     // ONE round-trip (CTO C1 — single-ad scoring computes the overlap in-memory on
     // the loaded VO; the extracted_lexemes GIN serves the DEFERRED multi-ad search,
-    // not this), builds the embedded Fast MatchScore via the SAME dim-1..4 helpers
+    // not this), builds the embedded Fast MatchScore via the SAME dimension helpers
     // (so result.Fast equals ScoreAsync for the same ad + Fast profile), then adds
     // three concept-id-coverage dimensions read from the VO:
     //   SkillOverlap:       terms where Kind==Skill          vs profile.CvSkillConceptIds.
     //   MustHaveCoverage:   terms where Kind==Requirement && Source==MustHave.
     //   NiceToHaveCoverage: terms where Kind==Requirement && Source==NiceToHave (bonus).
-    // Each verdict derives from SET EMPTINESS only (parity ScoreTitle — no
+    // Each verdict derives from SET EMPTINESS only (no
     // ratio/Jaccard threshold, CLAUDE.md §5); NotAssessed when the CV has no skill
     // ids — never NoMatch
     // on absence. Matched/Missing are ALWAYS surfaced (ADR 0074 gate), as Display
@@ -261,7 +246,7 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        // One round-trip: the title + three shadows (the Fast inputs) + the
+        // One round-trip: the facet shadows (the Fast inputs) + the
         // extracted_terms VO (the Full inputs). The VO is materialized via its jsonb
         // ValueConverter; EF.Property reads the Npgsql-bound shadows (stays in
         // Infrastructure, ADR 0062).
@@ -269,7 +254,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             .AsNoTracking()
             .Where(j => j.Id == jobAdId && j.Status != JobAdStatus.Erased)
             .Select(j => new AdFullRow(
-                j.Title,
                 EF.Property<string?>(j, OccupationGroupColumn),
                 EF.Property<string?>(j, RegionColumn),
                 EF.Property<string?>(j, EmploymentTypeColumn),
@@ -283,7 +267,7 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             throw new NotFoundException($"JobAd {jobAdId.Value} hittades inte.");
         }
 
-        // Embedded Fast — the SAME four helpers/inputs as ScoreAsync, so the result
+        // Embedded Fast — the SAME helpers/inputs as ScoreAsync, so the result
         // is identical (the regression contract).
         var fast = profile.Fast;
         var ssyk = ScoreSsykMembership(
@@ -297,7 +281,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             fast.PreferredEmploymentTypeConceptIds, ad.EmploymentTypeConceptId);
         var fastScore = new MatchScore(
             SsykOverlap: ssyk.Dimension,
-            TitleSimilarity: ScoreTitle(fast.Title, ad.Title),
             RegionFit: ort.Dimension,
             EmploymentFit: employment.Dimension);
 
@@ -376,7 +359,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
             .Where(j => j.Status == JobAdStatus.Active)
             .Select(j => new AdFullBatchRow(
                 j.Id,
-                j.Title,
                 EF.Property<string?>(j, OccupationGroupColumn),
                 EF.Property<string?>(j, RegionColumn),
                 EF.Property<string?>(j, EmploymentTypeColumn),
@@ -385,11 +367,9 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
                 j.ExtractedTerms))
             .ToListAsync(cancellationToken);
 
-        // Hoist the constant CV-side inputs out of the per-ad loop (parity the Fast
-        // batch's cvTitleLexemes hoist): the title lexemes and the skill-id set are
-        // the same for every ad in the batch.
+        // Hoist the constant profile-side input out of the per-ad loop: the skill-id
+        // set is the same for every ad in the batch.
         var fast = profile.Fast;
-        var cvTitleLexemes = TryCvTitleLexemes(fast.Title);
         var cvSkills = profile.CvSkillConceptIds.ToHashSet(StringComparer.Ordinal);
 
         var result = new Dictionary<JobAdId, FullScoredMatch>(rows.Count);
@@ -406,7 +386,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
                 fast.PreferredEmploymentTypeConceptIds, ad.EmploymentTypeConceptId);
             var fastScore = new MatchScore(
                 SsykOverlap: ssyk.Dimension,
-                TitleSimilarity: ScoreTitle(cvTitleLexemes, ad.Title),
                 RegionFit: ort.Dimension,
                 EmploymentFit: employment.Dimension);
 
@@ -764,82 +743,9 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
         return new(new MatchDimension(MatchDimensionVerdict.NoMatch, [], missing), null);
     }
 
-    // Title similarity via stemmed lexeme overlap (F4-2). Matched = ad ∩ cv lexemes;
-    // Missing = ad \ cv (the civic-useful direction: "what the ad wants that you
-    // lack"). Verdict derives from set emptiness ONLY — no hardcoded ratio/Jaccard
-    // threshold (CLAUDE.md §5). Match = all ad lexemes covered; Partial = overlap +
-    // leftover; NoMatch = disjoint (both non-empty); NotAssessed = either side has no
-    // lexemes (blank/all-stopword title) or a non-Swedish analysis request.
-    // The single-ad path stems the CV title inline; the batch path (ScoreBatchAsync)
-    // hoists it once. Both share the precomputed-CV overload below.
-    private MatchDimension ScoreTitle(string cvTitle, string adTitle)
-        => ScoreTitle(TryCvTitleLexemes(cvTitle), adTitle);
-
-    // Stems the CV title once into its lexeme set (Swedish). Returns null when the
-    // analysis is unsupported — the forward-compat dormant guard (CTO re-ruling
-    // 2026-06-15): F4-5/F4-13 always request Swedish (the Platsbanken corpus is Swedish;
-    // the preference profile has no language signal and language detection is F4-8/9,
-    // ADR 0074 amendment) so this does not fire today. When the language-aware matcher
-    // contract arrives (ParsedResume carries a detected language), a non-Swedish request
-    // degrades every title dimension to NotAssessed instead of crashing. Caught NARROWLY
-    // around the analyzer call only (CLAUDE.md §5 — no catch-all).
-    private HashSet<string>? TryCvTitleLexemes(string cvTitle)
-    {
-        try
-        {
-            return analyzer.ToLexemes(cvTitle, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
-        }
-        catch (NotSupportedException)
-        {
-            return null;
-        }
-    }
-
-    // Title similarity via stemmed lexeme overlap (F4-2), given the precomputed CV
-    // lexeme set (null ⇒ unsupported CV-side ⇒ NotAssessed). Matched = ad ∩ cv lexemes;
-    // Missing = ad \ cv (the civic-useful direction: "what the ad wants that you lack").
-    // Verdict derives from set emptiness ONLY — no hardcoded ratio/Jaccard threshold
-    // (CLAUDE.md §5). Match = all ad lexemes covered; Partial = overlap + leftover;
-    // NoMatch = disjoint (both non-empty); NotAssessed = either side has no lexemes
-    // (blank/all-stopword title) or a non-Swedish ad-title analysis request (caught
-    // NARROWLY around the analyzer call only).
-    private MatchDimension ScoreTitle(HashSet<string>? cvLexemes, string adTitle)
-    {
-        if (cvLexemes is null)
-        {
-            return NotAssessed();
-        }
-
-        HashSet<string> ad;
-        try
-        {
-            ad = analyzer.ToLexemes(adTitle, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
-        }
-        catch (NotSupportedException)
-        {
-            return NotAssessed();
-        }
-
-        if (cvLexemes.Count == 0 || ad.Count == 0)
-        {
-            return NotAssessed();
-        }
-
-        var matched = ad.Where(cvLexemes.Contains).OrderBy(l => l, StringComparer.Ordinal).ToList();
-        var missing = ad.Where(l => !cvLexemes.Contains(l)).OrderBy(l => l, StringComparer.Ordinal).ToList();
-
-        var verdict = matched.Count == 0
-            ? MatchDimensionVerdict.NoMatch
-            : missing.Count == 0
-                ? MatchDimensionVerdict.Match
-                : MatchDimensionVerdict.Partial;
-
-        return new MatchDimension(verdict, matched, missing);
-    }
-
     // A membership scorer's result: the dimension, plus WHY it landed there when the verdict
     // and the cited evidence do not say so alone. Only the three membership scorers return it —
-    // title and the concept-coverage dimensions have no arm whose reason is unrecoverable.
+    // the concept-coverage dimensions have no arm whose reason is unrecoverable.
     // Infrastructure-internal: what crosses the port is MatchScore + the FullScoredMatch carrier,
     // never this pair.
     private readonly record struct ScoredDimension(
@@ -853,7 +759,7 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     private static MatchDimension Vacuous() =>
         new(MatchDimensionVerdict.Vacuous, [], []);
 
-    // The minimal row the scorer needs — title and the four facet concept ids (#841: ordinary,
+    // The minimal row the scorer needs — the four facet concept ids (#841: ordinary,
     // C#-written ingest columns since that change; they used to be STORED generated columns that
     // the raw_payload purge silently nulled), plus Remote (#551's eighth facet — an ordinary
     // column too, but never DB-generated: nothing derives it from raw_payload, so the #841 trap
@@ -861,7 +767,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     // A constructor-projected type (EF maps the ctor); the concept-id shadow values are nullable
     // (NULL ⇒ the ad has no value on that dimension ⇒ NotAssessed).
     private sealed record AdFacetRow(
-        string Title,
         string? OccupationGroupConceptId,
         string? RegionConceptId,
         string? EmploymentTypeConceptId,
@@ -873,7 +778,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     // single-ad equality filter); shadow values are nullable (NULL ⇒ NotAssessed).
     private sealed record AdBatchShadowRow(
         JobAdId Id,
-        string Title,
         string? OccupationGroupConceptId,
         string? RegionConceptId,
         string? EmploymentTypeConceptId,
@@ -883,7 +787,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     // The Full row (F4-6) — the Fast inputs plus the extracted_terms VO (materialized
     // via its jsonb ValueConverter). Constructor-projected; ExtractedTerms is nullable.
     private sealed record AdFullRow(
-        string Title,
         string? OccupationGroupConceptId,
         string? RegionConceptId,
         string? EmploymentTypeConceptId,
@@ -896,7 +799,6 @@ internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer) : IMa
     // value converters (parity ScoreBatchAsync + ScoreFullAsync).
     private sealed record AdFullBatchRow(
         JobAdId Id,
-        string Title,
         string? OccupationGroupConceptId,
         string? RegionConceptId,
         string? EmploymentTypeConceptId,

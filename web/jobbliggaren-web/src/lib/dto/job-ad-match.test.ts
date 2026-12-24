@@ -52,7 +52,6 @@ describe("matchGradeSchema (page-wipe-vakt, #300 PR-5)", () => {
         "00000000-0000-0000-0000-000000000001": {
           grade: "Related",
           ssykOverlap: "Match",
-          titleSimilarity: "Partial",
           regionFit: "Match",
           employmentFit: "Match",
         },
@@ -61,6 +60,29 @@ describe("matchGradeSchema (page-wipe-vakt, #300 PR-5)", () => {
     expect(
       parsed.entries["00000000-0000-0000-0000-000000000001"]?.grade,
     ).toBe("Related");
+  });
+
+  // #1871: titleSimilarity har lämnat kontraktet. Under en release kan webben vara ny medan
+  // API:t ännu svarar med fältet. Det ska då ignoreras, inte blanka mappen.
+  it("batch-schemat tål en entry som fortfarande bär titleSimilarity och släpper fältet", () => {
+    const id = "00000000-0000-0000-0000-000000000001";
+    const parsed = jobAdMatchBatchSchema.parse({
+      entries: {
+        [id]: {
+          grade: "Good",
+          ssykOverlap: "Match",
+          titleSimilarity: "NotAssessed",
+          regionFit: "Match",
+          employmentFit: "Match",
+        },
+      },
+    });
+    expect(parsed.entries[id]).toEqual({
+      grade: "Good",
+      ssykOverlap: "Match",
+      regionFit: "Match",
+      employmentFit: "Match",
+    });
   });
 });
 

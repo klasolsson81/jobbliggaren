@@ -159,7 +159,6 @@ describe("BevakningAdsPage — the per-card match mark", () => {
         a1: {
           grade: "Good",
           ssykOverlap: "Match",
-          titleSimilarity: "NotAssessed",
           regionFit: "Match",
           employmentFit: "NotAssessed",
           skillOverlap: "NotAssessed",

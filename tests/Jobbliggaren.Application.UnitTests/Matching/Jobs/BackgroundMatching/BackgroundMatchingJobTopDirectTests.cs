@@ -87,9 +87,9 @@ public class BackgroundMatchingJobTopDirectTests
     private static MatchDimension NotAssessed() => new(MatchDimensionVerdict.NotAssessed, [], []);
 
     // Top: Ssyk/Region/Employment Match + must-have Match (gate met) + a skill signal (Match) →
-    // both secondaries confirmed + signal → Top. Title/nice NotAssessed (irrelevant to Top).
+    // both secondaries confirmed + signal → Top. Nice NotAssessed (irrelevant to Top).
     private static FullMatchScore TopScore() => new(
-        Fast: new MatchScore(Match(), NotAssessed(), Match(), Match()),
+        Fast: new MatchScore(Match(), Match(), Match()),
         SkillOverlap: Match(),
         MustHaveCoverage: Match(),
         NiceToHaveCoverage: NotAssessed());
@@ -97,7 +97,7 @@ public class BackgroundMatchingJobTopDirectTests
     // Strong: same gate (Ssyk/Region/Employment + must-have Match) but NO skill/nice signal (both
     // NotAssessed) → both secondaries confirmed, gate met, no signal → Strong (digest, not direct).
     private static FullMatchScore StrongScore() => new(
-        Fast: new MatchScore(Match(), NotAssessed(), Match(), Match()),
+        Fast: new MatchScore(Match(), Match(), Match()),
         SkillOverlap: NotAssessed(),
         MustHaveCoverage: Match(),
         NiceToHaveCoverage: NotAssessed());
@@ -145,7 +145,6 @@ public class BackgroundMatchingJobTopDirectTests
     // reaches scoring. The actual dimension verdicts come from the mocked scorer, not this profile.
     private static FullCandidateMatchProfile ProfileWithOccupation() =>
         new(new CandidateMatchProfile(
-                Title: "Systemutvecklare",
                 SsykGroupConceptIds: ["2512"],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

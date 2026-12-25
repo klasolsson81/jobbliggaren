@@ -36,6 +36,8 @@ export interface FacetCountsFilterState {
   remote: boolean;
   // #2261 — the junior filter, for the same reason: a count must count the list's own WHERE.
   junior: boolean;
+  // #2073 — the employer filter, for the same reason.
+  employer: ReadonlyArray<string>;
   q: string;
 }
 
@@ -59,6 +61,7 @@ export function useFacetCounts(
     filter.worktimeExtent,
     filter.remote,
     filter.junior,
+    filter.employer,
     filter.q,
   ]);
   const filterRef = useRef(filter);
@@ -97,6 +100,7 @@ export function useFacetCounts(
         params.append("employmentType", v);
       for (const v of current.worktimeExtent)
         params.append("worktimeExtent", v);
+      for (const v of current.employer) params.append("employer", v);
       const trimmedQ = current.q.trim();
       if (trimmedQ.length >= 2) params.set("q", trimmedQ);
 

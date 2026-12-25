@@ -67,3 +67,13 @@ describe("GET /api/jobb/facet-counts — the junior filter (#2261)", () => {
     },
   );
 });
+
+describe("GET /api/jobb/facet-counts — the employer filter (#2073)", () => {
+  it("forwards every repeated employer", async () => {
+    await GET(request("dimension=Municipality&employer=5566010101&employer=5566020202"));
+    expect(getFacetCounts).toHaveBeenCalledWith(
+      "Municipality",
+      expect.objectContaining({ employer: ["5566010101", "5566020202"] }),
+    );
+  });
+});

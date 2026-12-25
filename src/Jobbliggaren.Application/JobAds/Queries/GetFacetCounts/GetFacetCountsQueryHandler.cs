@@ -27,14 +27,9 @@ public sealed class GetFacetCountsQueryHandler(IJobAdSearchQuery search)
                 Region: query.Region ?? [],
                 EmploymentType: query.EmploymentType ?? [],
                 WorktimeExtent: query.WorktimeExtent ?? [],
-                // #311 D6 (ADR 0087): inget Employer-facett-stöd i PR-2. Employer är
-                // INTE en FacetDimension (ADR 0087 D6 — får ej foldas in i
-                // IJobAdSearchQuery; arbetsgivar-count görs av den separata
-                // disambiguerings-projektionen, ej facett-machineriet). Det fanns
-                // heller ingen Employer-filterkontext att respektera här i PR-2 (ingen
-                // FE-konsument före #408) → []. Facett-interaktionen med ett aktivt
-                // arbetsgivar-filter landar i PR-2b med disambiguerings-ytan.
-                Employer: [],
+                // #2073 — passed on as it is, like the list does. EmployerAxisGate governs what is stored, not what
+                // is searched: dropping a sole trader's value here would count every employer again.
+                Employer: query.Employer ?? [],
                 // #551 PR-B D5/D7 — remote-filterkontexten (aktivt Distans-val) trådas in
                 // så en facett-count för en annan dimension räknar mot samma WHERE som listan.
                 Remote: query.Remote,

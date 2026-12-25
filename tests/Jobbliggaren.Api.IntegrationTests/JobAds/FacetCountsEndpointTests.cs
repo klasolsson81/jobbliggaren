@@ -31,7 +31,7 @@ public class FacetCountsEndpointTests(ApiFactory factory)
     }
 
     private async Task SeedImportedJobAdAsync(
-        string title, string occupationGroupConceptId, CancellationToken ct)
+        string title, string occupationGroupConceptId, CancellationToken ct, string? organizationNumber = null)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -40,6 +40,9 @@ public class FacetCountsEndpointTests(ApiFactory factory)
         var externalId = $"ext-{Guid.NewGuid():N}";
         var rawPayload =
             $"{{\"id\":\"{externalId}\"," +
+            (organizationNumber is null
+                ? ""
+                : $"\"employer\":{{\"name\":\"Test Company AB\",\"organization_number\":\"{organizationNumber}\"}},") +
             $"\"occupation_group\":{{\"concept_id\":\"{occupationGroupConceptId}\"}}}}";
 
         var jobAd = JobAd.Import(
@@ -131,5 +134,42 @@ public class FacetCountsEndpointTests(ApiFactory factory)
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         json.ValueKind.ShouldBe(JsonValueKind.Object);
         json.GetProperty(grp).GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+    }
+
+    // #2073 — the number beside an option is what the list answers when it is picked, for the same employers.
+    // ?employer= repeats, one key per organisation number.
+    [Fact]
+    public async Task GET_facet_counts_with_employer_equals_the_lists_total_for_the_same_employers()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var grp = $"grp{Guid.NewGuid():N}"[..16];
+        var first = "55" + Random.Shared.Next(10_000_000, 39_999_999);
+        var second = "55" + Random.Shared.Next(40_000_000, 69_999_999);
+        var other = "55" + Random.Shared.Next(70_000_000, 99_999_999);
+        foreach (var organizationNumber in new[] { first, first, second, other })
+            await SeedImportedJobAdAsync("Employer facet", grp, ct, organizationNumber);
+        var employers = $"employer={first}&employer={second}";
+
+        var counts = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/job-ads/facet-counts?dimension=OccupationGroup&{employers}", ct);
+        var list = await _client.GetFromJsonAsync<JsonElement>(
+            $"/api/v1/job-ads?occupationGroup={grp}&{employers}&page=1&pageSize=20", ct);
+
+        counts.GetProperty(grp).GetInt32().ShouldBe(3);
+        list.GetProperty("totalCount").GetInt32().ShouldBe(3);
+        // The answer is keyed on concept-id; no organisation number comes back.
+        counts.GetRawText().ShouldNotContain(first);
+        counts.GetRawText().ShouldNotContain(second);
+    }
+
+    [Fact]
+    public async Task GET_facet_counts_with_malformed_employer_returns_400()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var response = await _client.GetAsync(
+            "/api/v1/job-ads/facet-counts?dimension=Municipality&employer=556601-0101", ct);
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
     }
 }

@@ -210,6 +210,16 @@ describe("the occupation-name axis on the wire (#2199)", () => {
     ]);
   });
 
+  it("#2073: the facet-count query repeats employer once per number, and sends nothing without one", async () => {
+    const params = await sentParams(
+      () => getFacetCounts("Municipality", { employer: ["5566010101", "5566020202"] }),
+      {},
+    );
+    expect(params.getAll("employer")).toEqual(["5566010101", "5566020202"]);
+    const none = await sentParams(() => getFacetCounts("Municipality", { employer: [] }), {});
+    expect(none.has("employer")).toBe(false);
+  });
+
   it("#2261: the facet-count query sends junior=true, and nothing when off", async () => {
     const on = await sentParams(
       () => getFacetCounts("Municipality", { junior: true }),

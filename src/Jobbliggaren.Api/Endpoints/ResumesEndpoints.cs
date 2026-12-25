@@ -100,9 +100,12 @@ public static class ResumesEndpoints
             // FormOptions (MultipartBodyLengthLimit 128 MB, ValueCountLimit 1024), which the
             // per-request body cap above does NOT constrain. A single "file" part plus a
             // little headroom is all this endpoint accepts — closes the part-flooding surface.
+            // The memory threshold is the whole limit (#2538): above it the framework would keep the CV
+            // in clear text in the temp directory while the request lasts.
             request.HttpContext.Features.Set<IFormFeature>(new FormFeature(request, new FormOptions
             {
                 MultipartBodyLengthLimit = MaxUploadBytes,
+                MemoryBufferThreshold = (int)MaxUploadBytes,
                 ValueCountLimit = 8,
             }));
 
@@ -143,9 +146,9 @@ public static class ResumesEndpoints
             if (string.IsNullOrWhiteSpace(nameOverride))
                 nameOverride = null;
 
-            using var buffer = new MemoryStream(
-                file.Length <= MaxUploadBytes ? (int)file.Length : 0);
-            await file.CopyToAsync(buffer, ct);
+            var fileBytes = new byte[file.Length];
+            await using (var upload = file.OpenReadStream())
+                await upload.ReadExactlyAsync(fileBytes, ct);
 
             // ── Import (txn 1): extract → personnummer guard → segment → capture the original
             // (consented iff the body is flagged AND acknowledged) → persist the PendingReview
@@ -153,7 +156,7 @@ public static class ResumesEndpoints
             // decide whether to raise the consent dialog.
             var importResult = await mediator.Send(
                 new ImportResumeCommand(
-                    file.FileName, file.ContentType, buffer.ToArray(), personnummerAcknowledged),
+                    file.FileName, file.ContentType, fileBytes, personnummerAcknowledged),
                 ct);
             if (importResult.IsFailure)
                 return importResult.Error.ToProblemResult();

@@ -106,5 +106,8 @@ public sealed class GetFacetCountsQueryValidator : AbstractValidator<GetFacetCou
         RuleFor(q => q.Q)
             .MaximumLength(SearchCriteria.QMaxLength)
             .WithMessage($"Söktext får vara högst {SearchCriteria.QMaxLength} tecken.");
+
+        // #2565 — the view choices, by the list's own rules.
+        Include(new JobAdViewChoicesValidator());
     }
 }

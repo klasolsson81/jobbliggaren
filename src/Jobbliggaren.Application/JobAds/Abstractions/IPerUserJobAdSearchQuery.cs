@@ -120,6 +120,24 @@ public interface IPerUserJobAdSearchQuery
         CancellationToken cancellationToken);
 
     /// <summary>
+    /// #2565 — the per-user counterpart of <see cref="IJobAdSearchQuery.FacetCountsAsync"/>: the same grouping and the same
+    /// exclusion of the counted dimension, over the ads the user's grade and status choices leave. A count therefore
+    /// equals the list's <c>TotalCount</c> once that option is picked.
+    /// </summary>
+    /// <param name="profile">The profile <paramref name="grades"/> are computed from. Required when they are given.</param>
+    /// <param name="grades">Empty = no grade filter.</param>
+    /// <param name="status"><see cref="JobAdStatusFilter.None"/> = no status filter, and <paramref name="seekerId"/> is
+    /// unused.</param>
+    ValueTask<IReadOnlyDictionary<string, int>> FacetCountsPerUserAsync(
+        JobAdFilterCriteria filter,
+        FacetDimension dimension,
+        FullCandidateMatchProfile? profile,
+        IReadOnlyList<MatchGrade> grades,
+        JobAdStatusFilter status,
+        JobSeekerId seekerId,
+        CancellationToken cancellationToken);
+
+    /// <summary>
     /// ADR 0079 STEG 6 — räknar (utan items/sort/paginering) hur många annonser som
     /// matchar profilen i det valda Fast-bandet (<paramref name="grades"/>). Återanvänder
     /// EXAKT samma filter-SPOT (<c>JobAdSearchComposition.ApplyFilter</c>) + den delade

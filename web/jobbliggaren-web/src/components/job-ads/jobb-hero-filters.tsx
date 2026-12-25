@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
-import { normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
+import { jobbViewChoices, normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
 import { NO_PARENTS, pruneCoveredParked, withTaxonomyParents, type ConceptParents } from "@/lib/job-ads/chip-models";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
@@ -279,6 +279,7 @@ export function JobbHeroFilters({
   // (for place, the whole place dimension).
   // Remote work matters for the occupation and panel counts: without it, a search
   // with only remote work selected would count the whole corpus.
+  // The view choices matter for every count: the list leaves those ads out (#2565).
   const facetFilter = {
     occupationGroup,
     occupationName: selection.occupationName,
@@ -290,6 +291,7 @@ export function JobbHeroFilters({
     junior: selection.junior,
     employer: selection.employer ?? [],
     q: selection.q,
+    ...jobbViewChoices(selection, matchActive),
   };
   const municipalityCounts = useFacetCounts(
     "Municipality",

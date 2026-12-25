@@ -143,6 +143,32 @@ export interface JobbUrlState {
   parked?: JobbParkedState;
 }
 
+/** The view choices of /jobb as the backend takes them: per user, beside the search itself. */
+export interface JobbViewChoices {
+  readonly matchGrades: ReadonlyArray<string>;
+  readonly includeRelated: boolean;
+  readonly onlyMatched: boolean;
+  readonly hideApplied: boolean;
+}
+
+/**
+ * #2565 — what the URL state's view choices come to. The list and the numbers beside the filter choices both ask here, so
+ * a number is the ads the list shows. The matching choices count only while matching is active: their controls are hidden
+ * otherwise, and a stale or edited URL must not narrow the list by a choice nobody can see. "Dölj ansökta" does not
+ * depend on matching.
+ */
+export function jobbViewChoices(
+  state: Pick<JobbUrlState, "matchGrades" | "includeRelated" | "onlyMatched" | "hideApplied">,
+  matchActive: boolean
+): JobbViewChoices {
+  return {
+    matchGrades: matchActive ? state.matchGrades : [],
+    includeRelated: matchActive && (state.includeRelated ?? false),
+    onlyMatched: matchActive && (state.onlyMatched ?? false),
+    hideApplied: state.hideApplied ?? false,
+  };
+}
+
 /**
  * #2366 — the concept-id axes whose values the /jobb chip panel can park. Omfattning is
  * radio-single and q is free text, so neither is one.

@@ -18,6 +18,7 @@ import {
   buildJobbHref,
   buildPageHref,
   DEFAULT_PAGE_SIZE,
+  jobbViewChoices,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
@@ -91,26 +92,16 @@ export async function JobbResults({
     junior,
     employmentType,
     worktimeExtent,
-    matchGrades,
     sortBy,
   } = urlState;
-  // `?relaterade=on`: also include ads graded as a related occupation, while matching is active.
-  const includeRelated = urlState.includeRelated ?? false;
-  // `?doljAnsokta=on`: hide ads the user has applied to, independent of matching.
-  const hideApplied = urlState.hideApplied ?? false;
-  // `?baraMatchade=on`: only ads with a positive grade, while matching is active.
-  const onlyMatched = urlState.onlyMatched ?? false;
+  // Grades, related occupations, "Visa bara matchade" and "Dölj ansökta", as the filter counts read them too (#2565).
+  const viewChoices = jobbViewChoices(urlState, matchActive);
   // Organisation numbers validated in page.tsx; an exact filter, independent of matching.
   const employer = urlState.employer ?? [];
   const t = await getTranslations("jobads.ui");
   // The announced count is formatted by the same helper the toolbar renders with,
   // so the number a screen reader hears and the number on screen cannot diverge.
   const format = await getFormatter();
-  // Both toggles are matching concepts. Their controls render only while matching
-  // is on, so these guards stop a stale or edited URL from widening or narrowing
-  // the list when it is off.
-  const effectiveIncludeRelated = matchActive && includeRelated;
-  const effectiveOnlyMatched = matchActive && onlyMatched;
 
   // With matching inactive, a match sort falls back to newest first. The toolbar
   // applies the same rule to its select from the same matchActive, so the order
@@ -151,10 +142,7 @@ export async function JobbResults({
       junior,
       employmentType,
       worktimeExtent,
-      matchGrades,
-      includeRelated: effectiveIncludeRelated,
-      hideApplied,
-      onlyMatched: effectiveOnlyMatched,
+      ...viewChoices,
       employer,
       q,
     }),
@@ -198,7 +186,7 @@ export async function JobbResults({
         getJobAdStatusBatch(itemIds),
         // Only ads with a positive grade are present (ADR 0076).
         matchActive
-          ? getJobAdMatchTags(itemIds, effectiveIncludeRelated)
+          ? getJobAdMatchTags(itemIds, viewChoices.includeRelated)
           : Promise.resolve<JobAdMatchBatch>({ entries: {} }),
         getEmployerApplicationCounts(itemIds),
         getFollowedJobAdIds(itemIds),

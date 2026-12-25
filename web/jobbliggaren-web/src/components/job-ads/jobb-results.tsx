@@ -25,6 +25,7 @@ import { JobAdList } from "@/components/job-ads/job-ad-list";
 import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { SoleEmployerNamePublisher } from "@/components/job-ads/sole-employer-name-publisher";
+import { TotalCountPublisher } from "@/components/job-ads/total-count-publisher";
 
 /**
  * The results part of /jobb, and the only part of the page that depends on
@@ -247,10 +248,10 @@ export async function JobbResults({
           {soleEmployerName !== undefined && employer[0] !== undefined && (
             <SoleEmployerNamePublisher orgNr={employer[0]} name={soleEmployerName} />
           )}
+          <TotalCountPublisher totalCount={result.data.totalCount} />
           {/* Hit count and sort on one row (ADR 0055). */}
           <JobbResultsToolbar
             totalCount={result.data.totalCount}
-            urlState={urlState}
             hasStatedDesiredOccupation={hasStatedDesiredOccupation}
             matchActive={matchActive}
           />
@@ -298,6 +299,7 @@ export async function JobbResults({
           {/* #2199 PR 2b — no verdict came back, and a save here would re-run a list that
               does not answer, so nothing would be stored. */}
           <ReportSearchStorability search={urlState} storable={false} />
+          <TotalCountPublisher totalCount={null} />
           <p className="text-body font-medium text-warning-700">
             {t("results.rateLimitedTitle")}
           </p>
@@ -322,6 +324,7 @@ export async function JobbResults({
             message={`${t("results.errorTitle")} ${t("results.errorBody")}`}
           />
           <ReportSearchStorability search={urlState} storable={false} />
+          <TotalCountPublisher totalCount={null} />
           <p className="text-body font-medium">{t("results.errorTitle")}</p>
           <p className="mt-1 text-body-sm">{t("results.errorBody")}</p>
         </div>

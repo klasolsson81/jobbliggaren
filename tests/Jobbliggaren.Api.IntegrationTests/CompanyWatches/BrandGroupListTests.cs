@@ -103,7 +103,8 @@ public sealed class BrandGroupListTests(ApiFactory factory)
             sp.GetRequiredService<IPerUserJobAdSearchQuery>(),
             sp.GetRequiredService<IProtectedIdentityTokenizer>(),
             new StubProvider(catalogue),
-            sp.GetRequiredService<ICompanyRegisterNameReader>());
+            sp.GetRequiredService<ICompanyRegisterNameReader>(),
+            sp.GetRequiredService<IDateTimeProvider>());
     }
 
     private sealed class StubProvider(BrandGroupCatalog catalog) : IBrandGroupProvider

@@ -111,7 +111,7 @@ internal static partial class PeriodParser
             return false;
         }
 
-        var trimmed = period.Trim();
+        var trimmed = DatePatterns.WithPlainHyphens(period.Trim());
 
         // Split into at most two points on the first separator occurrence.
         var parts = SeparatorRegex().Split(trimmed, 2);

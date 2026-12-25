@@ -531,7 +531,8 @@ public class CompanyWatchCriteriaEndpointsTests(ApiFactory factory)
                     rawPayload: payload,
                     facets: TestFacets.FromPayload(payload),
                     publishedAt: published.AddHours(-offset),
-                    expiresAt: published.AddDays(60),
+                    // Relative to the host's own clock: the reads drop an ad whose last application day has passed (#2279).
+                    expiresAt: DateTimeOffset.UtcNow.AddDays(14),
                     clock: new FixedClock(published.AddHours(-offset)),
                     declaredContacts: [],
                     applicationUrl: null, extractTerms: TestKeywordExtraction.None);
@@ -611,7 +612,8 @@ public class CompanyWatchCriteriaEndpointsTests(ApiFactory factory)
                     rawPayload: payload,
                     facets: TestFacets.FromPayload(payload),
                     publishedAt: published.AddDays(-offset),
-                    expiresAt: published.AddDays(60),
+                    // Relative to the host's own clock: the reads drop an ad whose last application day has passed (#2279).
+                    expiresAt: DateTimeOffset.UtcNow.AddDays(14),
                     clock: new FixedClock(published.AddDays(-offset)),
                     declaredContacts: [],
                     applicationUrl: null, extractTerms: TestKeywordExtraction.None);

@@ -393,3 +393,7 @@ What item 4 asked for first is done: the load measurement and rule (d) are in AD
 - **How the counts are made**, which this ADR left open: in memory, over the listed-ad snapshot, and never by an aggregate per request. The in-memory filter that the CTO's F2 rejected as "a second filter implementation" is accepted with a test that holds it equal to the shared composition, because the measured alternative is at or over ADR 0045 class (a).
 - **The port.** `IJuniorItJobAdQuery` stays the junior list's own. PR 2's plan to widen it to one public list port is not carried out, because the catalogue asks the database no filtered question. What the lists share is the filter, the option types, the vocabulary, the validation and the form.
 - **The occupation filter.** D1 item 3 leaves out the four `ReligiousOccupationGroups` and the three assistance groups. The catalogue offers the four and leaves out the three; ADR 0166's amendment gives the reasons.
+
+## Amendment 2026-12-25 (#2279, ADR 0032) — the signed-in gate reads the last application day
+
+D1 item 3 kept `/jobb`'s gate at `Status == Active`. `LifecycleGate.Active` is now `LifecycleGate.Open(now)`, which composes `JobAdOpenness.IsOpen(now)`. `ApplyFilter(root, filter)` keeps its signature and its call sites: the instant travels on `ResolvedJobAdFilter`, stamped once by the resolver, so a list and its total are held against the same moment. The rejected alternative (b), `IsListed` inside `ApplyFilter`, stays rejected: the two gates are two expressions, and `Listed(now)` did not change.

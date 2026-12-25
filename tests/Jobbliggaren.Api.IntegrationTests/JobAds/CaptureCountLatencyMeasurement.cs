@@ -52,7 +52,8 @@ public class CaptureCountLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
             new TaxonomyReadModel(scopeFactory),
             fixture.Services.GetRequiredService<IOccupationNameLineageProvider>(),
             db,
-            fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>());
+            fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>(),
+            fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var sut = new JobAdSearchQuery(db, resolver);
 
         output.WriteLine($"ADR 0045 class (c): p95 400 ms. {TotalRows:N0} ads, {LatencyMeasurementTools.Iterations} warmed iterations each.");

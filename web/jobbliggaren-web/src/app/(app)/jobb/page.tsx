@@ -11,6 +11,7 @@ import { jobAdSortBySchema, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { isListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
   parseQParam,
+  sortFor,
   MATCHNING_OFF_VALUE,
   RELATERADE_ON_VALUE,
   DISTANS_ON_VALUE,
@@ -26,6 +27,7 @@ import { Announcer } from "@/components/common/announcer";
 import { JobbChipPanel } from "@/components/job-ads/jobb-chip-panel";
 import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
 import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
+import { JobbNavigation } from "@/components/job-ads/jobb-navigation";
 import { JobbQuickLinks } from "@/components/job-ads/jobb-quick-links";
 import { JobbResults } from "@/components/job-ads/jobb-results";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
@@ -112,7 +114,6 @@ export default async function JobbPage({ searchParams }: PageProps) {
     parsePositiveInt(params.pageSize, DEFAULT_PAGE_SIZE),
     100
   );
-  const sortBy = parseSortBy(params.sortBy);
   const occupationGroup = toStringList(params.occupationGroup);
   const occupationName = toStringList(params.occupationName);
   const region = toStringList(params.region);
@@ -142,6 +143,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // would fail validation, and the hero would carry the invalid q into every
   // later search. buildPageHref shares the parser.
   const q = parseQParam(params.q);
+  const sortBy = sortFor(q ?? "", parseSortBy(params.sortBy));
   // #2366 — set-aside chip values, normalised against the active ones. Not an input to the
   // result list, so not part of the Suspense key below.
   const parked = parseParkedParams(params, {
@@ -277,6 +279,8 @@ export default async function JobbPage({ searchParams }: PageProps) {
     // #2199 PR 2b — carries the results' save verdict up to the hero, which renders outside the
     // Suspense boundary; the hero offers "Spara sökningen" only when it answers the search on screen.
     <SearchStorability>
+    {/* #2373 — the one owner of the search's URL state, around every control that changes it. */}
+    <JobbNavigation urlState={searchState} recentSearches={recentSearches}>
       {/* The hero banner (ADR 0068) renders outside the Suspense boundary and
           stays visible while results load. */}
       <section className="jp-hero">
@@ -308,53 +312,14 @@ export default async function JobbPage({ searchParams }: PageProps) {
                   plain GET form to /jobb whose hidden inputs carry the active
                   filters. The label above the field carries the instruction, so
                   there is no placeholder. */}
-              <JobbHeroSearch
-                taxonomy={taxonomy}
-                q={q ?? ""}
-                occupationGroup={occupationGroup}
-                occupationName={occupationName}
-                region={region}
-                municipality={municipality}
-                remote={remote}
-                junior={junior}
-                employmentType={employmentType}
-                worktimeExtent={worktimeExtent}
-                matchGrades={matchGrades}
-                employer={employer}
-                matchningOff={matchningOff}
-                includeRelated={includeRelated}
-                hideApplied={hideApplied}
-                onlyMatched={onlyMatched}
-                sortBy={sortBy}
-                pageSize={params.pageSize}
-                parked={searchState.parked}
-                parents={chipParents}
-              />
+              <JobbHeroSearch taxonomy={taxonomy} parents={chipParents} />
 
               {/* Filter pills with Platsbanken-style popovers (ADR 0055). Every
-                  change navigates at once with router.push in a transition. */}
+                  change navigates at once. */}
               <JobbHeroFilters
                 taxonomy={taxonomy}
-                initialOccupationGroup={occupationGroup}
-                initialOccupationName={occupationName}
-                initialRegion={region}
-                initialMunicipality={municipality}
-                initialRemote={remote}
-                initialJunior={junior}
-                initialEmploymentType={employmentType}
-                initialWorktimeExtent={worktimeExtent}
-                initialMatchGrades={matchGrades}
-                initialMatchningOff={matchningOff}
-                initialIncludeRelated={includeRelated}
-                initialHideApplied={hideApplied}
-                initialOnlyMatched={onlyMatched}
                 hasStatedDesiredOccupation={hasStatedDesiredOccupation}
                 hasSeeker={hasSeeker}
-                q={q ?? ""}
-                employer={employer}
-                sortBy={sortBy}
-                pageSize={params.pageSize}
-                parked={searchState.parked}
                 parents={chipParents}
               />
             </div>
@@ -382,7 +347,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
           {/* #2366 — the active-filter chips, here and not inside the boundary below: a click must
               not swap them for the skeleton, or the chip the user pressed and its focus are gone. */}
           <JobbChipPanel
-            urlState={searchState}
+            taxonomy={taxonomy}
             labels={chipLabels}
             parents={chipParents}
             matchActive={matchActive}
@@ -415,6 +380,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
         </section>
       </div>
       <PageFeedback pageKey="jobs" />
+    </JobbNavigation>
     </SearchStorability>
   );
 }

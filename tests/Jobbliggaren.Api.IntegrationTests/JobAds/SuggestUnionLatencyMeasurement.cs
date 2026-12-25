@@ -102,7 +102,7 @@ public class SuggestUnionLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
         await SeedProductionRegimeAsync(db, ct);
 
         var withEmployers = new SuggestJobAdTermsQueryHandler(
-            db, EmptyTaxonomy(), new EmployerDisambiguationQuery(db));
+            db, EmptyTaxonomy(), new EmployerDisambiguationQuery(db, _fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>()));
         var withoutEmployers = new SuggestJobAdTermsQueryHandler(
             db, EmptyTaxonomy(), NoEmployers());
 

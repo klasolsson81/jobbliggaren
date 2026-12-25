@@ -694,6 +694,19 @@ now judged must-not-reach in `web/jobbliggaren-web/src/lib/job-ads/edge-log-verd
 them. The measurement and the box reading are in ADR 0050's `Amendment 2026-11-23`. The URL contract is unchanged: the keys, their
 order and their value grammar stay as point 1 sets them.
 
+## Amendment 2026-12-25 — one owner of the URL state, and a sort keeps the reading position (#2373, #2215)
+
+**Status:** Accepted. E2h's VAL 2 stands: the field replaces, the other controls push.
+
+1. **One state, one transition.** The field, the filter row, the chip panel and the sort each kept their own optimistic copy of the URL
+   state, so a second control used while the page loaded built its URL without the first one's choice. `JobbNavigation`
+   (`jobb-navigation.tsx`) now holds the one copy and makes every navigation. A control reads the state and changes its own part.
+2. **A replace that takes over a push still loading becomes a push.** Otherwise a word typed right after a filter pick would overwrite the
+   history entry the user is on.
+3. **A sort keeps the reading position.** Every navigation from these controls passes `scroll: false`. The user changes the order of the list
+   they are reading, as with a filter pick (#2212).
+4. **A plain link is not merged.** An ad or a page number followed while a choice loads names its own address and replaces the choice.
+
 ---
 
 *ADR-index underhålls av docs-keeper. ADR 0067 fastställer Platsbanken-sök-paritets-initiativets design: yrke-filter-nivåskifte till ssyk-level-4 (occupation-name-substrat bevarat), nya STORED-dimensioner (kommun/yrkesgrupp/anställningsform/omfattning) i Klass 1/Klass 2-sekvens, distans-defer, facet-counts via port-metod, typeahead-chip-sök med residual-FTS, VO-expansion, och fas-uppdelning A–E. Kompletteras av ADR 0043-amendment 2026-06-08 (kommun-dimension + yrkesgrupp-nivå).*

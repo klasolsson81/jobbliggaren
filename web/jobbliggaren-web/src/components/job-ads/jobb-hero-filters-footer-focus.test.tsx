@@ -1,10 +1,14 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { JobbPage } from "@/test/jobb-page";
 import { JobbHeroFilters } from "./jobb-hero-filters";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 const taxonomy: TaxonomyTree = {
   employmentTypes: [{ conceptId: "PFZr_Syz_cUq", label: "Vanlig anställning" }],
@@ -35,27 +39,9 @@ describe("JobbHeroFilters — the results footer returns focus to its pill (#219
   ])("closing %s from its footer by keyboard puts focus back on the %s pill", async (pillName, dialogName) => {
     const user = userEvent.setup();
     render(
-      <JobbHeroFilters
-        taxonomy={taxonomy}
-        initialOccupationGroup={[]}
-        initialOccupationName={[]}
-        initialRegion={[]}
-        initialMunicipality={[]}
-        initialRemote={false}
-        initialJunior={false}
-        initialEmploymentType={[]}
-        initialWorktimeExtent={[]}
-        initialMatchGrades={[]}
-        initialMatchningOff={false}
-        initialIncludeRelated={false}
-        initialHideApplied={false}
-        initialOnlyMatched={false}
-        hasStatedDesiredOccupation={false}
-        hasSeeker={false}
-        q=""
-        employer={[]}
-        sortBy="PublishedAtDesc"
-      />,
+      <JobbPage>
+        <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation={false} hasSeeker={false} />
+      </JobbPage>,
     );
     const pill = screen.getByRole("button", { name: new RegExp(`^${pillName}`) });
     await user.click(pill);

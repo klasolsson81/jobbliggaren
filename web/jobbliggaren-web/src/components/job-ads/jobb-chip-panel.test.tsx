@@ -1,16 +1,20 @@
-import { Suspense, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import { render as rawRender } from "@testing-library/react/pure";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../../messages/en";
-import type { JobbUrlState } from "@/lib/job-ads/search-params";
+import { EMPTY_PARKED, type JobbUrlState } from "@/lib/job-ads/search-params";
 import {
   publishSoleEmployerName,
   resetSoleEmployerNameForTest,
 } from "@/lib/job-ads/sole-employer-name-store";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { chipConceptIds } from "@/lib/job-ads/chip-models";
+import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { JobbChipPanel } from "./jobb-chip-panel";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * #2366 — the /jobb chip panel (variant B). The row the toolbar rendered before is pinned here: the
@@ -18,10 +22,11 @@ import { JobbChipPanel } from "./jobb-chip-panel";
  * chips became lens rows.
  */
 
-const pushMock = vi.fn<(href: string, options?: { scroll?: boolean }) => void>();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: (href: string, options?: { scroll?: boolean }) => pushMock(href, options) }),
-}));
+const { push: pushMock } = jobbRouter;
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 // #2285 — the Server Action a deliberate search is stored through (ADR 0060).
 const captureMock = vi.fn<(search: unknown) => Promise<{ stored: boolean }>>(
@@ -31,55 +36,71 @@ vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (search: unknown) => captureMock(search),
 }));
 
-const STATE: JobbUrlState = {
-  q: "",
-  occupationGroup: [],
-  occupationName: [],
-  region: [],
-  municipality: [],
-  remote: false,
-  junior: false,
-  employmentType: [],
-  worktimeExtent: [],
-  matchGrades: [],
-  includeRelated: false,
-  matchningOff: false,
-  hideApplied: false,
-  onlyMatched: false,
-  employer: [],
-  sortBy: "PublishedAtDesc",
-};
-
 const LABELS: Record<string, string> = {
   CifL_Rzy_Mku: "Stockholms län",
   zHxw_uJZ_NNh: "Solna",
   AvNB_uwa_6n6: "Sundbyberg",
   g1a_aaa_aaa1: "Systemutvecklare",
+  g2b_bbb_bbb2: "Mjukvaruarkitekt",
   n1a_aaa_aaa1: "Backend-utvecklare",
   PFZr_Syz_cUq: "Vanlig anställning",
   kpPX_CNN_gDU: "Tillsvidareanställning",
   wt_heltid_01: "Heltid",
 };
 
+/** The tree as the page hands it over. It holds no occupation names. */
+const TAXONOMY: TaxonomyTree = {
+  regions: [
+    {
+      conceptId: "CifL_Rzy_Mku",
+      label: "Stockholms län",
+      municipalities: [
+        { conceptId: "zHxw_uJZ_NNh", label: "Solna" },
+        { conceptId: "AvNB_uwa_6n6", label: "Sundbyberg" },
+      ],
+    },
+  ],
+  occupationFields: [
+    {
+      conceptId: "apaJ_2ja_LuF",
+      label: "Data/IT",
+      occupationGroups: [{ conceptId: "g1a_aaa_aaa1", label: "Systemutvecklare" }],
+    },
+  ],
+  employmentTypes: [{ conceptId: "PFZr_Syz_cUq", label: "Vanlig anställning" }],
+  worktimeExtents: [{ conceptId: "wt_heltid_01", label: "Heltid" }],
+};
+
+/** The page reads names for the values of the search it renders, and for no other. */
+const readFor = (search: JobbUrlState, all: Record<string, string>) => {
+  const ids = chipConceptIds(search);
+  return Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id)));
+};
+
 type PanelOverrides = Partial<JobbUrlState> & {
+  taxonomy?: TaxonomyTree | null;
   labels?: Record<string, string>;
   parents?: Record<string, string>;
   matchActive?: boolean;
 };
 
-function panel({ labels = LABELS, parents = {}, matchActive = true, ...state }: PanelOverrides = {}) {
+function panel({ taxonomy = TAXONOMY, labels = LABELS, parents = {}, matchActive = true, ...state }: PanelOverrides = {}) {
   return (
     <>
       <h2 id="results-title" tabIndex={-1}>
         Lediga jobb
       </h2>
-      <JobbChipPanel
-        urlState={{ ...STATE, ...state }}
-        labels={labels}
-        parents={parents}
-        matchActive={matchActive}
-        fallbackFocusId="results-title"
-      />
+      <JobbPage urlState={state}>
+        {(landed) => (
+          <JobbChipPanel
+            taxonomy={taxonomy}
+            labels={readFor(landed, labels)}
+            parents={readFor(landed, parents)}
+            matchActive={matchActive}
+            fallbackFocusId="results-title"
+          />
+        )}
+      </JobbPage>
     </>
   );
 }
@@ -89,7 +110,7 @@ const row = (name: string) => screen.getByRole("group", { name });
 const lastHref = () => String(pushMock.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
   captureMock.mockClear();
 });
 afterEach(() => resetSoleEmployerNameForTest());
@@ -237,26 +258,9 @@ describe("JobbChipPanel — the lens (#2366)", () => {
   });
 
   it("two clicks while the first navigation is still pending compose, the second on the first", async () => {
-    // The real router keeps the transition pending until the next page arrives. Here the mocked push
-    // sets a state that suspends inside that same transition, which holds it open the same way.
-    const pending = new Promise<never>(() => undefined);
-    let setHref: (href: string) => void = () => undefined;
-    function Navigation() {
-      const [href, set] = useState("");
-      setHref = set;
-      if (href !== "") use(pending);
-      return null;
-    }
-    pushMock.mockImplementation((href) => setHref(href));
+    holdJobbNavigation();
     const user = userEvent.setup();
-    render(
-      <>
-        {panel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], region: ["CifL_Rzy_Mku"] })}
-        <Suspense fallback={null}>
-          <Navigation />
-        </Suspense>
-      </>,
-    );
+    renderPanel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], region: ["CifL_Rzy_Mku"] });
     const ort = row("Ort");
     await user.click(within(ort).getByRole("button", { name: "Solna" }));
     // The canary: the optimistic state is on screen while the transition is held.
@@ -265,7 +269,6 @@ describe("JobbChipPanel — the lens (#2366)", () => {
     expect(lastHref()).toBe(
       "/jobb?municipality=zHxw_uJZ_NNh.AvNB_uwa_6n6&parkedRegion=CifL_Rzy_Mku",
     );
-    pushMock.mockReset();
   });
 });
 
@@ -587,5 +590,139 @@ describe("JobbChipPanel — Matchning grades (#408; moved from the toolbar)", ()
   it("a grade never lands in the Sökord row (SPOT)", () => {
     renderPanel({ matchGrades: ["Strong"], q: "java" });
     expect(within(row("Sökord")).queryByText("Stark match")).toBeNull();
+  });
+});
+
+// #2373 — the search shown runs ahead of the page and the names it reads.
+describe("JobbChipPanel — a value picked while its page loads", () => {
+  function Pick({ change }: { change: Partial<JobbUrlState> }) {
+    const { state, navigate } = useJobbNavigation();
+    return <button onClick={() => navigate({ ...state, ...change }, "push")}>Välj</button>;
+  }
+  /** The panel at `at`, with a control elsewhere on the page that picks `change`; then what the user sees. */
+  function renderWithPick(
+    at: PanelOverrides,
+    change: Partial<JobbUrlState>,
+  ) {
+    const { taxonomy = TAXONOMY, labels = LABELS, parents = {}, ...search } = at;
+    render(
+      <JobbPage urlState={search}>
+        {(landed) => (
+          <>
+            <Pick change={change} />
+            <JobbChipPanel
+              taxonomy={taxonomy}
+              labels={readFor(landed, labels)}
+              parents={readFor(landed, parents)}
+              matchActive
+              fallbackFocusId="results-title"
+            />
+          </>
+        )}
+      </JobbPage>,
+    );
+    const pick = () => act(async () => screen.getByRole("button", { name: "Välj" }).click());
+    const shown = () => screen.getByRole("group", { name: "Aktiva sökord och filter" }).textContent;
+    return { pick, shown };
+  }
+
+  it("shows its name at once, in the place it keeps when the page lands", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { municipality: ["AvNB_uwa_6n6"] },
+      {
+        municipality: ["AvNB_uwa_6n6", "zHxw_uJZ_NNh"],
+        occupationGroup: ["g1a_aaa_aaa1"],
+        employmentType: ["PFZr_Syz_cUq"],
+        worktimeExtent: ["wt_heltid_01"],
+      },
+    );
+    await pick();
+    const loading = shown();
+    expect(loading).toBe(
+      "OrtAlla 2SolnaSundbybergYrkeSystemutvecklareAnställningsformVanlig anställningOmfattningHeltidRensa sökord och filter",
+    );
+    await act(async () => land());
+    expect(shown()).toBe(loading);
+  });
+
+  it("keeps an occupation name, which the tree does not know, out until the page lands", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { occupationGroup: ["g1a_aaa_aaa1"] },
+      { occupationName: ["n1a_aaa_aaa1"] },
+    );
+    await pick();
+    expect(shown()).toBe("YrkeSystemutvecklareRensa sökord och filter");
+    await act(async () => land());
+    expect(shown()).toBe("YrkeAlla 2SystemutvecklareBackend-utvecklareRensa sökord och filter");
+  });
+
+  it("keeps the row, its set-aside value and the focus when the last named value is set aside", async () => {
+    const land = holdJobbNavigation();
+    const { pick } = renderWithPick(
+      {
+        occupationGroup: ["g1a_aaa_aaa1"],
+        parked: { ...EMPTY_PARKED, occupationGroup: ["g2b_bbb_bbb2"] },
+        q: "java",
+      },
+      { occupationName: ["n1a_aaa_aaa1"] },
+    );
+    await pick();
+    const chip = (name: string) => within(row("Yrke")).getByRole("button", { name });
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "true");
+
+    // An async `act`: see `holdJobbNavigation`.
+    await act(async () => {
+      chip("Systemutvecklare").focus();
+      chip("Systemutvecklare").click();
+    });
+    expect(row("Yrke").textContent).toContain("Alla 2");
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("Systemutvecklare")).toHaveFocus();
+    const query = new URLSearchParams(lastHref().split("?")[1]);
+    expect(Object.fromEntries(query)).toEqual({
+      occupationName: "n1a_aaa_aaa1",
+      parkedOccupationGroup: "g2b_bbb_bbb2.g1a_aaa_aaa1",
+      q: "java",
+    });
+
+    await act(async () => land());
+    expect(row("Yrke").textContent).toContain("Alla 3");
+    expect(chip("Backend-utvecklare")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Systemutvecklare")).toHaveFocus();
+  });
+
+  it("does not press Alla while a value without a chip is set aside", async () => {
+    holdJobbNavigation();
+    const { pick } = renderWithPick(
+      { occupationGroup: ["g1a_aaa_aaa1", "g2b_bbb_bbb2"] },
+      { parked: { ...EMPTY_PARKED, occupationName: ["n1a_aaa_aaa1"] } },
+    );
+    await pick();
+    const chip = (name: string) => within(row("Yrke")).getByRole("button", { name });
+    expect(chip("Alla 2")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("still calls a value unknown once the page has landed without a name for it, and while the next one loads", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { municipality: ["gone_1"] },
+      { municipality: ["gone_1", "gone_2"] },
+    );
+    expect(shown()).toBe("OrtOkänd kod (gone_1)Rensa sökord och filter");
+    await pick();
+    expect(shown()).toBe("OrtOkänd kod (gone_1)Rensa sökord och filter");
+    await act(async () => land());
+    expect(shown()).toBe("OrtAlla 2Okänd kod (gone_1)Okänd kod (gone_2)Rensa sökord och filter");
+  });
+
+  it("drops a set-aside place its picked region covers, before the page has read which region it is in", async () => {
+    const parked = { ...EMPTY_PARKED, municipality: ["zHxw_uJZ_NNh"] };
+    holdJobbNavigation();
+    const { pick, shown } = renderWithPick({}, { region: ["CifL_Rzy_Mku"], parked });
+    await pick();
+    expect(shown()).toBe("OrtStockholms länRensa sökord och filter");
   });
 });

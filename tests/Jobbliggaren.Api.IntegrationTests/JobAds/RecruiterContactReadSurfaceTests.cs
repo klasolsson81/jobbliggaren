@@ -91,7 +91,8 @@ public sealed class RecruiterContactReadSurfaceTests(ApiFactory factory)
             facets: TestFacets.From(organizationNumber: orgNr),
             declaredContacts: [declared],
             publishedAt: clock.UtcNow,
-            expiresAt: clock.UtcNow.AddDays(30),
+            // No last day: the seed clock is fixed, and the list drops an ad whose last day has passed (#2279).
+            expiresAt: null,
             clock: clock, applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
 
         db.JobAds.Add(jobAd);

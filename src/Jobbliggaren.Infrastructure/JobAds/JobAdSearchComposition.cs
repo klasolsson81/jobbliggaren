@@ -60,12 +60,13 @@ internal static class JobAdSearchComposition
     // synas i sök-vägen. SPOT-filter här gör att alla konsumenter
     // (ListJobAds, RunSavedSearch, ListRecentSearches CountAsync, F4-14 match-sort)
     // ärver Status=Active-disciplinen automatiskt (ADR 0039 Beslut 1).
+    // #2279 (ADR 0032 Amendment 2026-12-25) — an Active ad whose last application day has passed is out too.
     //
     // #2143 (ADR 0167) — `root` must be the unfiltered job_ads set: each minus-word is a correlated
-    // NOT EXISTS over it, kept free of the Active filter so the planner serves the inner side from the
+    // NOT EXISTS over it, kept free of the lifecycle gate so the planner serves the inner side from the
     // GIN indexes rather than from the status index.
     internal static IQueryable<JobAd> ApplyFilter(IQueryable<JobAd> root, ResolvedJobAdFilter filter) =>
-        Compose(root, filter, LifecycleGate.Active);
+        Compose(root, filter, LifecycleGate.Open(filter.AsOf));
 
     /// <summary>
     /// #2297 (ADR 0190 D1 item 3) — the same composition under the public lists' gate,
@@ -252,7 +253,7 @@ internal static class JobAdSearchComposition
         };
 
     /// <summary>
-    /// The lifecycle gate a composition starts from. Closed: the two instances below are the only ones, so no caller
+    /// The lifecycle gate a composition starts from. Closed: the two factories below are the only ones, so no caller
     /// can pass a predicate of its own.
     /// </summary>
     private sealed class LifecycleGate
@@ -263,7 +264,8 @@ internal static class JobAdSearchComposition
         // title and "[raderad]" company name would render in the public /jobb list. Every carrier
         // of this SPOT inherits that choice. Pinned by JobAdSearchLifecycleOracleTests (a real
         // Erased seed — the row where the two forms disagree, reachable since #886).
-        public static readonly LifecycleGate Active = new(j => j.Status == JobAdStatus.Active);
+        // #2279 — the predicate is JobAdOpenness's, which the numbers beside the list read too.
+        public static LifecycleGate Open(DateTimeOffset now) => new(JobAdOpenness.IsOpen(now));
 
         private LifecycleGate(Expression<Func<JobAd, bool>> predicate) => Predicate = predicate;
 

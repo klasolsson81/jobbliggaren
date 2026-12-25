@@ -83,7 +83,7 @@ public class ListCompanyWatchesQueryHandlerTests
     private ListCompanyWatchesQueryHandler Handler(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db, IBrandGroupProvider? brandGroups = null) =>
         new(db, _currentUser, _profileBuilder, _perUserSearch, _tokenizer, brandGroups ?? _brandGroups,
-            _nameReader);
+            _nameReader, _clock);
 
     private static StubBrandGroupProvider StubProvider(
         params (string Slug, string DisplayName, string[] Members)[] groups)
@@ -118,7 +118,7 @@ public class ListCompanyWatchesQueryHandlerTests
 
         var result = await new ListCompanyWatchesQueryHandler(
                 db, anon, profileBuilder, perUserSearch, Substitute.For<IProtectedIdentityTokenizer>(),
-                _brandGroups, Substitute.For<ICompanyRegisterNameReader>())
+                _brandGroups, Substitute.For<ICompanyRegisterNameReader>(), _clock)
             .Handle(new ListCompanyWatchesQuery(), ct);
 
         result.ShouldBeEmpty();

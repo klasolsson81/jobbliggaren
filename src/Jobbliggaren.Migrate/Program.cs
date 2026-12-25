@@ -497,7 +497,7 @@ static async Task<int> RunExplainSearchAsync(ILogger log, CancellationToken ct)
 
         var countSql =
             "EXPLAIN (ANALYZE, BUFFERS) SELECT count(*) FROM job_ads "
-            + "WHERE status = 'Active' "
+            + "WHERE status = 'Active' AND (expires_at IS NULL OR expires_at >= now()) "
             + "AND (" + substringArms
             + "search_vector @@ websearch_to_tsquery('swedish', @term));";
         await ExplainAndLogAsync(conn, countSql, term, "COUNT", log, ct);
@@ -505,7 +505,7 @@ static async Task<int> RunExplainSearchAsync(ILogger log, CancellationToken ct)
         // Items-vägen — filter + ORDER BY published_at DESC (default-sort) + LIMIT.
         var itemsSql =
             "EXPLAIN (ANALYZE, BUFFERS) SELECT id FROM job_ads "
-            + "WHERE status = 'Active' "
+            + "WHERE status = 'Active' AND (expires_at IS NULL OR expires_at >= now()) "
             + "AND (" + substringArms
             + "search_vector @@ websearch_to_tsquery('swedish', @term)) "
             + "ORDER BY published_at DESC, id LIMIT 5;";
@@ -532,12 +532,12 @@ static async Task<int> RunExplainSearchAsync(ILogger log, CancellationToken ct)
 
         var countSql =
             "EXPLAIN (ANALYZE, BUFFERS) SELECT count(*) FROM job_ads j "
-            + "WHERE j.status = 'Active' AND " + notExists + ";";
+            + "WHERE j.status = 'Active' AND (j.expires_at IS NULL OR j.expires_at >= now()) AND " + notExists + ";";
         await ExplainAndLogAsync(conn, countSql, term, "COUNT-EXCL", log, ct, bitmapPlanHygiene: true);
 
         var itemsSql =
             "EXPLAIN (ANALYZE, BUFFERS) SELECT j.id FROM job_ads j "
-            + "WHERE j.status = 'Active' AND " + notExists + " "
+            + "WHERE j.status = 'Active' AND (j.expires_at IS NULL OR j.expires_at >= now()) AND " + notExists + " "
             + "ORDER BY j.published_at DESC, j.id LIMIT 20;";
         await ExplainAndLogAsync(conn, itemsSql, term, "ITEMS-EXCL", log, ct, bitmapPlanHygiene: true);
     }

@@ -226,7 +226,7 @@ public static class JobAdLifecycleReadRegistry
                 One(Active("load JobAds by id for the ad columns of a smart watch's ad list "
                     + "(/foretag/branschbevakningar/[id]/annonser, #1559). NO Status predicate at this "
                     + "site, and it is INHERITED rather than absent: the ids come from the browse "
-                    + "port's join, whose SQL carries `j.status = @ad_status` as its whole ad-side "
+                    + "port's join, whose SQL carries `j.status = @ad_status` and the last application day (#2279) as its whole ad-side "
                     + "exclusion, and the headline count on the same screen is produced by the SAME "
                     + "predicate in the same statement family. Re-stating Active here would create a "
                     + "second gate that could drift from the one that produced the ids — and an "
@@ -624,13 +624,13 @@ public static class JobAdLifecycleReadRegistry
         // excluded by construction. Listed now because PR 2 adds the fourth; the first three were unlisted.
         new("Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchBrowseQuery", "BrowseAdIdsAsync",
             "The criterion's ad page: MaterialisedAdCountSql then MaterialisedAdIdsSql, both over "
-            + "MaterialisedAdsFromWhere, so the only ad-side exclusion is j.status = @ad_status (Active)."),
+            + "MaterialisedAdsFromWhere, so Active only (j.status = @ad_status), and the last application day not passed (#2279)."),
         new("Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchBrowseQuery", "CountActiveAdsAsync",
             "The criterion's ad magnitude: MaterialisedAdCountSql over MaterialisedAdsFromWhere, gated on the "
-            + "materialisation row; the ad-side exclusion is j.status = @ad_status (Active)."),
+            + "materialisation row; Active only (j.status = @ad_status), and the last application day not passed (#2279)."),
         new("Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchBrowseQuery", "ListActiveAdIdsAsync",
             "The criterion's whole ad-id set for read-time grading: MaterialisedAdIdSetSql over "
-            + "MaterialisedAdsFromWhere; the ad-side exclusion is j.status = @ad_status (Active)."),
+            + "MaterialisedAdsFromWhere; Active only (j.status = @ad_status), and the last application day not passed (#2279)."),
         new("Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchBrowseQuery", "ScanNewActiveAdIdsAsync",
             "The nightly Branschbevakning scan's window: MaterialisedNewAdIdScanSql over "
             + "MaterialisedAdsFromWhere plus a created_at window; Active only through j.status = @ad_status, "

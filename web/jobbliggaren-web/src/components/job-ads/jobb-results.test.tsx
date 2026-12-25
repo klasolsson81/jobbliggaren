@@ -10,6 +10,7 @@ import {
 } from "@/components/job-ads/search-storability";
 import type { JobAdDto } from "@/lib/dto/job-ads";
 import type { JobbUrlState } from "@/lib/job-ads/search-params";
+import { resetTotalCountForTest, useTotalCount } from "@/lib/job-ads/total-count-store";
 
 /**
  * #1505 — the END of the load, announced. Sibling of `/foretag/sok`'s block in
@@ -79,14 +80,7 @@ vi.mock("@/lib/api/me-jobs", () => ({
 // The toolbar is a client island needing router context, and it renders the count VISUALLY. What
 // is measured here is the ANNOUNCED sentence, which `jobb-results.tsx` owns — so the island is
 // stubbed rather than mounted. Its own visual rendering is covered by `jobb-results-toolbar.test.tsx`.
-// The stub records the URL state handed over, which a sort change carries whole.
-const toolbarProps: { urlState?: JobbUrlState } = {};
-vi.mock("@/components/job-ads/jobb-results-toolbar", () => ({
-  JobbResultsToolbar: (props: { urlState: JobbUrlState }) => {
-    toolbarProps.urlState = props.urlState;
-    return null;
-  },
-}));
+vi.mock("@/components/job-ads/jobb-results-toolbar", () => ({ JobbResultsToolbar: () => null }));
 // #2366 — the sole employer's name, handed to the chip panel outside this boundary.
 const publishedNames: Array<{ orgNr: string; name: string }> = [];
 vi.mock("@/components/job-ads/sole-employer-name-publisher", () => ({
@@ -174,7 +168,7 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     getSessionId.mockResolvedValue(null);
   });
 
-  it("#2199: the occupation-names reach the list query and the toolbar", async () => {
+  it("#2199: the occupation-names reach the list query", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",
       data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
@@ -185,10 +179,9 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ occupationName: ["z5AM_ayf_WcL"] }),
     );
-    expect(toolbarProps.urlState?.occupationName).toEqual(["z5AM_ayf_WcL"]);
   });
 
-  it("#2261: the junior filter reaches the list query and the toolbar", async () => {
+  it("#2261: the junior filter reaches the list query", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",
       data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
@@ -199,10 +192,9 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ junior: true }),
     );
-    expect(toolbarProps.urlState?.junior).toBe(true);
   });
 
-  it("#2366: set-aside chips ride the job-card link and the toolbar, and never reach the list query", async () => {
+  it("#2366: set-aside chips ride the job-card link, and never reach the list query", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",
       data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
@@ -219,7 +211,6 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     await renderHosted({ municipality: ["m1"], parked });
 
     expect(listProps.listQuery).toBe("municipality=m1&parkedMunicipality=m2");
-    expect(toolbarProps.urlState?.parked).toEqual(parked);
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ municipality: ["m1"] }),
     );
@@ -308,6 +299,28 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     // the single path. Parity with `foretag-sok-results.test.tsx`, and measured there: without
     // this assertion, restoring the role kills no test.
     expect(document.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  // #2373 — the filter popovers' "Visa N annonser" reads this number. A search that ended without a list
+  // used to leave the last search's number on the button.
+  it.each([
+    ["a rate limit", { kind: "rateLimited", retryAfterSeconds: 42 }],
+    ["a technical error", { kind: "error" }],
+  ])("%s takes back the total the last list published", async (_case, answer) => {
+    const Total = () => <output>{String(useTotalCount())}</output>;
+    resetTotalCountForTest();
+    const total = render(<Total />);
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1234 },
+    });
+    const list = await renderHosted();
+    expect(total.container).toHaveTextContent("1234");
+    list.unmount();
+
+    getJobAds.mockResolvedValue(answer);
+    await renderHosted();
+    expect(total.container).toHaveTextContent("null");
   });
 
   it("a TECHNICAL ERROR announces too, where it previously reached a screen reader through nothing", async () => {

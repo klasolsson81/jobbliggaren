@@ -56,7 +56,7 @@ internal static class GetParsedResumeMapper
                 .Select(e => new ParsedExperienceDto(e.Title, e.Organization, e.Period, e.RawText))
                 .ToList(),
             content.Education
-                .Select(e => new ParsedEducationDto(e.Institution, e.Degree, e.Period, e.RawText))
+                .Select(e => new ParsedEducationDto(e.Institution, e.Degree, e.Period, e.RawText, e.Description))
                 .ToList(),
             content.Skills,
             content.Languages,

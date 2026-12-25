@@ -51,6 +51,7 @@ public static class CvGroundTruth
         otherText.AddRange(m.Employments.Select(e => e.Period));
         otherText.AddRange(m.Educations.Select(e => e.Degree));
         otherText.AddRange(m.Educations.Select(e => e.Period));
+        otherText.AddRange(m.Educations.Select(e => e.Detail).OfType<string>());
 
         // #1060 D3(β-3): an UnattributedBlock carries no marker of its own — it has no employer,
         // which is the whole point of it — but its text is rendered under the experience heading
@@ -83,6 +84,7 @@ public static class CvGroundTruth
         // dropped read as held — or read as its own field off an employment's equal role.
         var roleKeys = m.UnattributedExperience.Select(u => u.Role)
             .Concat(m.UndatedRoleOnlyExperience.Select(r => r.Role))
+            .Concat(m.Educations.Select(e => e.Detail).OfType<string>())
             .ToList();
 
         if (roleKeys.Distinct(StringComparer.Ordinal).Count() != roleKeys.Count)

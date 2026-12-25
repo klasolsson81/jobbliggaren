@@ -104,20 +104,20 @@ public class TypedEntryCarrierTests
     }
 
     [Fact]
-    public void Segment_AnEducationWithLinesAttachedAboveAndBelow_StandsBetweenThem()
+    public void Segment_AnEducationWithALineAboveAndAListBelow_StandsBetweenThem()
     {
-        // The middle education has a line above its anchor (rule 3) and a paragraph below it (rule 4);
+        // The middle education has a line above its anchor (rule 3) and a list set apart below it (#2358);
         // both are routed into the occurrence's section, and the entry's own place is between them.
         var content = Segment("Utbildning", "",
             "Civilingenjör — Exempeluniversitetet", "2012 – 2017", "",
             "Utbytesår vid ett partneruniversitet.", "Magisterexamen — Exempelhögskolan", "2017 – 2018", "",
-            "Examensarbete om testautomation.", "",
+            "• Truckkort A och B", "",
             "Gymnasieexamen — Exempelgymnasiet", "2009 – 2012");
 
         content.Education.Select(e => e.Institution)
             .ShouldBe(["Exempeluniversitetet", "Exempelhögskolan", "Exempelgymnasiet"]);
         content.Sections.ShouldHaveSingleItem().Entries.Select(e => string.Join("|", e.Lines))
-            .ShouldBe(["Utbytesår vid ett partneruniversitet.", "Examensarbete om testautomation."]);
+            .ShouldBe(["Utbytesår vid ett partneruniversitet.", "• Truckkort A och B"]);
         content.Education.Select(e => e.RoutedEntriesBefore).ShouldBe([0, 1, 2]);
     }
 

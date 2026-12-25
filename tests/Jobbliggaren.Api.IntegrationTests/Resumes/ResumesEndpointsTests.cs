@@ -273,6 +273,37 @@ public class ResumesEndpointsTests(ApiFactory factory)
         summary.ShouldNotContain("811218");
     }
 
+    // #2358: an education's description end to end, its cap and its personnummer guard.
+    [Theory]
+    [InlineData("Studentnr 811218-9876.", 1, "Resume.PersonnummerMustBeRemoved")]
+    [InlineData("a", 2_001, "Resume.EducationDescriptionTooLong")]
+    public async Task PUT_master_refuses_an_educations_description(string text, int times, string code)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var post = await _client.PostAsJsonAsync("/api/v1/resumes", CreateBody(), ct);
+        var id = (await post.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetString()!;
+
+        var put = await _client.PutAsJsonAsync($"/api/v1/resumes/{id}/master", new
+        {
+            personalInfo = new { fullName = "Anna Andersson" },
+            experiences = Array.Empty<object>(),
+            educations = new[]
+            {
+                new
+                {
+                    institution = "Exempeluniversitetet",
+                    degree = "Civilingenjör",
+                    description = string.Concat(Enumerable.Repeat(text, times)),
+                },
+            },
+            skills = Array.Empty<object>(),
+        }, ct);
+
+        put.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await put.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("title").GetString().ShouldBe(code);
+    }
+
     [Fact]
     public async Task PUT_master_round_trips_full_resume_content_through_jsonb()
     {
@@ -321,7 +352,8 @@ public class ResumesEndpointsTests(ApiFactory factory)
                     institution = "NBI/Handelsakademin",
                     degree = ".NET-utvecklare",
                     startDate = "2025-08-15",
-                    endDate = "2027-06-15"
+                    endDate = "2027-06-15",
+                    description = "Examensarbete om testautomation."
                 }
             },
             skills = new[]
@@ -357,6 +389,7 @@ public class ResumesEndpointsTests(ApiFactory factory)
         educations.Count.ShouldBe(1);
         educations[0].GetProperty("institution").GetString().ShouldBe("NBI/Handelsakademin");
         educations[0].GetProperty("degree").GetString().ShouldBe(".NET-utvecklare");
+        educations[0].GetProperty("description").GetString().ShouldBe("Examensarbete om testautomation.");
 
         var skills = content.GetProperty("skills").EnumerateArray().ToList();
         skills.Count.ShouldBe(2);

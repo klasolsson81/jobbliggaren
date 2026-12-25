@@ -113,7 +113,10 @@ public sealed record ParsedContactDto(string? FullName, string? Email, string? P
 /// backend never invents dates on a PII field (DQ3-3a).</summary>
 public sealed record ParsedExperienceDto(string? Title, string? Organization, string? Period, string RawText);
 
-public sealed record ParsedEducationDto(string? Institution, string? Degree, string? Period, string RawText);
+/// <summary>An education as the parser read it. <c>Description</c> (#2358) is its own detail lines, a
+/// part of <c>RawText</c>, so the complete guide can show them; null when it has none.</summary>
+public sealed record ParsedEducationDto(
+    string? Institution, string? Degree, string? Period, string RawText, string? Description = null);
 
 /// <summary>An unconfirmed SSYK occupation-group proposal (ADR 0040 Beslut 4 — the user
 /// confirms downstream). Personal data: it says what the owner has worked as.

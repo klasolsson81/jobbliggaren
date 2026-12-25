@@ -116,6 +116,11 @@ public static class ResumeContentLinearizer
                 lines.Add(period);
             }
 
+            if (!string.IsNullOrWhiteSpace(e.Description))
+            {
+                lines.Add(e.Description);
+            }
+
             return string.Join('\n', lines);
         });
 

@@ -368,7 +368,7 @@ public class ResumeContentMapperTests
             ],
             Educations:
             [
-                new EducationDto("KTH", "MSc", null, null, "2015–2019"),
+                new EducationDto("KTH", "MSc", null, null, "2015–2019", "Examensarbete om testautomation."),
             ],
             Skills: [],
             Summary: null);
@@ -382,6 +382,7 @@ public class ResumeContentMapperTests
         var edu = roundTripped.Educations.ShouldHaveSingleItem();
         edu.StartDate.ShouldBeNull();
         edu.RawPeriod.ShouldBe("2015–2019");
+        edu.Description.ShouldBe("Examensarbete om testautomation.");
     }
 
     // #2357: the per-entry projections are the ones ToDomain applies to every entry.
@@ -399,7 +400,8 @@ public class ResumeContentMapperTests
     [Fact]
     public void ToEducation_IsTheEntryToDomainMaps()
     {
-        var dto = new EducationDto("KTH", "Civilingenjör", new DateOnly(2013, 9, 1), new DateOnly(2018, 6, 1), "2013 – 2018");
+        var dto = new EducationDto("KTH", "Civilingenjör", new DateOnly(2013, 9, 1), new DateOnly(2018, 6, 1), "2013 – 2018",
+            "Examensarbete om testautomation.");
         var content = ResumeContentMapper.ToDomain(new ResumeContentDto(
             new PersonalInfoDto(null, null, null, null), Experiences: [], Educations: [dto], Skills: [], Summary: null));
 

@@ -37,7 +37,7 @@ public class CvDocumentModelCompletenessTests
             educations:
             [
                 new Education("Chalmers", "Civilingenjor Datateknik",
-                    new DateOnly(2013, 8, 1), new DateOnly(2018, 6, 1)),
+                    new DateOnly(2013, 8, 1), new DateOnly(2018, 6, 1), Description: "Exjobbtestautomation2018"),
             ],
             skills:
             [
@@ -105,6 +105,18 @@ public class CvDocumentModelCompletenessTests
     // ---------------------------------------------------------------
     // MODEL floor — every AppCopy field reaches the projection.
     // ---------------------------------------------------------------
+
+    // #2358: the document model carries it and the composer prints it, once, in both profiles.
+    [Theory]
+    [InlineData(RenderProfile.Ats)]
+    [InlineData(RenderProfile.Visual)]
+    public async Task AnEducationsDescription_ReachesTheModelAndTheDocumentOnce(RenderProfile profile)
+    {
+        From(Maximal()).Educations.ShouldHaveSingleItem().Text.ShouldBe("Exjobbtestautomation2018");
+
+        var text = await RenderTextAsync(Maximal(), profile);
+        text.Split("Exjobbtestautomation2018").Length.ShouldBe(2);
+    }
 
     [Fact]
     public void From_ProjectsEverySkill_KeepingTheFlatListAuthoritative()

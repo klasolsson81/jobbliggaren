@@ -224,6 +224,22 @@ public sealed class BlockFateTracerTests
         fate.Fate.ShouldBe(BlockFate.NotInPromotedCv);
     }
 
+    [Theory]
+    [InlineData(Institution, BlockFate.OwnField)]
+    [InlineData("Exempelgymnasiet", BlockFate.InItsSectionNotAsItsField)]
+    public void Fate_OfAnEducationsDetailLine_IsItsOwnFieldOnlyOnTheEducationItWasWrittenUnder(
+        string describedInstitution, BlockFate expected)
+    {
+        const string Detail = "Examensarbete om testautomation.";
+        var model = Model with { Educations = [new EducationBlock(Institution, Degree, EducationPeriod, Detail)] };
+        var promoted = Promote(
+            experiences: [OwnEmployment],
+            educations: [OwnEducation with { Institution = describedInstitution, Description = Detail }]);
+
+        BlockFateTracer.Trace(model, RawText + "\n" + Detail, promoted)
+            .Single(f => f.Block.Key == Detail).Fate.ShouldBe(expected);
+    }
+
     [Fact]
     public void Fate_OnARowThatDidNotPromote_IsNotAssessed()
     {

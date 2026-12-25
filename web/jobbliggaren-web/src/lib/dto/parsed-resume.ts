@@ -129,6 +129,8 @@ export const parsedEducationDtoSchema = z.object({
   degree: z.string().nullable(),
   period: z.string().nullable(),
   rawText: z.string(),
+  /** The entry's own detail lines (#2358), a part of `rawText`. */
+  description: z.string().nullish(),
 });
 export type ParsedEducationDto = z.infer<typeof parsedEducationDtoSchema>;
 

@@ -32,7 +32,7 @@ public class ResumeContentPersonnummerGuardTests
 
     private static EducationDto CleanEducation() =>
         new("KTH", "Civilingenjör", new DateOnly(2013, 9, 1), new DateOnly(2018, 6, 1),
-            RawPeriod: "2013 - 2018");
+            RawPeriod: "2013 - 2018", Description: "Examensarbete om testautomation.");
 
     // Fas 4b AppCopy superset (ADR 0095 D-E) clean free-text fixtures. The proficiency token
     // ("Native") is a closed vocabulary, not scanned free text, so it never carries a personnummer.
@@ -88,6 +88,10 @@ public class ResumeContentPersonnummerGuardTests
             Clean() with { Experiences = [CleanExperience() with { RawPeriod = $"2019 {Pnr}" }] }];
         yield return ["Education.RawPeriod",
             Clean() with { Educations = [CleanEducation() with { RawPeriod = $"2013 {Pnr}" }] }];
+
+        // #2358: text that was scanned as a free section before an education could hold it.
+        yield return ["Education.Description",
+            Clean() with { Educations = [CleanEducation() with { Description = $"Studentnr {Pnr}." }] }];
         yield return ["Skill.Name",
             Clean() with { Skills = [new SkillDto($"Kompetens {Pnr}", 3)] }];
 

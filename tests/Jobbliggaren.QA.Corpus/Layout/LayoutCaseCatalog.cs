@@ -913,7 +913,46 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             ProjectHeadingRendered: WrappingCapitalised.Headings.UnknownProjects,
             WrappedItems: WrappingCapitalisedItems),
+
+        // #2358: an education's own detail lines, and the same educations as a bulleted list.
+        new("pdf-education-details",
+            "single-column chronological with one sentence below the first and the last education",
+            "(b) single-column chronological — #2358: an education with a detail line",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumn, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+            },
+            "one column with uniform leading; each detail sentence stands on a line of its own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-education-bulleted-list",
+            "single-column chronological with the educations as a bulleted list, one dated item each",
+            "(b) single-column chronological — #2358: educations written as a list",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.BulletedEducations, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+                foreach (var e in CvModel.SwedishWithEducationDetails.Educations)
+                    p.RequireLine(QuestPdfCvRenderer.BulletedEducationLine(e));
+            },
+            "one column with uniform leading; every education is one bulleted line that ends in its period",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-education-details",
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
+
+    private static void RequireEducationDetails(ByteProofContext p)
+    {
+        foreach (var detail in CvModel.SwedishWithEducationDetails.Educations.Select(e => e.Detail).OfType<string>())
+            p.RequireLine(detail);
+    }
 
     private static LayoutCase SkillsHeadingCase(string id, string heading, string written) =>
         new(id,

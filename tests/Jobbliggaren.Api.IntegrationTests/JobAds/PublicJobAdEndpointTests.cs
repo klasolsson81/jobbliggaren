@@ -28,8 +28,12 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
     [
         "applicationUrl", "companyName", "description", "employmentTypeConceptId", "expiresAt", "id",
         "municipalityConceptId", "municipalityName", "occupationGroupConceptId", "occupationGroupName",
-        "publishedAt", "regionConceptId", "regionName", "title", "url", "worktimeExtentConceptId",
+        "publishedAt", "regionConceptId", "regionName",
+        "requirementQuotes", // #2484, ADR 0214
+        "title", "url", "worktimeExtentConceptId",
     ];
+
+    private static readonly string[] RequirementQuoteMembers = ["merits", "required"];
 
     private readonly HttpClient _anonymous = factory.CreateClient();
 
@@ -38,7 +42,7 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
     private async Task<Guid> ImportAsync(
         int publishedDaysAgo, int? expiresInDays, Func<JobAd, IDateTimeProvider, Result>? then = null,
         string municipality = "mun_public", string region = "reg_public", string occupationGroup = "grp_public",
-        string? applicationUrl = null)
+        string? applicationUrl = null, string description = "Vi söker en backend-utvecklare till vårt team.")
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -49,7 +53,7 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
         var jobAd = JobAd.Import(
             title: "Backend-utvecklare",
             company: Company.Create("Exempelbolaget AB").Value,
-            description: "Vi söker en backend-utvecklare till vårt team.",
+            description: description,
             url: $"https://arbetsformedlingen.se/platsbanken/annonser/{externalId}",
             external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
             rawPayload: payload,
@@ -120,6 +124,8 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
         body.GetProperty("municipalityName").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetProperty("regionName").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetProperty("occupationGroupName").ValueKind.ShouldBe(JsonValueKind.Null);
+        // And for an ad whose text states no requirement and no merit (#2484, ADR 0214).
+        body.GetProperty("requirementQuotes").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 
     [Fact]
@@ -138,6 +144,23 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
         body.GetProperty("regionName").GetString().ShouldBe("Stockholms län");
         body.GetProperty("occupationGroupName").GetString().ShouldBe("Mjukvaru- och systemutvecklare m.fl.");
         body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray().ShouldBe(WireMembers);
+    }
+
+    [Fact]
+    public async Task A_listed_ad_that_states_a_requirement_carries_it_under_exactly_the_two_keys()
+    {
+        var id = await ImportAsync(publishedDaysAgo: 1, expiresInDays: 30,
+            description: "Vi bygger appar.\r\n\r\nKrav:\r\n• Vana av C# & SQL\r\n• God svenska i tal");
+
+        var response = await GetAsync(id);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>(Ct);
+        body.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray().ShouldBe(WireMembers);
+        var quotes = body.GetProperty("requirementQuotes");
+        quotes.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal).ToArray().ShouldBe(RequirementQuoteMembers);
+        quotes.GetProperty("required").EnumerateArray().Select(q => q.GetString()).ShouldBe(["Vana av C# & SQL", "God svenska i tal"]);
+        quotes.GetProperty("merits").GetArrayLength().ShouldBe(0, "an empty list is an empty array, never null");
     }
 
     [Fact]

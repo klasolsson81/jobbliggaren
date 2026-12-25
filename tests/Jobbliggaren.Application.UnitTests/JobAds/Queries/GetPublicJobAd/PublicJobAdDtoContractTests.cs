@@ -16,6 +16,7 @@ public class PublicJobAdDtoContractTests
         "Id", "Title", "CompanyName", "Description", "Url", "ApplicationUrl", "PublishedAt", "ExpiresAt",
         "MunicipalityConceptId", "MunicipalityName", "RegionConceptId", "RegionName",
         "OccupationGroupConceptId", "OccupationGroupName", "EmploymentTypeConceptId", "WorktimeExtentConceptId",
+        "RequirementQuotes", // #2484, ADR 0214: pieces of Description, which is already here.
     ];
 
     [Fact]
@@ -33,4 +34,14 @@ public class PublicJobAdDtoContractTests
             + "data, the contact block, the org.nr, the raw payload or the extracted terms (ADR 0160); "
             + "any other addition is a decision for that ADR, not for this list.");
     }
+
+    [Fact]
+    public void RequirementQuotes_SurfacesExactlyTheTwoLists() =>
+        typeof(PublicJobAdRequirementQuotesDto)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(p => p.Name)
+            .ShouldBe(
+                ["Required", "Merits"],
+                ignoreOrder: true,
+                "the member nested in the anonymous DTO carries the ad's own words and nothing else (ADR 0214).");
 }

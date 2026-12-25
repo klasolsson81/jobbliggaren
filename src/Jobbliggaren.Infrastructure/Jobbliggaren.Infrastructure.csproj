@@ -166,6 +166,10 @@
     <EmbeddedResource Include="JobAds\Junior\junior-rules.data-it.v1.json">
       <LogicalName>Jobbliggaren.Infrastructure.JobAds.Junior.junior-rules.data-it.v1.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2484 (ADR 0214) — the rules that read an ad's requirements and merits for the public job page. -->
+    <EmbeddedResource Include="JobAds\Requirements\job-ad-requirement-rules.v1.json">
+      <LogicalName>Jobbliggaren.Infrastructure.JobAds.Requirements.job-ad-requirement-rules.v1.json</LogicalName>
+    </EmbeddedResource>
     <!-- ADR 0067 Fas C2 — FRUSEN migration-ägd reverse-lookup-resurs
          (occupation-name → ssyk-level-4). Läses ENDAST av C2-migrationen;
          regenereras aldrig (CTO-dom (c) 2026-06-09, migrations-immutabilitet). -->

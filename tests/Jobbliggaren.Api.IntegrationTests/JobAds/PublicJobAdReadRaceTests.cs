@@ -7,10 +7,12 @@ using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Infrastructure.JobAds.Requirements;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -98,7 +100,9 @@ public sealed class PublicJobAdReadRaceTests(SharedPostgresFixture postgres) : I
         });
 
         await using var db = NewContext(interleave);
-        var result = await new GetPublicJobAdQueryHandler(db, _taxonomy, Clock).Handle(new GetPublicJobAdQuery(id), Ct);
+        var result = await new GetPublicJobAdQueryHandler(
+                db, _taxonomy, JobAdRequirementRuleSetLoader.Load(), Clock, NullLogger<GetPublicJobAdQueryHandler>.Instance)
+            .Handle(new GetPublicJobAdQuery(id), Ct);
         interleave.Reads.ShouldBe(2, "the change must land between the facts read and the content read");
         return result;
     }

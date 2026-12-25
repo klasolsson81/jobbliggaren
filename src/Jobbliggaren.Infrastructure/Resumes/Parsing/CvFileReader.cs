@@ -140,28 +140,41 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
         }
 
         cancellationToken.ThrowIfCancellationRequested();
+        var elapsedMs = (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
         // A fault of ours, not of the file: the user must not be told to change the CV.
         if (answer is ([] or [not PdfReaderProcess.Started, ..]) && !deadline.IsCancellationRequested)
             throw new InvalidOperationException($"The CV file reader ended before it started to read. Exit code: {process.ExitCode}.");
 
         if (answer is [PdfReaderProcess.Started, ..] && PdfReaderAnswer.TryRead(answer.AsMemory(1)) is { } reading)
-            return reading;
+        {
+            LogRead(logger, kind, file.Length, elapsedMs, process.ExitCode);
+            return WithThePageLimitNamed(reading);
+        }
 
         // Ended by the kernel, which does so when the container is out of memory. The reader's own heap limit ends it
         // with another code, so this says nothing about the file either (#2554).
         if (answer is not null && process.ExitCode == KilledExitCode && !deadline.IsCancellationRequested)
             throw new InvalidOperationException("The CV file reader was ended from outside while it read.");
 
-        LogRefused(
-            logger, kind, file.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
-            deadline.IsCancellationRequested, process.ExitCode);
+        var timedOut = deadline.IsCancellationRequested;
+        LogRefused(logger, kind, file.Length, elapsedMs, timedOut, process.ExitCode);
         return new CvFileReading(
-            new CvExtractionResult(string.Empty, CvExtractionStatus.TooDemanding, string.Empty, string.Empty),
+            new CvExtractionResult(
+                string.Empty,
+                timedOut ? CvExtractionStatus.TimedOut : CvExtractionStatus.ReaderStopped,
+                string.Empty,
+                string.Empty),
             kind == CvFileKind.Pdf
                 ? CvLayoutMetrics.Failed(file.Length)
                 : CvLayoutMetrics.NotApplicable(file.Length));
     }
+
+    // The extractor has one status for too many pages and too much text, and the user can only act on the right one (#2584).
+    private static CvFileReading WithThePageLimitNamed(CvFileReading reading) =>
+        reading.Extraction.Status == CvExtractionStatus.TooDemanding && reading.Layout.PageCount > PdfReaderLimits.Pages
+            ? new CvFileReading(reading.Extraction with { Status = CvExtractionStatus.TooManyPages }, reading.Layout)
+            : reading;
 
     private static ProcessStartInfo StartInfo(string readerPath, CvFileKind kind)
     {
@@ -247,6 +260,12 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
             // It has already ended.
         }
     }
+
+    // One line for every answer, so the server's log shows how many files were read and how long each took (#2584).
+    [LoggerMessage(
+        EventId = 25840, Level = LogLevel.Information,
+        Message = "A CV file was read. Kind: {Kind}, bytes: {Bytes}, elapsed ms: {ElapsedMs}, exit code: {ExitCode}")]
+    private static partial void LogRead(ILogger logger, CvFileKind kind, int bytes, long elapsedMs, int exitCode);
 
     [LoggerMessage(
         EventId = 25380, Level = LogLevel.Warning,

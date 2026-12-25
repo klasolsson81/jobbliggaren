@@ -46,9 +46,13 @@ public sealed class ImportResumeCommandHandler(
     : ICommandHandler<ImportResumeCommand, Result<ImportResumeResponse>>
 {
     /// <summary>The web app maps these codes to its own copy (<c>api/cv/import/route.ts</c>).</summary>
-    internal const string PdfTooDemandingCode = "Resume.PdfTooDemanding";
+    internal const string TooManyPagesCode = "Resume.TooManyPages";
 
-    internal const string DocxTooDemandingCode = "Resume.DocxTooDemanding";
+    internal const string TooMuchTextCode = "Resume.TooMuchText";
+
+    internal const string ReadTimedOutCode = "Resume.ReadTimedOut";
+
+    internal const string ReaderStoppedCode = "Resume.ReaderStopped";
 
     public async ValueTask<Result<ImportResumeResponse>> Handle(
         ImportResumeCommand command, CancellationToken cancellationToken)
@@ -88,8 +92,8 @@ public sealed class ImportResumeCommandHandler(
 
         // 1a. A file over the reader's limits is refused before anything is stored (#2538). The user learns why,
         //     and never sees a part of the CV presented as the whole.
-        if (extraction.Status == CvExtractionStatus.TooDemanding)
-            return Result.Failure<ImportResumeResponse>(TooDemanding(kind));
+        if (RefusalOf(extraction.Status) is { } refusal)
+            return Result.Failure<ImportResumeResponse>(refusal);
 
         // 1b. Non-PII page geometry, read in the same pass (Fas 4b PR-6b). A DOCX, corrupt or scanned file
         //     yields NotApplicable/Failed metrics with the file size known, so the geometry criteria
@@ -268,11 +272,20 @@ public sealed class ImportResumeCommandHandler(
             candidates);
     }
 
-    private static DomainError TooDemanding(CvFileKind kind) => kind == CvFileKind.Pdf
-        ? DomainError.Validation(
-            PdfTooDemandingCode,
-            "Vi kunde inte läsa hela PDF-filen, så inget sparades. En PDF får ha högst 50 sidor. Spara om CV:t som en enklare PDF eller ladda upp det som Word-fil (DOCX).")
-        : DomainError.Validation(
-            DocxTooDemandingCode,
-            "Vi kunde inte läsa hela Word-filen, så inget sparades. Spara om CV:t som en enklare Word-fil (DOCX) och ladda upp det igen.");
+    private static DomainError? RefusalOf(CvExtractionStatus status) => status switch
+    {
+        CvExtractionStatus.TooManyPages => DomainError.Validation(
+            TooManyPagesCode,
+            "PDF-filen har för många sidor, så inget sparades. En PDF får ha högst 50 sidor. Korta ner CV:t och ladda upp det igen."),
+        CvExtractionStatus.TooDemanding => DomainError.Validation(
+            TooMuchTextCode,
+            "Filen innehåller för mycket text, så inget sparades. Korta ner CV:t och ladda upp det igen."),
+        CvExtractionStatus.TimedOut => DomainError.Validation(
+            ReadTimedOutCode,
+            "Det tog för lång tid att läsa filen, så inget sparades. Försök igen om en stund. Händer det igen, spara om CV:t som en enklare PDF eller Word-fil (DOCX)."),
+        CvExtractionStatus.ReaderStopped => DomainError.Validation(
+            ReaderStoppedCode,
+            "Vi kunde inte läsa hela filen, så inget sparades. Spara om CV:t som en enklare PDF eller Word-fil (DOCX) och ladda upp det igen."),
+        _ => null,
+    };
 }

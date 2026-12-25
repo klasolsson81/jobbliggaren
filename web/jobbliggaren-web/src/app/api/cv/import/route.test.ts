@@ -344,8 +344,10 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
   });
 
   it.each([
-    ["Resume.PdfTooDemanding", "50 sidor"],
-    ["Resume.DocxTooDemanding", "hela Word-filen"],
+    ["Resume.TooManyPages", "högst 50 sidor"],
+    ["Resume.TooMuchText", "för mycket text"],
+    ["Resume.ReadTimedOut", "Försök igen om en stund"],
+    ["Resume.ReaderStopped", "Vi kunde inte läsa hela filen"],
     ["Resume.TooLong", "10\u00a0000 rader"],
     ["Resume.Annat", "Filen kunde inte läsas"],
   ])("400 med koden %s → egen copy, aldrig backendens text", async (code, copy) => {

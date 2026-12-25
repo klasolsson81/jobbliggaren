@@ -29,4 +29,7 @@ public sealed record GetFacetCountsQuery(
     string? Q = null,
     // #2199 — the occupation-name picks, part of the Yrke filter context like OccupationGroup.
     IReadOnlyList<string>? OccupationName = null,
-    bool JuniorIt = false) : IQuery<IReadOnlyDictionary<string, int>>;
+    bool JuniorIt = false,
+    // #2073 — the active employer filter as context, so a count for another dimension counts the list's WHERE.
+    // Employer itself is never a FacetDimension: its keys would be organisation numbers (ADR 0087 D6).
+    IReadOnlyList<string>? Employer = null) : IQuery<IReadOnlyDictionary<string, int>>;

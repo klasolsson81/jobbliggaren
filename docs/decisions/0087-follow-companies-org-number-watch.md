@@ -635,6 +635,12 @@ disambiguation projection query + DTO + endpoint, the sole-prop **personnummer g
 personnummer), and the **MANDATORY security-auditor gate**. PR-2b therefore takes the
 `hotspot:ef-migration` single-owner token and the §12 PII-surfacing class; PR-2 did not.
 
+**Facet counts (amendment 2026-12-25, #2073).** An active employer filter is filter context for
+`/job-ads/facet-counts`, so an option's number is what the list answers when it is picked. Bind 2
+stands: `FacetDimension.Employer` is not added, and the answer is keyed on concept-id, so no org.nr
+comes back. The value is searched as it came, sole traders' included, as the list does;
+`EmployerAxisGate` governs what is stored and surfaced, not what is searched.
+
 ### D8 — org.nr at-rest posture (GDPR Art. 32) (senior-cto-advisor 2026-06-30; Klas Art. 32 risk-accept 2026-06-30)
 
 **Trigger:** the PR-2 security-auditor escalated that `organization_number` is a plaintext

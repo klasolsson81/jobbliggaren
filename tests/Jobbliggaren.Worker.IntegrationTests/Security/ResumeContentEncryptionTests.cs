@@ -134,7 +134,7 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
     private static ResumeContent RichContent(string fullNameMarker) =>
         new(
             new PersonalInfo(
-                fullNameMarker, "anna@example.com", "070-1234567", "Stockholm"),
+                fullNameMarker, "anna@example.com", "070-1234567", "Stockholm", ["LinkedIn: anna-andersson"]),
             experiences:
             [
                 new Experience(
@@ -269,7 +269,8 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
     /// </summary>
     private static void ShouldDeepEqual(ResumeContent actual, ResumeContent expected)
     {
-        actual.PersonalInfo.ShouldBe(expected.PersonalInfo); // record value-equality (inga collections)
+        actual.PersonalInfo.Links.ShouldBe(expected.PersonalInfo.Links);
+        (actual.PersonalInfo with { Links = [] }).ShouldBe(expected.PersonalInfo with { Links = [] });
         actual.Summary.ShouldBe(expected.Summary);
 
         actual.Experiences.Count.ShouldBe(expected.Experiences.Count);

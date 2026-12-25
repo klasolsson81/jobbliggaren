@@ -110,6 +110,9 @@ export const parsedContactDtoSchema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),
   location: z.string().nullable(),
+  /** The profile links, each as the user wrote it (#2356). Text, never an address to
+   * open. nullish: an answer from before the field lacks the key. */
+  links: z.array(z.string()).nullish(),
 });
 export type ParsedContactDto = z.infer<typeof parsedContactDtoSchema>;
 

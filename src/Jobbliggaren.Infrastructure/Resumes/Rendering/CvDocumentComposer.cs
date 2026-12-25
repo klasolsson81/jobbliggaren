@@ -117,6 +117,13 @@ internal static class CvDocumentComposer
                     Block(col.Item(), contact, t => t.FontSize(9).FontColor(secondary));
                 }
 
+                // Plain text, one line for all: never a clickable address (#2356).
+                var links = Join("  ·  ", [.. model.Links]);
+                if (links.Length > 0)
+                {
+                    Block(col.Item(), links, t => t.FontSize(9).FontColor(secondary));
+                }
+
                 // Klar: a thin accent line under the header (handoff §8 "namn + tunn accentlinje").
                 if (variant == Variant.Klar)
                 {
@@ -210,7 +217,7 @@ internal static class CvDocumentComposer
                             .PaddingTop(scale * 10).Text(text.ToUpperInvariant())
                             .FontSize(10).SemiBold().FontColor(panelText);
 
-                        var contactLines = new[] { model.Email, model.Phone, model.Location }
+                        var contactLines = new[] { model.Email, model.Phone, model.Location }.Concat(model.Links)
                             .Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
                         if (contactLines.Count > 0)
                         {

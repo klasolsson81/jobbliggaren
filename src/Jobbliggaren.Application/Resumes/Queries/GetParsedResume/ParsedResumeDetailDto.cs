@@ -106,7 +106,10 @@ public sealed record ParsedSectionDto(
 /// parser does not invent one (ADR 0071).</summary>
 public sealed record ParsedSectionEntryDto(string? Title, IReadOnlyList<string> Lines);
 
-public sealed record ParsedContactDto(string? FullName, string? Email, string? Phone, string? Location);
+/// <param name="Links">The profile links, each as the user wrote it. Empty when the import holds a
+/// personnummer (#2356), as <see cref="ParsedContentDto.Preamble"/> is null then.</param>
+public sealed record ParsedContactDto(
+    string? FullName, string? Email, string? Phone, string? Location, IReadOnlyList<string> Links);
 
 /// <summary>One experience entry — best-effort structured fields plus the verbatim entry
 /// text. <c>Period</c> is the raw parsed string (e.g. "2021–2024"), never a guessed date: the

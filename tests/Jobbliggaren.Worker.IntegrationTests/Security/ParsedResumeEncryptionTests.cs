@@ -59,7 +59,7 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
 
     private static ParsedResumeContent RichContent() =>
         new(
-            new ParsedContact(ContactNameMarker, "anna@example.com", "070-1234567", "Stockholm"),
+            new ParsedContact(ContactNameMarker, "anna@example.com", "070-1234567", "Stockholm", ["LinkedIn: anna-andersson"]),
             profile: "Erfaren backend-utvecklare.",
             experience:
             [
@@ -138,7 +138,8 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
 
     private static void ShouldDeepEqual(ParsedResumeContent actual, ParsedResumeContent expected)
     {
-        actual.Contact.ShouldBe(expected.Contact); // record value-equality (no collections)
+        actual.Contact.Links.ShouldBe(expected.Contact.Links);
+        (actual.Contact with { Links = [] }).ShouldBe(expected.Contact with { Links = [] });
         actual.Profile.ShouldBe(expected.Profile);
 
         actual.Experience.Count.ShouldBe(expected.Experience.Count);

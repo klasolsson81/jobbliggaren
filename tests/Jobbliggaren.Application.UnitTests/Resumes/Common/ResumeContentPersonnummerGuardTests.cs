@@ -24,7 +24,7 @@ public class ResumeContentPersonnummerGuardTests
     private const string ExpectedCode = "Resume.PersonnummerMustBeRemoved";
 
     private static PersonalInfoDto CleanPersonalInfo() =>
-        new("Klas Olsson", "klas@example.se", "0701234567", "Stockholm");
+        new("Klas Olsson", "klas@example.se", "0701234567", "Stockholm", ["LinkedIn: klas-olsson"]);
 
     private static ExperienceDto CleanExperience() =>
         new("Beta AB", "Backend-utvecklare", new DateOnly(2021, 1, 1), null, "Byggde betaltjänster.",
@@ -69,6 +69,8 @@ public class ResumeContentPersonnummerGuardTests
             Clean() with { PersonalInfo = CleanPersonalInfo() with { Phone = $"tel {Pnr}" } }];
         yield return ["PersonalInfo.Location",
             Clean() with { PersonalInfo = CleanPersonalInfo() with { Location = $"Ort {Pnr}" } }];
+        yield return ["PersonalInfo.Links",
+            Clean() with { PersonalInfo = CleanPersonalInfo() with { Links = [$"LinkedIn: {Pnr}"] } }];
         yield return ["Summary",
             Clean() with { Summary = $"Erfaren utvecklare. Pnr {Pnr}." }];
         yield return ["Experience.Company",

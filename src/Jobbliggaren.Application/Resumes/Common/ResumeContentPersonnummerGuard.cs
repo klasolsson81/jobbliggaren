@@ -1,6 +1,7 @@
 using System.Text;
 using Jobbliggaren.Application.Resumes.Queries;
 using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.Privacy;
 
 namespace Jobbliggaren.Application.Resumes.Common;
@@ -62,7 +63,7 @@ internal static class ResumeContentPersonnummerGuard
 
     /// <summary>
     /// Concatenates every user free-text field of the submitted content so the personnummer scan
-    /// sees the whole surface (DQ6 — name/contact, summary, experience company/role/description/
+    /// sees the whole surface (DQ6 — name/contact, profile links (#2356), summary, experience company/role/description/
     /// period, education institution/degree/period/description, skill names, the imported preamble (#1060),
     /// and the Fas 4b superset free text: spoken-language
     /// names, skill-group names + members, and dynamic-section headings/entry titles/lines —
@@ -82,6 +83,14 @@ internal static class ResumeContentPersonnummerGuard
             sb.AppendLine(pi.Email);
             sb.AppendLine(pi.Phone);
             sb.AppendLine(pi.Location);
+
+            // #2356: a link is scanned in every form a reader of the address can read it, so a
+            // personnummer behind %2D or a plus sign is found too.
+            foreach (var link in pi.Links ?? [])
+            {
+                foreach (var reading in ApplicationUrl.Readings(link ?? string.Empty))
+                    sb.AppendLine(reading);
+            }
         }
 
         sb.AppendLine(content.Summary);

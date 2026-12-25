@@ -835,6 +835,12 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
+    /// POST /api/v1/resumes/import, every user together (#2554). Permits are per process, so a second API replica
+    /// changes the arithmetic; so do the reader's limits (<c>PdfReaderLimits</c>) and the container's memory.
+    /// </summary>
+    public CvImportCeilingOptions CvImportCeiling { get; init; } = new();
+
+    /// <summary>
     /// POST /api/v1/me/feedback (#1979), per UserId. Ten in ten minutes covers a user who rates
     /// several pages and adds a comment or two in one sitting, while each accepted submission queues
     /// one mail to the operator, so a flood is capped before it reaches his inbox. A starting value;
@@ -1338,6 +1344,29 @@ public sealed class RateLimitingOptions
     public sealed class ConcurrencyPolicyOptions
     {
         public int PermitLimit { get; init; }
+    }
+
+    /// <summary>What <see cref="RateLimiting.CvImportCeiling"/> lets in.</summary>
+    public sealed class CvImportCeilingOptions
+    {
+        /// <summary>
+        /// Imports whose file is received and handled at once: as many as there are readers, so an import that has
+        /// its file in memory never waits for a reader behind somebody else's.
+        /// </summary>
+        public int AtOnce { get; init; } = 2;
+
+        /// <summary>
+        /// Imports there may be at all, those that wait included: more than one user's own line can hold, so one
+        /// user cannot take them all.
+        /// </summary>
+        public int Present { get; init; } = 24;
+
+        /// <summary>
+        /// How long an import waits for a place before it is turned away. The upload stands still meanwhile, and the
+        /// edge gives a body 10 seconds and an answer 30 (<c>deploy/caddy/Caddyfile</c>): a longer wait would cost a
+        /// user on a slow line the upload itself, with an error that explains nothing.
+        /// </summary>
+        public int WaitMilliseconds { get; init; } = 3000;
     }
 
     public sealed class PolicyOptions

@@ -1,7 +1,6 @@
 using System.IO.Compression;
 using System.Text;
 using System.Xml;
-using DocumentFormat.OpenXml.Packaging;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Infrastructure.Common.IO;
 using UglyToad.PdfPig;
@@ -10,12 +9,12 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// Deterministic CV text extraction for <see cref="ICvFileReader"/> (F4-8, NO AI/LLM). A PDF is read
-/// here only inside the reader process, <see cref="PdfReaderProcess"/> (#2538); never call it with a PDF
-/// from a host. No SDK type crosses the Application port. Fail-soft: a corrupt/encrypted/oversized/scanned
+/// Deterministic CV text extraction for <see cref="ICvFileReader"/> (F4-8, NO AI/LLM). It runs
+/// only inside the reader process, <see cref="PdfReaderProcess"/> (#2538); never call it from a host.
+/// No SDK type crosses the Application port. Fail-soft: a corrupt/encrypted/oversized/scanned
 /// file never throws — it returns a fallback status so the handler routes to manual
 /// entry (OQ5). Bounded work keeps extraction within the ADR 0045 memory budget and
-/// mitigates zip/decompression bombs: on the PDF path the reader process, and a page cap and an
+/// mitigates zip/decompression bombs: the reader process around both paths; on the PDF path a page cap and an
 /// output-char cap that refuse the file; on the DOCX path an output-char cap, a pre-decompression
 /// declared-size guard and per-node truncation (#268
 /// SEC-1) PLUS a hard byte-cap on the actually-decompressed main part read through a
@@ -276,6 +275,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     private const string PackageRelationshipsNamespace = "http://schemas.openxmlformats.org/package/2006/relationships";
 
+    private static readonly Uri PackageRoot = new("/", UriKind.Relative);
+
+    private static readonly HashSet<string> MainPartRelationshipTypes = new(StringComparer.Ordinal)
+    {
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument",
+    };
+
     // #1810: the transitional relationship types of Word's stories outside the main one.
     private static readonly HashSet<string> OtherStoryRelationshipTypes = new(StringComparer.Ordinal)
     {
@@ -299,24 +306,6 @@ internal static class PdfPigOpenXmlCvTextExtractor
             if (DeclaredUncompressedBytesExceed(bytes, MaxUncompressedBytes))
                 return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
 
-            // #272 SEC-1: resolve the OPC main-part path via the SDK's relationship
-            // resolution (the main part is NOT guaranteed to be "word/document.xml" — it is
-            // referenced via _rels), but WITHOUT reading its content stream:
-            // mainPart.GetStream() routes through System.IO.Packaging, whose part-stream
-            // buffering is not contractually lazy (dotnet/runtime #23750) and could
-            // materialize a crafted oversized part before any cap applies. We read only the
-            // Uri here and stream the bytes ourselves below.
-            Uri mainPartUri;
-            using (var packageStream = new MemoryStream(bytes, writable: false))
-            using (var document = WordprocessingDocument.Open(packageStream, isEditable: false))
-            {
-                var mainPart = document.MainDocumentPart;
-                if (mainPart is null)
-                    return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
-
-                mainPartUri = mainPart.Uri;
-            }
-
             // #272 SEC-1: stream the main part's bytes directly via ZipArchive in READ mode —
             // entry.Open() returns a true inflate-on-read DeflateStream (NOT pre-buffered;
             // Update mode would buffer, dotnet/runtime #1544). Wrapping it in a hard
@@ -325,8 +314,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             // declared-size guard above.
             using var zipStream = new MemoryStream(bytes, writable: false);
             using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
-            var entry = archive.GetEntry(EntryName(mainPartUri));
-            if (entry is null)
+            if (MainPart(archive) is not (var mainPartUri, var entry))
                 return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
 
             var budget = new ByteBudget(MaxDecompressedDocumentBytes);
@@ -357,20 +345,62 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
     }
 
+    // The main part is not guaranteed to be "word/document.xml": the package's own relationships name it. They are
+    // read as every other part is, and never through the OpenXml SDK (#2538), which writes a copy of the file, in
+    // clear text, to the temp directory to open it.
+    private static (Uri Uri, ZipArchiveEntry Entry)? MainPart(ZipArchive archive)
+    {
+        if (archive.GetEntry("_rels/.rels") is not { } relationships)
+            return null;
+
+        using var partStream = relationships.Open();
+        using var cappedStream = new ByteCappedReadStream(partStream, new ByteBudget(MaxDecompressedDocumentBytes));
+        using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+        for (var scanned = 0; scanned < MaxRelationshipsScanned && reader.Read();)
+        {
+            if (!IsRelationship(reader))
+                continue;
+
+            scanned++;
+            if (!MainPartRelationshipTypes.Contains(reader.GetAttribute("Type") ?? string.Empty)
+                || reader.GetAttribute("TargetMode") == "External"
+                || reader.GetAttribute("Target") is not { Length: > 0 } target)
+                continue;
+
+            var uri = System.IO.Packaging.PackUriHelper.ResolvePartUri(PackageRoot, new Uri(target, UriKind.RelativeOrAbsolute));
+            return Part(archive, uri) is { } entry ? (uri, entry) : null;
+        }
+
+        return null;
+    }
+
+    // Part names compare without case.
+    private static ZipArchiveEntry? Part(ZipArchive archive, Uri partUri)
+    {
+        var name = EntryName(partUri);
+        return archive.GetEntry(name)
+            ?? archive.Entries.FirstOrDefault(e => string.Equals(e.FullName, name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsRelationship(XmlReader reader) =>
+        reader.NodeType == XmlNodeType.Element && reader.LocalName == "Relationship"
+        && reader.NamespaceURI == PackageRelationshipsNamespace;
+
     // #1810: Word's stories outside the main one, in the order the main part's relationships list them. The
     // relationship part is read as a story is, after the main story and under the same budget, and never through the
     // SDK, whose first access to a part collection loads every part the main part relates to. A listing that fails
-    // adds no story and keeps the main text.
+    // adds no story and keeps the main text. One that is damaged fails the file (#2538):
+    // the package cannot be trusted, and a header the personnummer scan never saw must not pass for one without a personnummer.
     private static List<ZipArchiveEntry> OtherStories(
         ZipArchive archive, Uri mainPartUri, ZipArchiveEntry mainEntry, ByteBudget budget, CancellationToken cancellationToken)
     {
         var stories = new List<ZipArchiveEntry>();
+        var relationships = Part(archive, System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(mainPartUri));
+        if (relationships is null)
+            return stories;
+
         try
         {
-            var relationships = archive.GetEntry(EntryName(System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(mainPartUri)));
-            if (relationships is null)
-                return stories;
-
             using var partStream = relationships.Open();
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
             using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
@@ -378,8 +408,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             while (stories.Count < MaxOtherStories && reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (reader.NodeType != XmlNodeType.Element || reader.LocalName != "Relationship"
-                    || reader.NamespaceURI != PackageRelationshipsNamespace)
+                if (!IsRelationship(reader))
                     continue;
 
                 if (++scanned > MaxRelationshipsScanned)
@@ -392,10 +421,37 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            if (!budget.IsExceeded && !(ex is XmlException && IsReadable(relationships)))
+                throw;
+
             stories.Clear();
         }
 
         return stories;
+    }
+
+    // Tells a damaged part from one that the hardened settings refuse for a DTD or its length. Nothing of a DTD is
+    // processed. A part past the byte cap is not called damaged.
+    private static bool IsReadable(ZipArchiveEntry part)
+    {
+        var settings = HardenedXmlReaderSettings.Create(maxCharactersInDocument: null);
+        settings.DtdProcessing = DtdProcessing.Ignore;
+        var budget = new ByteBudget(MaxDecompressedDocumentBytes);
+        try
+        {
+            using var partStream = part.Open();
+            using var cappedStream = new ByteCappedReadStream(partStream, budget);
+            using var reader = XmlReader.Create(cappedStream, settings);
+            while (reader.Read())
+            {
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (ex is XmlException or InvalidDataException or IOException)
+        {
+            return budget.IsExceeded;
+        }
     }
 
     // The part a story relationship targets: null for any other relationship, and for a target that cannot be
@@ -411,7 +467,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             var partUri = System.IO.Packaging.PackUriHelper.ResolvePartUri(
                 mainPartUri, new Uri(target, UriKind.RelativeOrAbsolute));
-            return archive.GetEntry(EntryName(partUri));
+            return Part(archive, partUri);
         }
         catch (Exception ex) when (ex is ArgumentException or UriFormatException)
         {

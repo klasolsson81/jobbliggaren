@@ -372,7 +372,7 @@ jobbliggaren/
 │   ├── Jobbliggaren.Worker/              # Hangfire host for scheduled jobs
 │   ├── Jobbliggaren.Migrate/             # schema and bootstrap CLI used at deploy
 │   ├── Jobbliggaren.Migrate.Provisioning/
-│   └── Jobbliggaren.PdfReader/           # reads one uploaded PDF, in a process of its own
+│   └── Jobbliggaren.PdfReader/           # reads one uploaded CV file, in a process of its own
 ├── tests/
 │   ├── Jobbliggaren.Domain.UnitTests/
 │   ├── Jobbliggaren.Application.UnitTests/

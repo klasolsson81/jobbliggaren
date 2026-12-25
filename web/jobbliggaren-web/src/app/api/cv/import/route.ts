@@ -43,7 +43,7 @@ type StreamingRequestInit = RequestInit & { duplex: "half" };
  */
 async function refusalCopyKey(
   response: Response
-): Promise<"pdfTooDemanding" | "tooLong" | "unreadable"> {
+): Promise<"pdfTooDemanding" | "docxTooDemanding" | "tooLong" | "unreadable"> {
   let code: unknown;
   try {
     const problem: unknown = await response.json();
@@ -54,6 +54,7 @@ async function refusalCopyKey(
     return "unreadable";
   }
   if (code === "Resume.PdfTooDemanding") return "pdfTooDemanding";
+  if (code === "Resume.DocxTooDemanding") return "docxTooDemanding";
   if (code === "Resume.TooLong") return "tooLong";
   return "unreadable";
 }

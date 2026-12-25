@@ -31,7 +31,8 @@
     <!-- Fas 4 STEG 8 (F4-8, ADR 0071/0074, BUILD §3.1) — deterministic CV import/parse
          tier (PDF/DOCX text extraction). NO AI/LLM. Versions pinned in
          Directory.Packages.props (F4-8). PdfPig = PDF text extraction (Apache-2.0);
-         DocumentFormat.OpenXml = DOCX text extraction (MIT). Both confined to
+         DocumentFormat.OpenXml (MIT) brings System.IO.Packaging, whose PackUriHelper resolves part
+         names. The SDK itself never opens an uploaded file (#2538). Both confined to
          Infrastructure (the SDK types never cross the Application port surface,
          parity ITextAnalyzer / NetArchTest layer guard). -->
     <PackageReference Include="PdfPig" />

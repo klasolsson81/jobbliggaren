@@ -18,7 +18,7 @@ public enum CvExtractionStatus
     /// <c>ParseFallbackReason.ExtractionFailed</c>.</summary>
     Empty,
 
-    /// <summary>The PDF costs more to read than the reader allows, so none of it is returned (#2538).
+    /// <summary>The file costs more to read than the reader allows, so none of it is returned (#2538).
     /// The import refuses the file.</summary>
     TooDemanding,
 }

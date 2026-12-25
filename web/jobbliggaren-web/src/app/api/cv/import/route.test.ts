@@ -328,6 +328,7 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
 
   it.each([
     ["Resume.PdfTooDemanding", "50 sidor"],
+    ["Resume.DocxTooDemanding", "hela Word-filen"],
     ["Resume.TooLong", "10\u00a0000 rader"],
     ["Resume.Annat", "Filen kunde inte läsas"],
   ])("400 med koden %s → egen copy, aldrig backendens text", async (code, copy) => {

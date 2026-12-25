@@ -198,7 +198,7 @@ test("a row in /sparade whose ad was erased under Art. 17 (410) says so in the m
 
 test("a row in /ansokningar whose application answers 404 says so in the modal over the unmoved page", async ({ page }) => {
   harness.unavailableApplications.add(ADS.applied.id);
-  const row = page.locator('a.jp-app__rowlink[href^="/ansokningar/"]');
+  const row = page.locator('#main a.jp-app__rowlink[href^="/ansokningar/"]');
   await expectNotFoundModalOverList(page, "/ansokningar", row, "Mina ansökningar");
 });
 

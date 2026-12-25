@@ -1,8 +1,10 @@
 "use client";
 
+// "use client": the sort select holds a keyboard choice until it has rested, and navigates.
+
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { useFormatter, useTranslations } from "next-intl";
-import { formatNumber } from "@/lib/i18n/format";
+import { useTranslations } from "next-intl";
 import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import { jobAdSortLabel } from "@/lib/job-ads/status";
 import { canSortByRelevance, DEFAULT_SORT_BY } from "@/lib/job-ads/search-params";
@@ -11,18 +13,26 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { useJobbNavigation } from "./jobb-navigation";
 
 /**
- * Result toolbar for /jobb (HANDOVER-v3.md §7.2, ADR 0055): the hit count on the left and the
- * sort select on the right, the one control left next to the jobs. Matchning and Dölj ansökta
- * live in the hero filter row; the active-filter chips live in the chip panel above this row
- * (`jobb-chip-panel.tsx`, #2366), outside the results Suspense boundary.
+ * The frame of /jobb's results (HANDOVER-v3.md §7.2, ADR 0055): the hit count on the left and the sort select on the
+ * right, the one control left next to the jobs, with the list under them. Matchning and Dölj ansökta live in the hero
+ * filter row; the active-filter chips live in the chip panel above this row (`jobb-chip-panel.tsx`, #2366).
+ *
+ * #2271 — `children` is the results' Suspense boundary, which holds both the count and the list. The sort select stands
+ * beside it, so a search replaces neither the select nor the focus in it, and the list keeps its place. `.jp-results`
+ * lays the three out: the select is first in the document and second on screen. A list that could not be read has no
+ * order to choose, so the select is not shown then (`data-results-failed`).
  *
  * The sort select reads the shared control tokens through `.jp-sortfield`. Relevance is disabled
  * while q has fewer than two positive characters (ADR 0042 Beslut D, derived from the URL state,
  * never local state).
  */
 
+/** How long a run of keyboard changes on the closed select rests before it searches, once; as on the public lists. */
+export const SETTLE_MS = 400;
+
 interface JobbResultsToolbarProps {
-  totalCount: number;
+  /** The count and the list, in their Suspense boundary. */
+  children: ReactNode;
   /**
    * F4-16 (ADR 0076 Decision 7, CTO D8) — server-härlett: true så snart minst
    * en yrkesgrupp angetts i matchnings-preferenserna. Driver in-/jobb-
@@ -67,13 +77,12 @@ const SORT_OPTIONS = [
 }>;
 
 export function JobbResultsToolbar({
-  totalCount,
+  children,
   hasStatedDesiredOccupation,
   matchActive,
 }: JobbResultsToolbarProps) {
   const tEnum = useTranslations("jobads.enums");
   const t = useTranslations("jobads.ui");
-  const format = useFormatter();
   const { state: urlState, navigate } = useJobbNavigation();
 
   // q ägs av hero-fältet; toolbaren härleder bara Relevance-gaten
@@ -97,9 +106,21 @@ export function JobbResultsToolbar({
   // tvinga ett byte). issue #292: när matchningen är av faller en MatchDesc-URL
   // hit → selectValue blir DEFAULT_SORT_BY (visar nyaste-först, paritet med
   // jobb-results-koercionen).
-  const selectValue = sortOptions.some((o) => o.value === urlState.sortBy)
+  const urlValue = sortOptions.some((o) => o.value === urlState.sortBy)
     ? urlState.sortBy
     : DEFAULT_SORT_BY;
+
+  // The arrow keys on a closed select pass through the options one change at a time, and each change would be a search
+  // of its own (stored, and one step in the history). So a change from the keyboard is shown at once and rests before
+  // it navigates; a pick with the pointer navigates at once. The same rule as `public-job-ad-filter-form.tsx`.
+  // It rests only while the select has the focus. Left to the timer, its search would come after a link the user
+  // followed meanwhile, and Next drops the navigation under way for a later one.
+  const [resting, setResting] = useState<JobAdSortBy | null>(null);
+  const selectValue = resting ?? urlValue;
+  const keyed = useRef(false);
+  // Whether the page on screen came from this visit's own keyboard change. The next one then takes its history entry
+  // over, so one Back undoes the run.
+  const ownEntry = useRef(false);
 
   // F4-16 (CTO D8) — in-/jobb-disclosure: visas BARA när match-sort är aktiv
   // OCH inget yrke angetts. Self-clearing — `selectValue` läser optimistiskt
@@ -119,37 +140,53 @@ export function JobbResultsToolbar({
 
   // E2j (Klas's choice, 2026-06-12): a sort change is a deliberate search and is stored in
   // Senaste sökningar (ADR 0060).
+  function sortBy(next: JobAdSortBy, mode: "push" | "replace") {
+    setResting(null);
+    navigate({ ...urlState, sortBy: next }, mode, captureRecentSearchAction);
+  }
+
+  function settle(next: JobAdSortBy) {
+    // Stepped away and back again: nothing to search for.
+    if (next === urlValue) {
+      setResting(null);
+      return;
+    }
+    sortBy(next, ownEntry.current ? "replace" : "push");
+    ownEntry.current = true;
+  }
+  const onRested = useEffectEvent(settle);
+  useEffect(() => {
+    if (resting === null) return;
+    const timer = setTimeout(() => onRested(resting), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [resting]);
+
+  // The select is on screen before the page is ready for it, and React leaves an order picked then as it is. The list
+  // does not have that order, so the select shows the list's again. It does not search: a browser that restores a
+  // form on reload picks an order the same way.
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (select.current) select.current.value = selectValue;
+  }, [selectValue]);
+
+  // Back and Forward end a resting change without its search.
+  useEffect(() => {
+    const drop = () => {
+      setResting(null);
+      ownEntry.current = false;
+    };
+    window.addEventListener("popstate", drop);
+    return () => window.removeEventListener("popstate", drop);
+  }, []);
+
   function onSortChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    navigate(
-      { ...urlState, sortBy: e.target.value as JobAdSortBy },
-      "push",
-      captureRecentSearchAction,
-    );
+    const next = e.target.value as JobAdSortBy;
+    if (keyed.current) setResting(next);
+    else sortBy(next, "push");
   }
 
   return (
-    <>
-    {/* ROW 1 — höjd-stabil canvas-rad: träffräknaren vänster, Sortera höger.
-        Matchning + Dölj ansökta bor nu i hero-filterraden (2026-06-30, Klas), så
-        sort är den enda kontrollen kvar nära jobben. Återbrukar .jp-results-toolbar
-        flex-space-between-idiomet. */}
-    <div className="jp-results-toolbar">
-      {/* #1505 — INGEN egen live-region här. Elementet renderas tillsammans med sitt tal
-          (Suspense-gränsen byter hela subtree:t per sökning), så en `role="status"` på det
-          bryter ARIA22:s "before the status message occurs". Räknarens mening annonseras i
-          stället av `jobb-results.tsx` genom sidans persistenta region — den enda modul som
-          vet hur laddningen slutade, och därmed den enda som kan stänga alla fyra grenarna. */}
-      <div className="jp-results-count">
-        {totalCount === 0 ? (
-          t("toolbar.noHits")
-        ) : (
-          <>
-            <b>{formatNumber(format, totalCount)}</b>{" "}
-            {t("toolbar.hits", { count: totalCount })}
-          </>
-        )}
-      </div>
-
+    <div className="jp-results">
       {/* Sortering — label + select läser de delade kontroll-tokenen
           (.jp-sortfield → --jp-control-h/-fs), ingen inline-px. "Sortera"-labeln
           behåller htmlFor-associationen (a11y). */}
@@ -158,10 +195,24 @@ export function JobbResultsToolbar({
           {t("toolbar.sortLabel")}
         </label>
         <select
+          ref={select}
           id="jobb-sort"
           className="jp-sortfield__select"
           value={selectValue}
           onChange={onSortChange}
+          onFocus={() => {
+            ownEntry.current = false;
+          }}
+          onBlur={() => {
+            if (resting !== null) settle(resting);
+          }}
+          onKeyDown={() => {
+            keyed.current = true;
+          }}
+          onPointerDown={() => {
+            keyed.current = false;
+            ownEntry.current = false;
+          }}
         >
           {sortOptions.map((opt) => (
             <option
@@ -174,7 +225,6 @@ export function JobbResultsToolbar({
           ))}
         </select>
       </div>
-    </div>
 
     {/* F4-16 (CTO D8) — in-/jobb-disclosure. Platt civic info-not (ingen
         boxad alert, ingen skugga/gradient — design §3.D). Namnger orsak
@@ -189,6 +239,8 @@ export function JobbResultsToolbar({
         </Link>
       </p>
     )}
-    </>
+
+      {children}
+    </div>
   );
 }

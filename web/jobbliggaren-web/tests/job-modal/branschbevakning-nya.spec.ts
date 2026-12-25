@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
@@ -35,8 +36,10 @@ test.afterAll(async () => {
 
 test.beforeEach(async ({ context }) => {
   harness.reset();
+  // A session of its own: the web server keeps a session's list of watches for a minute (#2519), so with a shared one
+  // a test would get the watches of the test before it.
   await context.addCookies([
-    { name: SESSION_COOKIE, value: SESSION_ID, url: APP_ORIGIN, secure: true, httpOnly: true, sameSite: "Strict" },
+    { name: SESSION_COOKIE, value: `${SESSION_ID}-${randomUUID()}`, url: APP_ORIGIN, secure: true, httpOnly: true, sameSite: "Strict" },
   ]);
 });
 
@@ -57,12 +60,12 @@ function record(key: string, value: unknown) {
 /**
  * The route's streamed boundary has been revealed. React reveals it on a timer after `load`, and the hidden `S:`
  * container briefly outlives the fallback, so for that window every node a locator names exists twice: once in
- * place and once hidden.
+ * place and once hidden. A 404 page can leave the container behind for good with only a `<template>` in it.
  */
 async function settled(page: Page) {
   await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
   await expect(page.locator(".jp-skeleton")).toHaveCount(0);
-  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
+  await expect(page.locator('div[hidden][id^="S:"]:has(> :not(template))')).toHaveCount(0);
 }
 
 async function shot(page: Page, name: string) {

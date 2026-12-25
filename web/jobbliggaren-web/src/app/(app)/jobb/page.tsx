@@ -11,6 +11,7 @@ import { jobAdSortBySchema, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { isListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
   parseQParam,
+  sortFor,
   MATCHNING_OFF_VALUE,
   RELATERADE_ON_VALUE,
   DISTANS_ON_VALUE,
@@ -113,7 +114,6 @@ export default async function JobbPage({ searchParams }: PageProps) {
     parsePositiveInt(params.pageSize, DEFAULT_PAGE_SIZE),
     100
   );
-  const sortBy = parseSortBy(params.sortBy);
   const occupationGroup = toStringList(params.occupationGroup);
   const occupationName = toStringList(params.occupationName);
   const region = toStringList(params.region);
@@ -143,6 +143,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // would fail validation, and the hero would carry the invalid q into every
   // later search. buildPageHref shares the parser.
   const q = parseQParam(params.q);
+  const sortBy = sortFor(q ?? "", parseSortBy(params.sortBy));
   // #2366 — set-aside chip values, normalised against the active ones. Not an input to the
   // result list, so not part of the Suspense key below.
   const parked = parseParkedParams(params, {
@@ -346,6 +347,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
           {/* #2366 — the active-filter chips, here and not inside the boundary below: a click must
               not swap them for the skeleton, or the chip the user pressed and its focus are gone. */}
           <JobbChipPanel
+            taxonomy={taxonomy}
             labels={chipLabels}
             parents={chipParents}
             matchActive={matchActive}

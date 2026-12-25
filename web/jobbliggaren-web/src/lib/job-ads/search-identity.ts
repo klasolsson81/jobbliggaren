@@ -1,6 +1,4 @@
-import { Q_MIN_LENGTH } from "@/lib/dto/job-ads";
-import { DEFAULT_SORT_BY, normalizeParked, type JobbUrlState } from "./search-params";
-import { positiveQ } from "./search-text-grammar";
+import { DEFAULT_SORT_BY, normalizeParked, sortFor, type JobbUrlState } from "./search-params";
 
 /**
  * What makes two searches one entry in Senaste sökningar: the axes and the sort the backend stores
@@ -11,9 +9,7 @@ import { positiveQ } from "./search-text-grammar";
 export function searchIdentity(search: JobbUrlState): string {
   const axis = (values: ReadonlyArray<string>) => [...new Set(values)].sort();
   // A sort by match, or by relevance with no word to rank by, is stored as newest first.
-  const ranked =
-    search.sortBy === "MatchDesc" ||
-    (search.sortBy === "Relevance" && positiveQ(search.q).length < Q_MIN_LENGTH);
+  const sortBy = search.sortBy === "MatchDesc" ? DEFAULT_SORT_BY : sortFor(search.q, search.sortBy);
   return JSON.stringify([
     search.q.trim(),
     axis(search.occupationGroup),
@@ -26,7 +22,7 @@ export function searchIdentity(search: JobbUrlState): string {
     search.remote,
     // A junior search is never stored (#2261), so it equals no entry.
     search.junior,
-    ranked ? DEFAULT_SORT_BY : search.sortBy,
+    sortBy,
   ]);
 }
 

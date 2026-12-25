@@ -144,6 +144,61 @@ test("three controls in a row while the page loads: all three are kept", async (
   await CONTROLS["the sort"].kept(page);
 });
 
+/** Opens the Ort popover at the region of the three places. */
+async function openOrt(page: Page) {
+  // The harness has no counts for the panel; without them it shows its rows alone.
+  await page.route("**/api/jobb/facet-counts?*", (route) => route.fulfill({ status: 502, json: {} }));
+  await page.getByRole("button", { name: /^Ort/ }).click();
+  const ort = page.getByRole("dialog", { name: "Ort" });
+  await ort.getByText("Västra Götalands län", { exact: true }).click();
+  return ort;
+}
+
+test("a place picked in the popover has its name and its place in the row while the page loads", async ({ page }) => {
+  await open(page, `/jobb?municipality=${partille.conceptId}`);
+  const start = page.url();
+  const ort = await openOrt(page);
+  slowPage();
+
+  await ort.getByText(molndal.label, { exact: true }).click();
+  const chips = ortRow(page).getByRole("button");
+  await expect(chips.first()).toHaveText("Alla 2");
+  const loading = await ortRow(page).textContent();
+  expect(page.url(), "the page must still be loading").toBe(start);
+  expect(loading).toContain(`${molndal.label}${partille.label}`);
+
+  await settled(page, start);
+  expect(await ortRow(page).textContent()).toBe(loading);
+});
+
+test("a word still being typed stays in the field when a place is picked", async ({ page }) => {
+  await open(page, "/jobb");
+  const start = page.url();
+  const ort = await openOrt(page);
+  await field(page).focus();
+  await page.keyboard.type("volvo", { delay: 30 });
+  if (!(await ort.isVisible())) await openOrt(page);
+  await page.getByRole("dialog", { name: "Ort" }).getByText(goteborg.label, { exact: true }).click();
+  await settled(page, start);
+
+  await expect(field(page)).toHaveValue(`${goteborg.label} volvo`);
+  await field(page).focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => param(page, "q")).toBe("volvo");
+});
+
+test("taking the last word away leaves the sort by relevance to it", async ({ page }) => {
+  await open(page, `/jobb?municipality=${goteborg.conceptId}&q=java&sortBy=Relevance`);
+  const start = page.url();
+  await page
+    .getByRole("group", { name: "Aktiva sökord och filter" })
+    .getByRole("button", { name: /^Ta bort.*java/ })
+    .click();
+  await settled(page, start);
+  expect(page.url()).toBe(`${APP_ORIGIN}/jobb?municipality=${goteborg.conceptId}`);
+  await expect(sort(page)).toHaveValue("PublishedAtDesc");
+});
+
 test("Back while a choice loads drops the choice, and the next one does not bring it back", async ({ page }) => {
   await open(page, "/jobb?q=volvo");
   await sort(page).selectOption("ExpiresAtAsc");

@@ -525,6 +525,20 @@ describe("updateTextForStateChange (C′ regel 2/3)", () => {
     ).toBe("Stockholms län sjuksköterska");
   });
 
+  it("keepUnsearched keeps the words no search has carried, and only those", () => {
+    const prev: JobbUrlState = { ...empty, q: "java" };
+    const next: JobbUrlState = { ...prev, region: ["CifL_Rzy_Mku"] };
+    const keep = { keepUnsearched: true };
+    expect(updateTextForStateChange("java volvo", prev, next, resolve, index, keep)).toBe(
+      "Stockholms län java volvo",
+    );
+    expect(updateTextForStateChange("java", prev, next, resolve, index, keep)).toBe("Stockholms län java");
+    // The word the user removed by a chip in the same breath is not brought back.
+    expect(
+      updateTextForStateChange("java volvo", prev, { ...next, q: "" }, resolve, index, keep),
+    ).toBe("Stockholms län volvo");
+  });
+
   it("Rensa allt → tom text", () => {
     const prev: JobbUrlState = {
       ...empty,

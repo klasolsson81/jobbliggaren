@@ -3,9 +3,10 @@
 // "use client": toggle and remove buttons with click handlers, the shared URL state and
 // its navigation.
 
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Minus, Search, X } from "lucide-react";
+import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { isListMatchGrade, type ListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
   EMPTY_PARKED,
@@ -15,7 +16,11 @@ import {
 import {
   applyLensClick,
   buildChipGroups,
+  chipConceptIds,
   removeChipFromState,
+  taxonomyNames,
+  withNamedValues,
+  withTaxonomyParents,
   type ChipGroup,
   type ConceptLabelResolver,
   type ConceptParents,
@@ -40,7 +45,9 @@ import { useJobbNavigation } from "./jobb-navigation";
  * toolbar. A lens click and a grade × are view-state and are not.
  */
 interface JobbChipPanelProps {
-  /** concept id → name, from the page's labels read. A missing id renders as an unknown code. */
+  /** Names a value picked since the page was loaded, which the labels read below knows nothing of. */
+  taxonomy: TaxonomyTree | null;
+  /** concept id → name, from the page's labels read. An id of the loaded search it lacks is an unknown code. */
   labels: Readonly<Record<string, string>>;
   /** concept id → the wider value covering it in its dimension, from the same read. */
   parents: ConceptParents;
@@ -50,6 +57,7 @@ interface JobbChipPanelProps {
 }
 
 export function JobbChipPanel({
+  taxonomy,
   labels,
   parents,
   matchActive,
@@ -60,7 +68,7 @@ export function JobbChipPanel({
   const tDimension = useTranslations("jobads.dimensions");
   const tEnum = useTranslations("jobads.enums");
   const tGrade = useTranslations("jobads.ui.gradeFilter");
-  const { state: view, navigate } = useJobbNavigation();
+  const { state: view, landed, navigate } = useJobbNavigation();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Names and parents only ever accumulate. A labels read that failed or was rate-limited arrives
@@ -75,6 +83,21 @@ export function JobbChipPanel({
       parents: { ...known.parents, ...parents },
     });
   }
+
+  // #2373 — the search shown is the one asked for, and it runs ahead of the page and its two reads. The tree names
+  // nearly all of it, first of the two so that no chip is renamed, and moved, when the page lands. A picked
+  // occupation name is in neither; its chip waits for the page rather than calling a good value unknown.
+  const treeNames = useMemo(() => taxonomyNames(taxonomy), [taxonomy]);
+  const allParents = useMemo(() => withTaxonomyParents(known.parents, taxonomy), [known.parents, taxonomy]);
+  const nameOf = (conceptId: string) => treeNames.get(conceptId) ?? known.labels[conceptId];
+  const asked = new Set(chipConceptIds(landed));
+  const groupsOf = (search: JobbUrlState) =>
+    buildChipGroups(
+      withNamedValues(search, (id) => nameOf(id) !== undefined || asked.has(id)),
+      resolveLabel,
+      remoteLabel,
+      allParents,
+    );
 
   function go(next: JobbUrlState, capture: boolean) {
     navigate(next, "push", capture ? captureRecentSearchAction : undefined);
@@ -96,22 +119,20 @@ export function JobbChipPanel({
   }
 
   const resolveLabel: ConceptLabelResolver = (_axis, conceptId) => {
-    const resolved = known.labels[conceptId];
+    const resolved = nameOf(conceptId);
     if (resolved === undefined) return t("toolbar.unknownCode", { code: conceptId });
     // Anställningsform och omfattning byter språk med locale:n; ort och yrke är egennamn (#1537).
     return codedTaxonomyName(tEnum, conceptId, resolved);
   };
   const remoteLabel = tDimension("distans");
-  const groups = buildChipGroups(view, resolveLabel, remoteLabel, known.parents);
+  const groups = groupsOf(view);
 
   function onLens(groupId: LensGroupId, target: LensTarget, control: HTMLElement) {
-    const next = applyLensClick(view, groupId, target, known.parents);
+    const next = applyLensClick(view, groupId, target, allParents);
     if (next === null) return;
     // A click that leaves the row one value, its covered values dropped, turns the row's buttons
     // into a plain chip: none of them can keep the focus.
-    const row = buildChipGroups(next, resolveLabel, remoteLabel, known.parents).find(
-      (g) => g.id === groupId,
-    );
+    const row = groupsOf(next).find((g) => g.id === groupId);
     if (row?.kind !== "lens") releaseFocus(control, control.closest("[data-chip-row]") ?? control);
     go(next, false);
   }

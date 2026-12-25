@@ -18,7 +18,7 @@ import { useRouter } from "next/navigation";
 import type { RecentJobSearchDto } from "@/lib/dto/recent-searches";
 import { recentSearchState } from "@/lib/job-ads/recent-search-href";
 import { isOneOfSearches, searchIdentity } from "@/lib/job-ads/search-identity";
-import { buildJobbHref, type JobbUrlState } from "@/lib/job-ads/search-params";
+import { buildJobbHref, sortFor, type JobbUrlState } from "@/lib/job-ads/search-params";
 import { publishTotalCount } from "@/lib/job-ads/total-count-store";
 
 /** The Server Action that stores a search; the caller passes it, so who may store stays in sight there. */
@@ -27,6 +27,8 @@ export type StoreSearch = (search: JobbUrlState) => Promise<{ stored: boolean }>
 interface JobbNavigationValue {
   /** The search the user has asked for: the URL's, or the one a navigation still loading will bring. */
   state: JobbUrlState;
+  /** The search of the page on screen. What the page sends beside it, such as the chips' names, covers this one. */
+  landed: JobbUrlState;
   /** Whether that search is in Senaste sökningar, or on its way there. */
   isSaved: boolean;
   /**
@@ -112,7 +114,9 @@ export function JobbNavigation({
     [runWaitingStores],
   );
 
-  function navigate(next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) {
+  function navigate(asked: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) {
+    // The control that took the last word away knows nothing of the sort by relevance to it.
+    const next = { ...asked, sortBy: sortFor(asked.q, asked.sortBy) };
     const push = mode === "push" || current.push;
     if (store) {
       setLatestStore({ identity: searchIdentity(next), stored: false });
@@ -127,7 +131,13 @@ export function JobbNavigation({
   const known = latestStore === null ? savedIdentities : [...savedIdentities, latestStore.identity];
   return (
     <JobbNavigationContext.Provider
-      value={{ state: current.state, isSaved: isOneOfSearches(current.state, known), navigate, save }}
+      value={{
+        state: current.state,
+        landed: urlState,
+        isSaved: isOneOfSearches(current.state, known),
+        navigate,
+        save,
+      }}
     >
       {children}
     </JobbNavigationContext.Provider>

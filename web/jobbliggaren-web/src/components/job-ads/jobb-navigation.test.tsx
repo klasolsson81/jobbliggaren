@@ -104,6 +104,33 @@ describe("JobbNavigation — one state for every control", () => {
     expect(jobbRouter.replace).toHaveBeenCalledTimes(1);
   });
 
+  // The API answers 400 to a list by relevance with no text to rank by, and the page then has no sort to change.
+  it.each([
+    ["no word", ""],
+    ["only a word to leave out", "-java"],
+  ])("leaves the sort by relevance when %s is left", async (_name, q) => {
+    render(
+      <JobbPage urlState={{ q: "java", municipality: ["PVZL_BQT_XtL"], sortBy: "Relevance" }}>
+        <Control name="without the word" change={{ q }} />
+        <Shown />
+      </JobbPage>,
+    );
+    await press("without the word");
+    expect(shown()).toBe(`${q}|PublishedAtDesc|not saved`);
+    expect(jobbRouter.push).toHaveBeenLastCalledWith(expect.not.stringContaining("sortBy"), { scroll: false });
+  });
+
+  it("keeps the sort by relevance while a word is left", async () => {
+    render(
+      <JobbPage urlState={{ q: "java backend", sortBy: "Relevance" }}>
+        <Control name="one word less" change={{ q: "java" }} />
+        <Shown />
+      </JobbPage>,
+    );
+    await press("one word less");
+    expect(shown()).toBe("java|Relevance|not saved");
+  });
+
   it("refuses to work without the page's state above it", () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     expect(() => render(<Shown />)).toThrow(/useJobbNavigation/);

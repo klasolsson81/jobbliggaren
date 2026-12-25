@@ -6,7 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
-import { NO_PARENTS, pruneCoveredParked, type ConceptParents } from "@/lib/job-ads/chip-models";
+import { NO_PARENTS, pruneCoveredParked, withTaxonomyParents, type ConceptParents } from "@/lib/job-ads/chip-models";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
   applyMunicipalityChange,
@@ -65,8 +65,9 @@ export function JobbHeroFilters({
   taxonomy,
   hasStatedDesiredOccupation,
   hasSeeker,
-  parents = NO_PARENTS,
+  parents: readParents = NO_PARENTS,
 }: JobbHeroFiltersProps) {
+  const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
   const { state: selection, navigate } = useJobbNavigation();
   const t = useTranslations("jobads.ui");
   const tDimension = useTranslations("jobads.dimensions");

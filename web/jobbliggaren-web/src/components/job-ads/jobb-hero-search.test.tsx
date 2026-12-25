@@ -9,6 +9,7 @@ import { JobbPage } from "@/test/jobb-page";
 import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 import { queryLabel } from "@/test/recent-search-label";
 import { JobbHeroSearch } from "./jobb-hero-search";
+import { useJobbNavigation } from "./jobb-navigation";
 import type { RecentJobSearchDto } from "@/lib/dto/recent-searches";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import type { ConceptParents } from "@/lib/job-ads/chip-models";
@@ -90,6 +91,12 @@ function Hero({
       <JobbHeroSearch taxonomy={tree} parents={parents} />
     </JobbPage>
   );
+}
+
+/** Another control on the page, such as the sort or the Ort popover. */
+function Change({ to }: { to: Partial<JobbUrlState> }) {
+  const { state, navigate } = useJobbNavigation();
+  return <button onClick={() => navigate({ ...state, ...to }, "push")}>Ändra</button>;
 }
 
 function recentSearch(over: Partial<RecentJobSearchDto>): RecentJobSearchDto {
@@ -1147,6 +1154,46 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.queryByText("Sökningen är sparad i Senaste sökningar")).toBeNull();
   });
 
+  // The button follows the sort, so the line from before the change can no longer stand beside it.
+  it.each([
+    ["a failed save", false, "Sökningen kunde inte sparas. Försök igen."],
+    ["a save", true, "Sökningen är sparad i Senaste sökningar"],
+  ])("clears the line of %s when the sort changes", async (_name, stored, line) => {
+    const user = userEvent.setup();
+    captureMock.mockImplementation(async () => ({ stored }));
+    render(
+      <JobbPage urlState={{ q: "utvecklare" }}>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ sortBy: "ExpiresAtAsc" }} />
+      </JobbPage>,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
+    expect((await screen.findAllByText(line)).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("does not report a save on the search with another sort, chosen before the answer came", async () => {
+    const user = userEvent.setup();
+    let answer: (value: { stored: boolean }) => void = () => {};
+    captureMock.mockImplementation(
+      () => new Promise<{ stored: boolean }>((resolve) => (answer = resolve)),
+    );
+    render(
+      <JobbPage urlState={{ q: "utvecklare" }}>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ sortBy: "ExpiresAtAsc" }} />
+      </JobbPage>,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    await act(async () => answer({ stored: true }));
+
+    expect(screen.queryByText("Sökningen är sparad i Senaste sökningar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
   // design-reviewer, PR #2321 Major 3; the height itself is rendered in recent-search-capture.spec.ts.
   it("marks a retry's wait so it keeps the failure's height", async () => {
     const user = userEvent.setup();
@@ -1687,5 +1734,37 @@ describe("JobbHeroSearch — minus-ord (#2143)", () => {
   it("ett uteslutet ord i URL:en speglas tillbaka i fältet", () => {
     setup({ q: "volvo -deltid" });
     expect(screen.getByRole("combobox")).toHaveValue("volvo -deltid");
+  });
+});
+
+describe("JobbHeroSearch — a word still being typed", () => {
+  function renderTyping(search: Partial<JobbUrlState> = {}) {
+    render(
+      <JobbPage urlState={search}>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ municipality: ["PVZL_BQT_XtL"] }} />
+      </JobbPage>,
+    );
+  }
+
+  it("stays in the field when another control adds a filter, and is searched for at the next commit", async () => {
+    const user = userEvent.setup();
+    renderTyping({ q: "java" });
+    await user.click(screen.getByRole("combobox"));
+    await user.keyboard("{End} volvo");
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(screen.getByRole("combobox")).toHaveValue("Göteborg java volvo");
+    expect(jobbRouter.push).toHaveBeenLastCalledWith("/jobb?municipality=PVZL_BQT_XtL&q=java", { scroll: false });
+
+    await user.click(screen.getByRole("button", { name: /^Sök/ }));
+    expect(replaceMock).toHaveBeenLastCalledWith("/jobb?municipality=PVZL_BQT_XtL&q=java+volvo", { scroll: false });
+  });
+
+  it("goes when a new address arrives from outside the page", async () => {
+    const user = userEvent.setup();
+    const { rerender } = setup();
+    await user.type(screen.getByRole("combobox"), "volvo");
+    rerender(<Hero taxonomy={taxonomy} municipality={["PVZL_BQT_XtL"]} />);
+    expect(screen.getByRole("combobox")).toHaveValue("Göteborg");
   });
 });

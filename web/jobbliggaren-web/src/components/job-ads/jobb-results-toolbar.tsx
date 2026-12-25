@@ -3,10 +3,9 @@
 import Link from "next/link";
 import { useFormatter, useTranslations } from "next-intl";
 import { formatNumber } from "@/lib/i18n/format";
-import { Q_MIN_LENGTH, type JobAdSortBy } from "@/lib/dto/job-ads";
+import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import { jobAdSortLabel } from "@/lib/job-ads/status";
-import { DEFAULT_SORT_BY } from "@/lib/job-ads/search-params";
-import { positiveQ } from "@/lib/job-ads/search-text-grammar";
+import { canSortByRelevance, DEFAULT_SORT_BY } from "@/lib/job-ads/search-params";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { useJobbNavigation } from "./jobb-navigation";
@@ -80,7 +79,7 @@ export function JobbResultsToolbar({
   // q ägs av hero-fältet; toolbaren härleder bara Relevance-gaten
   // ur URL-staten (ADR 0042 Beslut D). #2143 — relevance ranks on the
   // positive words only, so a search of only minus-words has nothing to rank by.
-  const qReady = positiveQ(urlState.q).length >= Q_MIN_LENGTH;
+  const qReady = canSortByRelevance(urlState.q);
 
   // issue #292 — gate (b) (UI-sidan): match-sort-alternativet erbjuds BARA när
   // matchningen är aktiv. När den är av/saknar yrke droppas MatchDesc ur de

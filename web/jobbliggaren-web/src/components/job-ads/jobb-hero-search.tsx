@@ -38,11 +38,13 @@ import {
 } from "@/lib/job-ads/search-params";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { composeSuggestionChip } from "@/lib/job-ads/chip-composition";
+import { searchIdentity } from "@/lib/job-ads/search-identity";
 import {
   buildTaxonomyLabelResolver,
   isLensMove,
   NO_PARENTS,
   pruneCoveredParked,
+  withTaxonomyParents,
   type ConceptParents,
 } from "@/lib/job-ads/chip-models";
 import {
@@ -116,9 +118,10 @@ type Notice =
 
 export function JobbHeroSearch({
   taxonomy,
-  parents = NO_PARENTS,
+  parents: readParents = NO_PARENTS,
 }: JobbHeroSearchProps) {
-  const { state, isSaved, navigate, save } = useJobbNavigation();
+  const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
+  const { state, landed, isSaved, navigate, save } = useJobbNavigation();
   const { q, sortBy, pageSize } = state;
   const t = useTranslations("jobads.ui");
   const tEnum = useTranslations("jobads.enums");
@@ -197,7 +200,10 @@ export function JobbHeroSearch({
       const nextText =
         lensMove && sameUrlState({ ...prevState, remote: state.remote }, state)
           ? text
-          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex);
+          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex, {
+              // Another control's choice leaves a word still being typed alone; a new address does not.
+              keepUnsearched: state !== landed,
+            });
       setText(nextText);
       setPrevClaims(
         claimsCarriedBy(parseSearchText(nextText, labelIndex, null), state),
@@ -207,6 +213,10 @@ export function JobbHeroSearch({
       setAnnouncement("");
       setMirrored(state);
       setSaveReceipt("none");
+    } else if (saveReceipt !== "none" && searchIdentity(state) !== searchIdentity(prevState)) {
+      // The answer was for the search with the sort it had.
+      setSaveReceipt("none");
+      setAnnouncement("");
     }
     setPrevState(state);
     setPrevParents(parents);
@@ -521,7 +531,7 @@ export function JobbHeroSearch({
     setAnnouncement("");
     searchButtonRef.current?.focus();
     const stored = await save(saving, captureRecentSearchAction);
-    if (!sameUrlState(latestState.current, saving)) return;
+    if (searchIdentity(latestState.current) !== searchIdentity(saving)) return;
     if (stored) {
       setSaveReceipt("shown");
       setAnnouncement(t("heroSearch.saved"));

@@ -6,6 +6,7 @@ import {
 } from "@/lib/dto/job-ads";
 import { DEFAULT_ORDER, DISTANS_ON_VALUE, DISTANS_PARAM } from "./job-ad-url-contract";
 import { DISTANS_CHIP_ID } from "./ort-selection";
+import { positiveQ } from "./search-text-grammar";
 
 /**
  * Centraliserad searchParams-builder för /jobb (F4). Hero-filter-popovers
@@ -358,6 +359,19 @@ export const JUNIOR_PARAM = "junior";
 export const JUNIOR_ON_VALUE = "on";
 
 export const DEFAULT_SORT_BY: JobAdSortBy = DEFAULT_ORDER;
+
+/** Whether `q` has words to rank by. A word the search leaves out is none (#2143). */
+export function canSortByRelevance(q: string): boolean {
+  return positiveQ(q).length >= Q_MIN_LENGTH;
+}
+
+/**
+ * The sort a search can have: relevance with no word to rank by becomes the default order. The API refuses a list
+ * asked for by relevance without a search text (ADR 0042 Beslut D), and the page has no sort control then.
+ */
+export function sortFor(q: string, sortBy: JobAdSortBy): JobAdSortBy {
+  return sortBy === "Relevance" && !canSortByRelevance(q) ? DEFAULT_SORT_BY : sortBy;
+}
 
 /**
  * The separator that joins the values of ONE axis into ONE query value.

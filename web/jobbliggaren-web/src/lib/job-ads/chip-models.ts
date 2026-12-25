@@ -117,6 +117,41 @@ export interface TaxonomyLabelCopy {
   readonly unknownCode: (conceptId: string) => string;
 }
 
+/** The tree's own names by concept id. Occupation names are not in the tree (`lib/dto/taxonomy.ts`). */
+export function taxonomyNames(taxonomy: TaxonomyTree | null): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { conceptId, label } of [
+    ...(taxonomy?.regions ?? []).flatMap((region) => [region, ...region.municipalities]),
+    ...(taxonomy?.occupationFields ?? []).flatMap((field) => [field, ...field.occupationGroups]),
+    ...(taxonomy?.employmentTypes ?? []),
+    ...(taxonomy?.worktimeExtents ?? []),
+  ])
+    names.set(conceptId, label);
+  return names;
+}
+
+/** `state` without the concept ids `hasName` refuses, active and set aside alike. */
+export function withNamedValues(state: JobbUrlState, hasName: (conceptId: string) => boolean): JobbUrlState {
+  const parked = normalizeParked(state, state.parked);
+  return {
+    ...state,
+    region: state.region.filter(hasName),
+    municipality: state.municipality.filter(hasName),
+    occupationGroup: state.occupationGroup.filter(hasName),
+    occupationName: state.occupationName.filter(hasName),
+    employmentType: state.employmentType.filter(hasName),
+    worktimeExtent: state.worktimeExtent.filter(hasName),
+    parked: {
+      ...parked,
+      region: parked.region.filter(hasName),
+      municipality: parked.municipality.filter(hasName),
+      occupationGroup: parked.occupationGroup.filter(hasName),
+      occupationName: parked.occupationName.filter(hasName),
+      employmentType: parked.employmentType.filter(hasName),
+    },
+  };
+}
+
 /**
  * Label-resolver ur FE-taxonomy-trädet. Okänt id (stale URL/snapshot)
  * → `copy.unknownCode` — samma graceful-fallback som ADR 0043 Beslut B,
@@ -215,6 +250,14 @@ export function pruneCoveredParked(
     }
   }
   return out;
+}
+
+/** The wider values the page read, and those the taxonomy tree knows, which also cover a value picked since. */
+export function withTaxonomyParents(parents: ConceptParents, taxonomy: TaxonomyTree | null): ConceptParents {
+  const known: Record<string, string> = { ...parents };
+  for (const region of taxonomy?.regions ?? [])
+    for (const municipality of region.municipalities) known[municipality.conceptId] = region.conceptId;
+  return known;
 }
 
 /** #2366 — what a lens click hit: the group's "Alla" chip or one of its values. */

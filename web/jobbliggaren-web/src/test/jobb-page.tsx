@@ -44,6 +44,10 @@ const NO_SEARCHES: ReadonlyArray<RecentJobSearchDto> = [];
  * Stands in for the page: renders the controls under the real `JobbNavigation`, at `urlState` first and then
  * wherever `jobb-router.ts` is told to go. Rendering it again with another `urlState` is an arrival from
  * outside the controls (a link, Back).
+ *
+ * `children` as a function gets the search the page was rendered for, to read a control's props from as the page
+ * does. While a navigation is held those props still belong to the search before it, though the shared state has
+ * moved on: a test that hands over every name at once cannot see a control that asks for one too early.
  */
 export function JobbPage({
   urlState,
@@ -52,7 +56,7 @@ export function JobbPage({
 }: {
   urlState?: Partial<JobbUrlState>;
   recentSearches?: ReadonlyArray<RecentJobSearchDto>;
-  children: ReactNode;
+  children: ReactNode | ((landed: JobbUrlState) => ReactNode);
 }) {
   const [arrival, setArrival] = useState<Arrival | null>(null);
   const [given, setGiven] = useState(urlState);
@@ -69,7 +73,7 @@ export function JobbPage({
   );
   return (
     <JobbNavigation urlState={search} recentSearches={recentSearches}>
-      {children}
+      {typeof children === "function" ? children(search) : children}
     </JobbNavigation>
   );
 }

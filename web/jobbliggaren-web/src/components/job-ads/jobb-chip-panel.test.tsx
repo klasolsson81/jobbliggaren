@@ -4,14 +4,17 @@ import { render as rawRender } from "@testing-library/react/pure";
 import userEvent from "@testing-library/user-event";
 import { NextIntlClientProvider } from "next-intl";
 import enMessages from "../../../messages/en";
-import type { JobbUrlState } from "@/lib/job-ads/search-params";
+import { EMPTY_PARKED, type JobbUrlState } from "@/lib/job-ads/search-params";
 import {
   publishSoleEmployerName,
   resetSoleEmployerNameForTest,
 } from "@/lib/job-ads/sole-employer-name-store";
 import { JobbPage } from "@/test/jobb-page";
 import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { chipConceptIds } from "@/lib/job-ads/chip-models";
+import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { JobbChipPanel } from "./jobb-chip-panel";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * #2366 — the /jobb chip panel (variant B). The row the toolbar rendered before is pinned here: the
@@ -44,25 +47,58 @@ const LABELS: Record<string, string> = {
   wt_heltid_01: "Heltid",
 };
 
+/** The tree as the page hands it over. It holds no occupation names. */
+const TAXONOMY: TaxonomyTree = {
+  regions: [
+    {
+      conceptId: "CifL_Rzy_Mku",
+      label: "Stockholms län",
+      municipalities: [
+        { conceptId: "zHxw_uJZ_NNh", label: "Solna" },
+        { conceptId: "AvNB_uwa_6n6", label: "Sundbyberg" },
+      ],
+    },
+  ],
+  occupationFields: [
+    {
+      conceptId: "apaJ_2ja_LuF",
+      label: "Data/IT",
+      occupationGroups: [{ conceptId: "g1a_aaa_aaa1", label: "Systemutvecklare" }],
+    },
+  ],
+  employmentTypes: [{ conceptId: "PFZr_Syz_cUq", label: "Vanlig anställning" }],
+  worktimeExtents: [{ conceptId: "wt_heltid_01", label: "Heltid" }],
+};
+
+/** The page reads names for the values of the search it renders, and for no other. */
+const readFor = (search: JobbUrlState, all: Record<string, string>) => {
+  const ids = chipConceptIds(search);
+  return Object.fromEntries(Object.entries(all).filter(([id]) => ids.includes(id)));
+};
+
 type PanelOverrides = Partial<JobbUrlState> & {
+  taxonomy?: TaxonomyTree | null;
   labels?: Record<string, string>;
   parents?: Record<string, string>;
   matchActive?: boolean;
 };
 
-function panel({ labels = LABELS, parents = {}, matchActive = true, ...state }: PanelOverrides = {}) {
+function panel({ taxonomy = TAXONOMY, labels = LABELS, parents = {}, matchActive = true, ...state }: PanelOverrides = {}) {
   return (
     <>
       <h2 id="results-title" tabIndex={-1}>
         Lediga jobb
       </h2>
       <JobbPage urlState={state}>
-        <JobbChipPanel
-          labels={labels}
-          parents={parents}
-          matchActive={matchActive}
-          fallbackFocusId="results-title"
-        />
+        {(landed) => (
+          <JobbChipPanel
+            taxonomy={taxonomy}
+            labels={readFor(landed, labels)}
+            parents={readFor(landed, parents)}
+            matchActive={matchActive}
+            fallbackFocusId="results-title"
+          />
+        )}
       </JobbPage>
     </>
   );
@@ -553,5 +589,92 @@ describe("JobbChipPanel — Matchning grades (#408; moved from the toolbar)", ()
   it("a grade never lands in the Sökord row (SPOT)", () => {
     renderPanel({ matchGrades: ["Strong"], q: "java" });
     expect(within(row("Sökord")).queryByText("Stark match")).toBeNull();
+  });
+});
+
+// #2373 — the search shown runs ahead of the page and the names it reads.
+describe("JobbChipPanel — a value picked while its page loads", () => {
+  function Pick({ change }: { change: Partial<JobbUrlState> }) {
+    const { state, navigate } = useJobbNavigation();
+    return <button onClick={() => navigate({ ...state, ...change }, "push")}>Välj</button>;
+  }
+  /** The panel at `at`, with a control elsewhere on the page that picks `change`; then what the user sees. */
+  function renderWithPick(
+    at: PanelOverrides,
+    change: Partial<JobbUrlState>,
+  ) {
+    const { taxonomy = TAXONOMY, labels = LABELS, parents = {}, ...search } = at;
+    render(
+      <JobbPage urlState={search}>
+        {(landed) => (
+          <>
+            <Pick change={change} />
+            <JobbChipPanel
+              taxonomy={taxonomy}
+              labels={readFor(landed, labels)}
+              parents={readFor(landed, parents)}
+              matchActive
+              fallbackFocusId="results-title"
+            />
+          </>
+        )}
+      </JobbPage>,
+    );
+    const pick = () => act(async () => screen.getByRole("button", { name: "Välj" }).click());
+    const shown = () => screen.getByRole("group", { name: "Aktiva sökord och filter" }).textContent;
+    return { pick, shown };
+  }
+
+  it("shows its name at once, in the place it keeps when the page lands", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { municipality: ["AvNB_uwa_6n6"] },
+      {
+        municipality: ["AvNB_uwa_6n6", "zHxw_uJZ_NNh"],
+        occupationGroup: ["g1a_aaa_aaa1"],
+        employmentType: ["PFZr_Syz_cUq"],
+        worktimeExtent: ["wt_heltid_01"],
+      },
+    );
+    await pick();
+    const loading = shown();
+    expect(loading).toBe(
+      "OrtAlla 2SolnaSundbybergYrkeSystemutvecklareAnställningsformVanlig anställningOmfattningHeltidRensa sökord och filter",
+    );
+    await act(async () => land());
+    expect(shown()).toBe(loading);
+  });
+
+  it("keeps an occupation name, which the tree does not know, out until the page lands", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { occupationGroup: ["g1a_aaa_aaa1"] },
+      { occupationName: ["n1a_aaa_aaa1"] },
+    );
+    await pick();
+    expect(shown()).toBe("YrkeSystemutvecklareRensa sökord och filter");
+    await act(async () => land());
+    expect(shown()).toBe("YrkeAlla 2SystemutvecklareBackend-utvecklareRensa sökord och filter");
+  });
+
+  it("still calls a value unknown once the page has landed without a name for it, and while the next one loads", async () => {
+    const land = holdJobbNavigation();
+    const { pick, shown } = renderWithPick(
+      { municipality: ["gone_1"] },
+      { municipality: ["gone_1", "gone_2"] },
+    );
+    expect(shown()).toBe("OrtOkänd kod (gone_1)Rensa sökord och filter");
+    await pick();
+    expect(shown()).toBe("OrtOkänd kod (gone_1)Rensa sökord och filter");
+    await act(async () => land());
+    expect(shown()).toBe("OrtAlla 2Okänd kod (gone_1)Okänd kod (gone_2)Rensa sökord och filter");
+  });
+
+  it("drops a set-aside place its picked region covers, before the page has read which region it is in", async () => {
+    const parked = { ...EMPTY_PARKED, municipality: ["zHxw_uJZ_NNh"] };
+    holdJobbNavigation();
+    const { pick, shown } = renderWithPick({}, { region: ["CifL_Rzy_Mku"], parked });
+    await pick();
+    expect(shown()).toBe("OrtStockholms länRensa sökord och filter");
   });
 });

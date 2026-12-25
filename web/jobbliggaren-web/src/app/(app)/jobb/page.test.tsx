@@ -494,6 +494,15 @@ describe("/jobb — the chip panel", () => {
     expect(sharedState).toHaveProperty("sortBy", "ExpiresAtAsc");
   });
 
+  it("an address by relevance with no word to rank by is read as newest first", async () => {
+    await renderPage({ municipality: "m1", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "PublishedAtDesc");
+    await renderPage({ q: "-java", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "PublishedAtDesc");
+    await renderPage({ q: "java", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "Relevance");
+  });
+
   it("grade chips follow matching: on with a stated occupation, off with ?matchning=off", async () => {
     await renderPage({});
     expect(chipPanelProps).toHaveProperty("matchActive", true);

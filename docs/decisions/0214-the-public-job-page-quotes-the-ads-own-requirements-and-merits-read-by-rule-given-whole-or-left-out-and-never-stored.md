@@ -1,7 +1,7 @@
 # ADR 0214 — The public job page quotes the ad's own requirements and merits, read by rule, given whole or left out, and never stored
 
 **Date:** 2026-12-25
-**Status:** Proposed. It becomes Accepted with Klas's answer to the question in D8, which is recorded there before the merge.
+**Status:** Accepted
 **Deciders:** Klas Olsson (product owner and controller; start of #2484 on 2026-12-24, and the answer in D8) ·
 `security-auditor` (plan read of 2026-12-24: 0 Blocker, 0 Major, conditions V1–V7 in D8; her review of the diff is in the PR)
 **Amends:** ADR 0160 (D4: the anonymous DTO grows from 16 to 17 members), by a dated amendment at the end of that file.
@@ -114,7 +114,10 @@ them and logs the ad's id and the kind of fault, and none of the ad's text.
 - She would refuse: quotes for the three groups or for an ad without a group, a quote that is rewritten, shortened or
   joined, and quotes stored in a column or a cache or shown on another surface.
 - **The question to Klas**, put together with the live look at the section (CLAUDE.md §12.1): may the job page show the
-  section without the legal assessment of the page being taken again? *His answer is recorded here before the merge.*
+  section without the legal assessment of the page being taken again?
+- **Klas's answer, 2026-12-25: yes.** The question was put to him with the recommendation and its cost (an ad in one of
+  the three groups, or with no occupation group, gets no section), and with the unmerged section running on a local
+  build for him to look at. He answered "Ja, merga" (yes, merge) to the release of PR #2545.
 
 **D9. What was not built.**
 

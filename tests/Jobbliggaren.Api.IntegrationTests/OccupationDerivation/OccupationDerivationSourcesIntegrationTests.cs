@@ -158,6 +158,27 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         years.ShouldNotContainKey(employersGroup);
     }
 
+    // #2420: a line that writes the employer first gives the role's group and years, never the employer's.
+    [Theory]
+    [InlineData($"{Employer}, {Role}, 2019-2024")]
+    [InlineData($"{EmployerLine}\n{Role}\n2019 - 2024")]
+    public async Task AnEmployerWrittenBeforeItsRole_ProposesTheRole_AndGivesItTheYears(string header)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deriver = NewDeriver();
+        var cv = CvDocxFixtures.BuildDocx(
+            ["Arbetslivserfarenhet", .. header.Split('\n'), "Bokade kunder och skötte kassan."]);
+
+        var result = await AnalyzeAsync(deriver, cv, ct);
+
+        result.Content.Experience.ShouldHaveSingleItem().Title.ShouldBe(Role);
+        result.OccupationCandidates.Select(c => c.OccupationGroupConceptId).ShouldBe([GroupOf(Role)]);
+        var years = await new OccupationExperienceDeriver(deriver, Clock)
+            .DeriveApproximateYearsAsync(result.Content.Experience, ct);
+        years.ShouldContainKeyAndValue(GroupOf(Role), 5);
+        years.Count.ShouldBe(1);
+    }
+
     [Fact]
     public async Task AnEmployerLineWithNoRole_ProposesNothing_AndGetsNoYears()
     {

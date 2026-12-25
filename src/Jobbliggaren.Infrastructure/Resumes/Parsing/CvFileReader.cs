@@ -18,6 +18,9 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 {
     internal const string ReaderAssembly = "Jobbliggaren.PdfReader.dll";
 
+    // 128 + SIGKILL, as .NET reports it on Linux.
+    private const int KilledExitCode = 137;
+
     // What the runtime needs to start and to compare text as this process does. Nothing else is handed
     // over: a host's environment holds connection strings and keys.
     private static readonly string[] InheritedVariables =
@@ -29,6 +32,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
     private readonly SemaphoreSlim _readers = new(PdfReaderLimits.ReadersAtOnce);
     private readonly TimeSpan _deadline = PdfReaderLimits.Deadline;
     private readonly string _readerPath = ReaderPath;
+    private long _bytesSinceMemoryWasReturned;
 
     /// <summary>For a test: a deadline it need not wait out, or a reader that cannot start.</summary>
     internal CvFileReader(ILogger<CvFileReader> logger, TimeSpan deadline, string? readerPath = null)
@@ -82,6 +86,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
         await _readers.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            ReturnMemoryBeforeAReaderStarts(file.Length);
             return await ReadInItsOwnProcessAsync(file, kind, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -91,6 +96,19 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
     }
 
     public void Dispose() => _readers.Dispose();
+
+    // The reader shares the container's memory with this process, and the runtime does not know that a reader is
+    // about to need it: it keeps what earlier files left behind until its own heap is large (#2554). It pauses
+    // every request, so not Aggressive, which pauses for much longer; a background collection comes too late. An
+    // ordinary CV is far below the limit and does not pay for this.
+    private void ReturnMemoryBeforeAReaderStarts(int fileBytes)
+    {
+        if (Interlocked.Add(ref _bytesSinceMemoryWasReturned, fileBytes) < PdfReaderLimits.BytesBeforeMemoryIsReturned)
+            return;
+
+        Interlocked.Exchange(ref _bytesSinceMemoryWasReturned, 0);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
 
     private async Task<CvFileReading> ReadInItsOwnProcessAsync(
         ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
@@ -129,6 +147,11 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 
         if (answer is [PdfReaderProcess.Started, ..] && PdfReaderAnswer.TryRead(answer.AsMemory(1)) is { } reading)
             return reading;
+
+        // Ended by the kernel, which does so when the container is out of memory. The reader's own heap limit ends it
+        // with another code, so this says nothing about the file either (#2554).
+        if (answer is not null && process.ExitCode == KilledExitCode && !deadline.IsCancellationRequested)
+            throw new InvalidOperationException("The CV file reader was ended from outside while it read.");
 
         LogRefused(
             logger, kind, file.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,

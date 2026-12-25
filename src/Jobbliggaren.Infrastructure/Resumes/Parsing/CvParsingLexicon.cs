@@ -28,7 +28,13 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> OrganisationPrefixes,
     FrozenSet<string> OrganisationNames,
     int LongestOrganisationSuffix,
-    int LongestOrganisationName)
+    int LongestOrganisationName,
+    FrozenSet<string> WorkplacePrepositions,
+    FrozenSet<string> RegionCodeForms,
+    FrozenSet<string> UnitEndings,
+    FrozenSet<string> SchoolSuffixes,
+    FrozenSet<string> SchoolEndings,
+    FrozenSet<string> StudyEndings)
 {
     /// <summary>
     /// Is this line a CV-title BANNER ("Curriculum Vitae", "Meritförteckning", "- CV")? (#428, #898.)
@@ -91,6 +97,55 @@ internal sealed record CvParsingLexiconData(
 
         return false;
     }
+
+    /// <summary>
+    /// Does a preposition inside this field join a role to its workplace ("Montör vid Exempel AB",
+    /// #2420)? Asked in any casing, of the words with a word on both sides.
+    /// </summary>
+    internal bool JoinsARoleToAWorkplace(string field)
+    {
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return words.Length > 2 && words[1..^1].Any(word => WorkplacePrepositions.Contains(word.ToLowerInvariant()));
+    }
+
+    /// <summary>Does this field end in an organisation form that is also a region's code ("Area Manager
+    /// SE", #2420)? Such an ending does not prove that the field is an organisation's name.</summary>
+    internal bool EndsInARegionCode(string field) =>
+        CvParsingLexiconLoader.OrganisationWords(field) is [.., var last] && RegionCodeForms.Contains(last);
+
+    /// <summary>
+    /// Does this field name a part of an organisation ("Socialförvaltningen", "Avdelning Nord", #2420)? It
+    /// does when its first word ends in a listed ending, in any casing, or its last word does and no
+    /// preposition stands inside the field: "Chef för ekonomiavdelningen" is a role.
+    /// </summary>
+    internal bool IsOrganisationUnit(string field)
+    {
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return words.Length > 0
+            && (EndsInAny(words[0], UnitEndings)
+                || (EndsInAny(words[^1], UnitEndings) && !JoinsARoleToAWorkplace(field)));
+    }
+
+    /// <summary>
+    /// Does this item name a university or a högskola, and nothing else (#2420)? It does when its first word
+    /// ends in a listed ending ("Exempeluniversitetet", "Högskolan i Exempelstad"), or when it ends in a
+    /// listed word after a name ("Exempels universitet"), in any casing. An item that also names studies
+    /// ("Kandidatexamen Exempels universitet") or joins them with a preposition names no school alone.
+    /// </summary>
+    internal bool IsSchool(string item)
+    {
+        var words = CvParsingLexiconLoader.OrganisationWords(item);
+        if (words.Length == 0 || words.Any(word => EndsInAny(word, StudyEndings)))
+            return false;
+
+        return EndsInAny(words[0], SchoolEndings)
+            || (words.Length > 1
+                && SchoolSuffixes.Contains(words[^1].ToLowerInvariant())
+                && !JoinsARoleToAWorkplace(item));
+    }
+
+    private static bool EndsInAny(string word, FrozenSet<string> endings) =>
+        endings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
 }
 
 /// <summary>
@@ -267,8 +322,47 @@ internal static partial class CvParsingLexiconLoader
             LoadOrganisationForms(file, file.OrganisationForms?.Prefixes, OrganisationFormKind.Prefix),
             names,
             LongestForm(suffixes),
-            LongestForm(names));
+            LongestForm(names),
+            LoadFieldWords(file, "workplacePrepositions", file.HeaderOrder?.WorkplacePrepositions, IsLowerCase),
+            LoadFieldWords(file, "regionCodeForms", file.HeaderOrder?.RegionCodeForms, suffixes.Contains),
+            LoadFieldWords(file, "unitEndings", file.HeaderOrder?.UnitEndings, IsLowerCase),
+            LoadFieldWords(file, "schoolForms.suffixes", file.SchoolForms?.Suffixes, IsLowerCase),
+            LoadFieldWords(file, "schoolForms.endings", file.SchoolForms?.Endings, IsLowerCase),
+            LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase));
     }
+
+    /// <summary>
+    /// v10 and v11 (#2420): the words that decide whether an entry header writes the employer or the school first. Each is
+    /// compared with one word of a field, so an entry of several words, or one the block's own rule
+    /// refuses, could never match and fails loud, as does one listed twice. An absent block is not an error.
+    /// </summary>
+    private static FrozenSet<string> LoadFieldWords(
+        LexiconFile file, string block, string[]? words, Func<string, bool> canMatch)
+    {
+        var stored = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var raw in words ?? [])
+        {
+            if (raw.Trim().Length == 0)
+                continue;
+
+            if (OrganisationWords(raw) is not [var word] || InlineSeparators.Split(raw).Length > 1 || !canMatch(word))
+            {
+                throw new InvalidOperationException(
+                    $"CV-parsing lexicon v{file.Version}: the {block} entry '{raw}' can never match a field's word. " +
+                    "Fail loud, not silently dead.");
+            }
+
+            if (!stored.Add(word))
+            {
+                throw new InvalidOperationException(
+                    $"CV-parsing lexicon v{file.Version}: the {block} entry '{raw}' is listed twice.");
+            }
+        }
+
+        return stored.ToFrozenSet(StringComparer.Ordinal);
+    }
+
+    private static bool IsLowerCase(string word) => !word.Any(char.IsUpper);
 
     /// <summary>
     /// v8 (#2353): the organisation forms, stored through <see cref="OrganisationWords"/>, the same
@@ -542,6 +636,8 @@ internal static partial class CvParsingLexiconLoader
         Dictionary<string, string[]>? FreeSections,
         Dictionary<string, string>? DisplayForms,
         OrganisationFormsFile? OrganisationForms,
+        HeaderOrderFile? HeaderOrder,
+        SchoolFormsFile? SchoolForms,
         string[]? HeadingQualifiers);
 
     /// <summary>Contact-field label vocabulary — versioned data, never inline C# strings (§5).</summary>
@@ -549,4 +645,9 @@ internal static partial class CvParsingLexiconLoader
 
     /// <summary>v8 (#2353): the legal-form and public-body words an employer field ends in or opens with.</summary>
     private sealed record OrganisationFormsFile(string[]? Suffixes, string[]? Prefixes, string[]? Names);
+
+    private sealed record HeaderOrderFile(
+        string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings);
+
+    private sealed record SchoolFormsFile(string[]? Suffixes, string[]? Endings, string[]? StudyEndings);
 }

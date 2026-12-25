@@ -590,8 +590,9 @@ public class HeadingDrivenResumeSegmenterTests
         var result = _sut.Segment(cv);
 
         var exp = result.Content.Experience.ShouldHaveSingleItem();
-        // ShouldBe pins the exact value, proving the trailing year was stripped from the field.
-        exp.Organization.ShouldBe("Utvecklare");
+        // ShouldBe pins the exact values, proving the trailing year was stripped from the field.
+        exp.Title.ShouldBe("Utvecklare");
+        exp.Organization.ShouldBe("Acme AB");
         exp.Period.ShouldBe("2019");
     }
 
@@ -1210,39 +1211,21 @@ public class HeadingDrivenResumeSegmenterTests
 
     [Theory]
     [InlineData("Operatör - Acme AB", "Operatör", "Acme AB")]
-    [InlineData("Klarna AB - Backend-utvecklare", "Klarna AB", "Backend-utvecklare")]
+    [InlineData("Klarna AB - Backend-utvecklare", "Backend-utvecklare", "Klarna AB")]
     [InlineData("Verkstaden AB, Göteborg", null, "Verkstaden AB, Göteborg")]
+    [InlineData("Volvo Cars - Montör", "Volvo Cars", "Montör")]
     public void Segment_SameHeaderLine_SplitsIdentically_WhicheverLineCarriesIt(
         string headerLine, string? expectedTitle, string expectedOrganization)
     {
-        // ACCEPTED-AND-KNOWN, not aspirational. Row 2 produces a WRONG result: "Klarna AB -
-        // Backend-utvecklare" puts the employer in the role slot. It is pinned anyway, because the
-        // slot ORDER is deliberately un-guessed (senior-cto-advisor 2026-06-23) and guessing it is
-        // the one thing β-1 must not start doing.
+        // The same line yields the same slots wherever it sits (β-1): relocating the split to the second
+        // line adds no reading of its own.
         //
-        // ROW 3 FLIPPED in #2353 (senior-cto-advisor D8, point 4 (ii)). "Verkstaden AB, Göteborg" is
-        // an organisation form and a known place, so the line names the employer and no role, and the
-        // whole line is the organisation. That is the vocabulary deciding which side is which, not an
-        // inference about slot order; ADR 0193 ratifies it against the 2026-06-23 bind.
-        // Row 2 has no such evidence: an organisation form on the first side only was rejected as a
-        // rule (senior-cto-advisor 2026-11-27, point 3 (b)).
-        //
-        // WHAT THIS PIN IS FOR is the second assertion, not the first. β-1's defence is that
-        // relocating the split adds no new class — the same line yields the same slots wherever it
-        // sits. That was an argument in a review report; here it is a fixture. Without it, a future
-        // session reads the period-first path as a regression and "fixes" it by teaching the engine
-        // which side is the role.
-        //
-        // Before β-1 the period-first form did not merely give a different split: it handed the
-        // whole line to Organization and blocked on the missing Role. So the block was standing in
-        // front of a FUSED field, not a correct one, which is why restoring it was refused.
-        //
-        // HOW THIS PIN RETIRES, so it does not read as "never change this". Row 2 encodes an
-        // ACCEPTED defect, not a desired behaviour. The day the engine is given a lawful way to
-        // decide which side of such a line is the role — a ratified change to the 2026-06-23
-        // no-slot-guessing bind, not an inference added to this method — row 2 SHOULD flip and this
-        // test should be edited, loudly, in that PR, as row 3 was. Row 1 must never flip: it is the
-        // correctly-ordered control and its two positions must always agree.
+        // Rows 2 and 3 are decided by the vocabularies. Row 3 (#2353, ADR 0193): an organisation form and a
+        // known place name the employer and no role. Row 2 (#2420, ADR 0193's amendment 2026-12-25): the
+        // first field is an organisation and nothing else, and the second is no organisation, no part of one
+        // and no place. Row 4 has no such evidence, so its order is not guessed (senior-cto-advisor
+        // 2026-06-23) and the employer stays in the role slot: accepted and known (ADR 0202 (b)).
+        // Row 1 must never flip: it is the correctly ordered control.
         var periodFirst = _sut.Segment(
             $"""
             Anna Andersson

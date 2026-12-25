@@ -24,7 +24,8 @@ internal sealed class RecentSearchCandidateValidator : AbstractValidator<IRecent
     // t.ex. 5592804784; lagras verbatim i organization_number-kolumnen, ingen
     // bindestrecks-normalisering). Strikt [0-9]{10}\z (ASCII, ej \d=\p{Nd} — #865; \z, ej $, mot newline-injektion,
     // paritet ConceptIdPattern). Default-deny defense-in-depth (Saltzer/Schroeder).
-    private const string OrganizationNumberPattern = @"^[0-9]{10}\z";
+    // Internal: GetFacetCountsQueryValidator applies the same rule (#2073).
+    internal const string OrganizationNumberPattern = @"^[0-9]{10}\z";
 
     public RecentSearchCandidateValidator()
     {

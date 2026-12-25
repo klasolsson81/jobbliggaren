@@ -95,7 +95,7 @@ interface JobbHeroFiltersProps {
   hasSeeker: boolean;
   /** The search text, carried so a filter click keeps it. */
   q: string;
-  /** The employer filter; here it is carried along. */
+  /** The employer filter, carried along; the option counts apply it too (#2073). */
   employer: ReadonlyArray<string>;
   sortBy: JobAdSortBy;
   pageSize?: string;
@@ -447,6 +447,7 @@ export function JobbHeroFilters({
     worktimeExtent: selection.worktimeExtent,
     remote: selection.remote,
     junior: selection.junior,
+    employer,
     q,
   };
   const municipalityCounts = useFacetCounts(

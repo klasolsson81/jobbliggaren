@@ -460,8 +460,8 @@ public class DateRangeYearFirstCharacterisationTests
         // contains a '|' of its own, so a naive token split compares lists of different lengths and
         // would either fail spuriously or, worse, be "fixed" by loosening the comparison until it
         // stopped measuring.
-        const string looseHyphenPoint = @"|\d{4}-\d{2}|";
-        const string exactHyphenPoint = @"|\d{4}-(?:0[1-9]|1[0-2])|";
+        const string looseHyphenPoint = @"|\d{4}[" + DatePatterns.Hyphens + @"]\d{2}|";
+        const string exactHyphenPoint = @"|\d{4}[" + DatePatterns.Hyphens + @"](?:0[1-9]|1[0-2])|";
         const string withoutSlashPoint = @"|\d{2}/\d{4}|\d{4})";
         const string withSlashPoint = @"|\d{2}/\d{4}|\d{4}/\d{2}|\d{4})";
 

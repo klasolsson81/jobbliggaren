@@ -220,6 +220,7 @@
       "noFile": "Ingen fil bifogades. Välj en PDF- eller Word-fil (DOCX).",
       "serverUnreachable": "Kunde inte nå servern. Försök igen.",
       "serverError": "Något gick fel hos oss, så inget sparades. Det beror inte på din fil. Försök igen om en stund.",
+      "serverBusy": "Servern är upptagen just nu. Det beror inte på din fil. Försök igen om en liten stund.",
       "unreadable": "Filen kunde inte läsas. Kontrollera att det är en PDF eller Word-fil (DOCX) under 10 MB.",
       "pdfTooDemanding": "Vi kunde inte läsa hela PDF-filen, så inget sparades. En PDF får ha högst 50 sidor. Spara om CV:t som en enklare PDF eller ladda upp det som Word-fil (DOCX).",
       "docxTooDemanding": "Vi kunde inte läsa hela Word-filen, så inget sparades. Spara om CV:t som en enklare Word-fil (DOCX) och ladda upp det igen.",

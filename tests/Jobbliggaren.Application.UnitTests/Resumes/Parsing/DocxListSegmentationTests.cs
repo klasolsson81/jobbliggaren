@@ -122,6 +122,7 @@ public class DocxListSegmentationTests
     [InlineData("no blank line", "*Civilekonom, Exempelskolan|*2012 - 2015|*Gymnasieexamen, Provgymnasiet|*2009 - 2012")]
     [InlineData("the degree over the school", "*Civilekonom|*Exempelskolan|*2012 - 2015||*Gymnasieexamen|*Provgymnasiet|*2009 - 2012")]
     [InlineData("the degree over the school and its town", "*Civilekonom|*Exempelskolan, Göteborg|*2012 - 2015||*Gymnasieexamen|*Provgymnasiet, Göteborg|*2009 - 2012", ", Göteborg")]
+    [InlineData("the period alone as an item", "Civilekonom, Exempelskolan|*2012 - 2015||Gymnasieexamen, Provgymnasiet|*2009 - 2012")]
     [InlineData("a dated header", "*Civilekonom, Exempelskolan 2012 - 2015|*Gymnasieexamen, Provgymnasiet 2009 - 2012")]
     public void ExtractAndSegment_EducationsWrittenAsAWordList_KeepTheirPeriods(string shape, string body, string town = "")
     {
@@ -132,6 +133,22 @@ public class DocxListSegmentationTests
             [("Civilekonom", "Exempelskolan" + town, "2012 - 2015"), ("Gymnasieexamen", "Provgymnasiet" + town, "2009 - 2012")]);
         content.Sections.ShouldBeEmpty();
     }
+
+    // An education alone in the section, with the marks in the text, as a PDF gives them.
+    [Theory]
+    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan|• 2012 - 2015")]
+    public void ExtractAndSegment_AnEducationAndItsPeriodWithMarksInTheText_KeepsThePeriod(string body)
+    {
+        var content = Read("Utbildning", body);
+
+        content.Education.ShouldHaveSingleItem().Period.ShouldBe("2012 - 2015");
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ExtractAndSegment_APeriodBelowTheNextEducationWithMarksInTheText_IsNotTheFirstOnes() =>
+        Read("Utbildning", "• Civilekonom, Exempelskolan|• Gymnasieexamen|• 2009 - 2012").Education[0].Period.ShouldBeNull();
 
     // #2358: an education asks for a list item in five places. A mark that Word draws answers as one in the text does.
     [Theory]
@@ -156,6 +173,12 @@ public class DocxListSegmentationTests
     public void ExtractAndSegment_AnUndatedJobAsTwoItemsUnderADatedJob_IsReadAsThatJobsText() =>
         Jobs("Testledare, Exempel AB|2020 - 2023||*Testare|*Prov AB")
             .ShouldBe([("Testledare", "Exempel AB", "2020 - 2023", "Testare\nProv AB")]);
+
+    // Known limit, ADR 0192: an undated role as one item has the form of a duty.
+    [Fact]
+    public void ExtractAndSegment_AnUndatedRoleAsOneItemUnderADatedJob_IsReadAsThatJobsText() =>
+        Jobs("Testledare, Exempel AB|2020 - 2023||*Volontär i Röda Korset")
+            .ShouldBe([("Testledare", "Exempel AB", "2020 - 2023", "Volontär i Röda Korset")]);
 
     private static (string? Title, string? Organization, string? Period, string? Description)[] Jobs(string body) =>
         [.. Read("Arbetslivserfarenhet", body).Experience.Select(e => (e.Title, e.Organization, e.Period, e.Description))];

@@ -96,9 +96,9 @@ internal static class EducationRuns
 
         var header = HeaderEnd(entry, texts, vocabulary);
 
-        // A dated list item below the header is never the entry's own date.
+        // A dated list item below the header is the entry's own date only when it is a period and no more.
         var date = Array.FindIndex(texts, CarriesDate);
-        if (date > header && entry[date].IsListItem && !IsPeriodOfTheSameList(entry[header], entry[date]))
+        if (date > header && entry[date].IsListItem && !IsOwnPeriod(entry, header, date))
             date = -1;
 
         var fieldsEnd = Math.Max(header, date);
@@ -158,9 +158,11 @@ internal static class EducationRuns
     private static char? MarkOf(CvLine line) =>
         CvLineShapes.IsMarkerLed(line.Text) ? line.Text.TrimStart()[0] : null;
 
-    // "• Degree, School" over "• 2015 – 2018": the header and its period are items of one list (#2465).
-    private static bool IsPeriodOfTheSameList(CvLine header, CvLine period) =>
-        header.IsListItem && DatePatterns.IsDateOnlyLine(CvLineShapes.WithoutLeadMarker(period.Text));
+    // "• Degree, School" over "• 2015 – 2018" (#2465). A period with the mark in its text has to stand directly below
+    // the header: an item between them can be the education that the period belongs to.
+    private static bool IsOwnPeriod(IReadOnlyList<CvLine> entry, int header, int date) =>
+        (entry[date].Provenance.IsListItem || date == header + 1)
+        && DatePatterns.IsDateOnlyLine(CvLineShapes.WithoutLeadMarker(entry[date].Text));
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a
     // label's scope ("Kurser:") is a detail whatever it holds.

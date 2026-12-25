@@ -121,6 +121,24 @@ public class DocxListItemTests
         ListLines(result).ShouldBe(["b"]);
     }
 
+    // Word's longest style name is 253 characters. A longer one is read as no style, wherever it stands: a small file
+    // can hold one of millions of characters, and reading it once per line held the reader for its whole time (#2465).
+    [Theory]
+    [InlineData(253, true)]
+    [InlineData(254, false)]
+    public void Extract_DocxStyleNameLongerThanWordAllows_IsNoStyle(int length, bool isListItem)
+    {
+        var name = new string('a', length);
+        string[] expected = isListItem ? ["direct", "based on it"] : [];
+
+        ListLines(PdfPigOpenXmlCvTextExtractor.Extract(
+            DocxStoryFixture.Build(
+                Paragraph("<w:pStyle w:val=\"" + name + "\"/>", Kept("direct"))
+                + Paragraph("<w:pStyle w:val=\"Kort\"/>", Kept("based on it")) + Para(Kept("plain")),
+                DocxStoryFixture.Part("styles", Style(name, InList) + Style("Kort", basedOn: name))),
+            CvFileKind.Docx, CancellationToken.None)).ShouldBe(expected);
+    }
+
     [Fact]
     public void Extract_DocxHeaderListItems_AreNotCarried() =>
         PdfPigOpenXmlCvTextExtractor.Extract(

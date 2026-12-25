@@ -12,7 +12,15 @@ internal sealed record DocxParagraph(string? Style, int? NumberingId, int? Outli
 {
     internal const string Namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
+    // Word refuses a longer style name. Without a bound, a short file can hold one of millions of characters, and
+    // every lookup reads it whole.
+    private const int MaxStyleId = 253;
+
     internal static readonly DocxParagraph Plain = new(null, null, null);
+
+    /// <summary>The style that <paramref name="attribute"/> names, or null for none or one longer than Word allows.</summary>
+    internal static string? StyleId(XmlReader reader, string attribute) =>
+        reader.GetAttribute(attribute, Namespace) is { Length: <= MaxStyleId } id ? id : null;
 
     /// <summary>The value of a number element, or null when it holds none.</summary>
     internal static int? Number(XmlReader reader) =>
@@ -53,7 +61,8 @@ internal sealed class DocxListItems
     /// </summary>
     public CvTextProvenance Provenance(string story, string rawText, DocxListStyles styles)
     {
-        if (!_written.Any(written => styles.IsListItem(written.Paragraph)))
+        var isListItem = _written.ConvertAll(written => styles.IsListItem(written.Paragraph));
+        if (!isListItem.Contains(true))
             return CvTextProvenance.None;
 
         var lines = new CvLineProvenance[rawText.AsSpan().Count('\n') + 1];
@@ -61,11 +70,11 @@ internal sealed class DocxListItems
         var line = 0;
         var atLineStart = true;
         var next = 0;
-        var paragraph = default(DocxParagraph);
+        var inListItem = false;
         for (var i = start; i < story.Length && line < lines.Length; i++)
         {
             while (next < _written.Count && _written[next].At <= i)
-                paragraph = _written[next++].Paragraph;
+                inListItem = isListItem[next++];
 
             var character = story[i];
             if (character == '\n' && i > 0 && story[i - 1] == '\r')
@@ -78,7 +87,7 @@ internal sealed class DocxListItems
             }
             else if (atLineStart && !char.IsWhiteSpace(character))
             {
-                lines[line] = CvLineProvenance.Unmeasured with { IsListItem = styles.IsListItem(paragraph) };
+                lines[line] = CvLineProvenance.Unmeasured with { IsListItem = inListItem };
                 atLineStart = false;
             }
         }
@@ -95,6 +104,9 @@ internal sealed class DocxListStyles
 
     private readonly Dictionary<string, (string? BasedOn, int? NumberingId, int? OutlineLevel)> _styles =
         new(StringComparer.Ordinal);
+
+    // What a style says with all it builds on, or null when the chain is too long.
+    private readonly Dictionary<string, (int? NumberingId, int? OutlineLevel)?> _resolved = new(StringComparer.Ordinal);
 
     /// <summary>No style is known, so a paragraph is a list item only by what it says itself.</summary>
     public static DocxListStyles None { get; } = new();
@@ -118,7 +130,7 @@ internal sealed class DocxListStyles
             {
                 case 1:
                     id = name == "style" && reader.GetAttribute("type", DocxParagraph.Namespace) is "paragraph" or null
-                        ? reader.GetAttribute("styleId", DocxParagraph.Namespace)
+                        ? DocxParagraph.StyleId(reader, "styleId")
                         : null;
                     if (id is not null)
                         styles._styles[id] = default;
@@ -126,7 +138,7 @@ internal sealed class DocxListStyles
                 case 2:
                     inProperties = name == "pPr";
                     if (id is not null && name == "basedOn")
-                        styles._styles[id] = styles._styles[id] with { BasedOn = reader.GetAttribute("val", DocxParagraph.Namespace) };
+                        styles._styles[id] = styles._styles[id] with { BasedOn = DocxParagraph.StyleId(reader, "val") };
                     break;
                 case 3:
                     inNumbering = inProperties && name == "numPr";
@@ -148,17 +160,38 @@ internal sealed class DocxListStyles
         if (paragraph is null)
             return false;
 
-        var (style, numberingId, outlineLevel) = paragraph;
-        for (var link = 0; style is not null && _styles.TryGetValue(style, out var properties); link++)
+        if (Resolve(paragraph.Style) is not { } style)
+            return false;
+
+        return (paragraph.NumberingId ?? style.NumberingId) > 0
+            && (paragraph.OutlineLevel ?? style.OutlineLevel) is null or 9;
+    }
+
+    private (int? NumberingId, int? OutlineLevel)? Resolve(string? id)
+    {
+        if (id is null || !_styles.ContainsKey(id))
+            return (null, null);
+
+        if (!_resolved.TryGetValue(id, out var resolved))
+            _resolved[id] = resolved = Follow(id);
+
+        return resolved;
+    }
+
+    private (int? NumberingId, int? OutlineLevel)? Follow(string? id)
+    {
+        int? numberingId = null;
+        int? outlineLevel = null;
+        for (var link = 0; id is not null && _styles.TryGetValue(id, out var properties); link++)
         {
             if (link == MaxChain)
-                return false;
+                return null;
 
             numberingId ??= properties.NumberingId;
             outlineLevel ??= properties.OutlineLevel;
-            style = properties.BasedOn;
+            id = properties.BasedOn;
         }
 
-        return numberingId > 0 && outlineLevel is null or 9;
+        return (numberingId, outlineLevel);
     }
 }

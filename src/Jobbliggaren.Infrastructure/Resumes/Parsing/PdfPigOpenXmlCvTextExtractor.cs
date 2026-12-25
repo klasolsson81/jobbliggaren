@@ -1055,7 +1055,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                         break;
                     // The properties under a w:pPrChange are the ones the paragraph had before.
                     case "pStyle" when IsOwnProperties(parent):
-                        _paragraphProperties[^1] = Properties with { Style = reader.GetAttribute("val", WordprocessingMainNamespace) };
+                        _paragraphProperties[^1] = Properties with { Style = DocxParagraph.StyleId(reader, "val") };
                         break;
                     case "outlineLvl" when IsOwnProperties(parent):
                         _paragraphProperties[^1] = Properties with { OutlineLevel = DocxParagraph.Number(reader) };

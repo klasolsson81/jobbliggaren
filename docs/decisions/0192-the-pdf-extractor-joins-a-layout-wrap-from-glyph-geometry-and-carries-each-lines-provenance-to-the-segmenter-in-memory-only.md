@@ -269,7 +269,7 @@ Word draws a list item's bullet or number itself, so the text the reader gives h
 - **Not** a paragraph with an outline level of 0 to 8, of its own or from its style: that is a numbered heading. Not what stands under `w:pPrChange`: those are the properties the paragraph had before a tracked change. Not the style name `ListParagraph` alone.
 - **A numbered list counts like a bulleted one.** Which of them it is, and what the mark looks like, stands in `numbering.xml`, which is not read. No mark and no number is written to the text, so the user's text stays the user's.
 - **A line is a list line when its first character belongs to such a paragraph.** A line after a break inside an item is one; a text box's paragraphs answer for themselves.
-- **`styles.xml` is read last from the shared byte budget**, so it takes nothing from what the personnummer scan reads, and only when a paragraph with text names a style. A part that is missing, damaged or past the budget says nothing: then only what the paragraph itself says counts. A chain of more than 32 styles, or a circle, puts nothing in a list.
+- **`styles.xml` is read last from the shared byte budget**, so it takes nothing from what the personnummer scan reads, and only when a paragraph with text names a style. A part that is missing, damaged or past the budget says nothing: then only what the paragraph itself says counts. A chain of more than 32 styles, or a circle, puts nothing in a list. A style name longer than 253 characters, the most Word allows, is read as no style, so the time to read the file does not grow with the length of a name.
 
 ### D13 — It travels as provenance (extends D4)
 
@@ -280,13 +280,13 @@ Word draws a list item's bullet or number itself, so the text the reader gives h
 1. **Between blank lines.** In a typed section, a run of undated list items continues the entry above it (rule 4). The run may also hold the label or the sentences the items stand under. The entry above has to hold a line that is no list item, or a dated line and a line with other text. The run is read as before when every item in it reads as an entry: two header fields, the second with a capital letter ("Testare, Prov AB").
 2. **Above a later header in the same run.** Undated list items directly above a line that is no list item, and that can open an entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. A sentence cannot open an entry. Neither can a period, nor a single field directly above a period: the last item can then be the role. A period can open one in a section whose first entry is written with its period above its header. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
 3. **As a header's line.** An item read as text by 1 or 2 is not taken as a header's role, employer or upper line.
-4. **In an education.** ADR 0194's reading of an education asks whether a line is a list item. A mark that Word draws answers that question as a mark in the text does. A degree and its period written as two items of one list are one entry.
+4. **In an education.** ADR 0194's reading of an education asks whether a line is a list item. A mark that Word draws answers that question as a mark in the text does. A list item that is only a period is the period of the education it stands in. When the mark is in the text, it has to stand directly below the degree.
 
 A dated list item is a header, as before. Headings are read before entries, so a heading written as a list item is not touched.
 
 ### Known limits
 
-- `Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Prov AB`: the undated job written as two list items becomes text in the job above, where it was an entry of its own. It has the same form as two duties, and the PDF of the same CV already reads that way. Where a boundary has two readings, it is not cut (#2249).
+- `Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Prov AB`: the undated job written as two list items becomes text in the job above, where it was an entry of its own. So does an undated role written as one item (`• Volontär i Röda Korset`), which was kept under the user's own heading. They have the same form as duties, and the PDF of the same CV already reads that way. Where a boundary has two readings, it is not cut (#2249).
 - A list of sentences set apart by a blank line below an education is kept under the user's own heading, where it was the education's description. That is how the same list reads when the marks are in the text (ADR 0194).
 - Not changed: text written without a list below a header that is a list item; free sections, where a blank line is the only boundary.
 
@@ -298,7 +298,7 @@ Measured 2026-12-25 on invented CVs, every layout weighted equally, so these are
 |---|---|
 | What is saved, 3 360 layouts (four header forms, ten list forms, six forms of the other sections, blank lines in up to four places) | 2 264 better, 0 worse but for the next row; false jobs 2 904 to 480, lost jobs 1 500 to 552, false educations 952 to 0, lost educations 560 to 0 |
 | Education text in the education's own description, the same layouts | 2 720 lines to 2 880; 136 layouts hold fewer, the second limit |
-| 38 hand-written difficult CVs | one reads worse, the first limit |
+| Hand-written difficult CVs | those under the first limit read worse, no other |
 | The flag against an oracle, 200 000 generated documents | 211 948 lines judged, 0 wrong |
 | The text and the scan against the reader without the flag, the same documents | identical |
 

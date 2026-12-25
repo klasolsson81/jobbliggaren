@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { JobbPage } from "@/test/jobb-page";
+import { jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 import { JobbResultsToolbar } from "./jobb-results-toolbar";
 import type { JobbUrlState } from "@/lib/job-ads/search-params";
 
-const pushMock = vi.fn();
+const { push: pushMock } = jobbRouter;
 
 // #2285 — the Server Action a toolbar action stores its search through.
 const captureMock = vi.fn<(search: unknown) => Promise<{ stored: boolean }>>(
@@ -14,12 +16,12 @@ vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (search: unknown) => captureMock(search),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
-// The toolbar takes the search's URL state as one value (#2366). The tests below override single
-// fields of it, as they overrode single props before.
+// The toolbar on the page at a search.
 type ToolbarOverrides = Partial<JobbUrlState> &
   Partial<
     Pick<
@@ -35,30 +37,13 @@ function toolbar({
   ...state
 }: ToolbarOverrides = {}) {
   return (
-    <JobbResultsToolbar
-      totalCount={totalCount}
-      urlState={{
-        q: "",
-        occupationGroup: [],
-        occupationName: [],
-        region: [],
-        municipality: [],
-        remote: false,
-        junior: false,
-        employmentType: [],
-        worktimeExtent: [],
-        matchGrades: [],
-        includeRelated: false,
-        matchningOff: false,
-        hideApplied: false,
-        onlyMatched: false,
-        employer: [],
-        sortBy: "PublishedAtDesc",
-        ...state,
-      }}
-      hasStatedDesiredOccupation={hasStatedDesiredOccupation}
-      matchActive={matchActive}
-    />
+    <JobbPage urlState={state}>
+      <JobbResultsToolbar
+        totalCount={totalCount}
+        hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+        matchActive={matchActive}
+      />
+    </JobbPage>
   );
 }
 
@@ -67,7 +52,7 @@ function renderToolbar(over: ToolbarOverrides = {}) {
 }
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
   captureMock.mockClear();
 });
 
@@ -124,6 +109,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     );
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&q=data&sortBy=MatchDesc",
+      { scroll: false },
     );
   });
 
@@ -160,6 +146,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 
@@ -177,6 +164,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&doljAnsokta=on&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 
@@ -240,6 +228,7 @@ describe("JobbResultsToolbar — the occupation-name axis (#2199)", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       `/jobb?occupationName=${NAME}&q=data&sortBy=Relevance`,
+      { scroll: false },
     );
   });
 });
@@ -251,6 +240,7 @@ describe("JobbResultsToolbar — the junior filter (#2261)", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?junior=on&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 });

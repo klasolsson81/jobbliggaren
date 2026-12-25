@@ -1,4 +1,3 @@
-import { Suspense, use, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, within } from "@testing-library/react";
 import { render as rawRender } from "@testing-library/react/pure";
@@ -10,6 +9,8 @@ import {
   publishSoleEmployerName,
   resetSoleEmployerNameForTest,
 } from "@/lib/job-ads/sole-employer-name-store";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 import { JobbChipPanel } from "./jobb-chip-panel";
 
 /**
@@ -18,10 +19,11 @@ import { JobbChipPanel } from "./jobb-chip-panel";
  * chips became lens rows.
  */
 
-const pushMock = vi.fn<(href: string, options?: { scroll?: boolean }) => void>();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: (href: string, options?: { scroll?: boolean }) => pushMock(href, options) }),
-}));
+const { push: pushMock } = jobbRouter;
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 // #2285 — the Server Action a deliberate search is stored through (ADR 0060).
 const captureMock = vi.fn<(search: unknown) => Promise<{ stored: boolean }>>(
@@ -30,25 +32,6 @@ const captureMock = vi.fn<(search: unknown) => Promise<{ stored: boolean }>>(
 vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (search: unknown) => captureMock(search),
 }));
-
-const STATE: JobbUrlState = {
-  q: "",
-  occupationGroup: [],
-  occupationName: [],
-  region: [],
-  municipality: [],
-  remote: false,
-  junior: false,
-  employmentType: [],
-  worktimeExtent: [],
-  matchGrades: [],
-  includeRelated: false,
-  matchningOff: false,
-  hideApplied: false,
-  onlyMatched: false,
-  employer: [],
-  sortBy: "PublishedAtDesc",
-};
 
 const LABELS: Record<string, string> = {
   CifL_Rzy_Mku: "Stockholms län",
@@ -73,13 +56,14 @@ function panel({ labels = LABELS, parents = {}, matchActive = true, ...state }: 
       <h2 id="results-title" tabIndex={-1}>
         Lediga jobb
       </h2>
-      <JobbChipPanel
-        urlState={{ ...STATE, ...state }}
-        labels={labels}
-        parents={parents}
-        matchActive={matchActive}
-        fallbackFocusId="results-title"
-      />
+      <JobbPage urlState={state}>
+        <JobbChipPanel
+          labels={labels}
+          parents={parents}
+          matchActive={matchActive}
+          fallbackFocusId="results-title"
+        />
+      </JobbPage>
     </>
   );
 }
@@ -89,7 +73,7 @@ const row = (name: string) => screen.getByRole("group", { name });
 const lastHref = () => String(pushMock.mock.calls.at(-1)?.[0]);
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
   captureMock.mockClear();
 });
 afterEach(() => resetSoleEmployerNameForTest());
@@ -237,26 +221,9 @@ describe("JobbChipPanel — the lens (#2366)", () => {
   });
 
   it("two clicks while the first navigation is still pending compose, the second on the first", async () => {
-    // The real router keeps the transition pending until the next page arrives. Here the mocked push
-    // sets a state that suspends inside that same transition, which holds it open the same way.
-    const pending = new Promise<never>(() => undefined);
-    let setHref: (href: string) => void = () => undefined;
-    function Navigation() {
-      const [href, set] = useState("");
-      setHref = set;
-      if (href !== "") use(pending);
-      return null;
-    }
-    pushMock.mockImplementation((href) => setHref(href));
+    holdJobbNavigation();
     const user = userEvent.setup();
-    render(
-      <>
-        {panel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], region: ["CifL_Rzy_Mku"] })}
-        <Suspense fallback={null}>
-          <Navigation />
-        </Suspense>
-      </>,
-    );
+    renderPanel({ municipality: ["zHxw_uJZ_NNh", "AvNB_uwa_6n6"], region: ["CifL_Rzy_Mku"] });
     const ort = row("Ort");
     await user.click(within(ort).getByRole("button", { name: "Solna" }));
     // The canary: the optimistic state is on screen while the transition is held.
@@ -265,7 +232,6 @@ describe("JobbChipPanel — the lens (#2366)", () => {
     expect(lastHref()).toBe(
       "/jobb?municipality=zHxw_uJZ_NNh.AvNB_uwa_6n6&parkedRegion=CifL_Rzy_Mku",
     );
-    pushMock.mockReset();
   });
 });
 

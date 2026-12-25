@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Clock } from "lucide-react";
+import { JobbPage } from "@/test/jobb-page";
 import { JobbHeroFilters } from "./jobb-hero-filters";
 import { HeroChip } from "./hero-chip";
 import { ForetagSokSearchbar } from "@/components/company-criteria/foretag-sok-searchbar";
@@ -20,7 +21,10 @@ import { IT_GROUP, ruleAnswer } from "@/test/fixtures/occupation-search";
  * `(pointer: coarse)`, and a fine pointer is what a desktop browser with a mouse answers.
  */
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 vi.mock("@/lib/actions/company-follows", () => ({
   followCompanyAction: vi.fn(),
   unfollowCompanyAction: vi.fn(),
@@ -101,27 +105,9 @@ afterEach(() => {
 
 function renderJobb() {
   render(
-    <JobbHeroFilters
-      taxonomy={taxonomy}
-      initialOccupationGroup={[]}
-      initialOccupationName={[]}
-      initialRegion={[]}
-      initialMunicipality={[]}
-      initialRemote={false}
-      initialJunior={false}
-      initialEmploymentType={[]}
-      initialWorktimeExtent={[]}
-      initialMatchGrades={[]}
-      initialMatchningOff={false}
-      initialIncludeRelated={false}
-      initialHideApplied={false}
-      initialOnlyMatched={false}
-      hasStatedDesiredOccupation
-      hasSeeker={false}
-      q=""
-      employer={[]}
-      sortBy="PublishedAtDesc"
-    />,
+    <JobbPage>
+      <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation hasSeeker={false} />
+    </JobbPage>,
   );
 }
 

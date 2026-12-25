@@ -267,23 +267,6 @@ export function normalizeParked(
   return out;
 }
 
-/** #2366 — element-wise equality per axis; an absent state equals the empty one. */
-export function sameParked(
-  a: JobbParkedState | undefined,
-  b: JobbParkedState | undefined
-): boolean {
-  const left = a ?? EMPTY_PARKED;
-  const right = b ?? EMPTY_PARKED;
-  return (
-    left.remote === right.remote &&
-    LENS_AXES.every(
-      (axis) =>
-        left[axis].length === right[axis].length &&
-        left[axis].every((value, i) => value === right[axis][i])
-    )
-  );
-}
-
 /** #2366 — the parked params of a raw URL, normalised against its active values. */
 export function parseParkedParams(
   raw: JobbRawSearchParams,

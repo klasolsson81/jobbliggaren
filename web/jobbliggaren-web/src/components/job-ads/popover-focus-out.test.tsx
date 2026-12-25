@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { JobbPage } from "@/test/jobb-page";
 import { JobbHeroFilters } from "./jobb-hero-filters";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 
@@ -11,7 +12,10 @@ import type { TaxonomyTree } from "@/lib/dto/taxonomy";
  * covered by the still open popover.
  */
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 const taxonomy: TaxonomyTree = {
   employmentTypes: [],
@@ -29,27 +33,9 @@ const taxonomy: TaxonomyTree = {
 function renderPage() {
   render(
     <>
-      <JobbHeroFilters
-        taxonomy={taxonomy}
-        initialOccupationGroup={[]}
-        initialOccupationName={[]}
-        initialRegion={[]}
-        initialMunicipality={[]}
-        initialRemote={false}
-        initialJunior={false}
-        initialEmploymentType={[]}
-        initialWorktimeExtent={[]}
-        initialMatchGrades={[]}
-        initialMatchningOff={false}
-        initialIncludeRelated={false}
-        initialHideApplied={false}
-        initialOnlyMatched={false}
-        hasStatedDesiredOccupation
-        hasSeeker={false}
-        q=""
-        employer={[]}
-        sortBy="PublishedAtDesc"
-      />
+      <JobbPage>
+        <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation hasSeeker={false} />
+      </JobbPage>
       {/* The results toolbar's first control, which follows the hero on the page. */}
       <select aria-label="Sortera">
         <option>Senast publicerad</option>

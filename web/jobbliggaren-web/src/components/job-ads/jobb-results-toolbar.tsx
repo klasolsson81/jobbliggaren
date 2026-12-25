@@ -1,21 +1,15 @@
 "use client";
 
-import { useEffect, useOptimistic, useTransition } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useFormatter, useTranslations } from "next-intl";
 import { formatNumber } from "@/lib/i18n/format";
 import { Q_MIN_LENGTH, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { jobAdSortLabel } from "@/lib/job-ads/status";
-import {
-  buildJobbHref,
-  DEFAULT_SORT_BY,
-  type JobbUrlState,
-} from "@/lib/job-ads/search-params";
-import { publishTotalCount } from "@/lib/job-ads/total-count-store";
+import { DEFAULT_SORT_BY } from "@/lib/job-ads/search-params";
 import { positiveQ } from "@/lib/job-ads/search-text-grammar";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * Result toolbar for /jobb (HANDOVER-v3.md §7.2, ADR 0055): the hit count on the left and the
@@ -30,11 +24,6 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 
 interface JobbResultsToolbarProps {
   totalCount: number;
-  /**
-   * The URL state of the search on screen, built once by the page (`jobb/page.tsx`). A sort
-   * change carries every other part of it, set-aside chips included (ADR 0042 Beslut B).
-   */
-  urlState: JobbUrlState;
   /**
    * F4-16 (ADR 0076 Decision 7, CTO D8) — server-härlett: true så snart minst
    * en yrkesgrupp angetts i matchnings-preferenserna. Driver in-/jobb-
@@ -80,33 +69,18 @@ const SORT_OPTIONS = [
 
 export function JobbResultsToolbar({
   totalCount,
-  urlState: base,
   hasStatedDesiredOccupation,
   matchActive,
 }: JobbResultsToolbarProps) {
   const tEnum = useTranslations("jobads.enums");
   const t = useTranslations("jobads.ui");
   const format = useFormatter();
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+  const { state: urlState, navigate } = useJobbNavigation();
 
   // q ägs av hero-fältet; toolbaren härleder bara Relevance-gaten
-  // ur searchParam-propen (ADR 0042 Beslut D). #2143 — relevance ranks on the
+  // ur URL-staten (ADR 0042 Beslut D). #2143 — relevance ranks on the
   // positive words only, so a search of only minus-words has nothing to rank by.
-  const qReady = positiveQ(base.q).length >= Q_MIN_LENGTH;
-
-  // E2c (CTO VAL 2) — publicera list-svarets totalCount till hero-öns
-  // "Visa N annonser"-knapp (total-count-store; SPOT — talet ägs av
-  // PagedResult.TotalCount, aldrig en facett-summa).
-  useEffect(() => {
-    publishTotalCount(totalCount);
-  }, [totalCount]);
-
-  // The URL state as the base, with an optimistic overlay for the sort select.
-  const [urlState, setOptimisticState] = useOptimistic(
-    base,
-    (_current, next: JobbUrlState) => next,
-  );
+  const qReady = positiveQ(urlState.q).length >= Q_MIN_LENGTH;
 
   // issue #292 — gate (b) (UI-sidan): match-sort-alternativet erbjuds BARA när
   // matchningen är aktiv. När den är av/saknar yrke droppas MatchDesc ur de
@@ -145,18 +119,13 @@ export function JobbResultsToolbar({
     selectValue === "MatchDesc" && !hasStatedDesiredOccupation;
 
   // E2j (Klas's choice, 2026-06-12): a sort change is a deliberate search and is stored in
-  // Senaste sökningar. Since #2285 through the Server Action, called after the navigation so Next
-  // queues it behind the results (ADR 0060).
-  function commit(next: JobbUrlState) {
-    startTransition(() => {
-      setOptimisticState(next);
-      router.push(buildJobbHref(next));
-    });
-    void captureRecentSearchAction(next).catch(() => undefined);
-  }
-
+  // Senaste sökningar (ADR 0060).
   function onSortChange(e: React.ChangeEvent<HTMLSelectElement>) {
-    commit({ ...urlState, sortBy: e.target.value as JobAdSortBy });
+    navigate(
+      { ...urlState, sortBy: e.target.value as JobAdSortBy },
+      "push",
+      captureRecentSearchAction,
+    );
   }
 
   return (

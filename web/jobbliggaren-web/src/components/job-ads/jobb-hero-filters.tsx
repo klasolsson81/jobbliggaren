@@ -1,24 +1,11 @@
 "use client";
 
-import {
-  useMemo,
-  useOptimistic,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
-import type { JobAdSortBy } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
-import {
-  buildJobbHref,
-  EMPTY_PARKED,
-  normalizeParked,
-  type JobbParkedState,
-} from "@/lib/job-ads/search-params";
+import { normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
 import { NO_PARENTS, pruneCoveredParked, type ConceptParents } from "@/lib/job-ads/chip-models";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
@@ -37,6 +24,7 @@ import {
 import { JobbToolbarPopover } from "./jobb-toolbar-popover";
 import { JobbYrkePopover } from "./jobb-yrke-popover";
 import { JobbMatchGradeFilter } from "./jobb-match-grade-filter";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * The filter pills under the hero search, with Platsbanken-style popovers (ADR 0055,
@@ -51,38 +39,12 @@ import { JobbMatchGradeFilter } from "./jobb-match-grade-filter";
  * `lib/job-ads/ort-selection.ts` only keeps the URL minimal; correctness does not
  * depend on it.
  *
- * Every change navigates at once with `router.push` in a transition, and every other
- * parameter is carried through `buildJobbHref`, so a click never drops a filter.
+ * Every change navigates at once from the state all of /jobb's controls share
+ * (`jobb-navigation.tsx`), so a click never drops another control's choice.
  */
 
 interface JobbHeroFiltersProps {
   taxonomy: TaxonomyTree | null;
-  initialOccupationGroup: ReadonlyArray<string>;
-  /** `?occupationName=`: occupation-names picked in the Yrke search (#2199). */
-  initialOccupationName: ReadonlyArray<string>;
-  initialRegion: ReadonlyArray<string>;
-  initialMunicipality: ReadonlyArray<string>;
-  /**
-   * `?distans=on`: the place dimension's third granularity. The backend combines
-   * municipality, region and remote, so it widens the place choice.
-   */
-  initialRemote: boolean;
-  /** `?junior=on` (#2261): the junior IT list as a filter. Its checkbox is in the "Filter" panel. */
-  initialJunior: boolean;
-  // Employment type (several) and working hours (one), shown in the "Filter" panel.
-  initialEmploymentType: ReadonlyArray<string>;
-  initialWorktimeExtent: ReadonlyArray<string>;
-  /** The active grade filter, edited in the matching popover. */
-  initialMatchGrades: ReadonlyArray<string>;
-  /**
-   * View toggles: `matchningOff` (`?matchning=off`), `includeRelated`
-   * (`?relaterade=on`) and `hideApplied` (`?doljAnsokta=on`).
-   */
-  initialMatchningOff: boolean;
-  initialIncludeRelated: boolean;
-  initialHideApplied: boolean;
-  /** `?baraMatchade=on`: only ads with a positive grade. Its checkbox is in the matching popover. */
-  initialOnlyMatched: boolean;
   /**
    * True once the user has stated at least one occupation. Without one no grade can
    * be computed, so the matching pill is hidden.
@@ -93,119 +55,25 @@ interface JobbHeroFiltersProps {
    * applications to hide but not a stated occupation.
    */
   hasSeeker: boolean;
-  /** The search text, carried so a filter click keeps it. */
-  q: string;
-  /** The employer filter, carried along; the option counts apply it too (#2073). */
-  employer: ReadonlyArray<string>;
-  sortBy: JobAdSortBy;
-  pageSize?: string;
-  /**
-   * #2366 — the chip panel's set-aside values, carried so a filter click keeps them. The URL
-   * writer drops those of a group the click leaves with no active value.
-   */
-  parked?: JobbParkedState;
   /** #2366 — each chip value's wider value, from the page's labels read (ADR 0043). */
   parents?: ConceptParents;
 }
 
 type OpenPop = "ort" | "yrke" | "filter" | "match" | null;
 
-// Everything the pills can change. The base is the props (the URL); during a
-// router.push transition an optimistic overlay shows the new value at once.
-interface FilterSelection {
-  occupationGroup: string[];
-  occupationName: string[];
-  region: string[];
-  municipality: string[];
-  remote: boolean;
-  junior: boolean;
-  employmentType: string[];
-  worktimeExtent: string[];
-  matchGrades: string[];
-  matchningOff: boolean;
-  includeRelated: boolean;
-  hideApplied: boolean;
-  onlyMatched: boolean;
-  // #2366 — the chip panel's set-aside values, in the overlay too: a second click while the first
-  // navigation is in flight must build on the values the first one kept, not on the props.
-  parked: JobbParkedState;
-}
-
 export function JobbHeroFilters({
   taxonomy,
-  initialOccupationGroup,
-  initialOccupationName,
-  initialRegion,
-  initialMunicipality,
-  initialRemote,
-  initialJunior,
-  initialEmploymentType,
-  initialWorktimeExtent,
-  initialMatchGrades,
-  initialMatchningOff,
-  initialIncludeRelated,
-  initialHideApplied,
-  initialOnlyMatched,
   hasStatedDesiredOccupation,
   hasSeeker,
-  q,
-  employer,
-  sortBy,
-  pageSize,
-  parked,
   parents = NO_PARENTS,
 }: JobbHeroFiltersProps) {
-  const router = useRouter();
+  const { state: selection, navigate } = useJobbNavigation();
   const t = useTranslations("jobads.ui");
   const tDimension = useTranslations("jobads.dimensions");
   // Separate namespaces, since next-intl types `t()` against each namespace's keys.
   const tGrade = useTranslations("jobads.ui.gradeFilter");
   const tStatus = useTranslations("jobads.ui.statusFilter");
-  const [, startTransition] = useTransition();
 
-  // The URL, through props, is the only source of truth for the selected filters.
-  // This component sits outside the Suspense boundary and is never remounted, so
-  // local useState copies would miss external URL changes (a chip in the chip panel,
-  // "clear all", a recent search). useOptimistic answers a click at once and
-  // falls back to the fresh props when the navigation lands.
-  const base = useMemo<FilterSelection>(
-    () => ({
-      occupationGroup: [...initialOccupationGroup],
-      occupationName: [...initialOccupationName],
-      region: [...initialRegion],
-      municipality: [...initialMunicipality],
-      remote: initialRemote,
-      junior: initialJunior,
-      employmentType: [...initialEmploymentType],
-      worktimeExtent: [...initialWorktimeExtent],
-      matchGrades: [...initialMatchGrades],
-      matchningOff: initialMatchningOff,
-      includeRelated: initialIncludeRelated,
-      hideApplied: initialHideApplied,
-      onlyMatched: initialOnlyMatched,
-      parked: parked ?? EMPTY_PARKED,
-    }),
-    [
-      initialOccupationGroup,
-      initialOccupationName,
-      initialRegion,
-      initialMunicipality,
-      initialRemote,
-      initialJunior,
-      initialEmploymentType,
-      initialWorktimeExtent,
-      initialMatchGrades,
-      initialMatchningOff,
-      initialIncludeRelated,
-      initialHideApplied,
-      initialOnlyMatched,
-      parked,
-    ],
-  );
-  const [selection, setOptimisticSelection] = useOptimistic(
-    base,
-    (_current, next: FilterSelection) => next,
-  );
   const occupationGroup = selection.occupationGroup;
   const occupationName = selection.occupationName;
   // The pill counts what the Yrke chips remove: every group and every name, a group and one of its
@@ -258,49 +126,21 @@ export function JobbHeroFilters({
     return map;
   }, [taxonomy]);
 
-  // The optimistic overlay and the navigation share one transition: React discards
-  // an optimistic update made outside a transition. A filter change is never saved as a
-  // recent search (ADR 0060). The whole state is carried into the URL.
-  // `scroll: false`, as on /foretag/sok: a pick narrows the list the user is already reading, and
-  // the popover stays open over it.
-  function commit(proposed: FilterSelection) {
-    // #2366 — set-aside values as the URL writer will write them, kept in the overlay so the next
-    // click carries the same ones (dotnet-architect N1, PR #2370). A set-aside value an active
-    // wider value covers is dropped, as every writer does.
-    const next: FilterSelection = {
-      ...proposed,
-      parked: pruneCoveredParked(
-        proposed,
-        normalizeParked(proposed, proposed.parked),
-        parents,
-      ),
-    };
-    startTransition(() => {
-      setOptimisticSelection(next);
-      router.push(
-        buildJobbHref({
-          q,
-          occupationGroup: next.occupationGroup,
-          occupationName: next.occupationName,
-          region: next.region,
-          municipality: next.municipality,
-          remote: next.remote,
-          junior: next.junior,
-          employmentType: next.employmentType,
-          worktimeExtent: next.worktimeExtent,
-          matchGrades: next.matchGrades,
-          matchningOff: next.matchningOff,
-          includeRelated: next.includeRelated,
-          hideApplied: next.hideApplied,
-          onlyMatched: next.onlyMatched,
-          employer,
-          sortBy,
-          pageSize,
-          parked: next.parked,
-        }),
-        { scroll: false },
-      );
-    });
+  // A filter change is never saved as a recent search (ADR 0060).
+  function commit(proposed: JobbUrlState) {
+    // #2366 — set-aside values as the URL writer will write them, so the next click carries the
+    // same ones. A set-aside value an active wider value covers is dropped, as every writer does.
+    navigate(
+      {
+        ...proposed,
+        parked: pruneCoveredParked(
+          proposed,
+          normalizeParked(proposed, proposed.parked),
+          parents,
+        ),
+      },
+      "push",
+    );
   }
 
   function changeOccupationGroup(next: string[]) {
@@ -309,7 +149,7 @@ export function JobbHeroFilters({
   function changeOccupationName(next: string[]) {
     commit({ ...selection, occupationName: next });
   }
-  // One commit for both lists: two in a row would spread a stale `selection` into the second.
+  // One commit for both lists: a second one in the same event would still read the old `selection`.
   function clearYrke() {
     commit({ ...selection, occupationGroup: [], occupationName: [] });
   }
@@ -447,8 +287,8 @@ export function JobbHeroFilters({
     worktimeExtent: selection.worktimeExtent,
     remote: selection.remote,
     junior: selection.junior,
-    employer,
-    q,
+    employer: selection.employer ?? [],
+    q: selection.q,
   };
   const municipalityCounts = useFacetCounts(
     "Municipality",
@@ -590,7 +430,7 @@ export function JobbHeroFilters({
         <div className="jp-hero-hide-applied">
           <ToggleRow
             label={tStatus("hideApplied")}
-            checked={selection.hideApplied}
+            checked={selection.hideApplied ?? false}
             onChange={toggleHideApplied}
           />
         </div>
@@ -680,12 +520,12 @@ export function JobbHeroFilters({
           <JobbMatchGradeFilter
             active={matchActive}
             selected={selection.matchGrades}
-            includeRelated={selection.includeRelated}
+            includeRelated={selection.includeRelated ?? false}
             onChange={onMatchGradesChange}
             onTurnOff={onMatchTurnOff}
             onTurnOn={onMatchTurnOn}
             onRelatedToggle={onRelatedToggle}
-            onlyMatched={selection.onlyMatched}
+            onlyMatched={selection.onlyMatched ?? false}
             onOnlyMatchedToggle={onOnlyMatchedToggle}
           />
         </JobbToolbarPopover>

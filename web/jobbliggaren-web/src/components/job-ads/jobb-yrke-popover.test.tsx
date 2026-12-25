@@ -6,18 +6,20 @@ import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import type { OccupationSearchResolver } from "@/lib/occupation-search/resolve-occupation-search";
 import { buildJobbHref } from "@/lib/job-ads/search-params";
 import { EL_GROUP, IT_GROUP, USK_VARD_GROUP, UX_GROUP, ruleAnswer } from "@/test/fixtures/occupation-search";
-import type { AppRouterInstance } from "next/dist/shared/lib/app-router-context.shared-runtime";
+import { JobbPage } from "@/test/jobb-page";
+import { jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 
-const pushMock = vi.fn<AppRouterInstance["push"]>();
+const { push: pushMock } = jobbRouter;
 // #2285 — the only way a search is stored. A filter pick is no deliberate search, so it never reaches it
 // (security-auditor Minor 3, #2285 plan read; the privacy policy says ticking a filter is not enough).
 const captureMock = vi.fn();
 vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (...args: unknown[]) => captureMock(...args),
 }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 // #2198: the search's client read, so no test reaches a network. Every answer is
 // OccupationSearchRule's own v30 output (`ruleAnswer`).
@@ -79,27 +81,9 @@ function hero(
   occupationName: ReadonlyArray<string> = [],
 ) {
   return (
-    <JobbHeroFilters
-      taxonomy={taxonomy}
-      initialOccupationGroup={occupationGroup}
-      initialOccupationName={occupationName}
-      initialRegion={[]}
-      initialMunicipality={[]}
-      initialRemote={false}
-      initialJunior={false}
-      initialEmploymentType={[]}
-      initialWorktimeExtent={[]}
-      initialMatchGrades={[]}
-      initialMatchningOff={false}
-      initialIncludeRelated={false}
-      initialHideApplied={false}
-      initialOnlyMatched={false}
-      hasStatedDesiredOccupation={false}
-      hasSeeker={false}
-      q={q}
-      employer={[]}
-      sortBy="PublishedAtDesc"
-    />
+    <JobbPage urlState={{ q, occupationGroup, occupationName }}>
+      <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation={false} hasSeeker={false} />
+    </JobbPage>
   );
 }
 
@@ -173,7 +157,7 @@ async function openYrke(user: ReturnType<typeof userEvent.setup>) {
 }
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
   captureMock.mockClear();
   resolveSearchMock.mockReset();
   resolveSearchMock.mockResolvedValue({ kind: "ok", result: ruleAnswer.it });
@@ -300,15 +284,16 @@ describe("/jobb Yrke: the typed word stays in the popover (#2198 PR 2, ADR 0180 
 
   it("a search pick and a browse pick of the same group push the same href", async () => {
     const user = userEvent.setup();
-    setup();
+    const { unmount } = setup();
 
     await openYrke(user);
     await user.type(field(), "it");
     await user.click(await itRow());
     const fromSearch = pushMock.mock.calls.at(-1)?.[0];
-    await user.keyboard("{Escape}");
-    await user.keyboard("{Escape}");
 
+    // The same page again, with nothing picked.
+    unmount();
+    setup();
     pushMock.mockClear();
     await openYrke(user);
     await user.click(within(yrkeDialog()).getByRole("button", { name: "Data/IT" }));

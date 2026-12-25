@@ -1,15 +1,13 @@
 "use client";
 
-// "use client": toggle and remove buttons with click handlers, an optimistic overlay over the URL
-// state, and router navigation.
+// "use client": toggle and remove buttons with click handlers, the shared URL state and
+// its navigation.
 
-import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Minus, Search, X } from "lucide-react";
 import { isListMatchGrade, type ListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
-  buildJobbHref,
   EMPTY_PARKED,
   type JobbUrlState,
   type LensGroupId,
@@ -28,6 +26,7 @@ import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
 import { formatOrgNr } from "@/lib/company-follows/org-nr";
 import { useSoleEmployerName } from "@/lib/job-ads/sole-employer-name-store";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * #2366 — the /jobb chip panel (variant B, Klas 2026-11-30): the search's active filters as one
@@ -41,7 +40,6 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
  * toolbar. A lens click and a grade × are view-state and are not.
  */
 interface JobbChipPanelProps {
-  urlState: JobbUrlState;
   /** concept id → name, from the page's labels read. A missing id renders as an unknown code. */
   labels: Readonly<Record<string, string>>;
   /** concept id → the wider value covering it in its dimension, from the same read. */
@@ -52,7 +50,6 @@ interface JobbChipPanelProps {
 }
 
 export function JobbChipPanel({
-  urlState,
   labels,
   parents,
   matchActive,
@@ -63,8 +60,7 @@ export function JobbChipPanel({
   const tDimension = useTranslations("jobads.dimensions");
   const tEnum = useTranslations("jobads.enums");
   const tGrade = useTranslations("jobads.ui.gradeFilter");
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+  const { state: view, navigate } = useJobbNavigation();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Names and parents only ever accumulate. A labels read that failed or was rate-limited arrives
@@ -80,15 +76,8 @@ export function JobbChipPanel({
     });
   }
 
-  const [view, setView] = useOptimistic(urlState, (_current, next: JobbUrlState) => next);
-
   function go(next: JobbUrlState, capture: boolean) {
-    startTransition(() => {
-      setView(next);
-      router.push(buildJobbHref(next), { scroll: false });
-    });
-    // After the navigation, so Next queues the action behind the results (ADR 0060).
-    if (capture) void captureRecentSearchAction(next).catch(() => undefined);
+    navigate(next, "push", capture ? captureRecentSearchAction : undefined);
   }
 
   // DESIGN.md §6: focus lost with a removed chip goes to the next chip's stop, else the previous,

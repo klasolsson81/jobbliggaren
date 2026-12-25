@@ -25,9 +25,10 @@ public class OccupationDerivationSourcesTests
     }
 
     [Fact]
-    public void AnEducationEntry_GivesItsDegree_AndNeverItsInstitution()
+    public void AnEducationEntry_GivesItsDegree_AndNeverItsInstitutionOrDescription()
     {
-        OccupationDerivationSources.Of(new ParsedEducation("Frisörskolan Exempel", "Gymnasieexamen", "2012–2015", "raw"))
+        OccupationDerivationSources.Of(new ParsedEducation("Frisörskolan Exempel", "Gymnasieexamen", "2012–2015", "raw",
+                Description: "Praktik som receptionist"))
             .ShouldBe(["Gymnasieexamen"]);
     }
 

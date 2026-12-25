@@ -286,6 +286,60 @@ describe("CvCompleteGuide — Spara (befordran)", () => {
   });
 });
 
+describe("CvCompleteGuide — an education's description (#2358)", () => {
+  // The lines reach the guide as the education's own, no longer as a free section, so the guide
+  // has to show them and send them on. An education without any must not be given its rawText.
+  it("shows the parsed detail lines on the education and sends them in the payload", async () => {
+    const user = userEvent.setup();
+    renderGuide(
+      makeContent({
+        educations: [
+          {
+            institution: "Exempeluniversitetet",
+            degree: "Civilingenjör",
+            period: "2012 – 2017",
+            rawText:
+              "Civilingenjör — Exempeluniversitetet\n2012 – 2017\nExamensarbete om testautomation.",
+            description: "Examensarbete om testautomation.",
+          },
+          {
+            institution: "Exempelgymnasiet",
+            degree: "Gymnasieexamen",
+            period: "2009 – 2012",
+            rawText: "Gymnasieexamen — Exempelgymnasiet\n2009 – 2012",
+          },
+        ],
+      }),
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /Erfarenhet och utbildning/ }),
+    );
+    await user.click(screen.getByRole("button", { name: "Ändra utbildning 1" }));
+    await user.click(screen.getByRole("button", { name: "Ändra utbildning 2" }));
+
+    const [first, second] = screen.getAllByLabelText("Beskrivning");
+    expect(first).toHaveValue("Examensarbete om testautomation.");
+    expect(second).toHaveValue("");
+
+    for (const index of [0, 1]) {
+      await user.type(
+        document.querySelector<HTMLInputElement>(`#guide-edu-${index}-startDate`)!,
+        "2010-08-01",
+      );
+    }
+    await user.click(screen.getByRole("button", { name: "Spara" }));
+    await user.click(screen.getByRole("button", { name: "Spara CV" }));
+
+    await waitFor(() => expect(promoteMock).toHaveBeenCalledTimes(1));
+    const [, , content] = promoteMock.mock.calls[0]!;
+    expect(content.educations.map((e) => e.description)).toEqual([
+      "Examensarbete om testautomation.",
+      null,
+    ]);
+  });
+});
+
 describe("CvCompleteGuide — datumflaggan säger sanning (#815)", () => {
   // Klas live-review: en post som tydligt läser "2005 - nu" i CV:t flaggades ändå
   // "Datum saknas". Parsern gissar ALDRIG datum (DQ3-3a), så det strukturerade

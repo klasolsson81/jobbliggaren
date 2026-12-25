@@ -92,6 +92,7 @@ const makeEducationSchema = (t: ValidationTranslator) =>
       // Samma ärligt-frånvarande-datum-kontrakt som erfarenhet (CTO-bind 5a-pre).
       startDate: makeOptionalDateString(t),
       endDate: makeOptionalDateString(t),
+      description: makeOptionalNullableString(2000, t("resume.descriptionMax")),
       rawPeriod: makeOptionalNullableString(100, t("resume.rawPeriodMax")),
     })
     .refine((e) => !e.endDate || !e.startDate || e.endDate >= e.startDate, {

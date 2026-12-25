@@ -21,10 +21,17 @@ namespace Jobbliggaren.Domain.Resumes.Parsing;
 /// document. Computed by the one producer from the list it is writing; read only together with a
 /// non-null <paramref name="SectionHeading"/>.
 /// </param>
+/// <param name="Description">
+/// The entry's own detail lines joined with a newline (#2358), read as
+/// <see cref="ParsedExperience.Description"/> is: verbatim and in document order, without the header,
+/// the period lines and the institution line. Null when the entry has none, and on an entry parsed
+/// before the segmenter read them; nothing is re-parsed or backfilled.
+/// </param>
 public sealed record ParsedEducation(
     string? Institution,
     string? Degree,
     string? Period,
     string RawText,
     string? SectionHeading = null,
-    int RoutedEntriesBefore = 0);
+    int RoutedEntriesBefore = 0,
+    string? Description = null);

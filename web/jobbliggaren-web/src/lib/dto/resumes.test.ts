@@ -48,6 +48,22 @@ const validListItem = {
   template: "Klar",
 };
 
+// #2358: zod strips a key it does not know, and an older response has no such key.
+describe("resumeContentDtoSchema, an education's description", () => {
+  const education = { institution: "KTH", degree: "Examen", startDate: null, endDate: null };
+
+  it("keeps the description, and accepts a response without the key", () => {
+    const parsed = resumeContentDtoSchema.parse({
+      ...validContent,
+      educations: [{ ...education, description: "Examensarbete om testautomation." }, education],
+    });
+    expect(parsed.educations.map((e) => e.description)).toEqual([
+      "Examensarbete om testautomation.",
+      undefined,
+    ]);
+  });
+});
+
 describe("resumeVersionKindSchema", () => {
   it("accepts Master and Tailored", () => {
     expect(resumeVersionKindSchema.safeParse("Master").success).toBe(true);

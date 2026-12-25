@@ -171,7 +171,9 @@ public class ResumeContentBackCompatDeserializationTests
         var exp = content.Experiences.ShouldHaveSingleItem();
         exp.RawPeriod.ShouldBeNull();
         exp.StartDate.ShouldBe(new DateOnly(2021, 1, 1));
-        content.Educations.ShouldHaveSingleItem().RawPeriod.ShouldBeNull();
+        var edu = content.Educations.ShouldHaveSingleItem();
+        edu.RawPeriod.ShouldBeNull();
+        edu.Description.ShouldBeNull(); // #2358: the same trailing optional
     }
 
     [Fact]
@@ -185,7 +187,7 @@ public class ResumeContentBackCompatDeserializationTests
             ],
             educations:
             [
-                new Education("KTH", "MSc", null, null, "2015–2019"),
+                new Education("KTH", "MSc", null, null, "2015–2019", "Examensarbete om testautomation."),
             ]);
 
         var json = JsonSerializer.Serialize(original, EncryptedFieldRegistry.ContentJsonOptions);
@@ -200,6 +202,7 @@ public class ResumeContentBackCompatDeserializationTests
         var edu = roundTripped.Educations.ShouldHaveSingleItem();
         edu.StartDate.ShouldBeNull();
         edu.RawPeriod.ShouldBe("2015–2019");
+        edu.Description.ShouldBe("Examensarbete om testautomation.");
     }
 
     // -------------------------------------------------------------------------

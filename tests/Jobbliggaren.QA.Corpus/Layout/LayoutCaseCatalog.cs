@@ -94,6 +94,22 @@ public static class LayoutCaseCatalog
     private static readonly IReadOnlyList<string> WrappingItems =
         [.. WrappingEnglish.Employments.Select(e => e.Bullet.TrimEnd('.'))];
 
+    // #2349: the same items with every word capitalised, so wherever the layout wraps one, the
+    // continuation opens in upper case.
+    private static readonly CvModel WrappingCapitalised = WrappingEnglish with
+    {
+        Employments =
+        [
+            .. WrappingEnglish.Employments.Select(e => e with
+            {
+                Bullet = string.Join(' ', e.Bullet.Split(' ').Select(w => char.ToUpperInvariant(w[0]) + w[1..])),
+            }),
+        ],
+    };
+
+    private static readonly IReadOnlyList<string> WrappingCapitalisedItems =
+        [.. WrappingCapitalised.Employments.Select(e => e.Bullet.TrimEnd('.'))];
+
     // The nine separators SplitTitleOrganization tries, in its order (see the irreducible arm).
     private static readonly string[] HeaderSeparators =
         [" — ", " – ", " - ", ", ", " | ", " @ ", " at ", " på ", " hos "];
@@ -878,6 +894,25 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-mixed-header-layouts-drawn-marker-wrapped-list",
+            "the wrapped-list arm with a marker drawn beside every list item and every item continuing "
+            + "in upper case",
+            "(b) single-column chronological — #2349: a browser's list, wrapping before a capital",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.MixedHeaderLayoutsDrawnMarkerList, WrappingCapitalised,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.Require(WrappingCapitalisedItems.All(item => p.PdfLines().All(l => l.Text.Trim() != item)),
+                    "expected every declared list item to wrap in the unjoined text");
+                p.Require(p.PdfLines().All(l => !l.Text.StartsWith('•')), "found a bullet glyph in the text layer");
+                p.RequireSmallFilledShapes(WrappingCapitalisedItems.Count);
+            },
+            "one column; every list item indented with a small filled shape beside it and no glyph, wrapping "
+            + "at the text edge, its continuation in upper case",
+            SpikeMeasuredExtractSegment: false,
+            ProjectHeadingRendered: WrappingCapitalised.Headings.UnknownProjects,
+            WrappedItems: WrappingCapitalisedItems),
     ];
 
     private static LayoutCase SkillsHeadingCase(string id, string heading, string written) =>

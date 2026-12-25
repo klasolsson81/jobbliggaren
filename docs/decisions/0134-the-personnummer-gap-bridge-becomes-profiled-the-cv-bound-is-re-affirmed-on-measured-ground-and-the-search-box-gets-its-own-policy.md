@@ -281,3 +281,10 @@ latter with three to six visible columns, none within the budget. The committed 
 
 **Reopening** is evidence-gated, as D1 and R3 are: if an ad is observed carrying a personnummer in a form outside the list above,
 reopen #2123 with the evidence. The QA corpus is the standing instrument and runs observe-only (63 of 63 green on this change).
+
+## Amendment 2026-12-25 — a call site added (#2349)
+
+`PdfLineJoiner` became an `ExtractedDocumentText` call site: it asks the scanner whether two wrapped lines of one list item hold a
+personnummer that neither holds alone, and joins them if they do (ADR 0192, amendment 2026-12-25). Its text is extracted CV text, so
+the profile is the one `CvImportAnalysis` passes. No profile changes and no line break is bridged by the normalizer. The set is now
+8 files and 8 `Normalize` invocations.

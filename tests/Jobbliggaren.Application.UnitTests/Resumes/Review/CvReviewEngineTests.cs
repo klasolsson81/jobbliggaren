@@ -59,13 +59,17 @@ public class CvReviewEngineTests
     {
         var result = await ReviewAsync(Resume(), RenderProfile.Ats);
 
-        // Bumped 2.2.0 → 2.3.0 (#890: B1 got its Fail arm + coreLeadInFailAtLeast threshold → minor
-        // bump, same shape as #891). Prior: 2.1.0 → 2.2.0 (#891: D3 got a reader +
+        // Bumped 2.4.0 → 2.5.0 (#2466 follow-up: C6 got its exemptTerms list and stopped reading the
+        // parts of a name written with a full stop → minor bump). Prior: 2.3.0 → 2.4.0 (#2466: the
+        // readers of A1, A6, A8, A9, B4, C6 and C7 changed which CVs get which verdict → minor
+        // bump, taken once for all six parts); 2.2.0 → 2.3.0
+        // (#890: B1 got its Fail arm + coreLeadInFailAtLeast threshold → minor bump, same shape as
+        // #891); 2.1.0 → 2.2.0 (#891: D3 got a reader +
         // fontBodyPtWarnBelow threshold → minor bump); 2.0.0 → 2.1.0 (#655 PR-6b: B2/D9/E2 gained
         // geometry thresholds → minor bump, RubricVersion doctrine — thresholds added, no new scored
         // criterion); 1.2.0 → 2.0.0 (#655 PR-6a: C7 spelling criterion ADDED → major bump); 1.1.0 →
         // 1.2.0 (#654, thresholds-as-data + styleOnly); #488.
-        result.RubricVersion.ShouldBe(RubricVersion.Parse("2.3.0"));
+        result.RubricVersion.ShouldBe(RubricVersion.Parse("2.5.0"));
         result.Profile.ShouldBe(RenderProfile.Ats);
     }
 
@@ -623,19 +627,19 @@ public class CvReviewEngineTests
     }
 
     [Fact]
-    public async Task ReviewAsync_ShouldMaskABareFourDigitYearEvenWhenItIsACount_DocumentedV1Tradeoff()
+    public async Task ReviewAsync_ShouldMaskA1900To2099Number_OnlyWhenItCanBeAYear()
     {
-        // Documented deterministic v1 tradeoff (CTO date-masking bind, #487): DatePatterns.Year()
-        // masks any bare 1900–2099 number, so a rare count that happens to be a four-digit year
-        // ("2000 ärenden") is masked like a date and A1 does not count it — honest-absent over
-        // confidently-wrong (ADR 0071: a lone four-digit year is far more often a date than a
-        // metric). A count OUTSIDE that band ("2500 ärenden") is unaffected. Pinned so the
-        // tradeoff is visible and intentional, never a silent mis-report.
-        var masked = Resume(experience: [Experience(bullets: ["Hanterade 2000 ärenden per år."])]);
-        var unmasked = Resume(experience: [Experience(bullets: ["Hanterade 2500 ärenden per år."])]);
+        // This test used to pin "2000 ärenden per år" as masked, the v1 tradeoff that read every bare
+        // 1900–2099 number as a year. #2095 replaced it with a rule (DateMask): a number the text ties
+        // to something counted is a result, and one that can be either stays masked (#487). A count
+        // outside the band was never affected.
+        var quantity = Resume(experience: [Experience(bullets: ["Hanterade 2000 ärenden per år."])]);
+        var outsideTheBand = Resume(experience: [Experience(bullets: ["Hanterade 2500 ärenden per år."])]);
+        var ambiguous = Resume(experience: [Experience(bullets: ["Genomförde 2018 utbildningar för personalen."])]);
 
-        Verdict(await ReviewAsync(masked), "A1").Verdict.ShouldBe(CriterionVerdict.Fail);
-        Verdict(await ReviewAsync(unmasked), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(quantity), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(outsideTheBand), "A1").Verdict.ShouldBe(CriterionVerdict.Pass);
+        Verdict(await ReviewAsync(ambiguous), "A1").Verdict.ShouldBe(CriterionVerdict.Fail);
     }
 
     [Fact]
@@ -1292,7 +1296,7 @@ public class CvReviewEngineTests
         // layout/font signals the deterministic parse cannot see. Every one MUST report
         // NotAssessed for the DEFAULT (layout-less) test CV. B5 LEFT this set in Fas 4b PR-6a
         // (#655, geometry-free bullet-marker consistency). B2 & D9 LEFT it in Fas 4b PR-6b
-        // (#655): they are now assessable from ICvLayoutAnalyzer geometry — they verdict
+        // (#655): they are now assessable from ICvFileReader geometry — they verdict
         // NotAssessed ONLY when the CV lacks layout metrics (which the default Resume() has),
         // but are no longer ALWAYS-NotAssessed criteria, so they are covered by their own
         // B2PageCountRuleTests / D9FileSizeRuleTests. (E2 was already excluded here — it is

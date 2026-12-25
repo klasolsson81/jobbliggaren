@@ -9,18 +9,18 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// thin-vertical dimensions —
 /// <list type="number">
 /// <item>SSYK level-4 overlap (the ad's <c>occupation_group_concept_id</c> shadow
-/// vs the CV's confirmed ssyk-4 ids, F4-3);</item>
-/// <item>title similarity (stemmed lexeme overlap via <see cref="ITextAnalyzer"/>,
-/// F4-2 Snowball — <c>to_tsvector('swedish')</c> parity);</item>
-/// <item>region + employment-type fit (the ad's <c>region_concept_id</c> /
-/// <c>employment_type_concept_id</c> shadows vs the CV's preferred ids).</item>
+/// vs the user's confirmed ssyk-4 ids, F4-3);</item>
+/// <item>location fit (the ad's <c>region_concept_id</c> / <c>municipality_concept_id</c>
+/// shadows vs the user's preferred ids);</item>
+/// <item>employment-type fit (the ad's <c>employment_type_concept_id</c> shadow vs the
+/// user's preferred ids).</item>
 /// </list>
 /// It does NOT consume F4-4/F4-4b keyword/skill/requirement extraction — that is the
 /// full match (F4-6). Explainable by design: each dimension surfaces matched/missing
 /// evidence; the result is category-primary with no opaque total (Goodhart guard).
 /// <para>
-/// The scorer reads only the ad's public title + the facet columns and the
-/// confirmed/preferred ids on the profile — no raw CV PII (parity
+/// The scorer reads only the ad's facet columns and the
+/// confirmed/preferred ids on the profile — no CV content (parity
 /// <see cref="IOccupationCodeDeriver"/>); it never logs. Implemented in
 /// Infrastructure (shadow-column reads via <c>EF.Property</c> are Npgsql-bound,
 /// ADR 0062 / CLAUDE.md §2.1) — the port surface stays BCL + Domain-id only.

@@ -58,7 +58,7 @@ public sealed class OccupationSearchSweepTests : IAsyncLifetime
                 Microsoft.Extensions.Logging.Abstractions.NullLogger<TaxonomySnapshotSeeder>.Instance)
             .StartAsync(CancellationToken.None);
 
-        _sut = new OccupationSearcher(new OccupationNameIndex(new TaxonomyReadModel(scopeFactory)));
+        _sut = new OccupationSearcher(new OccupationNameIndex(new TaxonomyReadModel(scopeFactory), OccupationWordsLoader.Load()));
         _expected = await OccupationNameOracle.LoadAsync();
     }
 
@@ -227,12 +227,19 @@ public sealed class OccupationSearchSweepTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SearchAsync_Chauffor_HasNoOccupationNameInV30()
+    public async Task SearchAsync_Chauffor_IsNoOccupationNameInV30_AndTheTaxonomysWordFindsItsGroups()
     {
+        // #2213: no name says "chaufför", so the names alone gave no row. The taxonomy files it as a job title.
+        _expected.Names.ShouldNotContain(n => Tokens(n.NameLabel).Any(t =>
+            t.StartsWith("chaufför", StringComparison.Ordinal) || t.EndsWith("chaufför", StringComparison.Ordinal)));
+
         var result = await _sut.SearchAsync("chaufför", Ct);
 
-        result.Rows.ShouldBeEmpty();
-        result.TotalRows.ShouldBe(0);
+        result.Rows.Select(r => r.GroupLabel).ShouldBe(
+            ["Lastbilsförare m.fl.", "Taxiförare m.fl.", "Övriga bil-, motorcykel- och cykelförare"]);
+        result.Rows.SelectMany(r => r.MatchedNames).ShouldNotBeEmpty();
+        result.Rows.SelectMany(r => r.MatchedNames).ShouldAllBe(
+            m => _expected.Names.Any(n => n.NameConceptId == m.OccupationNameConceptId && n.NameLabel == m.NameLabel));
     }
 
     [Fact]
@@ -260,7 +267,8 @@ public sealed class OccupationSearchSweepTests : IAsyncLifetime
         var adversarial = string.Join(' ', Enumerable.Repeat("in", 33));
         await _sut.SearchAsync("warm", Ct);
 
-        foreach (var query in new[] { "chef", "in", "utvecklare", adversarial })
+        // The last three read the words (#2213): one whole, the start of one, and a query that nothing answers.
+        foreach (var query in new[] { "chef", "in", "utvecklare", adversarial, "chaufför", "lastbilsch", "zzzz" })
         {
             var samples = new List<double>();
             OccupationSearchResult result = OccupationSearchResult.Empty;

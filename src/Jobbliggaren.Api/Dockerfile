@@ -14,6 +14,7 @@ COPY global.json Directory.Build.props Directory.Packages.props Jobbliggaren.sln
 COPY src/Jobbliggaren.Domain/Jobbliggaren.Domain.csproj src/Jobbliggaren.Domain/
 COPY src/Jobbliggaren.Application/Jobbliggaren.Application.csproj src/Jobbliggaren.Application/
 COPY src/Jobbliggaren.Infrastructure/Jobbliggaren.Infrastructure.csproj src/Jobbliggaren.Infrastructure/
+COPY src/Jobbliggaren.PdfReader/Jobbliggaren.PdfReader.csproj src/Jobbliggaren.PdfReader/
 COPY src/Jobbliggaren.Api/Jobbliggaren.Api.csproj src/Jobbliggaren.Api/
 
 RUN dotnet restore src/Jobbliggaren.Api/Jobbliggaren.Api.csproj
@@ -22,6 +23,7 @@ RUN dotnet restore src/Jobbliggaren.Api/Jobbliggaren.Api.csproj
 COPY src/Jobbliggaren.Domain/ src/Jobbliggaren.Domain/
 COPY src/Jobbliggaren.Application/ src/Jobbliggaren.Application/
 COPY src/Jobbliggaren.Infrastructure/ src/Jobbliggaren.Infrastructure/
+COPY src/Jobbliggaren.PdfReader/ src/Jobbliggaren.PdfReader/
 COPY src/Jobbliggaren.Api/ src/Jobbliggaren.Api/
 
 RUN --mount=type=secret,id=sixlabors_license,required=true dotnet publish src/Jobbliggaren.Api/Jobbliggaren.Api.csproj \

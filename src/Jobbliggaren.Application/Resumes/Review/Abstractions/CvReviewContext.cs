@@ -1,3 +1,4 @@
+using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -24,10 +25,11 @@ public enum CvReviewSourceKind
 /// pinned by <c>CvReviewEngineLayerTests</c>).
 /// </summary>
 /// <remarks>
-/// Honest-capability inputs (CTO-bind PR-4 Q6): <see cref="Personnummer"/> is the real
-/// scan outcome for staging and the guaranteed-clean outcome for canonical (the canonical
-/// write paths run <c>ResumeContentPersonnummerGuard</c> on every save, so B4's clean
-/// verdict is a KNOWN result, not an assumption). <see cref="SourceFileName"/>/
+/// Honest-capability inputs (CTO-bind PR-4 Q6): <see cref="Personnummer"/> is the gate's
+/// outcome for staging (the stored import scan, or today's scan of the composed content) and
+/// the clean outcome for canonical: the canonical write paths run
+/// <c>ResumeContentPersonnummerGuard</c> on every save, so B4 knows that the last save found
+/// none. Neither is a claim that no personnummer exists in the text (#1811). <see cref="SourceFileName"/>/
 /// <see cref="SourceContentType"/>/<see cref="ParseFallback"/> are null on the canonical
 /// arm (no source file until PR-9's Form C) — the rules verdict honestly on absence.
 /// CV-PII in transit — never persisted, never logged (ADR 0074 Invariant 3).
@@ -59,7 +61,9 @@ public sealed record CvReviewContext(
     /// The staging adapter: the parsed CV reviews against its own raw extraction —
     /// <c>RawText</c> stays the pre-promote citation substrate (ADR 0093 §D8), the
     /// detected sections come from the parse confidence, and the period strings stay
-    /// freeform (the engine date-parses them, exactly as before PR-4).
+    /// freeform (the engine date-parses them, exactly as before PR-4). The personnummer outcome
+    /// is the one <see cref="AutoPromoteGate"/> reads for this artifact (#1811), so B4 and the gate's
+    /// block reason cannot disagree about the same parse.
     /// </summary>
     public static CvReviewContext FromParsed(ParsedResume parsed)
     {
@@ -89,7 +93,7 @@ public sealed record CvReviewContext(
                 .Distinct()
                 .ToList(),
             parsed.DetectedLanguage,
-            parsed.Personnummer,
+            AutoPromoteGate.PersonnummerOutcome(parsed),
             parsed.SourceFileName,
             parsed.SourceContentType,
             parsed.Confidence.Fallback,

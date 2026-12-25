@@ -48,7 +48,8 @@ internal static class ReplayTestData
             [.. Enumerable.Range(0, occupationCandidates).Select(i => new OccupationCandidate(
                 $"group-{i}", $"Yrkesgrupp {i}", OccupationMatchKind.ExactOccupationName, $"Yrke {i}"))],
             [.. Enumerable.Range(0, skillProposals).Select(i => new ProposedSkill($"skill-{i}", $"Kompetens {i}"))],
-            declaredSkillsProposed: skillProposals > 0 && !proposalsFromReserve);
+            declaredSkillsProposed: skillProposals > 0 && !proposalsFromReserve,
+            layout: CvLayoutMetrics.NotApplicable(1));
     }
 
     public static CvImportReplayWorkItem Item(

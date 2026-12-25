@@ -148,6 +148,13 @@ public static class JobAdLifecycleReadRegistry
                     + "Active, the Platsbanken provenance and the deadline, the SQL form of JobAdPublication.Classify; the "
                     + "read projects the id, the publication date and the codes the catalogue filters on, and the snapshot "
                     + "keeps the ids and the codes (#2394).")),
+            ["Jobbliggaren.Application.Insights.Publication.JobMarketPublicationSampler.CountAsync"] =
+                One(Any(".Where(External.Source == Platsbanken).Where(PublishedAt in the week).GroupBy(län, group, Remote).Count() "
+                    + "— the public job market figures (ADR 0212).",
+                    "Counts imported ads by the week they were published, whatever became of them. Status-agnostic on "
+                    + "purpose: a count that followed the status would change when an ad is erased and so tell that it "
+                    + "was. It reads only fields Erase() and Archive() keep, and no id, text or employer; every count "
+                    + "passes the privacy floor before it leaves the sampler.")),
             ["Jobbliggaren.Application.JobAds.Queries.GetPublicJobAdCatalogue.GetPublicJobAdCatalogueQueryHandler.Handle"] =
                 One(Active(".Where(typedIds.Contains(j.Id)).Where(JobAdPublication.IsListed(now)) — one page of the "
                     + "public catalogue (ADR 0176). The ids are a slice of the listed-ad snapshot; the content is read "

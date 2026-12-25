@@ -18,8 +18,13 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// <item>Matched occupation-names are grouped by head word. A head word whose matched names sit in
 /// one group adds them to that group's row; one whose names span several groups becomes a Word row.
 /// Group labels are matched by the same rule and merge into their group's row.</item>
-/// <item>Rows order by tier (a whole-label match of a name, then of a group label, then the start
-/// arm, then rows reached only through the end arm), then by Swedish collation, then Ordinal.</item>
+/// <item>A query that is, whole, one of the taxonomy's words (<c>lastbilschaufför</c>, #2213) also reaches
+/// the names the word is filed under. When nothing at all is reached, the words that start with the query
+/// answer, so the row is there while the user types. A word is never shown and never selected: the rows
+/// carry its names and groups.</item>
+/// <item>Rows order by tier (a whole-label match of a name, then of a group label, then a word, then the
+/// start arm, then rows reached only through the end arm, then a refused word or the start of one), then
+/// by Swedish collation, then Ordinal.</item>
 /// </list>
 /// The parameters are a picker's search rule, not CV-review rubric data (AGENTS.md §5); their
 /// derivation is dated in ADR 0180.
@@ -60,7 +65,11 @@ internal static class OccupationSearchRule
             .Select(g => new PreparedGroup(g, Normalize(g.Label), LabelTokens(g.Label)))
             .ToArray();
 
-        return new PreparedIndex(names, groups);
+        return new PreparedIndex(
+            names,
+            groups,
+            names.ToLookup(n => n.Entry.ConceptId, StringComparer.Ordinal),
+            contents.Words);
     }
 
     internal static OccupationSearchResult Search(PreparedIndex index, string query)
@@ -87,6 +96,15 @@ internal static class OccupationSearchRule
         }
 
         var groupRows = new Dictionary<string, GroupAccumulator>(StringComparer.Ordinal);
+        foreach (var group in index.Groups)
+        {
+            var tier = Match(normalizedQuery, queryTokens, group.Normalized, group.Tokens, Tier.ExactGroupLabel);
+            if (tier is not null)
+                GroupRow(groupRows, group.Entry.ConceptId, group.Entry.Label).LabelTier = tier;
+        }
+
+        AddWords(index, normalizedQuery, byHead, groupRows);
+
         var wordRows = new List<WordAccumulator>();
         foreach (var (key, hits) in byHead)
         {
@@ -103,13 +121,6 @@ internal static class OccupationSearchRule
             }
         }
 
-        foreach (var group in index.Groups)
-        {
-            var tier = Match(normalizedQuery, queryTokens, group.Normalized, group.Tokens, Tier.ExactGroupLabel);
-            if (tier is not null)
-                GroupRow(groupRows, group.Entry.ConceptId, group.Entry.Label).LabelTier = tier;
-        }
-
         var rows = groupRows.Values.Select(ToRow)
             .Concat(wordRows.Select(ToRow))
             .OrderBy(r => r.Tier)
@@ -121,6 +132,55 @@ internal static class OccupationSearchRule
         return new OccupationSearchResult(
             rows.Take(MaxRows).Select(r => r.Row).ToList(),
             rows.Count);
+    }
+
+    // Adds what the taxonomy's words reach. A name the query already hit keeps its own tier.
+    private static void AddWords(
+        PreparedIndex index,
+        string normalizedQuery,
+        Dictionary<string, List<(PreparedName Name, Tier Tier)>> byHead,
+        Dictionary<string, GroupAccumulator> groupRows)
+    {
+        var queryKey = OccupationWords.KeyOf(normalizedQuery);
+        List<OccupationWordEntry> words;
+        var tier = Tier.LastResort;
+        if (index.Words.TryGetValue(queryKey, out var whole))
+        {
+            words = [whole];
+            // A refused word is one whose filing misleads ("montör"), so what the query hit itself goes first.
+            if (!whole.Refused)
+                tier = Tier.Word;
+        }
+        else if (byHead.Count == 0 && groupRows.Count == 0)
+        {
+            words = [.. index.Words
+                .Where(w => w.Key.StartsWith(queryKey, StringComparison.Ordinal))
+                .Select(w => w.Value)];
+        }
+        else
+        {
+            return;
+        }
+
+        var hit = byHead.Values.SelectMany(hits => hits)
+            .Select(h => h.Name.Entry.ConceptId)
+            .ToHashSet(StringComparer.Ordinal);
+        foreach (var word in words)
+        {
+            foreach (var name in word.Names.SelectMany(n => index.NamesById[n.ConceptId]))
+            {
+                if (!hit.Add(name.Entry.ConceptId))
+                    continue;
+                var key = name.HeadWord.ToLowerInvariant();
+                if (!byHead.TryGetValue(key, out var hits))
+                    byHead[key] = hits = [];
+                hits.Add((name, tier));
+            }
+
+            // A group reached only through a name the snapshot does not hold answers as the group itself.
+            foreach (var group in word.Groups.Where(g => !word.Names.Any(n => n.GroupConceptId == g.ConceptId)))
+                GroupRow(groupRows, group.ConceptId, group.Label).LabelTier ??= tier;
+        }
     }
 
     private static GroupAccumulator GroupRow(
@@ -255,8 +315,10 @@ internal static class OccupationSearchRule
     {
         ExactName = 0,
         ExactGroupLabel = 1,
-        Prefix = 2,
-        Suffix = 3,
+        Word = 2,
+        Prefix = 3,
+        Suffix = 4,
+        LastResort = 5,
     }
 
     private sealed class GroupAccumulator(string groupConceptId, string groupLabel)
@@ -274,7 +336,9 @@ internal static class OccupationSearchRule
     /// <summary>The index with every label normalised and tokenised once.</summary>
     internal sealed record PreparedIndex(
         IReadOnlyList<PreparedName> Names,
-        IReadOnlyList<PreparedGroup> Groups);
+        IReadOnlyList<PreparedGroup> Groups,
+        ILookup<string, PreparedName> NamesById,
+        FrozenDictionary<string, OccupationWordEntry> Words);
 
     internal sealed record PreparedName(OccupationNameEntry Entry, string Normalized, string[] Tokens, string HeadWord);
 

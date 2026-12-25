@@ -41,6 +41,16 @@ describe("/for-utvecklare page (#263)", () => {
     ).toHaveAttribute("href", "https://github.com/klasolsson81/jobbliggaren");
   });
 
+  it("länkar till siffrorna som går att ladda ner, under avsnittet om att det inte finns något API", async () => {
+    await renderPage();
+
+    const link = screen.getByRole("link", { name: "Jobbmarknaden i siffror" });
+    expect(link).toHaveAttribute("href", "/insikter");
+    const section = link.closest("div")!;
+    expect(section.querySelector("h2")).toHaveTextContent("Inget publikt API i den här versionen");
+    expect(section).toHaveTextContent("Siffrorna på sidan Jobbmarknaden i siffror kan du ladda ner som CSV-filer.");
+  });
+
   it("relaterade länkar pekar på /om och /kontakt", async () => {
     await renderPage();
 

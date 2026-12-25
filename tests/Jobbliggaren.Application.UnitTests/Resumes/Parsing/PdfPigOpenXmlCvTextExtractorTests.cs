@@ -37,8 +37,6 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 [Xunit.Collection("QuestPdfRendering")]
 public class PdfPigOpenXmlCvTextExtractorTests
 {
-    private readonly PdfPigOpenXmlCvTextExtractor _sut = new();
-
     // QuestPDF requires the licence declared once before any document is generated. Idempotent;
     // PdfPigCvLayoutAnalyzerTests and CvRenderer set it too.
     static PdfPigOpenXmlCvTextExtractorTests() =>
@@ -149,7 +147,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     {
         var bytes = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.ShouldContain("Anna Andersson");
@@ -162,7 +160,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         // #2353 D4: a DOCX's line ends are the author's paragraphs and breaks; only a PDF is measured.
         var bytes = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Provenance.ShouldBeSameAs(CvTextProvenance.None);
     }
@@ -173,7 +171,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         // åäö must survive extraction/serialization (CLAUDE.md §10 — UTF-8 everywhere).
         var bytes = BuildDocx("Förskollärare", "Erfarenhet av kärnverksamhet på äldreboende");
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.ShouldContain("Förskollärare");
@@ -183,7 +181,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     [Fact]
     public void Extract_EmptyBytesAsDocx_StatusEmpty_NoThrow()
     {
-        var result = _sut.Extract(ReadOnlyMemory<byte>.Empty, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(ReadOnlyMemory<byte>.Empty, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Empty);
         result.RawText.ShouldBeEmpty();
@@ -195,7 +193,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         byte[] garbage = [0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x01];
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(garbage, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(garbage, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty);
     }
@@ -234,7 +232,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "Förutsättning: bomben ska vara liten komprimerad (annars testar vi fel sak).");
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(bomb, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(bomb, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty,
             "En DOCX vars deklarerade okomprimerade storlek överstiger taket ska avvisas " +
@@ -252,7 +250,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var bytes = BuildDocx(huge);
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.Length.ShouldBeLessThanOrEqualTo(1_000_000,
@@ -279,7 +277,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var notADocx = ms.ToArray();
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(notADocx, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(notADocx, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty);
         result.RawText.ShouldBeEmpty();
@@ -291,7 +289,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         // A real CV is well under the ceiling — the guard must not produce false rejections.
         var bytes = BuildDocx("Anna Andersson", "Systemutvecklare", "C#, PostgreSQL, Docker");
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.ShouldContain("Systemutvecklare");
@@ -306,7 +304,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     {
         var bytes = BuildCvPdf(SpacedCv);
 
-        var result = _sut.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
 
@@ -373,7 +371,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 
-        var result = _sut.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         result.RawText.Split('\n').ShouldAllBe(l => l.Trim().Length > 0,
@@ -388,7 +386,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         byte[] malformed = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0x00, 0xDE, 0xAD];
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(malformed, CvFileKind.Pdf, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(malformed, CvFileKind.Pdf, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty);
         result.RawText.ShouldBeEmpty();
@@ -408,7 +406,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             () => PdfReadingOrder.Read(PageText, [wordless, below], upright: true));
 
         PdfPigOpenXmlCvTextExtractor.ReadInPageOrder(
-            [new(PageText, [wordless, below], Upright: true, Whole: true)], measuredWhole: true, inStreamOrder)
+            [new(PageText, [wordless, below], Upright: true)], measuredWhole: true, inStreamOrder)
             .ShouldBeNull();
     }
 
@@ -427,7 +425,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "Förutsättning: liten komprimerad input (annars testar vi fel sak).");
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty,
             "En DOCX vars huvuddel inflateras förbi byte-/char-taket ska avvisas fail-soft " +
@@ -450,7 +448,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var bytes = BuildMinimalOpcWithDocumentXml(maliciousDocument);
 
         CvExtractionResult result = default!;
-        Should.NotThrow(() => result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
+        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
 
         result.Status.ShouldBe(CvExtractionStatus.Empty,
             "En DOCX vars document.xml bär en DTD/entitet ska avvisas fail-soft (XXE-härdning #272 SEC-1).");
@@ -476,7 +474,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "</w:p></w:body></w:document>";
         var bytes = BuildMinimalOpcWithDocumentXml(doc);
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         // Multiple runs concatenated + a significant (preserved) whitespace run kept (#272 SEC-1).
@@ -497,7 +495,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "</w:body></w:document>";
         var bytes = BuildMinimalOpcWithDocumentXml(doc);
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.Status.ShouldBe(CvExtractionStatus.Extracted);
         // An empty <w:t/> (IsEmptyElement) must not swallow a following paragraph's text (#272).
@@ -514,7 +512,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         cts.Cancel();
 
         Should.Throw<OperationCanceledException>(
-            () => _sut.Extract(bytes, CvFileKind.Docx, cts.Token));
+            () => PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, cts.Token));
     }
 
     // #1741 — Word writes Shift+Enter as <w:br/> and a tab as <w:tab/> inside the run (ECMA-376
@@ -532,10 +530,10 @@ public class PdfPigOpenXmlCvTextExtractorTests
             new Text("070-123 45 67"))));
         var threeParagraphs = BuildDocx("Anna Andersson", "811218-9876", "070-123 45 67");
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe(
-            _sut.Extract(threeParagraphs, CvFileKind.Docx, CancellationToken.None).RawText);
+            PdfPigOpenXmlCvTextExtractor.Extract(threeParagraphs, CvFileKind.Docx, CancellationToken.None).RawText);
         FlagCount(result.RawText).ShouldBe(1);
         PersonnummerRedactor.Redact(result.RawText).ShouldNotContain("811218-9876");
     }
@@ -551,7 +549,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             new Text("811218-9876"), RunElement(separator),
             new Text("070-765 43 21"))));
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("070-123 45 67 811218-9876 070-765 43 21");
         FlagCount(result.RawText).ShouldBe(1);
@@ -563,7 +561,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var bytes = BuildDocxFromParagraphs(new Paragraph(new Run(
             new Text("811218"), new TabChar(), new TabChar(), new TabChar(), new Text("9876"))));
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218 9876");
         FlagCount(result.RawText).ShouldBe(1);
@@ -576,7 +574,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var bytes = BuildDocxFromParagraphs(new Paragraph(new Run(
             new Text("811218-"), new Break(), new Text("9876"))));
 
-        var result = _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-\n9876");
         FlagCount(result.RawText).ShouldBe(0);
@@ -590,7 +588,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             new Paragraph(new Run(RunElement(separator), new Text("Rad ett"))),
             new Paragraph(new Run(RunElement(separator), new Text("Rad två"))));
 
-        _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None).RawText.ShouldBe("Rad ett\nRad två");
+        PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None).RawText.ShouldBe("Rad ett\nRad två");
     }
 
     [Fact]
@@ -602,7 +600,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
 
         // A self-closing element has no end element.
         MainDocumentXml(bytes).ShouldContain("<w:tabs />");
-        _sut.Extract(bytes, CvFileKind.Docx, CancellationToken.None).RawText.ShouldBe("070-123 45 67 811218-9876");
+        PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None).RawText.ShouldBe("070-123 45 67 811218-9876");
     }
 
     [Fact]
@@ -617,7 +615,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "<w:p><w:r><w:t>Rad ett</w:t>" + br + "<w:t>070-123 45 67</w:t>" +
             tab + "<w:t>811218-9876</w:t></w:r></w:p>");
 
-        var result = _sut.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Rad ett\n070-123 45 67 811218-9876");
     }
@@ -628,7 +626,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         // DrawingML, the text language of shapes, has a br and a tab of its own.
         var doc = DocumentXml("<w:p><w:r><w:t>Rad</w:t><a:br/><a:tab/><w:t>ett</w:t></w:r></w:p>");
 
-        var result = _sut.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Radett");
     }
@@ -645,7 +643,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "<w:r><w:t>Rad två</w:t><w:tab/><w:t>811218-9876</w:t></w:r></w:p>" +
             "</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>");
 
-        var result = _sut.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(BuildMinimalOpcWithDocumentXml(doc), CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Rad ett\nRad två 811218-9876");
     }
@@ -664,7 +662,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             _ => throw new ArgumentOutOfRangeException(nameof(shape), shape, null),
         };
 
-        _sut.Extract(BuildDocxFromParagraphs(paragraphs), CvFileKind.Docx, CancellationToken.None)
+        PdfPigOpenXmlCvTextExtractor.Extract(BuildDocxFromParagraphs(paragraphs), CvFileKind.Docx, CancellationToken.None)
             .RawText.ShouldBe("A\n\nB");
     }
 
@@ -884,7 +882,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             [("rId1", "header", "header1.xml"), ("rId2", "header", "header1.xml")],
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.AuxiliaryText.ShouldBe("811218-9876");
         FlagCount(result).ShouldBe(1);
@@ -900,7 +898,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
                 ("rId3", "header", "header1.xml")],
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
         FlagCount(result).ShouldBe(1);
@@ -916,7 +914,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var docx = BuildDocxWithRelationshipsXml(AnnaBody, relationships,
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.AuxiliaryText.ShouldBeEmpty();
     }
@@ -932,7 +930,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             [.. images.Select(i => ("image", "media/image" + i + ".png", "PNG")),
                 ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>"))]);
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.AuxiliaryText.ShouldBe("811218-9876");
         FlagCount(result).ShouldBe(1);
@@ -949,7 +947,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var docx = BuildDocxWithRelationshipsXml(AnnaBody + "<!--" + new string('\u20AC', 3_900_000) + "-->", relationships,
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
         result.AuxiliaryText.ShouldBeEmpty();
@@ -965,7 +963,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var docx = BuildDocxWithRelationshipsXml(AnnaBody, relationships,
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
         result.AuxiliaryText.ShouldBeEmpty();
@@ -977,7 +975,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var docx = BuildDocxWithRelationships(
             "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>", [("rId1", "header", "document.xml")]);
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-9876");
         result.AuxiliaryText.ShouldBeEmpty();
@@ -992,7 +990,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             .Replace("<Relationships ", "<!DOCTYPE Relationships [<!ENTITY x \"y\">]><Relationships ");
         var docx = BuildDocxWithRelationshipsXml("<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>", relationships);
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-9876");
         FlagCount(result).ShouldBe(1);
@@ -1009,7 +1007,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             [.. links, ("rIdH", "header", "header1.xml")],
             ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
         FlagCount(result).ShouldBe(flags);
@@ -1025,7 +1023,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
             [.. headers.Select(i => ("header", "header" + i + ".xml",
                 DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>Rubrik " + i + "</w:t></w:r></w:p>")))]);
 
-        var result = _sut.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("811218-9876");
         result.AuxiliaryText.Split('\n').Length.ShouldBe(64);
@@ -1701,8 +1699,8 @@ public class PdfPigOpenXmlCvTextExtractorTests
     private static string Graphic(string data) =>
         "<a:graphic><a:graphicData uri=\"urn:example\">" + data + "</a:graphicData></a:graphic>";
 
-    private string ExtractXml(string body) =>
-        _sut.Extract(BuildMinimalOpcWithDocumentXml(DocumentXml(body)), CvFileKind.Docx, CancellationToken.None).RawText;
+    private static string ExtractXml(string body) =>
+        PdfPigOpenXmlCvTextExtractor.Extract(BuildMinimalOpcWithDocumentXml(DocumentXml(body)), CvFileKind.Docx, CancellationToken.None).RawText;
 
     private static readonly XNamespace WordMain = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
@@ -1738,8 +1736,8 @@ public class PdfPigOpenXmlCvTextExtractorTests
         PersonnummerScanner.Scan(PersonnummerTextNormalizer.Normalize(
             scanText, PersonnummerGapProfile.ExtractedDocumentText)).Count;
 
-    private CvExtractionResult ExtractStories(string bodyXml, params (string Story, string PartXml)[] parts) =>
-        _sut.Extract(DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
+    private static CvExtractionResult ExtractStories(string bodyXml, params (string Story, string PartXml)[] parts) =>
+        PdfPigOpenXmlCvTextExtractor.Extract(DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
 
     private static byte[] BuildDocxFromParagraphs(params Paragraph[] paragraphs)
     {

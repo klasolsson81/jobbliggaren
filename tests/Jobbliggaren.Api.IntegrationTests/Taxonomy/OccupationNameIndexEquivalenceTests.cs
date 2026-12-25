@@ -57,7 +57,8 @@ public sealed class OccupationNameIndexEquivalenceTests : IAsyncLifetime
     public async Task GetAsync_OverTheSeededSnapshot_EqualsTheSnapshotJoinedToTheFrozenMap()
     {
         var ct = TestContext.Current.CancellationToken;
-        var sut = new OccupationNameIndex(new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()));
+        var sut = new OccupationNameIndex(
+            new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()), OccupationWordsLoader.Load());
 
         var contents = await sut.GetAsync(ct);
         var expected = await OccupationNameOracle.LoadAsync();
@@ -73,7 +74,8 @@ public sealed class OccupationNameIndexEquivalenceTests : IAsyncLifetime
     public async Task GetAsync_CalledTwice_ReturnsTheSameCachedContents()
     {
         var ct = TestContext.Current.CancellationToken;
-        var sut = new OccupationNameIndex(new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()));
+        var sut = new OccupationNameIndex(
+            new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()), OccupationWordsLoader.Load());
 
         var first = await sut.GetAsync(ct);
         var second = await sut.GetAsync(ct);

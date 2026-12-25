@@ -14,6 +14,13 @@ internal interface ICriterionRule
     /// <summary>The rubric criterion id this rule evaluates (e.g. "A1").</summary>
     string CriterionId { get; }
 
+    /// <summary>
+    /// Whether the rule reads the CV's text, or something found in it. Such a rule is not asked about
+    /// a text longer than <see cref="CvReviewLimits.MaxTextLength"/>. A rule that judges the file, or
+    /// an outcome stored at import, says false and is asked whatever the length.
+    /// </summary>
+    bool ReadsText => true;
+
     /// <summary>Produces the verdict + cited evidence for this criterion (Invariant 2).</summary>
     CvCriterionVerdict Evaluate(CriterionEvaluationContext context);
 }

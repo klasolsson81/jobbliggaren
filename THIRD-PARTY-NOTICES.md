@@ -104,16 +104,22 @@ does not extend to the application.
 - **Use:** committed, frozen reference-data snapshots derived from the public
   taxonomy and reprojected into our own JSON shape — `taxonomy-snapshot.json`
   (regions/occupations/ssyk-4, F2-P9/B1/B2), `jobad-skill-taxonomy.v30.json`
-  (skill/competence + ESCO skill concepts, F4-4), and
+  (skill/competence + ESCO skill concepts, F4-4),
   `occupation-substitutability.json` (ssyk-4 → ssyk-4 substitutability edges,
   rolled up from occupation-name `substitutes` via the frozen
-  occupation-name→ssyk-4 map; #300 / ADR 0084). Generated off-build by the
-  `tools/taxonomy-snapshot/` and `tools/jobad-skill-taxonomy/` scripts;
+  occupation-name→ssyk-4 map; #300 / ADR 0084), and `occupation-words.v30.json`
+  (job titles and alternative labels with the occupation-names they are filed
+  under; #2365 / ADR 0180 Amendment 2026-12-24). Generated off-build by the
+  `tools/taxonomy-snapshot/`, `tools/jobad-skill-taxonomy/` and
+  `tools/occupation-words/` scripts;
   version-pinned `v30`. EPL-2.0 is a weak (file-level) copyleft with no
   network-use clause; the product runs server-side and is **not distributed**
   (ADR 0050), and the snapshots are our own reprojection, not modified EPL source
   files — so no copyleft attaches to the application (same posture as the MPL/LGPL
   components above).
+- **Not JobTech's data:** `skill-additions.v30.json` is Jobbliggaren's own list of
+  skill words (ADR 0213). Only the ids and labels of the JobTech concepts it names
+  come from the taxonomy, among them a concept adopted from version 32.
 
 ### SixLabors.ImageSharp 4.1.4 — feedback screenshot normalization
 

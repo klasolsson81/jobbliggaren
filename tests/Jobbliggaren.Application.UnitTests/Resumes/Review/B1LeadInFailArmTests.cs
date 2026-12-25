@@ -260,7 +260,7 @@ public class B1LeadInFailArmTests
     {
         var assembly = typeof(RubricProvider).Assembly;
         using var stream = assembly.GetManifestResourceStream(
-            "Jobbliggaren.Infrastructure.KnowledgeBank.rubric.v2.3.0.json")
+            "Jobbliggaren.Infrastructure.KnowledgeBank.rubric.v2.5.0.json")
             ?? throw new InvalidOperationException("Det inbäddade rubrik-assetet saknas.");
         using var reader = new StreamReader(stream, Encoding.UTF8);
         return reader.ReadToEnd();

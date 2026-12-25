@@ -21,7 +21,7 @@ public enum LayoutGeometryStatus
 /// <summary>
 /// One run of letters sharing a font name and (integer-rounded) point size, with the count of
 /// letters observed in it (Fas 4b #891, ADR 0108). Collected at IMPORT time by the
-/// <c>ICvLayoutAnalyzer</c> alongside the margin scan; carries font NAME + size + count only —
+/// <c>ICvFileReader</c> alongside the margin scan; carries font NAME + size + count only —
 /// never CV text (§5 PII-safe; a font name is not personal data). The D3 "Standardtypsnitt" rule
 /// derives the body font/size from these runs at review time (the "body = modal by letter count"
 /// definition is assessment POLICY and lives in the rule, not baked into this import artifact).
@@ -36,7 +36,7 @@ public sealed record CvFontRun(string FontName, int PointSize, long LetterCount)
 /// <summary>
 /// Non-PII structural layout metrics for a CV file (Fas 4b PR-6b, ADR 0093 §D4). A Domain
 /// value object — parity <see cref="ParseConfidence"/>: produced at IMPORT time by the
-/// <c>ICvLayoutAnalyzer</c> port from the source bytes (the only place they exist — the review
+/// <c>ICvFileReader</c> port from the source bytes (the only place they exist — the review
 /// pipeline sees the decrypted aggregate, never the file), persisted as a plain non-PII column
 /// on the staging <c>ParsedResume</c> (NOT the DEK shadow — carries NO CV text), and surfaced
 /// to the deterministic review engine so the geometry criteria (B2 page count, D9 file size,

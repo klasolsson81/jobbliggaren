@@ -29,7 +29,7 @@ public class FollowedCompanyAdFeedSourceHeldAdTests
     public FollowedCompanyAdFeedSourceHeldAdTests()
     {
         _profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>())
-            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []));
+            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []));
         _perUserSearch.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>())
             .Returns(call => (IReadOnlySet<JobAdId>)call.ArgAt<IReadOnlyCollection<JobAdId>>(1).ToHashSet());

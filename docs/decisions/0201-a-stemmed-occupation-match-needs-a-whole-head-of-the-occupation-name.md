@@ -2,6 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-12-15 · **Deciders:** `senior-cto-advisor` (the bound and the routing, `docs/reviews/2026-12-15-2367-senior-cto-advisor.md`), `dotnet-architect` (where the rule lives and the grammar, `docs/reviews/2026-12-15-2367-precode-dotnet-architect.md`), Klas Olsson (G0's occupation half, ADR 0197 Amendment 2026-12-15: his answer is open)
 **Amends:** nothing in substance. ADR 0141 (D7's Consequences) and ADR 0197 (the replay's comparison rule, D3 and D12) each get a dated amendment section for what this one changes in them.
+**Amended:** 2026-12-24 (#2365, #2213) by [ADR 0180](./0180-the-occupation-pickers-search-every-occupation-name-by-word-start-and-compound-head-on-the-server-over-the-derivers-shared-index-and-answer-in-rows-that-select-a-group.md)'s Amendment of that date: the exact pass also reads the taxonomy's words, and a title that is one of them, whole, is not read by the stemmed pass. The bound itself is unchanged. That amendment also says which of the accepted losses are recovered.
 **Related:** [#2367](https://github.com/klasolsson81/jobbliggaren/issues/2367) (PR P of #2365) · [#2365](https://github.com/klasolsson81/jobbliggaren/issues/2365) · #2213 (PR 4 of #2365, the vocabulary) · #2209 (the bransch picker moves to `IOccupationSearcher`) · ADR 0040 · ADR 0074 · ADR 0079 · ADR 0141 D7 and D8 · ADR 0180 · ADR 0197 · AGENTS.md §5 · CLAUDE.md §9.6
 **Measured against:** base `bb1e8e325` (`origin/main`), taxonomy version 30, and the branch's working tree before its first commit, so no head commit is named. All readings are of 2026-12-14 and 2026-12-15, times in UTC.
 
@@ -273,6 +274,10 @@ Closes the item about "Teamledare" under *What survives this ADR*. The item's te
 ## Amendment 2026-12-23 (#2365): the item "Thirteen office lexemes" is closed
 
 Klas answered on 2026-12-23 that a CV shall never propose a religious occupation. The filter is `ProposableOccupations`, over the output ids, and ADR 0197's amendment of the same day records it. This ADR's rule is unchanged: the deriver still reads the thirteen, for the bransch picker.
+
+## Amendment 2026-12-24 (#2365): a title that can reveal faith, politics or a union is not read
+
+`OccupationCodeDeriver` takes a title out before both passes when it is one a CV never proposes: what `never-proposed-occupations.v30.json` lists, and every name of a never-proposed group. Its stems then propose nothing in its place. The stemmed pass cites none of the listed names either. They still count in the group-spread, so `MaxGroupSpread` reads the same numbers. ADR 0197's amendment of the same date holds the decision and the list. Such a title also gives no years of experience, because the years pass uses the same deriver. The sentence above, that the deriver still reads the thirteen for the bransch picker, no longer holds: the picker reads the search (ADR 0141), and the names are taken out with the rest.
 
 ## References
 

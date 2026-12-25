@@ -64,7 +64,6 @@ public class CompanyLookupActiveAdCountTests
     private static FullCandidateMatchProfile EmptySsykProfile() =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

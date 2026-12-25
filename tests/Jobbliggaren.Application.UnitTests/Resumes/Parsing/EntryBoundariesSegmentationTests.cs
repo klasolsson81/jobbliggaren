@@ -27,8 +27,6 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 public class EntryBoundariesSegmentationTests
 {
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
-    private readonly PdfPigOpenXmlCvTextExtractor _extractor = new();
-
     static EntryBoundariesSegmentationTests() =>
         QuestPDF.Settings.License = LicenseType.Community;
 
@@ -1155,7 +1153,7 @@ public class EntryBoundariesSegmentationTests
                 });
             })).GeneratePdf();
 
-        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
 
         extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
         var text = extraction.RawText;
@@ -1201,7 +1199,7 @@ public class EntryBoundariesSegmentationTests
 
     private (IReadOnlyList<ParsedExperience> Experiences, CvExtractionResult Extraction) ExtractAndSegment(byte[] bytes)
     {
-        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
         extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
         return (_sut.Segment(extraction.RawText, extraction.Provenance).Content.Experience, extraction);
     }
@@ -1240,7 +1238,7 @@ public class EntryBoundariesSegmentationTests
                     }
                 });
             })).GeneratePdf();
-        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
 
         var content = _sut.Segment(extraction.RawText, extraction.Provenance).Content;
 
@@ -1273,7 +1271,7 @@ public class EntryBoundariesSegmentationTests
                     }
                 });
             })).GeneratePdf();
-        var extraction = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None);
 
         var content = _sut.Segment(extraction.RawText, extraction.Provenance).Content;
 
@@ -1313,7 +1311,7 @@ public class EntryBoundariesSegmentationTests
     {
         var bytes = BuildDocx(CvLines(blankBetweenEntries: false));
 
-        var extraction = _extractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         ShouldMatchEveryItem(_sut.Segment(extraction.RawText).Content.Experience);
     }
@@ -1323,7 +1321,7 @@ public class EntryBoundariesSegmentationTests
     {
         var bytes = BuildDocx(CvLines(blankBetweenEntries: true));
 
-        var extraction = _extractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         ShouldMatchEveryItem(_sut.Segment(extraction.RawText).Content.Experience);
     }
@@ -1358,7 +1356,7 @@ public class EntryBoundariesSegmentationTests
                 });
             })).GeneratePdf();
 
-        var text = _extractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None).RawText;
+        var text = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, CancellationToken.None).RawText;
         var experiences = _sut.Segment(text).Content.Experience;
 
         experiences.Select(e => e.Organization).ShouldBe(Assignments.Take(4).Select(a => a.Organization));

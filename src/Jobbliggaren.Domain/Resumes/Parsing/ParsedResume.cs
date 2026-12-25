@@ -170,6 +170,11 @@ public sealed class ParsedResume : AggregateRoot<ParsedResumeId>
         if (rawText is null)
             return Fail("ParsedResume.RawTextRequired", "Råtext krävs.");
 
+        // #2538: a longer text is refused, never stored in part.
+        var size = CvSize.Of(rawText).Validate();
+        if (size.IsFailure)
+            return Result.Failure<ParsedResume>(size.Error);
+
         if (confidence is null)
             return Fail("ParsedResume.ConfidenceRequired", "Parse-confidence krävs.");
 

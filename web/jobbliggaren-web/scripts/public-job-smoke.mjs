@@ -31,6 +31,10 @@ import {
   CATALOGUE_OPTIONS,
   catalogueRow,
   freePort,
+  INSIGHTS,
+  INSIGHTS_CSV,
+  INSIGHTS_CSV_FIGURES,
+  insights,
   JUNIOR_AXIS_VALUES,
   JUNIOR_EMPTY_PLACE,
   JUNIOR_PLACES,
@@ -39,6 +43,7 @@ import {
   listedIds,
   related,
   relatedRow,
+  REQUIREMENT_QUOTES,
   seen,
   startStub,
   WITHHELD_GROUPS,
@@ -120,6 +125,9 @@ const nosnippetElements = (html) =>
     if (tag.includes('class="jp-modal__foot')) return "sign-in";
     return `unknown: ${tag.slice(0, 80)}`;
   });
+/** The requirement quotes' section as the server wrote it (ADR 0214), or null. */
+const requirementsSection = (html) =>
+  /<section[^<>]*aria-labelledby="jp-requirements-title"[^<>]*>[\s\S]*?<\/section>/.exec(html)?.[0] ?? null;
 /** Every JSON-LD data block on a page, as text. */
 const jsonLdBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
@@ -256,6 +264,47 @@ try {
     assert.ok(inHead(res.body, /<title>/), "the page's metadata sits in the head, so the head is where to look");
     const head = res.body.slice(0, res.body.indexOf("</head>"));
     assert.ok(!head.includes(AD.occupationGroupName), "the group is not in the title, a description or an OpenGraph tag");
+  });
+
+  // ADR 0214. The JobPosting carries the ad's description, and a quote is a part of that text, so the block is read with
+  // its description taken out, and the description itself must carry each quote exactly once.
+  await check("a listed ad quotes its requirements and merits in the server's HTML, before the ad text, and nowhere in the head or on its own in the JobPosting", async () => {
+    const res = await get(origin, `/jobb/${ID.listed}`);
+    const section = requirementsSection(res.body);
+    assert.ok(section, "the section is in the server's HTML");
+    const lists = [...section.matchAll(/<h3[^>]*>([^<]*)<\/h3><blockquote lang="sv"[^>]*><ul[^>]*>([\s\S]*?)<\/ul><\/blockquote>/g)].map(
+      ([, heading, items]) => [heading, [...items.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((m) => m[1])]
+    );
+    assert.deepEqual(lists, [
+      ["Krav", REQUIREMENT_QUOTES.required],
+      ["Meriterande", REQUIREMENT_QUOTES.merits],
+    ]);
+    assert.ok(res.body.indexOf(section) < res.body.indexOf('id="jp-ad-description-title"'), "the section, then the ad text");
+    assert.doesNotMatch(section, /<(a|button|details|script)\b/, "nothing to press and no script");
+
+    const quotes = [...REQUIREMENT_QUOTES.required, ...REQUIREMENT_QUOTES.merits];
+    const intro = /<p>([^<]*)<\/p>/.exec(section)?.[1];
+    assert.ok(intro, "the section says what it is");
+    const head = res.body.slice(0, res.body.indexOf("</head>"));
+    assert.ok(inHead(res.body, /<title>/) && inHead(res.body, /<meta name="description"/), "the title and description sit in the head");
+    const [block] = jsonLdBlocks(res.body);
+    const { description, ...posting } = JSON.parse(block);
+    for (const text of [...quotes, intro, "Krav och meriter i annonsen", "Meriterande"]) {
+      assert.ok(!head.includes(text), `not in the title, a description, an OpenGraph or a Twitter tag: ${text.slice(0, 30)}`);
+      assert.ok(!JSON.stringify(posting).includes(text), `not in a JobPosting member of its own: ${text.slice(0, 30)}`);
+    }
+    for (const quote of quotes) assert.equal(description.split(quote).length, 2, "once in the JobPosting: in the ad's own text");
+    assert.ok(!description.includes(intro) && !description.includes("Krav och meriter i annonsen"), "none of our words in the JobPosting's description");
+  });
+
+  await check("an ad with requirements only has no merits heading, and an ad with nothing to quote has no section", async () => {
+    const one = requirementsSection((await get(origin, `/jobb/${ID.listedApply}`)).body);
+    assert.ok(one?.includes(">Krav</h3>"), "the requirements");
+    assert.ok(!one.includes("Meriterande"), "no heading over an empty list");
+    const none = await get(origin, `/jobb/${ID.listedNoKommun}`);
+    assert.equal(none.status, 200);
+    assert.equal(requirementsSection(none.body), null);
+    assert.doesNotMatch(none.body, /<blockquote|Krav och meriter i annonsen/);
   });
 
   // #2214 PR 1b, ADR 0166 D10 trigger 18: the application page is the head's one link to it and nowhere else. Next writes
@@ -529,15 +578,16 @@ try {
     assert.equal(res.status, 200);
   });
 
-  await check("the pages part lists the 14 marketing pages, the catalogue's first page and the junior list, a loc each and nothing else", async () => {
+  await check("the pages part lists the 14 marketing pages, the catalogue's first page, the junior list and the job market figures, a loc each and nothing else", async () => {
     const res = await get(origin, "/sitemap-sidor.xml");
     assert.equal(res.status, 200);
     assert.match(res.headers.get("cache-control") ?? "", /no-store/);
     const paths = locsOf(res.body).map(pathOf);
-    assert.equal(paths.length, 16);
+    assert.equal(paths.length, 17);
     assert.equal(paths[0], "/");
     assert.equal(paths[14], "/lediga-jobb");
     assert.equal(paths[15], "/junior");
+    assert.equal(paths[16], "/insikter");
     assert.ok(locsOf(res.body).every((loc) => !loc.includes("?")), "no later page and no parameter address of either list");
     assert.doesNotMatch(res.body, /<(lastmod|changefreq|priority)>/);
   });
@@ -1024,6 +1074,68 @@ try {
       assert.doesNotMatch(tag, /IT-bolag|Junior utvecklare \d|Göteborg/, tag);
     }
   });
+
+  await check("the job market figures are a 200, uncacheable, indexable with their own canonical, whole in the document, read once for the visitor with no credential (#2485)", async () => {
+    insights.mode = "ok";
+    seen.length = 0;
+    const res = await get(origin, "/insikter", { headers: { cookie: "other=1", authorization: "Bearer x" } });
+    assert.equal(res.status, 200);
+    assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+    assert.match(res.body, /<meta name="robots" content="index, follow"/);
+    assert.match(res.body, /<link rel="canonical" href="[^"?]*\/insikter"/);
+    assert.match(res.body, /<script type="application\/ld\+json">[^<]*"@type":"Dataset"/);
+    const main = /<main[\s\S]*?<\/main>/.exec(res.body)?.[0] ?? "";
+    assert.equal((main.match(/<details/g) ?? []).length, INSIGHTS.regions.length, "every län's list");
+    const linked = INSIGHTS.regions.flatMap((r) => r.topOccupationGroups.filter((g) => g.hasPublicFilter));
+    assert.equal((main.match(/href="\/lediga-jobb\?occupationGroup=[^"]*region=/g) ?? []).length, linked.length);
+    assert.match(main, /färre än 10/);
+    assert.match(main, /visas inte/);
+    const kilobytes = gzipSync(res.body).length / 1024;
+    assert.ok(kilobytes < 30, `the document is ${kilobytes.toFixed(1)} KB compressed, over ADR 0045's 30`);
+    const calls = seen.filter((r) => r.path?.startsWith("/api/v1/insights/"));
+    assert.deepEqual(calls.map((c) => c.path), ["/api/v1/insights/job-market"]);
+    assert.equal(calls[0].headers["x-forwarded-for"], CLIENT_IP);
+    assert.equal(calls[0].headers.cookie, undefined);
+    assert.equal(calls[0].headers.authorization, undefined);
+  });
+
+  for (const mode of ["unavailable", "outage"]) {
+    await check(`the job market figures the backend cannot give (${mode}) are a real 5xx, never zeros and never a 404`, async () => {
+      insights.mode = mode;
+      try {
+        const res = await get(origin, "/insikter");
+        assert.equal(res.status, 500);
+        assert.doesNotMatch(res.body, /<link rel="canonical"|"@type":"Dataset"/);
+      } finally {
+        insights.mode = "ok";
+      }
+    });
+  }
+
+  for (const [file, figure] of Object.entries(INSIGHTS_CSV_FIGURES)) {
+    await check(`/insikter/${file} is the API's own bytes as a noindexed download, and its outage a 503`, async () => {
+      insights.mode = "ok";
+      seen.length = 0;
+      const res = await fetch(`${origin}/insikter/${file}`, { headers: { "x-forwarded-for": CLIENT_IP, "x-forwarded-proto": "http" } });
+      assert.equal(res.status, 200);
+      assert.deepEqual(Buffer.from(await res.arrayBuffer()), INSIGHTS_CSV);
+      assert.equal(res.headers.get("content-type"), "text/csv; charset=utf-8");
+      assert.equal(res.headers.get("content-disposition"), `attachment; filename="jobbliggaren-${file}"`);
+      assert.equal(res.headers.get("x-robots-tag"), "noindex");
+      assert.match(res.headers.get("cache-control") ?? "", /no-store/);
+      assert.deepEqual(seen.map((r) => r.path), [`/api/v1/insights/job-market/csv/${figure}`]);
+      insights.mode = "unavailable";
+      try {
+        const outage = await get(origin, `/insikter/${file}`);
+        assert.equal(outage.status, 503);
+        assert.equal(outage.headers.get("retry-after"), "60");
+        assert.equal(outage.headers.get("content-type"), "text/plain; charset=utf-8");
+        assert.equal(outage.body, "Filen kunde inte hämtas. Försök igen om en stund.");
+      } finally {
+        insights.mode = "ok";
+      }
+    });
+  }
 
   await check("the job parts list every listed id once, at its page's canonical path, read per request with the crawler's address and no credential", async () => {
     listedIds.mode = "ok";

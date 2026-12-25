@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -75,9 +76,11 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
 
     private OccupationCodeDeriver NewDeriver() =>
         new(
-            new OccupationNameIndex(new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>())),
+            new OccupationNameIndex(
+                new TaxonomyReadModel(_provider.GetRequiredService<IServiceScopeFactory>()), OccupationWordsLoader.Load()),
             new LocalTextAnalyzer(new SnowballStemmer()),
-            OccupationNameHeadRuleLoader.Load());
+            OccupationNameHeadRuleLoader.Load(),
+            OccupationTitleFormLoader.Load());
 
     private string GroupOf(string occupationName)
     {
@@ -110,7 +113,7 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         skills.ResolveDetailed(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns([]);
 
         return await new CvImportAnalysis(
-                new PdfPigOpenXmlCvTextExtractor(),
+                new CvFileReader(NullLogger<CvFileReader>.Instance),
                 new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()),
                 deriver, skills, NeverProposedSkillConceptsLoader.Load(),
                 new CvParsingLexiconProvider(CvParsingLexiconLoader.Load()))
@@ -173,5 +176,28 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         var years = await new OccupationExperienceDeriver(deriver, Clock)
             .DeriveApproximateYearsAsync(result.Content.Experience, ct);
         years.ShouldBeEmpty();
+    }
+
+    // #2365: a file sets no limit on a line, and the parse keeps one of any length as the title. It is not read,
+    // so neither its trades nor an occupation a CV never proposes come out of it.
+    [Fact]
+    public async Task ALineTooLongToBeATitle_ProposesNothing_AndGetsNoYears()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var deriver = NewDeriver();
+        var tooLong = "Kyrkvaktmästare och frisör" + string.Concat(Enumerable.Repeat(" med ansvar för kunder", 10));
+
+        (await deriver.DeriveManyAsync([tooLong], ct)).Candidates
+            .Select(c => c.OccupationGroupConceptId).ShouldContain(GroupOf("Frisör"));
+        var result = await AnalyzeAsync(deriver, CvDocxFixtures.BuildDocx(
+            "Arbetslivserfarenhet",
+            tooLong, "Exempel AB", "2010 - 2018", "",
+            Role, "Exempel AB", "2019 - 2024"), ct);
+        result.Content.Experience.Select(e => e.Title).ShouldBe([tooLong, Role]);
+
+        result.OccupationCandidates.Select(c => c.OccupationGroupConceptId).ShouldBe([GroupOf(Role)]);
+        var years = await new OccupationExperienceDeriver(deriver, Clock)
+            .DeriveApproximateYearsAsync(result.Content.Experience, ct);
+        years.Keys.ShouldBe([GroupOf(Role)]);
     }
 }

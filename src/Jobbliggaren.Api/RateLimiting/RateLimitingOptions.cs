@@ -862,7 +862,7 @@ public sealed class RateLimitingOptions
     /// Egen policy (ej MeListRead-återanvändning) — least common mechanism (Saltzer/Schroeder) +
     /// bulkhead (Nygard): render kör synkron PDF-generering + dubbel DEK-decrypt (Form A raw_text
     /// + Form B parsed_content_enc) per anrop — en CPU+krypto-tung resursprofil en storleksordning
-    /// över den lätta in-memory-läsningen /review (som korrekt stannar på MeListRead;
+    /// över de lätta läsningarna på MeListRead (/review har sin egen policy, ResumeReview, #2535;
     /// /improvements retirerades med åtgärda-lagrets deferral, ADR 0112). Delad budget hade
     /// låtit 40 PDF-genereringar/min/användare svälta samma
     /// MeListRead-budget som gatar /oversikt + /resumes. 8/min täcker iterativ förhandsgranska-
@@ -873,6 +873,19 @@ public sealed class RateLimitingOptions
     public PolicyOptions ResumeRender { get; init; } = new()
     {
         PermitLimit = 8,
+        WindowSeconds = 60,
+    };
+
+    /// <summary>
+    /// GET /api/v1/resumes/parsed/{id}/review and GET /api/v1/resumes/{id}/review (#2535), and
+    /// GET /api/v1/resumes/parsed/{id}/section-suggestions (#2538), per UserId; anonymous is
+    /// NoLimiter (RequireAuthorization answers 401 first). These work through the whole CV on every call. On the saved CV's page each finding the user marks is one write on
+    /// <see cref="MeWrite"/> (30/min) and one new review, so the limit leaves room for that and for some
+    /// page loads and profile switches beside it.
+    /// </summary>
+    public PolicyOptions ResumeReview { get; init; } = new()
+    {
+        PermitLimit = 40,
         WindowSeconds = 60,
     };
 
@@ -1170,6 +1183,16 @@ public sealed class RateLimitingOptions
     /// from 30 to 20 a minute. security-auditor approved the numbers (2026-10-23).
     /// </summary>
     public PolicyOptions PublicJobAdRelated { get; init; } = new()
+    {
+        PermitLimit = 60,
+        WindowSeconds = 60,
+    };
+
+    /// <summary>
+    /// The public job market figures <c>GET /api/v1/insights/job-market</c> and their CSV files (ADR 0212) — partitioned per
+    /// client IP, TokenBucket, at the other public reads' numbers. Neither route reaches the database.
+    /// </summary>
+    public PolicyOptions InsightsPublicRead { get; init; } = new()
     {
         PermitLimit = 60,
         WindowSeconds = 60,

@@ -65,7 +65,7 @@ Otherwise the entry stays where it is and the CV is held back on that entry's ow
 
 When no entry of a kind would remain, none of that kind moves, and the aggregate refuses the CV with the code it refused it with before. It is read causally: a kind with no entries to begin with has no floor (`Gate_AnEducationInACvWithNoExperienceSection_IsMoved_TheFloorIsCausal`).
 
-- **Experience.** Bind 6 of 2026-08-02: a promote whose structured Experience list would be empty after routing leaves `LatestRole` null and the match profile's title dimension empty. Klas, 2026-11-29, option (a): "a CV whose only job would be moved this way is still held back".
+- **Experience.** Bind 6 of 2026-08-02: a promote whose structured Experience list would be empty after routing leaves `LatestRole` null and the match profile's title dimension empty. Klas, 2026-11-29, option (a): "a CV whose only job would be moved this way is still held back". *Note 2026-12-24 (#1871):* the title dimension is retired (ADR 0076, amendment 2026-12-24). The floor stands for `LatestRole`, which the CV list shows.
 - **Education.** Klas, 2026-12-01: "Håll tillbaka CV:t (Rek.)". The ground: B1 (`StructureRules`) and A10 (`ContentRules`) would otherwise Fail a saved CV for a missing education the text holds.
 - **A CV with jobs moved and its only education held back now reports the education code.** A CV that failed in both kinds reported the first experience code before; the logged `blockDetail` changes value for that shape, and the pin makes it deliberate (`Gate_JobsMovedButTheOnlyEducationHeldBack_ReportsTheEducationsCode`).
 

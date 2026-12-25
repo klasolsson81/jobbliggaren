@@ -22,6 +22,8 @@ internal sealed class E2WhitespaceRule : ICriterionRule
 {
     public string CriterionId => "E2";
 
+    public bool ReadsText => false;
+
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
         var category = context.Criterion.Category;

@@ -33,7 +33,7 @@ public class CvImportChainRegistrationParityTests
     }
 
     [Fact]
-    public void TheChainModule_RegistersTheReadModelTheIndexesTheHeadRuleTheDeriverTheResolverAndTheNeverProposedConcepts()
+    public void TheChainModule_RegistersTheReadModelTheIndexesTheOccupationArtefactsTheDeriverTheResolverAndTheNeverProposedConcepts()
     {
         new ServiceCollection().AddCvImportChain()
             .Select(descriptor => descriptor.ServiceType.Name)
@@ -41,7 +41,8 @@ public class CvImportChainRegistrationParityTests
             .ShouldBe(
             [
                 "INeverProposedSkillConcepts", "IOccupationCodeDeriver", "ISkillResolver", "ITaxonomyReadModel",
-                "OccupationNameHeadRule", "OccupationNameIndex", "SkillTaxonomyIndex", "TaxonomyReadModel",
+                "OccupationNameHeadRule", "OccupationNameIndex", "OccupationTitleForm", "OccupationWords",
+                "SkillTaxonomyIndex", "TaxonomyReadModel",
             ]);
     }
 
@@ -56,6 +57,18 @@ public class CvImportChainRegistrationParityTests
         descriptor.ImplementationInstance.ShouldBeOfType<OccupationNameHeadRule>()
             .HeadsOf("Exempelledare, exempeltjänst/Exempelchef: exempel/1:e Exempelskötare (inom exempel)/Föreståndare exempelcamping/stugby")
             .ShouldBe(["Exempelledare", "Exempelchef", "1:e Exempelskötare", "Föreståndare exempelcamping/stugby"]);
+    }
+
+    // The replay reads the same words and the same title form as the hosts, so a line measures the import (#2365).
+    [Fact]
+    public void TheOccupationWordsAndTheTitleForm_AreTheLoadedArtefacts_RegisteredAsInstances()
+    {
+        var chain = new ServiceCollection().AddCvImportChain();
+
+        chain.Single(d => d.ServiceType == typeof(OccupationWords)).ImplementationInstance
+            .ShouldBeOfType<OccupationWords>().All.ShouldContain(w => w.Word == "Lastbilschaufför" && !w.Refused);
+        chain.Single(d => d.ServiceType == typeof(OccupationTitleForm)).ImplementationInstance
+            .ShouldBeOfType<OccupationTitleForm>().TitlesIn("Junior exempelyrke, vikarie").ShouldBe(["exempelyrke"]);
     }
 
     // An instance, built from the committed artefact when the module is called: a malformed artefact

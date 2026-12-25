@@ -34,7 +34,7 @@ public class OccupationSearchCacheRetryTests
     {
         var ct = TestContext.Current.CancellationToken;
         var taxonomy = new FaultOnceTaxonomy(Tree);
-        var sut = new OccupationNameIndex(taxonomy);
+        var sut = new OccupationNameIndex(taxonomy, OccupationWordsLoader.Load());
 
         await Should.ThrowAsync<InvalidOperationException>(async () => await sut.GetAsync(ct));
         var contents = await sut.GetAsync(ct);
@@ -47,7 +47,7 @@ public class OccupationSearchCacheRetryTests
     public async Task SearchAsync_AfterAFaultedBuild_PreparesAgainAndAnswers()
     {
         var ct = TestContext.Current.CancellationToken;
-        var sut = new OccupationSearcher(new OccupationNameIndex(new FaultOnceTaxonomy(Tree)));
+        var sut = new OccupationSearcher(new OccupationNameIndex(new FaultOnceTaxonomy(Tree), OccupationWordsLoader.Load()));
 
         await Should.ThrowAsync<InvalidOperationException>(async () => await sut.SearchAsync("frontend", ct));
         var result = await sut.SearchAsync("frontend", ct);

@@ -58,6 +58,7 @@
     "sectionHeadingMax": "The heading may be at most 200 characters.",
     "sectionEntryEmpty": "A section entry must have a title or content.",
     "sectionEntryTitleMax": "The title may be at most 200 characters.",
-    "sectionEntryTooLong": "A section entry may contain at most 2,000 characters."
+    "sectionEntryTooLong": "A section entry may contain at most 2,000 characters.",
+    "contentTooLong": "The CV is too long. It can have at most 200,000 characters and 10,000 lines."
   }
 }

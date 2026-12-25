@@ -29,6 +29,9 @@
     <ProjectReference Include="..\Jobbliggaren.Application\Jobbliggaren.Application.csproj" />
     <ProjectReference Include="..\Jobbliggaren.Infrastructure\Jobbliggaren.Infrastructure.csproj" />
     <ProjectReference Include="..\Jobbliggaren.Domain\Jobbliggaren.Domain.csproj" />
+    <!-- #2538: the process CvFileReader starts for each PDF. Referenced so that it is built and published
+         beside this host; no code here uses it. -->
+    <ProjectReference Include="..\Jobbliggaren.PdfReader\Jobbliggaren.PdfReader.csproj" />
   </ItemGroup>
 
 </Project>

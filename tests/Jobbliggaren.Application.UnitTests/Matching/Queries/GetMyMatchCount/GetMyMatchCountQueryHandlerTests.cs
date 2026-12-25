@@ -108,7 +108,6 @@ public class GetMyMatchCountQueryHandlerTests
     private static FullCandidateMatchProfile ProfileWithFacets() =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ["grp_12345"],
                 PreferredRegionConceptIds: ["region_AB"],
                 PreferredEmploymentTypeConceptIds: ["et_fast"],
@@ -117,7 +116,7 @@ public class GetMyMatchCountQueryHandlerTests
 
     // No stated occupation (no user / unconfigured profile) → empty SSYK → the gate.
     private static FullCandidateMatchProfile EmptyProfile() =>
-        new(new CandidateMatchProfile(string.Empty, [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private static GetMyMatchCountQueryHandler CreateHandler(
         FakeProfileBuilder builder, FakeJobAdSearchQuery search) =>

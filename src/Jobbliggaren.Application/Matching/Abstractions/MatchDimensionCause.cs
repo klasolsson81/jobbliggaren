@@ -74,10 +74,10 @@ public enum MatchDimensionCause
 /// score on <see cref="FullScoredMatch"/> — never inside
 /// <see cref="MatchDimension"/>.
 /// <para>
-/// <b>Why not a field on <see cref="MatchDimension"/>:</b> seven dimensions share that type
-/// and four of them can never bear a cause (title compares stemmed lexemes; the three CV
+/// <b>Why not a field on <see cref="MatchDimension"/>:</b> six dimensions share that type
+/// and three of them can never bear a cause (the three skill
 /// coverage dimensions always cite Display labels or are <c>Vacuous</c>). Giving them all a
-/// property that is meaningless for four is the interface-segregation complaint, and it
+/// property that is meaningless for three is the interface-segregation complaint, and it
 /// would put a second change-reason on a type the grade ladder reads. Carrying a
 /// scorer-computed signal beside the score is the shape this carrier already exists for
 /// (<see cref="FullScoredMatch.SsykIsRelated"/>, CTO carrier-bind 2026-06-28).

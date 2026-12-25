@@ -47,6 +47,21 @@ public sealed class OccupationNameHeadRuleTests
     public void ASlashBeforeAnUppercaseAbbreviation_SeparatesAlternatives() =>
         Rule.HeadsOf("Exempel Operations/EXO, exempelledning").ShouldBe(["Exempel Operations", "EXO"]);
 
+    [Theory]
+    [InlineData("Exempelmakare", null)]
+    [InlineData("Exempelmakare, natt (vikariat)", null)]
+    [InlineData("Exempelmakare, Exempelorten/Provledare, natt", "Provledare, natt")]
+    [InlineData("Exempelmakare, inne", "Exempelmakare, inne")]
+    [InlineData("Exempelmakare, inne, natt", "Exempelmakare, inne, natt")]
+    [InlineData("Provledare, natt", "Provledare, natt")]
+    public void AnAlternativeThatIsLeftOut_IsTakenAway_AndTheLongestKnownNameDecides(string label, string? expected) =>
+        Rule.WithoutAlternatives(label, name => name switch
+        {
+            "Exempelmakare" => true,
+            "Exempelmakare, inne" => false,
+            _ => null,
+        }).ShouldBe(expected);
+
     [Fact]
     public void ASlashBeforeADigit_SeparatesAlternatives() =>
         Rule.HeadsOf("Exempelantikvarie/1:e exempelantikvarie").ShouldBe(["Exempelantikvarie", "1:e exempelantikvarie"]);

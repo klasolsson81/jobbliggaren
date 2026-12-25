@@ -1,6 +1,6 @@
 {
-  "rubricVersion": "2.3.0",
-  "effectiveDate": "2026-07-25",
+  "rubricVersion": "2.5.0",
+  "effectiveDate": "2026-12-24",
   "weights": {
     "Kritisk": 3,
     "Hög": 2,
@@ -69,7 +69,7 @@
       "weight": "Hög",
       "profile": "Båda",
       "assessability": "deterministic_plus_nlp",
-      "atsPassSignal": "≥80 % av punkterna börjar med starkt svenskt handlingsverb i preteritum (se verb-mappningen)",
+      "atsPassSignal": "≥80 % av punkterna börjar med starkt handlingsverb i preteritum (se verb-mappningen)",
       "atsFailSignal": "<50 % har action verb i början, eller börjar med \"Ansvarig för\", \"Arbetsuppgifter:\", \"Var med och\"",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
@@ -262,7 +262,7 @@
       "atsFailSignal": "Personnummer angivet — auto-fail",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
-      "passCriterion": "Varken texten eller filnamnet innehåller ett personnummer eller samordningsnummer."
+      "passCriterion": "Kontrollen hittar inget personnummer eller samordningsnummer i texten eller filnamnet."
     },
     {
       "id": "B5",
@@ -377,7 +377,7 @@
       "weight": "Medel",
       "profile": "Båda",
       "assessability": "deterministic_plus_nlp",
-      "atsPassSignal": "Ingen pronomen (svensk standard, \"Ledde team om 5\") ELLER konsekvent 1:a person. Aldrig 3:e person",
+      "atsPassSignal": "Ingen pronomen (CV-standard, \"Ledde team om 5\") ELLER konsekvent 1:a person. Aldrig 3:e person",
       "atsFailSignal": "Blandning eller 3:e person (\"Anna är en driven...\")",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
@@ -408,10 +408,15 @@
       "atsFailSignal": "Förkortningar utan kontext",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
-      "passCriterion": "Texten har högst 2\u00a0förkortningar utan förklaring inom parentes.",
+      "passCriterion": "Utöver allmänt kända förkortningar som VD och EU har texten högst 2\u00a0förkortningar som inte är utskrivna intill, till exempel Key Performance Indicator (KPI).",
       "thresholds": {
         "maxUnexplainedAcronyms": 2
-      }
+      },
+      "exemptTerms": [
+        "AB", "AI", "CEO", "CV", "DKK", "EU", "EUR", "FN", "GBP", "GDPR", "HB", "HLR", "HR", "ID", "ISO", "IT",
+        "KB", "KSEK", "MBA", "MKR", "MSEK", "NOK", "OK", "PC", "PDF", "PR", "SEK", "SMS", "TKR", "TSEK", "TV",
+        "UK", "UN", "USA", "USD", "VD", "VVS"
+      ]
     },
     {
       "id": "C7",

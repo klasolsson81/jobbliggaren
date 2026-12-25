@@ -8,7 +8,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -110,7 +109,7 @@ public class MatchSortGradeFilterOracleTests(ApiFactory factory)
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var scorer = new MatchScorer(db, new LocalTextAnalyzer(new SnowballStemmer()));
+        var scorer = new MatchScorer(db);
         return (scope, scorer);
     }
 
@@ -119,7 +118,6 @@ public class MatchSortGradeFilterOracleTests(ApiFactory factory)
     // grade-WHERE, which is the Fast band only).
     private static FullCandidateMatchProfile Profile() => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: ExactGroups,
             PreferredRegionConceptIds: [PrefRegion],
             PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -597,7 +595,6 @@ public class MatchSortGradeFilterOracleTests(ApiFactory factory)
 
     private static FullCandidateMatchProfile ProfileWith(StatedPrefs stated) => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: ExactGroups,
             PreferredRegionConceptIds: stated == StatedPrefs.OrtOnly ? [PrefRegion] : [],
             PreferredEmploymentTypeConceptIds: stated == StatedPrefs.EmploymentOnly ? [PrefEmployment] : [],
@@ -1086,7 +1083,6 @@ public class MatchSortGradeFilterOracleTests(ApiFactory factory)
     private static FullCandidateMatchProfile ProfileWithCvSkill(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ExactGroups,
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],

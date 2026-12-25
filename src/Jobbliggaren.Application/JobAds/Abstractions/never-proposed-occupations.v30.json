@@ -1,0 +1,39 @@
+{
+  "//": "The occupations a CV never proposes because the proposal could reveal faith, a political opinion, union membership or health (GDPR Art. 9(1), #2365, ADR 0197 Amendments 2026-12-24). A group is listed only when all of it is left out. A name is listed when its group is open to other names. A word is a job title JobTech files under a listed name. The four groups of religious offices are ReligiousOccupationGroups. security-auditor signs the membership.",
+  "listVersion": "2",
+  "taxonomyVersion": "30",
+  "reasons": {
+    "faith": "The name places its holder in a congregation, or has a church or its burial ground as the workplace.",
+    "political-office": "The holder is elected for a party, or appointed by a government and leaves with it.",
+    "union-or-party": "JobTech files unions, parties and other associations together as interest organisations, so the name can tell a union or a party. In the group, its label tells it whatever the name says. An interest organisation in itself is no reason.",
+    "health": "The occupation is usually described as building on the holder's own experience of mental ill-health, so the name can reveal it. Klas decided it for this one name. A workplace in health care is no reason."
+  },
+  "groups": [
+    {"conceptId":"qVHD_Hj5_PXh","label":"Politiker","reason":"political-office"},
+    {"conceptId":"ajwx_FvL_YuY","label":"Chefstjänstemän i intresseorganisationer","reason":"union-or-party"}
+  ],
+  "names": [
+    {"conceptId":"r2Gv_ft9_p51","label":"Assistent i församlingsarbete","reason":"faith"},
+    {"conceptId":"RXfU_ifi_SuU","label":"Chef inom kyrkogårdsförvaltningen","reason":"faith"},
+    {"conceptId":"7G2k_Lgp_fGW","label":"Fritidsledare i församling","reason":"faith"},
+    {"conceptId":"aWHP_Fv2_1US","label":"Församlingspedagog","reason":"faith"},
+    {"conceptId":"JCzk_4xw_LrF","label":"Kantor/Kyrkomusiker","reason":"faith"},
+    {"conceptId":"BK7A_kh5_xWc","label":"Kapellvaktmästare","reason":"faith"},
+    {"conceptId":"aQeS_LkP_v3G","label":"Kyrkogårdsarbetare","reason":"faith"},
+    {"conceptId":"Vx2r_MfA_3TX","label":"Kyrkokamrer","reason":"faith"},
+    {"conceptId":"6ybD_FpX_WDW","label":"Kyrkvaktmästare","reason":"faith"},
+    {"conceptId":"7EYc_ECx_k6n","label":"Kabinettsekreterare","reason":"political-office"},
+    {"conceptId":"CAJM_dnc_ki1","label":"Förbundsjurist","reason":"union-or-party"},
+    {"conceptId":"dbJy_8L3_Nkb","label":"Förbundssekreterare","reason":"union-or-party"},
+    {"conceptId":"u9g1_LAk_2PX","label":"Handläggare, intresseorganisation","reason":"union-or-party"},
+    {"conceptId":"7YVF_kE4_aPm","label":"Ombudsman","reason":"union-or-party"},
+    {"conceptId":"S46w_C6B_hxh","label":"Organisationssekreterare, intresseorganisation","reason":"union-or-party"},
+    {"conceptId":"6FAe_TXj_2vw","label":"Telefonkommunikatör på intresseorganisation","reason":"union-or-party"},
+    {"conceptId":"GEaX_Yq9_zfB","label":"Brukarspecialist","reason":"health"}
+  ],
+  "words": [
+    {"word":"Medlemshandläggare","reason":"union-or-party"},
+    {"word":"Medlemsvärvare","reason":"union-or-party"},
+    {"word":"Utredare, intresseorganisation","reason":"union-or-party"}
+  ]
+}

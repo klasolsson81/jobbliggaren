@@ -138,9 +138,9 @@ public class KnowledgeBankLayerTests
     // ===============================================================
 
     [Fact]
-    public void RubricCriterion_carries_exactly_the_fifteen_named_properties()
+    public void RubricCriterion_carries_exactly_the_sixteen_named_properties()
     {
-        // Exactly the 15 architect-bound props — no more (a sneak field), no less.
+        // Exactly the 16 named props — no more (a sneak field), no less.
         // NotAssessedReason added in rubric 1.0.1 (CV-UX wave STEG 1, CTO Decision D1):
         // the versioned, civic-Swedish user-facing reason a NotAssessed verdict reports
         // (ADR 0071 reasons-as-data) — a string, never a numeric (Goodhart pin below holds).
@@ -149,6 +149,9 @@ public class KnowledgeBankLayerTests
         // Goodhart pin below still holds) + the fail-closed style-ignorable flag.
         // NotAssessedKind + PassCriterion added in #2083 (the reason's class, an enum, and the
         // "Godkänns när" clause, a string) — user-facing copy, outside the version (CTO F1).
+        // ExemptTerms added in rubric 2.5.0 (#2466): the terms a rule leaves out of its count, a
+        // list of strings (on C6 the acronyms every reader knows). Not a number, so the Goodhart
+        // pin below holds; it changes verdicts, so it is inside the version.
         var criterion = typeof(Jobbliggaren.Application.KnowledgeBank.Abstractions.RubricCriterion);
 
         PublicInstancePropNames(criterion).ShouldBe(
@@ -156,9 +159,10 @@ public class KnowledgeBankLayerTests
                 "Id", "Category", "Name", "Weight", "Profile", "Assessability",
                 "AtsPassSignal", "AtsFailSignal", "VisualPassSignal", "VisualFailSignal",
                 "NotAssessedReason", "Thresholds", "StyleOnly", "NotAssessedKind", "PassCriterion",
+                "ExemptTerms",
             ],
             ignoreOrder: true,
-            "RubricCriterion ska bära exakt de 15 namngivna properties — " +
+            "RubricCriterion ska bära exakt de 16 namngivna properties — " +
             $"faktiska: [{string.Join(", ", PublicInstancePropNames(criterion))}].");
     }
 
@@ -223,12 +227,12 @@ public class KnowledgeBankLayerTests
     // ===============================================================
 
     [Fact]
-    public void NotAssessedKind_is_the_locked_four_member_set()
+    public void NotAssessedKind_is_the_locked_five_member_set()
     {
-        // The review UI tags and filters on these names (#2083); a fifth member would reach a
+        // The review UI tags and filters on these names (#2083); another member would reach a
         // client that has no label for it.
         Enum.GetNames<Jobbliggaren.Application.KnowledgeBank.Abstractions.NotAssessedKind>()
-            .ShouldBe(["TextOnly", "InsufficientData", "NotInVersion", "RequiresJobAd"],
+            .ShouldBe(["TextOnly", "InsufficientData", "NotInVersion", "RequiresJobAd", "BeyondLimit"],
                 ignoreOrder: true);
     }
 

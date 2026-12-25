@@ -63,7 +63,8 @@ public enum CriterionAssessability
 /// <see cref="TextOnly"/> outside the text (layout, geometry, the file itself);
 /// <see cref="InsufficientData"/> in the text, but what is there does not settle it;
 /// <see cref="NotInVersion"/> no measurement exists yet; <see cref="RequiresJobAd"/> it is
-/// judged against a job ad. The kind always agrees with the reason sentence it travels with.
+/// judged against a job ad; <see cref="BeyondLimit"/> the CV holds more than one review reads
+/// (#2535), set by the engine and never by the asset. The kind always agrees with the reason sentence it travels with.
 /// </summary>
 public enum NotAssessedKind
 {
@@ -71,6 +72,7 @@ public enum NotAssessedKind
     InsufficientData,
     NotInVersion,
     RequiresJobAd,
+    BeyondLimit,
 }
 
 /// <summary>
@@ -163,8 +165,22 @@ public sealed record RubricCriterion(
     // The user-facing "Godkänns när" clause (#2083): what this criterion's rule checks for Pass,
     // with its real thresholds. Set exactly on the criteria whose rule can return Pass; shown
     // only on a Fail/Warn verdict.
-    string? PassCriterion = null)
+    string? PassCriterion = null,
+    // Terms the criterion's rule leaves out of its count (#2466). On C6: the acronyms every
+    // reader knows, such as VD and EU, which nobody writes out. Whole-token and case-sensitive.
+    // Null on a criterion without such a list; the rule that needs one reads it fail-loud.
+    IReadOnlyList<string>? ExemptTerms = null)
 {
+    /// <summary>
+    /// The exempt terms this criterion's rule requires: fail-loud when the asset carries none,
+    /// for the same reason as <see cref="RequiredThreshold"/>.
+    /// </summary>
+    public IReadOnlyList<string> RequiredExemptTerms() =>
+        ExemptTerms
+        ?? throw new InvalidOperationException(
+            $"Rubrikkriteriet {Id} saknar den obligatoriska listan 'exemptTerms' — " +
+            "rubric-asseten och regelkoden har driftat (fail-loud, ingen literal-fallback).");
+
     /// <summary>
     /// The named threshold this criterion's rule requires (CTO-bind D1): fail-loud on a
     /// missing key — an asset↔rule drift must fail the review, never fall back to a

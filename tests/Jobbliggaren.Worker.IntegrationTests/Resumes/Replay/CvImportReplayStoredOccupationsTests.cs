@@ -32,6 +32,7 @@ public sealed class CvImportReplayStoredOccupationsTests(WorkerTestFixture fixtu
 
     [Theory]
     [InlineData(false, "Kyrkoherde")]
+    [InlineData(false, "Riksdagsledamot")]
     [InlineData(true, "Kyrkoherde", "Lagerarbetare")]
     [InlineData(true, "Lagerarbetare", "Kyrkoherde")]
     [InlineData(true, "Lagerarbetare")]
@@ -103,7 +104,7 @@ public sealed class CvImportReplayStoredOccupationsTests(WorkerTestFixture fixtu
                 .Distinct(StringComparer.Ordinal),
         ];
         string[] members = [.. groups.Where(ProposableOccupations.NeverProposedGroups.Contains)];
-        members.Length.ShouldBe(4);
+        members.Length.ShouldBe(6);
         string[] probes =
         [
             .. groups

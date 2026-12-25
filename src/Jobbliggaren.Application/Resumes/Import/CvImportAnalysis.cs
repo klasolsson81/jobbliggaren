@@ -15,10 +15,10 @@ namespace Jobbliggaren.Application.Resumes.Import;
 /// what the import does.
 ///
 /// <para>It takes no file name and no clock, and it logs nothing. The file-kind gate, the file-name scan,
-/// the layout metrics, the experience years and everything persisted stay with the import handler.</para>
+/// the experience years and everything persisted stay with the import handler.</para>
 /// </summary>
 public sealed class CvImportAnalysis(
-    ICvTextExtractor extractor,
+    ICvFileReader reader,
     IResumeSegmenter segmenter,
     IOccupationCodeDeriver occupationDeriver,
     ISkillResolver skillResolver,
@@ -30,7 +30,8 @@ public sealed class CvImportAnalysis(
     {
         // Never throws on a degraded file: it returns a fallback status. It honours the token
         // cooperatively (#272 SEC-2).
-        var extraction = extractor.Extract(fileBytes, kind, cancellationToken);
+        var reading = await reader.ReadAsync(fileBytes, kind, cancellationToken);
+        var extraction = reading.Extraction;
 
         // Personnummer guard on the extracted text, a DOCX's other stories and tracked changes and a
         // PDF's stream-order lines included (ADR 0074 Invariant 1). The normalizer bridges
@@ -67,8 +68,7 @@ public sealed class CvImportAnalysis(
 
         // SSYK derivation (F4-3, Tier 1 multi-signal — Klas 2026-06-21): propose from a UNION of the CV's
         // occupation-bearing strings, education first. The user confirms later (ADR 0040 Beslut 4); an
-        // empty list means manual selection. A religious office is dropped here and not in the deriver, which
-        // also serves the bransch picker.
+        // empty list means manual selection. What a CV never proposes is dropped here.
         var sourceTitles = OccupationDerivationSources.Of(content);
         IReadOnlyList<OccupationCandidate> candidates = [];
         if (sourceTitles.Count > 0)
@@ -101,7 +101,7 @@ public sealed class CvImportAnalysis(
 
         return new CvImportAnalysisResult(
             extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals,
-            declaredSkillsProposed);
+            declaredSkillsProposed, reading.Layout);
 
         bool MayPropose(ResolvedSkill skill) => !neverProposedSkills.Contains(skill.ConceptId);
     }

@@ -114,7 +114,8 @@
       "TextOnly": "About the file, not the text",
       "InsufficientData": "Too little to go on in the CV",
       "NotInVersion": "Not part of this version",
-      "RequiresJobAd": "Assessed against a job ad"
+      "RequiresJobAd": "Assessed against a job ad",
+      "BeyondLimit": "More than we can review"
     },
     "status": {
       "markResolved": "Mark as fixed",

@@ -131,7 +131,7 @@ public class PeriodicReportJobTests
     private void Profile(bool assessable, params JobAdId[] matching)
     {
         _profiles.BuildFullForUserIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(
-            new FullCandidateMatchProfile(new CandidateMatchProfile("", assessable ? ["ssyk-2512"] : [], [], [], []), []));
+            new FullCandidateMatchProfile(new CandidateMatchProfile(assessable ? ["ssyk-2512"] : [], [], [], []), []));
         _search.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>())
             .Returns(call => call.ArgAt<IReadOnlyCollection<JobAdId>>(1).Intersect(matching).ToHashSet());

@@ -33,8 +33,6 @@ public sealed record JobAdMatchBatchDto(IReadOnlyDictionary<Guid, JobAdMatchEntr
 /// with CV-skill overlap is graded <c>Top</c> ("Toppmatch", ADR 0076 Amendment (b) §1).</param>
 /// <param name="SsykOverlap">The occupation-group dimension verdict (always Match for a
 /// present entry — the gate).</param>
-/// <param name="TitleSimilarity">The title dimension verdict (always NotAssessed on the
-/// preference path — no CV title; carried for honest forward-compat).</param>
 /// <param name="RegionFit">The region dimension verdict.</param>
 /// <param name="EmploymentFit">The employment-type dimension verdict.</param>
 /// <param name="SkillOverlap">F4-15 — the CV-skill ∩ ad-skill coverage verdict (from
@@ -47,7 +45,6 @@ public sealed record JobAdMatchBatchDto(IReadOnlyDictionary<Guid, JobAdMatchEntr
 public sealed record JobAdMatchEntryDto(
     MatchGrade Grade,
     MatchDimensionVerdict SsykOverlap,
-    MatchDimensionVerdict TitleSimilarity,
     MatchDimensionVerdict RegionFit,
     MatchDimensionVerdict EmploymentFit,
     MatchDimensionVerdict SkillOverlap,

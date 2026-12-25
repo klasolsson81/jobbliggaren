@@ -326,6 +326,40 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
     expect(body.error).toContain("PDF");
   });
 
+  it.each([
+    ["Resume.PdfTooDemanding", "50 sidor"],
+    ["Resume.TooLong", "10\u00a0000 rader"],
+    ["Resume.Annat", "Filen kunde inte läsas"],
+  ])("400 med koden %s → egen copy, aldrig backendens text", async (code, copy) => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: "INTERN PII-LÄCKA", title: code }),
+        { status: 400, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    );
+
+    const res = await POST(makeRequest({ "content-type": MULTIPART }));
+
+    expect(res.status).toBe(400);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toContain(copy);
+    expect(body.error).not.toContain("PII-LÄCKA");
+  });
+
+  it.each([500, 502, 503, 504])("%i från backend → felet är vårt, inte filens", async (status) => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "INTERN PII-LÄCKA" }), { status }),
+    );
+
+    const res = await POST(makeRequest({ "content-type": MULTIPART }));
+
+    expect(res.status).toBe(502);
+    const body = (await res.json()) as { error: string };
+    expect(body.error).toBe(
+      "Något gick fel hos oss, så inget sparades. Det beror inte på din fil. Försök igen om en stund.",
+    );
+  });
+
   it("502 vid nätverksfel mot backend", async () => {
     global.fetch = vi.fn().mockRejectedValue(new Error("network"));
     const res = await POST(makeRequest({ "content-type": MULTIPART }));

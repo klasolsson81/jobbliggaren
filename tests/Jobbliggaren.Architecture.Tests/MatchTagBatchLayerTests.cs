@@ -9,7 +9,7 @@ namespace Jobbliggaren.Architecture.Tests;
 /// F4-13 (ADR 0076 Decision 5; senior-cto-advisor 2026-06-19 A1/B2/C2a) anti-regression
 /// for the page-scoped match-tag batch overlay. Mirrors the Goodhart pins in
 /// <see cref="MatchScorerLayerTests"/> but for the F4-13 wire surface: the batch DTO + the
-/// per-entry DTO live in Application, carry EXACTLY the named-category + four verdicts and
+/// per-entry DTO live in Application, carry EXACTLY the named category + the dimension verdicts and
 /// NO numeric/score field (ADR 0076 Decision 4 / ADR 0071 / CLAUDE.md §5 — the Goodhart
 /// guard realised ON THE WIRE), and the <see cref="Jobbliggaren.Application.Matching.Grading.MatchGrade"/>
 /// enum is exactly the FIVE named rungs (no numeric band) — { Basic, Related, Good, Strong,
@@ -99,17 +99,18 @@ public class MatchTagBatchLayerTests
     }
 
     // ===============================================================
-    // 3. JobAdMatchEntryDto carries EXACTLY the category + four verdicts, NO number
+    // 3. JobAdMatchEntryDto carries EXACTLY the category + six verdicts, NO number
     //    (the Goodhart guard, realised on the wire — ADR 0076 Decision 4)
     // ===============================================================
 
     [Fact]
-    public void JobAdMatchEntryDto_carries_exactly_grade_plus_seven_verdicts()
+    public void JobAdMatchEntryDto_carries_exactly_grade_plus_six_verdicts()
     {
-        // F4-15 (ADR 0076 Decision 6) — the entry DTO widens with the THREE new FULL
-        // verdicts (SkillOverlap, MustHaveCoverage, NiceToHaveCoverage) appended to the
-        // F4-13 four. Still NO number on the wire (the Goodhart guard, pinned below) — the
-        // grade remains the single named category, the seven dims are enum verdicts.
+        // F4-15 (ADR 0076 Decision 6) — the entry DTO carries the THREE FULL verdicts
+        // (SkillOverlap, MustHaveCoverage, NiceToHaveCoverage) beside the three Fast ones.
+        // TitleSimilarity left the wire in #1871 (ADR 0076 amendment 2026-12-24). Still NO
+        // number on the wire (the Goodhart guard, pinned below) — the grade remains the
+        // single named category, the six dims are enum verdicts.
         var entry = typeof(Jobbliggaren.Application.Matching.Queries.GetJobAdMatchBatch.JobAdMatchEntryDto);
 
         var propNames = PublicInstancePropertyNames(entry);
@@ -117,11 +118,11 @@ public class MatchTagBatchLayerTests
         propNames.ShouldBe(
             [
                 "Grade",
-                "SsykOverlap", "TitleSimilarity", "RegionFit", "EmploymentFit",
+                "SsykOverlap", "RegionFit", "EmploymentFit",
                 "SkillOverlap", "MustHaveCoverage", "NiceToHaveCoverage",
             ],
             ignoreOrder: true,
-            "JobAdMatchEntryDto ska bära exakt { Grade + de fyra F4-13-verdikten + de tre " +
+            "JobAdMatchEntryDto ska bära exakt { Grade + de tre Fast-verdikten + de tre " +
             "F4-15-verdikten (SkillOverlap, MustHaveCoverage, NiceToHaveCoverage) } — inget " +
             $"mer (ADR 0076 Decision 4/6). Faktiska: [{string.Join(", ", propNames)}].");
     }
@@ -130,7 +131,7 @@ public class MatchTagBatchLayerTests
     public void JobAdMatchEntryDto_has_no_numeric_or_score_shaped_property()
     {
         // The Goodhart guard ON THE WIRE: no opaque number may leak onto the match
-        // overlay. Grade is a named category, the four dims are enum verdicts — none
+        // overlay. Grade is a named category, the dimensions are enum verdicts — none
         // matches the forbidden numeric-name regex.
         var entry = typeof(Jobbliggaren.Application.Matching.Queries.GetJobAdMatchBatch.JobAdMatchEntryDto);
 
@@ -191,14 +192,6 @@ public class MatchTagBatchLayerTests
     }
 
     [Fact]
-    public void MatchDimensionDetailDto_is_in_Application_layer()
-    {
-        var dto = typeof(Jobbliggaren.Application.Matching.Queries.GetJobAdMatchDetail.MatchDimensionDetailDto);
-        dto.Assembly.ShouldBe(
-            typeof(Jobbliggaren.Application.AssemblyMarker).Assembly);
-    }
-
-    [Fact]
     public void JobAdMatchDetailDto_has_no_numeric_or_score_shaped_property()
     {
         // The Goodhart guard ON THE MODAL WIRE: no opaque number may leak onto the modal
@@ -225,7 +218,6 @@ public class MatchTagBatchLayerTests
     // fourth row type cannot be added without one of the two failing.
     private static readonly IReadOnlyList<Type> GuardedModalWireRowTypes =
     [
-        typeof(Application.Matching.Queries.GetJobAdMatchDetail.MatchDimensionDetailDto),
         typeof(Application.Matching.Queries.GetJobAdMatchDetail.MatchCodedDimensionDetailDto),
         typeof(Application.Matching.Queries.GetJobAdMatchDetail.MatchRegisterDimensionDetailDto),
         typeof(Application.Matching.Queries.GetJobAdMatchDetail.MatchRegisterConceptDto),
@@ -300,17 +292,17 @@ public class MatchTagBatchLayerTests
     // ===============================================================
 
     [Fact]
-    public void MatchScore_still_carries_exactly_the_four_F4_5_dimensions()
+    public void MatchScore_still_carries_exactly_the_three_Fast_dimensions()
     {
         var score = typeof(Jobbliggaren.Application.Matching.Abstractions.MatchScore);
 
         var propNames = PublicInstancePropertyNames(score);
 
         propNames.ShouldBe(
-            ["SsykOverlap", "TitleSimilarity", "RegionFit", "EmploymentFit"],
+            ["SsykOverlap", "RegionFit", "EmploymentFit"],
             ignoreOrder: true,
             "MatchScore-formen (som grade-stegen läser) ska vara oförändrad — exakt de " +
-            $"fyra F4-5-dimensionerna. Faktiska: [{string.Join(", ", propNames)}].");
+            $"tre Fast-dimensionerna. Faktiska: [{string.Join(", ", propNames)}].");
     }
 
     [Fact]
@@ -440,6 +432,41 @@ public class MatchTagBatchLayerTests
             "Exakt EN typ (SkillTaxonomyIndex) får referera JobAdSkillTaxonomyLoader — " +
             "ingen parallell skill-resolver-index (ADR 0076 Decision 6). Faktiska: " +
             $"[{string.Join(", ", referencingTypes)}].");
+    }
+
+    [Fact]
+    public void Only_the_shared_SkillTaxonomyIndex_references_the_skill_additions_loader()
+    {
+        // Jobbliggaren's own skill words (ADR 0213) are merged in the shared index. A second reader could give
+        // the ad side and the CV side different words.
+        const string loaderFullName =
+            "Jobbliggaren.Infrastructure.Taxonomy.SkillAdditionsLoader";
+
+        var referencingTypes = Types.InAssembly(typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly)
+            .That()
+            .HaveDependencyOn(loaderFullName)
+            .GetTypes()
+            // Exclude the loader itself, its nested file shape and compiler-generated closures.
+            .Where(t => !t.FullName!.StartsWith(loaderFullName, StringComparison.Ordinal)
+                        && !t.Name.Contains('<', StringComparison.Ordinal))
+            .Select(t => t.Name)
+            .ToList();
+
+        referencingTypes.ShouldBe(["SkillTaxonomyIndex"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_skill_additions_types_are_internal_to_Infrastructure()
+    {
+        string[] names =
+            ["SkillAdditions", "SkillAddition", "SkillAdditionSurface", "SkillAdditionsLoader", "WrittenSurface"];
+
+        var types = typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly.GetTypes()
+            .Where(t => t.Namespace == "Jobbliggaren.Infrastructure.Taxonomy" && !t.IsNested && names.Contains(t.Name))
+            .ToList();
+
+        types.Select(t => t.Name).ShouldBe(names, ignoreOrder: true);
+        types.Where(t => t.IsPublic).ShouldBeEmpty();
     }
 
     [Fact]

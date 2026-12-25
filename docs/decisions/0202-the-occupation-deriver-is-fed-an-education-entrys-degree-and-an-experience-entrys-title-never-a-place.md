@@ -2,6 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-12-15 · **Deciders:** `senior-cto-advisor` (the variant, the form of the boundary key, the routing; `docs/reviews/2026-12-15-2418-cto.md`), `dotnet-architect` (where the policy lives, the pins; `docs/reviews/2026-12-15-2418-precode-dotnet-architect.md`). Klas Olsson: nothing was put to him for this change (senior-cto-advisor, point 3), and his two open G0 questions stay ADR 0197's.
 **Amends:** nothing in substance. ADR 0079 (Fork C), ADR 0197 (the occupation boundary, G0 and *Run gates*) and ADR 0201 (*What survives this ADR*) each get a dated amendment section for what this one changes in them.
+**Amended:** 2026-12-24 (#2365): a title or a degree over 200 characters is not read, by the dated section at the end.
 **Related:** [#2418](https://github.com/klasolsson81/jobbliggaren/issues/2418) · [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420) (the segmenter swap, residual (a) below) · #2367 (ADR 0201) · #2365 · #2417 · #2213 · #1060 β-1 · #2353 D8 · ADR 0040 · ADR 0074 · ADR 0079 · ADR 0180 · ADR 0193 D5 · ADR 0197 · ADR 0201 · AGENTS.md §5 · CLAUDE.md §9.6
 **Measured against:** base `d0c4e04de` (`origin/main`, the head bound of ADR 0201 is in), taxonomy version 30, a Testcontainers Postgres 18 seeded by `TaxonomySnapshotSeeder`, and the branch's working tree before its first commit, so no head commit is named. All readings are of 2026-12-15, and every CV, employer, school, role and degree in them is invented.
 
@@ -243,6 +244,22 @@ How a replay line is read across this change is ADR 0197's Amendment 2026-12-15 
 - **`Jobbliggaren.Api.IntegrationTests`, `OccupationDerivation/OccupationDerivationSourcesIntegrationTests`** (a real DOCX through the real extractor, segmenter and deriver over the seeded snapshot, asserted by concept id, invented fields): an employer name in Organization that alone reaches Frisörer proposes nothing, and the role's group is proposed and gets 5 years. There is no end-to-end pin of a swapped outcome: it would assert the defect #2420 removes.
 - **`Jobbliggaren.Architecture.Tests`, `OccupationDerivationSourcesBoundaryTests`** (Mono.Cecil): the production callers of `IOccupationCodeDeriver.DeriveManyAsync` are exactly `CvImportAnalysis` and `OccupationExperienceDeriver` (measured against the tree before the pin was written; the deriver's own `DeriveAsync` delegates to it on itself and not through the port, so it is not a caller), and each of them reads `OccupationDerivationSources.Of`. A third consumer with sources of its own fails by name.
 - **The comment at `IOccupationExperienceDeriver` and the docblock of `OccupationExperienceDeriverIntegrationTests`,** which said "Title + Organization", are corrected; a factually wrong comment is a defect (AGENTS.md §5, `Comments:`).
+
+## Amendment 2026-12-24 (#2365) — a title over 200 characters is not read
+
+**What changes.** `OccupationDerivationSources` gives nothing for a title or a degree that is longer than 200 characters after trimming (`MaxSourceLength`). The rule stands beside the cap of 40, in the one place that the import's union and the years pass both read, so it holds for both. A line that is left out takes no place among the 40.
+
+**Why.** The deriver compares every word of a title with every occupation name. D1 bounds how many titles it reads, but a line of a CV has no limit of its own, so the time followed the length of the line. Now both are bounded: at most 40 titles in the union, and at most 100 entries in the years pass (`MaxEntries` in the segmenter), each of at most 200 characters.
+
+**Why 200.** It is the longest role and the longest degree that a saved CV may have (`ResumeEntryBuildability`), and a test holds the two together. The longest occupation name or job title of the taxonomy has 70 characters, and the longest title that the layout corpus gives has 35.
+
+**Why it is not cut.** A cut could take away the word that decides. "Fritidsledare i församling" is never proposed (ADR 0197, Amendment 2026-12-24), and what a cut leaves of such a title could be an occupation that is.
+
+**What a user sees.** An entry whose title is that long gives no occupation proposal and no years. The entry itself is kept as before, and the user can still choose the occupation.
+
+**What was compared.** 12 432 titles, every name and job title of the taxonomy among them: none is over the limit, and none gets another proposal. In the layout corpus (43 cases, 315 titles) none is over it. Of the 270 generated CVs, 30 have one, and they are the 30 that are built to be hostile.
+
+**The boundary.** The fixture of D3 has a title and a degree on each side of the limit, and the source-policy digest has moved. That declares the occupation boundary (ADR 0197). ADR 0197's own bound, that a listed name is looked for in the first 200 characters of a title, is taken out of the code, because no title is longer any more. The one caller outside the policy, the derivation from the latest role of a saved CV (`DeriveOccupationCodesQuery`), takes at most 100 characters.
 
 ## References
 

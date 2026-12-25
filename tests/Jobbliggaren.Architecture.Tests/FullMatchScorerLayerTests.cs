@@ -64,7 +64,7 @@ public class FullMatchScorerLayerTests
     [Fact]
     public void FullMatchScore_carries_exactly_Fast_plus_the_three_F4_6_dimensions_no_total()
     {
-        // CTO Decision A (A2): FullMatchScore EMBEDS MatchScore (the four Fast
+        // CTO Decision A (A2): FullMatchScore EMBEDS MatchScore (the three Fast
         // dims) + exactly { SkillOverlap, MustHaveCoverage, NiceToHaveCoverage }.
         // NO top-level numeric total (Value/Score: 0-100) and NO extra/merged
         // dimension — a sneak-total or a keyword dim (deferred to F4-8/9) would
@@ -322,14 +322,14 @@ public class FullMatchScorerLayerTests
     }
 
     // ===============================================================
-    // 3. The F4-5 4-prop pin on MatchScore stays GREEN (A2 rör inte den frusna typen)
+    // 3. The Fast 3-prop pin on MatchScore stays GREEN (A2 rör inte den frusna typen)
     // ===============================================================
 
     [Fact]
-    public void MatchScore_still_carries_exactly_the_four_F4_5_dimensions()
+    public void MatchScore_still_carries_exactly_the_three_Fast_dimensions()
     {
         // Regression guard: A2 (compose, do not extend) must leave MatchScore at
-        // its frozen four props — the F4-5 pin (MatchScorerLayerTests) must stay
+        // its frozen three props — the Fast pin (MatchScorerLayerTests) must stay
         // GREEN. Asserted here too so a Full-mode change that wrongly widens
         // MatchScore fails in BOTH files.
         var score = typeof(Jobbliggaren.Application.Matching.Abstractions.MatchScore);
@@ -343,9 +343,9 @@ public class FullMatchScorerLayerTests
             .ToList();
 
         propNames.ShouldBe(
-            ["SsykOverlap", "TitleSimilarity", "RegionFit", "EmploymentFit"],
+            ["SsykOverlap", "RegionFit", "EmploymentFit"],
             ignoreOrder: true,
-            "MatchScore ska FÖRBLI exakt de fyra F4-5-dimensionerna — F4-6 (A2) " +
+            "MatchScore ska FÖRBLI exakt de tre Fast-dimensionerna — F4-6 (A2) " +
             "embeddar den, växer den inte. " +
             $"Faktiska: [{string.Join(", ", propNames)}].");
     }

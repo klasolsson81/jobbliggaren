@@ -7,6 +7,7 @@ using Jobbliggaren.Api.IntegrationTests.Taxonomy;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.DeriveOccupationCodes;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
@@ -74,24 +75,112 @@ public class ImportNeverProposedOccupationsTests(ApiFactory factory)
             .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
     }
 
-    // Every name the taxonomy files under the four groups, as the latest role. The deriver reads each one, or
-    // the row would prove nothing.
+    // Every name the taxonomy files under the four groups, as the latest role. No part of it answers in
+    // its place either.
     [Fact]
     public async Task No_name_of_a_religious_office_is_proposed()
     {
         var ct = TestContext.Current.CancellationToken;
-        var deriver = _factory.Services.GetRequiredService<IOccupationCodeDeriver>();
-        var handler = new DeriveOccupationCodesQueryHandler(deriver);
+        var handler = new DeriveOccupationCodesQueryHandler(_factory.Services.GetRequiredService<IOccupationCodeDeriver>());
         var names = (await OccupationNameOracle.LoadAsync()).Names.Where(n => Offices.Contains(n.GroupConceptId)).ToList();
         names.Select(n => n.GroupConceptId).Distinct().ShouldBe(Offices, ignoreOrder: true);
 
         foreach (var name in names)
         {
-            (await deriver.DeriveAsync(name.NameLabel, ct)).Candidates
-                .ShouldContain(c => c.OccupationGroupConceptId == name.GroupConceptId, name.NameLabel);
             (await handler.Handle(new DeriveOccupationCodesQuery(name.NameLabel), ct)).Candidates
-                .ShouldAllBe(c => !Offices.Contains(c.OccupationGroupConceptId), name.NameLabel);
+                .ShouldBeEmpty(name.NameLabel);
         }
+    }
+
+    // #2365, #2213: the taxonomy's words reach the same offices ("Domprost" is no occupation-name). The import
+    // stores the word it matched on in plain text, so a proposal would state the faith twice.
+    [Fact]
+    public async Task No_word_of_a_religious_office_is_proposed_and_both_searches_still_find_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var index = _factory.Services.GetRequiredService<OccupationNameIndex>();
+        var handler = new DeriveOccupationCodesQueryHandler(_factory.Services.GetRequiredService<IOccupationCodeDeriver>());
+        var words = (await index.GetAsync(ct)).Words.Values
+            .Where(w => w.Groups.Any(g => Offices.Contains(g.ConceptId)))
+            .ToList();
+        words.SelectMany(w => w.Groups).Select(g => g.ConceptId).Where(Offices.Contains).Distinct()
+            .ShouldBe(Offices, ignoreOrder: true);
+        words.Select(w => w.Word).ShouldContain("Domprost");
+
+        foreach (var word in words)
+        {
+            (await handler.Handle(new DeriveOccupationCodesQuery(word.Word), ct)).Candidates
+                .ShouldAllBe(c => !Offices.Contains(c.OccupationGroupConceptId), word.Word);
+        }
+
+        var client = await SignedInClientAsync(ct);
+        var id = await ImportAsync(client, ct, "Domprost — Exempelbolaget AB 2019 – 2024", "Lokalvårdare — Provfabriken AB 2012 – 2019");
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("Lokalvårdare");
+        stored.ShouldNotContain("Domprost");
+        Offices.ShouldAllBe(office => !stored.Contains(office));
+
+        (await ReadAsync(client, "/api/v1/job-ads/taxonomy/occupations/search?q=domprost", ct))
+            .GetRawText().ShouldContain(CongregationLeaders);
+        (await ReadAsync(client, "/api/v1/me/company-watch-criteria/occupation-divisions?q=domprost", ct))
+            .GetProperty("occupations").EnumerateArray()
+            .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(CongregationLeaders);
+    }
+
+    // Klas, 2026-12-24: nor is an occupation that places its holder in a congregation, a party or a union, or one that
+    // is usually described as building on the holder's own experience of mental ill-health. Three of the four are
+    // filed under ordinary groups, so the stored name is what would tell it.
+    [Fact]
+    public async Task A_listed_occupation_is_not_stored_and_both_searches_still_find_it()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await SignedInClientAsync(ct);
+
+        var id = await ImportAsync(
+            client, ct,
+            "Kyrkvaktmästare — Exempelbolaget AB 2021 – 2024",
+            "Riksdagsledamot — Exempelbolaget AB 2018 – 2021",
+            "Ombudsman — Exempelbolaget AB 2015 – 2018",
+            "Brukarspecialist — Exempelbolaget AB 2014 – 2015",
+            "Fordonsmontör — Provfabriken AB 2012 – 2014");
+
+        (await ReadAsync(client, $"/api/v1/resumes/parsed/{id}/occupations", ct)).EnumerateArray()
+            .Select(p => p.GetProperty("conceptId").GetString()).ShouldBe(["shkw_ojo_UL2"]);
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("shkw_ojo_UL2");
+        foreach (var (name, group) in new[]
+        {
+            ("Kyrkvaktmästare", "df9D_e6y_61z"), ("Riksdagsledamot", "qVHD_Hj5_PXh"), ("Ombudsman", "vPP6_rsw_dck"),
+            ("Brukarspecialist", "7fNG_sve_JWU"),
+        })
+        {
+            stored.ShouldNotContain(name);
+            stored.ShouldNotContain(group);
+            (await ReadAsync(client, $"/api/v1/saved-searches/derive?title={Uri.EscapeDataString(name)}", ct))
+                .GetProperty("candidates").GetArrayLength().ShouldBe(0, name);
+            (await ReadAsync(client, $"/api/v1/job-ads/taxonomy/occupations/search?q={Uri.EscapeDataString(name)}", ct))
+                .GetRawText().ShouldContain(group, customMessage: name);
+            (await ReadAsync(client, $"/api/v1/me/company-watch-criteria/occupation-divisions?q={Uri.EscapeDataString(name)}", ct))
+                .GetProperty("occupations").EnumerateArray()
+                .Select(o => o.GetProperty("occupationGroupConceptId").GetString()).ShouldContain(group, name);
+        }
+    }
+
+    // The group stays open to its other titles, and the stored proposal cites the one the CV may be read by.
+    [Fact]
+    public async Task Another_title_in_the_group_of_brukarspecialist_still_gives_the_group()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var client = await SignedInClientAsync(ct);
+
+        var id = await ImportAsync(
+            client, ct, "Brukarspecialist — Exempelbolaget AB 2021 – 2024", "Mentalskötare — Provfabriken AB 2015 – 2021");
+
+        (await ReadAsync(client, $"/api/v1/resumes/parsed/{id}/occupations", ct)).EnumerateArray()
+            .Select(p => p.GetProperty("conceptId").GetString()).ShouldBe(["7fNG_sve_JWU"]);
+        var stored = await ReadStoredOccupationProposalsAsync(id, ct);
+        stored.ShouldContain("Mentalskötare");
+        stored.ShouldNotContain("Brukarspecialist");
     }
 
     private async Task<HttpClient> SignedInClientAsync(CancellationToken ct)

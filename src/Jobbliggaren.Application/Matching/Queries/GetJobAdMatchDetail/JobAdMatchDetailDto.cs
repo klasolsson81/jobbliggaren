@@ -8,8 +8,8 @@ namespace Jobbliggaren.Application.Matching.Queries.GetJobAdMatchDetail;
 /// Amendment (b) §5; ADR 0053 Beslut 5 amendment). Category-primary, explainable by design:
 /// the named <see cref="MatchGrade"/> (nullable — <c>null</c> when the ad earns no positive
 /// tag, e.g. the user's stated occupation does not match this ad) plus a per-dimension row
-/// for each of the seven match dimensions, each carrying its verdict + matched/missing
-/// evidence. Title carries lexemes, employment carries catalogue codes, register rows pair
+/// for each of the six match dimensions, each carrying its verdict + matched/missing
+/// evidence. Employment carries catalogue codes, register rows pair
 /// ids with nullable labels, and skill/requirement rows retain display arrays beside grouped
 /// concept evidence. No raw CV prose or numeric score reaches the detail wire.
 /// <para>
@@ -24,8 +24,6 @@ namespace Jobbliggaren.Application.Matching.Queries.GetJobAdMatchDetail;
 /// or <c>null</c> when the ad earns no positive tag (occupation/SSYK not a Match — the gate).
 /// The modal renders the breakdown either way.</param>
 /// <param name="SsykOverlap">The occupation-group dimension row.</param>
-/// <param name="TitleSimilarity">The evidence-only comparison against the primary CV's latest role;
-/// NotAssessed when that role is unavailable. It never affects the grade.</param>
 /// <param name="RegionFit">The region dimension row.</param>
 /// <param name="EmploymentFit">The employment-type dimension row.</param>
 /// <param name="SkillOverlap">The confirmed-skill ∩ ad-skill coverage row (drives the golden grade).</param>
@@ -34,7 +32,6 @@ namespace Jobbliggaren.Application.Matching.Queries.GetJobAdMatchDetail;
 public sealed record JobAdMatchDetailDto(
     MatchGrade? Grade,
     MatchRegisterDimensionDetailDto SsykOverlap,
-    MatchDimensionDetailDto TitleSimilarity,
     MatchRegisterDimensionDetailDto RegionFit,
     MatchCodedDimensionDetailDto EmploymentFit,
     MatchSkillDimensionDetailDto SkillOverlap,
@@ -42,27 +39,17 @@ public sealed record JobAdMatchDetailDto(
     MatchSkillDimensionDetailDto NiceToHaveCoverage);
 
 /// <summary>
-/// One dimension's modal row: its <see cref="MatchDimensionVerdict"/> plus the
-/// matched/missing evidence strings (Display labels / shared title lexemes — never raw CV
-/// text, never an opaque number). A 1:1 wire mirror of the Application-side <see cref="MatchDimension"/>, minus
-/// nothing and plus nothing — there is deliberately no numeric score on a row (Goodhart).
-/// </summary>
-public sealed record MatchDimensionDetailDto(
-    MatchDimensionVerdict Verdict,
-    IReadOnlyList<string> Matched,
-    IReadOnlyList<string> Missing);
-
-/// <summary>
-/// The same row for a dimension whose evidence is CODED rather than named: employment type
-/// (klass 2). It carries concept ids, and the client resolves each to locale copy.
+/// One dimension's modal row for a dimension whose evidence is CODED rather than named:
+/// employment type (klass 2). It carries its <see cref="MatchDimensionVerdict"/> plus concept
+/// ids, and the client resolves each to locale copy. There is deliberately no numeric score
+/// on a row (Goodhart).
 /// </summary>
 /// <remarks>
 /// <para>
-/// A separate type rather than concept ids inside <see cref="MatchDimensionDetailDto"/>,
-/// whose <see cref="MatchDimensionDetailDto.Matched"/> is documented as display labels.
-/// The title and skill dimensions carry display text; letting one of them mean something
-/// else would make that type lie, and would push per-property knowledge onto the client that
-/// this layer owns (CTO 2026-08-28).
+/// A separate type rather than concept ids inside <see cref="MatchSkillDimensionDetailDto"/>,
+/// whose <see cref="MatchSkillDimensionDetailDto.Matched"/> carries display labels.
+/// Letting that list mean something else for one dimension would make the type lie, and
+/// would push per-property knowledge onto the client that this layer owns (CTO 2026-08-28).
 /// </para>
 /// <para>
 /// Employment type is the only coded dimension: <c>SsykOverlap</c> and <c>RegionFit</c> name
@@ -88,9 +75,8 @@ public sealed record MatchCodedDimensionDetailDto(
 /// </summary>
 /// <remarks>
 /// <para>
-/// A dedicated register row rather than a widened <see cref="MatchDimensionDetailDto"/> (#1598):
-/// <c>TitleSimilarity</c> carries Snowball stems without concept identity. The skill dimensions
-/// now have their own paired evidence type (#1864). It is the same argument that made
+/// A dedicated register row rather than a widened display-label row (#1598). The skill
+/// dimensions have their own paired evidence type (#1864). It is the same argument that made
 /// <see cref="MatchCodedDimensionDetailDto"/> its own type (CTO 2026-08-28), applied to a third
 /// evidence provenance.
 /// </para>

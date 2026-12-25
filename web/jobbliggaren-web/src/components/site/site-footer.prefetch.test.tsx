@@ -21,18 +21,22 @@ vi.mock("next/link", () => ({
 }));
 
 describe("SiteFooter prefetch (ADR 0176 F10, F15)", () => {
-  it("links the catalogue with a plain anchor, a document load that never prefetches", () => {
+  it.each([
+    ["Lediga jobb", "/lediga-jobb"],
+    ["Jobbmarknaden i siffror", "/insikter"],
+  ])("links %s, read per request, with a plain anchor: a document load that never prefetches", (name, href) => {
     render(<SiteFooter />);
 
-    const catalogue = screen.getByRole("link", { name: "Lediga jobb" });
-    expect(catalogue).toHaveAttribute("href", "/lediga-jobb");
-    expect(catalogue).not.toHaveAttribute("data-prefetch");
+    const link = screen.getByRole("link", { name });
+    expect(link).toHaveAttribute("href", href);
+    expect(link).not.toHaveAttribute("data-prefetch");
   });
 
   it("leaves every other footer link on Next's default", () => {
     render(<SiteFooter />);
 
-    for (const link of screen.getAllByRole("link").filter((l) => l.getAttribute("href") !== "/lediga-jobb")) {
+    const plain = ["/lediga-jobb", "/insikter"];
+    for (const link of screen.getAllByRole("link").filter((l) => !plain.includes(l.getAttribute("href") ?? ""))) {
       expect(link).toHaveAttribute("data-prefetch", "default");
     }
   });

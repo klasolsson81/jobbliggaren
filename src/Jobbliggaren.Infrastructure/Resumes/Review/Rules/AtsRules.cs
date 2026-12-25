@@ -20,6 +20,8 @@ internal sealed class D1FileFormatRule : ICriterionRule
 {
     public string CriterionId => "D1";
 
+    public bool ReadsText => false;
+
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
         var category = context.Criterion.Category;
@@ -88,7 +90,7 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
 
 /// <summary>
 /// D3 Standardtypsnitt (High, AtsOnly) — the CV's body text uses a standard, ATS-safe font at a
-/// readable size (Fas 4b #891, ADR 0108). Reads the font runs the <c>ICvLayoutAnalyzer</c>
+/// readable size (Fas 4b #891, ADR 0108). Reads the font runs the <c>ICvFileReader</c>
 /// collected at import; the "body = the modal size by letter count" definition and the allowlist
 /// match are assessment POLICY and live HERE (never baked into the import artifact, so the
 /// definition stays revisable at review time). The posture is TERMINAL as of #957 (ADR 0108
@@ -107,6 +109,8 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
 internal sealed class D3StandardFontRule : ICriterionRule
 {
     public string CriterionId => "D3";
+
+    public bool ReadsText => false;
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {
@@ -202,6 +206,8 @@ internal sealed class D3StandardFontRule : ICriterionRule
 internal sealed class D9FileSizeRule : ICriterionRule
 {
     public string CriterionId => "D9";
+
+    public bool ReadsText => false;
 
     public CvCriterionVerdict Evaluate(CriterionEvaluationContext context)
     {

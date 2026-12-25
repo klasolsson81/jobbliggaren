@@ -59,6 +59,22 @@ describe("CvCriterionRow", () => {
     expect(Array.from(item?.children ?? []).map((el) => el.tagName)).toEqual(["P", "BLOCKQUOTE"]);
   });
 
+  it("shows one note above every quoted word when a verdict cites several (#2099)", () => {
+    const word = (quote: string, note: string | null) =>
+      ({ kind: "TextSpan", start: 0, length: quote.length, quote, note, observation: null, isExcerpt: false }) as const;
+    renderRow({
+      verdict: verdict({
+        verdict: "Warn",
+        evidence: [word("erfarehet", "2 möjliga stavfel."), word("utvekling", null)],
+      }),
+    });
+    const items = Array.from(document.querySelectorAll(".jp-cvledger__evidence-item"));
+    expect(items.map((item) => Array.from(item.children).map((el) => el.textContent))).toEqual([
+      ["2 möjliga stavfel.", "erfarehet"],
+      ["utvekling"],
+    ]);
+  });
+
   it("shows a structural observation as the diagnosis", () => {
     renderRow({
       verdict: verdict({
@@ -82,7 +98,7 @@ describe("CvCriterionRow", () => {
   });
 
   // #2083: the reason group's tag. For TextOnly and RequiresJobAd every reason is one sentence that
-  // only repeats the tag, so the tag stands alone; the other two kinds keep the reason, which says
+  // only repeats the tag, so the tag stands alone; the other kinds keep the reason, which says
   // what is missing.
   it.each([
     ["TextOnly", "Gäller filen, inte texten", "Det här gäller filen, inte texten i ditt CV."],
@@ -98,6 +114,7 @@ describe("CvCriterionRow", () => {
   it.each([
     ["InsufficientData", "För lite underlag i CV:t", "Perioderna kunde inte tolkas till datum."],
     ["NotInVersion", "Ingår inte i den här versionen", "Vi bedömer inte karriärutveckling i den här versionen."],
+    ["BeyondLimit", "Mer än vi kan granska", "CV:t är längre än 50\u00a0000 tecken."],
   ] as const)("Ej bedömt of kind %s shows the tag, then the reason", (kind, tag, reason) => {
     renderRow({
       verdict: verdict({ verdict: "NotAssessed", evidence: [], notAssessedReason: reason, notAssessedKind: kind }),

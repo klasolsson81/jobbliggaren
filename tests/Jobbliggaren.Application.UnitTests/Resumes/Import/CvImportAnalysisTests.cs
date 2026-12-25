@@ -18,7 +18,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 // replay's classifier) does not test the extraction a second time.
 public class CvImportAnalysisTests
 {
-    private readonly ICvTextExtractor _extractor = Substitute.For<ICvTextExtractor>();
+    private readonly ICvFileReader _reader = Substitute.For<ICvFileReader>();
     private readonly IResumeSegmenter _segmenter = Substitute.For<IResumeSegmenter>();
     private readonly IOccupationCodeDeriver _deriver = Substitute.For<IOccupationCodeDeriver>();
 
@@ -38,6 +38,7 @@ public class CvImportAnalysisTests
     [Theory]
     [InlineData(CvExtractionStatus.NoTextLayer)]
     [InlineData(CvExtractionStatus.Empty)]
+    [InlineData(CvExtractionStatus.TooDemanding)]
     public async Task AnExtractionWithoutText_IsNotSegmented(CvExtractionStatus status)
     {
         Extracts(new CvExtractionResult(string.Empty, status, string.Empty, string.Empty));
@@ -74,12 +75,12 @@ public class CvImportAnalysisTests
     }
 
     private void Extracts(CvExtractionResult extraction) =>
-        _extractor.Extract(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(extraction);
+        _reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<CvFileReading>(new CvFileReading(extraction, CvLayoutMetrics.NotApplicable(1))));
 
     private ValueTask<CvImportAnalysisResult> AnalyzeAsync() =>
         new CvImportAnalysis(
-                _extractor, _segmenter, _deriver, Substitute.For<ISkillResolver>(),
+                _reader, _segmenter, _deriver, Substitute.For<ISkillResolver>(),
                 NeverProposedSkillConceptsLoader.Load(), CvParsingLexiconFixture.Port())
             .AnalyzeAsync(new byte[] { 1 }, CvFileKind.Pdf, CancellationToken.None);
 }

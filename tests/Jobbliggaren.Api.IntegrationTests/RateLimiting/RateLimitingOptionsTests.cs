@@ -120,6 +120,17 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_InsightsPublicRead_Is60Per60sIn6Segments()
+    {
+        // ADR 0212 — the public job market figures and their CSV files, IP-partitioned TokenBucket.
+        var sut = new RateLimitingOptions();
+
+        sut.InsightsPublicRead.PermitLimit.ShouldBe(60);
+        sut.InsightsPublicRead.WindowSeconds.ShouldBe(60);
+        sut.InsightsPublicRead.SegmentsPerWindow.ShouldBe(6);
+    }
+
+    [Fact]
     public void Defaults_PublicJobAdJuniorItBulkhead_Is8InFlight_WithNoQueue()
     {
         // #2297 — the open junior IT list's route bulkhead, senior-cto-advisor's size; the member carries the derivation.
@@ -362,6 +373,18 @@ public class RateLimitingOptionsTests
     }
 
     [Fact]
+    public void Defaults_ResumeReview_Is40Per60s_TighterThanMeListRead_AndAboveMeWrite()
+    {
+        var sut = new RateLimitingOptions();
+
+        sut.ResumeReview.PermitLimit.ShouldBe(40);
+        sut.ResumeReview.WindowSeconds.ShouldBe(60);
+        sut.ResumeReview.PermitLimit.ShouldBeLessThan(sut.MeListRead.PermitLimit);
+        sut.ResumeReview.PermitLimit.ShouldBeGreaterThan(sut.MeWrite.PermitLimit,
+            "each finding the user marks is one MeWrite and one new review");
+    }
+
+    [Fact]
     public void Defaults_CompanyBrowse_Is15Per60s()
     {
         // #560 PR-3 (CTO Fork G4, riktvärde 2026-07-16) — the heaviest read in the house (1.17M-row
@@ -592,6 +615,7 @@ public class RateLimitingOptionsTests
         RateLimitingExtensions.ConsentWritePolicy.ShouldBe("consent-write");
         RateLimitingExtensions.ResumeImportPolicy.ShouldBe("resume-import");
         RateLimitingExtensions.ResumeRenderPolicy.ShouldBe("resume-render");
+        RateLimitingExtensions.ResumeReviewPolicy.ShouldBe("resume-review");
         // #1681 part 2 — the criteria list's own key. Drift between this constant and the endpoint's
         // .RequireRateLimiting(...) is a silent rate-limit bypass, which on THIS route means a
         // ~380 ms worst-case read with no bucket at all.

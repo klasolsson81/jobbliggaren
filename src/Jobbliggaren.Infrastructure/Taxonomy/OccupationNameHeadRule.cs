@@ -33,9 +33,32 @@ internal sealed class OccupationNameHeadRule
     /// text before its first qualifier opener, trimmed. An alternative with no text before its qualifier
     /// gives no head.
     /// </summary>
-    internal IReadOnlyList<string> HeadsOf(string label)
+    internal IReadOnlyList<string> HeadsOf(string label) =>
+        [.. AlternativesOf(label).Select(HeadOf).Where(head => head.Length > 0)];
+
+    /// <summary>
+    /// <paramref name="label"/> without the alternatives that say an occupation <paramref name="leftOut"/>
+    /// answers true for, or null where none is left. An alternative says the longest known name it is, or
+    /// begins with before a qualifier: "Handläggare, intresseorganisation, vikarie" says "Handläggare,
+    /// intresseorganisation", and "Organisationschef, kommun" says itself and not "Organisationschef".
+    /// </summary>
+    /// <param name="label">The text to read.</param>
+    /// <param name="leftOut">Whether a name is left out, or null for what is no known name.</param>
+    internal string? WithoutAlternatives(string label, Func<string, bool?> leftOut)
     {
-        var heads = new List<string>();
+        var alternatives = AlternativesOf(label);
+        var rest = alternatives
+            .Where(alternative => UpToEachQualifier(alternative).Select(leftOut).FirstOrDefault(known => known is not null) is not true)
+            .ToList();
+        if (rest.Count == alternatives.Count)
+            return label;
+
+        return rest.Count == 0 ? null : string.Join(_alternativeSeparator, rest);
+    }
+
+    private List<string> AlternativesOf(string label)
+    {
+        var alternatives = new List<string>();
         var alternativeStart = 0;
         var searchFrom = 0;
 
@@ -56,15 +79,32 @@ internal sealed class OccupationNameHeadRule
                 continue;
             }
 
-            AddHead(heads, label.AsSpan(alternativeStart, separatorAt - alternativeStart));
+            alternatives.Add(label[alternativeStart..separatorAt]);
             alternativeStart = afterSeparator;
         }
 
-        AddHead(heads, label.AsSpan(alternativeStart));
-        return heads;
+        alternatives.Add(label[alternativeStart..]);
+        return alternatives;
     }
 
-    private void AddHead(List<string> heads, ReadOnlySpan<char> alternative)
+    // Longest first: the whole alternative, and then what stands before each qualifier in it.
+    private IEnumerable<string> UpToEachQualifier(string alternative)
+    {
+        var ends = new SortedSet<int> { alternative.Length };
+        foreach (var opener in _qualifierOpeners)
+        {
+            for (var at = alternative.IndexOf(opener, StringComparison.Ordinal);
+                at >= 0;
+                at = alternative.IndexOf(opener, at + opener.Length, StringComparison.Ordinal))
+            {
+                ends.Add(at);
+            }
+        }
+
+        return ends.Reverse().Select(end => alternative[..end].Trim());
+    }
+
+    private string HeadOf(string alternative)
     {
         var headLength = alternative.Length;
         foreach (var opener in _qualifierOpeners)
@@ -74,8 +114,6 @@ internal sealed class OccupationNameHeadRule
                 headLength = openerAt;
         }
 
-        var head = alternative[..headLength].Trim();
-        if (!head.IsEmpty)
-            heads.Add(head.ToString());
+        return alternative[..headLength].Trim();
     }
 }

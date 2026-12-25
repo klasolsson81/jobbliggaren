@@ -280,7 +280,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
             belowGoodFor is null ? null : BelowGood);
 
     private static readonly FullCandidateMatchProfile Assessable =
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
 #pragma warning disable CA2012
     private static IMatchProfileBuilder BelowGoodFor(Guid userId, IMatchProfileBuilder real)

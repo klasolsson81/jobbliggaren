@@ -1,5 +1,4 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
-using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.Common.Exceptions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
@@ -7,7 +6,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -23,12 +21,11 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// seeded JobAd whose <c>extracted_terms</c> jsonb VO drives the STORED generated
 /// <c>extracted_lexemes</c> GIN column, on real Postgres (Testcontainers, ALDRIG
 /// EF-InMemory — the generated column + jsonb overlap only exist on the real
-/// engine) + the real Swedish Snowball <c>ITextAnalyzer</c> for the embedded Fast
-/// title dimension. Mirrors MatchScorerIntegrationTests (the F4-5 sibling) and
+/// engine). Mirrors MatchScorerIntegrationTests (the F4-5 sibling) and
 /// JobAdExtractedTermsPersistenceTests (the extracted_terms round-trip).
 ///
 /// Per-dimension semantics for the three NEW dims (CTO Decision D/E — set-emptiness
-/// only, NO ratio/Jaccard threshold; parity F4-5 ScoreTitle):
+/// only, NO ratio/Jaccard threshold):
 ///   • SkillOverlap: ad terms where Kind==Skill (Lexeme==ConceptId, Display=label)
 ///     vs profile.CvSkillConceptIds. Matched/Missing = Display labels of ad skills
 ///     whose ConceptId ∈ / ∉ the CV set. Match (all ad skills covered) / Partial
@@ -86,8 +83,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return (scope, new MatchScorer(db, analyzer));
+        return (scope, new MatchScorer(db));
     }
 
     // Builds a Skill ExtractedTerm (Lexeme == ConceptId; Source must be Title or
@@ -291,7 +287,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             "Titel", ExactGroup, regionConceptId: AdWrongRegion, employmentTypeConceptId: null,
             terms: null, ct, remote: adIsRemote);
         var profile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Titel", [ExactGroup], [], [], []) { PreferredRemote = true },
+            new CandidateMatchProfile([ExactGroup], [], [], []) { PreferredRemote = true },
             []);
 
         var (scope, scorer) = NewScorer();
@@ -319,7 +315,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             "Titel", ExactGroup, regionConceptId: AdWrongRegion, employmentTypeConceptId: null,
             terms: null, ct, remote: false);
         var profile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Titel", [ExactGroup], [], [], []), []);
+            new CandidateMatchProfile([ExactGroup], [], [], []), []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -379,12 +375,11 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
     }
 
     // A FullCandidateMatchProfile with a minimal embedded Fast profile (only the
-    // CV-side skill ids vary for the new dims). Title/ssyk/region/employment empty
+    // CV-side skill ids vary for the new dims). Ssyk/region/employment empty
     // so the Fast dims read NotAssessed and do not interfere with new-dim asserts.
     private static FullCandidateMatchProfile FullProfile(params string[] cvSkillConceptIds) =>
         new(
             Fast: new CandidateMatchProfile(
-                Title: "Titel",
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],
@@ -405,7 +400,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
         params string[] cvSkillConceptIds) =>
         new(
             Fast: new CandidateMatchProfile(
-                Title: "Titel",
                 SsykGroupConceptIds: [ExactGroup, BothGroup],
                 PreferredRegionConceptIds: preferredRegions ?? [],
                 PreferredEmploymentTypeConceptIds: preferredEmployments ?? [],
@@ -1052,7 +1046,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
 
     // =================================================================
     // Embedded Fast — ScoreFullAsync(...).Fast equals ScoreAsync(...) for the
-    // same ad + Fast profile (regression: the four Fast dims keep working)
+    // same ad + Fast profile (regression: the three Fast dims keep working)
     // =================================================================
 
     [Fact]
@@ -1067,7 +1061,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             "Utvecklare arkitekt", adGroup, adRegion, adEmployment, terms, ct);
 
         var fast = new CandidateMatchProfile(
-            Title: "Arkitekt utvecklare",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [adRegion],
             PreferredEmploymentTypeConceptIds: [adEmployment],
@@ -1080,9 +1073,8 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
         var fastScore = await scorer.ScoreAsync(jobAdId, fast, ct);
         var fullScore = (await scorer.ScoreFullAsync(jobAdId, full, ct)).Score;
 
-        // The four Fast dims must be identical (verdicts + ordered evidence lists).
+        // The three Fast dims must be identical (verdicts + ordered evidence lists).
         AssertSameDimension(fastScore.SsykOverlap, fullScore.Fast.SsykOverlap);
-        AssertSameDimension(fastScore.TitleSimilarity, fullScore.Fast.TitleSimilarity);
         AssertSameDimension(fastScore.RegionFit, fullScore.Fast.RegionFit);
         AssertSameDimension(fastScore.EmploymentFit, fullScore.Fast.EmploymentFit);
 
@@ -1111,7 +1103,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             municipalityConceptId: prefMunicipality);
 
         var fast = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1143,7 +1134,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             municipalityConceptId: adMunicipality);
 
         var fast = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [],
             PreferredRegionConceptIds: [$"reg-{Guid.NewGuid():N}"[..12]],
             PreferredEmploymentTypeConceptIds: [],
@@ -1186,7 +1176,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
             "Titel", adGroup, null, null, terms: null, ct, municipalityConceptId: null);
 
         var fast = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [adRegion],
             PreferredEmploymentTypeConceptIds: [$"emp-{Guid.NewGuid():N}"[..12]],
@@ -1411,7 +1400,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
                 AssertSameDimension(first.MustHaveCoverage, second.MustHaveCoverage);
                 AssertSameDimension(first.NiceToHaveCoverage, second.NiceToHaveCoverage);
                 AssertSameDimension(first.Fast.SsykOverlap, second.Fast.SsykOverlap);
-                AssertSameDimension(first.Fast.TitleSimilarity, second.Fast.TitleSimilarity);
                 AssertSameDimension(first.Fast.RegionFit, second.Fast.RegionFit);
                 AssertSameDimension(first.Fast.EmploymentFit, second.Fast.EmploymentFit);
             }
@@ -1591,7 +1579,6 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync("Titel", ExactGroup, null, null, terms: null, ct);
         var exactOnly = new FullCandidateMatchProfile(
             Fast: new CandidateMatchProfile(
-                Title: "Titel",
                 SsykGroupConceptIds: [ExactGroup],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],
@@ -1638,7 +1625,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
         await ArchiveAsync(archived, ct);
 
         var profile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Systemutvecklare", [grp], [reg], [], []),
+            new CandidateMatchProfile([grp], [reg], [], []),
             CvSkillConceptIds: [CSharpConceptId]);
 
         var (scope, scorer) = NewScorer();
@@ -1687,7 +1674,7 @@ public class FullMatchScorerIntegrationTests(ApiFactory factory)
         await EraseAsync(erased, ct);
 
         var profile = new FullCandidateMatchProfile(
-            new CandidateMatchProfile("Systemutvecklare", [grp], [reg], [], []),
+            new CandidateMatchProfile([grp], [reg], [], []),
             CvSkillConceptIds: [CSharpConceptId]);
 
         var (scope, scorer) = NewScorer();

@@ -6,7 +6,7 @@ using Jobbliggaren.Application.KnowledgeBank.Abstractions;
 namespace Jobbliggaren.Infrastructure.KnowledgeBank;
 
 /// <summary>
-/// Loads the committed, versioned CV-quality rubric (<c>rubric.v2.3.0.json</c>)
+/// Loads the committed, versioned CV-quality rubric (<c>rubric.v2.5.0.json</c>)
 /// embedded in this assembly (F4-7, BUILD §8.1/§8.6, research §2). Deserialises the
 /// Swedish-token <see cref="RubricFile"/> DTO and maps it to the English-enum
 /// <see cref="Rubric"/> contract — no <c>*File</c> type, no Swedish token, no
@@ -23,9 +23,9 @@ internal static class RubricLoader
 {
     // The SAME LogicalName the csproj declares for the embedded resource.
     private const string ResourceName =
-        "Jobbliggaren.Infrastructure.KnowledgeBank.rubric.v2.3.0.json";
+        "Jobbliggaren.Infrastructure.KnowledgeBank.rubric.v2.5.0.json";
 
-    /// <summary>Loads the committed rubric asset (currently <c>rubric.v2.3.0.json</c>) from
+    /// <summary>Loads the committed rubric asset (currently <c>rubric.v2.5.0.json</c>) from
     /// the embedded resource.</summary>
     internal static Rubric Load()
     {
@@ -90,6 +90,7 @@ internal static class RubricLoader
         ValidateProfileSignalNullability(c.Id, profile,
             c.AtsPassSignal, c.AtsFailSignal, c.VisualPassSignal, c.VisualFailSignal);
         ValidateThresholdValues(c.Id, c.Thresholds);
+        ValidateExemptTerms(c.Id, c.ExemptTerms);
         var notAssessedKind = KnowledgeBankTokens.NotAssessedReasonKind(c.NotAssessedKind);
         ValidateNotAssessedKindHasReason(c.Id, notAssessedKind, c.NotAssessedReason);
 
@@ -108,7 +109,27 @@ internal static class RubricLoader
             c.Thresholds,
             c.StyleOnly,
             notAssessedKind,
-            c.PassCriterion);
+            c.PassCriterion,
+            c.ExemptTerms);
+    }
+
+    // An empty list, a blank term or the same term twice is an authoring mistake: the rule would
+    // exempt nothing, or the list would not be what its author read.
+    private static void ValidateExemptTerms(string id, List<string>? terms)
+    {
+        if (terms is null)
+        {
+            return;
+        }
+
+        if (terms.Count == 0
+            || terms.Any(t => string.IsNullOrWhiteSpace(t) || t != t.Trim())
+            || terms.Distinct(StringComparer.Ordinal).Count() != terms.Count)
+        {
+            throw new InvalidOperationException(
+                $"Kriterium '{id}': exemptTerms är ogiltig " +
+                "(kräver minst en term, inga tomma eller omgivna av blanksteg, inga dubbletter, fail-loud).");
+        }
     }
 
     // A kind classifies a reason, so a kind without one is an authoring mistake. The reverse — a
@@ -289,5 +310,7 @@ internal sealed record RubricFile
         // #2083: the reason's class (a token, mapped in KnowledgeBankTokens) and the "Godkänns när"
         // clause. Nullable + defaulted = N-1 tolerance.
         [property: JsonPropertyName("notAssessedKind")] string? NotAssessedKind = null,
-        [property: JsonPropertyName("passCriterion")] string? PassCriterion = null);
+        [property: JsonPropertyName("passCriterion")] string? PassCriterion = null,
+        // Terms the criterion's rule leaves out of its count (#2466). Nullable: only C6 carries it.
+        [property: JsonPropertyName("exemptTerms")] List<string>? ExemptTerms = null);
 }

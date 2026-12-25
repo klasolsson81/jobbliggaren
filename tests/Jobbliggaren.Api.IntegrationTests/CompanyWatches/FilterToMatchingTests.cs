@@ -6,7 +6,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -74,7 +73,7 @@ public class FilterToMatchingTests(ApiFactory factory)
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var scorer = new MatchScorer(db, new LocalTextAnalyzer(new SnowballStemmer()));
+        var scorer = new MatchScorer(db);
         return (scope, scorer);
     }
 
@@ -83,7 +82,6 @@ public class FilterToMatchingTests(ApiFactory factory)
     private static FullCandidateMatchProfile Profile(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -99,7 +97,6 @@ public class FilterToMatchingTests(ApiFactory factory)
     private static FullCandidateMatchProfile ProfileWithRelated(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -332,7 +329,6 @@ public class FilterToMatchingTests(ApiFactory factory)
 
         var profile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: ortStated ? [PrefRegion] : [],
                 PreferredEmploymentTypeConceptIds: employmentStated ? [PrefEmployment] : [],
@@ -413,7 +409,6 @@ public class FilterToMatchingTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var emptySsykProfile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],

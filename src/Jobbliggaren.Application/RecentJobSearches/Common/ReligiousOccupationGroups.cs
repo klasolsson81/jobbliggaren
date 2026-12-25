@@ -13,7 +13,8 @@ namespace Jobbliggaren.Application.RecentJobSearches.Common;
 /// The membership is senior-cto-advisor's, under the reach Klas delegated on 2026-10-25: these four are the
 /// only religion-specific groups in JobTech's taxonomy, and names filed elsewhere are left out because each
 /// means a job in a religious organisation or building, not a religious office. Those are not guarded and
-/// not assessed; the ruling does not say they are outside Art. 9.
+/// not assessed; the ruling does not say they are outside Art. 9. A CV proposes none of them either
+/// (<see cref="JobAds.Abstractions.NeverProposedOccupations"/>, #2365).
 /// </para>
 /// <para>
 /// The names under these groups are never listed here. They are derived at load from the occupation-name

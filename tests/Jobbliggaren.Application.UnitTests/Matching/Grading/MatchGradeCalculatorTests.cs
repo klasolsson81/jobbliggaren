@@ -24,7 +24,6 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Grading;
 /// län-only containment arm and the Distans-only ort are the <c>NotAssessed</c> that neither confirm
 /// nor contradict.</item>
 /// </list>
-/// <see cref="MatchScore.TitleSimilarity"/> is NOT consulted — proven below.
 /// </para>
 /// <para>
 /// The FULL ladder under test (<see cref="MatchGradeCalculator.Grade(FullMatchScore, MatchDimensionCauses, bool)"/>)
@@ -61,18 +60,16 @@ public class MatchGradeCalculatorTests
 {
     // ---------------------------------------------------------------
     // Small MatchScore factory: only the three verdicts the ladder reads
-    // (SsykOverlap, RegionFit, EmploymentFit) plus a controllable Title verdict.
+    // (SsykOverlap, RegionFit, EmploymentFit).
     // Matched/Missing are irrelevant to Grade() so we leave them empty — the
     // calculator reads Verdict only.
     // ---------------------------------------------------------------
     private static MatchScore Score(
         MatchDimensionVerdict ssyk,
         MatchDimensionVerdict region,
-        MatchDimensionVerdict employment,
-        MatchDimensionVerdict title = MatchDimensionVerdict.NotAssessed) =>
+        MatchDimensionVerdict employment) =>
         new(
             SsykOverlap: Dim(ssyk),
-            TitleSimilarity: Dim(title),
             RegionFit: Dim(region),
             EmploymentFit: Dim(employment));
 
@@ -375,30 +372,6 @@ public class MatchGradeCalculatorTests
             employment: MatchDimensionVerdict.Match);
 
         GradeAsScored(score).ShouldBe(MatchGrade.Good);
-    }
-
-    // =================================================================
-    // TitleSimilarity is NOT consulted — the grade is invariant to the title verdict
-    // =================================================================
-
-    [Theory]
-    [InlineData(MatchDimensionVerdict.Match)]
-    [InlineData(MatchDimensionVerdict.Partial)]
-    [InlineData(MatchDimensionVerdict.NoMatch)]
-    [InlineData(MatchDimensionVerdict.NotAssessed)]
-    public void Grade_ShouldIgnoreTitleSimilarity_WhenComputingGrade(
-        MatchDimensionVerdict titleVerdict)
-    {
-        // Same occupation + secondaries, varying only the title verdict → same grade.
-        // (On the preference path Title is always NotAssessed; this proves a title
-        // signal could never alter the ladder, so the contract is honest.)
-        var score = Score(
-            ssyk: MatchDimensionVerdict.Match,
-            region: MatchDimensionVerdict.Match,
-            employment: MatchDimensionVerdict.NotAssessed,
-            title: titleVerdict);
-
-        GradeAsScored(score).ShouldBe(MatchGrade.Strong);
     }
 
     // =================================================================
@@ -1711,7 +1684,6 @@ public class MatchGradeCalculatorTests
     private static void AssertFastEquivalent(MatchScore actual, MatchScore expected)
     {
         AssertDimEquivalent(actual.SsykOverlap, expected.SsykOverlap);
-        AssertDimEquivalent(actual.TitleSimilarity, expected.TitleSimilarity);
         AssertDimEquivalent(actual.RegionFit, expected.RegionFit);
         AssertDimEquivalent(actual.EmploymentFit, expected.EmploymentFit);
     }
@@ -1732,7 +1704,6 @@ public class MatchGradeCalculatorTests
         var cv = cvSkills.ToHashSet(StringComparer.Ordinal);
         var fast = new MatchScore(
             SsykOverlap: Dim(MatchDimensionVerdict.Match),
-            TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
             RegionFit: Dim(MatchDimensionVerdict.Match),
             EmploymentFit: Dim(MatchDimensionVerdict.Match));
 

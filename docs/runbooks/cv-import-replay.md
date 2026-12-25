@@ -97,7 +97,8 @@ membership is the digest pinned in `NeverProposedSkillConceptsArtefactTests.TheM
 at each commit and never from the box. A commit with no artefact counts as a different membership. The 2026-12-06 line
 (`584d0d3a0`) has none, so it is the last line of the unfiltered instrument, and the first line after it is the first of the
 filtered one. "The previous line" is always the previous `Completed` line: a `BelowFloor` or `Failed` line has no totals. The
-boundary is also a run gate: gate 6 under "Before a run".
+boundary is also a run gate: gate 6 under "Before a run". A change to `skill-additions.v30.json` (ADR 0213) is no boundary, and
+a rise in `skillProposalsNonEmpty` after one is expected.
 
 **The allowance, A.** The previous line's `cohort` minus its `processed`: files of that cohort that reached no outcome class. For
 the 2026-12-06 line, A is 0.
@@ -153,16 +154,20 @@ fires as written. Revert is the remedy once the cause is shown to be the release
 cause is shown on the code and the corpus, never by a further read of the box and never by a figure formed across the boundary (P3).
 
 **The occupation boundary** (senior-cto-advisor, 2026-12-15; ADR 0197, Amendments 2026-12-15 (#2367) and (#2418)). A boundary of
-its own, beside the one above, with **three keys**. Two lines lie across it when their stated commits carry different head-rule
-digests, different source-policy digests **or** different proposal-rule digests. The head-rule digest is the one pinned in
+its own, beside the one above, with **five keys**. Two lines lie across it when their stated commits differ in at least one of them:
+the head-rule, source-policy, proposal-rule, word or title-form digest. The head-rule digest is the one pinned in
 `OccupationNameHeadRuleArtefactTests.TheRule_IsTheRecordedOne`; the source-policy digest is the one pinned in
 `OccupationDerivationSourcesTests.ThePolicy_IsTheRecordedOne` (ADR 0202); the proposal-rule digest is the one pinned in
-`ProposableOccupationsTests.TheRule_IsTheRecordedOne` (ADR 0197, Amendment 2026-12-23). Each is read from the repository at each commit and
-never from the box. A commit with no artefact counts as a different rule, and a commit with no source-policy pin counts as a
+`ProposableOccupationsTests.TheRule_IsTheRecordedOne` (ADR 0197, Amendment 2026-12-23, and the two of 2026-12-24 on the list of occupations that are never proposed); the word digest is the one pinned in
+`OccupationWordsArtefactTests.TheWords_AreTheRecordedOnes` and the title-form digest the one pinned in
+`OccupationTitleFormTests.TheForm_IsTheRecordedOne` (both ADR 0180, Amendment 2026-12-24). Each is read from the repository at each
+commit and never from the box. A commit with no artefact counts as a different rule, and a commit with no source-policy pin counts as a
 different policy: `bb1e8e325` and every earlier commit have no head-rule artefact, so every line made before the head bound lies
 across it from a line made after; `d0c4e04de` and every earlier commit have no source-policy pin, so every line made before the
 policy change lies across it from a line made after; `3dbf6cfac` and every earlier commit have no proposal-rule pin, so every line
-made before that rule lies across it from a line made after. The head-rule file carries `taxonomyVersion`, so a snapshot refresh is a
+made before that rule lies across it from a line made after; a commit without
+`occupation-words.v30.json` and `occupation-title-form.v1.json` counts as different words and a different form, so every line made
+before them lies across it from a line made after. The head-rule and word files carry `taxonomyVersion`, so a snapshot refresh is a
 boundary too. "The previous line" is the previous `Completed` line, as above.
 
 - **G2 is not compared across it.** It applies again from the second line on one side of the boundary.

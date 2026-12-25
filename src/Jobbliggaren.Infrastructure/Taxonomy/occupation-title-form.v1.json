@@ -1,0 +1,12 @@
+{
+  "formVersion": "1",
+  "alternativeSeparator": "/",
+  "qualifierOpeners": [",", "(", ":", "|", " - ", " \u2013 "],
+  "leadingModifiers": [
+    "junior", "jr", "jr.", "senior", "sr", "sr.",
+    "vikarierande", "vikarie", "vik", "vik.", "timvikarie", "timanställd", "deltidsanställd", "heltidsanställd",
+    "tillförordnad", "tf", "tf.", "t.f.",
+    "legitimerad", "leg", "leg.",
+    "frilansande", "frilans", "freelance"
+  ]
+}

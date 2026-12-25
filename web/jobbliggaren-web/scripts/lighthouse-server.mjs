@@ -1,7 +1,7 @@
 /**
  * The server Lighthouse CI measures: `collect.startServerCommand` in `lighthouserc.json` (SEO epic #2090 S6, CTO B10).
  *
- * `/jobb/<uuid>`, `/lediga-jobb` and `/junior` read the API on every request, and the other URLs in that file do not need it.
+ * `/jobb/<uuid>`, `/lediga-jobb`, `/junior` and `/insikter` read the API on every request, and the other URLs in that file do not need it.
  * This starts the stub backend the public-page smoke asserts on (`public-job-stub.mjs`), then `next start` with
  * `BACKEND_URL` pointing at it, so a measured page is the page the smoke checks. One command, so lhci can start it and
  * kill the whole tree. The stub answers any other path with a 401, which is what the landing's stats read gets.
@@ -34,6 +34,7 @@ const PUBLIC_PAGES = [
   { path: `/jobb/${ID.listed}`, backendRead: `/api/v1/public/job-ads/${ID.listed}` },
   { path: "/lediga-jobb", backendRead: "/api/v1/public/job-ads/catalogue?sortBy=PublishedAtDesc&page=1" },
   { path: "/junior", backendRead: "/api/v1/public/job-ads/junior?sortBy=PublishedAtDesc&page=1" },
+  { path: "/insikter", backendRead: "/api/v1/insights/job-market" },
 ];
 
 const { server: stub, port: stubPort } = await startStub();

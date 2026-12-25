@@ -17,7 +17,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Queries;
 /// REQUIREMENT-AWARE <see cref="MatchGradeCalculator"/> Full overload (PR-B1 RE-BIND —
 /// must-have coverage GATES Strong/Top; no CV / must-have NotAssessed caps at Good; the
 /// page TAG reads the full CV so it CAN see must-have). The entry carries the three FULL
-/// verdicts (SkillOverlap, MustHaveCoverage, NiceToHaveCoverage) ALONGSIDE the four Fast
+/// verdicts (SkillOverlap, MustHaveCoverage, NiceToHaveCoverage) ALONGSIDE the three Fast
 /// verdicts. Honest + anonymous-tolerant: no user / no stated occupation (the gate reads
 /// <c>profile.Fast.SsykGroupConceptIds</c>) → empty map; only ads earning a positive grade appear.
 /// <para>
@@ -28,7 +28,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Queries;
 /// (no ValueTask) so NSubstitute is fine there.
 /// </para>
 /// RED until the handler is upgraded to BuildFullForVerdictAsync + ScoreFullBatchAsync
-/// and JobAdMatchEntryDto widens to the seven verdicts.
+/// and JobAdMatchEntryDto widens to the six verdicts.
 /// </summary>
 public class GetJobAdMatchBatchQueryHandlerTests
 {
@@ -131,7 +131,6 @@ public class GetJobAdMatchBatchQueryHandlerTests
     private static FullCandidateMatchProfile FullProfileWithOccupation(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ["grp_12345"],
                 PreferredRegionConceptIds: ["region_AB"],
                 PreferredEmploymentTypeConceptIds: [],
@@ -139,7 +138,7 @@ public class GetJobAdMatchBatchQueryHandlerTests
             cvSkillConceptIds);
 
     private static FullCandidateMatchProfile EmptyFullProfile() =>
-        new(new CandidateMatchProfile(string.Empty, [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private static MatchDimension Dim(MatchDimensionVerdict v) => new(v, [], []);
     private static MatchDimension Dim(MatchDimensionVerdict v, IReadOnlyList<string> matched) => new(v, matched, []);
@@ -153,7 +152,7 @@ public class GetJobAdMatchBatchQueryHandlerTests
         MatchDimensionVerdict niceToHave = MatchDimensionVerdict.NotAssessed) =>
         new(
             Fast: new MatchScore(
-                Dim(ssyk), Dim(MatchDimensionVerdict.NotAssessed), Dim(region), Dim(employment)),
+                Dim(ssyk), Dim(region), Dim(employment)),
             SkillOverlap: Dim(skill),
             MustHaveCoverage: Dim(mustHave),
             NiceToHaveCoverage: Dim(niceToHave));
@@ -225,7 +224,7 @@ public class GetJobAdMatchBatchQueryHandlerTests
     // signal → Strong; a must-have-Match-but-one-secondary → Strong (open fallback); an
     // ad whose must-have is NotAssessed (no CV skill coverage) caps at Good even with both
     // secondaries Match (the load-bearing no-must-have ceiling); occupation NoMatch → null
-    // → omitted. Entry carries the four Fast verdicts AND the three FULL verdicts.
+    // → omitted. Entry carries the three Fast verdicts AND the three FULL verdicts.
     // =================================================================
 
     [Fact]
@@ -276,7 +275,7 @@ public class GetJobAdMatchBatchQueryHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ShouldCarryAllSevenDimensionVerdicts_OnAGradedEntry()
+    public async Task Handle_ShouldCarryAllSixDimensionVerdicts_OnAGradedEntry()
     {
         var ct = TestContext.Current.CancellationToken;
         var ad = new JobAdId(Guid.NewGuid());
@@ -301,9 +300,8 @@ public class GetJobAdMatchBatchQueryHandlerTests
         // (region Match, employment never stated — which confirms, ADR 0170) → Top. Before
         // ADR 0170 the unstated employment confirmed nothing and this was Strong (#2154).
         entry.Grade.ShouldBe(MatchGrade.Top);
-        // Four Fast verdicts.
+        // Three Fast verdicts.
         entry.SsykOverlap.ShouldBe(MatchDimensionVerdict.Match);
-        entry.TitleSimilarity.ShouldBe(MatchDimensionVerdict.NotAssessed);
         entry.RegionFit.ShouldBe(MatchDimensionVerdict.Match);
         entry.EmploymentFit.ShouldBe(MatchDimensionVerdict.NotAssessed);
         // Three FULL verdicts (the F4-15 additions).
@@ -456,7 +454,6 @@ public class GetJobAdMatchBatchQueryHandlerTests
             second.Entries[id].SsykOverlap.ShouldBe(entry.SsykOverlap);
             second.Entries[id].RegionFit.ShouldBe(entry.RegionFit);
             second.Entries[id].EmploymentFit.ShouldBe(entry.EmploymentFit);
-            second.Entries[id].TitleSimilarity.ShouldBe(entry.TitleSimilarity);
             second.Entries[id].SkillOverlap.ShouldBe(entry.SkillOverlap);
             second.Entries[id].MustHaveCoverage.ShouldBe(entry.MustHaveCoverage);
             second.Entries[id].NiceToHaveCoverage.ShouldBe(entry.NiceToHaveCoverage);

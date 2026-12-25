@@ -31,7 +31,7 @@ namespace Jobbliggaren.Application.Resumes.Common;
 ///
 /// <para><b>The floors.</b> Moving never empties a kind: when no entry of a kind would remain, none of
 /// that kind moves, and the aggregate refuses the CV with the code it refused it with before. A job
-/// list emptied this way would leave the match profile no title, and an emptied education list would
+/// list emptied this way would leave the saved CV no latest role to list, and an emptied education list would
 /// make the saved CV's review say it has none (B1, A10) while the text is there.</para>
 ///
 /// <para><b>What a moved entry is.</b> Its <see cref="ParsedExperience.RawText"/> or

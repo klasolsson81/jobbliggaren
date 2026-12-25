@@ -42,7 +42,6 @@ export function matchDetail(occupationStated: boolean) {
     ? {
         grade: "Good",
         ssykOverlap: { verdict: "Match", matched: [OCCUPATION], missing: [], cause: null },
-        titleSimilarity: notAssessed,
         regionFit: { verdict: "Match", matched: [MUNICIPALITY], missing: [], cause: null },
         employmentFit: { verdict: "Match", matchedConceptIds: [PERMANENT], missingConceptIds: [], cause: null },
         skillOverlap: skillsNotAssessed,
@@ -52,7 +51,6 @@ export function matchDetail(occupationStated: boolean) {
     : {
         grade: null,
         ssykOverlap: unstatedRegister,
-        titleSimilarity: notAssessed,
         regionFit: unstatedRegister,
         employmentFit: { verdict: "NotAssessed", matchedConceptIds: [], missingConceptIds: [], cause: "PreferenceUnstated" },
         skillOverlap: skillsNotAssessed,

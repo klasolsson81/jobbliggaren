@@ -9,8 +9,7 @@ namespace Jobbliggaren.Application.Matching.Grading;
 /// dimension verdicts — no I/O, no clock, no randomness (equal inputs → equal grade).
 /// It is the SSOT for the grade ladder, reusable by F4-14's sort path.
 /// <para>
-/// <b>The ladder (Fast tier — occupation + region + employment; title is always
-/// NotAssessed on the preference path and intentionally not consulted):</b>
+/// <b>The ladder (Fast tier — occupation + region + employment):</b>
 /// <list type="number">
 /// <item><b>Gate:</b> occupation/SSYK must be a <see cref="MatchDimensionVerdict.Match"/>
 /// to earn ANY positive tag — otherwise <c>null</c> (no tag). The Översikt setup nudge,

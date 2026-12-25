@@ -25,15 +25,13 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// Decision 0). It grows additively when a real CV-free-text producer arrives.
 /// </para>
 /// <para>
-/// <b>PII boundary (ADR 0074 Invariant 3):</b> the embedded
-/// <see cref="CandidateMatchProfile.Title"/> is a plain caller-supplied string
-/// and <see cref="CvSkillConceptIds"/> are derived non-PII JobTech concept-ids,
-/// confirmed upstream (parity F4-5's confirmed-ssyk boundary). The personnummer
-/// guard + field-encryption pipeline live at the F4-8 call-site that produces
-/// this profile from CV content; F4-6 reads no raw CV PII and never logs.
+/// <b>PII boundary (ADR 0074 Invariant 3):</b> <see cref="CvSkillConceptIds"/> are
+/// non-PII JobTech concept-ids, confirmed upstream by the user (parity F4-5's
+/// confirmed-ssyk boundary). The profile carries no CV content and no free text; the
+/// scorer reads no raw CV PII and never logs.
 /// </para>
 /// </summary>
-/// <param name="Fast">The frozen F4-5 Fast-mode profile (title + confirmed
+/// <param name="Fast">The frozen F4-5 Fast-mode profile (confirmed
 /// SSYK level-4 ids + preferred region/employment-type ids), embedded unchanged.</param>
 /// <param name="CvSkillConceptIds">The CV's skill taxonomy concept-ids
 /// (caller-supplied, confirmed upstream) — drives BOTH the

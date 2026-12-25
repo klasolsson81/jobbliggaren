@@ -49,10 +49,10 @@ public class CriterionMatchingAdSetResolverTests
 
     // Non-empty Fast.SsykGroupConceptIds → assessable, so the grade filter IS consulted.
     private static FullCandidateMatchProfile AssessableProfile() =>
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
     private static FullCandidateMatchProfile ProfilelessProfile() =>
-        new(new CandidateMatchProfile("", [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     // The stubs key on the CRITERION ID (so a batch can hand different criteria different answers)
     // and leave the fingerprint open, so a key mismatch surfaces as a failed Received assertion with

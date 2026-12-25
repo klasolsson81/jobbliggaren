@@ -61,8 +61,6 @@ function rowValue(row: DimensionRow, t: MatchTranslator): string | null {
   switch (value.kind) {
     case "names":
       return value.names.join(", ");
-    case "titleSummary":
-      return t(`titleSummary.${value.verdict}`);
     case "unnamed":
       return unnamedText(row.key, value.count, t);
     case "cause":

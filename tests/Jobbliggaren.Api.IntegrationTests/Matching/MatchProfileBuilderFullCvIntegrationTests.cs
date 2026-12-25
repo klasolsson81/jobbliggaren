@@ -20,18 +20,14 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// them via <c>ISkillResolver</c>. That entire encrypted-skills path is GONE: the trusted
 /// capability source is the user-CONFIRMED set
 /// (<c>MatchPreferences.PreferredSkills</c>, plaintext concept-ids on the JobSeeker), so
-/// <c>CvSkillConceptIds = PreferredSkills</c> with NO DEK warm and NO content read. The ONLY
-/// CV read is the denormalised plaintext <see cref="Resume.LatestRole"/> column (ADR 0058/0059,
-/// DEK-free, no <c>Include(Versions)</c>) for the Title dimension (STEG 4).
+/// <c>CvSkillConceptIds = PreferredSkills</c> with NO DEK warm and NO CV read at all (#1871).
 /// </para>
 /// <para>
 /// <b>Why this stays an integration test:</b> seeding the primary Resume still writes encrypted
 /// <c>Content</c> through the real interceptor (which needs a warm owner DEK on the WRITE side);
 /// a bare EF-InMemory context cannot materialize that. This suite proves, against the real DB,
-/// that the builder returns the confirmed set as <c>CvSkillConceptIds</c> and the plaintext
-/// <c>LatestRole</c> as <c>Fast.Title</c> WITHOUT the builder itself touching the DEK — i.e. the
-/// confirmed-set reroute reads a resume's plaintext projection while leaving the encrypted
-/// content untouched.
+/// that the builder returns the confirmed set as <c>CvSkillConceptIds</c> even when the user has
+/// a primary CV with differing raw skills.
 /// </para>
 /// </summary>
 [Collection("Api")]
@@ -67,8 +63,7 @@ public class MatchProfileBuilderFullCvIntegrationTests(ApiFactory factory)
     }
 
     // Seeds a JobSeeker (with prefs carrying the confirmed skill set) + a primary Resume whose
-    // Master content carries an Experience with the given role → the denormalised plaintext
-    // Resume.LatestRole projection (ADR 0058/0059) is populated. WarmAsync FÖRE Add (the
+    // Master content carries an Experience with the given role. WarmAsync FÖRE Add (the
     // encrypted Content still needs a warm owner DEK to WRITE — the builder never reads it).
     private static async Task<Guid> SeedSeekerWithCvAsync(
         IServiceScope scope, string latestRole, IEnumerable<string>? confirmedSkills)
@@ -148,7 +143,6 @@ public class MatchProfileBuilderFullCvIntegrationTests(ApiFactory factory)
         // (the decisive sort==grade coherence guarantee, proven end-to-end on the real DB).
         sort.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         sort.CvSkillConceptIds.ShouldBe(tag.CvSkillConceptIds);
-        sort.Fast.Title.ShouldBe(tag.Fast.Title);
     }
 
     [Fact]
@@ -166,30 +160,5 @@ public class MatchProfileBuilderFullCvIntegrationTests(ApiFactory factory)
         profile.Fast.SsykGroupConceptIds.ShouldBe(["grp_12345"]);
         profile.CvSkillConceptIds.ShouldBeEmpty(
             "Inga bekräftade kompetenser → tom skill-lista (NotAssessed), aldrig CV:ets råa skills.");
-    }
-
-    // =================================================================
-    // STEG 4 (ADR 0079 / #5a) — the primary CV's denormalised plaintext Resume.LatestRole
-    // flows into Fast.Title, read DEK-free against the real DB (evidence-only: Title is absent
-    // from MatchGradeCalculator + the SORT ORDER BY, pinned by the unchanged
-    // MatchGradeCalculatorTests + MatchSortOracleTests).
-    // =================================================================
-
-    [Fact]
-    public async Task BuildFullFromCvSkills_WithPrimaryCvHavingExperience_SetsFastTitleFromLatestRole()
-    {
-        using var scope = _factory.Services.CreateScope();
-        var userId = await SeedSeekerWithCvAsync(
-            scope, "Backend-utvecklare", confirmedSkills: ConfirmedSkills);
-        var builder = NewBuilder(scope, userId);
-
-        var profile = await builder.BuildFullForVerdictAsync(TestContext.Current.CancellationToken);
-
-        // The plaintext LatestRole projection flows into the title dimension as evidence,
-        // read off the Resume row without Include(Versions) / no DEK.
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
-        // ...alongside the confirmed skill set and the stored preferences.
-        profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        profile.Fast.SsykGroupConceptIds.ShouldBe(["grp_12345"]);
     }
 }

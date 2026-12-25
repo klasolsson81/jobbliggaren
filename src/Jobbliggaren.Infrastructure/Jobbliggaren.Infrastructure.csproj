@@ -96,6 +96,13 @@
     <EmbeddedResource Include="Taxonomy\jobad-skill-taxonomy.v30.json">
       <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.jobad-skill-taxonomy.v30.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2368, ADR 0213 — Jobbliggaren's own skill words beside JobTech's vocabulary: further surfaces on
+         its concepts, concepts adopted early from a newer version, and concepts no version has. Written by
+         hand by the rules of tools/skill-additions/README.md. Read by SkillAdditionsLoader when the skill
+         index is built. security-auditor signs the words: none is added or changed without her review. -->
+    <EmbeddedResource Include="Taxonomy\skill-additions.v30.json">
+      <LogicalName>Jobbliggaren.Infrastructure.Taxonomy.skill-additions.v30.json</LogicalName>
+    </EmbeddedResource>
     <!-- #2365, K3 (A) of 2026-11-30 (ADR 0079 STEG 3 amendment) — the skill concepts of taxonomy v30
          that are never proposed from a CV, because the label can reveal a special category of personal
          data (GDPR Art. 9(1)). Read once by NeverProposedSkillConceptsLoader when the import chain is

@@ -20,6 +20,8 @@ public sealed class NeverProposedSkillConceptsArtefactTests
 
     private const string TaxonomyResourceName = "Jobbliggaren.Infrastructure.Taxonomy.jobad-skill-taxonomy.v30.json";
 
+    private const string AdditionsResourceName = "Jobbliggaren.Infrastructure.Taxonomy.skill-additions.v30.json";
+
     private const string SelectionResourceName =
         "Jobbliggaren.Application.UnitTests.Taxonomy.never-proposed-skill-concepts.selection.v30.json";
 
@@ -35,6 +37,8 @@ public sealed class NeverProposedSkillConceptsArtefactTests
         "racial-or-ethnic-origin", "political-opinions", "religious-or-philosophical-beliefs",
         "trade-union-membership", "genetic-data", "biometric-data", "health", "sex-life-or-sexual-orientation",
     ];
+
+    private static readonly string[] AdditionLists = ["synonyms", "adopted", "own"];
 
     private static readonly Lazy<NeverProposedSkillConcepts> Loaded = new(NeverProposedSkillConceptsLoader.Load);
 
@@ -212,6 +216,41 @@ public sealed class NeverProposedSkillConceptsArtefactTests
         candidates.ShouldBe(members.Concat(leftOut.Select(e => e.ConceptId)).Order(StringComparer.Ordinal));
     }
 
+    // #2368, ADR 0213. The pins above read JobTech's snapshot, so they do not see our own additions to it. The
+    // three below hold the additions to the same rules.
+    [Fact]
+    public void NoAddition_NamesAMember()
+    {
+        var members = Members.Value.Select(m => m.ConceptId).ToHashSet(StringComparer.Ordinal);
+
+        Additions().Select(a => a.ConceptId).Where(members.Contains).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void NoAddition_SharesASurfaceWithAMember()
+    {
+        var members = Members.Value.Select(m => m.ConceptId).ToHashSet(StringComparer.Ordinal);
+        var memberSurfaces = Taxonomy.Value
+            .Where(c => members.Contains(c.ConceptId))
+            .SelectMany(c => c.Surfaces)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        memberSurfaces.ShouldNotBeEmpty();
+        Additions().SelectMany(a => a.Surfaces).Where(memberSurfaces.Contains).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void TheSelectionTerms_FindNoAddition()
+    {
+        using var selection = JsonDocument.Parse(Selection());
+        var terms = selection.RootElement.GetProperty("terms").EnumerateArray().Select(t => t.GetString()!).ToList();
+
+        terms.ShouldNotBeEmpty();
+        Additions().SelectMany(a => a.Surfaces)
+            .Where(surface => terms.Any(term => surface.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .ShouldBeEmpty();
+    }
+
     private sealed record Member(string ConceptId, string PreferredLabel, string Category);
 
     private sealed record Concept(string ConceptId, string PreferredLabel, IReadOnlyList<string> Surfaces);
@@ -245,6 +284,25 @@ public sealed class NeverProposedSkillConceptsArtefactTests
                     [.. synonyms.Prepend(label).Select(surface => surface.Trim())]);
             }),
         ];
+    }
+
+    private static List<Concept> Additions()
+    {
+        using var document = JsonDocument.Parse(Infrastructure(AdditionsResourceName));
+        List<Concept> additions =
+        [
+            .. AdditionLists
+                .SelectMany(list => document.RootElement.GetProperty(list).EnumerateArray())
+                .Select(e =>
+                {
+                    var label = e.GetProperty("preferredLabel").GetString()!;
+                    var texts = e.GetProperty("surfaces").EnumerateArray().Select(s => s.GetProperty("text").GetString()!);
+                    return new Concept(e.GetProperty("conceptId").GetString()!, label, [.. texts.Prepend(label)]);
+                }),
+        ];
+
+        additions.ShouldNotBeEmpty();
+        return additions;
     }
 
     private static string Fingerprint(Concept concept) =>

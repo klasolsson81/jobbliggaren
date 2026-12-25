@@ -4,7 +4,7 @@
     "description": "Hur Jobbliggarens matchning fungerar: helt regelstyrd, ingen AI. Vad som jämförs, vad matchningsgraderna betyder och vad vi medvetet inte bedömer."
   },
   "title": "Så fungerar matchningen",
-  "updated": "Senast uppdaterad: 2026-10-03",
+  "updated": "Senast uppdaterad: 2026-12-24",
   "intro": "Jobbliggaren jämför varje annons mot det du själv har angett och visar alltid vad som matchar och vad som saknas. Ingen AI, inget dolt poängtal. Här förklarar vi hur det går till.",
   "deterministic": {
     "heading": "Helt regelstyrd, ingen AI",
@@ -31,17 +31,15 @@
   "compare": {
     "heading": "Vad vi jämför",
     "intro": "Matchningen jämför dina val med annonsens uppgifter. Kompetenser och kompetenskrav jämförs med de kompetenser du har valt i Ställ in matchning. Tomma kravfält i underlaget betyder inte att annonstexten saknar krav.",
-    "needsCv": "Kräver CV",
     "colPart": "Del",
     "colWhat": "Vad den jämför",
     "rows": [
-      { "part": "Yrke", "what": "Annonsens yrkesgrupp mot de yrken du valt. Det här är grinden: matchar inte yrket får annonsen ingen märkning.", "cv": false },
-      { "part": "Titel", "what": "Annonsens titel mot rollen i ditt CV. Endast underlag, påverkar aldrig graden.", "cv": true },
-      { "part": "Ort", "what": "Annonsens län eller kommun mot de orter du valt.", "cv": false },
-      { "part": "Anställningsform", "what": "Annonsens anställningsform mot de former du valt.", "cv": false },
-      { "part": "Kompetenser", "what": "Annonsens extraherade kompetenser mot de kompetenser du valt.", "cv": false },
-      { "part": "Obligatoriska krav", "what": "Obligatoriska kompetenskrav i matchningsunderlaget mot de kompetenser du valt.", "cv": false },
-      { "part": "Meriterande", "what": "Meriterande kompetenser i matchningsunderlaget mot de kompetenser du valt.", "cv": false }
+      { "part": "Yrke", "what": "Annonsens yrkesgrupp mot de yrken du valt. Det här är grinden: matchar inte yrket får annonsen ingen märkning." },
+      { "part": "Ort", "what": "Annonsens län eller kommun mot de orter du valt." },
+      { "part": "Anställningsform", "what": "Annonsens anställningsform mot de former du valt." },
+      { "part": "Kompetenser", "what": "Annonsens extraherade kompetenser mot de kompetenser du valt." },
+      { "part": "Obligatoriska krav", "what": "Obligatoriska kompetenskrav i matchningsunderlaget mot de kompetenser du valt." },
+      { "part": "Meriterande", "what": "Meriterande kompetenser i matchningsunderlaget mot de kompetenser du valt." }
     ]
   },
   "grades": {

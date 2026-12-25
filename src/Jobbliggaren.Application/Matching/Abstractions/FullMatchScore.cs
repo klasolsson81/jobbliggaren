@@ -33,8 +33,8 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// query boundary (CLAUDE.md §2.3) without the result type lying about its shape.
 /// </para>
 /// </summary>
-/// <param name="Fast">The embedded F4-5 Fast-mode score (SSYK overlap, title
-/// similarity, region fit, employment fit), unchanged — equal to what
+/// <param name="Fast">The embedded F4-5 Fast-mode score (SSYK overlap, region fit,
+/// employment fit), unchanged — equal to what
 /// <c>ScoreAsync</c> would return for the same ad and embedded Fast profile.</param>
 /// <param name="SkillOverlap">The ad's extracted Skill terms vs the CV's skill
 /// concept-ids (concept-id overlap, surfaced as Display labels). Skill-only v1 —

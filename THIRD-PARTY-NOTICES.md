@@ -117,6 +117,9 @@ does not extend to the application.
   (ADR 0050), and the snapshots are our own reprojection, not modified EPL source
   files — so no copyleft attaches to the application (same posture as the MPL/LGPL
   components above).
+- **Not JobTech's data:** `skill-additions.v30.json` is Jobbliggaren's own list of
+  skill words (ADR 0213). Only the ids and labels of the JobTech concepts it names
+  come from the taxonomy, among them a concept adopted from version 32.
 
 ### SixLabors.ImageSharp 4.1.4 — feedback screenshot normalization
 

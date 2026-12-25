@@ -51,10 +51,10 @@ public class ListNewFollowedCompanyAdsQueryHandlerTests
     }
 
     private static FullCandidateMatchProfile AssessableProfile() =>
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
     private static FullCandidateMatchProfile ProfilelessProfile() =>
-        new(new CandidateMatchProfile("", [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private ListNewFollowedCompanyAdsQueryHandler Sut(AppDbContext db, ICurrentUser user) =>
         new(db, user, _profileBuilder, _perUserSearch);

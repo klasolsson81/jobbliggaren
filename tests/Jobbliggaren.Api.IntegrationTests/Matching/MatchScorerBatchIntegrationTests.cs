@@ -1,11 +1,9 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
-using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
@@ -24,7 +22,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// Contract pinned here (the regression + omission rules from the port doc):
 /// <list type="bullet">
 /// <item>Per-ad <c>MatchScore</c> equals what <see cref="IMatchScorer.ScoreAsync"/> returns
-/// for that ad + the same profile (the same four Fast helpers run in-memory).</item>
+/// for that ad + the same profile (the same three Fast helpers run in-memory).</item>
 /// <item>Missing / non-existent ids are SILENTLY OMITTED (no NotFoundException — unlike the
 /// single-ad path) so one stale id never fails a page render.</item>
 /// <item><b>An ARCHIVED ad IS "missing" to this family</b> (#864, CTO D2 S-split): the batch
@@ -41,14 +39,13 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
 {
     private readonly ApiFactory _factory = factory;
 
-    // Real Infrastructure scorer (fresh scoped AppDbContext + real Swedish analyzer),
+    // Real Infrastructure scorer (fresh scoped AppDbContext),
     // parity MatchScorerIntegrationTests.NewScorer.
     private (IServiceScope Scope, MatchScorer Scorer) NewScorer()
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return (scope, new MatchScorer(db, analyzer));
+        return (scope, new MatchScorer(db));
     }
 
     // Seeds an Imported JobAd whose raw_payload drives the facet columns
@@ -192,7 +189,6 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
         var ad3 = await SeedJobAdAsync("Lastbilschaufför", null, null, null, ct);
 
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [reg],
             PreferredEmploymentTypeConceptIds: [emp],
@@ -214,7 +210,6 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
         {
             var single = await scorer.ScoreAsync(id, profile, ct);
             AssertSameDimension(single.SsykOverlap, batch[id].SsykOverlap);
-            AssertSameDimension(single.TitleSimilarity, batch[id].TitleSimilarity);
             AssertSameDimension(single.RegionFit, batch[id].RegionFit);
             AssertSameDimension(single.EmploymentFit, batch[id].EmploymentFit);
         }
@@ -254,7 +249,6 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
             municipalityConceptId: NewConceptId("mun"));
 
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [prefRegion],
             PreferredEmploymentTypeConceptIds: [],
@@ -306,7 +300,6 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
             "Sjuksköterska", grp, prefRegion, null, ct);
 
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [grp],
             PreferredRegionConceptIds: [prefRegion],
             PreferredEmploymentTypeConceptIds: [prefEmployment],
@@ -349,7 +342,7 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
         var existing = await SeedJobAdAsync("Systemutvecklare", grp, null, null, ct);
         var ghost = JobAdId.New(); // never seeded
 
-        var profile = new CandidateMatchProfile("Titel", [grp], [], [], []);
+        var profile = new CandidateMatchProfile([grp], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -392,7 +385,7 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
         var archived = await SeedJobAdAsync("Arkitekt", grp, null, null, ct);
         await ArchiveAsync(archived, ct);
 
-        var profile = new CandidateMatchProfile("Titel", [grp], [], [], []);
+        var profile = new CandidateMatchProfile([grp], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -439,7 +432,7 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
         var erased = await SeedJobAdAsync("Raderad", grp, null, null, ct);
         await EraseAsync(erased, ct);
 
-        var profile = new CandidateMatchProfile("Titel", [grp], [], [], []);
+        var profile = new CandidateMatchProfile([grp], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -467,7 +460,7 @@ public class MatchScorerBatchIntegrationTests(ApiFactory factory)
     public async Task ScoreBatchAsync_WithEmptyIdList_ReturnsEmpty()
     {
         var ct = TestContext.Current.CancellationToken;
-        var profile = new CandidateMatchProfile("Titel", [NewConceptId("grp")], [], [], []);
+        var profile = new CandidateMatchProfile([NewConceptId("grp")], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;

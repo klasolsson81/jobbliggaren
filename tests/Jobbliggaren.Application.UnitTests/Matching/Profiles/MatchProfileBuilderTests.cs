@@ -18,8 +18,8 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Profiles;
 // INGEN CV-läsning, INGEN DEK (ej IRequiresFieldEncryptionKey), ingen PII.
 // Mappning: SsykGroupConceptIds ← PreferredOccupationGroups;
 // PreferredRegionConceptIds ← PreferredRegions; PreferredEmploymentTypeConceptIds
-// ← PreferredEmploymentTypes; Title ← "" (tom sträng). "Ingen JobSeeker / inga prefs /
-// unauthenticated" → HONEST TOM profil (Title "", tomma listor), INTE fel/null.
+// ← PreferredEmploymentTypes. "Ingen JobSeeker / inga prefs /
+// unauthenticated" → HONEST TOM profil (tomma listor), INTE fel/null.
 //
 // CA2012: NSubstitute-stubbning/verifiering av ValueTask-returnerande port-medlemmar
 // (ITaxonomyReadModel.GetRelatedOccupationGroupsAsync) är ett känt analyzer-false-positive —
@@ -145,25 +145,6 @@ public class MatchProfileBuilderTests
     }
 
     [Fact]
-    public async Task BuildFromPreferences_TitleIsAlwaysEmptyString_FromPreferenceSide()
-    {
-        // Preferens-vägen bär ingen titel → Title måste vara "" (inte null) så
-        // F4-5-title-dimensionen rapporterar honest "ingen titel-signal".
-        var db = TestAppDbContextFactory.Create();
-        var prefs = MatchPreferences.Create(
-            preferredOccupationGroups: ["grp_12345"],
-            preferredRegions: null,
-            preferredEmploymentTypes: null).Value;
-        await SeedSeekerWithPrefsAsync(db, _userId, prefs);
-        var builder = NewBuilder(db);
-
-        var profile = await builder.BuildFromPreferencesAsync(CancellationToken.None);
-
-        profile.ShouldNotBeNull();
-        profile.Title.ShouldBe(string.Empty);
-    }
-
-    [Fact]
     public async Task BuildFromPreferences_WhenJobSeekerHasEmptyPreferences_ReturnsHonestEmptyProfile()
     {
         var db = TestAppDbContextFactory.Create();
@@ -173,7 +154,6 @@ public class MatchProfileBuilderTests
         var profile = await builder.BuildFromPreferencesAsync(CancellationToken.None);
 
         profile.ShouldNotBeNull();
-        profile.Title.ShouldBe(string.Empty);
         profile.SsykGroupConceptIds.ShouldBeEmpty();
         profile.PreferredRegionConceptIds.ShouldBeEmpty();
         profile.PreferredEmploymentTypeConceptIds.ShouldBeEmpty();
@@ -191,7 +171,6 @@ public class MatchProfileBuilderTests
         var profile = await builder.BuildFromPreferencesAsync(CancellationToken.None);
 
         profile.ShouldNotBeNull();
-        profile.Title.ShouldBe(string.Empty);
         profile.SsykGroupConceptIds.ShouldBeEmpty();
         profile.PreferredRegionConceptIds.ShouldBeEmpty();
         profile.PreferredEmploymentTypeConceptIds.ShouldBeEmpty();

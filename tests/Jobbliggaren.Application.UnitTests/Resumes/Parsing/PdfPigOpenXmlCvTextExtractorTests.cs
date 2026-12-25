@@ -726,7 +726,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     [InlineData("after")]
     public void Extract_DocxTextBoxInAlternateContent_StartsItsOwnLineInEveryBranch(string personnummer)
     {
-        // Both branches are read today (#1801, point 2), so the oracle holds whether one or both are.
+        // The oracle holds whether one branch is read or both; DocxWordShapesTests pins that one is (#1801).
         var (anchor, inBox) = personnummer switch
         {
             "before" => ("811218-9876", "070-123 45 67"),
@@ -1109,7 +1109,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     [Fact]
     public void Extract_DocxTextBoxInAlternateContentInAHeader_ReachesTheScan()
     {
-        // Both branches are read today (#1801), so the oracle holds whether one or both are.
+        // The oracle holds whether one branch is read or both; DocxWordShapesTests pins that one is (#1801).
         var box = "<w:p><w:r><mc:AlternateContent>" +
             "<mc:Choice Requires=\"wps\">" + TextBox("drawing anchor", "811218-9876") + "</mc:Choice>" +
             "<mc:Fallback>" + TextBox("vml floating", "811218-9876") + "</mc:Fallback>" +

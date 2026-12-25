@@ -77,3 +77,25 @@ describe("GET /api/jobb/facet-counts — the employer filter (#2073)", () => {
     );
   });
 });
+
+// #2073 put the chosen employers in this URL, so no cache may keep an answer.
+describe("GET /api/jobb/facet-counts — never stored by a cache", () => {
+  it.each([
+    ["the counts", { kind: "ok", data: {} }, 200],
+    ["a missing session", { kind: "unauthorized" }, 401],
+    ["a rate limit", { kind: "rateLimited", retryAfterSeconds: 7 }, 429],
+    ["a backend error", { kind: "error" }, 502],
+  ])("%s", async (_case, result, status) => {
+    getFacetCounts.mockResolvedValue(result);
+    const response = await GET(request("dimension=Municipality&employer=5560125790"));
+    expect(response.status).toBe(status);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+    expect(response.headers.get("Retry-After")).toBe(status === 429 ? "7" : null);
+  });
+
+  it("an unknown dimension", async () => {
+    const response = await GET(request("dimension=Nope&employer=5560125790"));
+    expect(response.status).toBe(400);
+    expect(response.headers.get("Cache-Control")).toBe("private, no-store");
+  });
+});

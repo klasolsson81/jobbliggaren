@@ -251,3 +251,81 @@ Part of PR 1 of #2365 (`fix/cv-import-proposals`). Infrastructure (`Resumes/Pars
 - **Issues:** #2365, #2249, #2344.
 - **ADRs:** ADR 0074 (its amendment of 2026-11-30, and DX3 and DX4) · ADR 0193 (rule D) · ADR 0195 · ADR 0071.
 - PdfPig 0.1.16, `ContentOrderTextExtractor.IsNewline`, `Letter.TextOrientation` and `Page.Rotation` (links rot).
+
+## Amendment 2026-12-25 — a wrap before a capital, a digit or punctuation is joined where the page says the line goes on (#2349)
+
+> **Provenance.** Written by the session that built it. Additive: D3's list of conditions and the first two *Residuals* are narrowed by D12–D15 and stay as they were written. Every measurement was made on 2026-12-25 with PdfPig 0.1.16 on invented CVs. No exported PDF is in the repository, because its metadata can name an author; the tests rebuild the measured geometry.
+
+### Why
+
+D3 (b) joins only before a lower-case letter, so "… från ungefär" / "40 till 12 per månad." was two scoring units, and A1 counted the digits on a fragment. D2's condition, that the next word did not fit, cannot carry the join alone. In twenty invented markerless lines printed at thirty widths, 114 of 473 authored line ends (24 %) did not fit the next line's first word either. So the wrap still has to have positive evidence, and there are now three more kinds of it.
+
+### What the exporters write
+
+| Exporter | List markers | Marked content |
+|---|---|---|
+| Chrome 159, `--print-to-pdf` (tagged by default) | `disc`, `circle` and `square` are painted paths, one per item, filled or stroked, in the letters' own coordinates; a number or a string marker is letters | One element per text node: the wrapped lines of one `li` or `p` share it; `<br>`, `<div>`, a flex cell and a bold run each start another; a line end under `white-space: pre-line` or `pre-wrap` does not |
+| Chromium 159 through Playwright's `page.pdf()` (untagged by default) | The same paths | None |
+| Word 16 (Microsoft 365), PDF export, tagged by default | Letters: level 1 `•`, level 2 the letter `o` in Courier New, level 3 `▪` | One element per paragraph run: wrapped lines share it, and so do lines parted by Shift+Enter |
+| Word 16, exported without tags | The same letters | None |
+
+Chrome's marker at 8, 9, 10, 10.5, 11 and 12 pt is 0.27–0.33 of the type size each way, its middle 0.23–0.30 above the baseline, and its gap to the text 7.5–8.25 pt at every size, so 0.69–0.94 of the type size. With `list-style-position: inside` the gap is 1.07. A CSS timeline dot of 8 px was 0.55 wide. Word's letter `o` stood 11.4 pt from its text, against a word space of about 2.5 pt.
+
+### D12 (new) — A row of fields never runs on
+
+A line that ends in a date (`DatePatterns.StripTrailingDate`), or that holds a gap wider than its own point size after its marker, is fields set beside each other. Three or more gaps of which the widest is at most twice the narrowest are justified text, not fields. A right-aligned date or town ends at the document's edge, so D2 holds for it whatever follows. D3 (a) and the evidence of D13–D15 therefore refuse such a line. D3 (a) had this defect before: a `•`-led timeline header with a right-aligned date was fused with the line under it. D3 (b) is unchanged.
+
+### D13 (new) — A marker drawn beside a line opens an item, as a written one does
+
+`PdfPageLines.WithDrawnMarkers` marks a line when a painted, non-clipping path stands beside it: at most the line's point size each way, neither side more than twice the other, its middle between the baseline and half a point size above it (a dot centred beside a wrapped item is no marker of the second line), and its right edge less than two point sizes left of the text. The two limits are relative to the line and hold the measured markers with a margin; they are not fitted to them. The page must be upright (D7 (b)).
+
+- The next line opens an item when it has such a marker, so it is never joined, a lower-case one included.
+- A drawn item's text indent is the line's own left. A wrap at that indent continues the item whatever it opens with, unless the two lines differ in point size, the next line opens or ends with a date range, or the PDF tags the two ends as different elements.
+- A list number (`1.`) with a hanging indent is a marker of its own line under the same conditions as a drawn one, because it also leads a numbered header.
+- Word's letter `o` is a marker when the gap after it is wider than two of the line's word spaces. It is known only to the join: `o` is also a Swedish word, and `CvLineShapes`' marker set is read without geometry.
+
+### D14 (new) — Two lines in one marked-content element are one line, where the document never breaks a line inside an element
+
+`PdfPageLines.WithElements` gives each line the innermost element with a marked-content identifier that holds its first letter, and the one that holds its last. When the seam's two ends share one, the wrap is joined, after a terminator too.
+
+An authored line end inside an element is the second reading, and the document itself is asked whether it has any (`PdfLineJoiner.BreaksLinesInsideAnElement`). If the next line's first word would have fitted before the element's own widest line end, that line end is authored for certain, because the element's widest line cannot pass its column's edge. One such line end anywhere, and no element is evidence in that document.
+
+**Two lines alone over their period are not joined by D13's drawn marker or by D14.** An employer above its role above the period (#2420) has that shape, and a long employer line leaves no room for the role. Joined, the role was read as part of the employer. The refusal asks that the period stands alone on the third line, at the left edge the first two share. A bullet's last line above the next entry's period does not have it, because the bullet's text is indented.
+
+### D15 (new) — A line whose own text is unfinished goes on
+
+The line ends in a comma, holds an open parenthesis, or ends in a word of `pdf-unfinished-line-endings.v1.json` (version 1, Swedish and English, matched whole and in lower case); the next line starts at the same left or at the item's text indent, in the same point size, and is not dated.
+
+Of the 264 wraps before a capital or a digit in the sweep above, a comma covered 31 and the listed words 64 ("och", "samt", "hos", "and", "the"), and no authored line end was joined. "ungefär" is on the list from the wrap #2349 was filed for. A preposition ended another 97, but those are also verb particles that properly end a line ("hjälpte till", "satte på"), so they are left out. A word joins the list when a measurement shows it at such a line end, not because it belongs to the same class.
+
+### D16 (new) — Neither reading can cost the measurement
+
+The shapes and the elements are read after the lines are aligned, each behind its own catch: a failure leaves the measured lines as they were, and D3 joins as before. Both run in the reader process under its limits (`PdfReaderLimits`). A page whose candidate shapes times its lines pass 1,000,000 is read without drawn markers. The walk over nested elements keeps its own stack. Nothing new crosses to the host: `CvLineProvenance` and `PdfReaderAnswer` are unchanged.
+
+### Personnummer
+
+The scan reads the joined text and never reads across a line end (ADR 0134). D12 and D13 refuse some seams D3 (a) joined, and a number the layout split there would no longer be found. So such a seam, at the text indent of an item with a written marker, is joined before any refusal when the two lines together hold a personnummer that neither holds alone, by the scanner's own date and checksum test. A number the layout split in prose is not found, as before: joining it would be the line-break bridge ADR 0134 refuses.
+
+Replacing a line end with a space cannot hide a candidate the scan found on either line, and can reveal a number the layout had split. `PdfLineJoinerTests.ReplacingALineEndWithASpace_NeverHidesAPersonnummerCandidate` holds it over every written form the scanner reads.
+
+### Residuals
+
+- **A markerless, untagged line that breaks between two finished words before a capital or a digit stays split.** Nothing on the page tells it from two authored lines. This is the limit of #2349, in prose and in lists.
+- **In a document whose only authored line ends inside elements all lie within one word of the edge, D14 joins them.**
+- **A document that shows one authored line end inside an element gets nothing from D14,** its true wraps included. Two columns set with CSS `columns` read as such a document.
+- **A column narrower than the document's widest line still never joins** (D2), tagged or not.
+- **A wrapped line that returns to its marker's left** (`list-style-position: inside`) is not at the text indent, so an untagged one stays split before a capital.
+- **In a tagged PDF, a wrap in a drawn item that falls exactly where a bold run starts or ends** joins two elements, so before a capital it stays split.
+- **A wrapped one-line text directly over a period at its own left edge stays split,** before a capital or a digit, unless its own words are unfinished (D15).
+- **A bullet line that ends in a year is not continued at its text indent before a capital or a digit** (D12). Before a lower-case letter it still is.
+- **An untagged header with a drawn dot, no date and no tab, that ends within one word of the edge, joins an undated line under it at the same left.**
+- **Word's `o` is still text to every reader after the join:** the segmenter does not see a list item, and the review reads `o` as the bullet's first word. A drawn marker is not told to the segmenter either.
+- **Not measured:** Google Docs beyond the first list level (2026-11-27), LibreOffice, Canva, Safari and Firefox. An exporter that neither tags nor draws a marker as above reads as before.
+- **CVs already imported keep their text.** Only a new upload is read this way.
+
+### Alternatives considered
+
+- **"Did not fit" alone.** Rejected on the measurement above.
+- **The document's own line spacing as evidence.** Not built. It needs a vertical threshold, and it is inert where a list sets its items as tightly as its lines.
+- **`o` in the shared marker set.** Rejected: that set is read without geometry, and every line that starts with the word "o" would be a bullet.
+- **Trusting a shared element always.** Rejected: Word's Shift+Enter and `pre-line` break lines inside one.

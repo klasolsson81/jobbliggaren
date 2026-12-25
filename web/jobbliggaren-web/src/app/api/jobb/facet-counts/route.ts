@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getFacetCounts } from "@/lib/api/job-ads";
 import { facetDimensionSchema } from "@/lib/dto/job-ads";
 
+// The URL carries the employers a user has chosen (#2073), so no cache may keep an answer.
+const HEADERS = { "Cache-Control": "private, no-store" } as const;
+
 /**
  * ADR 0067 Beslut 4 (Fas E2c) — facet-counts-proxy. Popover-klienten kan
  * inte anropa den `server-only` `getFacetCounts`-fetchern direkt
@@ -38,7 +41,7 @@ export async function GET(request: NextRequest) {
   if (!dimension.success) {
     return NextResponse.json(
       { error: "Ogiltig dimension." },
-      { status: 400 }
+      { status: 400, headers: HEADERS }
     );
   }
 
@@ -61,21 +64,21 @@ export async function GET(request: NextRequest) {
 
   switch (result.kind) {
     case "ok":
-      return NextResponse.json(result.data);
+      return NextResponse.json(result.data, { headers: HEADERS });
     case "unauthorized":
-      return NextResponse.json({}, { status: 401 });
+      return NextResponse.json({}, { status: 401, headers: HEADERS });
     case "rateLimited":
       return NextResponse.json(
         {},
         {
           status: 429,
-          headers: { "Retry-After": String(result.retryAfterSeconds) },
+          headers: { ...HEADERS, "Retry-After": String(result.retryAfterSeconds) },
         }
       );
     // forbidden/notFound/error → 502: hooken nollar counts (null), inga
     // tal renderas. ALDRIG 200 + tomt objekt (code-reviewer Major 1 —
     // "(0)" vid backend-fel vore aktiv desinformation).
     default:
-      return NextResponse.json({}, { status: 502 });
+      return NextResponse.json({}, { status: 502, headers: HEADERS });
   }
 }

@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `51bff4c6`.
+> Base commit: `dd6145c6`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -141,7 +141,7 @@ What this run is NOT, stated up front rather than left for a reader to discover:
 
 ## 0. Instrument integrity
 
-- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-education-details`, `pdf-education-bulleted-list`
+- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-mixed-header-layouts-drawn-marker-wrapped-list`, `pdf-education-details`, `pdf-education-bulleted-list`
 - **byte proofs FAILED:** none
 - **crashed:** none
 - **fixture invalid:** none
@@ -201,8 +201,9 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 | 41 | `pdf-skills-heading-numbered` | (b) single-column chronological — #2365: a skills heading written another way | pdf | pdf-single-column-sv | no | one column with uniform leading; the skills heading reads "3. Kompetenser" and the model's own skills heading is absent |
 | 42 | `pdf-skills-heading-letter-spaced` | (b) single-column chronological — #2365: a skills heading written another way | pdf | pdf-single-column-sv | no | one column with uniform leading; the skills heading reads "K O M P E T E N S E R" and the model's own skills heading is absent |
 | 43 | `pdf-inline-skills-after-education` | (b) single-column chronological — #2365: an inline skills heading with no blank line above it | pdf | pdf-single-column-sv | no | one column with uniform leading; the skills stand on the line of their heading and the heading has no line of its own |
-| 44 | `pdf-education-details` | (b) single-column chronological — #2358: an education with a detail line | pdf | pdf-single-column-sv | no | one column with uniform leading; each detail sentence stands on a line of its own |
-| 45 | `pdf-education-bulleted-list` | (b) single-column chronological — #2358: educations written as a list | pdf | pdf-education-details | no | one column with uniform leading; every education is one bulleted line that ends in its period |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | (b) single-column chronological — #2349: a browser's list, wrapping before a capital | pdf | — | no | one column; every list item indented with a small filled shape beside it and no glyph, wrapping at the text edge, its continuation in upper case |
+| 45 | `pdf-education-details` | (b) single-column chronological — #2358: an education with a detail line | pdf | pdf-single-column-sv | no | one column with uniform leading; each detail sentence stands on a line of its own |
+| 46 | `pdf-education-bulleted-list` | (b) single-column chronological — #2358: educations written as a list | pdf | pdf-education-details | no | one column with uniform leading; every education is one bulleted line that ends in its period |
 
 **Mechanics**
 
@@ -249,6 +250,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `pdf-skills-heading-numbered` — single-column chronological with the skills heading written with a number in front of it ("3. Kompetenser")
 - `pdf-skills-heading-letter-spaced` — single-column chronological with the skills heading written with letter spacing ("K O M P E T E N S E R")
 - `pdf-inline-skills-after-education` — single-column chronological with the skills on the line of their heading, after a colon, directly below the last education
+- `pdf-mixed-header-layouts-drawn-marker-wrapped-list` — the wrapped-list arm with a marker drawn beside every list item and every item continuing in upper case
 - `pdf-education-details` — single-column chronological with one sentence below the first and the last education
 - `pdf-education-bulleted-list` — single-column chronological with the educations as a bulleted list, one dated item each
 
@@ -309,8 +311,9 @@ text is published in §2b, not here.
 | 41 | `pdf-skills-heading-numbered` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 42 | `pdf-skills-heading-letter-spaced` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 43 | `pdf-inline-skills-after-education` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 44 | `pdf-education-details` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 45 | `pdf-education-bulleted-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 45 | `pdf-education-details` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 46 | `pdf-education-bulleted-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 
 ## 2b. Authored blocks and where the promoted CV holds them
 
@@ -377,8 +380,9 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 41 | `pdf-skills-heading-numbered` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 42 | `pdf-skills-heading-letter-spaced` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 43 | `pdf-inline-skills-after-education` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 44 | `pdf-education-details` | 10 | 10 | 0 | 0 | 0 | 0 |
-| 45 | `pdf-education-bulleted-list` | 10 | 10 | 0 | 0 | 0 | 0 |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | 8 | 7 | 1 | 0 | 0 | 0 |
+| 45 | `pdf-education-details` | 10 | 10 | 0 | 0 | 0 | 0 |
+| 46 | `pdf-education-bulleted-list` | 10 | 10 | 0 | 0 | 0 | 0 |
 
 One row per block that is not its own field on a promoted row.
 
@@ -417,6 +421,7 @@ One row per block that is not its own field on a promoted row.
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-irreducible-unattributed-experience` | UnattributedExperience | Frilansande systemutvecklare | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
 | `docx-undated-roleonly-entry-with-blanks` | UndatedRoleOnlyExperience | Frilansande fotograf | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
 
 ## 3. Marker trace
 
@@ -793,6 +798,14 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `pdf-inline-skills-after-education` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-skills-after-education` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `pdf-inline-skills-after-education` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Region Vastra Gotaland | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Consid AB | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Education | Chalmers University of Technology | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Education | University of Gothenburg | yes | yes | yes | yes | — | **Survived** |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Education | Hvitfeldtska Upper Secondary | yes | yes | yes | yes | — | **Survived** |
 | `pdf-education-details` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `pdf-education-details` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `pdf-education-details` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
@@ -857,8 +870,9 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 41 | `pdf-skills-heading-numbered` | yes | Extracted | 1523 | 48 | **0** | yes | Sv | 5 | null |
 | 42 | `pdf-skills-heading-letter-spaced` | yes | Extracted | 1530 | 48 | **0** | yes | Sv | 5 | null |
 | 43 | `pdf-inline-skills-after-education` | yes | Extracted | 1536 | 41 | **0** | yes | Sv | 5 | null |
-| 44 | `pdf-education-details` | yes | Extracted | 1611 | 50 | **0** | yes | Sv | 5 | null |
-| 45 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | yes | Extracted | 2150 | 49 | **0** | yes | En | 5 | null |
+| 45 | `pdf-education-details` | yes | Extracted | 1611 | 50 | **0** | yes | Sv | 5 | null |
+| 46 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
 
 ### 4b. Product-side observables
 
@@ -912,8 +926,9 @@ reader's inference, never an emitted ratio.
 | 41 | `pdf-skills-heading-numbered` | `259B861B8085` | no | no | `Anna Andersson` |
 | 42 | `pdf-skills-heading-letter-spaced` | `913C53A56DAE` | no | no | `Anna Andersson` |
 | 43 | `pdf-inline-skills-after-education` | `96FB188CF2AC` | no | no | `Anna Andersson` |
-| 44 | `pdf-education-details` | `038A90833F29` | no | no | `Anna Andersson` |
-| 45 | `pdf-education-bulleted-list` | `0671B07012D9` | no | no | `Anna Andersson` |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | `6CE9E6EA102C` | no | no | `Anna Andersson` |
+| 45 | `pdf-education-details` | `038A90833F29` | no | no | `Anna Andersson` |
+| 46 | `pdf-education-bulleted-list` | `0671B07012D9` | no | no | `Anna Andersson` |
 
 **Twin comparisons** — the only honest sentence this corpus can emit about tables. The
 DOCX extractor has no `w:tbl`/`w:tr`/`w:tc` handling, so a
@@ -1044,8 +1059,9 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 41 | `pdf-skills-heading-numbered` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 42 | `pdf-skills-heading-letter-spaced` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 43 | `pdf-inline-skills-after-education` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 44 | `pdf-education-details` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 45 | `pdf-education-bulleted-list` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 45 | `pdf-education-details` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 46 | `pdf-education-bulleted-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 
 **Observed Domain state** (this is aggregate state, NOT a gate verdict). The personnummer
 column prints the AUTHORED declaration and the OBSERVED aggregate flag side by side: if
@@ -1098,6 +1114,7 @@ corpus measures. The value itself is never printed.
 | `pdf-skills-heading-numbered` | Confident | no | no | none | no |
 | `pdf-skills-heading-letter-spaced` | Confident | no | no | none | no |
 | `pdf-inline-skills-after-education` | Confident | no | no | none | no |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Confident | no | no | none | no |
 | `pdf-education-details` | Confident | no | no | none | no |
 | `pdf-education-bulleted-list` | Confident | no | no | none | no |
 
@@ -1494,6 +1511,15 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 
+**`pdf-mixed-header-layouts-drawn-marker-wrapped-list`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'summary' matched; summary text present`
+- `Experience: Confident — heading 'experience' matched; 5 entries`
+- `Education: Confident — heading 'education' matched; 3 entries`
+- `Skills: Confident — heading 'skills' matched; 7 entries`
+- `Languages: Confident — heading 'languages' matched; 8 entries`
+
 **`pdf-education-details`** — ground truth: 5 employments, 3 educations
 
 - `Contact: Confident — name extracted; email extracted; phone extracted`
@@ -1772,6 +1798,13 @@ it never over-reports.
 | `pdf-inline-skills-after-education` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
 | `pdf-inline-skills-after-education` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
 | `pdf-inline-skills-after-education` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'SELECTED PROJECTS (SHORTLIST)' (declared home: projects) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'Jobbliggaren - a deterministic CV reviewer i…' (declared home: projects) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'Kartkollen - open data on municipal decision…' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'built on PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - open data on municipal decision…' (the list parser atomised it) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'Turlistan - a public transport journey plann…' (declared home: projects) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Languages ← 'Bokhyllan - a catalogue service for public l…' (declared home: projects) |
+| `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - a deterministic CV reviewer i…' (the list parser atomised it) |
 | `pdf-education-details` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
 | `pdf-education-details` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
 | `pdf-education-details` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |

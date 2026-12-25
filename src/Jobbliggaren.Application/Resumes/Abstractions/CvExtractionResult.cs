@@ -18,7 +18,7 @@ public enum CvExtractionStatus
     /// <c>ParseFallbackReason.ExtractionFailed</c>.</summary>
     Empty,
 
-    /// <summary>The file costs more to read than the reader allows, so none of it is returned (#2538).
+    /// <summary>The file costs more to read, or holds more text (#2465), than the reader allows, so none of it is returned (#2538).
     /// The import refuses the file.</summary>
     TooDemanding,
 }
@@ -29,6 +29,8 @@ public enum CvExtractionStatus
 /// (parity <c>OccupationDerivationResult</c>). <see cref="RawText"/> is the normalized main
 /// text; segmentation and persistence read it. <see cref="AuxiliaryText"/> is the text of
 /// a DOCX's headers, footers, footnotes, endnotes and comments, read the same way.
+/// It also holds, once for each line, what any of its stories shows outside its runs (#2465): the
+/// text of SmartArt, charts, equations and old WordArt, alternative text, and the choices of an old drop-down field.
 /// <see cref="RevisionText"/> holds, for each group of a DOCX story (the stretch between two line
 /// ends every reading shares), the lines that further readings give and <see cref="RawText"/> or
 /// <see cref="AuxiliaryText"/> does not hold. Where a tracked change stands: the run text as written,

@@ -7,21 +7,17 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
-  useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { Search, X } from "lucide-react";
 import {
   Q_MAX_LENGTH,
   Q_MIN_LENGTH,
-  type JobAdSortBy,
   type SuggestionDto,
 } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import {
   BARA_MATCHADE_PARAM,
-  buildJobbHref,
   DEFAULT_SORT_BY,
   DISTANS_ON_VALUE,
   DISTANS_PARAM,
@@ -36,19 +32,19 @@ import {
   PARKED_PARAM,
   RELATERADE_ON_VALUE,
   RELATERADE_PARAM,
-  sameParked,
   serializeJobbAxis,
   STATUS_ON_VALUE,
-  type JobbParkedState,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { composeSuggestionChip } from "@/lib/job-ads/chip-composition";
+import { searchIdentity } from "@/lib/job-ads/search-identity";
 import {
   buildTaxonomyLabelResolver,
   isLensMove,
   NO_PARENTS,
   pruneCoveredParked,
+  withTaxonomyParents,
   type ConceptParents,
 } from "@/lib/job-ads/chip-models";
 import {
@@ -74,6 +70,7 @@ import {
   withoutDisplacedWorktimeWords,
 } from "@/lib/job-ads/tokenize";
 import { JobAdTypeahead } from "./job-ad-typeahead";
+import { useJobbNavigation } from "./jobb-navigation";
 import { useIsSearchStorable } from "./search-storability";
 
 /**
@@ -92,7 +89,7 @@ import { useIsSearchStorable } from "./search-storability";
  * - **Text is never removed by tagging.** Removing a chip in the filter row updates
  *   the text through the external-change sync: a surgical removal that keeps the
  *   order, otherwise a canonical re-serialisation.
- * - Navigation uses `router.replace` with `{ scroll: false }`; the toolbar pushes.
+ * - The field replaces the history entry; the other controls add one (ADR 0067 E2h, VAL 2).
  * - Before hydration and without JavaScript the same field is named `q` and holds
  *   `q`. Once hydrated it has no name, since submitting the mirrored text as q would
  *   filter twice; hidden inputs carry the real parameters.
@@ -100,35 +97,6 @@ import { useIsSearchStorable } from "./search-storability";
 
 interface JobbHeroSearchProps {
   taxonomy: TaxonomyTree | null;
-  q: string;
-  occupationGroup: ReadonlyArray<string>;
-  region: ReadonlyArray<string>;
-  municipality: ReadonlyArray<string>;
-  employmentType: ReadonlyArray<string>;
-  worktimeExtent: ReadonlyArray<string>;
-  // The filters below are never written as text in the field, but every commit and
-  // the no-JS form must carry them. Otherwise a commit from the field (Enter, the
-  // search button, a suggestion, clearing, or a live delta while typing) would build
-  // a URL without them and silently drop an active filter.
-  occupationName: ReadonlyArray<string>;
-  remote: boolean;
-  /** `?junior=on` (#2261). */
-  junior: boolean;
-  matchGrades: ReadonlyArray<string>;
-  employer: ReadonlyArray<string>;
-  // The view toggles set in the filter row. Required, so a caller cannot leave one out and
-  // have the next word switch it back.
-  matchningOff: boolean;
-  includeRelated: boolean;
-  hideApplied: boolean;
-  onlyMatched: boolean;
-  sortBy: JobAdSortBy;
-  pageSize?: string;
-  /**
-   * #2366 — the chip panel's set-aside values. Never text in the field, but carried by every
-   * commit, or typing after narrowing a group would erase the set-aside chips.
-   */
-  parked?: JobbParkedState;
   /** #2366 — each chip value's wider value, from the page's labels read (ADR 0043). */
   parents?: ConceptParents;
 }
@@ -150,30 +118,13 @@ type Notice =
 
 export function JobbHeroSearch({
   taxonomy,
-  q,
-  occupationGroup,
-  occupationName,
-  region,
-  municipality,
-  remote,
-  junior,
-  employmentType,
-  worktimeExtent,
-  matchGrades,
-  employer,
-  matchningOff,
-  includeRelated,
-  hideApplied,
-  onlyMatched,
-  sortBy,
-  pageSize,
-  parked,
-  parents = NO_PARENTS,
+  parents: readParents = NO_PARENTS,
 }: JobbHeroSearchProps) {
-  const router = useRouter();
+  const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
+  const { state, isSaved, navigate, save } = useJobbNavigation();
+  const { q, sortBy, pageSize } = state;
   const t = useTranslations("jobads.ui");
   const tEnum = useTranslations("jobads.enums");
-  const [, startTransition] = useTransition();
   const helpId = useId();
   const noticeId = useId();
 
@@ -201,53 +152,10 @@ export function JobbHeroSearch({
     [taxonomy, t, tEnum],
   );
 
-  const base = useMemo<JobbUrlState>(
-    () => ({
-      q,
-      occupationGroup: [...occupationGroup],
-      occupationName: [...occupationName],
-      region: [...region],
-      municipality: [...municipality],
-      remote,
-      junior,
-      employmentType: [...employmentType],
-      worktimeExtent: [...worktimeExtent],
-      matchGrades: [...matchGrades],
-      employer,
-      matchningOff,
-      includeRelated,
-      hideApplied,
-      onlyMatched,
-      sortBy,
-      pageSize,
-      parked,
-    }),
-    [
-      q,
-      occupationGroup,
-      occupationName,
-      region,
-      municipality,
-      remote,
-      junior,
-      employmentType,
-      worktimeExtent,
-      matchGrades,
-      employer,
-      matchningOff,
-      includeRelated,
-      hideApplied,
-      onlyMatched,
-      sortBy,
-      pageSize,
-      parked,
-    ],
-  );
-
   // The field's text starts as the canonical mirror of the URL the page loaded with,
   // so a recent search or a direct link shows its search.
   const [text, setText] = useState(() =>
-    serializeSearchText(base, resolveLabel, labelIndex),
+    serializeSearchText(state, resolveLabel, labelIndex),
   );
   const [caret, setCaret] = useState<number | null>(null);
   // Both notices guard the same thing: navigating with a q the backend would reject
@@ -255,21 +163,18 @@ export function JobbHeroSearch({
   const [notice, setNotice] = useState<Notice>(null);
   const [announcement, setAnnouncement] = useState("");
 
-  // Whether this search is saved in recent searches. It is true after a deliberate
-  // commit (Enter, the search button, a suggestion, clearing) and false after a live
-  // delta. commit() sets it, and an external change sets it to true, since navigating
-  // to a recent search means it is already saved. `saveReceipt` is the short inline
-  // confirmation after the user clicks save; the next edit clears it.
-  // A page loaded from a link starts unsaved, so a shared or bookmarked search can be saved by its
-  // recipient. `failed` is the line that says a save did not go through (#2285).
-  const [savedByIntent, setSavedByIntent] = useState(false);
+  // The short inline answer after the user clicks save; the next edit clears it. `failed` is the line
+  // that says a save did not go through (#2285). Whether the button shows at all is `isSaved`.
   const [saveReceipt, setSaveReceipt] = useState<
     "none" | "awaiting" | "retrying" | "shown" | "failed"
   >("none");
   const searchButtonRef = useRef<HTMLButtonElement>(null);
-  // #2285 — the search this component last committed, read when a capture answers: an answer for a
-  // search the user has since left changes nothing on screen. Kept in step with `lastCommitted` below.
-  const latestCommitRef = useRef<JobbUrlState>(base);
+  // The search on screen, read when a save answers: an answer for a search the user has since left
+  // changes nothing.
+  const latestState = useRef<JobbUrlState>(state);
+  useEffect(() => {
+    latestState.current = state;
+  }, [state]);
 
   // The text claims last applied: the base for the next delta. It starts from the
   // initial text, so the mirrored search is not committed again as new claims. It is
@@ -278,102 +183,45 @@ export function JobbHeroSearch({
     parseSearchText(text, labelIndex, null),
   );
 
-  // The working state: the URL state as this component knows it, including its own
-  // commits still in flight. Deltas apply to this, not to a useOptimistic overlay,
-  // which reverts to the stale base between transitions and would drop just-committed
-  // filters from the next delta's base.
-  const [lastCommitted, setLastCommitted] = useState<JobbUrlState>(base);
-  // An external change (a recent search, the chip panel) moves it as well as a commit does.
-  useEffect(() => {
-    latestCommitRef.current = lastCommitted;
-  }, [lastCommitted]);
-  // Detects this component's own round trips. It must be a list: with two commits in
-  // flight, a single value misclassified the first arriving props as an external
-  // change and re-serialised the text mid-typing. A base matching any entry is our
-  // own (the list is pruned up to the match and lastCommitted is left alone, since it
-  // is ahead of base until the list empties); anything else is external.
-  const [recentCommits, setRecentCommits] = useState<JobbUrlState[]>([]);
-  const [prevBase, setPrevBase] = useState(base);
+  // The search the text mirrors: this field's own last commit, or the last search it was synced to.
+  // `state` moving to it is our own commit, so the text stays as typed; anything else came from
+  // another control or the URL.
+  const [mirrored, setMirrored] = useState<JobbUrlState>(state);
+  const [prevState, setPrevState] = useState(state);
   const [prevParents, setPrevParents] = useState(parents);
-  if (base !== prevBase) {
-    const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
-    const adoptViewState = (ownCommitsPending: boolean) => {
-      // sameUrlState ignores sort, page size, the view toggles and the set-aside chips (#2366),
-      // so they are taken from the base here. Otherwise an external sort change with unchanged
-      // filters would leave a stale sortBy in the delta base, and the next text commit would
-      // silently revert it; the same holds for a toggle in the filter row and for a chip set
-      // aside in the chip panel.
-      const adoptParked =
-        !ownCommitsPending && !sameParked(lastCommitted.parked, base.parked);
-      if (
-        lastCommitted.sortBy !== base.sortBy ||
-        lastCommitted.pageSize !== base.pageSize ||
-        lastCommitted.matchningOff !== base.matchningOff ||
-        lastCommitted.includeRelated !== base.includeRelated ||
-        lastCommitted.hideApplied !== base.hideApplied ||
-        lastCommitted.onlyMatched !== base.onlyMatched ||
-        adoptParked
-      )
-        setLastCommitted({
-          ...lastCommitted,
-          sortBy: base.sortBy,
-          pageSize: base.pageSize,
-          matchningOff: base.matchningOff,
-          includeRelated: base.includeRelated,
-          hideApplied: base.hideApplied,
-          onlyMatched: base.onlyMatched,
-          ...(adoptParked ? { parked: base.parked } : {}),
-        });
-    };
-    if (hitIndex >= 0) {
-      // Our own commit has arrived: the text stays as it is. A later commit with the same filters
-      // as this base replaced the URL with itself, so no props will ever answer it; it is pruned
-      // rather than left to block the view state below (#2366, code-reviewer Minor 7).
-      const pending = recentCommits.slice(hitIndex + 1).filter((s) => !sameUrlState(base, s));
-      setRecentCommits(pending);
-      adoptViewState(pending.length > 0);
-    } else if (sameUrlState(base, lastCommitted)) {
-      // The filters match what was last committed; only a parameter outside the
-      // state changed. The text already mirrors this state, so it is not re-synced.
-      // This keeps the re-render after a stored search (#2285) from
-      // re-serialising the user's text. The comparison
-      // is against lastCommitted, not prevBase: prevBase can be stale, and a real
-      // external "clear all" must not be mistaken for a no-op.
-      adoptViewState(recentCommits.length > 0);
-    } else {
-      // An external change (the chip panel, "clear all", a recent search): sync the text and reset the delta bookkeeping, caret, notice and
-      // announcement. Otherwise a stale suggestion query could keep the list open,
-      // and an identical later announcement would not be read out.
-      const lensMove = isLensMove(prevBase, base, { ...prevParents, ...parents });
+  if (state !== prevState) {
+    if (!sameUrlState(state, mirrored)) {
+      // An external change (the chip panel, a filter, "clear all", a recent search, Back): sync the
+      // text and reset the delta bookkeeping, caret, notice and announcement. Otherwise a stale
+      // suggestion query could keep the list open, and an identical later announcement would not be
+      // read out.
+      const lensMove = isLensMove(prevState, state, { ...prevParents, ...parents });
       // Distans is not text-representable: a lens click that moves only Distans keeps the text.
       const nextText =
-        lensMove && sameUrlState({ ...prevBase, remote: base.remote }, base)
+        lensMove && sameUrlState({ ...prevState, remote: state.remote }, state)
           ? text
-          : updateTextForStateChange(text, prevBase, base, resolveLabel, labelIndex);
+          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex);
       setText(nextText);
       setPrevClaims(
-        claimsCarriedBy(parseSearchText(nextText, labelIndex, null), base),
+        claimsCarriedBy(parseSearchText(nextText, labelIndex, null), state),
       );
       setNotice(null);
       setCaret(null);
       setAnnouncement("");
-      setLastCommitted(base);
-      setRecentCommits([]);
-      // State that came from the URL counts as saved: a recent search already is. A lens click in
-      // the chip panel is view-state over the same search and stores nothing, so it leaves the
-      // saved-or-not state as it was (#2366, ADR 0060).
-      if (!lensMove) setSavedByIntent(true);
+      setMirrored(state);
       setSaveReceipt("none");
+    } else if (saveReceipt !== "none" && searchIdentity(state) !== searchIdentity(prevState)) {
+      // The answer was for the search with the sort it had.
+      setSaveReceipt("none");
+      setAnnouncement("");
     }
-    setPrevBase(base);
+    setPrevState(state);
     setPrevParents(parents);
   }
 
   // `markCommit` marks a deliberate commit (Enter, the search button, a suggestion,
-  // clearing), which stores the search; a live delta does not (#2285, ADR 0060). The
-  // navigation goes first and the Server Action after it, so Next queues the action behind
-  // the navigation and the results are not held up by the store. A search the backend did
-  // not store, while it is still the one on screen, offers "Spara sökningen" again.
+  // clearing), which stores the search; a live delta does not (#2285, ADR 0060). A search the
+  // backend did not store offers "Spara sökningen" again.
   function commit(proposed: JobbUrlState, announce: string, markCommit = false) {
     // #2366 — the state kept as the next delta's base holds the set-aside chips as the URL
     // writer will write them. Without this, a word that empties a group would leave that
@@ -390,23 +238,12 @@ export function JobbHeroSearch({
               parents,
             ),
           };
-    setLastCommitted(next);
-    setRecentCommits((prev) => [...prev, next].slice(-10));
-    setSavedByIntent(markCommit);
+    setMirrored(next);
     if (saveReceipt !== "none") {
       setSaveReceipt("none");
       if (!announce) setAnnouncement("");
     }
-    startTransition(() => {
-      router.replace(buildJobbHref(next), { scroll: false });
-    });
-    if (markCommit) {
-      void captureRecentSearchAction(next)
-        .catch(() => ({ stored: false }))
-        .then(({ stored }) => {
-          if (!stored && sameUrlState(latestCommitRef.current, next)) setSavedByIntent(false);
-        });
-    }
+    navigate(next, "replace", markCommit ? captureRecentSearchAction : undefined);
     if (announce) setAnnouncement(announce);
   }
 
@@ -468,7 +305,7 @@ export function JobbHeroSearch({
   function runDelta(typedText: string, typedCaret: number | null) {
     const { nextText, caretIndex } = dropDisplacedWords(typedText, typedCaret);
     const claims = parseSearchText(nextText, labelIndex, caretIndex);
-    const result = applyClaimsDelta(lastCommitted, prevClaims, claims, taxonomy);
+    const result = applyClaimsDelta(state, prevClaims, claims, taxonomy);
     setPrevClaims(result.appliedClaims);
     const nextNotice = noticeFor(result);
     setNotice(nextNotice);
@@ -479,7 +316,7 @@ export function JobbHeroSearch({
       ),
       ...noticeAnnouncement(nextNotice),
     ].join(". ");
-    if (!sameUrlState(result.next, lastCommitted)) {
+    if (!sameUrlState(result.next, state)) {
       commit(result.next, announce);
     } else if (announce) {
       // Nothing to commit (for example a one-letter word), but the notice must still
@@ -564,7 +401,7 @@ export function JobbHeroSearch({
     const { nextText } = dropDisplacedWords(composedText, null);
 
     const claims = parseSearchText(nextText, labelIndex, null);
-    const delta = applyClaimsDelta(lastCommitted, prevClaims, claims, taxonomy);
+    const delta = applyClaimsDelta(state, prevClaims, claims, taxonomy);
     const withSelection = enforceClaims(
       composeSuggestionChip(suggestion, delta.next, taxonomy),
       delta.appliedClaims,
@@ -598,7 +435,7 @@ export function JobbHeroSearch({
   function onSubmitText() {
     const { nextText: submitted } = dropDisplacedWords(text, null);
     const claims = parseSearchText(submitted, labelIndex, null);
-    const result = applyClaimsDelta(lastCommitted, prevClaims, claims, taxonomy);
+    const result = applyClaimsDelta(state, prevClaims, claims, taxonomy);
     setPrevClaims(result.appliedClaims);
     const submitNotice = noticeFor(result);
     setNotice(submitNotice);
@@ -620,7 +457,7 @@ export function JobbHeroSearch({
   // It commits through commit(), so the returning props are recognised as our own and
   // the text is not re-serialised. It commits with intent.
   function onClear() {
-    const delta = applyClaimsDelta(lastCommitted, prevClaims, EMPTY_CLAIMS, taxonomy);
+    const delta = applyClaimsDelta(state, prevClaims, EMPTY_CLAIMS, taxonomy);
     setText("");
     setCaret(null);
     setPrevClaims(EMPTY_CLAIMS);
@@ -638,22 +475,22 @@ export function JobbHeroSearch({
   const suggestQuery =
     classifyWord(caretWord).kind === "positive" ? caretWord : "";
 
-  const committedQ = lastCommitted.q.trim();
-  const committedParked = normalizeParked(lastCommitted, lastCommitted.parked);
+  const committedQ = q.trim();
+  const committedParked = normalizeParked(state, state.parked);
 
   // The no-JS fallback's axis fields, serialised through the SAME writer the two
   // URL builders use so this producer cannot drift from them onto the repeated
   // form. Empty axes are dropped, so a native GET keeps writing a clean URL.
   const axisInputs: ReadonlyArray<readonly [string, string]> = (
     [
-      ["occupationGroup", lastCommitted.occupationGroup],
-      ["occupationName", lastCommitted.occupationName],
-      ["region", lastCommitted.region],
-      ["municipality", lastCommitted.municipality],
-      ["employmentType", lastCommitted.employmentType],
-      ["worktimeExtent", lastCommitted.worktimeExtent],
-      ["matchGrades", lastCommitted.matchGrades],
-      ["employer", lastCommitted.employer ?? []],
+      ["occupationGroup", state.occupationGroup],
+      ["occupationName", state.occupationName],
+      ["region", state.region],
+      ["municipality", state.municipality],
+      ["employmentType", state.employmentType],
+      ["worktimeExtent", state.worktimeExtent],
+      ["matchGrades", state.matchGrades],
+      ["employer", state.employer ?? []],
       // #2366 — the set-aside chips, last, as the URL builders write them.
       ...LENS_AXES.map(
         (axis) => [PARKED_PARAM[axis], committedParked[axis]] as const,
@@ -667,16 +504,16 @@ export function JobbHeroSearch({
   // counting it would only reserve an empty line.
   const hasSavableSearch =
     committedQ.length > 0 ||
-    lastCommitted.occupationGroup.length > 0 ||
-    lastCommitted.occupationName.length > 0 ||
-    lastCommitted.region.length > 0 ||
-    lastCommitted.municipality.length > 0 ||
-    lastCommitted.remote ||
-    lastCommitted.employmentType.length > 0 ||
-    lastCommitted.worktimeExtent.length > 0 ||
-    (lastCommitted.employer ?? []).length > 0;
+    state.occupationGroup.length > 0 ||
+    state.occupationName.length > 0 ||
+    state.region.length > 0 ||
+    state.municipality.length > 0 ||
+    state.remote ||
+    state.employmentType.length > 0 ||
+    state.worktimeExtent.length > 0 ||
+    (state.employer ?? []).length > 0;
 
-  // "Spara sökningen" shows when a savable search has not been committed with intent.
+  // "Spara sökningen" shows when a savable search is not in Senaste sökningar already.
   // Clicking it stores the search on screen through the Server Action, with no navigation
   // (#2285), and hides the button.
   async function onSaveSearch() {
@@ -686,18 +523,16 @@ export function JobbHeroSearch({
     // for the answer, and focus moves to the search button, the control before this one,
     // since this one unmounts. A save that did not go through says so and offers the
     // button again.
-    const saving = lastCommitted;
-    setSavedByIntent(true);
+    const saving = state;
     setSaveReceipt(saveReceipt === "failed" ? "retrying" : "awaiting");
     setAnnouncement("");
     searchButtonRef.current?.focus();
-    const { stored } = await captureRecentSearchAction(saving).catch(() => ({ stored: false }));
-    if (!sameUrlState(latestCommitRef.current, saving)) return;
+    const stored = await save(saving, captureRecentSearchAction);
+    if (searchIdentity(latestState.current) !== searchIdentity(saving)) return;
     if (stored) {
       setSaveReceipt("shown");
       setAnnouncement(t("heroSearch.saved"));
     } else {
-      setSavedByIntent(false);
       setSaveReceipt("failed");
       setAnnouncement(t("heroSearch.saveFailed"));
     }
@@ -705,9 +540,9 @@ export function JobbHeroSearch({
   // #2199 PR 2b — offered only when the backend says this very search would be stored: a
   // personnummer or a religious occupation comes back `false`, and so does a search whose
   // results have not answered yet. No verdict, no action, and no copy explaining it.
-  const isStorable = useIsSearchStorable(lastCommitted);
+  const isStorable = useIsSearchStorable(state);
   const showSaveAction =
-    hydrated && hasSavableSearch && !savedByIntent && isStorable;
+    hydrated && hasSavableSearch && !isSaved && isStorable;
 
   return (
     <form
@@ -838,7 +673,7 @@ export function JobbHeroSearch({
       ))}
       {/* Remote work is a flag with one value, not a joined id list, so it sits outside
           axisInputs. Without it a native GET before hydration would drop `?distans=on`. */}
-      {lastCommitted.remote && (
+      {state.remote && (
         <input type="hidden" name={DISTANS_PARAM} value={DISTANS_ON_VALUE} />
       )}
       {/* #2395 — a set-aside Distans, a flag like Distans itself. */}
@@ -846,20 +681,20 @@ export function JobbHeroSearch({
         <input type="hidden" name={PARKED_DISTANS_PARAM} value={DISTANS_ON_VALUE} />
       )}
       {/* #2261 — the junior flag, for the same reason: a native GET would drop `?junior=on`. */}
-      {lastCommitted.junior && (
+      {state.junior && (
         <input type="hidden" name={JUNIOR_PARAM} value={JUNIOR_ON_VALUE} />
       )}
       {/* The view toggles, flags as well: a native GET would switch them back. */}
-      {lastCommitted.matchningOff && (
+      {state.matchningOff && (
         <input type="hidden" name={MATCHNING_PARAM} value={MATCHNING_OFF_VALUE} />
       )}
-      {lastCommitted.includeRelated && (
+      {state.includeRelated && (
         <input type="hidden" name={RELATERADE_PARAM} value={RELATERADE_ON_VALUE} />
       )}
-      {lastCommitted.hideApplied && (
+      {state.hideApplied && (
         <input type="hidden" name={DOLJ_ANSOKTA_PARAM} value={STATUS_ON_VALUE} />
       )}
-      {lastCommitted.onlyMatched && (
+      {state.onlyMatched && (
         <input type="hidden" name={BARA_MATCHADE_PARAM} value={STATUS_ON_VALUE} />
       )}
       {sortBy !== DEFAULT_SORT_BY && (

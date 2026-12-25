@@ -51,6 +51,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
     private const string WordprocessingMainNamespace =
         "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
+    private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
+
+    private const string MathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
+
     // #272 SEC-1 (XXE / billion-laughs / external-entity): the hand-rolled XmlReader that
     // replaces OpenXmlReader MUST be hardened — a DOCX is attacker-controlled. The shared
     // settings prohibit DTDs and resolve nothing; this extractor adds its own document char
@@ -293,6 +297,16 @@ internal static class PdfPigOpenXmlCvTextExtractor
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments",
     };
 
+    // #2465: the parts that hold the text of a drawing: SmartArt as data and as drawn, a chart, and what is drawn on a chart.
+    private static readonly HashSet<string> DrawingRelationshipTypes = new(StringComparer.Ordinal)
+    {
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/diagramData",
+        "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart",
+        "http://schemas.microsoft.com/office/2014/relationships/chartEx",
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartUserShapes",
+    };
+
     private static CvExtractionResult ExtractDocx(ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
     {
         try
@@ -314,23 +328,35 @@ internal static class PdfPigOpenXmlCvTextExtractor
             // declared-size guard above.
             using var zipStream = new MemoryStream(bytes, writable: false);
             using var archive = new ZipArchive(zipStream, ZipArchiveMode.Read);
-            if (MainPart(archive) is not (var mainPartUri, var entry))
+            var package = new Package(archive);
+            if (MainPart(package) is not (var mainPartUri, var entry))
                 return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
 
             var budget = new ByteBudget(MaxDecompressedDocumentBytes);
             var mainStory = new StringBuilder();
             var mainRevision = new RevisionRooms();
+            var aside = new AsideText();
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
             using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
             {
-                new StoryReader(mainStory, mainRevision).Read(reader, cancellationToken);
+                new StoryReader(mainStory, mainRevision, aside).Read(reader, cancellationToken);
             }
 
-            var otherStories = OtherStories(archive, mainPartUri, entry, budget, cancellationToken);
+            var (stories, drawings) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
             var otherRevision = new RevisionRooms();
-            return Finalize(
-                mainStory, ReadOtherStories(otherStories, budget, otherRevision, cancellationToken), mainRevision, otherRevision);
+            var otherStories = ReadOtherStories(stories, budget, otherRevision, aside, cancellationToken);
+            foreach (var story in stories)
+                drawings.AddRange(RelatedParts(package, story.Uri, entry, budget, cancellationToken).Drawings);
+
+            ReadDrawings(package, drawings, entry, budget, aside, cancellationToken);
+            aside.AddTo(otherStories);
+            return Finalize(mainStory, otherStories, mainRevision, otherRevision);
+        }
+        catch (TextTooLongException)
+        {
+            // Text past the limit is text the personnummer scan never sees, so the file is refused and not cut.
+            return TooDemanding();
         }
         catch (OperationCanceledException)
         {
@@ -348,9 +374,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // The main part is not guaranteed to be "word/document.xml": the package's own relationships name it. They are
     // read as every other part is, and never through the OpenXml SDK (#2538), which writes a copy of the file, in
     // clear text, to the temp directory to open it.
-    private static (Uri Uri, ZipArchiveEntry Entry)? MainPart(ZipArchive archive)
+    private static (Uri Uri, ZipArchiveEntry Entry)? MainPart(Package package)
     {
-        if (archive.GetEntry("_rels/.rels") is not { } relationships)
+        if (package.Archive.GetEntry("_rels/.rels") is not { } relationships)
             return null;
 
         using var partStream = relationships.Open();
@@ -368,18 +394,26 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 continue;
 
             var uri = System.IO.Packaging.PackUriHelper.ResolvePartUri(PackageRoot, new Uri(target, UriKind.RelativeOrAbsolute));
-            return Part(archive, uri) is { } entry ? (uri, entry) : null;
+            return package.Part(uri) is { } entry ? (uri, entry) : null;
         }
 
         return null;
     }
 
-    // Part names compare without case.
-    private static ZipArchiveEntry? Part(ZipArchive archive, Uri partUri)
+    // Part names compare without case. The names are indexed once, so a file with many relationships to parts it does
+    // not hold costs no scan of the archive for each.
+    private sealed class Package(ZipArchive archive)
     {
-        var name = EntryName(partUri);
-        return archive.GetEntry(name)
-            ?? archive.Entries.FirstOrDefault(e => string.Equals(e.FullName, name, StringComparison.OrdinalIgnoreCase));
+        private readonly ILookup<string, ZipArchiveEntry> _byName =
+            archive.Entries.ToLookup(entry => entry.FullName, StringComparer.OrdinalIgnoreCase);
+
+        public ZipArchive Archive => archive;
+
+        public ZipArchiveEntry? Part(Uri partUri)
+        {
+            var name = EntryName(partUri);
+            return archive.GetEntry(name) ?? _byName[name].FirstOrDefault();
+        }
     }
 
     private static bool IsRelationship(XmlReader reader) =>
@@ -389,15 +423,17 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // #1810: Word's stories outside the main one, in the order the main part's relationships list them. The
     // relationship part is read as a story is, after the main story and under the same budget, and never through the
     // SDK, whose first access to a part collection loads every part the main part relates to. A listing that fails
-    // adds no story and keeps the main text. One that is damaged fails the file (#2538):
+    // adds no part and keeps the main text. One that is damaged fails the file (#2538):
     // the package cannot be trusted, and a header the personnummer scan never saw must not pass for one without a personnummer.
-    private static List<ZipArchiveEntry> OtherStories(
-        ZipArchive archive, Uri mainPartUri, ZipArchiveEntry mainEntry, ByteBudget budget, CancellationToken cancellationToken)
+    // #2465: the drawings whose text stands in parts of their own are listed the same way, for each story.
+    private static (List<StoryPart> Stories, List<StoryPart> Drawings) RelatedParts(
+        Package package, Uri partUri, ZipArchiveEntry mainEntry, ByteBudget budget, CancellationToken cancellationToken)
     {
-        var stories = new List<ZipArchiveEntry>();
-        var relationships = Part(archive, System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(mainPartUri));
+        var stories = new List<StoryPart>();
+        var drawings = new List<StoryPart>();
+        var relationships = package.Part(System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(partUri));
         if (relationships is null)
-            return stories;
+            return (stories, drawings);
 
         try
         {
@@ -405,7 +441,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             using var cappedStream = new ByteCappedReadStream(partStream, budget);
             using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
             var scanned = 0;
-            while (stories.Count < MaxOtherStories && reader.Read())
+            while (reader.Read())
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!IsRelationship(reader))
@@ -414,9 +450,18 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 if (++scanned > MaxRelationshipsScanned)
                     break;
 
-                var story = OtherStory(archive, mainPartUri, reader);
-                if (story is not null && story != mainEntry && !stories.Contains(story))
+                var type = reader.GetAttribute("Type") ?? string.Empty;
+                if (DrawingRelationshipTypes.Contains(type))
+                {
+                    if (Target(package, partUri, reader) is { } drawing)
+                        drawings.Add(drawing);
+                }
+                else if (stories.Count < MaxOtherStories && OtherStoryRelationshipTypes.Contains(type)
+                    && Target(package, partUri, reader) is { } story && story.Entry != mainEntry
+                    && !stories.Any(listed => listed.Entry == story.Entry))
+                {
                     stories.Add(story);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -425,9 +470,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 throw;
 
             stories.Clear();
+            drawings.Clear();
         }
 
-        return stories;
+        return (stories, drawings);
     }
 
     // Tells a damaged part from one that the hardened settings refuse for a DTD or its length. Nothing of a DTD is
@@ -454,20 +500,21 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
     }
 
-    // The part a story relationship targets: null for any other relationship, and for a target that cannot be
-    // resolved or that the package does not hold, which skips only its own relationship.
-    private static ZipArchiveEntry? OtherStory(ZipArchive archive, Uri mainPartUri, XmlReader relationship)
+    private sealed record StoryPart(Uri Uri, ZipArchiveEntry Entry);
+
+    // The part a relationship targets: null for a target that cannot be resolved or that the package does not hold,
+    // which skips only its own relationship.
+    private static StoryPart? Target(Package package, Uri sourcePartUri, XmlReader relationship)
     {
-        if (!OtherStoryRelationshipTypes.Contains(relationship.GetAttribute("Type") ?? string.Empty)
-            || relationship.GetAttribute("TargetMode") == "External"
+        if (relationship.GetAttribute("TargetMode") == "External"
             || relationship.GetAttribute("Target") is not { Length: > 0 } target)
             return null;
 
         try
         {
             var partUri = System.IO.Packaging.PackUriHelper.ResolvePartUri(
-                mainPartUri, new Uri(target, UriKind.RelativeOrAbsolute));
-            return Part(archive, partUri);
+                sourcePartUri, new Uri(target, UriKind.RelativeOrAbsolute));
+            return package.Part(partUri) is { } entry ? new StoryPart(partUri, entry) : null;
         }
         catch (Exception ex) when (ex is ArgumentException or UriFormatException)
         {
@@ -478,25 +525,25 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // #1810: the other stories are read for the personnummer scan alone, under what is left of the byte budget. A story
     // the reader rejects adds nothing and costs the main text nothing.
     private static StringBuilder ReadOtherStories(
-        IReadOnlyList<ZipArchiveEntry> stories, ByteBudget budget, RevisionRooms revision, CancellationToken cancellationToken)
+        IReadOnlyList<StoryPart> stories, ByteBudget budget, RevisionRooms revision, AsideText aside,
+        CancellationToken cancellationToken)
     {
         var builder = new StringBuilder();
         foreach (var story in stories)
         {
-            if (builder.Length >= MaxOutputChars)
-                break;
-
+            // A story that stopped inside a text leaves a line open.
+            aside.EndLine();
             var start = builder.Length;
             var revisionStart = revision.Mark();
             try
             {
                 StartOwnLine(builder);
-                using var partStream = story.Open();
+                using var partStream = story.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
                 using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
-                new StoryReader(builder, revision).Read(reader, cancellationToken);
+                new StoryReader(builder, revision, aside).Read(reader, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
             {
                 builder.Length = start;
                 revision.RollBack(revisionStart);
@@ -504,6 +551,40 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
 
         return builder;
+    }
+
+    // #2465: a part the reader rejects adds nothing past where it stopped, and costs the main text nothing.
+    private static void ReadDrawings(
+        Package package, IEnumerable<StoryPart> drawings, ZipArchiveEntry mainEntry, ByteBudget budget, AsideText aside,
+        CancellationToken cancellationToken)
+    {
+        var listed = new Queue<StoryPart>(drawings);
+        var read = new HashSet<ZipArchiveEntry>();
+        while (listed.TryDequeue(out var drawing))
+        {
+            if (!read.Add(drawing.Entry))
+                continue;
+
+            foreach (var related in RelatedParts(package, drawing.Uri, mainEntry, budget, cancellationToken).Drawings)
+                listed.Enqueue(related);
+
+            aside.EndLine();
+            try
+            {
+                using var partStream = drawing.Entry.Open();
+                using var cappedStream = new ByteCappedReadStream(partStream, budget);
+                using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+                while (reader.Read())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    aside.Read(reader);
+                }
+            }
+            catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
+            {
+            }
+
+        }
     }
 
     private static CvExtractionResult Finalize(
@@ -622,6 +703,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // Where a reading stands: the length of its text and what it owes.
     private readonly record struct Position(int Length, bool SeparatorPending, bool HasLooseLine);
 
+    // More text than MaxOutputChars in one of the texts the scan reads.
+    private sealed class TextTooLongException : Exception;
+
     // One reading's text, and what it owes the next thing it writes.
     private sealed class Reading(StringBuilder text, bool holdsSeparators = false)
     {
@@ -629,6 +713,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         // Holds text from outside a paragraph that no line end has followed.
         public bool HasLooseLine { get; private set; }
+
+        // Text did not fit under the limit.
+        public bool IsCut { get; private set; }
 
         public Position Position => new(text.Length, _separatorPending, HasLooseLine);
 
@@ -639,7 +726,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
             HasLooseLine = position.HasLooseLine;
         }
 
-        public void Clear() => Return(default);
+        public void Clear()
+        {
+            Return(default);
+            IsCut = false;
+        }
 
         public string From(int start) => text.ToString(start, text.Length - start);
 
@@ -678,6 +769,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         // #268 SEC-1: nothing is appended past the limit, so a single oversized node is truncated, never appended whole.
         private void Append(Emission emission, string value, int limit)
         {
+            IsCut |= emission == Emission.Text && value.Length > limit - text.Length;
             if (text.Length >= limit)
                 return;
 
@@ -714,14 +806,127 @@ internal static class PdfPigOpenXmlCvTextExtractor
         public bool SkipsBranch { get; set; }
     }
 
+    // #2465: what a story or a drawing shows outside its runs, read for the personnummer scan alone: DrawingML text,
+    // chart labels, equations, old WordArt, alternative text and the choices of an old drop-down. A line is added once, because Word draws SmartArt twice.
+    private sealed class AsideText
+    {
+        private const string DrawingMainNamespace = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        private const string ChartNamespace = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+        private const string ChartExNamespace = "http://schemas.microsoft.com/office/drawing/2014/chartex";
+
+        private readonly HashSet<string> _held = new(StringComparer.Ordinal);
+        private readonly StringBuilder _text = new();
+        private readonly StringBuilder _line = new();
+        private bool _insideText;
+
+        public void Read(XmlReader reader)
+        {
+            switch (reader.NodeType)
+            {
+                case XmlNodeType.Element:
+                    ReadAttributes(reader);
+                    if (EndsLine(reader))
+                        EndLine();
+
+                    if (IsText(reader))
+                        _insideText = !reader.IsEmptyElement;
+                    break;
+
+                case XmlNodeType.EndElement:
+                    if (IsText(reader))
+                        _insideText = false;
+
+                    if (EndsLine(reader))
+                        EndLine();
+                    break;
+
+                case XmlNodeType.Text or XmlNodeType.SignificantWhitespace or XmlNodeType.Whitespace when _insideText:
+                    if (reader.Value.Length > MaxOutputChars - _line.Length)
+                        throw new TextTooLongException();
+
+                    _line.Append(reader.Value);
+                    break;
+            }
+        }
+
+        public void EndLine()
+        {
+            _insideText = false;
+            if (_line.Length == 0)
+                return;
+
+            Add(_line.ToString());
+            _line.Clear();
+        }
+
+        public void AddTo(StringBuilder stories)
+        {
+            EndLine();
+            if (_text.Length == 0)
+                return;
+
+            StartOwnLine(stories);
+            if (_text.Length > MaxOutputChars - stories.Length)
+                throw new TextTooLongException();
+
+            stories.Append(_text);
+        }
+
+        private static bool IsText(XmlReader reader) =>
+            reader.LocalName == "t" && reader.NamespaceURI is DrawingMainNamespace or MathNamespace || IsChartLabel(reader);
+
+        private static bool EndsLine(XmlReader reader) => reader.NamespaceURI switch
+        {
+            DrawingMainNamespace => reader.LocalName is "p" or "br",
+            WordprocessingMainNamespace => reader.LocalName == "p",
+            MathNamespace => reader.LocalName == "oMath",
+            _ => IsChartLabel(reader),
+        };
+
+        private static bool IsChartLabel(XmlReader reader) => reader.NamespaceURI switch
+        {
+            ChartNamespace => reader.LocalName == "v",
+            ChartExNamespace => reader.LocalName is "v" or "pt",
+            _ => false,
+        };
+
+        private void ReadAttributes(XmlReader reader)
+        {
+            if (reader.LocalName is "docPr" or "cNvPr")
+            {
+                Add(reader.GetAttribute("descr"));
+                Add(reader.GetAttribute("title"));
+            }
+            else if (reader.NamespaceURI == WordprocessingMainNamespace
+                && reader.LocalName is "tblCaption" or "tblDescription" or "listEntry")
+            {
+                Add(reader.GetAttribute("val", WordprocessingMainNamespace));
+            }
+            else if (reader.NamespaceURI == VmlNamespace)
+            {
+                Add(reader.GetAttribute(reader.LocalName == "textpath" ? "string" : "alt"));
+            }
+        }
+
+        private void Add(string? text)
+        {
+            if (string.IsNullOrWhiteSpace(text) || !_held.Add(text.Trim()))
+                return;
+
+            StartOwnLine(_text);
+            if (text.Length > MaxOutputChars - _text.Length)
+                throw new TextTooLongException();
+
+            _text.Append(text);
+        }
+    }
+
     // #1810: one node loop reads every story. #1803: it writes R as it goes and buffers the other readings for the
     // group. A group whose readings can differ adds to RevisionText every line of theirs that no earlier one holds.
-    private sealed class StoryReader(StringBuilder accepted, RevisionRooms revision)
+    private sealed class StoryReader(StringBuilder accepted, RevisionRooms revision, AsideText aside)
     {
         private const string MarkupCompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         private const string DrawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
-        private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
-        private const string MathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
         private readonly Reading _shownR = new(accepted, holdsSeparators: true);
         private readonly Reading _shownA = new(new StringBuilder());
@@ -770,6 +975,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 // #272 SEC-2: cancellable per node.
                 cancellationToken.ThrowIfCancellationRequested();
+                aside.Read(reader);
 
                 switch (reader.NodeType)
                 {
@@ -787,8 +993,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
                         break;
                 }
 
-                if (accepted.Length >= MaxOutputChars)
-                    break;
+                if (_shownR.IsCut)
+                    throw new TextTooLongException();
             }
 
             EndGroup();
@@ -1179,10 +1385,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
             };
         }
 
+        private Reading[] Buffered => [_shownA, _shownO, _runOnR, _runOnH, _runOnA, _runOnO];
+
         private void StartGroup()
         {
             _groupStart = accepted.Length;
-            foreach (var reading in new[] { _shownA, _shownO, _runOnR, _runOnH, _runOnA, _runOnO })
+            foreach (var reading in Buffered)
                 reading.Clear();
 
             // A group that starts inside an open change carries it.
@@ -1194,6 +1402,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
         {
             if (!_groupChanged)
                 return;
+
+            if (Buffered.Any(reading => reading.IsCut))
+                throw new TextTooLongException();
 
             var held = new HashSet<string>(StringComparer.Ordinal);
             foreach (var line in _shownR.From(_groupStart).Split('\n'))
@@ -1210,11 +1421,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
             void AddMissing(Reading reading, Room room)
             {
                 foreach (var line in reading.From(0).Split('\n'))
-                {
-                    var key = line.Trim();
-                    if (!held.Contains(key) && room.TryAdd(line))
-                        held.Add(key);
-                }
+                    if (held.Add(line.Trim()))
+                        room.Add(line);
             }
         }
     }
@@ -1232,17 +1440,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
             set => _text.Length = value;
         }
 
-        // Adds the line on a line of its own, so no candidate spans two readings, cut where the room ends. False when
-        // the room did not take all of it, so another room may still.
-        public bool TryAdd(string line)
+        // Adds the line on a line of its own, so no candidate spans two readings.
+        public void Add(string line)
         {
-            if (Space <= 0)
-                return false;
-
             StartOwnLine(_text);
-            var length = Math.Min(line.Length, Math.Max(0, Space));
-            _text.Append(line.AsSpan(0, length));
-            return length == line.Length;
+            if (line.Length > Space)
+                throw new TextTooLongException();
+
+            _text.Append(line);
         }
 
         public override string ToString() => Normalize(_text.ToString());

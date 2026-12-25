@@ -117,6 +117,19 @@ export interface TaxonomyLabelCopy {
   readonly unknownCode: (conceptId: string) => string;
 }
 
+/** The tree's own names by concept id. Occupation names are not in the tree (`lib/dto/taxonomy.ts`). */
+export function taxonomyNames(taxonomy: TaxonomyTree | null): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const { conceptId, label } of [
+    ...(taxonomy?.regions ?? []).flatMap((region) => [region, ...region.municipalities]),
+    ...(taxonomy?.occupationFields ?? []).flatMap((field) => [field, ...field.occupationGroups]),
+    ...(taxonomy?.employmentTypes ?? []),
+    ...(taxonomy?.worktimeExtents ?? []),
+  ])
+    names.set(conceptId, label);
+  return names;
+}
+
 /**
  * Label-resolver ur FE-taxonomy-trädet. Okänt id (stale URL/snapshot)
  * → `copy.unknownCode` — samma graceful-fallback som ADR 0043 Beslut B,
@@ -217,6 +230,14 @@ export function pruneCoveredParked(
   return out;
 }
 
+/** The wider values the page read, and those the taxonomy tree knows, which also cover a value picked since. */
+export function withTaxonomyParents(parents: ConceptParents, taxonomy: TaxonomyTree | null): ConceptParents {
+  const known: Record<string, string> = { ...parents };
+  for (const region of taxonomy?.regions ?? [])
+    for (const municipality of region.municipalities) known[municipality.conceptId] = region.conceptId;
+  return known;
+}
+
 /** #2366 — what a lens click hit: the group's "Alla" chip or one of its values. */
 export type LensTarget =
   | { kind: "all" }
@@ -232,18 +253,22 @@ const SV_COLLATOR = new Intl.Collator("sv");
  * moves a chip: the panel keys each chip by axis and value, and a chip that keeps its place keeps
  * its DOM node and its focus. Distans is Ort's last axis, so it follows the places. A group with
  * one value has nothing to narrow and renders it static.
+ *
+ * A value `hasName` refuses gets no chip. It is still part of the search the row stands for: set-aside values belong to
+ * it, and "Alla" is not pressed while it is set aside.
  */
 export function buildChipGroups(
   state: JobbUrlState,
   resolveLabel: ConceptLabelResolver,
   remoteLabel: string,
   parents: ConceptParents = {},
+  hasName: (conceptId: string) => boolean = () => true,
 ): ChipGroup[] {
   const parked = pruneCoveredParked(state, normalizeParked(state, state.parked), parents);
   const groups: ChipGroup[] = [];
   for (const id of LENS_GROUP_ORDER) {
     const axes: ReadonlyArray<LensValueAxis> = LENS_VALUE_AXES[id];
-    const values = axes.flatMap((axis) => {
+    const all = axes.flatMap((axis) => {
       const activeValues = activeLensValues(state, axis);
       const active = new Set(activeValues);
       return [...new Set([...activeValues, ...parkedLensValues(parked, axis)])]
@@ -258,6 +283,7 @@ export function buildChipGroups(
             SV_COLLATOR.compare(a.label, b.label) || a.value.localeCompare(b.value),
         );
     });
+    const values = all.filter(({ axis, value }) => axis === "remote" || hasName(value));
     if (values.length === 0) continue;
     if (values.length === 1) {
       groups.push({
@@ -267,7 +293,7 @@ export function buildChipGroups(
       });
       continue;
     }
-    const allPressed = values.every((v) => v.active);
+    const allPressed = all.every((v) => v.active);
     groups.push({
       kind: "lens",
       id,
@@ -281,11 +307,12 @@ export function buildChipGroups(
       })),
     });
   }
-  if (state.worktimeExtent.length > 0) {
+  const worktimeExtent = state.worktimeExtent.filter(hasName);
+  if (worktimeExtent.length > 0) {
     groups.push({
       kind: "static",
       id: "omfattning",
-      chips: state.worktimeExtent.map((value) => ({
+      chips: worktimeExtent.map((value) => ({
         axis: "worktimeExtent",
         value,
         label: resolveLabel("worktimeExtent", value),

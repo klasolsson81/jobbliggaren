@@ -11,7 +11,6 @@ import {
   EMPTY_PARKED,
   normalizeParked,
   parseParkedParams,
-  sameParked,
   type JobbParkedState,
 } from "./search-params";
 import { MAX_CONCEPT_IDS } from "@/lib/dto/job-ads";
@@ -811,14 +810,6 @@ describe("#2366 — set-aside chip values (parked) in the URL", () => {
         20,
       ),
     ).toBe("/jobb?page=2&municipality=m1&parkedMunicipality=m2");
-  });
-
-  it("compares parked states element-wise, an absent state equal to the empty one", () => {
-    expect(sameParked(undefined, EMPTY_PARKED)).toBe(true);
-    expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r1"] }))).toBe(true);
-    expect(sameParked(parked({ region: ["r1"] }), parked({ region: ["r2"] }))).toBe(false);
-    expect(sameParked(parked({ region: ["r1"] }), undefined)).toBe(false);
-    expect(sameParked(parked({ remote: true }), parked({}))).toBe(false);
   });
 
   describe("#2395 — a set-aside Distans", () => {

@@ -97,7 +97,8 @@ membership is the digest pinned in `NeverProposedSkillConceptsArtefactTests.TheM
 at each commit and never from the box. A commit with no artefact counts as a different membership. The 2026-12-06 line
 (`584d0d3a0`) has none, so it is the last line of the unfiltered instrument, and the first line after it is the first of the
 filtered one. "The previous line" is always the previous `Completed` line: a `BelowFloor` or `Failed` line has no totals. The
-boundary is also a run gate: gate 6 under "Before a run".
+boundary is also a run gate: gate 6 under "Before a run". A change to `skill-additions.v30.json` (ADR 0213) is no boundary, and
+a rise in `skillProposalsNonEmpty` after one is expected.
 
 **The allowance, A.** The previous line's `cohort` minus its `processed`: files of that cohort that reached no outcome class. For
 the 2026-12-06 line, A is 0.

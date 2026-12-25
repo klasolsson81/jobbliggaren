@@ -140,7 +140,7 @@ internal sealed class CvReviewEngine : ICvReviewEngine
         // PII hardening (ADR 0074 Invariant 1, security-auditor binding obligation): strip any
         // personnummer the user placed in CV text that a criterion's cited span quotes. Done HERE,
         // before criticalFails + categories are derived, so all three views carry redacted verdicts.
-        var verdicts = EvidenceRedactor.Redact(scored);
+        var verdicts = EvidenceRedactor.Redact(scored, context.Personnummer.Found);
 
         var criticalFailIds = rubric.CriticalFailIds.ToHashSet(StringComparer.Ordinal);
         var criticalFails = verdicts

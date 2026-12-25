@@ -33,8 +33,7 @@ public sealed class ImportResumeCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IDateTimeProvider clock,
-    ICvTextExtractor extractor,
-    ICvLayoutAnalyzer layoutAnalyzer,
+    ICvFileReader reader,
     IResumeSegmenter segmenter,
     IOccupationCodeDeriver occupationDeriver,
     IOccupationExperienceDeriver occupationExperienceDeriver,
@@ -46,6 +45,9 @@ public sealed class ImportResumeCommandHandler(
     IRequestContextProvider requestContextProvider)
     : ICommandHandler<ImportResumeCommand, Result<ImportResumeResponse>>
 {
+    /// <summary>The web app maps this code to its own copy (<c>api/cv/import/route.ts</c>).</summary>
+    internal const string PdfTooDemandingCode = "Resume.PdfTooDemanding";
+
     public async ValueTask<Result<ImportResumeResponse>> Handle(
         ImportResumeCommand command, CancellationToken cancellationToken)
     {
@@ -73,7 +75,7 @@ public sealed class ImportResumeCommandHandler(
         //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
-                extractor, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
+                reader, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
             .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;
@@ -82,11 +84,17 @@ public sealed class ImportResumeCommandHandler(
         var candidates = analysis.OccupationCandidates;
         var skillProposals = analysis.SkillProposals;
 
-        // 1a. Read non-PII PDF page geometry from the SAME bytes (Fas 4b PR-6b) — the only
-        //     place they exist (discarded after this handler). Fail-soft: a DOCX/corrupt/scanned
-        //     file yields NotApplicable/Failed metrics (file size still known) so the geometry
-        //     criteria (B2/D9/E2) verdict honestly. NEVER reads CV text (that is `extraction`).
-        var layoutMetrics = layoutAnalyzer.Analyze(command.FileBytes, kind, cancellationToken);
+        // 1a. A PDF over the reader's limits is refused before anything is stored (#2538). The user learns why,
+        //     and never sees a part of the CV presented as the whole.
+        if (extraction.Status == CvExtractionStatus.TooDemanding)
+            return Result.Failure<ImportResumeResponse>(DomainError.Validation(
+                PdfTooDemandingCode,
+                "Vi kunde inte läsa hela PDF-filen, så inget sparades. En PDF får ha högst 50 sidor. Spara om CV:t som en enklare PDF eller ladda upp det som Word-fil (DOCX)."));
+
+        // 1b. Non-PII page geometry, read in the same pass (Fas 4b PR-6b). A DOCX, corrupt or scanned file
+        //     yields NotApplicable/Failed metrics with the file size known, so the geometry criteria
+        //     (B2/D9/E2) verdict honestly.
+        var layoutMetrics = analysis.Layout;
 
         // 2. Defense-in-depth (#426, ADR 0074 Invariant 1): the CV FILENAME is a second
         //    surface a personnummer can ride in on (e.g. "CV_811218-9876.pdf"); a body-only

@@ -14,6 +14,9 @@ public class ScanOnlyExtractionChannelTests
 {
     private const string ResultFile = "Jobbliggaren.Application/Resumes/Abstractions/CvExtractionResult.cs";
 
+    // #2538: writes both to the reader process's answer and reads them back into the same two fields.
+    private const string Codec = "Jobbliggaren.Infrastructure/Resumes/Parsing/PdfReaderAnswer.cs";
+
     private static readonly Regex MemberAccess = new(@"\.(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
 
     private static readonly Regex AnyMention = new(@"\b(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
@@ -28,7 +31,7 @@ public class ScanOnlyExtractionChannelTests
                 readers.Add(relative + ": " + match.Value);
         }
 
-        readers.ShouldBeEmpty();
+        readers.ShouldBe([Codec + ": .AuxiliaryText", Codec + ": .RevisionText"], ignoreOrder: true);
     }
 
     [Fact]

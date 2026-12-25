@@ -27,7 +27,7 @@ public sealed class PdfWrapJoinCorpusTests
         var bytes = arm.Render(arm.Model);
         var unjoined = Unjoined(bytes);
 
-        var result = new PdfPigOpenXmlCvTextExtractor().Extract(bytes, CvFileKind.Pdf, TestContext.Current.CancellationToken);
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Pdf, TestContext.Current.CancellationToken);
 
         var lineCount = result.RawText.Split('\n').Length;
         result.Provenance.LineCount.ShouldBe(lineCount);

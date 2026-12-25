@@ -219,7 +219,10 @@
       "tooLarge": "Filen är för stor. Maxstorlek är 10 MB.",
       "noFile": "Ingen fil bifogades. Välj en PDF- eller Word-fil (DOCX).",
       "serverUnreachable": "Kunde inte nå servern. Försök igen.",
-      "unreadable": "Filen kunde inte läsas. Kontrollera att det är en PDF eller Word-fil (DOCX) under 10 MB."
+      "serverError": "Något gick fel hos oss, så inget sparades. Det beror inte på din fil. Försök igen om en stund.",
+      "unreadable": "Filen kunde inte läsas. Kontrollera att det är en PDF eller Word-fil (DOCX) under 10 MB.",
+      "pdfTooDemanding": "Vi kunde inte läsa hela PDF-filen, så inget sparades. En PDF får ha högst 50 sidor. Spara om CV:t som en enklare PDF eller ladda upp det som Word-fil (DOCX).",
+      "tooLong": "CV:t är för långt, så inget sparades. Det får ha högst 200 000 tecken och 10 000 rader. Korta ner det och ladda upp det igen."
     },
     "meta": {
       "title": "Mina CV"

@@ -31,7 +31,7 @@ public class CvTemplateRenderingTests
             content, ResumeLanguage.Sv, options, profile, TestContext.Current.CancellationToken);
 
     private static string Extract(byte[] pdf) =>
-        new PdfPigOpenXmlCvTextExtractor()
+        PdfPigOpenXmlCvTextExtractor
             .Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken).RawText;
 
     private static async Task<string> RenderTextAsync(ResumeContent content, CvTemplateOptions options, RenderProfile profile) =>

@@ -9,7 +9,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Review;
 
 /// <summary>
 /// Fas 4b PR-6b (#655, ADR 0093 §D4) — B2 "Längd", the imported PDF's page count from the
-/// ICvLayoutAnalyzer geometry. Driven through the REAL <see cref="CvReviewEngine"/> (all-correct
+/// ICvFileReader geometry. Driven through the REAL <see cref="CvReviewEngine"/> (all-correct
 /// spell-checker stub so C7 never interferes) against a <see cref="CvReviewContext.FromParsed"/>
 /// of a <see cref="ParsedResume"/> carrying a chosen <see cref="CvLayoutMetrics"/>. B2 is a Both
 /// criterion, so it is assessed in the ATS profile. Semantics:

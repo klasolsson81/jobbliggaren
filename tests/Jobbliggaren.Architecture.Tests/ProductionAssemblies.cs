@@ -38,6 +38,9 @@ internal static class ProductionAssemblies
     internal static readonly ProductionAssembly MigrateProvisioning =
         new("Jobbliggaren.Migrate.Provisioning", typeof(Jobbliggaren.Migrate.PhaseASchemaGrants));
 
+    internal static readonly ProductionAssembly PdfReader =
+        new("Jobbliggaren.PdfReader", typeof(Jobbliggaren.PdfReader.PdfReaderProgram));
+
     /// <summary>Declared after the fields it lists, because static initialisers run in source order.</summary>
     internal static readonly IReadOnlyList<ProductionAssembly> All =
     [
@@ -49,6 +52,7 @@ internal static class ProductionAssemblies
         Worker,
         Migrate,
         MigrateProvisioning,
+        PdfReader,
     ];
 
     internal static ProductionAssembly Named(string name) =>

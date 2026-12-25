@@ -1,0 +1,32 @@
+using Jobbliggaren.Domain.Resumes.Parsing;
+
+namespace Jobbliggaren.Application.Resumes.Abstractions;
+
+/// <summary>
+/// Reads a CV file: its text and, for a PDF, its page geometry (F4-8, ADR 0093 §D4, no AI/LLM). The
+/// PdfPig and OpenXml SDKs live behind this port and nowhere else.
+///
+/// <para>It never throws on a malformed, encrypted or scanned file: the extraction status says what
+/// came of it, and the caller routes to manual entry (OQ5). A PDF that costs more to read than the
+/// reader allows is <see cref="CvExtractionStatus.TooDemanding"/> and carries no text, so a part of a
+/// CV is never taken for the whole (#2538). The same bytes give the same reading. A cancellation
+/// surfaces as <see cref="OperationCanceledException"/> (#272).</para>
+/// </summary>
+public interface ICvFileReader
+{
+    ValueTask<CvFileReading> ReadAsync(
+        ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// What <see cref="ICvFileReader"/> read. It carries CV text, so it is a class and not a record: a
+/// record's generated <c>ToString</c> would print every member.
+/// </summary>
+public sealed class CvFileReading(CvExtractionResult extraction, CvLayoutMetrics layout)
+{
+    public CvExtractionResult Extraction { get; } = extraction;
+
+    public CvLayoutMetrics Layout { get; } = layout;
+
+    public override string ToString() => nameof(CvFileReading);
+}

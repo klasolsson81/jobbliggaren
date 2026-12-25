@@ -321,6 +321,10 @@ export default async function JobbPage({ searchParams }: PageProps) {
                 worktimeExtent={worktimeExtent}
                 matchGrades={matchGrades}
                 employer={employer}
+                matchningOff={matchningOff}
+                includeRelated={includeRelated}
+                hideApplied={hideApplied}
+                onlyMatched={onlyMatched}
                 sortBy={sortBy}
                 pageSize={params.pageSize}
                 parked={searchState.parked}

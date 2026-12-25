@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -145,6 +146,63 @@ public sealed class CvFileReaderTests : IDisposable
         await Should.ThrowAsync<InvalidOperationException>(
             async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
     }
+
+    // The kernel does this when the container is out of memory, and it says nothing about the file (#2554).
+    [Fact]
+    public async Task ReadAsync_WhenTheReaderIsKilledFromOutside_IsAFaultAndNotARefusedFile()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The exit code and /proc are Linux's.");
+        var folder = Path.Combine(Path.GetTempPath(), $"jbl-reader-{Guid.NewGuid():N}");
+        Directory.CreateSymbolicLink(folder, AppContext.BaseDirectory);
+        try
+        {
+            // A path of its own, so the test finds its own reader among those of other tests.
+            var path = Path.Combine(folder, CvFileReader.ReaderAssembly);
+            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, path);
+            var reading = reader.ReadAsync(Cv(pages: 50), CvFileKind.Pdf, Ct).AsTask();
+
+            using var process = Process.GetProcesses().Single(candidate => CommandLineOf(candidate).Contains(path, StringComparison.Ordinal));
+            // It raises its score just before it says that it has started.
+            while (File.ReadAllText($"/proc/{process.Id}/oom_score_adj").Trim() != "1000")
+                await Task.Delay(5, Ct);
+            await Task.Delay(50, Ct);
+            process.Kill();
+
+            (await Should.ThrowAsync<InvalidOperationException>(() => reading)).Message.ShouldContain("from outside");
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+    }
+
+    private static string CommandLineOf(Process process)
+    {
+        try
+        {
+            return File.ReadAllText($"/proc/{process.Id}/cmdline");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    // The reader needs the container's memory, so what earlier files left behind goes first (#2554).
+    [Fact]
+    public async Task ReadAsync_ALargeFile_ReturnsWhatEarlierFilesLeftBehindBeforeTheReaderStarts()
+    {
+        var earlier = LeftBehind();
+        var large = new byte[PdfReaderLimits.BytesBeforeMemoryIsReturned];
+        "%PDF-1.7 no more"u8.CopyTo(large);
+
+        await _reader.ReadAsync(large, CvFileKind.Pdf, Ct);
+
+        earlier.IsAlive.ShouldBeFalse();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LeftBehind() => new(new byte[8 * 1024 * 1024]);
 
     [Theory]
     [InlineData("reader.dll")]

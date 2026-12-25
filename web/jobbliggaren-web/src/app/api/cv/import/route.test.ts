@@ -326,6 +326,23 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
     expect(body.error).toContain("PDF");
   });
 
+  it("503 med koden för en full server → egen copy, aldrig att filen är felet", async () => {
+    global.fetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ detail: "INTERN TEXT", title: "Resume.ServerBusy" }),
+        { status: 503, headers: { "Content-Type": "application/problem+json" } },
+      ),
+    );
+
+    const res = await POST(makeRequest({ "content-type": MULTIPART }));
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({
+      error:
+        "Servern är upptagen just nu. Det beror inte på din fil. Försök igen om en liten stund.",
+    });
+  });
+
   it.each([
     ["Resume.PdfTooDemanding", "50 sidor"],
     ["Resume.DocxTooDemanding", "hela Word-filen"],

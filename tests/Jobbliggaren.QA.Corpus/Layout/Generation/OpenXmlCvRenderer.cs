@@ -38,13 +38,13 @@ internal static class OpenXmlCvRenderer
     /// line instead.</para></summary>
     internal static byte[] TableLabelFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
+            UseTable: true, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
 
     /// <summary>The invisibility probe: identical content and order, NO table at all. Paired with
     /// <see cref="TableLabelFirstNoBlanks"/>, whose extracted text this must equal.</summary>
     internal static byte[] FlatLabelFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: false, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
+            UseTable: false, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
 
     /// <summary>The one-variable twin of <see cref="TableLabelFirstNoBlanks"/>: same body, only
     /// <c>&lt;w:p&gt;&lt;w:pPr /&gt;&lt;/w:p&gt;</c> separators added. This is the arm that isolates
@@ -57,7 +57,7 @@ internal static class OpenXmlCvRenderer
     /// the blank-line isolator it was authored to be; only its verdict moved.</para></summary>
     internal static byte[] TableLabelFirstWithBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false));
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
 
     /// <summary>The PROMOTE-level control: blank separators AND role-first header lines. Measured
     /// 2026-07-26 to return 5/5 experiences and 3/3 educations with title, organization and period
@@ -68,7 +68,7 @@ internal static class OpenXmlCvRenderer
     internal static byte[] RoleFirstWithBlanks(CvModel m) => Build(m, RoleFirstWithBlanksGrid);
 
     private static readonly GridCoordinate RoleFirstWithBlanksGrid = new(
-        UseTable: true, BlankSeparators: true, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false);
+        UseTable: true, BlankSeparators: true, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, WordList: false);
 
     /// <summary>The fourth cell of the <c>useTable: true</c> 2×2 over (header order × blank
     /// separators), which the other three above already occupy. It exists to answer ONE question
@@ -84,7 +84,7 @@ internal static class OpenXmlCvRenderer
     /// twenty-second measurement.</para></summary>
     internal static byte[] RoleFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false));
+            UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
 
     /// <summary>The COST arm for #1060 β-1, and the only arm in the corpus that authors its
     /// field-bearing line COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
@@ -98,12 +98,12 @@ internal static class OpenXmlCvRenderer
     ///
     /// <para>It is also where the INSTRUMENT gets measured rather than the parser.
     /// <c>LayoutChainRunner.Decide</c> reads entry COUNTS, so this row prints
-    /// <c>PromotedFaithful</c>; <c>MarkerTrace</c> reads structure, so every marker prints
-    /// <c>RetainedButOrphaned</c>. It is the first row where the two verdicts disagree in the
+    /// <c>PromotedFaithful</c>; <c>MarkerTrace</c> reads structure, so every marker whose
+    /// employer no vocabulary knows prints <c>RetainedButOrphaned</c> (every marker did before #2420). It is the first row where the two verdicts disagree in the
     /// direction "the numbers are right and the content is wrong".</para></summary>
     internal static byte[] CompanyFirstHeaderWithBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: true, DescriptionParagraph: false));
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: true, DescriptionParagraph: false, WordList: false));
 
     /// <summary>The IRREDUCIBLE arm (#1060 D3(β-3)): every axis held at
     /// <see cref="RoleFirstWithBlanks"/>'s coordinate — the corpus's clean promote control, 5/5
@@ -166,14 +166,19 @@ internal static class OpenXmlCvRenderer
         return Build(m, RoleFirstWithBlanksGrid);
     }
 
+    /// <summary>#2465: <see cref="RoleFirstWithBlanksAndDescriptionParagraph"/> with each bullet as a Word
+    /// list item. Word draws the mark, so the text holds none.</summary>
+    internal static byte[] RoleFirstWithBlanksAndWordList(CvModel m) =>
+        Build(m, RoleFirstWithBlanksGrid with { DescriptionParagraph = true, WordList = true });
+
     // NO DEFAULT on any axis, deliberately: every call site states its full grid coordinate, which
     // is what keeps each arm a checkable one-variable step from its control.
     private readonly record struct GridCoordinate(
-        bool UseTable, bool BlankSeparators, bool RoleFirst, bool CompanyFirst, bool DescriptionParagraph);
+        bool UseTable, bool BlankSeparators, bool RoleFirst, bool CompanyFirst, bool DescriptionParagraph, bool WordList);
 
     private static byte[] Build(CvModel m, GridCoordinate grid)
     {
-        var (useTable, blankSeparators, roleFirst, companyFirst, descriptionParagraph) = grid;
+        var (useTable, blankSeparators, roleFirst, companyFirst, descriptionParagraph, wordList) = grid;
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(
             stream, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
@@ -182,6 +187,13 @@ internal static class OpenXmlCvRenderer
             var body = new Body();
 
             void Line(string text) => body.AppendChild(new Paragraph(new Run(new Text(text))));
+
+            Paragraph Bullet(string text) => wordList
+                ? new Paragraph(
+                    new ParagraphProperties(new NumberingProperties(
+                        new NumberingLevelReference { Val = 0 }, new NumberingId { Val = 1 })),
+                    new Run(new Text(text)))
+                : new Paragraph(new Run(new Text(text)));
 
             // The blank-paragraph form that produces a blank line — see the class remarks.
             void Blank()
@@ -223,7 +235,7 @@ internal static class OpenXmlCvRenderer
                     var cell = new TableCell(new Paragraph(new Run(new Text(second))));
                     if (descriptionParagraph)
                         cell.AppendChild(new Paragraph(new ParagraphProperties()));
-                    cell.AppendChild(new Paragraph(new Run(new Text(e.Bullet))));
+                    cell.AppendChild(Bullet(e.Bullet));
 
                     body.AppendChild(new Table(new TableRow(
                         new TableCell(new Paragraph(new Run(new Text(header)))),
@@ -235,7 +247,7 @@ internal static class OpenXmlCvRenderer
                     Line(second);
                     if (descriptionParagraph)
                         body.AppendChild(new Paragraph(new ParagraphProperties()));
-                    Line(e.Bullet);
+                    body.AppendChild(Bullet(e.Bullet));
                 }
 
                 Blank();

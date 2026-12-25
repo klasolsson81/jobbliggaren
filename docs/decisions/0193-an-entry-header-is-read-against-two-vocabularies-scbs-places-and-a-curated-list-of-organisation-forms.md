@@ -336,7 +336,47 @@ Heading detection (an inline heading over two entries, a colon label inside a jo
 
 **Cross-reference to D3.** D3's routing form, one free section per heading occurrence under the user's own heading, is the section the moved entry joins. ADR 0196 D4 gives its place: the entry's position in that occurrence's section, after the lead and the lines attached around it; where no section carries the heading, one is made after the existing ones. D4's "the CV is held back with the existing gate message" therefore reads as: held back when no entry of its kind would remain, when the entry carries no heading, or when the aggregate could not hold it as free text (ADR 0196 D3, D5, D7).
 
----
+## Amendment 2026-12-25 (#2420) — a header that writes the employer first is read with the role as the title, where the vocabularies decide both sides
+
+Additive: nothing above this heading is rewritten. Every example is invented.
+
+**What changes.** The field reader reads a header as employer first when three things hold (`EmployerFirstHeader`):
+
+1. **The first field is an organisation and nothing else.** `IsOrganisation` is not enough, because it is also true for "Montör vid Exempel AB" and "Konsult, Exempel AB", which already hold the role. The field must be one item, or an organisation and a known place. It holds no header separator and no preposition that joins a role to its workplace, and it does not end in a form that is also a region's code ("Area Manager SE").
+2. **The second field is no organisation, no part of one ("Socialförvaltningen") and no place.**
+3. **The separator does not say the opposite.** After "hos", "på", "at" and "@" the workplace comes second.
+
+"Exempel AB - Montör" then gives the title "Montör" and the organisation "Exempel AB". Both fields stay as the user wrote them. The same reading covers a stacked header, "Exempel AB" above "Montör", with the period on its own line or at the end of either. The date is in neither field; a bare year that ends the role line is the period, because that line is a header line. The role line is no description line (`EntryDescription` is given the title). Where the employer line carries its place or department ("Exempel AB, Göteborg"), the line below it is read as the role only where the period shows that it belongs to the header: the period stands under it, ends it, or ends the employer line while every line under the role line is prose.
+
+It holds for education in the same way, and a university or a högskola is read by its name there and in a job (`schoolForms`).
+
+**How this squares with D4, D5 and the residuals.**
+
+- **D4, bullet 3** ("Employer, City" / role / period keeps the reading it had) **is replaced.** The first line uses up the organisation and its place, so the line between it and the period is the only one left to be the role.
+- **D5** rejected reading "X, Y" as a *role-less employer line* whenever X is an organisation and Y is not. That still stands: this rule never makes a line role-less. The line stays a role line and only the order of its fields is read. D5's sentence that "Exempel AB - Backend-utvecklare" reads as before **is replaced**. The ground is ADR 0202, published cost (a): the 2026-06-23 bind protects an order that nothing in the line decides, and here the vocabularies decide it.
+- **The residual "A dated employer line"** ("Exempel AB, Göteborg 2016 – 2020") stands for the line alone. With a role line under it, it is now read whole.
+- **The residual "An org-first one-line header keeps β-1's slot order"** now holds only where the employer is in no vocabulary, or where the second field is undecided.
+- **The rules A to D are untouched.** Entries are cut before their fields are read. No gate and no heading rule changes.
+
+**The words are data.** Lexicon v10 adds `headerOrder` (the prepositions, the region codes, the endings of a part of an organisation). Lexicon v11 adds `schoolForms`. Neither is part of `organisationForms`, whose words move entry boundaries. "Gymnasium" and "gymnasiet" are left out: they name a level of study as often as a school ("Tekniskt gymnasium, El- och energiprogrammet"), and no guard tells the two apart.
+
+**What still reads wrong, and is known.**
+
+- **An employer or a school no vocabulary knows** ("Exempel Cars - Montör", "KTH — Civilingenjör", "Exempelska gymnasiet - Naturvetenskapsprogrammet") reads as before, swapped.
+- **A role glued to its employer with no separator and no preposition** ("Säljare Exempel AB - Butik Syd", "Doktorand Exempels universitet, Fysik") reads as one organisation name. The text after it becomes the title, where the title held the role before. This shape and the next are the ones that read worse than before. It does not happen where the second field is a known place or a part of an organisation ("Handläggare Exempels kommun, Socialförvaltningen").
+- **A role that opens with the word "AB"** ("AB montör, Exempel Cars") reads as an employer, and the text after it becomes the title.
+- **A place SCB does not list** ("Exempel AB, Torslanda", "Beta Ltd, Reading") becomes the title. Both fields were wrong before; the organisation is now right.
+- **Undecided, so as before:** an employer, its place and a role on one line in three comma fields ("Exempel AB, Göteborg, Receptionist"); two organisations ("Exempel Konsult AB - Testledare hos Kund AB"); a name with a preposition inside it ("Exempel Vård i Fokus AB - Undersköterska"); an employer whose name ends in SE, SA or NV; a department on its own line between the employer and the role.
+- **A dated employer line with its place, above lines with no end mark,** reads as before when there are several. A single such line is read as the role, also when it is a description ("Exempel AB, Göteborg 2016 – 2020" / "Byggde tjänster").
+- **A lone dated employer above description lines with no end mark** ("Exempel AB 2020 – 2023" / "Byggde tjänster" / "Testade system") gives the first of them as the title. It was read as the organisation before.
+- **A period above an employer line above a role line** has no title, as before: a third line would have to be searched for.
+- **" · " is no header separator,** so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
+
+**The corpus.** `docx-company-first-header` is the only arm that moves: three of its eight markers (Klarna AB, Västra Götalandsregionen, Consid AB) move to their own field with v10, and two more (Chalmers tekniska högskola, Göteborgs universitet) with v11. Volvo Cars, Sigma IT and Hvitfeldtska gymnasiet stay swapped. No other arm, gate verdict or entry count moves.
+
+## Amendment 2026-12-25 (#2358) — an education's attached lines
+
+D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.
 
 ## Amendment 2026-12-25 (#2465) — a Word list item is evidence in D3; see ADR 0192
 

@@ -107,6 +107,9 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
         (await sut.CountAsync(Filter("-are"), ct)).ShouldBeLessThan(active / 10);
         (await sut.CountAsync(Filter("deltid -i(-deltid"), ct)).ShouldBe(0);
         (await sut.CountAsync(Filter("-x(or(-deltid"), ct)).ShouldBe(active);
+        // #2147: a positive word finds ads that hold it, so it never reaches past the 15 % that say deltid.
+        (await sut.CountAsync(Filter("i(-deltid"), ct)).ShouldBeInRange(1, active / 2);
+        (await sut.CountAsync(Filter("\"i\"-deltid"), ct)).ShouldBeInRange(1, active / 2);
 
         var plan = await ExplainExclusionCountAsync(db, ct);
         _output.WriteLine("Count of \"-deltid\" under the GUCs BitmapPlanCount sets for it:");
@@ -123,6 +126,7 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
                      "-deltid -stockholm -heltid -sommar -kock", "-c++", "-!!! -??? -### -&&& -***",
                      "-i(-deltid", "-x(or(-deltid", "-x\"-deltid",
                      "-i(-deltid -x(or(-stockholm -i!-heltid -x\"-sommar -i<-kock",
+                     "deltid", "i(-deltid", "x(or(-deltid", "\"i\"-deltid",
                  })
         {
             var criteria = new JobAdSearchCriteria(Filter(q), JobAdSortBy.PublishedAtDesc, Page: 1, PageSize: 20);

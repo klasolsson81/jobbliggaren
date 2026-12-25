@@ -238,14 +238,16 @@ public class EntryBoundariesSegmentationTests
     [InlineData(false)]
     public void Segment_YearRowInsideAnEducationEntry_OpensNoEntry(bool blankBetweenEntries)
     {
-        var educations = _sut.Segment(Cv(blankBetweenEntries, "Utbildning",
+        var content = _sut.Segment(Cv(blankBetweenEntries, "Utbildning",
             ["Civilingenjör — Exempeluniversitetet", "2005 – 2010", "Examensarbete inom maskininlärning", "2010"],
-            ["Gymnasieexamen — Exempelgymnasiet", "2002 – 2005"])).Content.Education;
+            ["Gymnasieexamen — Exempelgymnasiet", "2002 – 2005"])).Content;
 
-        educations.Count.ShouldBe(2);
-        educations[0].RawText.ShouldBe(
-            "Civilingenjör — Exempeluniversitetet\n2005 – 2010\nExamensarbete inom maskininlärning\n2010");
-        educations[1].Institution.ShouldBe("Exempelgymnasiet");
+        content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
+
+        // A line with a year of its own is written as an education is, so it describes no other (#2358).
+        content.Education[0].Description.ShouldBeNull();
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Examensarbete inom maskininlärning", "2010"]);
     }
 
     // M2: a header that starts in lower case still anchors on a dash, and no later description
@@ -957,17 +959,18 @@ public class EntryBoundariesSegmentationTests
         experiences[1].Period.ShouldBe("2018 – 2021");
     }
 
-    // "Employer, City" / "Role" / period keeps the reading it had: the employer line is not beside
-    // its period, so nothing decides that its second line is the role.
+    // "Employer, City" / "Role" / period: the first line is the whole employer, so the line between it and
+    // the period is the role (#2420).
     [Fact]
-    public void Segment_EmployerLineAboveARoleLine_ReadsAsBefore()
+    public void Segment_EmployerLineAboveARoleLine_ReadsBothLinesWhole()
     {
         var experience = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
             ["Exempel AB, Göteborg", "Testare", "2020 – 2023", "Testade betalflöden."])).Content.Experience
             .ShouldHaveSingleItem();
 
-        experience.Title.ShouldBe("Exempel AB");
-        experience.Organization.ShouldBe("Göteborg");
+        experience.Title.ShouldBe("Testare");
+        experience.Organization.ShouldBe("Exempel AB, Göteborg");
+        experience.Description.ShouldBe("Testade betalflöden.");
     }
 
     [Fact]

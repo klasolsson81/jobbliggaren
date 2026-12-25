@@ -16,7 +16,7 @@ internal static class ResumeMappingExtensions
             .ToList(),
         c.Educations
             .Select(e => new EducationDto(
-                e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod))
+                e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod, e.Description))
             .ToList(),
         c.Skills
             .Select(s => new SkillDto(s.Name, s.YearsExperience))

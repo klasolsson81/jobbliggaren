@@ -277,17 +277,18 @@ Word draws a list item's bullet or number itself, so the text the reader gives h
 
 ### D14 — How the segmenter reads it (extends ADR 0193 D3 as amended 2026-11-29)
 
-1. **Between blank lines.** In a typed section, a run whose every line is an undated list item continues the entry above it (rule 4), when that entry holds a line that is no list item, or a dated line with other text. So does a list run after such a run. It is read as today when there is no entry above it, when the entry above is itself an undated list, or when every item reads as two header fields ("Testare, Prov AB").
-2. **Above a later header in the same run.** Undated list items that a run opens with, above a line that is no list item, belong to the entry before, under the same condition on that entry. Not when that line is a period, and not when it is a single field directly above a period: the last item can then be the role. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
-3. **As a header's upper line.** A list item cannot be the upper line of a two-line header when the complete header below it is no list item. An employer line directly above the period is still read first (ADR 0193 rule B), so a role written as a list item above its employer keeps its place.
+1. **Between blank lines.** In a typed section, a run of undated list items continues the entry above it (rule 4). The run may also hold the label or the sentences the items stand under. The entry above has to hold a line that is no list item, or a dated line and a line with other text. The run is read as before when every item in it reads as an entry: two header fields, the second with a capital letter ("Testare, Prov AB").
+2. **Above a later header in the same run.** Undated list items directly above a line that is no list item, and that can open an entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. A sentence cannot open an entry. Neither can a period, nor a single field directly above a period: the last item can then be the role. A period can open one in a section whose first entry is written with its period above its header. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
+3. **As a header's line.** An item read as text by 1 or 2 is not taken as a header's role, employer or upper line.
+4. **In an education.** ADR 0194's reading of an education asks whether a line is a list item. A mark that Word draws answers that question as a mark in the text does. A degree and its period written as two items of one list are one entry.
 
-A dated list item is a header, as today. Headings are read before entries, so a heading written as a list item is not touched.
+A dated list item is a header, as before. Headings are read before entries, so a heading written as a list item is not touched.
 
-### Known limit
+### Known limits
 
-`Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Prov AB`: the undated job written as two list items becomes text in the job above, where it is an entry of its own today. It has the same form as two duties, and the PDF of the same CV already reads that way. Where a boundary has two readings, it is not cut (#2249).
-
-Not changed: text lines written so that every one reads as two header fields; text written without a list below a header that is a list item; free sections, where a blank line is the only boundary.
+- `Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Prov AB`: the undated job written as two list items becomes text in the job above, where it was an entry of its own. It has the same form as two duties, and the PDF of the same CV already reads that way. Where a boundary has two readings, it is not cut (#2249).
+- A list of sentences set apart by a blank line below an education is kept under the user's own heading, where it was the education's description. That is how the same list reads when the marks are in the text (ADR 0194).
+- Not changed: text written without a list below a header that is a list item; free sections, where a blank line is the only boundary.
 
 ### Evidence
 
@@ -295,12 +296,11 @@ Measured 2026-12-25 on invented CVs, every layout weighted equally, so these are
 
 | What | Reading |
 |---|---|
-| What is saved, 3 360 layouts (four header forms, ten list forms, six forms of the other sections, blank lines in up to four places) | 1 984 better, 0 worse; false jobs 2 904 to 1 548, lost jobs 1 500 to 1 080, false educations 952 to 0 |
-| 26 hand-written difficult CVs | one reads worse, the known limit |
+| What is saved, 3 360 layouts (four header forms, ten list forms, six forms of the other sections, blank lines in up to four places) | 2 264 better, 0 worse but for the next row; false jobs 2 904 to 480, lost jobs 1 500 to 552, false educations 952 to 0, lost educations 560 to 0 |
+| Education text in the education's own description, the same layouts | 2 720 lines to 2 880; 136 layouts hold fewer, the second limit |
+| 38 hand-written difficult CVs | one reads worse, the first limit |
 | The flag against an oracle, 200 000 generated documents | 211 948 lines judged, 0 wrong |
 | The text and the scan against the reader without the flag, the same documents | identical |
-
-The first two rows were measured with the segmenter's own list-mark reading in place of the flag.
 
 ### Alternatives considered
 

@@ -8,8 +8,9 @@ namespace Jobbliggaren.QA.Corpus.Layout;
 public sealed record EmploymentBlock(string Marker, string Role, string Period, string Bullet);
 
 /// <summary>One education block. Marker = the institution string (reaches
-/// <c>EducationDto.Institution</c>).</summary>
-public sealed record EducationBlock(string Marker, string Degree, string Period);
+/// <c>EducationDto.Institution</c>). <paramref name="Detail"/> is one line written below it (#2358),
+/// null when the document writes none.</summary>
+public sealed record EducationBlock(string Marker, string Degree, string Period, string? Detail = null);
 
 /// <summary>
 /// A block the document renders under the EXPERIENCE heading that names a role and a period but
@@ -65,19 +66,20 @@ public enum AuthoredBlockKind
     Education,
     UnattributedExperience,
     UndatedRoleOnlyExperience,
+    EducationDetail,
 }
 
 /// <summary>
 /// One entry block the model authors, as the §2b axis traces it (#2357). <see cref="Key"/> is the text
 /// the block is traced by: the employer or institution marker, or the role of a block that names no
-/// employer. <see cref="Texts"/> is every field the block authors, the key included; a renderer may
+/// employer, or an education's detail line itself (#2358). <see cref="Texts"/> is every field the block authors, the key included; a renderer may
 /// leave a field out (the role-less and degree-less arms do), so a reader compares only the texts the
 /// extracted text carries.
 /// </summary>
 public sealed record AuthoredEntryBlock(AuthoredBlockKind Kind, string Key, IReadOnlyList<string> Texts)
 {
     /// <summary>True for the blocks the document writes under its EXPERIENCE heading.</summary>
-    public bool IsExperienceSide => Kind != AuthoredBlockKind.Education;
+    public bool IsExperienceSide => Kind is not (AuthoredBlockKind.Education or AuthoredBlockKind.EducationDetail);
 }
 
 /// <summary>The heading words a case renders. Swapping this record is what makes the English
@@ -149,7 +151,7 @@ public sealed record CvModel(
     public IReadOnlyList<string> EducationMarkers => [.. Educations.Select(e => e.Marker)];
 
     /// <summary>Every authored entry block, DERIVED from the four entry lists in authored order, never
-    /// a literal (#2357). An intro paragraph is not an entry block and is not traced.</summary>
+    /// a literal (#2357), with an education's detail line as a block of its own (#2358). An intro paragraph is not an entry block and is not traced.</summary>
     public IReadOnlyList<AuthoredEntryBlock> AuthoredEntryBlocks =>
     [
         .. Employments.Select(e => new AuthoredEntryBlock(
@@ -160,6 +162,8 @@ public sealed record CvModel(
             AuthoredBlockKind.UndatedRoleOnlyExperience, r.Role, [r.Role, r.Description])),
         .. Educations.Select(e => new AuthoredEntryBlock(
             AuthoredBlockKind.Education, e.Marker, [e.Degree, e.Marker, e.Period])),
+        .. Educations.Where(e => e.Detail is not null).Select(e => new AuthoredEntryBlock(
+            AuthoredBlockKind.EducationDetail, e.Detail!, [e.Detail!])),
     ];
 
     /// <summary>The Swedish baseline model. 5 employments, 3 educations, 7 skills, 2 languages,
@@ -244,6 +248,25 @@ public sealed record CvModel(
     public static CvModel SwedishWithExperienceIntro { get; } = Swedish with
     {
         ExperienceIntro = [new(["Uppdragen nedan är ett urval av mina anställningar."])],
+    };
+
+    /// <summary>The Swedish model with one sentence below the first and the last education (#2358). A
+    /// <c>with</c>-derived variant, so it reaches only the arms that name it.</summary>
+    public static CvModel SwedishWithEducationDetails { get; } = Swedish with
+    {
+        Educations =
+        [
+            Swedish.Educations[0] with { Detail = "Examensarbete om schemaläggning av batchjobb." },
+            Swedish.Educations[1],
+            Swedish.Educations[2] with { Detail = "Inriktning mot fysik och matematik." },
+        ],
+    };
+
+    /// <summary>The Swedish model with no full stop after a job's text, as a list item is often written
+    /// (#2465). A <c>with</c>-derived variant, so it reaches only the arm that names it.</summary>
+    public static CvModel SwedishWithoutFullStops { get; } = Swedish with
+    {
+        Employments = [.. Swedish.Employments.Select(e => e with { Bullet = e.Bullet.TrimEnd('.') })],
     };
 
     /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two

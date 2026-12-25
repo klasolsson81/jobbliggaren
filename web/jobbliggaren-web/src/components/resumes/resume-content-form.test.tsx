@@ -105,6 +105,36 @@ describe("ResumeContentForm", () => {
     expect(status).toHaveTextContent(/Sparat \d{2}:\d{2}/);
   });
 
+  // #2358: a save of another field must not remove an education's description.
+  it("shows an education's description and sends it unchanged when another field is edited", async () => {
+    const user = userEvent.setup();
+    const description = "Examensarbete om testautomation.\nUtbytesår i Exempelstad.";
+    render(
+      <ResumeContentForm
+        resumeId={RESUME_ID}
+        initialContent={{
+          ...emptyContent("Anna Andersson"),
+          educations: [
+            { institution: "Exempeluniversitetet", degree: "Civilingenjör", startDate: "", endDate: null, rawPeriod: "2012-2017", description },
+          ],
+        }}
+      />
+    );
+
+    expect(screen.getByLabelText("Beskrivning")).toHaveValue(description);
+
+    await user.type(screen.getByLabelText("Examen"), " datateknik");
+    await user.click(screen.getByRole("button", { name: "Spara CV" }));
+
+    await waitFor(() => {
+      expect(updateMasterContentActionMock).toHaveBeenCalledTimes(1);
+    });
+    expect(updateMasterContentActionMock.mock.calls[0]?.[1].educations[0]).toMatchObject({
+      degree: "Civilingenjör datateknik",
+      description,
+    });
+  });
+
   it("shows server error when action returns { success:false, error }", async () => {
     updateMasterContentActionMock.mockResolvedValueOnce({
       success: false,

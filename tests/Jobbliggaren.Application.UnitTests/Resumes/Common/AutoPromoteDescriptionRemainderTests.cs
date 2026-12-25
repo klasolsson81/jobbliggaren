@@ -46,7 +46,7 @@ public class AutoPromoteDescriptionRemainderTests
         var description = Line('a', 1_000) + "\n" + Line('b', 999);
         description.Length.ShouldBe(2_000);
 
-        var cut = AutoPromoteContentMapper.CutDescription(description);
+        var cut = AutoPromoteContentMapper.CutDescription(description, 2_000);
 
         cut.Kept.ShouldBe(description);
         cut.Movable.ShouldBeEmpty();
@@ -58,7 +58,7 @@ public class AutoPromoteDescriptionRemainderTests
         var a = Line('a', 1_500);
         var b = Line('b', 600);
 
-        var cut = AutoPromoteContentMapper.CutDescription(a + "\n" + b);
+        var cut = AutoPromoteContentMapper.CutDescription(a + "\n" + b, 2_000);
 
         cut.Kept.ShouldBe(a);
         cut.Movable.ShouldBe([b]);
@@ -67,7 +67,7 @@ public class AutoPromoteDescriptionRemainderTests
     [Fact]
     public void CutDescription_AFirstLineOverBothCaps_IsKeptNowhereAndMovedNowhere()
     {
-        var cut = AutoPromoteContentMapper.CutDescription(Line('a', 2_001) + "\n" + Line('b', 50));
+        var cut = AutoPromoteContentMapper.CutDescription(Line('a', 2_001) + "\n" + Line('b', 50), 2_000);
 
         cut.Kept.ShouldBeNull();
         cut.Movable.ShouldBeEmpty();
@@ -79,10 +79,44 @@ public class AutoPromoteDescriptionRemainderTests
         var a = Line('a', 1_500);
         var b = Line('b', 1_000);
 
-        var cut = AutoPromoteContentMapper.CutDescription(string.Join('\n', a, b, Line('c', 2_001), Line('d', 10)));
+        var cut = AutoPromoteContentMapper.CutDescription(string.Join('\n', a, b, Line('c', 2_001), Line('d', 10)), 2_000);
 
         cut.Kept.ShouldBe(a);
         cut.Movable.ShouldBe([b]);
+    }
+
+    // #2358: an education's description is cut by the same rule, at its own cap, and its remainder goes to
+    // the education's own section. The state is what the segmenter writes for an education with detail lines.
+    [Fact]
+    public void Route_AnEducationsDescriptionOverItsCap_KeepsTheLeadingLinesAndMovesTheRestToItsSection()
+    {
+        var a = Line('a', 1_500);
+        var b = Line('b', 600);
+        var education = new ParsedEducation("Exempeluniversitetet", "Civilingenjör", "2012 – 2017",
+            $"Civilingenjör — Exempeluniversitetet\n2012 – 2017\n{a}\n{b}", "Utbildning", Description: a + "\n" + b);
+        var parsed = new ParsedResumeContent(ParsedContact.Empty, education: [education]);
+
+        var routed = AutoPromoteEntryRouter.Route(parsed);
+
+        AutoPromoteContentMapper.ToContentDto(routed).Educations.ShouldHaveSingleItem().Description.ShouldBe(a);
+        var section = routed.Sections.ShouldHaveSingleItem();
+        section.Heading.ShouldBe("Utbildning");
+        section.Entries.ShouldHaveSingleItem().Lines.ShouldBe([b]);
+    }
+
+    [Fact]
+    public void Route_AnEducationTheDomainCannotBuild_MovesItsDescriptionOnceWithTheRestOfItsText()
+    {
+        const string raw = "Kurs: Databaser 7,5 hp\nFördjupning i relationsdatabaser.";
+        var parsed = new ParsedResumeContent(ParsedContact.Empty, education:
+        [
+            new ParsedEducation("Exempeluniversitetet", "Civilingenjör", null, "Civilingenjör — Exempeluniversitetet", "Utbildning"),
+            new ParsedEducation(null, "Kurs: Databaser 7,5 hp", null, raw, "Utbildning",
+                Description: "Fördjupning i relationsdatabaser."),
+        ]);
+
+        AutoPromoteEntryRouter.Route(parsed).Sections.ShouldHaveSingleItem()
+            .Entries.ShouldHaveSingleItem().Lines.ShouldBe(raw.Split('\n'));
     }
 
     // ── Through the save ────────────────────────────────────────────────────────────────

@@ -330,7 +330,7 @@ public class TypedSectionRunsTests
         second.RawText.ShouldBe("Uppdrag via Konsultbolaget Alfa AB\nTestare — Kund Två AB\n2017 – 2020\nSkrev testfall.");
     }
 
-    // ── Education: attached lines are routed, an education has no description ──────
+    // ── Education: a paragraph below describes it, a line above is routed (#2358) ──
 
     [Fact]
     public void Segment_EducationIntroRun_IsRoutedUnderItsHeading()
@@ -345,7 +345,7 @@ public class TypedSectionRunsTests
     }
 
     [Fact]
-    public void Segment_EducationParagraphAndLinesAboveALaterAnchor_AreRoutedInDocumentOrder()
+    public void Segment_EducationParagraphDescribesIt_AndALineAboveALaterAnchorIsRouted()
     {
         var content = _sut.Segment(Cv(true, "Utbildning",
             ["Civilingenjör — Exempeluniversitetet", "2012 – 2017"],
@@ -353,9 +353,9 @@ public class TypedSectionRunsTests
             ["Utbytesår vid ett partneruniversitet.", "Gymnasieexamen — Exempelgymnasiet", "2009 – 2012"])).Content;
 
         content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
-        content.Education[0].RawText.ShouldBe("Civilingenjör — Exempeluniversitetet\n2012 – 2017");
+        content.Education.Select(e => e.Description).ShouldBe(["Examensarbete om testautomation.", null]);
         content.Sections.ShouldHaveSingleItem().Entries.Select(e => string.Join("|", e.Lines))
-            .ShouldBe(["Examensarbete om testautomation.", "Utbytesår vid ett partneruniversitet."]);
+            .ShouldBe(["Utbytesår vid ett partneruniversitet."]);
     }
 
     // ── A typed section is never emptied by routing (R3) ───────────────────────────
@@ -736,21 +736,18 @@ public class TypedSectionRunsTests
 
     // ── An entry written as a bullet point (addendum to Routing, round 1) ─────────
 
-    // P4: the list mark is not saved. The second bullet is no anchor, because a list item is never a
-    // header, so it fuses into the first education, and an education keeps no description: it is in
-    // the raw text alone (#2358).
+    // P4: the list mark is not saved. Under an education heading a list of dated items is a list of
+    // educations (#2358); under a job a list item is a detail (P6).
     [Fact]
-    public void Segment_BulletedEducationLinesWithCommas_ReadTheFirstWithoutItsMark_AndKeepTheSecondInItsRawText()
+    public void Segment_BulletedEducationLinesWithCommas_ReadEachWithoutItsMark()
     {
         var content = _sut.Segment(Cv(false, "Utbildning",
             ["• Kandidatexamen i datavetenskap, Exempeluniversitetet, 2015 – 2018",
                 "• Gymnasieexamen, Exempelgymnasiet, 2012 – 2015"])).Content;
 
-        var education = content.Education.ShouldHaveSingleItem();
-        education.Degree.ShouldBe("Kandidatexamen i datavetenskap");
-        education.Institution.ShouldBe("Exempeluniversitetet");
-        education.Period.ShouldBe("2015 – 2018");
-        education.RawText.ShouldEndWith("• Gymnasieexamen, Exempelgymnasiet, 2012 – 2015");
+        content.Education.Select(e => (e.Degree, e.Institution, e.Period)).ShouldBe(
+            [("Kandidatexamen i datavetenskap", "Exempeluniversitetet", "2015 – 2018"),
+                ("Gymnasieexamen", "Exempelgymnasiet", "2012 – 2015")]);
     }
 
     // P5: with blank lines each bullet is its own education.
@@ -780,15 +777,13 @@ public class TypedSectionRunsTests
 
     // P7
     [Fact]
-    public void Segment_DashBulletedEducationLines_ReadTheFirstWithoutItsMark_AndKeepTheSecondInItsRawText()
+    public void Segment_DashBulletedEducationLines_ReadEachWithoutItsMark()
     {
         var content = _sut.Segment(Cv(false, "Utbildning",
             ["- Kandidatexamen, Exempeluniversitetet 2015 – 2018", "- Gymnasieexamen, Exempelgymnasiet 2012 – 2015"])).Content;
 
-        var education = content.Education.ShouldHaveSingleItem();
-        education.Degree.ShouldBe("Kandidatexamen");
-        education.Institution.ShouldBe("Exempeluniversitetet");
-        education.RawText.ShouldEndWith("- Gymnasieexamen, Exempelgymnasiet 2012 – 2015");
+        content.Education.Select(e => (e.Degree, e.Institution)).ShouldBe(
+            [("Kandidatexamen", "Exempeluniversitetet"), ("Gymnasieexamen", "Exempelgymnasiet")]);
     }
 
     // An employer line written as a bullet beside its period is read through its form and its place, and

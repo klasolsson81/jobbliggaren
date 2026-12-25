@@ -114,8 +114,11 @@ internal static class EntryBoundaries
     internal static bool IsProseRun(IReadOnlyList<CvLine> run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line.Text)));
+        return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line)));
     }
+
+    /// <summary>The line is prose by its text, or a Word list item read as an entry's text (#2465).</summary>
+    internal static bool IsProseLine(CvLine line) => line.IsListText || IsProseLine(line.Text);
 
     // The first anchor, refused when a dated line stands above it: a range there is a dated entry the
     // rule could not read (#2249 D3's fallback).
@@ -280,13 +283,14 @@ internal static class EntryBoundaries
         return trimmed.Length > 0 && DatePatterns.TryStripTrailingDateRange(trimmed, out _);
     }
 
-    private static bool IsDated(string line)
+    internal static bool IsDated(string line)
     {
         var trimmed = line.Trim();
         return trimmed.Length > 0 && (DatePatterns.IsDateOnlyLine(trimmed) || EndsInRange(trimmed));
     }
 
-    private static bool IsDatedHeader(CvLine line, string? excludedName)
+    /// <summary>"Role — Employer 2020 – 2023": a complete header that ends in its own date range.</summary>
+    internal static bool IsDatedHeader(CvLine line, string? excludedName)
     {
         var trimmed = line.Text.Trim();
         return DatePatterns.TryStripTrailingDateRange(trimmed, out var head)
@@ -302,7 +306,7 @@ internal static class EntryBoundaries
         line.Provenance.FirstSegmentLength is { } length && length < text.Length ? text[..length] : text;
 
     private static bool IsHeaderShaped(CvLine line, string? excludedName) =>
-        IsHeaderShaped(ShapeText(line, line.Text.Trim()), excludedName);
+        !line.IsListText && IsHeaderShaped(ShapeText(line, line.Text.Trim()), excludedName);
 
     private static bool IsHeaderShaped(string line, string? excludedName)
     {
@@ -571,7 +575,13 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// so every caller of the detector reads the same entries.</summary>
     internal static EntryVocabulary WithoutPlaces(CvParsingLexiconData lexicon) => new(lexicon, CvPlaceLexicon.Empty);
 
+    /// <summary>The headers that write the employer before the role, for the field reader (#2420).</summary>
+    internal EmployerFirstHeader EmployerFirst => new(lexicon, places);
+
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
+
+    /// <summary>The field names a university or a högskola, and nothing else (#2420).</summary>
+    internal bool IsSchool(string field) => lexicon.IsSchool(field);
 
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>
     internal bool IsEmployerLine(string line) =>

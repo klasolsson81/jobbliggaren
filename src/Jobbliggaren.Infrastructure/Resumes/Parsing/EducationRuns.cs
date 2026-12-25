@@ -1,0 +1,199 @@
+namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
+
+/// <summary>
+/// Which lines under an education heading belong to which education (#2358, ADR 0194, amendment of
+/// 2026-12-25). An education's detail lines are its description, so a line put in the wrong one says
+/// something false about a degree. A line that itself reads as an education is therefore never part of
+/// another's: it is handed back, verbatim, for the section under the user's own heading.
+/// </summary>
+internal static class EducationRuns
+{
+    // A header written over two lines, the degree and the school, above its date.
+    private const int HeaderLinesAboveDate = 2;
+
+    /// <summary>
+    /// An education's own lines, the runs below it that describe it, and the groups of lines that do not
+    /// belong to it, in document order.
+    /// </summary>
+    internal readonly record struct Reading(
+        IReadOnlyList<CvLine> Own,
+        IReadOnlyList<IReadOnlyList<CvLine>> Below,
+        IReadOnlyList<IReadOnlyList<CvLine>> Detached);
+
+    /// <summary>
+    /// Reads one education's lines and the runs below it. What follows the first line or run that is not
+    /// the education's may belong to that one instead, so it is detached with it.
+    /// </summary>
+    internal static Reading Read(
+        IReadOnlyList<CvLine> lines, IReadOnlyList<IReadOnlyList<CvLine>> below, EntryVocabulary vocabulary)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        ArgumentNullException.ThrowIfNull(below);
+
+        var own = OwnLineCount(lines, vocabulary);
+        if (own < lines.Count)
+            return new Reading([.. lines.Take(own)], [], [[.. lines.Skip(own)], .. below]);
+
+        var attached = below.TakeWhile(DescribesTheEducationAbove).Count();
+        return new Reading(lines, [.. below.Take(attached)], [.. below.Skip(attached)]);
+    }
+
+    /// <summary>
+    /// The educations of a run written as a list, one dated item each ("• Degree, School, 2015 – 2018"),
+    /// or null when the run is not such a list. <see cref="EntryBoundaries.Split"/> takes no list item as
+    /// a header, because under a job an item is a detail. The run is refused when anything but a plain
+    /// sentence stands above the first item: an undated degree there may own the items below it.
+    /// </summary>
+    internal static EntryBoundaries.RunSplit? SplitListed(IReadOnlyList<CvLine> run, string? excludedName)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        var starts = new List<int>();
+        for (var i = 0; i < run.Count; i++)
+        {
+            if (IsListedHeader(run[i], excludedName) && (starts.Count == 0 || MarkOf(run[i]) == MarkOf(run[starts[0]])))
+                starts.Add(i);
+        }
+
+        if (starts.Count < 2 || !run.Take(starts[0]).All(IsPlainSentence))
+            return null;
+
+        var entries = new List<IReadOnlyList<CvLine>>(starts.Count);
+        for (var s = 0; s < starts.Count; s++)
+        {
+            var end = s + 1 < starts.Count ? starts[s + 1] : run.Count;
+            entries.Add([.. run.Skip(starts[s]).Take(end - starts[s])]);
+        }
+
+        return new EntryBoundaries.RunSplit([.. run.Take(starts[0])], entries);
+    }
+
+    /// <summary>
+    /// How many sentences a run opens with, when the education's header stands directly below them, or
+    /// null. A sentence is no header line, but a header over two lines is read only from the run's first
+    /// line, so without this a sentence above it would be read as the degree.
+    /// </summary>
+    internal static int? SentencesAboveTheHeader(
+        IReadOnlyList<CvLine> run, string? excludedName, EntryVocabulary vocabulary)
+    {
+        ArgumentNullException.ThrowIfNull(run);
+
+        var sentences = run.TakeWhile(IsPlainSentence).Count();
+        return sentences > 0
+            && EntryBoundaries.FirstEntryStart([.. run.Skip(sentences)], excludedName, vocabulary) == 0
+                ? sentences
+                : null;
+    }
+
+    // How many of the entry's lines are its own: all of them, or those above the first line that itself
+    // reads as an education below the entry's header and date. An undated entry shows no end of its
+    // header, so there only a list item can be another education.
+    private static int OwnLineCount(IReadOnlyList<CvLine> entry, EntryVocabulary vocabulary)
+    {
+        string[] texts = [.. entry.Select(line => line.Text)];
+        if (texts.Length == 0)
+            return 0;
+
+        var header = HeaderEnd(entry, texts, vocabulary);
+
+        // A dated list item below the header is never the entry's own date.
+        var date = Array.FindIndex(texts, CarriesDate);
+        if (date > header && entry[date].IsListItem && !IsPeriodOfTheSameList(entry[header], entry[date]))
+            date = -1;
+
+        var fieldsEnd = Math.Max(header, date);
+        for (var i = header + 1; i < entry.Count; i++)
+        {
+            var isCandidate = (entry[i].IsListItem && i != date) || (date >= 0 && i > fieldsEnd);
+            if (!isCandidate || !ReadsAsEducation(entry[i]))
+                continue;
+
+            // A date on a line of its own takes the header lines above it with it.
+            var start = i;
+            if (DatePatterns.IsDateOnlyLine(texts[i]))
+            {
+                while (start - 1 > fieldsEnd && i - start < HeaderLinesAboveDate && CouldBeHeaderLine(entry[start - 1]))
+                    start--;
+            }
+
+            return start;
+        }
+
+        return entry.Count;
+    }
+
+    // The last line that holds the entry's degree or school. The line under the header is one of them when
+    // it is the degree under a school line (#2420), or a school line ("Exempeluniversitetet, Göteborg")
+    // under a header that names no school.
+    private static int HeaderEnd(IReadOnlyList<CvLine> entry, string[] texts, EntryVocabulary vocabulary)
+    {
+        var header = EntryHeader.LineIndex(texts);
+        if (header + 1 >= texts.Length || (entry[header + 1].IsListItem && !entry[header].IsListItem))
+            return header;
+
+        return vocabulary.EmployerFirst.TryReadStacked(texts, out _, out _)
+            || IsSchoolLineUnder(texts[header], texts[header + 1], vocabulary)
+                ? header + 1
+                : header;
+    }
+
+    // A university is known by its name. Another school is known only by the place after it, and then
+    // only under a header that is one field, the degree.
+    private static bool IsSchoolLineUnder(string header, string line, EntryVocabulary vocabulary)
+    {
+        if (!CvLineShapes.TryReadEntryFields(line, out var first, out _, out _))
+            return false;
+
+        return vocabulary.IsSchool(first)
+            ? !InlineSeparators.Split(DatePatterns.StripTrailingDate(header)).Any(vocabulary.IsSchool)
+            : vocabulary.IsCommaPlaceLine(line) && !CvLineShapes.TryReadEntryFields(header, out _, out _, out _);
+    }
+
+    // A run below an education, after a blank line, describes it unless a line in it reads as an education
+    // or the run is a list on its own: "Truckkort A och B" set apart gives no evidence of what it belongs to.
+    private static bool DescribesTheEducationAbove(IReadOnlyList<CvLine> run) =>
+        !run.Any(ReadsAsEducation) && !run.All(line => line.IsListItem);
+
+    // The mark in the text, or none for a mark that Word draws.
+    private static char? MarkOf(CvLine line) =>
+        CvLineShapes.IsMarkerLed(line.Text) ? line.Text.TrimStart()[0] : null;
+
+    // "• Degree, School" over "• 2015 – 2018": the header and its period are items of one list (#2465).
+    private static bool IsPeriodOfTheSameList(CvLine header, CvLine period) =>
+        header.IsListItem && DatePatterns.IsDateOnlyLine(CvLineShapes.WithoutLeadMarker(period.Text));
+
+    // The line carries a date at its end, or two fields whose second is written as a name. A line in a
+    // label's scope ("Kurser:") is a detail whatever it holds.
+    private static bool ReadsAsEducation(CvLine line)
+    {
+        if (line.InLabelScope)
+            return false;
+
+        var text = CvLineShapes.WithoutLeadMarker(line.Text.Trim());
+        if (CarriesDate(text))
+            return true;
+
+        return !text.Contains(':', StringComparison.Ordinal)
+            && CvLineShapes.TryReadEntryFields(text, out _, out var second, out _)
+            && second.Length > 0
+            && char.IsUpper(second[0]);
+    }
+
+    private static bool CarriesDate(string text) =>
+        text.Length > 0 && !string.Equals(DatePatterns.StripTrailingDate(text), text, StringComparison.Ordinal);
+
+    private static bool CouldBeHeaderLine(CvLine line) =>
+        !line.InLabelScope && !EntryBoundaries.IsProseLine(line.Text);
+
+    private static bool IsListedHeader(CvLine line, string? excludedName) =>
+        !line.InLabelScope
+        && line.IsListItem
+        && EntryBoundaries.IsDatedHeader(line with { Text = CvLineShapes.WithoutLeadMarker(line.Text) }, excludedName);
+
+    private static bool IsPlainSentence(CvLine line) =>
+        !line.InLabelScope
+        && !line.IsListItem
+        && !CarriesDate(line.Text)
+        && CvLineShapes.EndsInSentenceMark(line.Text.Trim())
+        && EntryBoundaries.IsProseLine(line.Text);
+}

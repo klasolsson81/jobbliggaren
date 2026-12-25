@@ -530,7 +530,7 @@ public static class LayoutCaseCatalog
         // beta-1 moved that population from an honest block to a promote, and an accepted cost that
         // is published nowhere is a laundered one. One variable: within-line order.
         new("docx-company-first-header",
-            "the field-bearing line written COMPANY-first — the shape whose slots come out swapped",
+            "the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer",
             "(c) table-based Word template — the arm that publishes beta-1's cost",
             "docx", "cv.docx", Docx, OpenXmlCvRenderer.CompanyFirstHeaderWithBlanks, CvModel.Swedish,
             p =>
@@ -878,7 +878,74 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2358: an education's own detail lines, and the same educations as a bulleted list.
+        new("pdf-education-details",
+            "single-column chronological with one sentence below the first and the last education",
+            "(b) single-column chronological — #2358: an education with a detail line",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumn, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+            },
+            "one column with uniform leading; each detail sentence stands on a line of its own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-education-bulleted-list",
+            "single-column chronological with the educations as a bulleted list, one dated item each",
+            "(b) single-column chronological — #2358: educations written as a list",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.BulletedEducations, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+                foreach (var e in CvModel.SwedishWithEducationDetails.Educations)
+                    p.RequireLine(QuestPdfCvRenderer.BulletedEducationLine(e));
+            },
+            "one column with uniform leading; every education is one bulleted line that ends in its period",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-education-details",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2465: each employment's text as a Word list item after a blank paragraph. Two things move from
+        // docx-description-paragraph-with-blanks, the list and the full stop, so no one-variable step is declared.
+        new("docx-word-list-with-blanks",
+            "the clean promote control with each job's text as a Word list item, without a full stop, below its header block",
+            "(c) table-based Word template — #2465: a Word list below its header block",
+            "docx", "cv.docx", Docx, OpenXmlCvRenderer.RoleFirstWithBlanksAndWordList, CvModel.SwedishWithoutFullStops,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                foreach (var e in CvModel.SwedishWithoutFullStops.Employments)
+                {
+                    p.Require(
+                        System.Text.RegularExpressions.Regex.IsMatch(xml,
+                            System.Text.RegularExpressions.Regex.Escape(e.Period)
+                            + "</w:t></w:r></w:p><w:p><w:pPr ?/></w:p>"
+                            + "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\" ?/><w:numId w:val=\"1\" ?/></w:numPr></w:pPr><w:r><w:t>"
+                            + System.Text.RegularExpressions.Regex.Escape(e.Bullet) + "</w:t>"),
+                        $"expected one blank paragraph between the period '{e.Period}' and its list item");
+                }
+
+                p.Require(!xml.Contains('•', StringComparison.Ordinal), "expected no list mark in the text");
+            },
+            "a blank paragraph sits between each period and its text, which is a Word list item with no mark "
+            + "and no full stop",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: null,
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
+
+    private static void RequireEducationDetails(ByteProofContext p)
+    {
+        foreach (var detail in CvModel.SwedishWithEducationDetails.Educations.Select(e => e.Detail).OfType<string>())
+            p.RequireLine(detail);
+    }
 
     private static LayoutCase SkillsHeadingCase(string id, string heading, string written) =>
         new(id,

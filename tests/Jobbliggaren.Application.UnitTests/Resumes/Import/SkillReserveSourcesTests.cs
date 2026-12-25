@@ -68,7 +68,8 @@ public class SkillReserveSourcesTests
                 new ParsedExperience("Jobbtitel", "Arbetsgivare", "2020 - 2024", "Råtext jobb", "Rad ett\nRad två"),
                 new ParsedExperience(null, "Arbetsgivare två", "2018 - 2020", "Råtext jobb två"),
             ],
-            education: [new ParsedEducation("Lärosäte", "Examen", "2013 - 2018", "Råtext utbildning")],
+            education: [new ParsedEducation("Lärosäte", "Examen", "2013 - 2018", "Råtext utbildning",
+                Description: "Detaljrad utbildning")],
             skills: ["Deklarerad"],
             languages: ["Språkrad"],
             preamble: "Inledning");

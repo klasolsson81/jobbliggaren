@@ -71,7 +71,8 @@ public enum MarkerVerdict
 /// before #1060 β-1 — an earlier revision of this paragraph said "today they always agree", and
 /// that was already false when it was written.</item>
 /// <item><b>Wrong slot.</b> <c>docx-company-first-header</c> (β-1) puts the employer in the role
-/// field and the role in the employer field. Every marker on that row diverges.</item>
+/// field and the role in the employer field where no vocabulary knows the employer. Those markers
+/// diverge; the ones the vocabularies decide do not (#2420).</item>
 /// </list>
 /// <para>Neither arrived through <c>AutoPromoteContentMapper</c>'s <c>Description: null</c> policy,
 /// which the old paragraph named as the only thing holding the halves together. A pre-combined

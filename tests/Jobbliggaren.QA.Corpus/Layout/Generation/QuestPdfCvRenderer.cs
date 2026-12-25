@@ -121,6 +121,30 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>#2358: <see cref="SingleColumn"/> with the educations written as a bulleted list, one
+    /// dated item each, and any detail line below its item.</summary>
+    internal static byte[] BulletedEducations(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m);
+            col.Item().Text(m.Headings.Education);
+            foreach (var e in m.Educations)
+            {
+                col.Item().Text(BulletedEducationLine(e));
+                if (e.Detail is { } detail)
+                    col.Item().Text(detail);
+            }
+
+            Section(col, m.Headings.Skills, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
+    /// <summary>The line <see cref="BulletedEducations"/> writes one education on.</summary>
+    internal static string BulletedEducationLine(EducationBlock e) => $"• {e.Degree} - {e.Marker}, {e.Period}";
+
     /// <summary>The one line <see cref="InlineSkillsAfterEducation"/> writes the skills on.</summary>
     internal static string InlineSkillsLine(CvModel m) => $"{m.Headings.Skills}: {string.Join(", ", m.Skills)}";
 
@@ -768,6 +792,8 @@ internal static class QuestPdfCvRenderer
         {
             col.Item().Text($"{e.Degree} - {e.Marker}");
             col.Item().Text(e.Period);
+            if (e.Detail is { } detail)
+                col.Item().Text(detail);
         }
     }
 

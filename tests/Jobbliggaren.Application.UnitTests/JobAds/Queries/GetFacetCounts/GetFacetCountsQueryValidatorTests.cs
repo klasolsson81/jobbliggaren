@@ -1,3 +1,4 @@
+using System.Globalization;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
 using Jobbliggaren.Domain.SavedSearches;
@@ -195,4 +196,32 @@ public class GetFacetCountsQueryValidatorTests
                 FacetDimension.OccupationGroup,
                 OccupationName: [.. Enumerable.Range(0, SearchCriteria.MaxConceptIds + 1).Select(i => $"n{i}")]))
             .IsValid.ShouldBeFalse();
+
+    // #2073 — the employer filter as context: the list's own ten-digit rule and cap.
+    [Fact]
+    public void Validate_AnOrganisationNumberOfTenDigits_Passes() =>
+        _validator
+            .Validate(new GetFacetCountsQuery(FacetDimension.Municipality, Employer: ["5566010101"]))
+            .IsValid.ShouldBeTrue();
+
+    [Theory]
+    [InlineData("556601010")]
+    [InlineData("55660101011")]
+    [InlineData("556601-0101")]
+    [InlineData("5566010101\n")]
+    [InlineData("")]
+    public void Validate_AnEmployerOutsideTheFormat_FailsOnThatProperty(string employer) =>
+        _validator
+            .Validate(new GetFacetCountsQuery(FacetDimension.Municipality, Employer: [employer]))
+            .Errors.ShouldContain(e => e.PropertyName.StartsWith("Employer", StringComparison.Ordinal));
+
+    [Theory]
+    [InlineData(SearchCriteria.MaxConceptIds, true)]
+    [InlineData(SearchCriteria.MaxConceptIds + 1, false)]
+    public void Validate_TheEmployerCap_IsTheLists(int count, bool valid) =>
+        _validator
+            .Validate(new GetFacetCountsQuery(
+                FacetDimension.Municipality,
+                Employer: [.. Enumerable.Range(0, count).Select(i => (5_566_000_000 + i).ToString(CultureInfo.InvariantCulture))]))
+            .IsValid.ShouldBe(valid);
 }

@@ -29,6 +29,7 @@ export function emptyEducation(): EducationDto {
     degree: "",
     startDate: "",
     endDate: null,
+    description: null,
   };
 }
 

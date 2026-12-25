@@ -58,6 +58,11 @@ sign-in to Chrome. Then go on without waiting.
 - When more work turns up, bugs included, just do it. Send it to the child that has the
   context, start a new child if the app allows it, or use a subagent in its own
   worktree. Never leave a proposal card waiting for Klas.
+- Work that turns up on the same topic (§9.1) goes under **Left** in the status comment, not
+  in a new issue. If it needs a product choice, or is too large for this session, ask Klas one
+  question with a recommendation, and go on with the rest.
+- Before you file an issue, name its topic and why it is not this one's. If you cannot, it is
+  a part of this issue.
 - Write the status comment.
 
 ## Finish
@@ -70,8 +75,10 @@ sign-in to Chrome. Then go on without waiting.
   builds the release. Then verify the release and check it live.
 - Clean up (§9.4) and drop `wip`. Save a memory only if it changes what a later
   session does.
+- Do not close the issue while a part found on the way is left, unless Klas has said no to it.
 - Final report to Klas, at most ten lines: what users now get, what you decided,
-  anything not checked, and that he can archive this session.
+  anything not checked, how many issues were closed and filed with the reason for each
+  filed one, and that he can archive this session.
 
 ## The status comment
 

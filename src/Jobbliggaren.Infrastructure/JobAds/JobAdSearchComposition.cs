@@ -315,7 +315,7 @@ internal static class JobAdSearchComposition
     // detoasted in a recheck or a filter. Measured by ExcludedTermLatencyMeasurement.
     private static Expression<Func<JobAd, bool>> MatchesText(TextTerm term)
     {
-        var q = term.Term;
+        var q = term.FullTextQuery;
         var expandedSsyks = term.Ssyks;
         var arms = new List<Expression<Func<JobAd, bool>>>(4);
 
@@ -455,7 +455,7 @@ internal static class JobAdSearchComposition
                       .ThenBy(j => j.Id),
             // ADR 0062 — ts_rank ersätter den tidigare ILIKE-3-2-1-heuristiken
             // (ADR 0042 Beslut D2). Relevans-rankning av FTS-träffar.
-            JobAdSortBy.Relevance => ApplyRelevanceSort(source, text.Positive?.Term),
+            JobAdSortBy.Relevance => ApplyRelevanceSort(source, text.Positive?.FullTextQuery),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(sortBy), sortBy, "Unknown JobAdSortBy — validator should reject."),
         };

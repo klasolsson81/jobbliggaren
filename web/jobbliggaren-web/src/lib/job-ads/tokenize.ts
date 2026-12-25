@@ -755,8 +755,6 @@ export function serializeSearchText(
  * Text-uppdatering vid EXTERN state-ändring (C′ regel 2+3): ren borttagning
  * → kirurgisk text-edit som bevarar användarens ord-
  * ordning; allt annat (tillägg/navigering) → full kanonisk serialize.
- * `keepUnsearched` puts the free words of `text` that no search has carried yet after the serialized ones. A
- * label not yet searched for is left out: {@link claimsCarriedBy} would count it as searched and never add it.
  */
 export function updateTextForStateChange(
   text: string,
@@ -764,7 +762,6 @@ export function updateTextForStateChange(
   next: JobbUrlState,
   resolveLabel: ConceptLabelResolver,
   index: LabelIndex,
-  { keepUnsearched = false }: { keepUnsearched?: boolean } = {},
 ): string {
   const removedTexts: string[] = [];
   let hasAdditions = false;
@@ -813,19 +810,7 @@ export function updateTextForStateChange(
     if (allFound)
       return result.replace(/[ ,]{2,}/g, " ").replace(/^[ ,]+|[ ,]+$/g, "");
   }
-  const searched = serializeSearchText(next, resolveLabel, index);
-  if (!keepUnsearched) return searched;
-  const parts = [
-    searched,
-    ...parseSearchText(text, index, null).qWords.filter((w) => {
-      const key = w.toLowerCase();
-      return !prevQKeys.has(key) && !nextQKeys.has(key);
-    }),
-  ].filter((part) => part.length > 0);
-  // A comma keeps two neighbours from forming a label together, which nobody has chosen.
-  const spaced = parts.join(" ");
-  const claims = (value: string) => parseSearchText(value, index, null).matches.length;
-  return claims(spaced) === claims(searched) ? spaced : parts.join(", ");
+  return serializeSearchText(next, resolveLabel, index);
 }
 
 function escapeRegExp(s: string): string {

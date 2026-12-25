@@ -41,6 +41,7 @@ const LABELS: Record<string, string> = {
   zHxw_uJZ_NNh: "Solna",
   AvNB_uwa_6n6: "Sundbyberg",
   g1a_aaa_aaa1: "Systemutvecklare",
+  g2b_bbb_bbb2: "Mjukvaruarkitekt",
   n1a_aaa_aaa1: "Backend-utvecklare",
   PFZr_Syz_cUq: "Vanlig anställning",
   kpPX_CNN_gDU: "Tillsvidareanställning",
@@ -655,6 +656,53 @@ describe("JobbChipPanel — a value picked while its page loads", () => {
     expect(shown()).toBe("YrkeSystemutvecklareRensa sökord och filter");
     await act(async () => land());
     expect(shown()).toBe("YrkeAlla 2SystemutvecklareBackend-utvecklareRensa sökord och filter");
+  });
+
+  it("keeps the row, its set-aside value and the focus when the last named value is set aside", async () => {
+    const land = holdJobbNavigation();
+    const { pick } = renderWithPick(
+      {
+        occupationGroup: ["g1a_aaa_aaa1"],
+        parked: { ...EMPTY_PARKED, occupationGroup: ["g2b_bbb_bbb2"] },
+        q: "java",
+      },
+      { occupationName: ["n1a_aaa_aaa1"] },
+    );
+    await pick();
+    const chip = (name: string) => within(row("Yrke")).getByRole("button", { name });
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "true");
+
+    // An async `act`: see `holdJobbNavigation`.
+    await act(async () => {
+      chip("Systemutvecklare").focus();
+      chip("Systemutvecklare").click();
+    });
+    expect(row("Yrke").textContent).toContain("Alla 2");
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("Systemutvecklare")).toHaveFocus();
+    const query = new URLSearchParams(lastHref().split("?")[1]);
+    expect(Object.fromEntries(query)).toEqual({
+      occupationName: "n1a_aaa_aaa1",
+      parkedOccupationGroup: "g2b_bbb_bbb2.g1a_aaa_aaa1",
+      q: "java",
+    });
+
+    await act(async () => land());
+    expect(row("Yrke").textContent).toContain("Alla 3");
+    expect(chip("Backend-utvecklare")).toHaveAttribute("aria-pressed", "true");
+    expect(chip("Systemutvecklare")).toHaveFocus();
+  });
+
+  it("does not press Alla while a value without a chip is set aside", async () => {
+    holdJobbNavigation();
+    const { pick } = renderWithPick(
+      { occupationGroup: ["g1a_aaa_aaa1", "g2b_bbb_bbb2"] },
+      { parked: { ...EMPTY_PARKED, occupationName: ["n1a_aaa_aaa1"] } },
+    );
+    await pick();
+    const chip = (name: string) => within(row("Yrke")).getByRole("button", { name });
+    expect(chip("Alla 2")).toHaveAttribute("aria-pressed", "false");
+    expect(chip("Systemutvecklare")).toHaveAttribute("aria-pressed", "true");
   });
 
   it("still calls a value unknown once the page has landed without a name for it, and while the next one loads", async () => {

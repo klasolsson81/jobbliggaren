@@ -1736,35 +1736,3 @@ describe("JobbHeroSearch — minus-ord (#2143)", () => {
     expect(screen.getByRole("combobox")).toHaveValue("volvo -deltid");
   });
 });
-
-describe("JobbHeroSearch — a word still being typed", () => {
-  function renderTyping(search: Partial<JobbUrlState> = {}) {
-    render(
-      <JobbPage urlState={search}>
-        <JobbHeroSearch taxonomy={taxonomy} />
-        <Change to={{ municipality: ["PVZL_BQT_XtL"] }} />
-      </JobbPage>,
-    );
-  }
-
-  it("stays in the field when another control adds a filter, and is searched for at the next commit", async () => {
-    const user = userEvent.setup();
-    renderTyping({ q: "java" });
-    await user.click(screen.getByRole("combobox"));
-    await user.keyboard("{End} volvo");
-    await user.click(screen.getByRole("button", { name: "Ändra" }));
-    expect(screen.getByRole("combobox")).toHaveValue("Göteborg java volvo");
-    expect(jobbRouter.push).toHaveBeenLastCalledWith("/jobb?municipality=PVZL_BQT_XtL&q=java", { scroll: false });
-
-    await user.click(screen.getByRole("button", { name: /^Sök/ }));
-    expect(replaceMock).toHaveBeenLastCalledWith("/jobb?municipality=PVZL_BQT_XtL&q=java+volvo", { scroll: false });
-  });
-
-  it("goes when a new address arrives from outside the page", async () => {
-    const user = userEvent.setup();
-    const { rerender } = setup();
-    await user.type(screen.getByRole("combobox"), "volvo");
-    rerender(<Hero taxonomy={taxonomy} municipality={["PVZL_BQT_XtL"]} />);
-    expect(screen.getByRole("combobox")).toHaveValue("Göteborg");
-  });
-});

@@ -121,7 +121,7 @@ export function JobbHeroSearch({
   parents: readParents = NO_PARENTS,
 }: JobbHeroSearchProps) {
   const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
-  const { state, landed, isSaved, navigate, save } = useJobbNavigation();
+  const { state, isSaved, navigate, save } = useJobbNavigation();
   const { q, sortBy, pageSize } = state;
   const t = useTranslations("jobads.ui");
   const tEnum = useTranslations("jobads.enums");
@@ -200,10 +200,7 @@ export function JobbHeroSearch({
       const nextText =
         lensMove && sameUrlState({ ...prevState, remote: state.remote }, state)
           ? text
-          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex, {
-              // Another control's choice leaves a word still being typed alone; a new address does not.
-              keepUnsearched: state !== landed,
-            });
+          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex);
       setText(nextText);
       setPrevClaims(
         claimsCarriedBy(parseSearchText(nextText, labelIndex, null), state),

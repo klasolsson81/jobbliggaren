@@ -19,7 +19,6 @@ import {
   chipConceptIds,
   removeChipFromState,
   taxonomyNames,
-  withNamedValues,
   withTaxonomyParents,
   type ChipGroup,
   type ConceptLabelResolver,
@@ -93,10 +92,11 @@ export function JobbChipPanel({
   const asked = new Set(chipConceptIds(landed));
   const groupsOf = (search: JobbUrlState) =>
     buildChipGroups(
-      withNamedValues(search, (id) => nameOf(id) !== undefined || asked.has(id)),
+      search,
       resolveLabel,
       remoteLabel,
       allParents,
+      (id) => nameOf(id) !== undefined || asked.has(id),
     );
 
   function go(next: JobbUrlState, capture: boolean) {

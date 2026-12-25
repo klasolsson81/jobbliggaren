@@ -171,22 +171,6 @@ test("a place picked in the popover has its name and its place in the row while 
   expect(await ortRow(page).textContent()).toBe(loading);
 });
 
-test("a word still being typed stays in the field when a place is picked", async ({ page }) => {
-  await open(page, "/jobb");
-  const start = page.url();
-  const ort = await openOrt(page);
-  await field(page).focus();
-  await page.keyboard.type("volvo", { delay: 30 });
-  if (!(await ort.isVisible())) await openOrt(page);
-  await page.getByRole("dialog", { name: "Ort" }).getByText(goteborg.label, { exact: true }).click();
-  await settled(page, start);
-
-  await expect(field(page)).toHaveValue(`${goteborg.label} volvo`);
-  await field(page).focus();
-  await page.keyboard.press("Enter");
-  await expect.poll(() => param(page, "q")).toBe("volvo");
-});
-
 test("taking the last word away leaves the sort by relevance to it", async ({ page }) => {
   await open(page, `/jobb?municipality=${goteborg.conceptId}&q=java&sortBy=Relevance`);
   const start = page.url();

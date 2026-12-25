@@ -28,7 +28,8 @@ public sealed class CvImportAnalysisResult(
     /// recorded a failed confidence instead.</summary>
     public bool Segmented { get; } = segmented;
 
-    /// <summary>The personnummer the scan found in the file's own text. A file name is not part of the
+    /// <summary>The personnummer the scan found in the file's own text, each as often as
+    /// <see cref="CvPersonnummerScan"/> counts it. A file name is not part of the
     /// analysis; the import scans it separately.</summary>
     public IReadOnlyList<PersonnummerMatch> BodyPersonnummerMatches { get; } = bodyPersonnummerMatches;
 

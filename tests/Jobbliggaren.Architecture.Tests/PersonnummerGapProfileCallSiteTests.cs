@@ -32,7 +32,7 @@ public class PersonnummerGapProfileCallSiteTests
         ("Jobbliggaren.Application/RecentJobSearches/Common/RecentSearchCaptureGate.cs", "SingleLineUserInput"),
         ("Jobbliggaren.Application/Resumes/Commands/ImportResume/ImportResumeCommandHandler.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Application/Resumes/Common/AutoPromoteGate.cs", "ExtractedDocumentText"),
-        ("Jobbliggaren.Application/Resumes/Import/CvImportAnalysis.cs", "ExtractedDocumentText"),
+        ("Jobbliggaren.Application/Resumes/Import/CvPersonnummerScan.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Application/Resumes/Common/ResumeContentPersonnummerGuard.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Domain/Resumes/Resume.cs", "ExtractedDocumentText"),
         ("Jobbliggaren.Infrastructure/Resumes/Parsing/PdfLineJoiner.cs", "ExtractedDocumentText"),
@@ -118,7 +118,7 @@ public class PersonnummerGapProfileCallSiteTests
             "PersonnummerGapProfile argument the scan can see");
         withProfile.ShouldBe(
             8,
-            "eight files, eight invocations: CvImportAnalysis guards the CV body and " +
+            "eight files, eight invocations: CvPersonnummerScan guards the CV body and " +
             "ImportResumeCommandHandler the file name, PreambleResidue lets the scan decide a hard cut the digit run " +
             "leaves nowhere else to put, PdfLineJoiner (#2349) keeps a number the layout split inside a list item whole, " +
             "and RecentSearchCaptureGate reaches Normalize ONCE — " +

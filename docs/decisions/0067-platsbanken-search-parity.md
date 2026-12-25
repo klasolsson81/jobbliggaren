@@ -707,6 +707,20 @@ order and their value grammar stay as point 1 sets them.
    they are reading, as with a filter pick (#2212).
 4. **A plain link is not merged.** An ad or a page number followed while a choice loads names its own address and replaces the choice.
 
+## Amendment 2026-12-25 (b) — the per-option counts follow the view choices (#2565)
+
+**Status:** Accepted. Amends Beslut 4: `FacetCountsAsync` is no longer the only path, and "all other active filters" includes the view.
+
+1. **What a number counts.** The number beside a choice in Ort, Yrke and Filter is the ads the list would show if that choice were picked,
+   under everything else the user has on: the search, the chosen match grades, related occupations, "Visa bara matchade", "Dölj ansökta" and
+   the API's saved-only and applied-only. A sort hides no ad, so it changes no number.
+2. **One decision.** `JobAdView` decides what the view choices come to for the user, for the list and for the counts. It holds the two cases
+   that are easy to lose: grades are inert without a stated occupation, and a status choice without a job seeker shows nothing.
+3. **Two ports, one grouping.** With no such choice on, `IJobAdSearchQuery.FacetCountsAsync` runs as before and stays anonymous. Otherwise
+   `IPerUserJobAdSearchQuery.FacetCountsPerUserAsync` runs (ADR 0076 Decision 5). Both group through `JobAdFacetGrouping`.
+4. **Computed per request, no cache and no index.** Measured on production 2026-12-25 over 45,881 open ads, by municipality: 94-124 ms before,
+   90-117 ms with the grade filter, about 107 ms with the grade filter and "Dölj ansökta". Inside ADR 0045's 300 ms.
+
 ---
 
 *ADR-index underhålls av docs-keeper. ADR 0067 fastställer Platsbanken-sök-paritets-initiativets design: yrke-filter-nivåskifte till ssyk-level-4 (occupation-name-substrat bevarat), nya STORED-dimensioner (kommun/yrkesgrupp/anställningsform/omfattning) i Klass 1/Klass 2-sekvens, distans-defer, facet-counts via port-metod, typeahead-chip-sök med residual-FTS, VO-expansion, och fas-uppdelning A–E. Kompletteras av ADR 0043-amendment 2026-06-08 (kommun-dimension + yrkesgrupp-nivå).*

@@ -79,9 +79,10 @@ function hero(
   q: string,
   occupationGroup: ReadonlyArray<string>,
   occupationName: ReadonlyArray<string> = [],
+  view: { hideApplied?: boolean } = {},
 ) {
   return (
-    <JobbPage urlState={{ q, occupationGroup, occupationName }}>
+    <JobbPage urlState={{ q, occupationGroup, occupationName, ...view }}>
       <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation={false} hasSeeker={false} />
     </JobbPage>
   );
@@ -587,6 +588,21 @@ describe("/jobb Yrke: an occupation-name tick (#2199)", () => {
     const params = (await nameRequest()).searchParams;
     expect(params.getAll("occupationGroup")).toEqual([]);
     expect(params.getAll("occupationName")).toEqual([]);
+  });
+
+  it("#2565: the name counts are taken under the view choices", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({}), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    resolveSearchMock.mockResolvedValue({ kind: "ok", result: ruleAnswer.ux });
+    render(hero("", [], [], { hideApplied: true }));
+    await openYrke(user);
+    await user.type(field(), "ux");
+
+    await waitFor(() => {
+      const call = fetchMock.mock.calls.find(([url]) => String(url).includes("dimension=OccupationName"));
+      expect(new URL(String(call?.[0]), "http://localhost").searchParams.get("hideApplied")).toBe("true");
+    });
   });
 
   it("the place counts are taken under the picked names", async () => {

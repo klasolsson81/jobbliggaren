@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   buildJobbHref,
   buildPageHref,
+  jobbViewChoices,
   parseEmployerParam,
   type JobbUrlState,
   type JobbRawSearchParams,
@@ -59,6 +60,43 @@ describe("buildJobbHref Klass 2 (employmentType + worktimeExtent)", () => {
 
   it("tomma Klass-2-arrayer ger inga params", () => {
     expect(buildJobbHref(empty)).toBe("/jobb");
+  });
+});
+
+describe("jobbViewChoices (#2565)", () => {
+  const on = {
+    ...empty,
+    matchGrades: ["Good", "Strong"],
+    includeRelated: true,
+    onlyMatched: true,
+    hideApplied: true,
+  };
+
+  it("passes every choice on while matching is active", () => {
+    expect(jobbViewChoices(on, true)).toEqual({
+      matchGrades: ["Good", "Strong"],
+      includeRelated: true,
+      onlyMatched: true,
+      hideApplied: true,
+    });
+  });
+
+  it("drops the matching choices when matching is off, and keeps the hidden applied ads", () => {
+    expect(jobbViewChoices(on, false)).toEqual({
+      matchGrades: [],
+      includeRelated: false,
+      onlyMatched: false,
+      hideApplied: true,
+    });
+  });
+
+  it("reads an absent choice as off", () => {
+    expect(jobbViewChoices(empty, true)).toEqual({
+      matchGrades: [],
+      includeRelated: false,
+      onlyMatched: false,
+      hideApplied: false,
+    });
   });
 });
 

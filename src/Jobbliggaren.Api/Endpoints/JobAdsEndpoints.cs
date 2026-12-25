@@ -180,6 +180,13 @@ public static class JobAdsEndpoints
             bool junior = false,
             // #2073 — the active employer filter as context. Input only: the answer is keyed on concept-id.
             string[]? employer = null,
+            // #2565 — the list's view choices, under its names and rules: a count is the ads the list shows this user.
+            MatchGrade[]? matchGrades = null,
+            bool includeRelated = false,
+            bool savedOnly = false,
+            bool appliedOnly = false,
+            bool hideApplied = false,
+            bool onlyMatched = false,
             CancellationToken ct = default) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
@@ -195,7 +202,13 @@ public static class JobAdsEndpoints
                     Q: q,
                     OccupationName: occupationName,
                     JuniorIt: junior,
-                    Employer: employer), ct);
+                    Employer: employer,
+                    MatchGrades: matchGrades,
+                    IncludeRelated: includeRelated,
+                    SavedOnly: savedOnly,
+                    AppliedOnly: appliedOnly,
+                    HideApplied: hideApplied,
+                    OnlyMatched: onlyMatched), ct);
             return Results.Ok(result);
         })
         .RequireRateLimiting(RateLimitingExtensions.FacetCountsPolicy);

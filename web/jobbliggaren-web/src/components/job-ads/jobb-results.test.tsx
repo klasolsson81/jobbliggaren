@@ -203,6 +203,24 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     );
   });
 
+  // The filter counts take their view from the same function, so what is pinned here is what they count (#2565).
+  it.each([
+    [true, { matchGrades: ["Good"], includeRelated: true, onlyMatched: true, hideApplied: true }],
+    [false, { matchGrades: [], includeRelated: false, onlyMatched: false, hideApplied: true }],
+  ])("#2565: with matching active %s the list query carries the view choices that apply", async (matchActive, sent) => {
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+
+    await renderHosted(
+      { matchGrades: ["Good"], includeRelated: true, onlyMatched: true, hideApplied: true },
+      { matchActive },
+    );
+
+    expect(getJobAds).toHaveBeenLastCalledWith(expect.objectContaining(sent));
+  });
+
   it("#2366: set-aside chips ride the job-card link, and never reach the list query", async () => {
     getJobAds.mockResolvedValue({
       kind: "ok",

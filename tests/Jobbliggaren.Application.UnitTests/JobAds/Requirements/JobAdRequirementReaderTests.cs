@@ -7,7 +7,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.JobAds.Requirements;
 
 /// <summary>
-/// #2484 (ADR 0213) — what the shipped rules read out of an ad. Every text is synthetic, and every read in this class
+/// #2484 (ADR 0214) — what the shipped rules read out of an ad. Every text is synthetic, and every read in this class
 /// goes through <see cref="Read"/>, which checks the promise the public page makes: a quote is an exact piece of the ad.
 /// </summary>
 public class JobAdRequirementReaderTests

@@ -33,7 +33,7 @@ export const ID = {
   outage: "66666666-6666-4666-8666-666666666666",
   raceOutage: "77777777-7777-4777-8777-777777777777",
   raceEnded: "88888888-8888-4888-8888-888888888888",
-  /** Listed, but with no resolved kommun: no JobPosting, still indexable (ADR 0171). Nothing to quote either (ADR 0213). */
+  /** Listed, but with no resolved kommun: no JobPosting, still indexable (ADR 0171). Nothing to quote either (ADR 0214). */
   listedNoKommun: "99999999-9999-4999-8999-999999999999",
   /** Listed, with the employer's application page as the backend's gate admitted it: the head ends with Ansök. Quotes requirements only. */
   listedApply: "12121212-1212-4212-8212-121212121212",
@@ -42,7 +42,7 @@ export const ID = {
 };
 
 /**
- * What the API's reader quotes from the stub ad (ADR 0213), invented here: one quote near the longest the API sends (320
+ * What the API's reader quotes from the stub ad (ADR 0214), invented here: one quote near the longest the API sends (320
  * characters), and one short. Each is an exact part of the description below, as on the wire.
  */
 export const REQUIREMENT_QUOTES = {

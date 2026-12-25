@@ -14,7 +14,7 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 /// <c>ApplicationUrl</c> is the employer's application page only as <c>PublicApplicationLink</c> admits
 /// it, and <see langword="null"/> otherwise (#2214 PR 1b, ADR 0166 D10 trigger 19).
 /// <c>RequirementQuotes</c> holds pieces of <c>Description</c> as <c>PublicRequirementQuotes</c> admits them, and is
-/// <see langword="null"/> when there are none (#2484, ADR 0213).
+/// <see langword="null"/> when there are none (#2484, ADR 0214).
 /// </remarks>
 public sealed record PublicJobAdDto(
     Guid Id,

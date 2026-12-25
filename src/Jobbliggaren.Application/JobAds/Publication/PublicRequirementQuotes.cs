@@ -4,7 +4,7 @@ using Jobbliggaren.Domain.Privacy;
 namespace Jobbliggaren.Application.JobAds.Publication;
 
 /// <summary>
-/// The one gate between the requirement reader and the anonymous public read (#2484, ADR 0213): it gives what the ad
+/// The one gate between the requirement reader and the anonymous public read (#2484, ADR 0214): it gives what the ad
 /// says it requires and calls a merit, or null when there is nothing to show.
 /// </summary>
 /// <remarks>

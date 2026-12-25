@@ -214,7 +214,7 @@ public class GetPublicJobAdQueryHandlerTests
     [Fact]
     public async Task Handle_ListedAdWithoutAnOccupationGroup_CarriesNoQuotes()
     {
-        // Nothing says such an ad is not one of the withheld groups (ADR 0213).
+        // Nothing says such an ad is not one of the withheld groups (ADR 0214).
         await using var db = TestAppDbContextFactory.Create();
         var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20), description: "Körkort B krävs."));
 

@@ -6,7 +6,7 @@ const REQUIRED_TITLE_ID = "jp-requirements-required-title";
 const MERITS_TITLE_ID = "jp-requirements-merits-title";
 
 /**
- * "Krav och meriter i annonsen" (ADR 0213): the sentences a rule-based reader picked out of this ad's own text, where the
+ * "Krav och meriter i annonsen" (ADR 0214): the sentences a rule-based reader picked out of this ad's own text, where the
  * employer states what is required and what is a merit. Plain server HTML with no script, no link and no count. The intro
  * says that they are quotes, that they were picked automatically and that they need not be all of them.
  *

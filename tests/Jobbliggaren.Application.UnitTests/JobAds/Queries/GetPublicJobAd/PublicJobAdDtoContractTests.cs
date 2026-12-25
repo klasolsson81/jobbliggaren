@@ -16,7 +16,7 @@ public class PublicJobAdDtoContractTests
         "Id", "Title", "CompanyName", "Description", "Url", "ApplicationUrl", "PublishedAt", "ExpiresAt",
         "MunicipalityConceptId", "MunicipalityName", "RegionConceptId", "RegionName",
         "OccupationGroupConceptId", "OccupationGroupName", "EmploymentTypeConceptId", "WorktimeExtentConceptId",
-        "RequirementQuotes", // #2484, ADR 0213: pieces of Description, which is already here.
+        "RequirementQuotes", // #2484, ADR 0214: pieces of Description, which is already here.
     ];
 
     [Fact]
@@ -43,5 +43,5 @@ public class PublicJobAdDtoContractTests
             .ShouldBe(
                 ["Required", "Merits"],
                 ignoreOrder: true,
-                "the member nested in the anonymous DTO carries the ad's own words and nothing else (ADR 0213).");
+                "the member nested in the anonymous DTO carries the ad's own words and nothing else (ADR 0214).");
 }

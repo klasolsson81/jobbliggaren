@@ -6,7 +6,7 @@ using Jobbliggaren.Application.JobAds.Requirements;
 namespace Jobbliggaren.Infrastructure.JobAds.Requirements;
 
 /// <summary>
-/// #2484 (ADR 0213) — loads the requirement rules (<c>job-ad-requirement-rules.v1.json</c>) from the assembly. Every
+/// #2484 (ADR 0214) — loads the requirement rules (<c>job-ad-requirement-rules.v1.json</c>) from the assembly. Every
 /// shape check fails loud at host build, because a malformed rule set is a public page that silently quotes nothing, or
 /// quotes the wrong lines: a key the loader does not map, a missing list, a pattern that does not compile under the
 /// linear-time engine, or a threshold that admits nothing.

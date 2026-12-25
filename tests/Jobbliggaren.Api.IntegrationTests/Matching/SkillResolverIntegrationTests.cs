@@ -158,7 +158,7 @@ public sealed class SkillResolverIntegrationTests
         // the OLD bare-lexeme path ("C#" -> {c}) fans out broader than the literal twins, so the
         // exact-label fast-path's short-circuit is exercised non-vacuously.
         var fanout = NewIndex()
-            .MatchForms(Analyzer.ToLexemes(skill, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal))
+            .MatchForms(Analyzer.ToLexemes(skill, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal), skill)
             .Select(f => f.ConceptId)
             .ToHashSet(StringComparer.Ordinal);
         fanout.Count.ShouldBeGreaterThan(literalTwins.Count,
@@ -308,6 +308,57 @@ public sealed class SkillResolverIntegrationTests
             .Select(r => r.ConceptId).ToHashSet(StringComparer.Ordinal);
 
         resolved.ShouldContain(golden.ConceptId);
+    }
+
+    // ===============================================================
+    // 4b. Our own additions to the taxonomy (#2368, ADR 0213): the same text gives
+    //     an ad at least what it gives a CV, with one exception.
+    // ===============================================================
+
+    [Fact]
+    public void WhatACvTextGives_AnAdWithTheSameText_GivesToo()
+    {
+        var (extractor, resolver, _) = NewSharedPair();
+        var file = SkillAdditionsLoader.Load();
+        var surfaces = file.Synonyms.Concat(file.Adopted).Concat(file.Own)
+            .SelectMany(a => a.Surfaces.Select(s => (a.ConceptId, s.Text)))
+            .ToList();
+
+        surfaces.ShouldNotBeEmpty();
+        foreach (var (conceptId, surface) in surfaces)
+        {
+            foreach (var text in new[] { surface, $"Arbetade med {surface} varje dag" })
+            {
+                var ad = extractor.Extract(new JobAdExtractionInput("Tjänst", text)).Terms
+                    .Where(t => t.Kind == ExtractedTermKind.Skill)
+                    .Select(t => t.ConceptId!)
+                    .ToHashSet(StringComparer.Ordinal);
+                var declared = resolver.ResolveDetailed([text], TestContext.Current.CancellationToken)
+                    .Select(r => r.ConceptId).ToList();
+                var reserve = resolver.ResolveReserve([text], TestContext.Current.CancellationToken)
+                    .Select(r => r.ConceptId).ToList();
+
+                declared.ShouldContain(conceptId, text);
+                reserve.ShouldContain(conceptId, text);
+                declared.Concat(reserve).Where(id => !ad.Contains(id)).ShouldBeEmpty(text);
+            }
+        }
+    }
+
+    // The one exception. A CV item that is only the name is no English verb, whatever its case. In an ad the
+    // same letters are a word of a sentence.
+    [Theory]
+    [InlineData("excel", "5wab_aFK_gdL")]
+    [InlineData("react", "rWph_YD6_Pgj")]
+    public void ANameInAnotherCase_AsAWholeItem_IsReadOnTheCvSideOnly(string item, string conceptId)
+    {
+        var (extractor, resolver, _) = NewSharedPair();
+
+        resolver.ResolveDetailed([item], TestContext.Current.CancellationToken)
+            .ShouldHaveSingleItem().ConceptId.ShouldBe(conceptId);
+        extractor.Extract(new JobAdExtractionInput("Tjänst", item)).Terms
+            .Where(t => t.ConceptId is not null)
+            .ShouldBeEmpty();
     }
 
     // ===============================================================

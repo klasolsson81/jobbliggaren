@@ -91,7 +91,7 @@ public sealed partial class GetPublicJobAdQueryHandler(
         var names = await PublicTaxonomyNames.ResolveAsync(
             taxonomy, [row.MunicipalityConceptId, row.RegionConceptId, row.OccupationGroupConceptId], cancellationToken);
 
-        // Read from the second row too, so the quotes are always pieces of the description served beside them (ADR 0213).
+        // Read from the second row too, so the quotes are always pieces of the description served beside them (ADR 0214).
         var quotes = ReadRequirementQuotes(query.Id, row.Description, row.OccupationGroupConceptId);
 
         return Result.Success(new PublicJobAdDto(

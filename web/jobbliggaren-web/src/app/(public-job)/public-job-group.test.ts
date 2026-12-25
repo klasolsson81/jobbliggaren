@@ -178,7 +178,7 @@ describe("(public-job) route group", () => {
     }
   });
 
-  it("renders the requirement quotes on the server alone: no client component, no toggle and no link (ADR 0213)", () => {
+  it("renders the requirement quotes on the server alone: no client component, no toggle and no link (ADR 0214)", () => {
     expect(read(resolve(SRC, "components/job-ads/public-job-ad-requirements.tsx"))).not.toMatch(
       /["']use client["']|<details|<a\s|from "next\/link"|InformationLink|\buse(State|Effect)\b/
     );

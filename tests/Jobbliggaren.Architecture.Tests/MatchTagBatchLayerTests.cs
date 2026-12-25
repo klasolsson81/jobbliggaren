@@ -435,6 +435,41 @@ public class MatchTagBatchLayerTests
     }
 
     [Fact]
+    public void Only_the_shared_SkillTaxonomyIndex_references_the_skill_additions_loader()
+    {
+        // Jobbliggaren's own skill words (ADR 0213) are merged in the shared index. A second reader could give
+        // the ad side and the CV side different words.
+        const string loaderFullName =
+            "Jobbliggaren.Infrastructure.Taxonomy.SkillAdditionsLoader";
+
+        var referencingTypes = Types.InAssembly(typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly)
+            .That()
+            .HaveDependencyOn(loaderFullName)
+            .GetTypes()
+            // Exclude the loader itself, its nested file shape and compiler-generated closures.
+            .Where(t => !t.FullName!.StartsWith(loaderFullName, StringComparison.Ordinal)
+                        && !t.Name.Contains('<', StringComparison.Ordinal))
+            .Select(t => t.Name)
+            .ToList();
+
+        referencingTypes.ShouldBe(["SkillTaxonomyIndex"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_skill_additions_types_are_internal_to_Infrastructure()
+    {
+        string[] names =
+            ["SkillAdditions", "SkillAddition", "SkillAdditionSurface", "SkillAdditionsLoader", "WrittenSurface"];
+
+        var types = typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly.GetTypes()
+            .Where(t => t.Namespace == "Jobbliggaren.Infrastructure.Taxonomy" && !t.IsNested && names.Contains(t.Name))
+            .ToList();
+
+        types.Select(t => t.Name).ShouldBe(names, ignoreOrder: true);
+        types.Where(t => t.IsPublic).ShouldBeEmpty();
+    }
+
+    [Fact]
     public void SkillResolver_does_not_reference_the_skill_taxonomy_loader_directly()
     {
         // Sharper: the resolver must go THROUGH the shared index, never build its own —

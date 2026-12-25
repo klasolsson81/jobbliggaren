@@ -304,6 +304,79 @@ public sealed class JobAdKeywordExtractorIntegrationTests
         withSkillAgain.ShouldBe(withSkill, "extraktion är ren — inget state läcker mellan anrop.");
     }
 
+    // ===============================================================
+    // (h) Our own additions to the taxonomy (#2368, ADR 0213) count only where the surface stands as written
+    // ===============================================================
+
+    [Theory]
+    [InlineData("Utvecklare till .NET-teamet", "Du bygger tjänster.", "jbl-dotnet", ".NET", ".NET", ExtractedTermSource.Title)]
+    [InlineData("Utvecklare", "Du bygger tjänster i C# och .net.", "jbl-dotnet", ".NET", ".NET", ExtractedTermSource.Description)]
+    [InlineData("Lagerarbetare", "KRAV: TRUCKKORT", "jbl-truckkort", "Truckkort", "Truckkort", ExtractedTermSource.Description)]
+    [InlineData("Ekonom", "Goda kunskaper i Excel krävs.", "5wab_aFK_gdL", "MS Excel", "Excel", ExtractedTermSource.Description)]
+    // The title holds the stem and the description the word: the word is what is cited.
+    [InlineData("You excel at numbers", "Goda kunskaper i Excel krävs.", "5wab_aFK_gdL", "MS Excel", "Excel", ExtractedTermSource.Description)]
+    [InlineData("React-utvecklare", "Du bygger gränssnitt.", "rWph_YD6_Pgj", "React", "React", ExtractedTermSource.Title)]
+    public void AnAdThatNamesAnAddition_GetsItsConcept(
+        string title, string description, string conceptId, string display, string matchedOn, ExtractedTermSource source)
+    {
+        var term = NewExtractor().Extract(new JobAdExtractionInput(title, description)).Terms
+            .Single(t => t.ConceptId == conceptId);
+
+        term.Kind.ShouldBe(ExtractedTermKind.Skill);
+        term.Lexeme.ShouldBe(conceptId);
+        term.Display.ShouldBe(display);
+        term.MatchedOn.ShouldBe(matchedOn);
+        term.Source.ShouldBe(source);
+    }
+
+    [Theory]
+    [InlineData("Läs mer på foretag.net")]
+    [InlineData("Strong net sales last year")]
+    [InlineData("You will excel in your role")]
+    [InlineData("You react quickly to incidents")]
+    [InlineData("Reactor operator")]
+    [InlineData("Drift av Azure DevOps")]
+    [InlineData("Inloggning med Azure AD")]
+    [InlineData("Inloggning med Azure Active Directory")]
+    [InlineData("Vi söker en agil person")]
+    public void AnAdThatOnlySharesTheStem_DoesNot(string text)
+    {
+        var added = Additions().Select(a => a.ConceptId).ToHashSet(StringComparer.Ordinal);
+        var sut = NewExtractor();
+
+        added.ShouldNotBeEmpty();
+        foreach (var input in new[] { new JobAdExtractionInput(text, "Tjänst"), new JobAdExtractionInput("Tjänst", text) })
+        {
+            var terms = sut.Extract(input).Terms;
+            terms.ShouldNotBeEmpty();
+            terms.Where(t => t.ConceptId is not null && added.Contains(t.ConceptId)).ShouldBeEmpty();
+        }
+    }
+
+    // JobTech's own words are read as they were before the additions, and so are the keywords.
+    [Theory]
+    [InlineData("Systemutvecklare", "Vi arbetar med C#, SQL, Docker och Scrum. Läs mer på foretag.net.")]
+    [InlineData("Lagerarbetare", "Erfarenhet av orderplockning, truck och inventering i en agil grupp.")]
+    [InlineData("Operations manager", "You excel at teamwork, react quickly and know net sales in and out.")]
+    [InlineData("DevOps-ingenjör", "Drift av Azure DevOps och ASP.NET.")]
+    public void AnAdWithNoAddition_GivesTheSameTermsAsWithoutTheFile(string title, string description)
+    {
+        var input = new JobAdExtractionInput(title, description);
+        var without = new JobAdKeywordExtractor(
+            Analyzer, Stemmer, new SkillTaxonomyIndex(Analyzer, () => SkillAdditions.Empty));
+
+        var expected = without.Extract(input);
+
+        expected.IsEmpty.ShouldBeFalse();
+        NewExtractor().Extract(input).ShouldBe(expected);
+    }
+
+    private static IEnumerable<SkillAddition> Additions()
+    {
+        var additions = SkillAdditionsLoader.Load();
+        return additions.Synonyms.Concat(additions.Adopted).Concat(additions.Own);
+    }
+
     // ---------------------------------------------------------------
     // Golden derivation helpers — read the committed asset live, pick concepts
     // whose preferredLabel is a single distinctive token that lexemizes to ONE

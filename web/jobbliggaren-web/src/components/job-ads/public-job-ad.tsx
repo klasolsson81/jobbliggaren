@@ -37,7 +37,7 @@ const RELATED_TITLE_ID = "jp-related-title";
  * asserts nothing this row and the rest of the page do not show, and is absent when the ad is not complete enough for
  * it; the page stays indexable either way. It never carries the group.
  *
- * The card's body opens with the ad's own sentences about requirements and merits, when the reader found any (ADR 0213),
+ * The card's body opens with the ad's own sentences about requirements and merits, when the reader found any (ADR 0214),
  * and then the whole text. The `JobPosting` and the metadata never read those quotes. The label of the whole text is a
  * heading of the same level as the quotes' own, with the ad's headings one level below it: read by headings, the ad text
  * would otherwise belong to the last list of quotes.

@@ -1,4 +1,4 @@
-# ADR 0213 — The public job page quotes the ad's own requirements and merits, read by rule, given whole or left out, and never stored
+# ADR 0214 — The public job page quotes the ad's own requirements and merits, read by rule, given whole or left out, and never stored
 
 **Date:** 2026-12-25
 **Status:** Proposed. It becomes Accepted with Klas's answer to the question in D8, which is recorded there before the merge.

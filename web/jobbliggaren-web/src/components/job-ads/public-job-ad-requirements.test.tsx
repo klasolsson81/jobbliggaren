@@ -98,7 +98,7 @@ describe("PublicJobAdRequirements", () => {
   });
 });
 
-describe("PublicJobAd: the requirement quotes (ADR 0213)", () => {
+describe("PublicJobAd: the requirement quotes (ADR 0214)", () => {
   it("stand in the card's body, after the head and before the ad text, and skip no heading level", () => {
     const { container } = render(<PublicJobAd jobAd={{ ...AD, requirementQuotes: LISTS }} />);
 

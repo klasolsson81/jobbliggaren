@@ -1127,7 +1127,7 @@ public static class DependencyInjection
             Jobbliggaren.Application.JobAds.Abstractions.IJuniorItJobAdQuery,
             JobAds.JuniorItJobAdQuery>();
 
-        // The rules that read an ad's requirements for the public job page (ADR 0213), loaded once at host build, so a
+        // The rules that read an ad's requirements for the public job page (ADR 0214), loaded once at host build, so a
         // malformed file stops the host.
         services.AddSingleton(JobAds.Requirements.JobAdRequirementRuleSetLoader.Load());
 

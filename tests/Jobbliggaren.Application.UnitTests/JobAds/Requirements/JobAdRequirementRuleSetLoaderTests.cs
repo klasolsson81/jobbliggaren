@@ -8,7 +8,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.JobAds.Requirements;
 
 /// <summary>
-/// #2484 (ADR 0213) — the rule file's shape checks, driven through the real <c>LoadFrom(Stream)</c> seam with one
+/// #2484 (ADR 0214) — the rule file's shape checks, driven through the real <c>LoadFrom(Stream)</c> seam with one
 /// defect at a time put into the shipped file. Every defect must fail loud at host build, because a malformed rule set
 /// is a public page that silently quotes nothing or the wrong lines.
 /// </summary>
@@ -30,7 +30,7 @@ public class JobAdRequirementRuleSetLoaderTests
         var rules = JobAdRequirementRuleSetLoader.Load();
 
         rules.Version.ShouldBe("1.0.0");
-        // The three the wire contract states (ADR 0213). A change here is a change to what the page promises.
+        // The three the wire contract states (ADR 0214). A change here is a change to what the page promises.
         rules.MinQuoteLength.ShouldBe(8);
         rules.MaxQuoteLength.ShouldBe(320);
         rules.MaxQuotesPerKind.ShouldBe(10);

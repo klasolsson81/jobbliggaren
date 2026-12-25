@@ -29,7 +29,7 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
         "applicationUrl", "companyName", "description", "employmentTypeConceptId", "expiresAt", "id",
         "municipalityConceptId", "municipalityName", "occupationGroupConceptId", "occupationGroupName",
         "publishedAt", "regionConceptId", "regionName",
-        "requirementQuotes", // #2484, ADR 0213
+        "requirementQuotes", // #2484, ADR 0214
         "title", "url", "worktimeExtentConceptId",
     ];
 
@@ -124,7 +124,7 @@ public sealed class PublicJobAdEndpointTests(ApiFactory factory)
         body.GetProperty("municipalityName").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetProperty("regionName").ValueKind.ShouldBe(JsonValueKind.Null);
         body.GetProperty("occupationGroupName").ValueKind.ShouldBe(JsonValueKind.Null);
-        // And for an ad whose text states no requirement and no merit (#2484, ADR 0213).
+        // And for an ad whose text states no requirement and no merit (#2484, ADR 0214).
         body.GetProperty("requirementQuotes").ValueKind.ShouldBe(JsonValueKind.Null);
     }
 

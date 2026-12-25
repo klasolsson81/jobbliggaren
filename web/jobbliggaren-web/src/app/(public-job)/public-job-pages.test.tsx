@@ -233,7 +233,7 @@ describe("the public job page's metadata", () => {
     expect(JSON.stringify(metadata)).not.toMatch(/sjuksköterskor/i);
   });
 
-  it("never carries a requirement quote or the section's copy: the metadata is the same with and without them (ADR 0213)", async () => {
+  it("never carries a requirement quote or the section's copy: the metadata is the same with and without them (ADR 0214)", async () => {
     getPublicJobAd.mockResolvedValue({ kind: "ok", jobAd: AD });
     const without = await generateMetadata(params());
     const requirementQuotes = { required: ["Sentinelkrav om legitimation"], merits: ["Sentinelmerit om körkort"] };

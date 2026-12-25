@@ -30,7 +30,7 @@ export type PublicJobAdRequirementQuotes = z.infer<typeof requirementQuotesSchem
  * `applicationUrl` is the employer's application page as the backend's gate admits it (#2214 PR 1b), under the
  * signed-in detail's rule: http(s) only and never "". It is optional for the same reason as the group's name, the
  * byte-unchanged `job-posting-json-ld.test.ts` fixture, and a wire without it shows no "Ansök".
- * `requirementQuotes` is the employer's own sentences about requirements and merits (ADR 0213). It is optional for the
+ * `requirementQuotes` is the employer's own sentences about requirements and merits (ADR 0214). It is optional for the
  * same fixture and for a rollout, where the web can be newer than the API; a wire without it means the same as null, no
  * section. It is also the one member that never fails the page: the quotes only repeat the description below them, so a
  * value of any other shape reads as null and the ad is shown without the section.

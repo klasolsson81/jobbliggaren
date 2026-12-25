@@ -7,7 +7,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.JobAds.Publication;
 
 /// <summary>
-/// #2484 (ADR 0213) — the gate between the reader and the anonymous page. The aggregate scrubs a description before it
+/// #2484 (ADR 0214) — the gate between the reader and the anonymous page. The aggregate scrubs a description before it
 /// is stored, so a live contact detail here stands for one the scrub of that day did not know; the marker is what the
 /// scrub leaves today.
 /// </summary>

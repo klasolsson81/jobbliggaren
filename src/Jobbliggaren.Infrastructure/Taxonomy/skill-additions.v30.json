@@ -1,0 +1,73 @@
+{
+  "additionsVersion": "1",
+  "taxonomyVersion": "30",
+  "measuredAt": "2026-12-25",
+  "measuredAds": 45837,
+  "synonyms": [
+    {
+      "conceptId": "5wab_aFK_gdL",
+      "preferredLabel": "MS Excel",
+      "reason": "The same program. The label adds only the supplier.",
+      "surfaces": [
+        { "text": "Excel", "capitalOnly": true, "measured": { "ads": 984, "read": 40, "right": 40 } }
+      ]
+    },
+    {
+      "conceptId": "HKgZ_SWa_vn8",
+      "preferredLabel": "Windows Azure, molnplattform",
+      "reason": "The same platform under its former name; JobTech v32 relabels it. Azure DevOps and Azure AD (Active Directory) are other products.",
+      "surfaces": [
+        { "text": "Azure", "capitalOnly": false, "notBefore": ["DevOps", "AD", "Active"], "measured": { "ads": 505, "read": 40, "right": 39 } }
+      ]
+    },
+    {
+      "conceptId": "TMVb_DnH_etF",
+      "preferredLabel": "Agila arbetsmetoder",
+      "reason": "The broadest of the three agile concepts, and it claims no more than the word.",
+      "surfaces": [
+        { "text": "Agile", "capitalOnly": true, "measured": { "ads": 121, "read": 121, "right": 115 } },
+        { "text": "agila arbetssätt", "capitalOnly": false, "measured": { "ads": 187, "read": 40, "right": 40 } },
+        { "text": "agilt", "capitalOnly": false, "measured": { "ads": 223, "read": 223, "right": 214 } },
+        { "text": "agila metoder", "capitalOnly": false, "measured": { "ads": 42, "read": 42, "right": 42 } },
+        { "text": "agila utvecklingsmetoder", "capitalOnly": false, "measured": { "ads": 25, "read": 25, "right": 25 } }
+      ]
+    }
+  ],
+  "adopted": [
+    {
+      "conceptId": "rWph_YD6_Pgj",
+      "preferredLabel": "React",
+      "fromVersion": "32",
+      "reason": "JobTech added the concept in version 32. Remove this entry when the snapshot reaches it.",
+      "surfaces": [
+        { "text": "React", "capitalOnly": true, "notBefore": ["Native"], "measured": { "ads": 161, "read": 40, "right": 40 } }
+      ]
+    }
+  ],
+  "own": [
+    {
+      "conceptId": "jbl-dotnet",
+      "preferredLabel": ".NET",
+      "reason": "In no JobTech version. ASP.NET, ADO.NET and Visual Basic.NET are parts of it.",
+      "surfaces": [
+        { "text": ".NET", "capitalOnly": false, "measured": { "ads": 204, "read": 40, "right": 40 } }
+      ]
+    },
+    {
+      "conceptId": "jbl-kubernetes",
+      "preferredLabel": "Kubernetes",
+      "reason": "In no JobTech version. Docker is another product.",
+      "surfaces": [
+        { "text": "Kubernetes", "capitalOnly": false, "measured": { "ads": 369, "read": 40, "right": 40 } }
+      ]
+    },
+    {
+      "conceptId": "jbl-truckkort",
+      "preferredLabel": "Truckkort",
+      "reason": "A certificate. Truckvana is experience, and the TLP certificates each name one training plan.",
+      "surfaces": [
+        { "text": "Truckkort", "capitalOnly": false, "measured": { "ads": 1546, "read": 40, "right": 40 } }
+      ]
+    }
+  ]
+}

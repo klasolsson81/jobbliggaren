@@ -281,7 +281,7 @@ public class JobAdPublicSurfaceGuardTests
         var handler = File.ReadAllText(Path.Combine(root, folder + "GetPublicJobAdQueryHandler.cs"));
         Regex.Count(handler, @"new PublicJobAdDto\(").ShouldBe(1);
         handler.ShouldContain("ApplicationUrl: PublicApplicationLink.Admit(row.ApplicationUrl)", Case.Sensitive);
-        // #2484, ADR 0213: RequirementQuotes takes the ad's words through its own gate, from the row that is served.
+        // #2484, ADR 0214: RequirementQuotes takes the ad's words through its own gate, from the row that is served.
         handler.ShouldContain(
             "var quotes = ReadRequirementQuotes(query.Id, row.Description, row.OccupationGroupConceptId);", Case.Sensitive);
         handler.ShouldContain(

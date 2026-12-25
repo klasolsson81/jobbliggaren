@@ -125,7 +125,7 @@ const nosnippetElements = (html) =>
     if (tag.includes('class="jp-modal__foot')) return "sign-in";
     return `unknown: ${tag.slice(0, 80)}`;
   });
-/** The requirement quotes' section as the server wrote it (ADR 0213), or null. */
+/** The requirement quotes' section as the server wrote it (ADR 0214), or null. */
 const requirementsSection = (html) =>
   /<section[^<>]*aria-labelledby="jp-requirements-title"[^<>]*>[\s\S]*?<\/section>/.exec(html)?.[0] ?? null;
 /** Every JSON-LD data block on a page, as text. */
@@ -266,7 +266,7 @@ try {
     assert.ok(!head.includes(AD.occupationGroupName), "the group is not in the title, a description or an OpenGraph tag");
   });
 
-  // ADR 0213. The JobPosting carries the ad's description, and a quote is a part of that text, so the block is read with
+  // ADR 0214. The JobPosting carries the ad's description, and a quote is a part of that text, so the block is read with
   // its description taken out, and the description itself must carry each quote exactly once.
   await check("a listed ad quotes its requirements and merits in the server's HTML, before the ad text, and nowhere in the head or on its own in the JobPosting", async () => {
     const res = await get(origin, `/jobb/${ID.listed}`);

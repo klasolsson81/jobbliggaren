@@ -125,6 +125,78 @@ public class GetParsedResumeSkillsEndpointTests(ApiFactory factory)
         json.GetArrayLength().ShouldBeGreaterThan(0);
     }
 
+    // #2368, ADR 0213: the measurement of the issue, through the real import. Each of the eight terms is the only
+    // content of one line under the skills heading. Seven are proposed. Entity Framework is refused, because the
+    // only concept is one generation of the product.
+    [Fact]
+    public async Task Import_of_a_cv_that_lists_the_eight_terms_of_2368_proposes_seven_of_them()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var docx = CvDocxFixtures.BuildDocx(
+            "Anna Andersson",
+            "anna.andersson@example.com",
+            "070-123 45 67",
+            "Stockholm",
+            "Profil",
+            "Systemutvecklare med flera års erfarenhet av webbtjänster.",
+            "Arbetslivserfarenhet",
+            "Systemutvecklare, Acme AB, 2021-2024",
+            "Byggde och förvaltade webbtjänster.",
+            "Utbildning",
+            "Systemutvecklare, NBI Handelsakademin, 2016-2018",
+            "Kompetenser",
+            ".NET",
+            "React",
+            "Azure",
+            "Kubernetes",
+            "Excel",
+            "Agile",
+            "Entity Framework",
+            "Truckkort");
+
+        var (id, _) = await ImportDocxAsync(_client, docx, ct);
+        var get = await _client.GetAsync($"/api/v1/resumes/parsed/{id}/skills", ct);
+
+        get.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var proposals = (await get.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()
+            .Select(p => $"{p.GetProperty("conceptId").GetString()} {p.GetProperty("label").GetString()}")
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        proposals.ShouldBe(
+        [
+            "5wab_aFK_gdL MS Excel",
+            "HKgZ_SWa_vn8 Windows Azure, molnplattform",
+            "TMVb_DnH_etF Agila arbetsmetoder",
+            "jbl-dotnet .NET",
+            "jbl-kubernetes Kubernetes",
+            "jbl-truckkort Truckkort",
+            "rWph_YD6_Pgj React",
+        ]);
+    }
+
+    // The same words in the skill search, and a stored id of our own read back as its label.
+    [Fact]
+    public async Task The_skill_search_and_the_label_lookup_know_the_additions()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+
+        var search = await _client.GetAsync("/api/v1/job-ads/taxonomy/skills/search?q=kubern", ct);
+        var labels = await _client.GetAsync(
+            "/api/v1/job-ads/taxonomy/skills/labels?ids=jbl-dotnet&ids=rWph_YD6_Pgj&ids=jbl-finns-inte", ct);
+
+        search.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await search.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()
+            .Select(o => $"{o.GetProperty("canonicalConceptId").GetString()} {o.GetProperty("label").GetString()}")
+            .ShouldBe(["jbl-kubernetes Kubernetes"]);
+        labels.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await labels.Content.ReadFromJsonAsync<JsonElement>(ct)).EnumerateArray()
+            .Select(o => $"{o.GetProperty("canonicalConceptId").GetString()} {o.GetProperty("label").GetString()}")
+            .Order(StringComparer.Ordinal)
+            .ShouldBe(["jbl-dotnet .NET", "rWph_YD6_Pgj React"]);
+    }
+
     [Fact]
     public async Task GET_skills_for_a_discarded_parse_returns_404()
     {

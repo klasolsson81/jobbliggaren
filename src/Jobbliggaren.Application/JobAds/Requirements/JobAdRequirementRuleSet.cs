@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace Jobbliggaren.Application.JobAds.Requirements;
 
 /// <summary>
-/// #2484 (ADR 0213) — the rules that read an ad's own requirements and merits, as loaded from their versioned data
+/// #2484 (ADR 0214) — the rules that read an ad's own requirements and merits, as loaded from their versioned data
 /// file. Every word list, pattern and threshold lives in the file (AGENTS.md §5); this type only carries them, compiled.
 /// </summary>
 /// <param name="Version">The file's declared version.</param>

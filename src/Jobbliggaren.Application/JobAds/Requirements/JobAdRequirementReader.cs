@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Jobbliggaren.Application.JobAds.Requirements;
 
 /// <summary>
-/// #2484 (ADR 0213) — the deterministic reader of an ad's requirements and merits (no model, ADR 0071). It reads the
+/// #2484 (ADR 0214) — the deterministic reader of an ad's requirements and merits (no model, ADR 0071). It reads the
 /// list under a requirement or merit heading, and outside those lists every sentence that carries a cue.
 /// </summary>
 /// <remarks>

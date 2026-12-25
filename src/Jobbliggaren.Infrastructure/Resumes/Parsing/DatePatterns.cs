@@ -159,7 +159,14 @@ internal static partial class DatePatterns
 
     private const string RangeOpen = @"\b(";
 
-    private const string RangeMiddle = @")\s*[-–—]\s*(";
+    // #2465: U+2010 HYPHEN and U+2011 NON-BREAKING HYPHEN are written, and look, like "-". PeriodParser reads both as
+    // "-" too, and the stored period keeps the character the user wrote.
+    internal const string Hyphens = @"\-\u2010\u2011";
+
+    /// <summary>The text with every <see cref="Hyphens"/> character as "-". It keeps its length.</summary>
+    internal static string WithPlainHyphens(string text) => text.Replace('\u2010', '-').Replace('\u2011', '-');
+
+    private const string RangeMiddle = @")\s*[" + Hyphens + @"–—]\s*(";
 
     private const string RangeClose = "|" + CvMonthNames.PresentKeywords + @")\b";
 
@@ -167,9 +174,9 @@ internal static partial class DatePatterns
 
     private const string PointOpen = "(?:";
 
-    private const string LooseHyphenPoint = @"|\d{4}-\d{2}";
+    private const string LooseHyphenPoint = @"|\d{4}[" + Hyphens + @"]\d{2}";
 
-    private const string ExactHyphenPoint = @"|\d{4}-(?:0[1-9]|1[0-2])";
+    private const string ExactHyphenPoint = @"|\d{4}[" + Hyphens + @"](?:0[1-9]|1[0-2])";
 
     // The year-first SLASH point, and it is a member of the LINE lists ONLY (ADR 0136).
     private const string SlashPoint = @"|\d{4}/\d{2}";
@@ -326,7 +333,7 @@ internal static partial class DatePatterns
         // A dangling range separator, with or without a qualifier behind it. This half is accepted
         // on BOTH branches: it is what makes the keyword-less open end ("2020 –") a date-only line,
         // and there the match comes from Year(), not from DateRange().
-        rest = rest.TrimStart(' ', '\t', '-', '–', '—').TrimStart();
+        rest = rest.TrimStart(' ', '\t', '-', '\u2010', '\u2011', '–', '—').TrimStart();
         if (rest.Length == 0)
             return true;
 
@@ -484,5 +491,5 @@ internal static partial class DatePatterns
         DateRowRange().IsMatch(line) && IsDateOnlyLine(line) && !DateRange().IsMatch(line);
 
     private static string TrimTrailingSeparators(string value) =>
-        value.TrimEnd(' ', '\t', ',', ';', '|', '-', '–', '—');
+        value.TrimEnd(' ', '\t', ',', ';', '|', '-', '\u2010', '\u2011', '–', '—');
 }

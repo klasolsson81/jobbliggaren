@@ -16,7 +16,8 @@ public enum BlockFate
 
     /// <summary>The key IS the field it names on a promoted entry of its side: an employer or
     /// institution marker is a <c>Company</c> or <c>Institution</c> value, a role key is a
-    /// <c>Role</c> value. Exact ordinal equality, the marker trace's structural contract.</summary>
+    /// <c>Role</c> value. Exact ordinal equality, the marker trace's structural contract. A detail line
+    /// is in the description of the education it was written under (#2358).</summary>
     OwnField,
 
     /// <summary>Not its field, but inside its side's structured section: fused into another value,
@@ -88,7 +89,7 @@ internal static class BlockFateTracer
         if (content is null || linear is null)
             return Plain(block, BlockFate.NotAssessed);
 
-        if (IsOwnField(block, content))
+        if (IsOwnField(model, block, content))
             return Plain(block, BlockFate.OwnField);
 
         var side = block.IsExperienceSide ? LinearSectionKind.Experience : LinearSectionKind.Education;
@@ -125,7 +126,7 @@ internal static class BlockFateTracer
         return Plain(block, BlockFate.NotInPromotedCv);
     }
 
-    private static bool IsOwnField(AuthoredEntryBlock block, ResumeContent content) => block.Kind switch
+    private static bool IsOwnField(CvModel model, AuthoredEntryBlock block, ResumeContent content) => block.Kind switch
     {
         AuthoredBlockKind.Employment =>
             content.Experiences.Any(e => string.Equals(e.Company, block.Key, StringComparison.Ordinal)),
@@ -133,6 +134,10 @@ internal static class BlockFateTracer
             content.Educations.Any(e => string.Equals(e.Institution, block.Key, StringComparison.Ordinal)),
         AuthoredBlockKind.UnattributedExperience or AuthoredBlockKind.UndatedRoleOnlyExperience =>
             content.Experiences.Any(e => string.Equals(e.Role, block.Key, StringComparison.Ordinal)),
+        // #2358: a detail line is its own field only on the education the document wrote it under.
+        AuthoredBlockKind.EducationDetail =>
+            content.Educations.Any(e => e.Description?.Contains(block.Key, StringComparison.Ordinal) == true
+                && model.Educations.Any(authored => authored.Detail == block.Key && authored.Marker == e.Institution)),
         _ => throw new ArgumentOutOfRangeException(nameof(block), block.Kind, "unknown block kind"),
     };
 

@@ -238,14 +238,16 @@ public class EntryBoundariesSegmentationTests
     [InlineData(false)]
     public void Segment_YearRowInsideAnEducationEntry_OpensNoEntry(bool blankBetweenEntries)
     {
-        var educations = _sut.Segment(Cv(blankBetweenEntries, "Utbildning",
+        var content = _sut.Segment(Cv(blankBetweenEntries, "Utbildning",
             ["Civilingenjör — Exempeluniversitetet", "2005 – 2010", "Examensarbete inom maskininlärning", "2010"],
-            ["Gymnasieexamen — Exempelgymnasiet", "2002 – 2005"])).Content.Education;
+            ["Gymnasieexamen — Exempelgymnasiet", "2002 – 2005"])).Content;
 
-        educations.Count.ShouldBe(2);
-        educations[0].RawText.ShouldBe(
-            "Civilingenjör — Exempeluniversitetet\n2005 – 2010\nExamensarbete inom maskininlärning\n2010");
-        educations[1].Institution.ShouldBe("Exempelgymnasiet");
+        content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
+
+        // A line with a year of its own is written as an education is, so it describes no other (#2358).
+        content.Education[0].Description.ShouldBeNull();
+        content.Sections.ShouldHaveSingleItem().Entries.ShouldHaveSingleItem().Lines
+            .ShouldBe(["Examensarbete inom maskininlärning", "2010"]);
     }
 
     // M2: a header that starts in lower case still anchors on a dash, and no later description

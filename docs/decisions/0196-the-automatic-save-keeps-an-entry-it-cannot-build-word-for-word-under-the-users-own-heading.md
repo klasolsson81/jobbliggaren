@@ -224,3 +224,7 @@ Domain: `ParsedExperience`, `ParsedEducation`, `ResumeEntryBuildability`, `Resum
 - **Issues:** #2357, #1060, #2358, #493, #2347.
 - **ADRs:** ADR 0071 · ADR 0093 · ADR 0095 · ADR 0109 · ADR 0193 · ADR 0194 · ADR 0195.
 - **Code:** `src/Jobbliggaren.Application/Resumes/Common/AutoPromoteEntryRouter.cs` · `AutoPromoteGate.cs` · `AutoPromoteContentMapper.cs` · `src/Jobbliggaren.Domain/Resumes/Parsing/ParsedExperience.cs` · `ResumeEntryBuildability.cs` · `src/Jobbliggaren.Infrastructure/Resumes/Review/Rules/ContentRules.cs` · `tests/Jobbliggaren.QA.Corpus/Harness/BlockFateTracer.cs`.
+
+## Amendment 2026-12-25 (#2358) — the education asymmetry is closed
+
+"An unbuildable education's own detail lines are now saved, and a buildable one's are not" no longer holds. A buildable education keeps them in `Education.Description`, and the lines past its cap are moved as a job's are (D6). An education that moves whole carries the paragraphs below it in its `RawText`. See ADR 0194's amendment of 2026-12-25.

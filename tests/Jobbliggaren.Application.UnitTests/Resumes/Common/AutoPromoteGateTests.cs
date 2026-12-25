@@ -83,7 +83,7 @@ public class AutoPromoteGateTests
     {
         var block = "Backend-utvecklare — Beta AB\n2019–2022\nB" + new string('x', Experience.DescriptionMaxLength);
         var parsed = BuildParsed(CleanContent(
-            [new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022", block, EntryDescription.Text(block, "Beta AB"))]));
+            [new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022", block, EntryDescription.Text(block, "Backend-utvecklare", "Beta AB"))]));
 
         var promotable = Evaluate(parsed).ShouldBeOfType<AutoPromoteGateVerdict.Promotable>();
 

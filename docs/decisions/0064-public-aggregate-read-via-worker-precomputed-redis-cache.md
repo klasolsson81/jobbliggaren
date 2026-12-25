@@ -386,6 +386,10 @@ One read of the listed set took 380 ms, once per five minutes. ADR 0045 class (a
 
 **What does NOT change:** Variant B's architecture, Beslut (a), (b) and (c), the four existing legs of (d), and the ban on in-handler cache-aside. No supersession: ADR 0064 remains **Accepted**.
 
+## Amendment 2026-12-25 (#2279, ADR 0032) — the landing page's two numbers count open ads
+
+`activeCount` and `newToday` read `JobAdOpenness.IsOpen(now)`: Active, and the last application day not passed. They stand beside `/jobb`'s own total and follow it. The snapshot, its cadence and the wire are unchanged.
+
 ## Referenser
 
 - CLAUDE.md §2.3 (CQRS — read-DTO ut, ingen Domain-objekt över gränsen), §3.3 (DTO = `record class`), §3.6 (`.AsNoTracking()` default + projektion), §5.4 (säkerhet — anonym DoS-yta), §8 punkt 9 (ADR = DoD vid arkitekturbeslut)

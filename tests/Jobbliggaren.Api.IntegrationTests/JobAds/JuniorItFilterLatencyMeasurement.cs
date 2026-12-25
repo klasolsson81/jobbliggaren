@@ -91,7 +91,8 @@ public class JuniorItFilterLatencyMeasurement(JobAdBrowsePlanFixture fixture, IT
             Substitute.For<ITaxonomyLabelMatcher>(),
             scope.ServiceProvider.GetRequiredService<IOccupationNameLineageProvider>(),
             db,
-            catalog);
+            catalog,
+            scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var search = new JobAdSearchQuery(db, resolver);
 
         var seeding = Stopwatch.StartNew();

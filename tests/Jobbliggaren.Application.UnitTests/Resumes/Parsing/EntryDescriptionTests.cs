@@ -17,22 +17,34 @@ public class EntryDescriptionTests
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
 
     [Theory]
-    [InlineData("Testare — Acme AB\n2020 – 2023\nTestade betalflöden.\nSkrev testfall.", "Acme AB",
+    [InlineData("Testare — Acme AB\n2020 – 2023\nTestade betalflöden.\nSkrev testfall.", "Testare", "Acme AB",
         new[] { "Testade betalflöden.", "Skrev testfall." })]
-    [InlineData("Testare\nAcme AB\n2020 – 2023\nTestade betalflöden.", "Acme AB", new[] { "Testade betalflöden." })]
-    [InlineData("Testare — Acme AB\n2020 – 2023\n• Testade betalflöden.\n  ● Skrev testfall  ", "Acme AB",
+    [InlineData("Testare\nAcme AB\n2020 – 2023\nTestade betalflöden.", "Testare", "Acme AB",
+        new[] { "Testade betalflöden." })]
+    [InlineData("Testare — Acme AB\n2020 – 2023\n• Testade betalflöden.\n  ● Skrev testfall  ", "Testare", "Acme AB",
         new[] { "• Testade betalflöden.", "● Skrev testfall" })]
-    [InlineData("Testare — Acme AB\n2020 – 2023", "Acme AB", new string[0])]
+    [InlineData("Testare — Acme AB\n2020 – 2023", "Testare", "Acme AB", new string[0])]
+    // #2420: an employer line above its role line, with the date on any of the three lines.
+    [InlineData("Acme AB\nTestare\n2020 – 2023\nTestade betalflöden.", "Testare", "Acme AB",
+        new[] { "Testade betalflöden." })]
+    [InlineData("Acme AB\nTestare 2020 – 2023\nTestade betalflöden.", "Testare", "Acme AB",
+        new[] { "Testade betalflöden." })]
+    [InlineData("Acme AB, Göteborg 2020 – 2023\nTestare\nTestade betalflöden.", "Testare", "Acme AB, Göteborg",
+        new[] { "Testade betalflöden." })]
+    // A line that repeats the role under a role-first header is the user's own description line.
+    [InlineData("Testare — Acme AB\n2020 – 2023\nTestare\nTestade betalflöden.", "Testare", "Acme AB",
+        new[] { "Testare", "Testade betalflöden." })]
+    [InlineData("Testare — Acme AB 2020 – 2023\nTestare", "Testare", "Acme AB", new[] { "Testare" })]
     public void Lines_AreTheBlockWithoutItsHeaderPeriodAndOrganisationLines(
-        string entryText, string organization, string[] expected) =>
-        EntryDescription.Lines(entryText, organization).ShouldBe(expected);
+        string entryText, string title, string organization, string[] expected) =>
+        EntryDescription.Lines(entryText, title, organization).ShouldBe(expected);
 
     // The header of a period-first entry is its second line. Before #2353 only the first line was
     // skipped, so the header was scored as a description bullet.
     [Fact]
     public void Lines_OfAPeriodFirstEntry_SkipItsHeaderLine()
     {
-        EntryDescription.Lines("2005 – 2010\nOperatör - Acme AB\nKörde maskiner.", "Acme AB")
+        EntryDescription.Lines("2005 – 2010\nOperatör - Acme AB\nKörde maskiner.", "Operatör", "Acme AB")
             .ShouldBe(["Körde maskiner."]);
     }
 
@@ -56,6 +68,9 @@ public class EntryDescriptionTests
     [InlineData("Test Analyst\nFiktiva Konsult AB, Malmö\n2018 – 2021\nRapporterade fel i Jira.")]
     [InlineData("2005 – 2010\nOperatör - Acme AB\nKörde maskiner.")]
     [InlineData("Testare — Acme AB\n2020 – 2023")]
+    [InlineData("Acme AB\nTestare\n2020 – 2023\nTestade betalflöden.")]
+    [InlineData("Acme AB, Göteborg\nTestare 2020 – 2023\n• Testade betalflöden.")]
+    [InlineData("Acme AB\nTestare\n2020 – 2023")]
     public void DescriptionBullets_AreTheSameForANewEntryAndForTheSameEntryStoredBefore(string block)
     {
         var parsed = _sut.Segment("Arbetslivserfarenhet\n" + block).Content.Experience.ShouldHaveSingleItem();

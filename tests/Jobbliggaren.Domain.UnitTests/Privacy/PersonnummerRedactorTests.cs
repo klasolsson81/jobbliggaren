@@ -127,6 +127,35 @@ public class PersonnummerRedactorTests
     }
 
     // ===============================================================
+    // #2465 — RedactFlagged: a number with hyphens among its digits, cited from a CV the import scan flagged
+    // ===============================================================
+
+    [Theory]
+    [InlineData("Född 1981-12-18-9876 i Exempelstad.", "Född ****-**-**-**** i Exempelstad.")]
+    [InlineData("Född 81-12-18-9876 i Exempelstad.", "Född **-**-**-**** i Exempelstad.")]
+    [InlineData("8112-18-9876", "****-**-****")]
+    [InlineData("1981-12-18 -9876", "****-**-** -****")]
+    [InlineData("070-1981-12-18-9876", "070-****-**-**-****")]
+    [InlineData("81-12-18-9876 och 811218-9876", "**-**-**-**** och ******-****")]
+    public void RedactFlagged_HyphensAmongTheDigits_AreMasked(string text, string expected) =>
+        PersonnummerRedactor.RedactFlagged(text).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("1981-12-18-9877")]
+    [InlineData("1981-12-18-9876-01")]
+    [InlineData("1981-12-18 - 9876-01-01")]
+    [InlineData("2019-2021, 070-123 45 67")]
+    public void RedactFlagged_WhatIsNoPersonnummer_StaysReadable(string text) =>
+        PersonnummerRedactor.RedactFlagged(text).ShouldBe(text);
+
+    // Redact also reads job ads and their links, where a date before a number is ordinary.
+    [Fact]
+    public void Redact_ADateBeforeANumber_StaysReadable() =>
+        PersonnummerRedactor.Redact("https://example.com/jobb/1981-12-18-9876")
+            .ShouldBe("https://example.com/jobb/1981-12-18-9876");
+
+    // ===============================================================
     // Group R — Redact: clean / empty inputs are returned unchanged, never throw
     // ===============================================================
 

@@ -59,7 +59,7 @@ public class LookupCompanyQueryHandlerTests
 
     private LookupCompanyQueryHandler Handler(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, _registry, _profileBuilder, _perUserSearch);
+        new(db, _currentUser, _registry, _profileBuilder, _perUserSearch, FakeDateTimeProvider.Default);
 
     private void StubFound(string orgNr, string name) =>
         _registry.LookupAsync(

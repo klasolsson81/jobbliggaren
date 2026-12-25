@@ -1,5 +1,6 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
@@ -34,7 +35,7 @@ public class JobAdYrkePredicateSqlTests(ApiFactory factory)
         var actual = JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved).ToQueryString();
 
         var expected = db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(JobAdOpenness.IsOpen(resolved.AsOf))
             .Where(j => groupValues.Contains(j.OccupationGroupConceptId))
             .ToQueryString();
         actual.ShouldBe(expected);
@@ -52,7 +53,7 @@ public class JobAdYrkePredicateSqlTests(ApiFactory factory)
         var actual = JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved).ToQueryString();
 
         var expected = db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(JobAdOpenness.IsOpen(resolved.AsOf))
             .ToQueryString();
         actual.ShouldBe(expected);
     }

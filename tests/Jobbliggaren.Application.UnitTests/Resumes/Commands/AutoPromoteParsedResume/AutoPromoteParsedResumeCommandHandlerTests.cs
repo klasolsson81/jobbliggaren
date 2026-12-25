@@ -310,7 +310,7 @@ public class AutoPromoteParsedResumeCommandHandlerTests
         var entry = new ParsedExperience("Backend-utvecklare", "Beta AB", "2019–2022", block);
         var described = entry with
         {
-            Description = string.Join('\n', Infrastructure.Resumes.Parsing.EntryDescription.Lines(block, "Beta AB")),
+            Description = string.Join('\n', Infrastructure.Resumes.Parsing.EntryDescription.Lines(block, "Backend-utvecklare", "Beta AB")),
         };
         var db = TestAppDbContextFactory.Create();
         var (parsed, _) = await SeedOwnedAsync(db, _userId, CleanParsedContent(experience: [described]));

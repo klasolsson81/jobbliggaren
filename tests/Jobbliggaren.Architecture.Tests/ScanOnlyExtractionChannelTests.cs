@@ -19,6 +19,11 @@ public class ScanOnlyExtractionChannelTests
 
     private static readonly Regex MemberAccess = new(@"\.(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
 
+    // The two together give the further readings' text, so the scan alone reads them.
+    private static readonly Regex ScanAccess = new(@"\.(ScanText|FurtherReadingsStart)\b", RegexOptions.Compiled);
+
+    private const string Scan = "Jobbliggaren.Application/Resumes/Import/CvPersonnummerScan.cs";
+
     private static readonly Regex AnyMention = new(@"\b(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
 
     [Fact]
@@ -35,14 +40,28 @@ public class ScanOnlyExtractionChannelTests
     }
 
     [Fact]
-    public void The_result_type_mentions_the_scan_only_channels_only_in_its_declaration_and_ScanText()
+    public void Only_the_personnummer_scan_reads_the_scan_text()
+    {
+        var readers = SourceFiles()
+            .SelectMany(file => ScanAccess.Matches(StripComments(file.Text)).Select(match => file.Relative + ": " + match.Value));
+
+        readers.ShouldBe([Scan + ": .ScanText", Scan + ": .FurtherReadingsStart"], ignoreOrder: true);
+    }
+
+    [Fact]
+    public void The_result_type_mentions_the_scan_only_channels_only_in_its_declaration_and_the_scans_two_members()
     {
         var text = StripComments(File.ReadAllText(Path.Combine(SourceRoot(), ResultFile)));
         var scanText = Regex.Match(text, @"public string ScanText =>[^;]*;", RegexOptions.Singleline);
         scanText.Success.ShouldBeTrue("ScanText saknas i CvExtractionResult.");
         AnyMention.Count(scanText.Value).ShouldBeGreaterThan(0);
 
+        // #2465: a position in ScanText, and no text.
+        const string Start = "public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;";
+        text.ShouldContain(Start);
+
         var rest = text.Remove(scanText.Index, scanText.Length)
+            .Replace(Start, string.Empty, StringComparison.Ordinal)
             .Replace("string AuxiliaryText,", string.Empty, StringComparison.Ordinal)
             .Replace("string RevisionText)", string.Empty, StringComparison.Ordinal);
 

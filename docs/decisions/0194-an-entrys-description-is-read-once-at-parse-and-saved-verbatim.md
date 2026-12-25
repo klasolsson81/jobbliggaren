@@ -228,10 +228,15 @@ The same example was read with the sentence as the degree and "Gymnasieexamen" a
 
 - "Examensarbete hos Exempel AB" and "Examensarbete inom maskininlärning" above a year of its own read as educations, so they are kept under the heading and not in the description.
 - A list whose items carry a single year is not split: the first is read, the rest are kept under the heading.
+- **A single line over 2,000 characters is not saved, and neither is what follows it in the same description.** This is a job's rule (ADR 0196 D6), and for an education it is new: a paragraph that long, set apart by a blank line, held the CV back before (`Resume.SectionEntryTooLong`), and a shorter paragraph after it was saved under the heading. The original file is kept with the CV.
 - In text with no blank line, a section under a heading the lexicon does not know, directly after the last education, becomes part of that education's description, as it does for a job. It was in no saved field before.
 
 ### Evidence
 
 Layout corpus, on `main` at `51bff4c62` and with this change: the 43 existing rows are identical. Two rows are added. On `pdf-education-details` both detail lines were in no saved field and are now in their own education's description. On `pdf-education-bulleted-list` one of three educations was saved and now all three are.
+
+### The question to `security-auditor`
+
+*Open* and the 2026-11-29 amendment ask whether the personnummer guard can bridge a line end now that the header and period lines no longer stand between description lines. `security-auditor` ruled on 2026-12-25: it cannot. The guard's gap profile allows spaces and tabs only, no line break in any form was bridged when tried, and none of 30,000 generated CVs gave the guard a hit that the raw text did not have. The mechanism is the same for a job's description, so the question is closed for both.
 
 **Rejected:** attaching the lines above as a job does (D3); a run of list items as the description (D2); a second reflection test for the guard, because the existing one covers the new field.

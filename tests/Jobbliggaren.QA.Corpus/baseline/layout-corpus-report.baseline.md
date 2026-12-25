@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `dcfc7f80`.
+> Base commit: `dd383058`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -230,7 +230,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `docx-table-label-first-with-blanks` — the same table body with Word's own blank-paragraph form added — isolates BLANK LINES
 - `docx-role-first-with-blanks` — blank paragraphs AND role-first header lines — the PROMOTE-level control
 - `docx-role-first-no-blanks` — role-first header lines with NO blank paragraphs — separates entry-boundary loss from header order
-- `docx-company-first-header` — the field-bearing line written COMPANY-first — the shape whose slots come out swapped
+- `docx-company-first-header` — the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer
 - `docx-irreducible-unattributed-experience` — the clean promote control plus ONE experience block that names no employer
 - `docx-intro-above-entries-with-blanks` — the clean promote control plus ONE intro paragraph under the experience heading
 - `docx-description-paragraph-with-blanks` — the clean promote control with each bullet written as its own paragraph below its header block
@@ -354,7 +354,7 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 24 | `docx-table-label-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 25 | `docx-role-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 26 | `docx-role-first-no-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 27 | `docx-company-first-header` | 8 | 0 | 8 | 0 | 0 | 0 |
+| 27 | `docx-company-first-header` | 8 | 3 | 5 | 0 | 0 | 0 |
 | 28 | `docx-irreducible-unattributed-experience` | 9 | 8 | 0 | 1 | 0 | 0 |
 | 29 | `docx-intro-above-entries-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 30 | `docx-description-paragraph-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -404,10 +404,7 @@ One row per block that is not its own field on a promoted row.
 | `pdf-decorated-heading-glue` | Employment | Västra Götalandsregionen | **InAnotherSection** | Summary | — | — |
 | `pdf-decorated-heading-glue` | Employment | Consid AB | **InAnotherSection** | Summary | — | — |
 | `pdf-decorated-heading-glue` | Employment | Sigma IT | **InAnotherSection** | Summary | — | — |
-| `docx-company-first-header` | Employment | Klarna AB | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Employment | Volvo Cars | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-header` | Employment | Västra Götalandsregionen | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-header` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Employment | Sigma IT | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Education | Chalmers tekniska högskola | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-company-first-header` | Education | Göteborgs universitet | **InItsSectionNotAsItsField** | Education | — | — |
@@ -661,10 +658,10 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-role-first-no-blanks` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `docx-role-first-no-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-role-first-no-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-header` | Employment | Klarna AB | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-company-first-header` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Volvo Cars | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-company-first-header` | Employment | Västra Götalandsregionen | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-company-first-header` | Employment | Consid AB | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-company-first-header` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `docx-company-first-header` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Sigma IT | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-company-first-header` | Education | Chalmers tekniska högskola | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-company-first-header` | Education | Göteborgs universitet | yes | yes | no | yes | — | **RetainedButOrphaned** |
@@ -1892,8 +1889,10 @@ permitted not to exist cannot be the carrier of an obligation this file creates.
 **What β-1 did publish is its own cost.** `docx-company-first-header` is the only arm whose
 field-bearing line is written company-first, and it is the shape β-1 moved from an honest block to
 a promote with the two slots swapped. It prints **`PromotedFaithful`** — because
-`LayoutChainRunner.Decide` reads entry COUNTS — while every one of its eight markers prints
-**`RetainedButOrphaned`**, because `MarkerTrace` reads structure. It is the first row in this file
+`LayoutChainRunner.Decide` reads entry COUNTS — while the markers whose employer or school no
+vocabulary knows print **`RetainedButOrphaned`**, because `MarkerTrace` reads structure. Until #2420
+(2026-12-25) that was all eight; since then a line whose vocabulary decides both sides is read with the
+role as the title, and its marker prints `Survived`. It is the first row in this file
 where the two verdicts disagree in the direction *"the numbers are right and the content is
 wrong"*, and it is the reason to distrust the word `PromotedFaithful` on its own anywhere else.
 

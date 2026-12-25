@@ -92,8 +92,10 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>dcfc7f80</c> on 2026-12-06 (#2365 PR 2), in the same commit as the
     /// regeneration that adds the seven skills-heading arms.</para>
+    ///
+    /// <para>Bumped to <c>dd383058</c> on 2026-12-25 (#2420), in the same commit as the regeneration.</para>
     /// </summary>
-    private const string BaseCommit = "dcfc7f80";
+    private const string BaseCommit = "dd383058";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

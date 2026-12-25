@@ -400,7 +400,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             var (title, organization) = EntryFields(entry, vocabulary);
             result.Add(new ParsedExperience(
                 title, organization, ExtractPeriod(entry), entry.RawText,
-                EntryDescription.Text(entry.Text, organization, entry.Above, entry.Below),
+                EntryDescription.Text(entry.Text, title, organization, entry.Above, entry.Below),
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore));
         }
@@ -782,8 +782,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
         // #2353 (senior-cto-advisor D8): a role line above an organisation line above the period. The
         // vocabularies read the second line as the organisation, so each line is one field, read whole
-        // ("Test Analyst, QA" is one role). A first line that names an organisation itself keeps the
-        // reading below, so "Employer, City" / role / period reads as it did.
+        // ("Test Analyst, QA" is one role). A first line that names an organisation itself is read below.
         if (entry.Lines.Count >= 3
             && !DatePatterns.IsDateOnlyLine(entry.Lines[0])
             && !vocabulary.IsOrganisation(entry.Lines[0])
@@ -792,6 +791,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         {
             return (NullIfEmpty(entry.Lines[0].Trim()), NullIfEmpty(entry.Lines[1].Trim()));
         }
+
+        // #2420: an employer line above its role line. Read before the split, which would take the
+        // employer's own place ("Exempel AB, Göteborg") for the second field.
+        if (vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
+            return (NullIfEmpty(stackedRole), NullIfEmpty(stackedEmployer));
 
         // Strip a TRAILING period from the header line BEFORE the title/organization split
         // so a header that packs the dates on the same line as the role/company
@@ -817,14 +821,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // fallback either; widening the fallback too was tried and measured to hand a description
         // bullet to the organization slot.
         //
-        // It changes WHICH LINE is read, never which SIDE of it is the role. StripTrailingPeriod's
-        // bind below (senior-cto-advisor 2026-06-23) reserves slot ORDER as deliberately
-        // un-guessed; that is untouched.
+        // It changes WHICH LINE is read, never which SIDE of it is the role. The order is read after
+        // the split, and only where the vocabularies decide it (EmployerFirstHeader, #2420).
         //
         // WHAT THIS TRANSFERS, named because three reviewers reconstructed it independently and the
         // tree did not carry it (bind 2026-08-01 §1-§3). Lines[1] now meets the separator table, so
-        // a period-first template whose field line is written company-first ("Klarna AB - Backend-
-        // utvecklare") now PROMOTES with the two
+        // a period-first template whose field line is written company-first, by an employer no
+        // vocabulary knows ("Volvo Cars - Montör"), now PROMOTES with the two
         // slots swapped, where it previously blocked on the missing Role. That is worse for that
         // user and it is accepted, for one reason: before this change the same line was assigned
         // WHOLE to Organization, so the block was standing in front of a FUSED field, not a correct
@@ -853,8 +856,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             return (null, NullIfEmpty(splitLine.Trim()));
         }
 
-        if (CvLineShapes.TryReadEntryFields(splitLine, out var title, out var organization))
-            return (NullIfEmpty(title), NullIfEmpty(organization));
+        if (CvLineShapes.TryReadEntryFields(splitLine, out var leading, out var trailing, out var separator))
+        {
+            return vocabulary.EmployerFirst.IsEmployerThenRole(leading, trailing, separator)
+                ? (NullIfEmpty(trailing), NullIfEmpty(leading))
+                : (NullIfEmpty(leading), NullIfEmpty(trailing));
+        }
 
         // #1060 β-3: a line that carries no fields must not BECOME a field — the mirror of β-1's
         // rule that such a line must not DECIDE the split, and it reuses the predicate the
@@ -992,7 +999,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // nothing but a period, Lines[1] — so "header line" is no longer precise.) Only strips when the
     // date/year is at the END (a leading or internal year is likely part of the name, e.g.
     // "Studio 2005 Design", and is left alone). The slot ORDER (which side is the role vs the
-    // company) is deliberately NOT guessed — a layout-naive CV may put either in either slot
+    // company) is read where the vocabularies decide it (EmployerFirstHeader, #2420) and is otherwise
+    // deliberately NOT guessed — a layout-naive CV may put either in either slot
     // (senior-cto-advisor bind 2026-06-23).
     //
     // The remedy for a swapped pair differs by PATH, and saying so is the whole point of naming it:

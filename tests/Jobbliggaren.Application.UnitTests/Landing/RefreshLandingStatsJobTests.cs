@@ -65,6 +65,36 @@ public class RefreshLandingStatsJobTests
         captured.RefreshedAt.ShouldBe(clock.UtcNow);
     }
 
+    // #2279 — the header's numbers stand beside /jobb's, so an ad past its last application day is in neither,
+    // though ExpireJobAdsJob has not archived it yet. It ends the day it was published, so it would count as new.
+    [Theory]
+    [InlineData(0, 2, 2)]
+    [InlineData(1, 1, 1)]
+    public async Task RunAsync_AnAdPastItsLastApplicationDay_IsInNeitherCount(int secondsPast, int active, int newToday)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // Swedish time, 23 May: published 08:00, last moment to apply 12:00.
+        var published = new DateTimeOffset(2026, 5, 23, 6, 0, 0, TimeSpan.Zero);
+        var lastMoment = published.AddHours(4);
+        var clock = new FakeDateTimeProvider(lastMoment.AddSeconds(secondsPast));
+        var db = TestAppDbContextFactory.Create();
+        db.JobAds.Add(JobAd.Create("ends", Company.Create("Acme").Value, "Description", "https://example.com/ends",
+            JobSource.Manual, published, lastMoment, clock).Value);
+        db.JobAds.Add(JobAd.Create("open-ended", Company.Create("Acme").Value, "Description", "https://example.com/open",
+            JobSource.Manual, published, null, clock).Value);
+        await db.SaveChangesAsync(ct);
+
+        var cache = Substitute.For<ILandingStatsCache>();
+        LandingStatsDto? captured = null;
+        await cache.SetAsync(Arg.Do<LandingStatsDto>(s => captured = s), Arg.Any<CancellationToken>());
+
+        await new RefreshLandingStatsJob(db, clock, Calendar, cache, NullLogger<RefreshLandingStatsJob>.Instance).RunAsync(ct);
+
+        captured.ShouldNotBeNull();
+        captured.ActiveCount.ShouldBe(active);
+        captured.NewToday.ShouldBe(newToday);
+    }
+
     // Klas-direktiv 2026-07-28, and the case that actually discriminates the two
     // boundaries: an ad published at 22:30Z on 22 May is 00:30 on 23 May in
     // Sweden. Under the retired UTC boundary it counted as YESTERDAY for another

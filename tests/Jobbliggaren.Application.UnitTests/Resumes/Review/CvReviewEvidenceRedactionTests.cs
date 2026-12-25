@@ -125,6 +125,23 @@ public class CvReviewEvidenceRedactionTests
         }
     }
 
+    // #2465: the text shows a Word file's non-breaking hyphens, and the scan flagged the number without them.
+    [Theory]
+    [MemberData(nameof(BothProfiles))]
+    public async Task ReviewAsync_ShouldMaskAHyphenatedPersonnummer_WhenTheCvIsFlagged(RenderProfile profile)
+    {
+        const string hyphenated = "1981-12-18-9876";
+        var resume = Resume(
+            profile: $"Systemvetare. Personnummer: {hyphenated}.",
+            experience: [Experience(rawText: $"Backend-utvecklare. Kontakt-pnr i CV: {hyphenated}.")],
+            personnummer: PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("198112189876")));
+
+        var strings = (await ReviewAsync(resume, profile)).Verdicts.SelectMany(EvidenceStrings).ToList();
+
+        strings.ShouldContain(text => text.Contains("****-**-**-****", StringComparison.Ordinal));
+        strings.ShouldAllBe(text => !text.Contains(hyphenated, StringComparison.Ordinal));
+    }
+
     // ===============================================================
     // 2. The masked form is what shows where a quote originally carried the pnr
     // ===============================================================

@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
-using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +18,7 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 /// handler's job (masking at the surfacing boundary — Infrastructure does no masking).
 /// </para>
 /// </summary>
-internal sealed class EmployerDisambiguationQuery(AppDbContext db) : IEmployerDisambiguationQuery
+internal sealed class EmployerDisambiguationQuery(AppDbContext db, IDateTimeProvider clock) : IEmployerDisambiguationQuery
 {
     public async ValueTask<IReadOnlyList<EmployerAdGroup>> SearchAsync(
         string nameQuery, int limit, CancellationToken cancellationToken)
@@ -53,7 +54,7 @@ internal sealed class EmployerDisambiguationQuery(AppDbContext db) : IEmployerDi
 
     public async ValueTask<IReadOnlyList<EmployerAdGroup>> SuggestActiveEmployersAsync(
         string nameTerm, int limit, CancellationToken cancellationToken) =>
-        await SuggestActiveEmployersQuery(db, nameTerm, limit).ToListAsync(cancellationToken);
+        await SuggestActiveEmployersQuery(db, nameTerm, limit, clock.UtcNow).ToListAsync(cancellationToken);
 
     /// <summary>
     /// The suggest projection as an un-executed <see cref="IQueryable{T}"/>, so a test can read the
@@ -70,7 +71,7 @@ internal sealed class EmployerDisambiguationQuery(AppDbContext db) : IEmployerDi
     /// </para>
     /// </summary>
     internal static IQueryable<EmployerAdGroup> SuggestActiveEmployersQuery(
-        AppDbContext db, string nameTerm, int limit)
+        AppDbContext db, string nameTerm, int limit, DateTimeOffset now)
     {
         // ⚠ `Like(Name.ToLower(), …)`, NEVER `ILike(Name, …)` as SearchAsync above uses. The index
         // #1546 shipped is keyed on the EXPRESSION `lower(company_name)`
@@ -83,8 +84,8 @@ internal sealed class EmployerDisambiguationQuery(AppDbContext db) : IEmployerDi
         // keep them identical. Named by SYMBOL, never by line number, which rots.
         // On a per-keystroke surface the difference is a sequential scan of job_ads per keystroke.
         //
-        // Status == Active is the whole reason this method exists beside SearchAsync — see the port's
-        // docblock. It is the same predicate JobAdSearchComposition.ApplyFilter applies to `?employer=`.
+        // The openness gate is the whole reason this method exists beside SearchAsync — see the port's
+        // docblock. It is the same predicate JobAdSearchComposition.ApplyFilter applies to `?employer=` (#2279).
         //
         // GROUP BY org.nr ALONE, unlike SearchAsync's composite (org.nr, company_name). The grouping key
         // must be the key the FILTER uses, and `?employer=` is an IN-equality on org.nr only. Grouping on
@@ -101,8 +102,8 @@ internal sealed class EmployerDisambiguationQuery(AppDbContext db) : IEmployerDi
 
         return db.JobAds
             .AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active
-                        && j.OrganizationNumber != null
+            .Where(JobAdOpenness.IsOpen(now))
+            .Where(j => j.OrganizationNumber != null
                         && EF.Functions.Like(j.Company.Name.ToLower(), pattern, LikePatterns.EscapeCharacter))
             .GroupBy(j => j.OrganizationNumber!)
             .OrderByDescending(g => g.Count())

@@ -457,3 +457,9 @@ in their text; this amendment records what became different in them.
 **Status:** Accepted 2026-12-25. **Source:** ADR 0167's Amendment 2026-12-25. Beslut 1 passes q to `websearch_to_tsquery` in the filter and in `ts_rank`. Both now pass `TextTerm.FullTextQuery`, which is q without the dashes websearch would read as NOT. The substring arms, the row set of every search that did not negate, and the index use are unchanged.
 
 ADR 0062 remains **Accepted**.
+
+## Amendment 2026-12-25 — the signed-in search's gate is Active and not past the last application day (#2279)
+
+**Status:** Accepted 2026-12-25. **Source:** ADR 0032's Amendment 2026-12-25. The Amendment 2026-12-06 describes the gate's member `Active`. It is now `Open(now)`, which composes `JobAdOpenness.IsOpen(now)`. The composition, its two entries and the rule that no consuming handler writes a lifecycle condition are unchanged.
+
+ADR 0062 remains **Accepted**.

@@ -126,7 +126,8 @@ public class CompanyLookupActiveAdCountTests
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var handler = new LookupCompanyQueryHandler(
-            db, _currentUser, _registry, _profileBuilder, _perUserSearch);
+            db, _currentUser, _registry, _profileBuilder, _perUserSearch,
+            scope.ServiceProvider.GetRequiredService<IDateTimeProvider>());
         return (scope, handler);
     }
 

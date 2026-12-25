@@ -1,7 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.Landing.Common;
 using Jobbliggaren.Domain.Common;
-using Jobbliggaren.Domain.JobAds;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
@@ -25,10 +25,11 @@ namespace Jobbliggaren.Application.Landing.Jobs.RefreshLandingStats;
 /// <para>
 /// Två räknor (ADR 0056 spec, Klas-bekräftat 2026-05-23):
 /// <list type="bullet">
-///   <item>ActiveCount: COUNT(*) WHERE Status='Active'. Status ÄR hela avgränsningen — JobAd har
+///   <item>ActiveCount: COUNT(*) over <see cref="JobAdOpenness"/> — Active, and the last application day
+///   not passed (#2279), the gate /jobb's own total has. That ÄR hela avgränsningen — JobAd har
 ///   ingen soft-delete-axel och inget query-filter (#821).</item>
-///   <item>NewToday:    COUNT(*) WHERE PublishedAt &gt;= start of the SWEDISH day AND
-///   Status='Active'. Not UTC (Klas-direktiv 2026-07-28, ADR 0064 Amendment
+///   <item>NewToday:    COUNT(*) WHERE PublishedAt &gt;= start of the SWEDISH day, over
+///   the same open ads. Not UTC (Klas-direktiv 2026-07-28, ADR 0064 Amendment
 ///   2026-07-28): the counter resets at Swedish midnight, because that is the
 ///   midnight the reader lives in. The boundary comes from
 ///   <see cref="ISwedishCalendar"/>, so DST is handled where the time zone lives
@@ -56,12 +57,13 @@ public sealed partial class RefreshLandingStatsJob(
 
         var activeCount = await db.JobAds
             .AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(JobAdOpenness.IsOpen(now))
             .CountAsync(cancellationToken).ConfigureAwait(false);
 
         var newToday = await db.JobAds
             .AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active && j.PublishedAt >= todayStart)
+            .Where(JobAdOpenness.IsOpen(now))
+            .Where(j => j.PublishedAt >= todayStart)
             .CountAsync(cancellationToken).ConfigureAwait(false);
 
         var stats = new LandingStatsDto(activeCount, newToday, IsStale: false, RefreshedAt: now);

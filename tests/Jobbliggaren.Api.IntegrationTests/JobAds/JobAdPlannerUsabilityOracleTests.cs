@@ -101,7 +101,8 @@ public class JobAdPlannerUsabilityOracleTests(ApiFactory factory)
     // loop; ListJobAdsExcludedTermsTests.TheExclusion_IsANotExistsOverTheUnfilteredTable reads the SQL EF
     // generates from production's own expression tree, and the pair is what makes this mirror safe.
     private const string QExclusionSql =
-        "SELECT j.id FROM job_ads AS j WHERE j.status = 'Active' AND NOT EXISTS (" +
+        "SELECT j.id FROM job_ads AS j WHERE j.status = 'Active' " +
+        "AND (j.expires_at IS NULL OR j.expires_at >= now()) AND NOT EXISTS (" +
         "SELECT 1 FROM job_ads AS x WHERE x.id = j.id AND " +
         "(lower(x.title) LIKE '%deltid%' ESCAPE '\\' " +
         "OR lower(x.company_name) LIKE '%deltid%' ESCAPE '\\' " +
@@ -131,13 +132,13 @@ public class JobAdPlannerUsabilityOracleTests(ApiFactory factory)
     private const string EmployerSuggestSql =
         "SELECT company_name FROM job_ads WHERE lower(company_name) LIKE '%volvo%' ESCAPE '\\'";
 
-    // #743 — the default no-facet /jobb browse ITEMS query production emits: status = 'Active'
+    // #743 — the default no-facet /jobb browse ITEMS query production emits: status = 'Active', last day not passed
     // (JobAdSearchComposition.ApplyFilter SPOT) + PublishedAtDesc sort (ApplySort:263 —
     // `ORDER BY published_at DESC, id`) + the page window (LIMIT = ListJobAdsQuery.PageSize default 20).
     // The projection columns don't change the scan/sort nodes, so this pins the filter+order shape that
     // determines index-servability.
     private const string BrowseSortSql =
-        "SELECT id FROM job_ads WHERE status = 'Active' " +
+        "SELECT id FROM job_ads WHERE status = 'Active' AND (expires_at IS NULL OR expires_at >= now()) " +
         "ORDER BY published_at DESC, id LIMIT 20";
 
     [Fact]

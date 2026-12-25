@@ -45,7 +45,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// projection-sensitive: projection width drives heap-fetch cost, which can tip Index Only Scan ↔ Index
 /// Scan ↔ bitmap. So <see cref="BrowseSortSql"/> selects the exact columns
 /// <c>JobAdSearchComposition.ToDto()</c> projects for the list surface (post-#745: no <c>description</c>),
-/// under <c>JobAdSearchComposition.ApplyFilter</c>'s <c>status = 'Active'</c> and
+/// under <c>JobAdSearchComposition.ApplyFilter</c>'s open gate (<c>status = 'Active'</c>, last day not passed) and
 /// <c>ApplySort(PublishedAtDesc)</c>'s <c>published_at DESC, id</c>, at <c>ListJobAdsQuery.PageSize</c> = 20.
 /// It is a truth-synced hand-written constant (kept in step with that composition); a hand-copied shape
 /// that drifts would EXPLAIN the wrong plan — see the sibling's <c>explain-search</c> cautionary tale.
@@ -80,7 +80,7 @@ public class JobAdBrowseSortQueryPlanTests(JobAdBrowsePlanFixture fixture)
         "SELECT j.id, j.title, j.company_name, j.url, j.source, j.status, "
         + "j.published_at, j.expires_at, j.created_at "
         + "FROM job_ads AS j "
-        + "WHERE j.status = 'Active' "
+        + "WHERE j.status = 'Active' AND (j.expires_at IS NULL OR j.expires_at >= now()) "
         + "ORDER BY j.published_at DESC, j.id "
         + "LIMIT 20";
 
@@ -125,7 +125,7 @@ public class JobAdBrowseSortQueryPlanTests(JobAdBrowsePlanFixture fixture)
 
         var seed =
             "INSERT INTO job_ads "
-            + "(id, title, description, url, published_at, created_at, status, source, company_name, remote) "
+            + "(id, title, description, url, published_at, created_at, expires_at, status, source, company_name, remote) "
             + "SELECT gen_random_uuid(), "
             + "'Systemutvecklare ' || i, "
             + "'Beskrivning ' || i || '. ' || repeat('Arbetsuppgifter och kvalifikationer. ', 4), "
@@ -134,6 +134,8 @@ public class JobAdBrowseSortQueryPlanTests(JobAdBrowsePlanFixture fixture)
             // sequential (an ascending published_at would flatter the index scan under test).
             + "now() - (((i * 7919) % " + TotalRows + ") || ' minutes')::interval, "
             + "now(), "
+            // Every ad has a last application day, as production's do, and one in 31 is past it.
+            + "now() + ((i % 31) || ' days')::interval - interval '1 hour', "
             // ~20% Archived, interleaved so Active rows are not physically clustered.
             + "CASE WHEN (i * 7919) % 5 = 0 THEN 'Archived' ELSE 'Active' END, "
             + "'Platsbanken', "

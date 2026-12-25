@@ -540,7 +540,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
 
         var plan = await ExplainMaterialisedAsync(
             ctx,
-            (conn, id, fp) => CompanyWatchBrowseQuery.BuildAdIdsCommand(conn, id, page: 1, pageSize: 20),
+            (conn, id, fp) => CompanyWatchBrowseQuery.BuildAdIdsCommand(conn, id, DateTimeOffset.UtcNow, page: 1, pageSize: 20),
             ct);
 
         AssertReadsTheMemberSet(plan, "ad ids");
@@ -558,7 +558,8 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
 
         var plan = await ExplainMaterialisedAsync(
             ctx,
-            (conn, id, fp) => CompanyWatchBrowseQuery.BuildAdCountCommand(conn, id, fp, FreshEnough, cap: 10_000),
+            (conn, id, fp) => CompanyWatchBrowseQuery.BuildAdCountCommand(
+                conn, id, fp, FreshEnough, DateTimeOffset.UtcNow, cap: 10_000),
             ct);
 
         AssertReadsTheMemberSet(plan, "ad count");
@@ -579,7 +580,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         var plan = await ExplainMaterialisedAsync(
             ctx,
             (conn, id, fp) => CompanyWatchBrowseQuery.BuildAdIdSetCommand(
-                conn, id, fp, FreshEnough, maxSetSize: CriterionMatchingAdSetResolver.MaxSetSize),
+                conn, id, fp, FreshEnough, DateTimeOffset.UtcNow, maxSetSize: CriterionMatchingAdSetResolver.MaxSetSize),
             ct);
 
         AssertReadsTheMemberSet(plan, "ad id set");
@@ -642,7 +643,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         // coincide.
         using var conn = new NpgsqlConnection();
         using var cmd = CompanyWatchBrowseQuery.BuildAdIdSetCommand(
-            conn, CompanyWatchCriterionId.New(), ProbeFingerprint, FreshEnough,
+            conn, CompanyWatchCriterionId.New(), ProbeFingerprint, FreshEnough, DateTimeOffset.UtcNow,
             maxSetSize: CriterionMatchingAdSetResolver.MaxSetSize);
 
         cmd.CommandText.ShouldContain(
@@ -679,7 +680,7 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
         // change here silently paginates against one order while rendering another.
         using var conn = new NpgsqlConnection();
         using var cmd = CompanyWatchBrowseQuery.BuildAdIdsCommand(
-            conn, CompanyWatchCriterionId.New(), page: 1, pageSize: 20);
+            conn, CompanyWatchCriterionId.New(), DateTimeOffset.UtcNow, page: 1, pageSize: 20);
 
         cmd.CommandText.ShouldContain(
             "ORDER BY j.published_at DESC, j.id",
@@ -942,9 +943,40 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
     }
 
     [Fact]
+    public async Task AdQueries_ShowAnAdOnItsLastApplicationDay_AndDropItOneSecondLater_ButTheScanKeepsIt()
+    {
+        // #2279 — what a user sees of a Branschbevakning follows /jobb at midnight. The nightly scan feeds a
+        // writer and stays on Active: the source can still extend the day.
+        var ct = TestContext.Current.CancellationToken;
+        await using var ctx = await SeededContextWithAdsAsync(ct);
+        var ending = await ProbeAdIdAsync(ctx, 1, ct);
+        // 23:59:59 Swedish winter time, ahead of now so that the member set just materialised is not too old.
+        var lastSecond = new DateTimeOffset(DateTimeOffset.UtcNow.AddDays(1).Date, TimeSpan.Zero)
+            .AddDays(1).AddHours(-1).AddSeconds(-1);
+        await ctx.Db.Database.ExecuteSqlRawAsync(
+            "UPDATE job_ads SET expires_at = {0} WHERE external_id = 'ext-1';", [lastSecond], ct);
+
+        async Task<(int? Count, int? Total, bool Paged, bool InSet, bool Scanned)> ReadAsync(DateTimeOffset now)
+        {
+            var port = PortFor(ctx.Db, new FixedClock(now));
+            var page = (await port.BrowseAdIdsAsync(ctx.CriterionId, ctx.Fingerprint, 1, 20, ct)).Page!;
+            return (
+                (await port.CountActiveAdsAsync(ctx.CriterionId, ctx.Fingerprint, 10_000, ct)).Count,
+                page.TotalCount,
+                page.Items.Contains(ending),
+                (await port.ListActiveAdIdsAsync(ctx.CriterionId, ctx.Fingerprint, 1_000, ct)).Ids!.Contains(ending),
+                (await port.ScanNewActiveAdIdsAsync(
+                    ctx.CriterionId, ctx.Fingerprint, DateTimeOffset.UtcNow.AddDays(-1), now, ct)).Ids!.Contains(ending));
+        }
+
+        (await ReadAsync(lastSecond)).ShouldBe((AdRows, AdRows, true, true, true));
+        (await ReadAsync(lastSecond.AddSeconds(1))).ShouldBe((AdRows - 1, AdRows - 1, false, false, true));
+    }
+
+    [Fact]
     public async Task AdQueries_ExcludeArchivedAds()
     {
-        // `j.status = @ad_status` is the WHOLE ad-side exclusion — JobAd has no soft-delete axis and no
+        // `j.status = @ad_status` is the WHOLE status exclusion — JobAd has no soft-delete axis and no
         // query filter (#821). Drop that conjunct and a retracted ad reappears in both the count and
         // the list, with every plan pin in this file still green (an EXPLAIN cannot see which rows
         // come back).
@@ -1714,10 +1746,10 @@ public class CompanyWatchBrowseQueryPlanTests(WorkerTestFixture fixture)
     /// production ships: the option's own default, never a value chosen to make a test pass. A test
     /// that wanted a different age would have to say so at its own call site, which is the point.
     /// </summary>
-    private static CompanyWatchBrowseQuery PortFor(AppDbContext db) =>
+    private static CompanyWatchBrowseQuery PortFor(AppDbContext db, IDateTimeProvider? clock = null) =>
         new(db,
             Options.Create(new CompanyWatchMaterialisationOptions()),
-            new DateTimeProvider());
+            clock ?? new DateTimeProvider());
 
     private static void AssertReadsTheMemberSet(string plan, string which)
     {

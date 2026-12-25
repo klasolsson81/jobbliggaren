@@ -317,6 +317,9 @@ of those past their last day. The two sides were timed in turn in one run, 60 ca
 | facet counts, yrkesgrupp | 31 / 37 ms | 31 / 37 ms |
 | page and count, `-lärare` | 648 / 722 ms | 648 / 705 ms |
 
-The condition costs a list with no filter about 9 ms. The plan is the same before and after, with the condition as a
-filter on rows it already read, so no index is added. A search of only a minus-word is over class (a)'s 300 ms on this
+The condition costs a list with no filter about 9 ms. In this run the plan is the same before and after, a bitmap heap
+scan, with the condition as a filter on rows it already read. That is not always so: `expires_at` is not in the index, so
+where Postgres answers an Active-only count with an Index Only Scan, as it did for another read on the same index in
+`docs/reviews/2026-10-18-1663-pr2-latency.md`, the count now has to read the heap. The numbers are far inside the budget,
+so no index is added. A search of only a minus-word is over class (a)'s 300 ms on this
 corpus with and without the condition. In two earlier runs a word in every ad was near 300 ms at p95, also before.

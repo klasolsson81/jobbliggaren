@@ -58,7 +58,6 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 internal sealed class PerUserJobAdSearchQuery(
     AppDbContext db,
     JobAdSearchTextResolver textResolver,
-    IJobAdSearchQuery searchQuery,
     IDateTimeProvider clock) : IPerUserJobAdSearchQuery
 {
     // facett-kolumner (EF.Property-nycklar) — parity MatchScorer; kolumn-
@@ -163,21 +162,13 @@ internal sealed class PerUserJobAdSearchQuery(
             graded = graded.Where(RankInSet(rankExpr, selectedRanks));
         }
 
-        // Count-korrekthet (CTO-re-bind rad-86-fix + #383): när grad-WHERE ELLER status-
-        // filtret är aktivt MÅSTE total-antalet räknas om över den (grad/status-)filtrerade
-        // mängden (`graded` bär redan status-EXISTS:en från baseQuery) — annars överräknar
-        // den delade anonyma port-counten → spök-paginering. Separat count-query (CLAUDE
-        // §3.6). Varken grad eller status aktiv ⇒ port-counten är exakt rätt (och bär
-        // TD-94-bitmap-plan-hygienen).
-        // #744 — den grad/status-filtrerade counten bär filter.Q (nås via
-        // ListJobAdsQueryHandler med fritext) → samma TOAST-detoast-seqscan som den delade
-        // port-counten fixade. Gata bitmap-plan-hygienen på q (no-op utan fritext). Den
-        // andra grenen delegerar till den delade port-counten, som self-gatar efter #744.
-        var totalCount = grades.Count > 0 || status.IsActive
-            ? await BitmapPlanCount.CountWithBitmapPlanAsync(
-                db, resolved.Text,
-                graded.CountAsync, cancellationToken)
-            : await searchQuery.CountAsync(filter, cancellationToken);
+        // The total counts the set the page is cut from: `graded` carries the grade and status predicates
+        // when they are active, and is the shared ApplyFilter set when they are not. It is counted from the
+        // filter resolved above, never resolved again, so the page and its total are held against one
+        // moment (#2279). Separate count query (§3.6), with the bitmap-plan hygiene gated on q (#744).
+        var totalCount = await BitmapPlanCount.CountWithBitmapPlanAsync(
+            db, resolved.Text,
+            graded.CountAsync, cancellationToken);
 
         // Ordning: match-rank (gyllene rung + grad-rank) när användaren valt "bästa
         // matchning"; annars den rena delade sorten (senast inlagda / kortast

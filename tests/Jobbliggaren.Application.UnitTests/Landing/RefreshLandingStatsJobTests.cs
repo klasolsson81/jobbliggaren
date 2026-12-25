@@ -1,4 +1,3 @@
-using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Landing.Common;
 using Jobbliggaren.Application.Landing.Jobs.RefreshLandingStats;
 using Jobbliggaren.Application.UnitTests.Common;
@@ -67,31 +66,29 @@ public class RefreshLandingStatsJobTests
     }
 
     // #2279 — the header's numbers stand beside /jobb's, so an ad past its last application day is in neither,
-    // though ExpireJobAdsJob has not archived it yet. The day's last second still counts.
+    // though ExpireJobAdsJob has not archived it yet. It ends the day it was published, so it would count as new.
     [Theory]
     [InlineData(0, 2, 2)]
     [InlineData(1, 1, 1)]
     public async Task RunAsync_AnAdPastItsLastApplicationDay_IsInNeitherCount(int secondsPast, int active, int newToday)
     {
         var ct = TestContext.Current.CancellationToken;
-        // 23:59:59 Swedish time on 23 May, the shape JobTech sends a last day in.
-        var lastSecond = new DateTimeOffset(2026, 5, 23, 21, 59, 59, TimeSpan.Zero);
-        var clock = new FakeDateTimeProvider(lastSecond.AddSeconds(secondsPast));
-        var published = lastSecond.AddHours(1);
+        // Swedish time, 23 May: published 08:00, last moment to apply 12:00.
+        var published = new DateTimeOffset(2026, 5, 23, 6, 0, 0, TimeSpan.Zero);
+        var lastMoment = published.AddHours(4);
+        var clock = new FakeDateTimeProvider(lastMoment.AddSeconds(secondsPast));
         var db = TestAppDbContextFactory.Create();
         db.JobAds.Add(JobAd.Create("ends", Company.Create("Acme").Value, "Description", "https://example.com/ends",
-            JobSource.Manual, lastSecond.AddHours(-1), lastSecond, clock).Value);
+            JobSource.Manual, published, lastMoment, clock).Value);
         db.JobAds.Add(JobAd.Create("open-ended", Company.Create("Acme").Value, "Description", "https://example.com/open",
             JobSource.Manual, published, null, clock).Value);
         await db.SaveChangesAsync(ct);
-        var calendar = Substitute.For<ISwedishCalendar>();
-        calendar.StartOfDay(Arg.Any<DateTimeOffset>()).Returns(lastSecond.AddHours(-23));
 
         var cache = Substitute.For<ILandingStatsCache>();
         LandingStatsDto? captured = null;
         await cache.SetAsync(Arg.Do<LandingStatsDto>(s => captured = s), Arg.Any<CancellationToken>());
 
-        await new RefreshLandingStatsJob(db, clock, calendar, cache, NullLogger<RefreshLandingStatsJob>.Instance).RunAsync(ct);
+        await new RefreshLandingStatsJob(db, clock, Calendar, cache, NullLogger<RefreshLandingStatsJob>.Instance).RunAsync(ct);
 
         captured.ShouldNotBeNull();
         captured.ActiveCount.ShouldBe(active);

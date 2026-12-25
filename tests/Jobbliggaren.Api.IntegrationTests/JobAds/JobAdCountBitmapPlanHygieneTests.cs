@@ -143,7 +143,7 @@ public sealed class JobAdCountBitmapPlanHygieneTests(ApiFactory factory)
         await using var db = NewRecordingContext(scope, recorder);
 
         // searchQuery is unused by SearchByStatusAsync; pass a real one over the same recording context.
-        var perUser = new PerUserJobAdSearchQuery(db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)),
+        var perUser = new PerUserJobAdSearchQuery(db, SearchTextResolvers.For(scope, expander),
             scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var seeker = new JobSeekerId(Guid.NewGuid());
         var savedOnly = new JobAdStatusFilter(SavedOnly: true, AppliedOnly: false, HideApplied: false);
@@ -209,7 +209,7 @@ public sealed class JobAdCountBitmapPlanHygieneTests(ApiFactory factory)
         var recorder = new RecordingCommandInterceptor();
         await using var db = NewRecordingContext(scope, recorder);
         var perUser = new PerUserJobAdSearchQuery(
-            db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)),
+            db, SearchTextResolvers.For(scope, expander),
             scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var profile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(

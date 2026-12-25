@@ -171,7 +171,7 @@ public sealed class JobAdLastApplicationDayTests(ApiFactory factory)
         new(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Resolver(scope));
 
     private PerUserJobAdSearchQuery PerUser(IServiceScope scope) =>
-        new(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Resolver(scope), Search(scope), _clock);
+        new(scope.ServiceProvider.GetRequiredService<AppDbContext>(), Resolver(scope), _clock);
 
     private JobAdSearchTextResolver Resolver(IServiceScope scope) =>
         SearchTextResolvers.For(scope, Substitute.For<IOccupationSynonymExpander>(), _clock);

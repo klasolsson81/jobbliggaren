@@ -1830,6 +1830,8 @@ These reads use it:
   counts, the match sort and the match count, the saved and applied filters, and saved and recent searches;
 - the numbers that lead to that list: ads per followed employer, the company lookup, the employer suggestions
   and the matching ads per employer;
+- a Branschbevakning's list of ads, its number of ads and its number of matching ads, which stand beside the
+  followed employers' numbers;
 - the landing page's two numbers (ADR 0064).
 
 ### D2 - what stays on Active, and why
@@ -1837,8 +1839,10 @@ These reads use it:
 - **Everything that writes or deletes:** the archiver, the snapshot-miss tracker, the clean-up of matches and
   criterion ads whose ad left Active, the recruiter erasure and the occupation profile. The source can still
   extend a last day, and a deletion made at midnight could not be undone.
-- **What is computed ahead and kept:** the background matching, the watch scan and the mails.
-- **`/matchningar`, the match report's count of that page, and the lists of new ads from followed employers and
+- **What is computed ahead and kept:** the background matching, the scans of the watches, and the Toppmatch mail,
+  which is sent from a stored match. The periodic report is not in this group: it leaves out an ad past its last
+  day by its own condition (ADR 0211), and that condition stays.
+- **`/matchningar`, the match report's count of that page, and the lists of NEW ads from followed employers and
   criteria.** They show what was found for the user, and rows and counts there share one set of their own. The
   difference lasts until the archiver has run.
 - **The marks on a page of ads and the title suggestions.** They add nothing to a number beside the list.

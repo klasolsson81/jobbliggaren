@@ -339,6 +339,72 @@ public class ListJobAdsExcludedTermsTests(ApiFactory factory)
     private static int CountOf(string text, string word) =>
         text.Split(word, StringSplitOptions.None).Length - 1;
 
+    // #2147 — websearch_to_tsquery read these dashes as NOT, so the search returned the other ad. "i" is a
+    // stop word and "kock" is in both ads, so only deltid tells them apart.
+    [Theory]
+    [InlineData("i(-deltid")]
+    [InlineData("kock(-deltid)")]
+    [InlineData("\"i\"-deltid")]
+    [InlineData("kock<-deltid")]
+    public async Task ADashInsideAPlusWord_FindsTheWord_InListCountAndRelevance(string word)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var token = RunToken();
+        var filter = Filter($"{token} {word}");
+
+        var saysItOften = await SeedAsync($"{token} Kock", "Deltid. Deltid, alltid deltid.", ct);
+        var saysItLate = await SeedAsync(
+            $"{token} Kock", $"{string.Join(' ', Enumerable.Repeat("Heltid i köket.", 10))} Eller deltid.", ct);
+        await SeedAsync($"{token} Kock", "Heltid i köket.", ct);
+
+        using var scope = _factory.Services.CreateScope();
+        var sut = CreateSut(scope);
+
+        (await IdsAsync(sut, filter, ct)).ShouldBe([saysItOften, saysItLate], ignoreOrder: true);
+        (await sut.CountAsync(filter, ct)).ShouldBe(2);
+
+        // The better match was published first, so only the rank can put it first.
+        var byRelevance = await sut.SearchAsync(
+            new JobAdSearchCriteria(filter, JobAdSortBy.Relevance, Page: 1, PageSize: 20), ct);
+        byRelevance.TotalCount.ShouldBe(2);
+        byRelevance.Items.Select(i => i.Id).ShouldBe([saysItOften, saysItLate]);
+    }
+
+    // ts_rank scores a negated word like a plain one, so rows do not show which text the sort read. The SQL
+    // does: this word has no trigram, so the full-text arm and the sort are the only readers of it.
+    [Fact]
+    public async Task TheRelevanceSort_ReadsTheFiltersFullTextQuery()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var resolver = SearchTextResolvers.For(scope, new OccupationSynonymExpander(Options.Create(new SearchSynonymsOptions())));
+
+        var filter = await resolver.ResolveAsync(Filter("ab(-cd"), ct);
+        var sql = JobAdSearchComposition.ApplySort(
+            JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), filter), JobAdSortBy.Relevance, filter.Text).ToQueryString();
+
+        CountOf(sql, "websearch_to_tsquery").ShouldBe(2, $"one in the filter, one in the sort. SQL:\n{sql}");
+        sql.ShouldContain("ab(cd");
+        sql.ShouldNotContain("(-");
+    }
+
+    [Fact]
+    public async Task AQuotedPhrase_StillNeedsTheWordsTogether()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var token = RunToken();
+
+        var together = await SeedAsync($"{token} Kock", "Vi på Röda Korset söker en kock.", ct);
+        var apart = await SeedAsync($"{token} Kock", "Korset är målat och bilen är röda.", ct);
+
+        using var scope = _factory.Services.CreateScope();
+        var sut = CreateSut(scope);
+
+        (await IdsAsync(sut, Filter($"{token} \"röda korset\""), ct)).ShouldBe([together]);
+        (await IdsAsync(sut, Filter($"{token} röda korset"), ct)).ShouldBe([together, apart], ignoreOrder: true);
+    }
+
     [Fact]
     public async Task AMinusFreeSearch_IsUnchangedByTheGrammar()
     {

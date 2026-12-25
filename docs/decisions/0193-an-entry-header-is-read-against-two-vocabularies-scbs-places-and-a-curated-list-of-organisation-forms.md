@@ -335,3 +335,9 @@ Heading detection (an inline heading over two entries, a colon label inside a jo
 **The accepted-and-known pin, read again.** "Målare" / "Bröderna Exempels Måleri." / "2020 – 2023" (`TypedSectionRunsTests.Segment_RoleOverAProseLineOverADateOnlyLine_ReadsNoOrganisation_AcceptedAndKnown`) still reads no organisation: the segmenter's half of the pin stands, and the line is still no employer. What changed is the gate. With another job remaining, the CV is now saved with this job word for word under its heading ("Arbetslivserfarenhet"); alone, it is still held back on `Resume.ExperienceCompanyRequired`. The education D4 measured, "Kurs: Databaser 7,5 hp" over a detail sentence, moves the same way: it was held back on `Resume.EducationInstitutionRequired`, and its gate test is now `AutoPromoteGate_CourseLineOverADetailSentence_KeepsItWordForWordUnderItsHeading`, with its fixture unchanged. The course is saved word for word under "Utbildning" because another education remains.
 
 **Cross-reference to D3.** D3's routing form, one free section per heading occurrence under the user's own heading, is the section the moved entry joins. ADR 0196 D4 gives its place: the entry's position in that occurrence's section, after the lead and the lines attached around it; where no section carries the heading, one is made after the existing ones. D4's "the CV is held back with the existing gate message" therefore reads as: held back when no entry of its kind would remain, when the entry carries no heading, or when the aggregate could not hold it as free text (ADR 0196 D3, D5, D7).
+
+---
+
+## Amendment 2026-12-25 (#2465) — a Word list item is evidence in D3; see ADR 0192
+
+A DOCX line now says whether Word holds it as a list item. How D3's rule 4 and the reading of a two-line header use it is decided in ADR 0192, amendment of 2026-12-25, D14.

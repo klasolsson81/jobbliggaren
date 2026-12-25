@@ -211,12 +211,12 @@ public sealed class CvFileReaderTests : IDisposable
     [Fact]
     public void Answer_CarriesEveryPartUnchanged_ALoneSurrogateIncluded()
     {
-        const string RawText = "Å\uD800\nrad två";
+        const string RawText = "Å\uD800\nrad två\nrad tre";
         var reading = new CvFileReading(
             new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
             {
                 Provenance = CvTextProvenance.For(
-                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured]),
+                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured, new CvLineProvenance(null, null, null, IsListItem: true)]),
             },
             CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]));
 

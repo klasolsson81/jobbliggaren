@@ -155,9 +155,10 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_Docx_CarriesNoLineProvenance()
+    public void Extract_DocxWithoutLists_CarriesNoLineProvenance()
     {
-        // #2353 D4: a DOCX's line ends are the author's paragraphs and breaks; only a PDF is measured.
+        // #2353 D4: a DOCX's line ends are the author's paragraphs and breaks; only a PDF is measured. Its list
+        // items are carried (#2465, DocxListItemTests).
         var bytes = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);

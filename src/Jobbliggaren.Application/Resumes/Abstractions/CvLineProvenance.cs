@@ -1,16 +1,20 @@
 namespace Jobbliggaren.Application.Resumes.Abstractions;
 
 /// <summary>
-/// What a PDF's glyph geometry says about one line of <see cref="CvExtractionResult.RawText"/>
-/// (#2353). Held in memory at import and never persisted. A line the extractor did not measure, such
-/// as any DOCX line or a line on a PDF page it could not align, is <see cref="Unmeasured"/>.
+/// What the file says about one line of <see cref="CvExtractionResult.RawText"/> beside its text: a PDF's
+/// glyph geometry (#2353), and whether Word holds the line as a list item (#2465). Held in memory at import and
+/// never persisted. A line without geometry, such as any DOCX line or a line on a PDF page the extractor could
+/// not align, is not <see cref="Measured"/>.
 /// </summary>
 /// <param name="FirstSegmentLength">The trimmed length of the line's first physical segment when the
 /// extractor joined a layout wrap into the line; null when the line is one physical line.</param>
 /// <param name="Left">Where the line starts on its page, in PDF points; null when unmeasured.</param>
 /// <param name="SpaceWidth">The line's own smallest gap between words, in PDF points; null when
 /// unmeasured or when the line holds one word.</param>
-public readonly record struct CvLineProvenance(int? FirstSegmentLength, double? Left, double? SpaceWidth)
+/// <param name="IsListItem">A DOCX line in a paragraph that Word draws a bullet or a number before. The mark is not
+/// in the text. Always false for a PDF, whose text holds the mark.</param>
+public readonly record struct CvLineProvenance(
+    int? FirstSegmentLength, double? Left, double? SpaceWidth, bool IsListItem = false)
 {
     public static CvLineProvenance Unmeasured => default;
 

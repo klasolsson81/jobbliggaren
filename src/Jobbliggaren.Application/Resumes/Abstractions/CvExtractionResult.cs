@@ -54,8 +54,8 @@ public sealed record CvExtractionResult(
     string AuxiliaryText,
     string RevisionText)
 {
-    /// <summary>Per-line geometry of <see cref="RawText"/> for a PDF the extractor could measure;
-    /// <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it at import; it is never
+    /// <summary>Per-line geometry of <see cref="RawText"/> for a PDF the extractor could measure, and the list
+    /// items of a DOCX that has any; <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it at import; it is never
     /// persisted.</summary>
     public CvTextProvenance Provenance { get; init; } = CvTextProvenance.None;
 

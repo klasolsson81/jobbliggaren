@@ -297,6 +297,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
         "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments",
     };
 
+    private const string StylesRelationshipType =
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles";
+
     // #2465: the parts that hold the text of a drawing: SmartArt as data and as drawn, a chart, and what is drawn on a chart.
     private static readonly HashSet<string> DrawingRelationshipTypes = new(StringComparer.Ordinal)
     {
@@ -336,14 +339,15 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var mainStory = new StringBuilder();
             var mainRevision = new RevisionRooms();
             var aside = new AsideText();
+            var listItems = new DocxListItems();
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
             using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
             {
-                new StoryReader(mainStory, mainRevision, aside).Read(reader, cancellationToken);
+                new StoryReader(mainStory, mainRevision, aside, listItems).Read(reader, cancellationToken);
             }
 
-            var (stories, drawings) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
+            var (stories, drawings, styles) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
             var otherRevision = new RevisionRooms();
             var otherStories = ReadOtherStories(stories, budget, otherRevision, aside, cancellationToken);
             foreach (var story in stories)
@@ -351,7 +355,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             ReadDrawings(package, drawings, entry, budget, aside, cancellationToken);
             aside.AddTo(otherStories);
-            return Finalize(mainStory, otherStories, mainRevision, otherRevision);
+
+            // The styles are read last, so they take nothing of the budget from what the personnummer scan reads.
+            var listStyles = listItems.NamesAStyle && styles is not null
+                ? ReadListStyles(styles, budget, cancellationToken)
+                : DocxListStyles.None;
+            return Finalize(mainStory, otherStories, mainRevision, otherRevision, listItems, listStyles);
         }
         catch (TextTooLongException)
         {
@@ -426,14 +435,15 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // adds no part and keeps the main text. One that is damaged fails the file (#2538):
     // the package cannot be trusted, and a header the personnummer scan never saw must not pass for one without a personnummer.
     // #2465: the drawings whose text stands in parts of their own are listed the same way, for each story.
-    private static (List<StoryPart> Stories, List<StoryPart> Drawings) RelatedParts(
+    private static (List<StoryPart> Stories, List<StoryPart> Drawings, StoryPart? Styles) RelatedParts(
         Package package, Uri partUri, ZipArchiveEntry mainEntry, ByteBudget budget, CancellationToken cancellationToken)
     {
         var stories = new List<StoryPart>();
         var drawings = new List<StoryPart>();
+        StoryPart? styles = null;
         var relationships = package.Part(System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(partUri));
         if (relationships is null)
-            return (stories, drawings);
+            return (stories, drawings, styles);
 
         try
         {
@@ -456,6 +466,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     if (Target(package, partUri, reader) is { } drawing)
                         drawings.Add(drawing);
                 }
+                else if (type == StylesRelationshipType)
+                {
+                    styles ??= Target(package, partUri, reader);
+                }
                 else if (stories.Count < MaxOtherStories && OtherStoryRelationshipTypes.Contains(type)
                     && Target(package, partUri, reader) is { } story && story.Entry != mainEntry
                     && !stories.Any(listed => listed.Entry == story.Entry))
@@ -471,9 +485,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             stories.Clear();
             drawings.Clear();
+            styles = null;
         }
 
-        return (stories, drawings);
+        return (stories, drawings, styles);
     }
 
     // Tells a damaged part from one that the hardened settings refuse for a DTD or its length. Nothing of a DTD is
@@ -587,15 +602,36 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
     }
 
-    private static CvExtractionResult Finalize(
-        StringBuilder mainStory, StringBuilder otherStories, RevisionRooms mainRevision, RevisionRooms otherRevision)
+    // #2465: a styles part the reader rejects says nothing about any paragraph, and costs the text nothing.
+    private static DocxListStyles ReadListStyles(StoryPart styles, ByteBudget budget, CancellationToken cancellationToken)
     {
-        var text = Normalize(mainStory.ToString());
+        try
+        {
+            using var partStream = styles.Entry.Open();
+            using var cappedStream = new ByteCappedReadStream(partStream, budget);
+            using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
+            return DocxListStyles.Read(reader, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return DocxListStyles.None;
+        }
+    }
+
+    private static CvExtractionResult Finalize(
+        StringBuilder mainStory, StringBuilder otherStories, RevisionRooms mainRevision, RevisionRooms otherRevision,
+        DocxListItems listItems, DocxListStyles listStyles)
+    {
+        var story = mainStory.ToString();
+        var text = Normalize(story);
         return new CvExtractionResult(
             text,
             text.Length == 0 ? CvExtractionStatus.Empty : CvExtractionStatus.Extracted,
             Normalize(otherStories.ToString()),
-            string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0)));
+            string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0)))
+        {
+            Provenance = listItems.Provenance(story, text, listStyles),
+        };
     }
 
     private static void StartOwnLine(StringBuilder builder)
@@ -686,7 +722,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
     {
         Other, Paragraph, ParagraphProperties, MarkProperties, RunProperties, RowProperties, CellProperties,
         MathControlProperties, Row, Cell, RemovingContainer, AddingContainer, Text, DeletedText, TabStops,
-        TextBox, AlternateContent, AlternateBranch,
+        TextBox, AlternateContent, AlternateBranch, ListProperties,
     }
 
     // What a revision mark says about the paragraph, row or cell that carries it.
@@ -923,7 +959,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
     // #1810: one node loop reads every story. #1803: it writes R as it goes and buffers the other readings for the
     // group. A group whose readings can differ adds to RevisionText every line of theirs that no earlier one holds.
-    private sealed class StoryReader(StringBuilder accepted, RevisionRooms revision, AsideText aside)
+    private sealed class StoryReader(
+        StringBuilder accepted, RevisionRooms revision, AsideText aside, DocxListItems? listItems = null)
     {
         private const string MarkupCompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         private const string DrawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
@@ -940,6 +977,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         // Every open element, so that a close undoes what its open did and a child knows its parent.
         private readonly List<Frame> _frames = [];
         private readonly List<Marks> _paragraphs = [];
+        private readonly List<DocxParagraph?> _paragraphProperties = [];
         private readonly List<Marks> _rows = [];
         private readonly List<Marks> _cells = [];
         private readonly List<AlternateBlock> _alternates = [];
@@ -1014,6 +1052,19 @@ internal static class PdfPigOpenXmlCvTextExtractor
                         break;
                     case "pPr":
                         frame = Frame.ParagraphProperties;
+                        break;
+                    // The properties under a w:pPrChange are the ones the paragraph had before.
+                    case "pStyle" when IsOwnProperties(parent):
+                        _paragraphProperties[^1] = Properties with { Style = reader.GetAttribute("val", WordprocessingMainNamespace) };
+                        break;
+                    case "outlineLvl" when IsOwnProperties(parent):
+                        _paragraphProperties[^1] = Properties with { OutlineLevel = DocxParagraph.Number(reader) };
+                        break;
+                    case "numPr" when IsOwnProperties(parent):
+                        frame = Frame.ListProperties;
+                        break;
+                    case "numId" when parent == Frame.ListProperties:
+                        _paragraphProperties[^1] = Properties with { NumberingId = DocxParagraph.Number(reader) };
                         break;
                     case "rPr":
                         frame = parent == Frame.ParagraphProperties ? Frame.MarkProperties : Frame.RunProperties;
@@ -1108,6 +1159,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 case Frame.Paragraph:
                     _paragraphs.Add(default);
+                    _paragraphProperties.Add(null);
                     _paragraphOrTextBox.Add(true);
                     break;
                 case Frame.TextBox:
@@ -1138,6 +1190,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     break;
             }
         }
+
+        private DocxParagraph Properties => _paragraphProperties[^1] ?? DocxParagraph.Plain;
+
+        private bool IsOwnProperties(Frame parent) =>
+            parent == Frame.ParagraphProperties && _frames.Count > 1 && _frames[^2] == Frame.Paragraph;
 
         private void OpenBranch(AlternateBlock block)
         {
@@ -1230,6 +1287,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 case Frame.Paragraph:
                     var mark = _paragraphs[^1];
                     _paragraphs.RemoveAt(_paragraphs.Count - 1);
+                    _paragraphProperties.RemoveAt(_paragraphProperties.Count - 1);
                     _paragraphOrTextBox.RemoveAt(_paragraphOrTextBox.Count - 1);
                     if (mark.Removed || mark.Added)
                         _markedParagraphs--;
@@ -1307,6 +1365,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 StartGroup();
                 return;
             }
+
+            if (shown.R == Emission.Text)
+                listItems?.Write(_shownR.Position.Length, loose ? null : _paragraphProperties[^1]);
 
             _shownR.Write(storyEvent, shown.R, text, loose, MaxOutputChars);
             _shownA.Write(storyEvent, shown.A, text, loose, revision.Shown.Space);

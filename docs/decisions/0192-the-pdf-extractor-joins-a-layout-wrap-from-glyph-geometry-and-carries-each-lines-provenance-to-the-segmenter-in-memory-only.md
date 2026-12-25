@@ -60,7 +60,7 @@ Only a joined seam's `\n` becomes `' '`; every character is kept.
 - **Transport.** `CvExtractionResult.Provenance` is a **non-positional `init` member** defaulting to `None`; only the PDF success branch sets it. A positional parameter would have broken the twelve constructions and a text match in `ScanOnlyExtractionChannelTests`. `IResumeSegmenter` has **one** method, `Segment(rawText, provenance)`. `Segment(string)` exists only on the concrete `HeadingDrivenResumeSegmenter` and delegates with `None`, so a production caller cannot drop provenance by choosing an overload on the port. `ImportResumeCommandHandler` passes `extraction.Provenance`. Inside the segmenter a line is `CvLine(Text, Provenance)`.
 - **Why not a second port method or a sibling return type.** Text and provenance come from one pass; a second method needs a second PdfPig parse (ADR 0045) or hidden state, and a sibling return type breaks every construction and stub (dotnet-architect point 1).
 - **Never persisted, never logged.** The types are CV-derived (ADR 0074 Invariant 3). `ExtractionProvenanceStaysAtImportTests` fails the build when any source file outside three folders (`Application/Resumes/Abstractions`, `Application/Resumes/Commands/ImportResume`, `Infrastructure/Resumes/Parsing`) names `CvTextProvenance` or `CvLineProvenance`, so "never persisted" is structural. The segmenter reads provenance in `EntryBoundaries` (D5 here; rule D of ADR 0193).
-- **A DOCX carries none.** The seam takes a DOCX source later without touching a segmentation rule (OCP, Martin 2017, ch. 8); that is a fact about the seam, not a promise (senior-cto-advisor 2026-11-27, point 2).
+- **A DOCX carries none.** (Replaced by the amendment of 2026-12-25: it carries its list items.) The seam takes a DOCX source later without touching a segmentation rule (OCP, Martin 2017, ch. 8); that is a fact about the seam, not a promise (senior-cto-advisor 2026-11-27, point 2).
 
 ### D5 — #2351: shape on the first segment, fields on the whole line
 
@@ -124,7 +124,7 @@ Rejected: it is the test user's form.
 Corrected (senior-cto-advisor 2026-11-27, point 1): it reads the edge too small on a short page (D2).
 
 ### `w:numPr` provenance in the DOCX reader
-Not built (senior-cto-advisor 2026-11-27, point 2): a second provenance source inside the hardened reader of attacker-controlled input, and inline `w:numPr` misses numbering inherited from a style.
+(Built since: the amendment of 2026-12-25.) Not built (senior-cto-advisor 2026-11-27, point 2): a second provenance source inside the hardened reader of attacker-controlled input, and inline `w:numPr` misses numbering inherited from a style.
 
 ## Consequences
 
@@ -251,3 +251,58 @@ Part of PR 1 of #2365 (`fix/cv-import-proposals`). Infrastructure (`Resumes/Pars
 - **Issues:** #2365, #2249, #2344.
 - **ADRs:** ADR 0074 (its amendment of 2026-11-30, and DX3 and DX4) · ADR 0193 (rule D) · ADR 0195 · ADR 0071.
 - PdfPig 0.1.16, `ContentOrderTextExtractor.IsNewline`, `Letter.TextOrientation` and `Page.Rotation` (links rot).
+
+---
+
+## Amendment 2026-12-25 (#2465) — a Word list item is known to be one: the flag travels beside the line, and the segmenter reads it
+
+**Status:** Accepted 2026-12-25 (main session of epic #2556, on `architect`'s direction of the same day).
+**Replaces:** "A DOCX carries none" under D4, and the alternative "`w:numPr` provenance in the DOCX reader: not built".
+
+### Why
+
+Word draws a list item's bullet or number itself, so the text the reader gives holds neither. A list below a blank line then has nothing that tells it from a job: "Testade betalflöden" over "Byggde testmiljö" was saved as a job with that title at that employer. The same CV exported to PDF reads right, because the export writes the mark as text. This happens today in a Word file whose empty paragraphs carry formatting, since those give blank lines.
+
+### D12 — What a list item is (`DocxListItems`)
+
+- **A paragraph Word draws a mark before.** `w:numPr` with a list number above 0, on the paragraph (Word's bullet and number buttons) or in its paragraph style, through `w:basedOn` (Word's list styles). What the paragraph says goes before its style, and a style before the one it builds on. Number 0 takes the paragraph out of its list. A `w:numPr` without a number inherits it.
+- **Not** a paragraph with an outline level of 0 to 8, of its own or from its style: that is a numbered heading. Not what stands under `w:pPrChange`: those are the properties the paragraph had before a tracked change. Not the style name `ListParagraph` alone.
+- **A numbered list counts like a bulleted one.** Which of them it is, and what the mark looks like, stands in `numbering.xml`, which is not read. No mark and no number is written to the text, so the user's text stays the user's.
+- **A line is a list line when its first character belongs to such a paragraph.** A line after a break inside an item is one; a text box's paragraphs answer for themselves.
+- **`styles.xml` is read last from the shared byte budget**, so it takes nothing from what the personnummer scan reads, and only when a paragraph with text names a style. A part that is missing, damaged or past the budget says nothing: then only what the paragraph itself says counts. A chain of more than 32 styles, or a circle, puts nothing in a list.
+
+### D13 — It travels as provenance (extends D4)
+
+`CvLineProvenance` has a fourth member, `IsListItem`, false for every PDF line. A DOCX with a list item carries one entry per line of `RawText`; one without carries `None`, as before. The reader process writes it as one byte per line. It is still held in memory only, never persisted and never logged. `RawText`, `AuxiliaryText` and `RevisionText` are unchanged, so the personnummer scan reads the same text.
+
+### D14 — How the segmenter reads it (extends ADR 0193 D3 as amended 2026-11-29)
+
+1. **Between blank lines.** In a typed section, a run whose every line is an undated list item continues the entry above it (rule 4), when that entry holds a line that is no list item, or a dated line with other text. So does a list run after such a run. It is read as today when there is no entry above it, when the entry above is itself an undated list, or when every item reads as two header fields ("Testare, Prov AB").
+2. **Above a later header in the same run.** Undated list items that a run opens with, above a line that is no list item, belong to the entry before, under the same condition on that entry. Not when that line is a period, and not when it is a single field directly above a period: the last item can then be the role. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
+3. **As a header's upper line.** A list item cannot be the upper line of a two-line header when the complete header below it is no list item. An employer line directly above the period is still read first (ADR 0193 rule B), so a role written as a list item above its employer keeps its place.
+
+A dated list item is a header, as today. Headings are read before entries, so a heading written as a list item is not touched.
+
+### Known limit
+
+`Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Prov AB`: the undated job written as two list items becomes text in the job above, where it is an entry of its own today. It has the same form as two duties, and the PDF of the same CV already reads that way. Where a boundary has two readings, it is not cut (#2249).
+
+Not changed: text lines written so that every one reads as two header fields; text written without a list below a header that is a list item; free sections, where a blank line is the only boundary.
+
+### Evidence
+
+Measured 2026-12-25 on invented CVs, every layout weighted equally, so these are not shares of real CVs.
+
+| What | Reading |
+|---|---|
+| What is saved, 3 360 layouts (four header forms, ten list forms, six forms of the other sections, blank lines in up to four places) | 1 984 better, 0 worse; false jobs 2 904 to 1 548, lost jobs 1 500 to 1 080, false educations 952 to 0 |
+| 26 hand-written difficult CVs | one reads worse, the known limit |
+| The flag against an oracle, 200 000 generated documents | 211 948 lines judged, 0 wrong |
+| The text and the scan against the reader without the flag, the same documents | identical |
+
+The first two rows were measured with the segmenter's own list-mark reading in place of the flag.
+
+### Alternatives considered
+
+- **Write "• " into the text.** Refused: `RawText` is the user's text, a numbered list would get a mark it does not have, and a heading written as a list item is no longer found. Written before every item it made 220 of 336 layouts with headings in a list worse.
+- **Leave out the blank line above a list, in the reader.** Refused: 274 of 3 360 layouts worse. An education has no description, so the list text under one reached no saved field. It also puts the question of which entry a line belongs to in the extractor.

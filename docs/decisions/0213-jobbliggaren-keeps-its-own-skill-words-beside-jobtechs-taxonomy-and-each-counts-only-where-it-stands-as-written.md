@@ -126,9 +126,10 @@ Measured on 2026-12-25 with the product's extractor over all 45,837 published ad
 
 **CV and ad**
 
-- What a CV text gives, an ad with the same text gives too, with one exception. A CV item that is nothing but the word counts
-  in any case, so the item "excel" gives MS Excel, while an ad that writes "excel" does not. An item that is only a name is
-  no verb.
+- What a CV text gives, an ad with the same text gives too, with one exception. An item of the Skills section that is
+  nothing but the word counts in any case, so the item "excel" gives MS Excel, while an ad that writes "excel" does not. An
+  item of a skills list that is only a name is no verb. The rest of a CV is running text, and there the rule holds in full:
+  "react" between two commas of a sentence gives nothing.
 - A CV whose Skills section now gives one skill no longer gets proposals from the rest of its text. ADR 0210 intends that.
 
 **What is already stored**

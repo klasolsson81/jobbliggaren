@@ -58,7 +58,9 @@ Node 18+ and no npm dependency. A run reads every published ad from JobTech's op
 - `--additions <file>` reads another additions file, for trying a change before it is made.
 
 **Ads hold the names and contact details of recruiters.** The windows are for reading in the console. Do not
-save them to a file or paste them into an issue or a pull request.
+save them to a file or paste them into an issue or a pull request. The tool hides addresses and words with two
+digits or more, but not names. A console that an AI session reads is sent to its provider, so print windows
+there only for a word that has to be judged.
 
 Fill in `measured` for a surface: `ads` is the count, `read` is how many windows you read and `right` is how many
 meant the concept. Count a hit you are unsure of as wrong. When every surface has been measured in the same

@@ -94,6 +94,10 @@ public class SkillResolverReserveTests
     [InlineData("Skrev till anna@foretag .net om lagret", new string[0])]
     [InlineData("excel anna@exempel.se", new string[0])]
     [InlineData("Excel anna@exempel.se", new[] { "MS Excel" })]
+    // A lone word between two commas is an item of its own, and it is still a word of the sentence.
+    [InlineData("Able to plan, react, and excel under pressure", new string[0])]
+    [InlineData("Flexible, agile, reliable", new string[0])]
+    [InlineData("Byggde i React, Excel, Agile, kubernetes", new[] { "Agila arbetsmetoder", "Kubernetes", "MS Excel", "React" })]
     public void AnAddition_CountsWhereItStandsAsWritten(string line, string[] expected) =>
         Labels(line).ShouldBe(expected);
 

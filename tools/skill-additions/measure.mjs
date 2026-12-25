@@ -159,7 +159,9 @@ function textOf(ad) {
   return ad.removed === true || !headline || !description ? null : `${headline}\n${description}`;
 }
 
-const hide = (word) => (/@|:\/\/|www\./i.test(word) || (word.match(/\d/g) ?? []).length >= 5 ? '[...]' : word);
+// An address, or a word with two digits or more: a phone number is often written in groups of two or three.
+const hide = (word) =>
+  /@|\(at\)|:\/\/|www\./i.test(word) || (word.match(/\d/g) ?? []).length >= 2 ? '[...]' : word;
 
 function windowOf(text, [start, end]) {
   const words = (s) => s.split(/\s+/).filter(Boolean);

@@ -63,8 +63,10 @@ internal sealed class SkillResolver(SkillTaxonomyIndex index) : ISkillResolver
         if (text.Length < 2)
             return [];
 
+        // An item that is a label resolves to that label alone. A surface of our own additions must also stand
+        // there as written (ADR 0213): "react" and "excel" between two commas of a sentence are English verbs.
         if (index.IsLabel(text))
-            return index.ResolveForms(text);
+            return index.ResolveForms(text).Where(form => form.AsWritten?.StandsIn(text) ?? true);
 
         // In a running text a label of several lexemes is matched by its stems, and a label of one only where
         // it stands as written. "C#", "C++" and "C" share the lexeme "c", and "Modul 2" holds both lexemes of

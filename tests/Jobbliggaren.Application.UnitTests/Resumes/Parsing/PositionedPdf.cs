@@ -92,7 +92,7 @@ internal sealed class PositionedPdf
         var escaped = new StringBuilder();
         foreach (var c in text)
         {
-            var code = c switch { '•' => 0x95, '–' => 0x96, '—' => 0x97, _ => c };
+            var code = c switch { '“' => 0x93, '”' => 0x94, '•' => 0x95, '–' => 0x96, '—' => 0x97, _ => c };
             if (code > 0xFF)
                 throw new ArgumentException($"U+{(int)c:X4} is not in the builder's part of WinAnsi.", nameof(text));
 

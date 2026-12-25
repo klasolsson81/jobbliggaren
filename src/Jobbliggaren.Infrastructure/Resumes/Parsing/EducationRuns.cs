@@ -197,5 +197,10 @@ internal static class EducationRuns
         && !line.IsListItem
         && !CarriesDate(line.Text)
         && CvLineShapes.EndsInSentenceMark(line.Text.Trim())
+        && !IsAbbreviation(line.Text)
         && EntryBoundaries.IsProseLine(line.Text);
+
+    // "Fil. kand.", "Tekn. lic.": every word ends in a full stop, so the line is a degree and no sentence.
+    private static bool IsAbbreviation(string line) =>
+        line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word => word.EndsWith('.'));
 }

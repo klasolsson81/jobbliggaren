@@ -252,6 +252,87 @@ Part of PR 1 of #2365 (`fix/cv-import-proposals`). Infrastructure (`Resumes/Pars
 - **ADRs:** ADR 0074 (its amendment of 2026-11-30, and DX3 and DX4) · ADR 0193 (rule D) · ADR 0195 · ADR 0071.
 - PdfPig 0.1.16, `ContentOrderTextExtractor.IsNewline`, `Letter.TextOrientation` and `Page.Rotation` (links rot).
 
+## Amendment 2026-12-25 — a wrap before a capital, a digit or punctuation is joined where the page says the line goes on (#2349)
+
+> **Provenance.** Written by the session that built it. Additive: D3's list of conditions and the first two *Residuals* are narrowed by D12–D15 and stay as they were written. Every measurement was made on 2026-12-25 with PdfPig 0.1.16 on invented CVs. No exported PDF is in the repository, because its metadata can name an author; the tests rebuild the measured geometry.
+
+### Why
+
+D3 (b) joins only before a lower-case letter, so "… från ungefär" / "40 till 12 per månad." was two scoring units, and A1 counted the digits on a fragment. D2's condition, that the next word did not fit, cannot carry the join alone. In twenty invented markerless lines printed at thirty widths, 114 of 473 authored line ends (24 %) did not fit the next line's first word either. So the wrap still has to have positive evidence, and there are now three more kinds of it.
+
+### What the exporters write
+
+| Exporter | List markers | Marked content |
+|---|---|---|
+| Chrome 159, `--print-to-pdf` (tagged by default) | `disc`, `circle` and `square` are painted paths, one per item, filled or stroked, in the letters' own coordinates; a number or a string marker is letters | One element per text node: the wrapped lines of one `li` or `p` share it; `<br>`, `<div>`, a flex cell and a bold run each start another; a line end under `white-space: pre-line` or `pre-wrap` does not |
+| Chromium 159 through Playwright's `page.pdf()` (untagged by default) | The same paths | None |
+| Word 16 (Microsoft 365), PDF export, tagged by default | Letters: level 1 `•`, level 2 the letter `o` in Courier New, level 3 `▪` | One element per paragraph run: wrapped lines share it, and so do lines parted by Shift+Enter |
+| Word 16, exported without tags | The same letters | None |
+
+Chrome's marker at 8, 9, 10, 10.5, 11 and 12 pt is 0.27–0.33 of the type size each way, its middle 0.23–0.30 above the baseline, and its gap to the text 7.5–8.25 pt at every size, so 0.69–0.94 of the type size. With `list-style-position: inside` the gap is 1.07. A CSS timeline dot of 8 px was 0.55 wide. Word's letter `o` stood 11.4 pt from its text, against a word space of about 2.5 pt.
+
+### D12 (new) — A row of fields never runs on
+
+A line that ends in a date (`DatePatterns.StripTrailingDate`), or that holds a gap wider than its own point size after its marker, is fields set beside each other. Three or more gaps of which the widest is at most twice the narrowest are justified text, not fields. A right-aligned date or town ends at the document's edge, so D2 holds for it whatever follows. D3 (a) and the evidence of D13–D15 therefore refuse such a line. D3 (a) had this defect before: a `•`-led timeline header with a right-aligned date was fused with the line under it. D3 (b) is unchanged.
+
+### D13 (new) — A marker drawn beside a line opens an item, as a written one does
+
+`PdfPageLines.WithDrawnMarkers` marks a line when a painted, non-clipping path stands beside it: at most the line's point size each way, neither side more than twice the other, its middle between the baseline and half a point size above it (a dot centred beside a wrapped item is no marker of the second line), and its right edge less than two point sizes left of the text. The two limits are relative to the line and hold the measured markers with a margin; they are not fitted to them. The page must be upright (D7 (b)).
+
+- The next line opens an item when it has such a marker, so it is never joined, a lower-case one included.
+- A drawn item's text indent is the line's own left. A wrap at that indent continues the item whatever it opens with, unless the two lines differ in point size, the next line opens or ends with a date range, or the PDF tags the two ends as different elements.
+- A list number (`1.`) with a hanging indent is a marker of its own line under the same conditions as a drawn one, because it also leads a numbered header.
+- Word's letter `o` is a marker when the gap after it is wider than two of the line's word spaces. It is known only to the join: `o` is also a Swedish word, and `CvLineShapes`' marker set is read without geometry.
+
+### D14 (new) — Two lines in one marked-content element are one line, where the document never breaks a line inside an element
+
+`PdfPageLines.WithElements` gives each line the innermost element with a marked-content identifier that holds its first letter, and the one that holds its last. When the seam's two ends share one, the wrap is joined, after a terminator too.
+
+An authored line end inside an element is the second reading, and the document itself is asked whether it has any (`PdfLineJoiner.BreaksLinesInsideAnElement`). If the next line's first word would have fitted before the element's own widest line end, that line end is authored for certain, because the element's widest line cannot pass its column's edge. One such line end anywhere, and no element is evidence in that document.
+
+**Two lines alone over their period are not joined by D13's drawn marker or by D14.** An employer above its role above the period (#2420) has that shape, and a long employer line leaves no room for the role. Joined, the role was read as part of the employer. The refusal asks that the period stands alone on the third line, at the left edge the first two share. A bullet's last line above the next entry's period does not have it, because the bullet's text is indented.
+
+### D15 (new) — A line whose own text is unfinished goes on
+
+The line ends in a comma, holds an open parenthesis, or ends in a word of `pdf-unfinished-line-endings.v1.json` (version 1, Swedish and English, matched whole and in lower case); the next line starts at the same left or at the item's text indent, in the same point size, and is not dated.
+
+Of the 264 wraps before a capital or a digit in the sweep above, a comma covered 31 and the listed words 64 ("och", "samt", "hos", "and", "the"), and no authored line end was joined. "ungefär" is on the list from the wrap #2349 was filed for. A preposition ended another 97, but those are also verb particles that properly end a line ("hjälpte till", "satte på"), so they are left out. A word joins the list when a measurement shows it at such a line end, not because it belongs to the same class.
+
+### D16 (new) — Neither reading can cost the measurement
+
+The shapes and the elements are read after the lines are aligned, each behind its own catch: a failure leaves the measured lines as they were, and D3 joins as before. Both run in the reader process under its limits (`PdfReaderLimits`). A page whose candidate shapes times its lines pass 1,000,000 is read without drawn markers. The walk over nested elements keeps its own stack. Nothing new crosses to the host: `CvLineProvenance` and `PdfReaderAnswer` are unchanged.
+
+### Personnummer
+
+The scan reads the joined text and never reads across a line end (ADR 0134). D12 and D13 refuse some seams D3 (a) joined, and a number the layout split there would no longer be found. So such a seam, at the text indent of an item with a written marker, is joined before any refusal when the two lines together hold a personnummer that neither holds alone, by the scanner's own date and checksum test. A number the layout split in prose is not found, as before: joining it would be the line-break bridge ADR 0134 refuses.
+
+Replacing a line end with a space cannot hide a candidate the scan found on either line, and can reveal a number the layout had split. `PdfLineJoinerTests.ReplacingALineEndWithASpace_NeverHidesAPersonnummerCandidate` holds it over every written form the scanner reads.
+
+### Residuals
+
+- **A markerless, untagged line that breaks between two finished words before a capital or a digit stays split.** Nothing on the page tells it from two authored lines. This is the limit of #2349, in prose and in lists.
+- **In a document whose only authored line ends inside elements all lie within one word of the edge, D14 joins them.**
+- **A document that shows one authored line end inside an element gets nothing from D14,** its true wraps included. Two columns set with CSS `columns` read as such a document.
+- **A column narrower than the document's widest line still never joins** (D2), tagged or not.
+- **A wrapped line that returns to its marker's left** (`list-style-position: inside`) is not at the text indent, so an untagged one stays split before a capital.
+- **In a tagged PDF, a wrap in a drawn item that falls exactly where a bold run starts or ends** joins two elements, so before a capital it stays split.
+- **A wrapped one-line text directly over a period at its own left edge stays split,** before a capital or a digit, unless its own words are unfinished (D15).
+- **A bullet line that ends in a year is not continued at its text indent before a capital or a digit** (D12). Before a lower-case letter it still is.
+- **A tail that opens with a dash, a hyphen, an asterisk or a middle dot before a space stays split,** whatever evidence the line has. So does any other glyph of `CvLineShapes`' marker set. It has the shape of a new item, so a Swedish sentence dash that lands first on the new line is not joined.
+- **A tail that is a year alone, or that opens or ends with a date range, stays split** beside a drawn marker or a list number, in a shared element and after unfinished text (`IsDated`). An entry's date line has that shape. Under a written marker (`•`) such a tail is joined at the text indent, unless D12 refuses the line above it.
+- **Two items in a list with neither markers nor tags are joined when the first ends in a comma and the second's first word would not have fitted after it** (D15). An open parenthesis or a listed word at the end does the same. None of the sweep's 114 authored line ends that did not fit was of this kind, so its 0 joined line ends do not rule it out.
+- **An untagged header with a drawn dot, no date and no tab, that ends within one word of the edge, joins an undated line under it at the same left.**
+- **Word's `o` is still text to every reader after the join:** the segmenter does not see a list item, and the review reads `o` as the bullet's first word. A drawn marker is not told to the segmenter either.
+- **Not measured:** Google Docs beyond the first list level (2026-11-27), LibreOffice, Canva, Safari and Firefox. An exporter that neither tags nor draws a marker as above reads as before.
+- **CVs already imported keep their text.** Only a new upload is read this way.
+
+### Alternatives considered
+
+- **"Did not fit" alone.** Rejected on the measurement above.
+- **The document's own line spacing as evidence.** Not built. It needs a vertical threshold, and it is inert where a list sets its items as tightly as its lines.
+- **`o` in the shared marker set.** Rejected: that set is read without geometry, and every line that starts with the word "o" would be a bullet.
+- **Trusting a shared element always.** Rejected: Word's Shift+Enter and `pre-line` break lines inside one.
+
 ---
 
 ## Amendment 2026-12-25 (#2465) — a Word list item is known to be one: the flag travels beside the line, and the segmenter reads it
@@ -263,7 +344,7 @@ Part of PR 1 of #2365 (`fix/cv-import-proposals`). Infrastructure (`Resumes/Pars
 
 Word draws a list item's bullet or number itself, so the text the reader gives holds neither. A list below a blank line then has nothing that tells it from a job: "Testade betalflöden" over "Byggde testmiljö" was saved as a job with that title at that employer. The same CV exported to PDF reads right, because the export writes the mark as text. This happens today in a Word file whose empty paragraphs carry formatting, since those give blank lines.
 
-### D12 — What a list item is (`DocxListItems`)
+### D17 — What a list item is (`DocxListItems`)
 
 - **A paragraph Word draws a mark before.** `w:numPr` with a list number above 0, on the paragraph (Word's bullet and number buttons) or in its paragraph style, through `w:basedOn` (Word's list styles). What the paragraph says goes before its style, and a style before the one it builds on. Number 0 takes the paragraph out of its list. A `w:numPr` without a number inherits it.
 - **Not** a paragraph with an outline level of 0 to 8, of its own or from its style: that is a numbered heading. Not what stands under `w:pPrChange`: those are the properties the paragraph had before a tracked change. Not the style name `ListParagraph` alone.
@@ -271,14 +352,14 @@ Word draws a list item's bullet or number itself, so the text the reader gives h
 - **A line is a list line when its first character belongs to such a paragraph.** A line after a break inside an item is one; a text box's paragraphs answer for themselves.
 - **`styles.xml` is read last from the shared byte budget**, so it takes nothing from what the personnummer scan reads, and only when a paragraph with text names a style. A part that is missing, damaged or past the budget says nothing: then only what the paragraph itself says counts. A chain of more than 32 styles, or a circle, puts nothing in a list. A style name longer than 253 characters, the most Word allows, is read as no style, so the time to read the file does not grow with the length of a name.
 
-### D13 — It travels as provenance (extends D4)
+### D18 — It travels as provenance (extends D4)
 
 `CvLineProvenance` has a fourth member, `IsListItem`, false for every PDF line. A DOCX with a list item carries one entry per line of `RawText`; one without carries `None`, as before. The reader process writes it as one byte per line. It is still held in memory only, never persisted and never logged. `RawText`, `AuxiliaryText` and `RevisionText` are unchanged, so the personnummer scan reads the same text.
 
-### D14 — How the segmenter reads it (extends ADR 0193 D3 as amended 2026-11-29)
+### D19 — How the segmenter reads it (extends ADR 0193 D3 as amended 2026-11-29)
 
 1. **Between blank lines.** In a typed section, a run of undated list items continues the entry above it (rule 4). The run may also hold the label or the sentences the items stand under. The entry above has to hold a line that is no list item, or a dated line and a line with other text. The run is read as before when every item in it reads as an entry: two header fields, the second with a capital letter ("Testare, Prov AB").
-2. **Above a later header in the same run.** Undated list items directly above a line that is no list item, and that can open an entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. A sentence cannot open an entry. Neither can a period, nor a single field directly above a period: the last item can then be the role. A period can open one in a section whose first entry is written with its period above its header. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
+2. **Above a later header in the same run.** Undated list items directly above a line that is no list item, and that can open an entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. A sentence cannot open an entry. Neither can a period, nor a single field directly above a period: the last item can then be the role. A period can open one in a section whose first entry is written with its period above its header. An item directly below a period that opens its run is left as it is: it is the entry's header line (`EntryHeader`), and as text it would be in no field. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
 3. **As a header's line.** An item read as text by 1 or 2 is not taken as a header's role, employer or upper line.
 4. **In an education.** ADR 0194's reading of an education asks whether a line is a list item. A mark that Word draws answers that question as a mark in the text does. A list item that is only a period is the period of the education it stands in. When the mark is in the text, it has to stand directly below the degree.
 

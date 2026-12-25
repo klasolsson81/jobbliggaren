@@ -48,16 +48,10 @@ describe("JobAdListSkeleton", () => {
     expect(container.querySelectorAll(".jp-job-skeleton")).toHaveLength(6);
   });
 
-  it("renders the toolbar row with visible status text and a sort placeholder", () => {
+  it("puts the sentence in the count's place, and the rows in the list's", () => {
     const { container } = render(<JobAdListSkeleton />);
-    // M1: toolbaren ligger innanför Suspense-gränsen — raden måste finnas
-    // i skeleton:en så resultat-ytan inte hoppar när data landar.
-    const toolbar = container.querySelector(".jp-results-toolbar");
-    expect(toolbar).not.toBeNull();
-    // Vänster slot: synlig "Söker…"-text där träffräknaren landar.
-    expect(toolbar?.querySelector(".jp-skeleton__status-text")).not.toBeNull();
-    // Höger slot: sort-platshållare som speglar select:ens mått.
-    expect(toolbar?.querySelector(".jp-skeleton--sort")).not.toBeNull();
+    expect(container.querySelector(".jp-results-count > p")).toHaveTextContent("Söker bland annonser…");
+    expect(container.querySelector(".jp-results__list .jp-job-skeleton")).not.toBeNull();
   });
 
   it("hides only the decorative skeleton blocks from assistive tech", () => {
@@ -67,15 +61,7 @@ describe("JobAdListSkeleton", () => {
       "aria-hidden",
       "true"
     );
-    // Sort-platshållaren är rent dekorativ.
-    expect(container.querySelector(".jp-skeleton--sort")).toHaveAttribute(
-      "aria-hidden",
-      "true"
-    );
-    // Toolbaren själv är INTE aria-hidden — den bär den synliga "Söker…"-texten,
-    // som är vanligt innehåll och ska nå en skärmläsare som sådant.
-    expect(container.querySelector(".jp-results-toolbar")).not.toHaveAttribute(
-      "aria-hidden"
-    );
+    // The visible sentence is ordinary content.
+    expect(screen.getByText("Söker bland annonser…").closest("[aria-hidden]")).toBeNull();
   });
 });

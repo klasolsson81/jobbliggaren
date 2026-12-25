@@ -186,6 +186,33 @@ public class AutoPromoteDescriptionRemainderTests
         saved.Sections.ShouldBeEmpty();
     }
 
+    // #2358, a known limit (ADR 0194, amendment of 2026-12-25): the jobs' rule holds for an education too.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Save_AnEducationLineOverBothCaps_SavesTheCvWithoutItAndWhatFollowsIt(bool blankAboveTheLongLine)
+    {
+        string[] gap = blankAboveTheLongLine ? [""] : [];
+        var text = string.Join('\n', [
+            "Testa Testsson", "testa@example.com", "", Experience, "", .. JobTwo, "",
+            "Utbildning", "", "Civilingenjör — Exempeluniversitetet", "2012 – 2017",
+            .. gap, Line('a', 2_001), "", "Utbytesår i Exempelstad."]);
+        var result = _sut.Segment(text);
+        var parsed = ParsedResume.Create(
+            Domain.JobSeekers.JobSeekerId.New(), "cv.docx",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            result.DetectedLanguage, result.Content, text, result.Confidence, PersonnummerScanOutcome.None, [],
+            FakeDateTimeProvider.Default).Value;
+
+        var saved = AutoPromoteGate.Evaluate(parsed, "CV", parsed.JobSeekerId, FakeDateTimeProvider.Default)
+            .ShouldBeOfType<AutoPromoteGateVerdict.Promotable>().Resume.MasterVersion.Content;
+
+        var education = saved.Educations.ShouldHaveSingleItem();
+        education.Institution.ShouldBe("Exempeluniversitetet");
+        education.Description.ShouldBeNull();
+        saved.Sections.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Save_ADescriptionWithinTheCap_MovesNothing()
     {

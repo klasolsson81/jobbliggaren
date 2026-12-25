@@ -101,12 +101,12 @@ test("a signed-in visitor who clicks the link on another site lands on /jobb wit
 
 test("the list's order travels to /jobb, and its page does not", async ({ page, context }) => {
   await signIn(context);
-  await clickFromElsewhere(page, "/junior?sortBy=ExpiresAtAsc&page=2&fbclid=IwAR0abc");
+  await clickFromElsewhere(page, "/junior?sortBy=ExpiresAtAsc&sida=2&fbclid=IwAR0abc");
 
   await page.waitForURL(`${APP_ORIGIN}/jobb?junior=on&sortBy=ExpiresAtAsc`);
   expect(hops().map((hop) => hop.path)).toEqual([
-    "/junior?sortBy=ExpiresAtAsc&page=2&fbclid=IwAR0abc",
-    "/junior?sortBy=ExpiresAtAsc&page=2&vidare=1",
+    "/junior?sortBy=ExpiresAtAsc&sida=2&fbclid=IwAR0abc",
+    "/junior?sortBy=ExpiresAtAsc&sida=2&vidare=1",
     "/jobb?junior=on&sortBy=ExpiresAtAsc",
   ]);
 });

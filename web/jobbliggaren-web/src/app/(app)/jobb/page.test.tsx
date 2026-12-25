@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { use } from "react";
+import { act, render, screen } from "@testing-library/react";
 import { createTranslator } from "next-intl";
 import svPages from "../../../../messages/sv/pages.json";
 import { JobAdList } from "@/components/job-ads/job-ad-list";
@@ -141,14 +142,20 @@ vi.mock("@/components/job-ads/jobb-quick-links", () => ({
 // The async-RSC seam described above. `ads` is set per test; `resultsProps` is what the page passed.
 let ads: JobAdDto[] = [];
 let resultsProps: Record<string, unknown> | null = null;
+// #2271 — the wait for the list, while a test holds one.
+let loading: Promise<void> | null = null;
+// The sort select's Server Action, which no test here reaches.
+vi.mock("@/lib/actions/recent-searches", () => ({ captureRecentSearchAction: vi.fn() }));
 vi.mock("@/components/job-ads/jobb-results", async () => {
   const { ReportSearchStorability } = await import("@/components/job-ads/search-storability");
   return {
     JobbResults: (props: Record<string, unknown>) => {
       resultsProps = props;
+      if (loading !== null) use(loading);
       return (
         <>
           <ReportSearchStorability search={probeSearch()} storable />
+          <div className="jp-results-count">2 träffar</div>
           <JobAdList jobAds={ads} />
         </>
       );
@@ -342,6 +349,43 @@ describe("/jobb — the page mounts the live region itself", () => {
     // Empty at first paint is the half ARIA22 actually requires; a region that arrives holding
     // its sentence is the defect #1505 was filed for.
     expect(live).toHaveTextContent("");
+  });
+});
+
+// #2271 — a search replaces the count and the list. The sort select used to go with them, and the focus in it.
+describe("/jobb — what a search leaves standing", () => {
+  it("keeps the sort select, and the focus in it, while a search loads its list and when it lands", async () => {
+    ads = [sampleAd("a1", "Backend-utvecklare")];
+    const { rerender } = await renderPage();
+    const sort = screen.getByLabelText("Sortera");
+    sort.focus();
+
+    let land = () => {};
+    loading = new Promise<void>((resolve) => {
+      land = resolve;
+    });
+    const search = await JobbPage({ searchParams: Promise.resolve({ sortBy: "ExpiresAtAsc" }) });
+    // React does not come back to a boundary that suspended in a synchronous act, which `rerender` alone is.
+    await act(async () => rerender(search));
+    const container = document.body;
+    expect(screen.getByLabelText("Sortera")).toBe(sort);
+    expect(container.querySelector(".jp-job-skeleton")).not.toBeNull();
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("Söker bland annonser…");
+
+    await act(async () => land());
+    loading = null;
+
+    expect(container.querySelector(".jp-job-skeleton")).toBeNull();
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("2 träffar");
+    expect(screen.getByLabelText("Sortera")).toBe(sort);
+    expect(sort).toHaveFocus();
+  });
+
+  it("asks for a page number the API can count to, whatever the address says", async () => {
+    await renderPage({ page: "99999999999" });
+    const page = resultsProps?.page as number;
+    expect(page).toBeGreaterThan(1_000_000);
+    expect(page * 100).toBeLessThanOrEqual(2 ** 31 - 1);
   });
 });
 
@@ -539,9 +583,8 @@ describe("/jobb — the chip panel", () => {
     expect(heroFiltersProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
   });
 
-  it("hands the results the matching flags it derived once", async () => {
+  it("hands the results the matching flag it derived once", async () => {
     await renderPage({ matchning: "off" });
-    expect(resultsProps).toHaveProperty("hasStatedDesiredOccupation", true);
     expect(resultsProps).toHaveProperty("matchActive", false);
   });
 });

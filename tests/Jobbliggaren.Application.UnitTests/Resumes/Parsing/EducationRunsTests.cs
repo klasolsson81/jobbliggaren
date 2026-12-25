@@ -134,6 +134,16 @@ public class EducationRunsTests
         Kept(content).ShouldBe([string.Join("|", sentences)]);
     }
 
+    [Fact]
+    public void Segment_AbbreviatedDegreeAboveItsSubjectAndSchool_StaysTheDegree()
+    {
+        // Every word ends in a full stop, so the line is a degree and no sentence.
+        var content = Read(["Fil. kand.", "Historia", "Exempeluniversitetet", "2012 – 2017"]);
+
+        content.Education.ShouldHaveSingleItem().Degree.ShouldBe("Fil. kand.");
+        content.Sections.ShouldBeEmpty();
+    }
+
     // ── A line that reads as an education is never another's description ───────────
 
     [Fact]
@@ -276,13 +286,14 @@ public class EducationRunsTests
     [InlineData("Civilingenjör")]
     [InlineData("• Civilingenjör")]
     [InlineData("Civilingenjör, 2017")]
+    [InlineData("Fil. kand.")]
     public void Segment_ListUnderAnythingButASentence_IsNotSplit(string above)
     {
         var content = Read([
             above, "• Utbytesår, Exempelhögskolan Syd, 2014 – 2015",
             "• Sommarkurs, Exempelhögskolan Nord, 2013 – 2014"]);
 
-        content.Education.ShouldHaveSingleItem().Degree.ShouldBe("Civilingenjör");
+        content.Education.ShouldHaveSingleItem().Degree.ShouldBe(above.TrimStart('•', ' ').Split(',')[0]);
     }
 
     [Fact]

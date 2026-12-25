@@ -210,6 +210,32 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeTrue();
     }
 
+    // #2358 — a line too long for any field is left out of the saved CV (ADR 0194, known limits). The CV is
+    // saved all the same, and the original that holds the line is kept.
+    [Fact]
+    public async Task POST_import_docx_with_an_education_line_over_the_cap_saves_the_cv_and_keeps_the_original()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var docx = CvDocxFixtures.BuildDocx(
+            "Testa Testsson", "testa@example.com", "070-123 45 67", "Profil", "Testledare med vana av stora system.",
+            "Arbetslivserfarenhet", "Testledare — Kund Ett AB", "2020 – 2023", "Ledde testarbetet.",
+            "Utbildning", "Civilingenjör — Exempeluniversitetet", "2012 – 2017",
+            "R" + new string('a', 2_100) + ".", "Utbytesår i Exempelstad.", "Kompetenser", "C#, PostgreSQL");
+        using var form = FileForm(docx, "cv.docx", DocxContentType);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        (await OriginalFileCapturedAsync(json.GetProperty("parsedResumeId").GetString()!, ct)).ShouldBeTrue();
+
+        var saved = await _client.GetStringAsync($"/api/v1/resumes/{json.GetProperty("resumeId").GetString()}", ct);
+        saved.ShouldContain("Exempeluniversitetet");
+        saved.ShouldNotContain("Exempelstad");
+        saved.ShouldNotContain("Raaaa");
+    }
+
     // #1741 — Word writes Shift+Enter as <w:br/> and a tab as <w:tab/> inside the run. The
     // personnummer is followed by a phone number.
     [Theory]

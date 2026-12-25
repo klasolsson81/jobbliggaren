@@ -380,4 +380,4 @@ D3 says "An education has no description, so under Utbildning they are routed wi
 
 ## Amendment 2026-12-25 (#2465) — a Word list item is evidence in D3; see ADR 0192
 
-A DOCX line now says whether Word holds it as a list item. How D3's rule 4 and the reading of a two-line header use it is decided in ADR 0192, amendment of 2026-12-25, D14.
+A DOCX line now says whether Word holds it as a list item. How D3's rule 4 and the reading of a two-line header use it is decided in ADR 0192, amendment of 2026-12-25 (#2465), D19.

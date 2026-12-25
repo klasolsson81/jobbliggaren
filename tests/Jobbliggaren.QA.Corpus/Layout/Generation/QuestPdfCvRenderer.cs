@@ -469,6 +469,13 @@ internal static class QuestPdfCvRenderer
     internal static byte[] MixedHeaderLayoutsIndentedList(CvModel m) =>
         MixedHeaderLayouts(m, item => (item.TrimEnd('.'), ListIndentPoints));
 
+    /// <summary>
+    /// <see cref="MixedHeaderLayoutsIndentedList"/> with a marker drawn beside each list item, as Chrome
+    /// prints an HTML list (measured 2026-12-25, #2349): a filled shape, no glyph in the text layer.
+    /// </summary>
+    internal static byte[] MixedHeaderLayoutsDrawnMarkerList(CvModel m) =>
+        MixedHeaderLayouts(m, item => (item.TrimEnd('.'), ListIndentPoints), drawnMarker: true);
+
     /// <summary>The glyph-led twin of <see cref="MixedHeaderLayoutsIndentedList"/>: the same header
     /// layouts, with each list item led by a bullet glyph at the margin instead of indented.</summary>
     internal static byte[] MixedHeaderLayoutsGlyphList(CvModel m) =>
@@ -480,7 +487,12 @@ internal static class QuestPdfCvRenderer
 
     private const float ListIndentPoints = 18f;
 
-    private static byte[] MixedHeaderLayouts(CvModel m, Func<string, (string Text, float Indent)> item) =>
+    // Chrome's marker at 10 pt: 3 pt wide, 8.25 pt left of the text.
+    private const float MarkerPoints = 3f;
+    private const float MarkerGapPoints = 8.25f;
+
+    private static byte[] MixedHeaderLayouts(
+        CvModel m, Func<string, (string Text, float Indent)> item, bool drawnMarker = false) =>
         Render(page => page.Content().Column(col =>
         {
             Identity(col, m);
@@ -501,7 +513,18 @@ internal static class QuestPdfCvRenderer
 
                 col.Item().Text(e.Period);
                 var (text, indent) = item(e.Bullet);
-                col.Item().PaddingLeft(indent).Text(text);
+                if (!drawnMarker)
+                {
+                    col.Item().PaddingLeft(indent).Text(text);
+                    continue;
+                }
+
+                col.Item().PaddingLeft(indent).Layers(layers =>
+                {
+                    layers.Layer().OffsetX(-MarkerGapPoints - MarkerPoints).OffsetY(MarkerPoints + 1)
+                        .Width(MarkerPoints).Height(MarkerPoints).Background(Colors.Black);
+                    layers.PrimaryLayer().Text(text);
+                });
             }
 
             Education(col, m);

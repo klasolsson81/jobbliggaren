@@ -1,9 +1,21 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { renderToString } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import messages from "../../../../messages/sv";
+import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
+import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
+import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
+import { RecentSearchesHeroChip } from "@/components/recent-searches/recent-searches-hero-chip";
+import { SavedJobAdsHeroChip } from "@/components/saved-job-ads/saved-job-ads-hero-chip";
+import { JobbPage } from "@/test/jobb-page";
 import Loading from "./loading";
+
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
+vi.mock("@/lib/actions/recent-searches", () => ({ captureRecentSearchAction: vi.fn() }));
 
 /**
  * #1505 — the CALL SITE of the live region on the route-level loading path.
@@ -111,5 +123,49 @@ describe("/jobb loading.tsx — the quick-link row is reserved under the line", 
     expect(reserve).not.toBeNull();
     expect(lede?.nextElementSibling).toBe(reserve);
     expect(reserve?.closest('[aria-hidden="true"]')).not.toBeNull();
+  });
+});
+
+// #2271 — the heights are the browser's to measure (tests/job-modal/jobb-loading.spec.ts). This pins what makes them
+// agree: the real parts' classes around the real parts' texts, and no height written by hand.
+describe("/jobb loading.tsx — drawn from the page's own classes and texts", () => {
+  // The real controls, as page.tsx has them for a stated occupation and no filters. One added, removed or renamed there
+  // and not here is a jump when the page arrives.
+  it.each([".jp-hero-chip", ".jp-hero-pill", ".jp-togglerow", ".jp-hero__searchlabels", ".jp-hero__searchhelp", ".jp-sortfield__label"])(
+    "draws each %s of the page, with its text",
+    (selector) => {
+      const texts = (container: HTMLElement) => [...container.querySelectorAll(selector)].map((el) => el.textContent);
+      const real = render(
+        <JobbPage>
+          <RecentSearchesHeroChip items={[]} />
+          <SavedJobAdsHeroChip items={[]} />
+          <JobbHeroSearch taxonomy={null} parents={{}} />
+          <JobbHeroFilters taxonomy={null} hasStatedDesiredOccupation hasSeeker parents={{}} />
+          <JobbResultsToolbar hasStatedDesiredOccupation matchActive>
+            <div />
+          </JobbResultsToolbar>
+        </JobbPage>,
+      );
+      const drawn = texts(render(<Loading />).container);
+      expect(drawn).not.toEqual([]);
+      expect(drawn).toEqual(texts(real.container));
+    },
+  );
+
+  it("has no height written by hand, and the results' heading as the page has it", () => {
+    const { container } = render(<Loading />);
+    expect(container.innerHTML).not.toMatch(/\bh-(\d|\[)/);
+    expect(container.querySelector(".jp-h2")).toHaveTextContent("Lediga jobb");
+    expect(container.querySelector(".jp-hero__searchrow .jp-hero__input")).not.toBeNull();
+    expect(container.querySelector(".jp-results .jp-sortfield__select")).not.toBeNull();
+  });
+
+  it("offers nothing to press or tab to", () => {
+    const { container } = render(<Loading />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // Only the page heads its results; two headings with one name would come and go.
+    expect(screen.queryByRole("heading")).toBeNull();
+    for (const control of container.querySelectorAll("button, input, select, a")) expect(control).toBeDisabled();
   });
 });

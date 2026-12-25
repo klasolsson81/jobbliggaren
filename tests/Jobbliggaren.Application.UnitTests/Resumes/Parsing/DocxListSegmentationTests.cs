@@ -8,7 +8,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// #2465, ADR 0192 D14: a Word list below a blank line is the text of the job above it, and one above a header is not
+/// #2465, ADR 0192 D19: a Word list below a blank line is the text of the job above it, and one above a header is not
 /// that header's. In a body, '*' opens a list item and an empty line is a paragraph that gives a blank line.
 /// </summary>
 public class DocxListSegmentationTests
@@ -117,6 +117,15 @@ public class DocxListSegmentationTests
             .ShouldBe(["Examensarbete om handel", "Kurser i statistik"]);
     }
 
+    [Fact]
+    public void ExtractAndSegment_AWordListDirectlyUnderAnEducation_IsItsDescription()
+    {
+        var content = Read("Utbildning", "Civilekonom, Exempelskolan|2012 - 2015|*Examensarbete om handel|*Kurser i statistik");
+
+        content.Education.ShouldHaveSingleItem().Description.ShouldBe("Examensarbete om handel\nKurser i statistik");
+        content.Sections.ShouldBeEmpty();
+    }
+
     [Theory]
     [InlineData("the degree and the school on one line", "*Civilekonom, Exempelskolan|*2012 - 2015||*Gymnasieexamen, Provgymnasiet|*2009 - 2012")]
     [InlineData("no blank line", "*Civilekonom, Exempelskolan|*2012 - 2015|*Gymnasieexamen, Provgymnasiet|*2009 - 2012")]
@@ -167,6 +176,19 @@ public class DocxListSegmentationTests
         static string Json(ParsedResumeContent content) =>
             JsonSerializer.Serialize(content, Unescaped).Replace("• ", string.Empty, StringComparison.Ordinal);
     }
+
+    // The line under a period that opens an entry is its header line, which is no part of a description. Read as text
+    // it would be in no field at all.
+    [Theory]
+    [InlineData("2012 - 2015|*Civilekonom|Exempelskolan", "Exempelskolan")]
+    [InlineData("2012 - 2015|*Civilekonom|*Kurs i handel|Exempelskolan", "Kurs i handel\nExempelskolan")]
+    public void ExtractAndSegment_AnItemUnderThePeriodThatOpensItsEducation_StaysAField(string body, string description) =>
+        Read("Utbildning", body).Education.Select(education => (education.Institution, education.Period, education.Description))
+            .ShouldBe([("Civilekonom", "2012 - 2015", description)]);
+
+    [Fact]
+    public void ExtractAndSegment_AnItemUnderThePeriodThatOpensItsJob_StaysAField() =>
+        Jobs("2020 - 2023|*Testledare|Exempel AB").ShouldBe([(null, "Testledare", "2020 - 2023", "Exempel AB")]);
 
     // Known limit, ADR 0192: an undated job written as two items has the form of two duties.
     [Fact]

@@ -1,23 +1,22 @@
+import { Bookmark, ChevronDown, Clock } from "lucide-react";
 import { useTranslations } from "next-intl";
+import type { ReactNode } from "react";
 import { Announcer } from "@/components/common/announcer";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
 
 /**
- * Route-level loading state for /jobb (#739 — findings
- * `p1-no-loading-tsx-any-primary-route` P0 + `p3-jobb-initial-nav-hero-deps-block`
- * P1). The in-page `<Suspense>` in page.tsx only swaps the RESULT area during an
- * in-page search; the first cross-route navigation to /jobb had no `loading.tsx`,
- * so the hero's `Promise.all` blocked with zero affordance. This paints the
- * jp-hero plate + list skeleton instantly on navigation.
+ * What /jobb shows while it is navigated to (#739). The `<Suspense>` boundaries in page.tsx only cover a search on the
+ * page; the page itself waits for the hero's reads first.
  *
- * The hero title + lede are static translations, so they render for real (no CLS
- * on the left column). Under them one quick-link row is reserved (ADR 0188, #2265),
- * so the band keeps its height when the links arrive; DESIGN.md lets it change only
- * at ≤768 px, where the links can wrap. The interactive right-panel controls (search, filters,
- * chips) need data, so they show flat-grey `.jp-skeleton` placeholders. The
- * result area re-uses `<JobAdListSkeleton />` — the exact shape the mounted page
- * streams into — and the hero shell stays `aria-hidden`. Sync RSC,
- * skeleton-not-spinner per doctrine.
+ * #2271 — the page must not jump when it arrives, so nothing here has a height of its own. Every part is the real
+ * part's class around the real part's text: text that never depends on data is shown, and a control is a grey block
+ * with its label unseen inside, which gives it the control's size at every width, text size and language. A change to
+ * the hero or the results' row in page.tsx belongs here too; `tests/job-modal/jobb-loading.spec.ts` compares the two.
+ *
+ * What cannot be known here is drawn as it is for most: matching on (a stated occupation), one row of quick links
+ * (ADR 0188), and no filters.
+ *
+ * The hero is `aria-hidden`; the one sentence for assistive technology goes to the region below.
  *
  * #1505 — this file mounts its OWN `<Announcer>`. It is a separate route-segment
  * component, so it cannot share `page.tsx`'s region: a cross-route navigation is
@@ -27,6 +26,7 @@ import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
  */
 export default function Loading() {
   const t = useTranslations("pages");
+  const tJobAds = useTranslations("jobads");
   return (
     <>
       <section className="jp-hero" aria-hidden="true">
@@ -40,20 +40,39 @@ export default function Loading() {
 
             <div className="jp-hero__panel">
               <div className="jp-hero__actions">
-                <span className="jp-skeleton block h-[38px] w-40" />
-                <span className="jp-skeleton block h-[38px] w-32" />
+                <Block className="jp-hero-chip">
+                  <Clock size={14} />
+                  <span>{tJobAds("recent.chip.label")}</span>
+                  <ChevronDown size={14} />
+                </Block>
+                <Block className="jp-hero-chip">
+                  <Bookmark size={14} />
+                  <span>{tJobAds("saved.chip.label")}</span>
+                  <ChevronDown size={14} />
+                </Block>
               </div>
-              {/* Search block: label + field + help, mirroring the real
-                  searchblock's height so the plate does not grow on swap. */}
-              <div className="flex flex-col gap-2">
-                <span className="jp-skeleton block h-3 w-24" />
-                <span className="jp-skeleton block h-11 w-full" />
-                <span className="jp-skeleton block h-3 w-48 max-w-full" />
+
+              <div className="jp-hero__searchblock">
+                <span className="jp-hero__searchlabels">{tJobAds("ui.heroSearch.fieldLabel")}</span>
+                <div className="jp-hero__searchrow jp-skeleton">
+                  <span className="jp-hero__input" />
+                </div>
+                <p className="jp-hero__searchhelp">{tJobAds("ui.heroSearch.help")}</p>
               </div>
+
               <div className="jp-hero__pills">
-                <span className="jp-skeleton block h-[38px] w-24" />
-                <span className="jp-skeleton block h-[38px] w-28" />
-                <span className="jp-skeleton block h-[38px] w-20" />
+                <Pill label={tJobAds("dimensions.ort")} />
+                <Pill label={tJobAds("ui.heroFilters.yrke")} />
+                <Pill label={tJobAds("ui.heroFilters.filter")} />
+                <Pill label={tJobAds("ui.gradeFilter.toggleLabel")} active />
+                <div className="jp-hero-hide-applied jp-skeleton">
+                  <div className="jp-togglerow invisible">
+                    <div className="jp-togglerow__text">
+                      <span className="jp-togglerow__label">{tJobAds("ui.statusFilter.hideApplied")}</span>
+                    </div>
+                    <span className="jp-togglerow__switch" />
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -61,24 +80,44 @@ export default function Loading() {
       </section>
 
       <div className="jp-container jp-page">
-        {/* #1395 gave the loaded page a section heading above the results. This file is a
-            SEPARATE route-segment component — it does not render page.tsx — so the band it
-            paints has to be reserved by hand, or every result row jumps on swap. (The in-page
-            `<Suspense>` fallback needs no counterpart: the real heading sits OUTSIDE that
-            boundary and is never swapped out.)
-            The height is the heading's line box, derived from committed tokens rather than a
-            measurement that decays: `--text-h2` 20px x the `body` line-height 1.55 = 31px. The
-            `.jp-results-toolbar` inside the skeleton keeps its own top margin, exactly as it
-            does under the real heading, so the delta is the box and nothing else. A grey bar,
-            not a live `<h2>`: this whole shell is decorative, and the one announced sentence
-            reaches the region below. */}
-        <div className="flex h-[31px] items-center" aria-hidden="true">
-          <span className="jp-skeleton block h-5 w-32 max-w-full" />
-        </div>
+        {/* The results' heading, as text: the page brings the real `<h2>` (#1395). */}
+        <p className="jp-h2" aria-hidden="true">
+          {t("jobb.resultsHeading")}
+        </p>
         <Announcer>
-          <JobAdListSkeleton />
+          <div className="jp-results">
+            <div className="jp-sortfield" aria-hidden="true">
+              <span className="jp-sortfield__label">{tJobAds("ui.toolbar.sortLabel")}</span>
+              {/* The browser gives a select the width of its longest option, so only a select has that width. */}
+              <span className="jp-skeleton block">
+                <select className="jp-sortfield__select invisible" disabled>
+                  <option>{tJobAds("ui.toolbar.sortExpiresAsc")}</option>
+                </select>
+              </span>
+            </div>
+            <JobAdListSkeleton />
+          </div>
         </Announcer>
       </div>
     </>
+  );
+}
+
+/** A control as a grey block: the control's class gives the box, and its content, unseen, the width. */
+function Block({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className={`${className} jp-skeleton`}>
+      <span className="contents invisible">{children}</span>
+    </span>
+  );
+}
+
+function Pill({ label, active = false }: { label: string; active?: boolean }) {
+  return (
+    <Block className="jp-hero-pill">
+      {active && <span className="jp-hero-pill__dot" />}
+      {label}
+      <ChevronDown size={14} />
+    </Block>
   );
 }

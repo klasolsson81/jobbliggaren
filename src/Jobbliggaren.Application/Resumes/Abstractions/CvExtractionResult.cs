@@ -66,4 +66,8 @@ public sealed record CvExtractionResult(
         RawText
         + (AuxiliaryText.Length == 0 ? string.Empty : "\n" + AuxiliaryText)
         + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText);
+
+    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start; its length when
+    /// there are none.</summary>
+    public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;
 }

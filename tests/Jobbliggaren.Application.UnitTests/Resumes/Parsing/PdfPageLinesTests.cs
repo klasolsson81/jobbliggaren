@@ -100,6 +100,49 @@ public class PdfPageLinesTests
             .ShouldBe(new BaselineBand(Top: 700, Bottom: 700, Size: 11));
     }
 
+    private static IReadOnlyList<PhysicalLine> OneLine() =>
+        Align(1, "led the", [.. Word("led", 87, 700), Glyph(' ', 102, 700), .. Word("the", 107, 700)]).ShouldNotBeNull();
+
+    // At 11 pt, with the text at x 87 on baseline 700.
+    [Theory]
+    [InlineData(75.7, 701.5, 78.7, 704.5, true)]    // Chrome's marker: 0.27 S, 8.25 pt from the text
+    [InlineData(61.5, 700, 67.5, 706, true)]        // a larger dot, 19.5 pt from the text
+    [InlineData(58, 700, 64, 706, false)]           // more than two type sizes away
+    [InlineData(75.7, 708.2, 78.7, 711.2, false)]   // centred beside this line and the one above it
+    [InlineData(75.7, 715, 78.7, 718, false)]       // on the line above
+    [InlineData(75.7, 690, 78.7, 693, false)]       // on the line below
+    [InlineData(76, 698, 78, 710, false)]           // an accent bar
+    [InlineData(70, 699, 85, 700, false)]           // a rule
+    [InlineData(70, 695, 84, 709, false)]           // an icon larger than the text
+    [InlineData(90, 701.5, 93, 704.5, false)]       // behind the text
+    [InlineData(double.NaN, 701.5, 78.7, 704.5, false)]
+    [InlineData(double.NegativeInfinity, 701.5, 78.7, 704.5, false)]
+    public void WithDrawnMarkers_ReadsAShapeAsAMarker_OnlyWhereOneStands(
+        double left, double bottom, double right, double top, bool isMarker) =>
+        WithDrawnMarkers(OneLine(), [new ShapeBox(left, bottom, right, top)])[0].HasDrawnMarker.ShouldBe(isMarker);
+
+    [Fact]
+    public void AFailureWhileReadingShapes_LeavesTheMeasuredLinesAsTheyWere()
+    {
+        static IEnumerable<ShapeBox> Broken()
+        {
+            yield return new ShapeBox(75.7, 701.5, 78.7, 704.5);
+            throw new InvalidOperationException("a path PdfPig cannot measure");
+        }
+
+        var lines = OneLine();
+
+        OrUnchanged(lines, l => WithDrawnMarkers(l, Broken())).ShouldBeSameAs(lines);
+    }
+
+    [Fact]
+    public void APageWithMoreShapesThanACvDraws_IsReadWithoutDrawnMarkers()
+    {
+        var shapes = Enumerable.Repeat(new ShapeBox(75.7, 701.5, 78.7, 704.5), 1_000_001);
+
+        WithDrawnMarkers(OneLine(), shapes)[0].HasDrawnMarker.ShouldBeFalse();
+    }
+
     [Fact]
     public void OverlapsInX_HoldsOnlyWhenTheTwoExtentsIntersect()
     {

@@ -1,7 +1,7 @@
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// Which Word list items in a typed section are an entry's text (#2465, ADR 0192 D14). Word draws the mark
+/// Which Word list items in a typed section are an entry's text (#2465, ADR 0192 D19). Word draws the mark
 /// itself, so the text does not tell "Testade betalflöden" from a job title, and a blank line above the list
 /// made one of it. An item that can be an entry's header as well as its text is left as it is.
 /// </summary>
@@ -66,6 +66,9 @@ internal static class WordListText
         var opening = 0;
         for (var i = 0; i < run.Count; i++)
         {
+            if (IsHeaderUnderItsPeriod(run, i))
+                continue;
+
             var start = i;
             while (i < run.Count && IsUndatedItem(run[i]))
                 i++;
@@ -85,6 +88,11 @@ internal static class WordListText
 
         return opening;
     }
+
+    // "2015 - 2018" over the item: the line under a period that opens a run is the entry's header line
+    // (EntryHeader), and the header line is no part of the description.
+    private static bool IsHeaderUnderItsPeriod(List<CvLine> run, int i) =>
+        i == 1 && run[i].IsListItem && DatePatterns.IsDateOnlyLine(run[0].Text);
 
     // The item above a period, or above a single field over a period, can be the role. Not above a period in a
     // section whose entries start with theirs.

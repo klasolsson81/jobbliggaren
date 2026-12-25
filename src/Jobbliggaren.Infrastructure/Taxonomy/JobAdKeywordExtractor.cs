@@ -8,11 +8,12 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// Fas 4 STEG 4 (F4-4, ADR 0071/0074 Path C) — deterministic per-job-ad
 /// keyword/skill extractor. NO AI/LLM: the title + description are normalized via
 /// the F4-2 local NLP tier (<see cref="ITextAnalyzer.ToLexemes"/>, Snowball —
-/// <c>to_tsvector('swedish')</c> parity) and matched against the committed JobTech
-/// skill-taxonomy index (<see cref="SkillTaxonomyIndex"/>).
+/// <c>to_tsvector('swedish')</c> parity) and matched against the shared skill index
+/// (<see cref="SkillTaxonomyIndex"/>: JobTech's skill taxonomy and our own additions to it).
 /// <list type="number">
-/// <item><b>Skill</b> terms — a taxonomy skill concept whose label/synonym lexemes
-/// are all present in the ad (bag containment), resolved to its concept-id.</item>
+/// <item><b>Skill</b> terms — a skill concept whose label/synonym lexemes are all present
+/// in the ad (bag containment), resolved to its concept-id. A surface of our own additions
+/// must also stand as written in the title or the description (ADR 0213).</item>
 /// <item><b>Keyword</b> terms — the remaining salient lexemes not consumed by a
 /// skill, the honest fallback the OQ4 coverage gap implies.</item>
 /// </list>
@@ -90,7 +91,8 @@ internal sealed class JobAdKeywordExtractor : IJobAdKeywordExtractor
         // ---- Skill pass: bag-containment against the shared inverted index
         // (SkillTaxonomyIndex). The strongest (most-specific = most lexemes) form
         // per concept-id wins — the SAME core the CV-side resolver reuses.
-        var bestForms = _index.MatchForms(adSet);
+        // The line break keeps a surface of several words from standing across the two texts.
+        var bestForms = _index.MatchForms(adSet, title + "\n" + description);
 
         var skillConsumed = new HashSet<string>(StringComparer.Ordinal);
         foreach (var form in bestForms)
@@ -100,7 +102,10 @@ internal sealed class JobAdKeywordExtractor : IJobAdKeywordExtractor
 
         foreach (var form in bestForms)
         {
-            var source = AnyInTitle(form.Lexemes, titleSet)
+            var inTitle = form.AsWritten is { } written
+                ? written.StandsIn(title)
+                : AnyInTitle(form.Lexemes, titleSet);
+            var source = inTitle
                 ? ExtractedTermSource.Title
                 : ExtractedTermSource.Description;
             terms.Add(new ExtractedTerm(

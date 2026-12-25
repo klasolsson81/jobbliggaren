@@ -19,7 +19,12 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// the singleton holds the <see cref="Lazy{T}"/> so the build runs once.
 /// </para>
 /// <para>
-/// Reads only the committed taxonomy snapshot + the public input text via
+/// Beside JobTech's snapshot it reads Jobbliggaren's own skill words (<see cref="SkillAdditions"/>,
+/// #2368, ADR 0213). A form built from one of them carries a <see cref="WrittenSurface"/>, and in a text
+/// it counts only where that surface stands as written. JobTech's forms are matched by their lexemes alone.
+/// </para>
+/// <para>
+/// Reads only the committed taxonomy snapshot and additions + the public input text via
 /// <see cref="ITextAnalyzer.ToLexemes"/> (Snowball, <c>to_tsvector('swedish')</c>
 /// parity). It takes no <c>ILogger</c> and never logs the input (CLAUDE.md §5 —
 /// the CV skill names it resolves are PII-adjacent).
@@ -31,12 +36,23 @@ internal sealed class SkillTaxonomyIndex
     // has no browsable hierarchy, unlike occupations → the FE searches server-side).
     private const int MinSearchQueryLength = 2;
 
+    // The layer of a concept built from an addition. JobTech's layers are "skill" and "esco-skill".
+    private const string AdditionLayer = "jobbliggaren";
+
     private readonly ITextAnalyzer _analyzer;
+    private readonly Func<SkillAdditions> _additions;
     private readonly Lazy<SkillIndex> _index;
 
     public SkillTaxonomyIndex(ITextAnalyzer analyzer)
+        : this(analyzer, SkillAdditionsLoader.Load)
+    {
+    }
+
+    /// <summary>Test seam: the index over other additions than the shipped ones.</summary>
+    internal SkillTaxonomyIndex(ITextAnalyzer analyzer, Func<SkillAdditions> additions)
     {
         _analyzer = analyzer;
+        _additions = additions;
         _index = new Lazy<SkillIndex>(BuildIndex, LazyThreadSafetyMode.ExecutionAndPublication);
     }
 
@@ -309,7 +325,9 @@ internal sealed class SkillTaxonomyIndex
         // confirms which to keep). The ad-side MatchForms over free PROSE deliberately
         // does NOT get this path (prose carries no discrete skill string to match); the
         // ADR 0076 Decision 6 one-index parity holds — the CV-side concept set is now a
-        // precise SUBSET of the ad-prose fan-out, never larger, so overlap stays sound.
+        // precise SUBSET of the ad-prose fan-out, so overlap stays sound. One exception: a
+        // whole item that is an addition in another case ("excel") resolves here and not in
+        // an ad, because an item that is only a name is no English verb (ADR 0213).
         if (index.ExactByLabel.TryGetValue(freeText.Trim(), out var exact))
             return exact;
 
@@ -317,7 +335,7 @@ internal sealed class SkillTaxonomyIndex
         if (lexemes.Count == 0)
             return [];
 
-        return MatchForms(lexemes);
+        return MatchForms(lexemes, freeText);
     }
 
     /// <summary>True when the trimmed text is a label or a synonym as written, ignoring case.</summary>
@@ -327,9 +345,10 @@ internal sealed class SkillTaxonomyIndex
     /// The ad-side / shared matching core (F4-4 skill pass, lifted verbatim): the
     /// most-specific form per concept-id whose label lexemes are ALL present in
     /// <paramref name="lexemeBag"/>. A form is only checked when its anchor (rarest)
-    /// lexeme is in the bag.
+    /// lexeme is in the bag. <paramref name="text"/> is the text the bag was read from: a form
+    /// of an addition counts only when it also stands as written there (ADR 0213).
     /// </summary>
-    public IReadOnlyCollection<SkillForm> MatchForms(IReadOnlySet<string> lexemeBag)
+    public IReadOnlyCollection<SkillForm> MatchForms(IReadOnlySet<string> lexemeBag, string text)
     {
         var index = _index.Value;
         var bestByConcept = new Dictionary<string, SkillForm>(StringComparer.Ordinal);
@@ -340,6 +359,8 @@ internal sealed class SkillTaxonomyIndex
             foreach (var form in forms)
             {
                 if (!ContainsAll(lexemeBag, form.Lexemes))
+                    continue;
+                if (form.AsWritten is { } written && !written.StandsIn(text))
                     continue;
                 if (!bestByConcept.TryGetValue(form.ConceptId, out var existing)
                     || IsMoreSpecific(form, existing))
@@ -373,6 +394,7 @@ internal sealed class SkillTaxonomyIndex
     private SkillIndex BuildIndex()
     {
         var concepts = JobAdSkillTaxonomyLoader.Load();
+        var additions = _additions();
 
         // Flatten to label forms (preferred + synonyms), deduped per
         // (concept, lexeme-set) so a redundant synonym does not double the work.
@@ -409,6 +431,28 @@ internal sealed class SkillTaxonomyIndex
             }
         }
 
+        // Every check runs before the first addition is fed, so each compares with JobTech's data alone.
+        RequireNoCollision(additions, labelByConceptId, exactBuilder.Keys, seen);
+        foreach (var addition in additions.Synonyms.Concat(additions.Adopted).Concat(additions.Own))
+        {
+            var concept = new SkillConcept(addition.ConceptId, addition.PreferredLabel, AdditionLayer, []);
+            labelByConceptId[concept.ConceptId] = concept.PreferredLabel;
+            foreach (var surface in addition.Surfaces)
+            {
+                var written = new WrittenSurface(surface);
+                // Not through AddForm, which keeps one form per lexeme set: "agil metod" and "agila metoder" have
+                // the same lexemes, and each stands on its own.
+                forms.Add(new SkillForm(concept.ConceptId, concept.PreferredLabel, surface.Text, LexemesOf(surface.Text), written));
+                AddSearchEntry(concept, surface.Text, searchEntries);
+                AddExactLabel(
+                    concept,
+                    surface.Text,
+                    isPreferred: string.Equals(surface.Text, concept.PreferredLabel, StringComparison.OrdinalIgnoreCase),
+                    exactBuilder,
+                    written);
+            }
+        }
+
         // Document frequency of each lexeme across all forms → anchor each form on
         // its RAREST lexeme so per-call matching only probes selective lexemes.
         var df = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -441,6 +485,50 @@ internal sealed class SkillTaxonomyIndex
         return new SkillIndex(byAnchor, searchEntries, labelByConceptId, exactByLabel);
     }
 
+    /// <summary>
+    /// Stops the build when an addition no longer fits the taxonomy it stands beside. A new taxonomy version
+    /// can add the word, relabel the concept or remove it, and each needs a decision, not a silent merge.
+    /// </summary>
+    private void RequireNoCollision(
+        SkillAdditions additions,
+        Dictionary<string, string> labelByConceptId,
+        IReadOnlyCollection<string> taxonomySurfaces,
+        HashSet<string> taxonomyForms)
+    {
+        foreach (var synonym in additions.Synonyms)
+        {
+            if (!labelByConceptId.TryGetValue(synonym.ConceptId, out var label))
+                throw Collision("a synonym names a concept the taxonomy lacks", synonym.ConceptId);
+            if (!string.Equals(label, synonym.PreferredLabel, StringComparison.Ordinal))
+                throw Collision("a synonym's preferredLabel is not the taxonomy's label", synonym.ConceptId);
+        }
+
+        foreach (var concept in additions.Adopted.Concat(additions.Own))
+        {
+            if (labelByConceptId.ContainsKey(concept.ConceptId))
+                throw Collision("an adopted or own concept is already in the taxonomy", concept.ConceptId);
+        }
+
+        var surfaces = taxonomySurfaces.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        foreach (var addition in additions.Synonyms.Concat(additions.Adopted).Concat(additions.Own))
+        {
+            foreach (var surface in addition.Surfaces)
+            {
+                if (surfaces.Contains(surface.Text))
+                    throw Collision("a surface is already a label or a synonym in the taxonomy", addition.ConceptId);
+                var lexemes = LexemesOf(surface.Text);
+                if (lexemes.Count == 0)
+                    throw Collision("a surface has no lexeme", addition.ConceptId);
+                // JobTech's form would match wherever this one stands, so the surface would add nothing.
+                if (taxonomyForms.Contains(FormKey(addition.ConceptId, lexemes)))
+                    throw Collision("a surface has the lexemes of a form the concept already has", addition.ConceptId);
+            }
+        }
+    }
+
+    private static InvalidOperationException Collision(string rule, string conceptId) =>
+        new($"The skill additions do not fit the skill taxonomy: {rule} ({conceptId}).");
+
     private static void AddSearchEntry(
         SkillConcept concept, string label, List<SkillSearchEntry> entries)
     {
@@ -459,7 +547,8 @@ internal sealed class SkillTaxonomyIndex
         SkillConcept concept,
         string label,
         bool isPreferred,
-        Dictionary<string, Dictionary<string, (SkillForm Form, bool IsPreferred)>> exact)
+        Dictionary<string, Dictionary<string, (SkillForm Form, bool IsPreferred)>> exact,
+        WrittenSurface? asWritten = null)
     {
         if (string.IsNullOrWhiteSpace(label))
             return;
@@ -471,8 +560,7 @@ internal sealed class SkillTaxonomyIndex
         // builds the same lexemes) — avoiding a construction-path asymmetry. The lazy
         // one-time build cost is deliberately accepted (BuildIndex is not on any
         // ADR 0045 hot-path budget).
-        var lexemes = _analyzer.ToLexemes(label, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
-        var form = new SkillForm(concept.ConceptId, concept.PreferredLabel, key, lexemes);
+        var form = new SkillForm(concept.ConceptId, concept.PreferredLabel, key, LexemesOf(label), asWritten);
         if (!exact.TryGetValue(key, out var byConcept))
             exact[key] = byConcept =
                 new Dictionary<string, (SkillForm Form, bool IsPreferred)>(StringComparer.Ordinal);
@@ -484,15 +572,20 @@ internal sealed class SkillTaxonomyIndex
     {
         if (string.IsNullOrWhiteSpace(label))
             return;
-        var lexemes = _analyzer.ToLexemes(label, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
+        var lexemes = LexemesOf(label);
         if (lexemes.Count == 0)
             return;
         // Dedupe identical (concept, lexeme-set) forms.
-        var key = concept.ConceptId + "|" + string.Join('|', lexemes.OrderBy(x => x, StringComparer.Ordinal));
-        if (!seen.Add(key))
+        if (!seen.Add(FormKey(concept.ConceptId, lexemes)))
             return;
         forms.Add(new SkillForm(concept.ConceptId, concept.PreferredLabel, label.Trim(), lexemes));
     }
+
+    private HashSet<string> LexemesOf(string label) =>
+        _analyzer.ToLexemes(label, TextLanguage.Swedish).ToHashSet(StringComparer.Ordinal);
+
+    private static string FormKey(string conceptId, HashSet<string> lexemes) =>
+        conceptId + "|" + string.Join('|', lexemes.OrderBy(x => x, StringComparer.Ordinal));
 
     private static string RarestLexeme(IReadOnlyCollection<string> lexemes, Dictionary<string, int> df)
     {
@@ -530,12 +623,15 @@ internal sealed class SkillTaxonomyIndex
 /// the source label span (cited evidence) and its lexeme set. Shared by
 /// <see cref="SkillTaxonomyIndex"/>'s consumers (the extractor's skill pass + the
 /// CV-side resolver); <c>internal</c> so it never leaks past Infrastructure.
+/// <paramref name="AsWritten"/> is set on a form of an addition (ADR 0213) and null on JobTech's: in a text
+/// such a form counts only where the surface stands as written.
 /// </summary>
 internal sealed record SkillForm(
     string ConceptId,
     string PreferredLabel,
     string MatchedOn,
-    IReadOnlySet<string> Lexemes);
+    IReadOnlySet<string> Lexemes,
+    WrittenSurface? AsWritten = null);
 
 /// <summary>
 /// #277 — one grouped skill surface: the canonical (preferred-first) concept-id + its label,

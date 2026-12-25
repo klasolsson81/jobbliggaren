@@ -969,7 +969,8 @@ Matchningsscoren byggs som en deterministisk **"Fast mode"** och beräknas
 gratis för alla synliga annonser:
 
 - **SSYK nivå-4-overlap** (annonsens taxonomi mot CV-härledd SSYK)
-- **Keyword/skill-overlap** (stammad, mot JobTech-taxonomin)
+- **Keyword/skill-overlap** (stammad, mot JobTech-taxonomin; våra egna
+  kompetensord räknas bara där de står skrivna, ADR 0213)
 - **Kravtäckning** (parsade annonskrav mot CV-innehåll)
 - **Region- och anställningsform-match**
 

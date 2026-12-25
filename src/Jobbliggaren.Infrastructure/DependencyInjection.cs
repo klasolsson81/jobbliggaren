@@ -596,20 +596,19 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// CV import and parsing: <see cref="Resumes.Parsing.PdfPigOpenXmlCvTextExtractor"/>
-    /// (<c>ICvTextExtractor</c>; PdfPig and Open XML stay in this assembly), the PDF layout
-    /// analyser, and <see cref="Resumes.Parsing.HeadingDrivenResumeSegmenter"/>
+    /// CV import and parsing: <see cref="Resumes.Parsing.CvFileReader"/> (<c>ICvFileReader</c>; PdfPig
+    /// and Open XML stay in this assembly, and a PDF is opened only in the reader process), and
+    /// <see cref="Resumes.Parsing.HeadingDrivenResumeSegmenter"/>
     /// (<c>IResumeSegmenter</c>, a string algorithm over the embedded lexicon). All are
     /// stateless singletons over immutable data.
     /// </summary>
     public static IServiceCollection AddCvParsing(this IServiceCollection services)
     {
+        // #2538: checked here, so a build without the reader stops the host at start and not the first import.
+        Resumes.Parsing.CvFileReader.EnsureReaderIsDeployed();
         services.AddSingleton<
-            Jobbliggaren.Application.Resumes.Abstractions.ICvTextExtractor,
-            Resumes.Parsing.PdfPigOpenXmlCvTextExtractor>();
-        services.AddSingleton<
-            Jobbliggaren.Application.Resumes.Abstractions.ICvLayoutAnalyzer,
-            Resumes.Parsing.PdfPigCvLayoutAnalyzer>();
+            Jobbliggaren.Application.Resumes.Abstractions.ICvFileReader,
+            Resumes.Parsing.CvFileReader>();
         services.AddCvLexicon();
         // #2343: constructed here, so a missing or malformed place asset stops the host at start.
         services.AddSingleton(Resumes.Parsing.CvPlaceLexiconLoader.Load());
@@ -1126,6 +1125,10 @@ public static class DependencyInjection
         services.AddScoped<
             Jobbliggaren.Application.JobAds.Abstractions.IJuniorItJobAdQuery,
             JobAds.JuniorItJobAdQuery>();
+
+        // The rules that read an ad's requirements for the public job page (ADR 0214), loaded once at host build, so a
+        // malformed file stops the host.
+        services.AddSingleton(JobAds.Requirements.JobAdRequirementRuleSetLoader.Load());
 
         // Reads the stored organisation number for a set of ads on the server, so following a
         // company from a job card never sends the raw number to the client (ADR 0087 D8(c)).

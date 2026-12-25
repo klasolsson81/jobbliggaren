@@ -89,14 +89,11 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(userId);
 
-        var extractor = Substitute.For<ICvTextExtractor>();
-        extractor.Extract(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty));
-
-        var layoutAnalyzer = Substitute.For<ICvLayoutAnalyzer>();
-        layoutAnalyzer.Analyze(
-                Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(CvLayoutMetrics.NotApplicable(UploadBytes.Length));
+        var reader = Substitute.For<ICvFileReader>();
+        reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<CvFileReading>(new CvFileReading(
+                new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty),
+                CvLayoutMetrics.NotApplicable(UploadBytes.Length))));
 
         var segmenter = Substitute.For<IResumeSegmenter>();
         segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
@@ -127,8 +124,7 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
             scope.ServiceProvider.GetRequiredService<AppDbContext>(),
             currentUser,
             scope.ServiceProvider.GetRequiredService<IDateTimeProvider>(),
-            extractor,
-            layoutAnalyzer,
+            reader,
             segmenter,
             deriver,
             experienceDeriver,

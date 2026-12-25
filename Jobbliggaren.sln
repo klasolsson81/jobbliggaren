@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jobbliggaren.Migrate.Provis
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jobbliggaren.Infrastructure.Mailbox", "src\Jobbliggaren.Infrastructure.Mailbox\Jobbliggaren.Infrastructure.Mailbox.csproj", "{C82188C0-677E-4038-AC73-2793537F81C4}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Jobbliggaren.PdfReader", "src\Jobbliggaren.PdfReader\Jobbliggaren.PdfReader.csproj", "{5FDAD684-9C2C-497B-98F5-14725CFF2471}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -227,6 +229,18 @@ Global
 		{C82188C0-677E-4038-AC73-2793537F81C4}.Release|x64.Build.0 = Release|Any CPU
 		{C82188C0-677E-4038-AC73-2793537F81C4}.Release|x86.ActiveCfg = Release|Any CPU
 		{C82188C0-677E-4038-AC73-2793537F81C4}.Release|x86.Build.0 = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|x64.Build.0 = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Debug|x86.Build.0 = Debug|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|x64.ActiveCfg = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|x64.Build.0 = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|x86.ActiveCfg = Release|Any CPU
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -238,5 +252,6 @@ Global
 		{61C140CC-EC76-4FF5-BA36-D1D3238A06A9} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{DFDA8407-A8E7-4ECB-8F10-A56698912D9D} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 		{C82188C0-677E-4038-AC73-2793537F81C4} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{5FDAD684-9C2C-497B-98F5-14725CFF2471} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

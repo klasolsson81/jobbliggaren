@@ -42,6 +42,17 @@
     <EmbeddedResource Include="Taxonomy\never-proposed-skill-concepts.selection.v30.json">
       <LogicalName>Jobbliggaren.Application.UnitTests.Taxonomy.never-proposed-skill-concepts.selection.v30.json</LogicalName>
     </EmbeddedResource>
+    <!-- #2368, ADR 0213 — the cases that define when a skill addition stands as written, and the words that
+         were measured and refused. Test data, never shipped: tools/skill-additions/measure.mjs reads the same
+         cases. -->
+    <EmbeddedResource Include="..\..\tools\skill-additions\stands-as-written.cases.json"
+                      Link="Taxonomy\stands-as-written.cases.json">
+      <LogicalName>Jobbliggaren.Application.UnitTests.Taxonomy.stands-as-written.cases.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\tools\skill-additions\refused-words.v30.json"
+                      Link="Taxonomy\refused-words.v30.json">
+      <LogicalName>Jobbliggaren.Application.UnitTests.Taxonomy.refused-words.v30.json</LogicalName>
+    </EmbeddedResource>
     <!-- #2403: SCB's answers as tools/scb-afr-recording/record.sh stored them. Test data, never
          shipped. ScbRecordedAnswersTests reads each by the logical name below. -->
     <EmbeddedResource Include="CompanyRegister\Fixtures\scb-afr\*.json">
@@ -87,6 +98,8 @@
     <ProjectReference Include="..\..\src\Jobbliggaren.Application\Jobbliggaren.Application.csproj" />
     <ProjectReference Include="..\..\src\Jobbliggaren.Domain\Jobbliggaren.Domain.csproj" />
     <ProjectReference Include="..\..\src\Jobbliggaren.Infrastructure\Jobbliggaren.Infrastructure.csproj" />
+    <!-- #2538: CvFileReader starts this process for each PDF, so it has to be beside the tests. -->
+    <ProjectReference Include="..\..\src\Jobbliggaren.PdfReader\Jobbliggaren.PdfReader.csproj" />
     <!-- #1981 PR 4a — the DMARC mailbox adapter, tested against a scripted in-process IMAP server. -->
     <ProjectReference Include="..\..\src\Jobbliggaren.Infrastructure.Mailbox\Jobbliggaren.Infrastructure.Mailbox.csproj" />
   </ItemGroup>

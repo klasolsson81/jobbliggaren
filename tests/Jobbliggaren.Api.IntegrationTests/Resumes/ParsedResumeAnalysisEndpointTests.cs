@@ -112,7 +112,7 @@ public class ParsedResumeAnalysisEndpointTests(ApiFactory factory)
     public async Task Import_then_GET_review_assesses_D9_from_file_size_and_NotAssesses_B2_without_geometry()
     {
         // Fas 4b PR-6b end-to-end wiring (with the layout_metrics migration applied): the import
-        // runs ICvLayoutAnalyzer on the fake 8-byte "%PDF" — which is not a real PDF, so the
+        // runs ICvFileReader on the fake 8-byte "%PDF" — which is not a real PDF, so the
         // analyzer returns Failed with FileSizeBytes = 8. The persisted metrics then drive the
         // review: D9 (file size) assesses the tiny file → Pass, while B2 (page count) has NO
         // geometry → NotAssessed. This proves the analyzer→persist→review chain over real Postgres.

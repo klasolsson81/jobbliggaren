@@ -9,7 +9,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Review;
 
 /// <summary>
 /// Fas 4b PR-6b (#655, ADR 0093 §D4) — D9 "Filstorlek", the imported file size from the
-/// ICvLayoutAnalyzer metrics. Driven through the REAL <see cref="CvReviewEngine"/> (all-correct
+/// ICvFileReader metrics. Driven through the REAL <see cref="CvReviewEngine"/> (all-correct
 /// spell-checker stub so C7 never interferes). D9 is an AtsOnly criterion → assessed in the ATS
 /// profile. File size is FORMAT-AGNOSTIC: it is known even when geometry is NotApplicable, so
 /// D9 assesses a DOCX import too. Semantics:

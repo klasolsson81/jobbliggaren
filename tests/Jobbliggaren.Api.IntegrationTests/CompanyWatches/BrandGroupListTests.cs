@@ -36,7 +36,6 @@ public sealed class BrandGroupListTests(ApiFactory factory)
 
     private static FullCandidateMatchProfile EmptySsykProfile() =>
         new(new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

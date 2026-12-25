@@ -796,7 +796,6 @@ export async function startHarness(informationFlows = false, applicationCopies =
           ? Object.fromEntries(jobAdIds.filter(adById).map((adId) => [adId, {
               grade: detail.grade,
               ssykOverlap: detail.ssykOverlap.verdict,
-              titleSimilarity: detail.titleSimilarity.verdict,
               regionFit: detail.regionFit.verdict,
               employmentFit: detail.employmentFit.verdict,
             }]))

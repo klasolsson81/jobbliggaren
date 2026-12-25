@@ -26,8 +26,8 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Queries;
 /// silent-omit batch), grades it via the REQUIREMENT-AWARE
 /// <see cref="MatchGradeCalculator"/> Full overload (PR-B1 RE-BIND — must-have coverage
 /// GATES Strong/Top; <see cref="MatchGrade.Top"/> needs must-have Match/Vacuous + both
-/// secondaries + a skill/nice signal), and projects all SEVEN dimensions to
-/// <see cref="MatchDimensionDetailDto"/> rows carrying verdict + matched[] + missing[]
+/// secondaries + a skill/nice signal), and projects all SIX dimensions to
+/// detail rows carrying verdict + matched[] + missing[]
 /// (the modal's "what you're missing for this ad" evidence).
 /// <para>
 /// <b>Modal altitude differs from the batch handler in two bound ways (CTO D3):</b>
@@ -44,8 +44,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Queries;
 /// is the clean, warning-free form (parity <see cref="GetJobAdMatchBatchQueryHandlerTests"/>).
 /// <see cref="ICurrentUser"/> is a plain <c>Guid?</c> so NSubstitute is fine there.
 /// </para>
-/// RED until <c>GetJobAdMatchDetailQuery(Handler)</c> + <c>JobAdMatchDetailDto</c> /
-/// <c>MatchDimensionDetailDto</c> + the <c>MatchGrade.Top</c> member + the
+/// RED until <c>GetJobAdMatchDetailQuery(Handler)</c> + <c>JobAdMatchDetailDto</c> + the <c>MatchGrade.Top</c> member + the
 /// <c>Grade(FullMatchScore)</c> overload exist.
 /// </summary>
 public class GetJobAdMatchDetailQueryHandlerTests
@@ -176,7 +175,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
     private static FullCandidateMatchProfile FullProfileWithOccupation(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ["grp_12345"],
                 PreferredRegionConceptIds: ["region_AB"],
                 PreferredEmploymentTypeConceptIds: [],
@@ -184,7 +182,7 @@ public class GetJobAdMatchDetailQueryHandlerTests
             cvSkillConceptIds);
 
     private static FullCandidateMatchProfile EmptyFullProfile() =>
-        new(new CandidateMatchProfile(string.Empty, [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private static MatchDimension Dim(
         MatchDimensionVerdict v,
@@ -277,19 +275,18 @@ public class GetJobAdMatchDetailQueryHandlerTests
     }
 
     // =================================================================
-    // Happy path — Strong + SkillOverlap Match → grade Top; the 7 dimension rows carry
+    // Happy path — Strong + SkillOverlap Match → grade Top; the 6 dimension rows carry
     // the right verdict + matched/missing strings (assert several flow through verbatim).
     // =================================================================
 
     [Fact]
-    public async Task Handle_ShouldReturnTopGradeWithAllSevenDimensionRows_WhenMustHaveMatchAndSkillPartial()
+    public async Task Handle_ShouldReturnTopGradeWithAllSixDimensionRows_WhenMustHaveMatchAndSkillPartial()
     {
         var ct = TestContext.Current.CancellationToken;
         var jobAdId = Guid.NewGuid();
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match, matched: ["Systemutvecklare"]),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match, matched: ["Stockholm"]),
                 EmploymentFit: Dim(MatchDimensionVerdict.Match, matched: ["kpPX_CNN_gDU"])),
             SkillOverlap: Dim(MatchDimensionVerdict.Partial, matched: ["C#", "SQL"], missing: ["Kubernetes"]),
@@ -306,10 +303,9 @@ public class GetJobAdMatchDetailQueryHandlerTests
         // confirmed + SkillOverlap Match (the Top tie-break signal) → Top.
         result!.Grade.ShouldBe(MatchGrade.Top);
 
-        // Four Fast rows.
+        // Three Fast rows.
         result.SsykOverlap.Verdict.ShouldBe(MatchDimensionVerdict.Match);
         Labels(result.SsykOverlap.Matched).ShouldContain("Systemutvecklare");
-        result.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.NotAssessed);
         result.RegionFit.Verdict.ShouldBe(MatchDimensionVerdict.Match);
         Labels(result.RegionFit.Matched).ShouldContain("Stockholm");
         result.EmploymentFit.Verdict.ShouldBe(MatchDimensionVerdict.Match);
@@ -340,7 +336,7 @@ public class GetJobAdMatchDetailQueryHandlerTests
     // of an English reader. It ships as MatchCodedDimensionDetailDto and the client names
     // it — the id still never reaches the user, it just stops being named in this layer.
     //
-    // The skill/title dimensions already carry Display labels / lexemes and MUST pass
+    // The skill dimensions already carry Display labels and MUST pass
     // through unchanged (never re-resolved).
     // =================================================================
 
@@ -351,7 +347,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match, matched: ["grp_12345"]),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match, matched: ["region_AB"]),
                 EmploymentFit: Dim(MatchDimensionVerdict.NoMatch, missing: ["emp_999"])),
             SkillOverlap: Dim(MatchDimensionVerdict.Match, matched: ["C#"]),
@@ -392,7 +387,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.NotAssessed),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match),
                 EmploymentFit: Dim(MatchDimensionVerdict.NoMatch)),
             SkillOverlap: Dim(MatchDimensionVerdict.NotAssessed),
@@ -423,7 +417,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match, matched: ["grp_12345"]),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match, matched: ["region_1"]),
                 EmploymentFit: Dim(MatchDimensionVerdict.Match, matched: ["emp_1"])),
             SkillOverlap: Dim(MatchDimensionVerdict.NotAssessed),
@@ -456,7 +449,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match, matched: ["grp_12345"]),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match, matched: ["region_GONE"]),
                 EmploymentFit: Dim(MatchDimensionVerdict.NotAssessed)),
             SkillOverlap: Dim(MatchDimensionVerdict.NotAssessed),
@@ -496,7 +488,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.NotAssessed),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(
                     MatchDimensionVerdict.NoMatch, missing: ["region_AB", "region_GONE"]),
                 EmploymentFit: Dim(MatchDimensionVerdict.NotAssessed)),
@@ -541,7 +532,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match, matched: ["grp_1"]),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(
                     MatchDimensionVerdict.NoMatch,
                     missing: ["region_1", "region_2"]),
@@ -586,7 +576,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match),
                 EmploymentFit: Dim(MatchDimensionVerdict.Match)),
             SkillOverlap: Dim(MatchDimensionVerdict.NoMatch, matched: [], missing: ["C#", "Azure"]),
@@ -624,7 +613,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         var score = new FullMatchScore(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.NotAssessed),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.NotAssessed),
                 EmploymentFit: Dim(MatchDimensionVerdict.NotAssessed)),
             SkillOverlap: Dim(MatchDimensionVerdict.NotAssessed),
@@ -860,7 +848,6 @@ public class GetJobAdMatchDetailQueryHandlerTests
         new(
             Fast: new MatchScore(
                 SsykOverlap: Dim(MatchDimensionVerdict.Match),
-                TitleSimilarity: Dim(MatchDimensionVerdict.NotAssessed),
                 RegionFit: Dim(MatchDimensionVerdict.Match),
                 EmploymentFit: Dim(MatchDimensionVerdict.Match)),
             SkillOverlap: Dim(MatchDimensionVerdict.NotAssessed),

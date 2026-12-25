@@ -5,6 +5,15 @@ using System.Text;
 using System.Text.Json;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Api.IntegrationTests.NotificationFeed;
+using Jobbliggaren.Api.IntegrationTests.Sessions;
+using Jobbliggaren.Application.RecentJobSearches.Common;
+using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.MyProfile;
@@ -519,5 +528,57 @@ public class MatchPreferencesTests(ApiFactory factory)
             ct);
 
         response.StatusCode.ShouldBeOneOf(HttpStatusCode.NoContent, HttpStatusCode.BadRequest);
+    }
+
+    // #2512 — the removal as a user makes it, against the real database: the match the religious occupation gave is gone
+    // from the table and from the list, and the other match is still there.
+    [Fact]
+    public async Task PATCH_match_preferences_that_removes_a_religious_occupation_deletes_the_matches_it_gave()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (client, userId) = await NotificationFeedTestSeed.RegisterUserAsync(factory, "mp-2512", ct);
+        (await client.PutAsJsonAsync("/api/v1/me/background-match-notification-consent", new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        (await PatchOccupationsAsync(client, [ReligiousOccupationGroups.Priests, "grp_a"], ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        await SeedMatchInGroupAsync(userId, ReligiousOccupationGroups.Priests, ct);
+        var kept = await SeedMatchInGroupAsync(userId, "grp_a", ct);
+        (await client.GetFromJsonAsync<JsonElement>("/api/v1/me/matches", ct)).GetArrayLength().ShouldBe(2);
+
+        (await PatchOccupationsAsync(client, ["grp_a"], ct)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.UserJobAdMatches.Where(match => match.UserId == userId).Select(match => match.JobAdId).ToListAsync(ct))
+            .ShouldBe([kept]);
+        (await client.GetFromJsonAsync<JsonElement>("/api/v1/me/matches", ct)).GetArrayLength().ShouldBe(1);
+    }
+
+    private static Task<HttpResponseMessage> PatchOccupationsAsync(
+        HttpClient client, string[] groups, CancellationToken ct) =>
+        client.PatchAsJsonAsync(
+            "/api/v1/me/match-preferences", new { occupations = new { preferredOccupationGroups = groups } }, ct);
+
+    private async Task<JobAdId> SeedMatchInGroupAsync(Guid userId, string occupationGroup, CancellationToken ct)
+    {
+        var clock = new FakeDateTimeProvider(NotificationFeedTestSeed.Base);
+        var externalId = $"ext-{Guid.NewGuid():N}";
+        var ad = JobAd.Import(
+            title: "Roll",
+            company: Company.Create("Bolag AB").Value,
+            description: "beskrivning",
+            url: $"https://example.com/jobs/{externalId}",
+            external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
+            rawPayload: $"{{\"id\":\"{externalId}\"}}",
+            facets: TestFacets.From(occupationGroup: occupationGroup),
+            publishedAt: clock.UtcNow,
+            expiresAt: clock.UtcNow.AddDays(60),
+            clock: clock, declaredContacts: [], applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.JobAds.Add(ad);
+        await db.SaveChangesAsync(ct);
+        await NotificationFeedTestSeed.SeedMatchAsync(factory, userId, ad.Id, clock.UtcNow, ct);
+        return ad.Id;
     }
 }

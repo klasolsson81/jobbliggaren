@@ -15,7 +15,6 @@ import { classifyOrtConcept, type OrtGranularity } from "@/lib/job-ads/ort-granu
 
 export type MatchDimensionKey =
   | "ssykOverlap"
-  | "titleSimilarity"
   | "regionFit"
   | "employmentFit";
 
@@ -32,7 +31,6 @@ export type RowCause =
 export type RowValue =
   | { kind: "names"; names: string[] }
   | { kind: "cause"; cause: RowCause }
-  | { kind: "titleSummary"; verdict: "Match" | "Partial" | "NoMatch" }
   | { kind: "unnamed"; count: number };
 
 export interface DimensionRow {
@@ -181,14 +179,6 @@ export function buildDimensionRows(
     const entries = [...ssyk.matched, ...ssyk.missing];
     const names = entries.flatMap((entry) => (entry.label === null ? [] : [entry.label]));
     push("ssykOverlap", ssyk.verdict, registerValue(names, entries.length - names.length));
-  }
-
-  const title = match.titleSimilarity;
-  if (isRendered(title.verdict)) {
-    push("titleSimilarity", title.verdict, {
-      value: { kind: "titleSummary", verdict: title.verdict },
-      unnamedCount: 0,
-    });
   }
 
   const region = match.regionFit;

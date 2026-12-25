@@ -40,7 +40,7 @@ public class CvRendererTests
     // parallel test execution, where exact-byte or byte-length assertions flake. Reuses the repo's
     // own deterministic extractor (no SDK type crosses the port).
     private static string ExtractText(byte[] pdf) =>
-        new PdfPigOpenXmlCvTextExtractor()
+        PdfPigOpenXmlCvTextExtractor
             .Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken).RawText;
 
     [Theory]

@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -112,7 +113,7 @@ public sealed class OccupationDerivationSourcesIntegrationTests : IAsyncLifetime
         skills.ResolveDetailed(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns([]);
 
         return await new CvImportAnalysis(
-                new PdfPigOpenXmlCvTextExtractor(),
+                new CvFileReader(NullLogger<CvFileReader>.Instance),
                 new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()),
                 deriver, skills, NeverProposedSkillConceptsLoader.Load(),
                 new CvParsingLexiconProvider(CvParsingLexiconLoader.Load()))

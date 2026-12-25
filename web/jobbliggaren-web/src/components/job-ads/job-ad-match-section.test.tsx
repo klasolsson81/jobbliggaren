@@ -10,7 +10,6 @@ import type {
   MatchCause,
   MatchCodedDimensionDetail,
   MatchConceptGroup,
-  MatchDimensionDetail,
   MatchRegisterDimensionDetail,
   MatchSkillDimensionDetail,
   MatchVerdict,
@@ -44,14 +43,6 @@ function coded(
   return { verdict, matchedConceptIds, missingConceptIds, cause };
 }
 
-// ScoreTitle splits the ad title's lexemes by the CV role: all matched, some, or none.
-function title(verdict: MatchVerdict): MatchDimensionDetail {
-  if (verdict === "Match") return { verdict, matched: ["utvecklar"], missing: [] };
-  if (verdict === "Partial") return { verdict, matched: ["utvecklar"], missing: ["system"] };
-  if (verdict === "NoMatch") return { verdict, matched: [], missing: ["utvecklar"] };
-  return { verdict, matched: [], missing: [] };
-}
-
 function group(display: string, ...members: Array<[string, string]>): MatchConceptGroup {
   return { display, members: members.map(([conceptId, member]) => ({ conceptId, display: member })) };
 }
@@ -69,7 +60,6 @@ function detail(over: Partial<JobAdMatchDetail> = {}): JobAdMatchDetail {
   return {
     grade: "Top",
     ssykOverlap: register("Match", [["DJh5_yyF_hEM", "Mjukvaru- och systemutvecklare m.fl."]]),
-    titleSimilarity: title("NotAssessed"),
     regionFit: register("Match", [["PVZL_BQT_XtL", "Göteborg"]]),
     employmentFit: coded("Match", ["kpPX_CNN_gDU"]),
     skillOverlap: skill(
@@ -106,10 +96,19 @@ describe("JobAdMatchSection — the dimension rows (#1963)", () => {
     expect(rowFor("Ort")).toHaveAttribute("data-tone", "match");
   });
 
-  it("does not render a dimension without an assessment (no CV role → no Titel row)", () => {
+  it("does not render a dimension without an assessment (no stated location → no Ort row)", () => {
+    render(
+      <JobAdMatchSection
+        match={detail({ regionFit: register("NotAssessed", [], [], "PreferenceUnstated") })}
+      />,
+    );
+    expect(screen.queryByText("Ort")).not.toBeInTheDocument();
+    expect(screen.queryByText("Ej bedömt")).not.toBeInTheDocument();
+  });
+
+  it("has no Titel row: the title dimension is retired (#1871)", () => {
     render(<JobAdMatchSection match={detail()} />);
     expect(screen.queryByText("Titel")).not.toBeInTheDocument();
-    expect(screen.queryByText("Ej bedömt")).not.toBeInTheDocument();
   });
 
   it("words a contradicted Ort in the warning tone with the ad's place as its value", () => {
@@ -150,15 +149,6 @@ describe("JobAdMatchSection — the dimension rows (#1963)", () => {
     expect(screen.getByText("Relaterat yrke")).toBeInTheDocument();
     expect(rowFor("Yrke")).toHaveTextContent("Relaterat");
     expect(rowFor("Yrke")).toHaveAttribute("data-tone", "warn");
-  });
-
-  it.each([
-    ["Match", "Din roll stämmer med annonsens titel.", "Matchar"],
-    ["Partial", "Din roll stämmer delvis med annonsens titel.", "Delvis"],
-    ["NoMatch", "Din roll skiljer sig från annonsens titel.", "Matchar inte"],
-  ] as const)("renders a %s title (ScoreTitle with a CV role) as its summary", (verdict, summary, word) => {
-    render(<JobAdMatchSection match={detail({ titleSimilarity: title(verdict) })} />);
-    expect(rowFor("Titel")).toHaveTextContent(`${summary}${word}`);
   });
 
   it("counts register entries it cannot name, and never shows their ids (#1598)", () => {

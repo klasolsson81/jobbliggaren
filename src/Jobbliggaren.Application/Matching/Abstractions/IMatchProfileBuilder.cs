@@ -11,9 +11,9 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// <para>
 /// <b>Preference-only, no CV/DEK/PII (ADR 0076 Decision 2 amendment / F4-12 Verdict 2a):</b>
 /// it reads only the stored <c>MatchPreferences</c> (owner-scoped, current user only) —
-/// no CV content, no field-encryption key. <c>Title</c> is always empty on the produced
-/// profile (the preference path carries no CV title → the title-similarity dimension
-/// reports <c>NotAssessed</c>; CV influence on matching begins at F4-15). An absent
+/// no CV content, no field-encryption key. No builder on this port reads a CV (#1871,
+/// ADR 0076 amendment 2026-12-24): the Full builders add the user's confirmed skills,
+/// which are stored on the JobSeeker. An absent
 /// user / JobSeeker / preference set yields an honest EMPTY profile (empty lists →
 /// the match dimensions report <c>NotAssessed</c>, never <c>NoMatch</c>), never an error.
 /// </para>
@@ -52,8 +52,7 @@ public interface IMatchProfileBuilder
     /// removed/added skill can never lift an ad in one path while the other ignores it).
     /// The former top-5 plaintext <c>Resume.TopSkills</c> path (R5-REBIND Option H) is gone.
     /// </para>
-    /// The only CV read is the denormalized plaintext <c>Resume.LatestRole</c> for the Title
-    /// dimension (STEG 4, ADR 0058/0059, DEK-free). Empty confirmed set →
+    /// No CV is read (#1871). Empty confirmed set →
     /// <c>CvSkillConceptIds</c> empty (skill dimensions <c>NotAssessed</c>). Owner-scoped.
     /// <para>
     /// <b><paramref name="includeRelated"/> (ADR 0084 §Architecture(4)):</b> when <c>true</c>,
@@ -79,8 +78,7 @@ public interface IMatchProfileBuilder
     /// dependency. IDENTICAL to <see cref="BuildFullForSortAsync"/> — both read the same
     /// confirmed source, so the verdict and the sort can never diverge on a skill.
     /// </para>
-    /// The only CV read is the denormalized plaintext <c>Resume.LatestRole</c> for the Title
-    /// dimension (STEG 4, ADR 0058/0059, DEK-free). Empty confirmed set →
+    /// No CV is read (#1871). Empty confirmed set →
     /// <c>CvSkillConceptIds</c> empty (skill/requirement dimensions <c>NotAssessed</c>,
     /// honest). Owner-scoped.
     /// <para>
@@ -97,8 +95,8 @@ public interface IMatchProfileBuilder
     /// ADR 0080 Vag 4 PR-2 (Beslut 3) — builds the FULL profile for an EXPLICIT user-id,
     /// for BACKGROUND / SYSTEM contexts that have no <c>ICurrentUser</c> (the Worker
     /// background-matching scan iterates opted-in users and scores ads per user). Identical
-    /// build to <see cref="BuildFullForSortAsync"/> — the confirmed plaintext skill set +
-    /// the denormalized <c>LatestRole</c>, <b>DEK-FREE</b> (no per-user KMS in the hot loop —
+    /// build to <see cref="BuildFullForSortAsync"/> — the confirmed plaintext skill set,
+    /// no CV read, <b>DEK-FREE</b> (no per-user KMS in the hot loop —
     /// the STEG 3 enabler that unblocks Wave 4). The ONLY difference is the load key: the
     /// JobSeeker is fetched by the passed <paramref name="userId"/> instead of via
     /// <c>ICurrentUser</c> (an OCP extension — the request-scoped owner path is untouched).

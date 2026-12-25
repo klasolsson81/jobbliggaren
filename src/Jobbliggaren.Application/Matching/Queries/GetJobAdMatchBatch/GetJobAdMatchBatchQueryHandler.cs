@@ -83,7 +83,6 @@ public sealed class GetJobAdMatchBatchQueryHandler(
             entries[jobAdId.Value] = new JobAdMatchEntryDto(
                 Grade: grade.Value,
                 SsykOverlap: score.Fast.SsykOverlap.Verdict,
-                TitleSimilarity: score.Fast.TitleSimilarity.Verdict,
                 RegionFit: score.Fast.RegionFit.Verdict,
                 EmploymentFit: score.Fast.EmploymentFit.Verdict,
                 SkillOverlap: score.SkillOverlap.Verdict,

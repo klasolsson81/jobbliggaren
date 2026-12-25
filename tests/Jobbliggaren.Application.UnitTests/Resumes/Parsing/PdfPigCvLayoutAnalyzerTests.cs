@@ -36,8 +36,6 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 [Xunit.Collection("QuestPdfRendering")]
 public class PdfPigCvLayoutAnalyzerTests
 {
-    private readonly PdfPigCvLayoutAnalyzer _sut = new();
-
     // The 1 cm cramped-margin floor E2 keys off (rubric v2.1 minMarginPointsFloor).
     private const double OneCentimetreInPoints = 28.35;
 
@@ -112,7 +110,7 @@ public class PdfPigCvLayoutAnalyzerTests
     {
         var pdf = BuildSinglePagePdf(marginPoints: 56.7f); // ~2 cm
 
-        var metrics = _sut.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Analyzed);
         metrics.PageCount.ShouldBe(1);
@@ -133,7 +131,7 @@ public class PdfPigCvLayoutAnalyzerTests
     {
         var pdf = BuildMultiPagePdf(pages: 3);
 
-        var metrics = _sut.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Analyzed);
         metrics.PageCount.ShouldBe(3);
@@ -147,9 +145,9 @@ public class PdfPigCvLayoutAnalyzerTests
     [Fact]
     public void Analyze_NarrowMarginPdf_ReadsBelowTheFloor_WideMarginPdf_ReadsAbove()
     {
-        var narrow = _sut.Analyze(
+        var narrow = PdfPigCvLayoutAnalyzer.Analyze(
             BuildSinglePagePdf(marginPoints: 8.5f), CvFileKind.Pdf, CancellationToken.None);  // ~0.3 cm
-        var wide = _sut.Analyze(
+        var wide = PdfPigCvLayoutAnalyzer.Analyze(
             BuildSinglePagePdf(marginPoints: 85f), CvFileKind.Pdf, CancellationToken.None);   // ~3 cm
 
         narrow.MinMarginPoints.ShouldNotBeNull();
@@ -174,7 +172,7 @@ public class PdfPigCvLayoutAnalyzerTests
     {
         var docx = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
-        var metrics = _sut.Analyze(docx, CvFileKind.Docx, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(docx, CvFileKind.Docx, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.NotApplicable);
         metrics.FileSizeBytes.ShouldBe(docx.Length);
@@ -189,7 +187,7 @@ public class PdfPigCvLayoutAnalyzerTests
     [Fact]
     public void Analyze_EmptyBytesAsPdf_ReturnsFailed()
     {
-        var metrics = _sut.Analyze(ReadOnlyMemory<byte>.Empty, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(ReadOnlyMemory<byte>.Empty, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
         metrics.FileSizeBytes.ShouldBe(0);
@@ -208,7 +206,7 @@ public class PdfPigCvLayoutAnalyzerTests
         byte[] garbage = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0x00, 0xDE, 0xAD, 0xBE, 0xEF];
 
         CvLayoutMetrics metrics = null!;
-        Should.NotThrow(() => metrics = _sut.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None));
+        Should.NotThrow(() => metrics = PdfPigCvLayoutAnalyzer.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None));
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
         metrics.FileSizeBytes.ShouldBe(garbage.Length);
@@ -220,7 +218,7 @@ public class PdfPigCvLayoutAnalyzerTests
         byte[] notAPdf = System.Text.Encoding.UTF8.GetBytes("det här är ingen PDF, bara text");
 
         CvLayoutMetrics metrics = null!;
-        Should.NotThrow(() => metrics = _sut.Analyze(notAPdf, CvFileKind.Pdf, CancellationToken.None));
+        Should.NotThrow(() => metrics = PdfPigCvLayoutAnalyzer.Analyze(notAPdf, CvFileKind.Pdf, CancellationToken.None));
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
         metrics.FileSizeBytes.ShouldBe(notAPdf.Length);
@@ -237,9 +235,9 @@ public class PdfPigCvLayoutAnalyzerTests
         var docx = BuildDocx("Anna Andersson");
         byte[] garbage = [0x25, 0x50, 0x44, 0x46, 0xFF, 0xFF];
 
-        _sut.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None).FileSizeBytes.ShouldBe(pdf.Length);
-        _sut.Analyze(docx, CvFileKind.Docx, CancellationToken.None).FileSizeBytes.ShouldBe(docx.Length);
-        _sut.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None).FileSizeBytes.ShouldBe(garbage.Length);
+        PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None).FileSizeBytes.ShouldBe(pdf.Length);
+        PdfPigCvLayoutAnalyzer.Analyze(docx, CvFileKind.Docx, CancellationToken.None).FileSizeBytes.ShouldBe(docx.Length);
+        PdfPigCvLayoutAnalyzer.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None).FileSizeBytes.ShouldBe(garbage.Length);
     }
 
     // ===============================================================
@@ -254,7 +252,7 @@ public class PdfPigCvLayoutAnalyzerTests
         cts.Cancel();
 
         Should.Throw<OperationCanceledException>(
-            () => _sut.Analyze(pdf, CvFileKind.Pdf, cts.Token));
+            () => PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, cts.Token));
     }
 
     // ===============================================================
@@ -278,7 +276,7 @@ public class PdfPigCvLayoutAnalyzerTests
     {
         var pdf = BuildBodyPdf(fontSize: 11);
 
-        var metrics = _sut.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Analyzed);
         metrics.FontRuns.ShouldNotBeNull();
@@ -308,7 +306,7 @@ public class PdfPigCvLayoutAnalyzerTests
         // Parity the margin: a DOCX is not geometry-analysed (D10) → no font runs.
         var docx = BuildDocx("Anna Andersson", "Backend-utvecklare på Acme AB");
 
-        var metrics = _sut.Analyze(docx, CvFileKind.Docx, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(docx, CvFileKind.Docx, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.NotApplicable);
         metrics.FontRuns.ShouldBeNull();
@@ -317,7 +315,7 @@ public class PdfPigCvLayoutAnalyzerTests
     [Fact]
     public void Analyze_EmptyBytesAsPdf_HasNullFontRuns()
     {
-        var metrics = _sut.Analyze(ReadOnlyMemory<byte>.Empty, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(ReadOnlyMemory<byte>.Empty, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
         metrics.FontRuns.ShouldBeNull();
@@ -328,7 +326,7 @@ public class PdfPigCvLayoutAnalyzerTests
     {
         byte[] garbage = [0x25, 0x50, 0x44, 0x46, 0x2D, 0x31, 0x2E, 0x37, 0x00, 0xDE, 0xAD, 0xBE, 0xEF];
 
-        var metrics = _sut.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(garbage, CvFileKind.Pdf, CancellationToken.None);
 
         metrics.GeometryStatus.ShouldBe(LayoutGeometryStatus.Failed);
         metrics.FontRuns.ShouldBeNull();
@@ -351,7 +349,7 @@ public class PdfPigCvLayoutAnalyzerTests
             RealCvConventionsProvider(), RealParsingLexicon());
 
         var pdf = BuildBodyPdf(fontSize: 11);
-        var metrics = _sut.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
+        var metrics = PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, CancellationToken.None);
 
         var result = await engine.ReviewAsync(
             CvReviewContext.FromParsed(Resume(layoutMetrics: metrics)),

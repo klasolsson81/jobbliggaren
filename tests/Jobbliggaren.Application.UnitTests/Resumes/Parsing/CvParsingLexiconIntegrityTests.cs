@@ -118,12 +118,18 @@ public class CvParsingLexiconIntegrityTests
     {
         var headings = CvParsingLexiconFixture.ReadFile().Headings ?? [];
         string[] listSynonyms = [.. headings["skills"], .. headings["languages"]];
+        var additions = SkillAdditionsLoader.Load();
+        var addedForms = additions.Synonyms.Concat(additions.Adopted).Concat(additions.Own)
+            .SelectMany(addition => addition.Surfaces.Select(surface => surface.Text))
+            .ToList();
         var surfaceForms = JobAdSkillTaxonomyLoader.Load()
             .SelectMany(concept => concept.Synonyms.Prepend(concept.PreferredLabel))
+            .Concat(addedForms)
             .Select(CvParsingLexiconLoader.NormalizeHeading)
             .ToHashSet(StringComparer.Ordinal);
 
         listSynonyms.ShouldNotBeEmpty();
+        addedForms.ShouldNotBeEmpty();
         surfaceForms.Count.ShouldBeGreaterThan(20_000, "The skill taxonomy snapshot holds no surface forms to compare with.");
 
         listSynonyms.Where(surfaceForms.Contains).ShouldBeEmpty(

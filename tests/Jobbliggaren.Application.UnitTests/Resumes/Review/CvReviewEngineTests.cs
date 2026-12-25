@@ -1296,7 +1296,7 @@ public class CvReviewEngineTests
         // layout/font signals the deterministic parse cannot see. Every one MUST report
         // NotAssessed for the DEFAULT (layout-less) test CV. B5 LEFT this set in Fas 4b PR-6a
         // (#655, geometry-free bullet-marker consistency). B2 & D9 LEFT it in Fas 4b PR-6b
-        // (#655): they are now assessable from ICvLayoutAnalyzer geometry — they verdict
+        // (#655): they are now assessable from ICvFileReader geometry — they verdict
         // NotAssessed ONLY when the CV lacks layout metrics (which the default Resume() has),
         // but are no longer ALWAYS-NotAssessed criteria, so they are covered by their own
         // B2PageCountRuleTests / D9FileSizeRuleTests. (E2 was already excluded here — it is

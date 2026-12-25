@@ -28,7 +28,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// match-detail endpoint <c>GET /api/v1/me/job-ad-match-tags/{jobAdId:guid}</c> for the job
 /// modal, end-to-end on Testcontainers Postgres. This is the WIRE oracle: it proves the
 /// auth-gated endpoint, the REAL <c>MatchProfileBuilder.BuildFullForVerdictAsync</c>
-/// (encrypted CV skills via the DEK pipeline, fail-closed) and the REAL
+/// (DEK-free, reads no CV) and the REAL
 /// <c>MatchScorer.ScoreFullAsync</c> compose through the full Mediator pipeline, and that the
 /// modal DTO's grade + per-dimension verdict + matched/missing evidence round-trip as
 /// camelCase JSON with enums by NAME (<c>[JsonStringEnumConverter]</c>). Evidence is strings
@@ -38,7 +38,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// or a dropped entry. The unit
 /// handler/scorer/grade tests already cover the logic exhaustively (FullMatchScorer-,
 /// MatchGradeCalculator-, GetJobAdMatchDetailQueryHandler-suites); these high-value tests
-/// prove the wire + DEK + owner-scope. NO AI/LLM (ADR 0071/0076).
+/// prove the wire + owner-scope. NO AI/LLM (ADR 0071/0076).
 /// <para>
 /// <b>Lifecycle (#864, CTO D3):</b> this suite also carries the SINGLE half of the S-split —
 /// an ARCHIVED ad answers <b>200 with a grade</b> here, while the BATCH family omits it
@@ -246,9 +246,8 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
             ConceptId: conceptId, Weight: 1);
 
     // ---------------------------------------------------------------
-    // Primary-CV seeding for the AUTHENTICATED user — the endpoint reads the
-    // current user's primary CV, so the CV must hang off the REGISTERED user's
-    // JobSeeker. We locate that seeker by the
+    // Primary-CV seeding for the AUTHENTICATED user. Matching reads no CV; the CV
+    // only reproduces a user who has one. We locate the registered user's seeker by the
     // unique occupation-group we stated, warm its DEK, then attach a primary
     // Resume whose Master content carries the given skill LABELS (encrypted).
     // ---------------------------------------------------------------
@@ -461,7 +460,7 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task GET_match_detail_ConfirmedSkillsWithoutAnyResume_ReturnsTopAndIdentityEvidence()
+    public async Task GET_match_detail_ConfirmedSkillsWithoutAnyResume_ReturnsTopIdentityEvidenceAndNoTitleSimilarity()
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
@@ -493,7 +492,7 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var dto = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         dto.GetProperty("grade").GetString().ShouldBe(Wire(MatchGrade.Top));
-        DimVerdict(dto, "titleSimilarity").ShouldBe(Wire(MatchDimensionVerdict.NotAssessed));
+        dto.TryGetProperty("titleSimilarity", out _).ShouldBeFalse();
         DimVerdict(dto, "skillOverlap").ShouldBe(Wire(MatchDimensionVerdict.Match));
         WireMemberIds(dto, "skillOverlap", "matched").ShouldBe(skillIds, ignoreOrder: true);
         foreach (var dimension in new[] { "mustHaveCoverage", "niceToHaveCoverage" })
@@ -546,7 +545,7 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
 
         using var scope = _factory.Services.CreateScope();
         var scorer = scope.ServiceProvider.GetRequiredService<IMatchScorer>();
-        var profile = new FullCandidateMatchProfile(new CandidateMatchProfile(string.Empty, [grp], [reg], [emp], []), confirmed);
+        var profile = new FullCandidateMatchProfile(new CandidateMatchProfile([grp], [reg], [emp], []), confirmed);
         var idValue = new JobAdId(adId);
         var single = await scorer.ScoreFullAsync(idValue, profile, ct);
         var batch = (await scorer.ScoreFullBatchAsync([idValue], profile, ct))[idValue];
@@ -771,7 +770,7 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
     //     must not disagree about whether one row EXISTS.
     //   - NotFoundException means "the row is absent" everywhere else in this codebase; overloading
     //     it with "exists but archived" corrupts a shared idiom (CLAUDE.md §3 → 404).
-    //   - The grade is TRUE: archiving changes none of the four inputs the scorer reads. On a
+    //   - The grade is TRUE: archiving changes none of the inputs the scorer reads. On a
     //     detail page the user navigated to deliberately — beside a pill that already reads
     //     "Arkiverad" — the grade is an EXPLANATION ("here is why this was a fit"), not a
     //     recommendation. Explanation is exactly what #805-3 preserved these ads for.

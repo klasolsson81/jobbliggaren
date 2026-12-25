@@ -675,6 +675,10 @@ public sealed class Resume : AggregateRoot<ResumeId>
             return Result.Failure(DomainError.Validation(
                 "Resume.ContentRequired", "Innehåll krävs."));
 
+        var size = CvSize.Of(content).Validate();
+        if (size.IsFailure)
+            return size;
+
         if (content.PersonalInfo.FullName is { Length: > 200 })
             return Result.Failure(DomainError.Validation(
                 "Resume.FullNameTooLong", "Fullständigt namn får vara max 200 tecken."));

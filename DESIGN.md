@@ -260,12 +260,12 @@ Full spec, variant-states och JSX-kompositionsexempel → **jobbpilot-design-com
   has no requirements: state the missing matching data once, inside the box, and
   direct the reader to the ad text; do not claim all employer requirements are met.
   Confirmed skills are the capability source; CV import can propose skills for
-  confirmation, and only the title dimension uses the CV role.
+  confirmation. Matching reads no CV (#1871).
 - **Ort-axeln heter "Ort"** — dess granulariteter heter "Län" och "Kommun". En
   resultat-etikett namnger AXELN (senior-cto-advisor 2026-09-01, #1623). Regeln
   binder varje yta som rapporterar utfallet, resultatrad såväl som förklaringstabell
 - **En dimensionsrads värde är namnen** (#1644, #1963): yrkesgruppen, orten
-  (kommun före län), anställningsformen eller titelns sammanfattning, utan ram som
+  (kommun före län) eller anställningsformen, utan ram som
   "Yrke som matchar:"; raden utan bevis bär sitt skäl som värde. Etiketten namnger
   axeln, statusordet bär utfallet
 - Varje CV-omdöme pekar ut sitt underlag i CV:t, som citat eller som observation;

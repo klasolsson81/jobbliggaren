@@ -1623,3 +1623,62 @@ The SSYK gate, the Related cap (ADR 0084 §F4), the RB1 contradiction floor, the
 wire, the modal rows and all copy; G3-OPT-A (Amendment 2026-06-29). The ripple of Amendment 2026-07-18 ("Good becomes containment-only under a both-stated profile") still holds for a
 profile that states both. ADR 0170 states two consequences: for an exact-occupation ad `Basic` now means only that a stated preference is contradicted, and for a user who stated
 neither ort nor employment every exact-occupation ad is `Strong` in the Fast band.
+
+## Amendment 2026-12-24 — #1871: the title-similarity dimension is retired, and matching reads no CV
+
+### Context
+
+Decision 1 bound matching to `JobSeeker.PrimaryResumeId`, and the title dimension compared an ad's title with that CV's `LatestRole`. It was
+the one CV read left in matching after the skills moved to the user's confirmed set. No web path has ever set a primary CV, so the dimension
+was assessed for nobody (#1871). Measured on production on 2026-12-24: 0 of 162 accounts have a primary CV; 85 have a saved CV, 73 of them with
+a role.
+
+Before the role was made reachable, the session measured what the row would then say (`docs/research/issues/1871-title-verdict-mix.md`, with the
+read-only query beside it). For the 63 accounts that have both a CV role and a stated occupation, against every active ad in their own occupation
+groups (80,333 pairs): Match 0.2 %, Partial 4.8 %, NoMatch 95.0 %. The best case, the product's own analyzer on 2,000 public ads with the role set
+to the ad's own occupation name: 5 %, 44 %, 51 %. A headline holds a median of four words after stop-word removal and Match needs all of them in
+the role; compounds are not split and synonyms are not known. Since Amendment 2026-10-03 (b) a Partial or NoMatch row is drawn in the warning
+tone, so the fix as the issue wrote it would have put a warning row on about 19 of 20 ads in a user's own occupation, for a dimension that never
+moves the grade.
+
+Klas, 2026-12-24: *"Ta bort Titel (Rekommenderas)"*. Matching does not read the CV role, and Titel leaves the job card and the page `/matchning`,
+so that nothing is promised that is not shown.
+
+### Decision
+
+1. **Title similarity is removed from the engine.** `CandidateMatchProfile.Title`, `MatchScore.TitleSimilarity`, `MatchScorer.ScoreTitle` and the
+   scorer's `ITextAnalyzer` dependency are deleted. `MatchScore` carries three dimensions (`SsykOverlap`, `RegionFit`, `EmploymentFit`) and the
+   detail carries six rows.
+2. **Matching reads no CV.** `MatchProfileBuilder` builds every profile from the JobSeeker row: the stated preferences and the confirmed skills.
+   A CV marked primary changes nothing. Two architecture tests hold this: the profile builder and the scorer do not depend on
+   `Jobbliggaren.Domain.Resumes`, and `CandidateMatchProfile` has no `string` member.
+3. **The wire loses the field.** `titleSimilarity` leaves `GET /api/v1/me/job-ad-match-tags/{jobAdId}` and `POST /api/v1/me/job-ad-match-tags`, and
+   `MatchDimensionDetailDto` is deleted. The web schemas no longer name the field. During a release the two halves can meet for a moment: a new web
+   that reads an older response ignores the extra field (pinned by a test), and an older web that reads a new response fails its strict parse and
+   degrades as it does for any failed fetch, to no tags and no match section.
+4. **The UI loses the row.** The Titel row and its three summaries leave the job card, and the Titel line leaves `/matchning`, in both locales. The
+   tag "Kräver CV" on `/matchning` goes with it: no remaining row needs a CV.
+
+### Earlier readings superseded
+
+- **Decision 1** ("Match sorts against `JobSeeker.PrimaryResumeId` ... designated primary CV only"): no matching path reads `PrimaryResumeId`.
+- **Amendment 2026-06-19 (b) §1**: the sentence that the preference-built profile "always carries `Title = \"\"`", and the "four
+  `MatchDimensionVerdict`s" of the entry DTO. The entry carries six verdicts.
+- **Amendment 2026-08-31, Copy ownership**: `notAssessedReason` "keeps only `titleSimilarity` / `skills` / `default`". The key was removed with #1963.
+- **Amendment 2026-10-03**: "only title similarity reads the CV role". Nothing in matching reads it.
+- **Amendment 2026-10-03 (b) §2**: the sentence about the Titel row's warning tone.
+- **#1871's own condition** (send a cause for an unassessed Titel, or word the reason so it is true for every producer): discharged. #1963 removed
+  the reason text, and this amendment removes the row.
+
+### What does not change
+
+- Grades, sort order, counts, notifications and persisted matches. The title was evidence only: absent from `MatchGradeCalculator`, from every SQL
+  rank and from `UserJobAdMatch`. There is no migration and no data change.
+- `Resume.LatestRole`, `JobSeeker.PrimaryResumeId`, `PUT /api/v1/resumes/{id}/set-as-primary` and the "Standard" pill in the CV list (ADR 0058,
+  ADR 0059). They are CV features. ADR 0196's floor for an emptied Experience list stands, for `LatestRole`.
+- CV import still proposes occupations and skills, which the user confirms.
+
+### Reopening
+
+Comparing a role or a title again is a product decision, not a refactor. It needs a measurement that shows a verdict mix worth a row, and it has
+to change the two architecture tests above and this ADR.

@@ -211,7 +211,6 @@ public sealed class JobAdCountBitmapPlanHygieneTests(ApiFactory factory)
             db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)));
         var profile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ["grp_hygiene"],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

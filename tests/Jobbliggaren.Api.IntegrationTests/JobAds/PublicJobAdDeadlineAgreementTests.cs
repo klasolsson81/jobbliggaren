@@ -7,6 +7,7 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Jobs.ExpireJobAds;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Infrastructure.JobAds.Requirements;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
@@ -90,7 +91,9 @@ public sealed class PublicJobAdDeadlineAgreementTests(SharedPostgresFixture post
     {
         using var scope = _provider.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var result = await new GetPublicJobAdQueryHandler(db, Substitute.For<ITaxonomyReadModel>(), new MutableFakeDateTimeProvider { UtcNow = now })
+        var result = await new GetPublicJobAdQueryHandler(
+                db, Substitute.For<ITaxonomyReadModel>(), JobAdRequirementRuleSetLoader.Load(), new MutableFakeDateTimeProvider { UtcNow = now },
+                NullLogger<GetPublicJobAdQueryHandler>.Instance)
             .Handle(new GetPublicJobAdQuery(id), Ct);
         if (result.IsFailure)
             result.Error.ShouldBe(JobAdErrors.Gone);

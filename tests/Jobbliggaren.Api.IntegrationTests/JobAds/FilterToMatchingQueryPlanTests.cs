@@ -323,7 +323,6 @@ public class FilterToMatchingQueryPlanTests(JobAdBrowsePlanFixture fixture, ITes
     private static readonly FullCandidateMatchProfile RealisticProfile =
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [.. Enumerable.Range(0, 5).Select(g => $"grp-{g:D2}")],
                 PreferredRegionConceptIds: [.. Enumerable.Range(0, 4).Select(r => $"reg-{r:D2}")],
                 PreferredEmploymentTypeConceptIds: [.. Enumerable.Range(0, 2).Select(e => $"emp-{e:D2}")],

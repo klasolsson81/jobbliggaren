@@ -87,8 +87,8 @@ const SIGNED_COMPANY_WATCHES: ReadonlyArray<{ key: string; sv: string; en: strin
   {
     // #2138 (ADR 0208)
     key: "privacy.sections.9.list.12",
-    sv: "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar så länge de är aktiva, men längst tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. När en annons inte längre är aktiv visas den inte i listan, och matchningen raderas automatiskt, oftast natten efter och senast inom en vecka. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket och när du senast återkallade det sparas så länge ditt konto finns.",
-    en: "Saved matches. The job ads we have saved for you in My matches are kept for as long as they are active, but no longer than until you turn off the watch for new job ads or until your account is deleted in accordance with the points above. When a job ad is no longer active it is not shown in the list, and the match is deleted automatically, usually the following night and within a week at the latest. If you turn the watch off, all matches are deleted immediately. When you gave the consent and when you last withdrew it are kept for as long as your account exists.",
+    sv: "Sparade matchningar. De annonser vi har sparat åt dig i Mina matchningar finns kvar så länge de är aktiva, men längst tills du stänger av bevakningen av nya annonser eller tills ditt konto raderas enligt punkterna ovan. När en annons inte längre är aktiv visas den inte i listan, och matchningen raderas automatiskt, oftast natten efter och senast inom en vecka. Tar du bort någon av yrkesgrupperna Präster, Pastorer m.fl., Diakoner eller Chefer och ledare inom trossamfund ur dina matchningsönskemål raderas matchningarna från den yrkesgruppen direkt. Stänger du av bevakningen raderas alla matchningar direkt. När du gav samtycket till bevakningen och när du senast återkallade det sparas så länge ditt konto finns.",
+    en: "Saved matches. The job ads we have saved for you in My matches are kept for as long as they are active, but no longer than until you turn off the watch for new job ads or until your account is deleted in accordance with the points above. When a job ad is no longer active it is not shown in the list, and the match is deleted automatically, usually the following night and within a week at the latest. If you remove any of the occupational groups Präster, Pastorer m.fl., Diakoner or Chefer och ledare inom trossamfund (priests, pastors and similar, deacons, and leaders of religious communities) from your matching preferences, the matches from that occupational group are deleted immediately. If you turn the watch off, all matches are deleted immediately. When you gave the consent to the watch and when you last withdrew it are kept for as long as your account exists.",
   },
 ];
 
@@ -191,6 +191,15 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
 ];
 
+// The matching preferences, and what a religious occupation among them can say (#2512; Klas, 2026-12-23).
+const MATCHING_PREFERENCES: ReadonlyArray<{ key: string; sv: string; en: string }> = [
+  {
+    key: "privacy.sections.2.list.1",
+    sv: "Språkval och dina matchningsönskemål, till exempel yrke, region, anställningsform och kompetenser du vill matcha mot. Används för att visa relevanta jobb och anpassa tjänsten efter dina val. Anger du hur många år du har arbetat i ett yrke sparar vi det också. Det visas i dina matchningsönskemål och påverkar inte matchningen. Väljer du ett religiöst yrke, till exempel präst, pastor eller diakon, kan valet säga något om din tro. Du bestämmer själv om du vill ange det, och du kan ta bort det när du vill.",
+    en: "Language preference and your matching preferences, for example occupation, region, type of employment and skills you want to match against. Used to show relevant jobs and to tailor the service to your choices. If you state how many years you have worked in an occupation, we store that too. It is shown in your matching preferences and does not affect the matching. If you choose a religious occupation, for example priest, pastor or deacon, the choice may say something about your faith. It is up to you whether to state it, and you can remove it at any time.",
+  },
+];
+
 const SCB_ADVERTISING_BLOCK: ReadonlyArray<{ key: string; sv: string; en: string }> = [
   {
     key: "terms.sections.4.paragraphs.3",
@@ -281,6 +290,13 @@ describe("content-legal backup recipient and retention (#197)", () => {
 
   it.each(WITHDRAWN_BY_BACKUP_VERSIONING)("$locale no longer says \"$claim\"", ({ catalogue, claim }) => {
     expect(JSON.stringify(catalogue)).not.toContain(claim);
+  });
+});
+
+describe("content-legal matching preferences (#2512)", () => {
+  it.each(MATCHING_PREFERENCES)("$key stands whole in sv and en", ({ key, sv: s, en: e }) => {
+    expect(read(sv, key)).toBe(s);
+    expect(read(en, key)).toBe(e);
   });
 });
 

@@ -3,7 +3,7 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// <summary>
 /// The labels that stand as a word of their own in a running text (#2365, ADR 0210). A label that is one
 /// word is too weak to be matched by its stem there: "bakade" would give "Bakelser" and "vila" would give
-/// "ViLA".
+/// "ViLA". A surface of our own additions is not read here: <see cref="WrittenSurface"/> decides for it.
 /// </summary>
 internal static class WrittenLabels
 {
@@ -23,7 +23,9 @@ internal static class WrittenLabels
                     foreach (var form in index.ResolveForms(part))
                     {
                         // A label that is a stop word ("Vi", an editor) has no lexeme and is never read here.
-                        if (form.Lexemes.Count == 1 && StandsAsWritten(part, form.MatchedOn, first))
+                        if (form.AsWritten is null
+                            && form.Lexemes.Count == 1
+                            && StandsAsWritten(part, form.MatchedOn, first))
                             yield return form;
                     }
                 }

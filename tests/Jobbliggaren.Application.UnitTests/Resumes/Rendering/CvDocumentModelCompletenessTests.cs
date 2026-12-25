@@ -86,7 +86,7 @@ public class CvDocumentModelCompletenessTests
             content, "pagaende", p => CvRenderStrings.ProficiencyLabel(p, ResumeLanguage.Sv));
 
     private static string Extract(byte[] pdf) =>
-        new PdfPigOpenXmlCvTextExtractor()
+        PdfPigOpenXmlCvTextExtractor
             .Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken).RawText;
 
     private static async Task<string> RenderTextAsync(ResumeContent content, RenderProfile profile) =>
@@ -191,7 +191,7 @@ public class CvDocumentModelCompletenessTests
     {
         var rendered = await RenderAsync(Maximal(), profile);
 
-        var extracted = new PdfPigOpenXmlCvTextExtractor().Extract(
+        var extracted = PdfPigOpenXmlCvTextExtractor.Extract(
             rendered.PdfBytes, CvFileKind.Pdf, TestContext.Current.CancellationToken);
 
         extracted.Status.ShouldBe(CvExtractionStatus.Extracted);

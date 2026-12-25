@@ -9,7 +9,6 @@ using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.EntityFrameworkCore;
@@ -463,10 +462,9 @@ public class BackgroundMatchingJobIntegrationTests(WorkerTestFixture fixture)
             sp.GetRequiredService<ICurrentUser>(),
             sp.GetRequiredService<Jobbliggaren.Application.JobAds.Abstractions.ITaxonomyReadModel>());
 
-    // The real Infrastructure scorer (internal — visible via InternalsVisibleTo) + the real
-    // Swedish Snowball analyzer. Parity FullMatchScorerIntegrationTests.NewScorer.
+    // The real Infrastructure scorer (internal — visible via InternalsVisibleTo). Parity FullMatchScorerIntegrationTests.NewScorer.
     private static MatchScorer NewScorer(AppDbContext db) =>
-        new(db, new LocalTextAnalyzer(new SnowballStemmer()));
+        new(db);
 
     // ─────────────────────────── Seeding helpers ───────────────────────────
 

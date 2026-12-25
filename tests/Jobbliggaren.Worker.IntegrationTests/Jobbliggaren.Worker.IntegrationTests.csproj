@@ -26,6 +26,8 @@
     <ProjectReference Include="..\..\src\Jobbliggaren.Application\Jobbliggaren.Application.csproj" />
     <ProjectReference Include="..\..\src\Jobbliggaren.Infrastructure\Jobbliggaren.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Jobbliggaren.Worker\Jobbliggaren.Worker.csproj" />
+    <!-- #2538: the replay reads PDFs through CvFileReader, which starts this process. -->
+    <ProjectReference Include="..\..\src\Jobbliggaren.PdfReader\Jobbliggaren.PdfReader.csproj" />
     <ProjectReference Include="..\..\src\Jobbliggaren.Migrate\Jobbliggaren.Migrate.csproj"
                       ReferenceOutputAssembly="false" />
     <!-- #197 PR-2 - the Phase A privilege statements the restore drill's SOURCE database is

@@ -874,7 +874,7 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         currentUser.UserId.Returns(userId);
         var profileBuilder = Substitute.For<IMatchProfileBuilder>();
         profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>())
-            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []));
+            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []));
         var search = Substitute.For<IPerUserJobAdSearchQuery>();
         search.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>())
@@ -1470,7 +1470,7 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
         currentUser.UserId.Returns(userId);
         var profileBuilder = Substitute.For<IMatchProfileBuilder>();
         profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>())
-            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []));
+            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []));
         var search = Substitute.For<IPerUserJobAdSearchQuery>();
         search.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>())
@@ -1558,7 +1558,7 @@ public class NotificationFeedReadStateEndpointTests(ApiFactory factory)
 
         var profileBuilder = Substitute.For<IMatchProfileBuilder>();
         profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>())
-            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []));
+            .Returns(new FullCandidateMatchProfile(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []));
         var search = Substitute.For<IPerUserJobAdSearchQuery>();
         search.FilterToMatchingAsync(
                 Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>())

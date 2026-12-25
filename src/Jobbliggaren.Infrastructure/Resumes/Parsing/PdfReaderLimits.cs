@@ -1,7 +1,7 @@
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// What reading one PDF may cost (#2538). A real CV uses a small part of each; a file that reaches one is
+/// What reading one CV file may cost (#2538). A real CV uses a small part of each; a file that reaches one is
 /// refused whole.
 /// </summary>
 internal static class PdfReaderLimits

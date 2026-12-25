@@ -982,6 +982,28 @@ public class PdfPigOpenXmlCvTextExtractorTests
         FlagCount(result).ShouldBe(1);
     }
 
+    // #2538: the header may hold a personnummer, and the list that names it cannot be read.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Extract_DocxWithDamagedRelationships_GivesNoTextAtAll(bool cutShort)
+    {
+        var relationships = RelationshipsXml(
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+        var docx = BuildDocxWithRelationshipsXml(AnnaBody, cutShort ? relationships[..^10] : relationships);
+        if (!cutShort)
+        {
+            // The part's packed bytes follow its name in the file.
+            var name = "word/_rels/document.xml.rels"u8;
+            docx.AsSpan(docx.AsSpan().IndexOf(name) + name.Length, 8).Fill(0xFF);
+        }
+
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+
+        result.Status.ShouldBe(CvExtractionStatus.Empty);
+        result.RawText.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Extract_DocxRelationshipsTheReaderRejects_CostTheMainTextNothing()
     {

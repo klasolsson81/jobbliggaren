@@ -5,7 +5,7 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// The body of <c>Jobbliggaren.PdfReader</c>: one PDF on standard input, one reading on standard output,
+/// The body of <c>Jobbliggaren.PdfReader</c>: one CV file, PDF or DOCX, on standard input, one reading on standard output,
 /// then the process ends (#2538). It gets no configuration, no connection string and no key.
 /// <see cref="CvFileReader"/> starts it and sets its limits.
 /// </summary>
@@ -16,10 +16,10 @@ public static class PdfReaderProcess
     /// <summary>Sent before the file is read, so the host can tell a reader that never ran from a file it refused.</summary>
     internal const byte Started = 1;
 
-    public static int Run()
+    public static int Run(CvFileKind kind)
     {
-        // PdfPig catches exceptions broadly and goes on with what it has, running out of memory included.
-        // What it then returns is a part of the document, so one such exception anywhere refuses the file.
+        // PdfPig and the extractor catch exceptions broadly and go on with what they have, running out of memory
+        // included. What they then return is a part of the document, so one such exception anywhere refuses the file.
         var ranOutOfMemory = false;
         AppDomain.CurrentDomain.FirstChanceException += (_, thrown) =>
             ranOutOfMemory |= thrown.Exception is OutOfMemoryException;
@@ -42,8 +42,8 @@ public static class PdfReaderProcess
             }
 
             var reading = new CvFileReading(
-                PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Pdf, CancellationToken.None),
-                PdfPigCvLayoutAnalyzer.Analyze(file, CvFileKind.Pdf, CancellationToken.None));
+                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, CancellationToken.None),
+                PdfPigCvLayoutAnalyzer.Analyze(file, kind, CancellationToken.None));
 
             using var answer = new MemoryStream();
             PdfReaderAnswer.Write(answer, reading);

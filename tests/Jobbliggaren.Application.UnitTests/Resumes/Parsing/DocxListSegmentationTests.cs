@@ -51,16 +51,6 @@ public class DocxListSegmentationTests
         ]);
 
     [Fact]
-    public void ExtractAndSegment_AWordListUnderARoleWithoutAnEmployer_GivesItNoEmployer() =>
-        Jobs("Testledare 2020 - 2023|*Budget|Testare, Prov AB|2017 - 2020")[0]
-            .Organization.ShouldBeNull();
-
-    [Fact]
-    public void ExtractAndSegment_AWordListAboveASingleLastLine_IsTheTextOfTheJobAbove() =>
-        Jobs("Testledare, Exempel AB|2020 - 2023||*Budget|*Personal|Testare")[0]
-            .ShouldBe(("Testledare", "Exempel AB", "2020 - 2023", "Budget\nPersonal"));
-
-    [Fact]
     public void ExtractAndSegment_AHeaderAsItemsAboveOneThatIsNot_KeepsItsPeriod() =>
         Jobs("*Testledare, Exempel AB|*2020 - 2023|Testare, Prov AB|2017 - 2020")
             .ShouldBe([("Testledare", "Exempel AB", "2020 - 2023", null), ("Testare", "Prov AB", "2017 - 2020", null)]);
@@ -78,11 +68,6 @@ public class DocxListSegmentationTests
         Read("Utbildning", body).Education.Select(education => (education.Degree, education.Institution, education.Period)).ShouldBe(
             [("Civilekonom", "Exempelskolan", "2012 - 2015"), ("Gymnasieexamen", "Provgymnasiet", "2009 - 2012")]);
 
-    [Fact]
-    public void ExtractAndSegment_AWordListUnderAnUndatedJob_IsThatJobsText() =>
-        Jobs("Testledare, Exempel AB||*Testade betalflöden|*Byggde testmiljö||Testare, Prov AB||*Skrev testfall|*Ledde ett team")
-            .ShouldBe([.. TwoJobs.Select(job => (job.Item1, job.Item2, (string?)null, job.Item4))]);
-
     [Theory]
     [InlineData("undated jobs as items, a blank line between", "*Testledare, Exempel AB||*Testare, Prov AB", "Testledare;Testare")]
     [InlineData("an undated job as one item under a dated job", "Testledare, Exempel AB|2020 - 2023||*Testare, Prov AB", "Testledare;Testare")]
@@ -96,6 +81,20 @@ public class DocxListSegmentationTests
     [InlineData("a role as an item over its dated employer", "Testledare, Exempel AB|2020 - 2023||*Testare|*Prov AB, 2017 - 2020", "Testledare;Testare")]
     [InlineData("undated jobs, the role over its employer", "*Testledare|*Exempel AB||*Testare|*Prov AB", "Testledare;Testare")]
     [InlineData("undated jobs, the role over its employer, below a sentence", "Jag har haft olika roller.||*Testledare|*Exempel AB||*Testare|*Prov AB", "Testledare;Testare")]
+    [InlineData("an undated job, the role over its employer, below a dated job", "Testledare, Exempel AB|2020 - 2023||*Testare|*Prov AB", "Testledare;Testare")]
+    [InlineData("a job with one year on its role", "Testledare, Exempel AB|2020 - 2023||*Testare 2016|*Provhuset", "Testledare;Testare")]
+    [InlineData("a job with one year on its employer", "Testledare, Exempel AB|2020 - 2023||*Testare|*Provhuset 2016", "Testledare;Testare")]
+    [InlineData("an undated job over its duties, below a dated job", "Testledare, Exempel AB|2020 - 2023||*Testare, Prov AB|*Testade betalflöden", "Testledare;Testare")]
+    [InlineData("undated jobs whose employers no list knows", "Testledare, Exempelbutiken||*Testare|*Provhuset|Testade kassor.||*Säljare|*Betahuset", "Testledare;Testare;Säljare")]
+    [InlineData("a role as an item over its employer and town", "Testledare, Exempel AB|2020 - 2023||*Testare|Prov AB, Göteborg|2017 - 2020", "Testledare;Testare")]
+    [InlineData("roles as items over an employer and town", "*Testledare|Exempel AB, Göteborg|2020 - 2023||*Testare|Prov AB, Göteborg|2017 - 2020", "Testledare;Testare")]
+    [InlineData("the same without a blank line", "*Testledare|Exempel AB, Göteborg|2020 - 2023|*Testare|Prov AB, Malmö|2017 - 2020", "Testledare;Testare")]
+    [InlineData("a role as an item over an employer no list knows, and its town", "*Testledare|Exempelbutiken, Göteborg|2020 - 2023", "Testledare")]
+    [InlineData("a role as an item over an employer no list knows, and its team", "*Testledare|Exempelbutiken, Team Väst|2020 - 2023", "Testledare")]
+    [InlineData("a role as an item over its employer that carries the period", "Testledare, Exempel AB|2020 - 2023||*Testare|Prov AB 2017 - 2020", "Testledare;Testare")]
+    [InlineData("a role as an item over its employer over the town", "Testledare, Exempel AB|2020 - 2023||*Testare|Prov AB|Göteborg|2017 - 2020", "Testledare;Testare")]
+    [InlineData("a role as an item over its team over its employer", "Testledare, Exempel AB|2020 - 2023||*Testare|Team Väst|Prov AB|2017 - 2020", "Testledare;Testare")]
+    [InlineData("duties and a role as items over its employer and town", "Testledare, Exempel AB|2020 - 2023||*Testade betalflöden|*Testare|Prov AB, Göteborg|2017 - 2020", "Testledare;Testare")]
     [InlineData("an undated job above a dated one", "*Testledare|*Exempel AB||Testare, Prov AB|2017 - 2020", "Testledare;Testare")]
     [InlineData("a list of a period alone above an undated job", "*2020 - 2023||*Testare|*Prov AB", ";Testare")]
     [InlineData("an undated job over a sentence", "*Testare|*Prov AB|Jag testade system åt kunder.||Testledare, Exempel AB|2020 - 2023", "Testare;Testledare")]
@@ -104,6 +103,41 @@ public class DocxListSegmentationTests
     {
         shape.ShouldNotBeEmpty();
         Jobs(body).Select(job => job.Title ?? string.Empty).ShouldBe(titles.Split(';'));
+    }
+
+    // "Team Väst, Prov AB" reads as a role and its employer, so the role above it is text of that job and not of the one before.
+    [Fact]
+    public void ExtractAndSegment_ARoleAsAnItemOverItsTeamAndEmployer_StaysInItsOwnJob() =>
+        Jobs("Testledare, Exempel AB|2020 - 2023||*Testare|Team Väst, Prov AB|2017 - 2020").ShouldBe(
+            [("Testledare", "Exempel AB", "2020 - 2023", null), ("Team Väst", "Prov AB", "2017 - 2020", "Testare")]);
+
+    // The item under a period is the header of the entry that the period opens, on any line of the run.
+    [Fact]
+    public void ExtractAndSegment_AHeaderAsAnItemUnderALaterPeriod_StaysAJob() =>
+        Jobs("2019 - 2021|*Säljare - Exempel AB|2015 - 2018|*Kock - egen firma|Lagade mat till bröllop och fester").ShouldBe(
+        [
+            ("Säljare", "Exempel AB", "2019 - 2021", null),
+            ("Kock", "egen firma", "2015 - 2018", "Lagade mat till bröllop och fester"),
+        ]);
+
+    [Theory]
+    [InlineData("*Testare 2017 - 2020|*Prov AB|Testade system åt kunder", "Prov AB")]
+    [InlineData("Testare 2017 - 2020|*Provhuset|Testade system åt kunder", "Provhuset")]
+    public void ExtractAndSegment_AnEmployerAsAnItemUnderItsRole_StaysTheEmployer(string body, string employer) =>
+        Jobs(body).ShouldBe([("Testare", employer, "2017 - 2020", "Testade system åt kunder")]);
+
+    [Theory]
+    [InlineData("the next header on one line", "Säljare, Betahuset|2010 - 2012")]
+    [InlineData("the next header on one line with its period", "Säljare, Betahuset 2010 - 2012")]
+    [InlineData("the next role over its employer", "Säljare|Betahuset|2010 - 2012")]
+    public void ExtractAndSegment_SeveralItemsAboveAHeaderNoListKnows_AreTheTextOfTheJobAbove(string shape, string next)
+    {
+        shape.ShouldNotBeEmpty();
+        Jobs($"Testledare, Exempelbutiken|2020 - 2023||*Testade betalflöden|*Byggde testmiljö|{next}").ShouldBe(
+        [
+            ("Testledare", "Exempelbutiken", "2020 - 2023", "Testade betalflöden\nByggde testmiljö"),
+            ("Säljare", "Betahuset", "2010 - 2012", null),
+        ]);
     }
 
     [Fact]
@@ -133,6 +167,8 @@ public class DocxListSegmentationTests
     [InlineData("the degree over the school and its town", "*Civilekonom|*Exempelskolan, Göteborg|*2012 - 2015||*Gymnasieexamen|*Provgymnasiet, Göteborg|*2009 - 2012", ", Göteborg")]
     [InlineData("the period alone as an item", "Civilekonom, Exempelskolan|*2012 - 2015||Gymnasieexamen, Provgymnasiet|*2009 - 2012")]
     [InlineData("a dated header", "*Civilekonom, Exempelskolan 2012 - 2015|*Gymnasieexamen, Provgymnasiet 2009 - 2012")]
+    [InlineData("the degree over a list of its school and period", "Civilekonom|*Exempelskolan, Göteborg|*2012 - 2015||Gymnasieexamen|*Provgymnasiet, Göteborg|*2009 - 2012", ", Göteborg")]
+    [InlineData("the degree over its school as an item, over the period", "Civilekonom|*Exempelskolan, Göteborg|2012 - 2015||Gymnasieexamen|*Provgymnasiet, Göteborg|2009 - 2012", ", Göteborg")]
     public void ExtractAndSegment_EducationsWrittenAsAWordList_KeepTheirPeriods(string shape, string body, string town = "")
     {
         shape.ShouldNotBeEmpty();
@@ -143,11 +179,11 @@ public class DocxListSegmentationTests
         content.Sections.ShouldBeEmpty();
     }
 
-    // An education alone in the section, with the marks in the text, as a PDF gives them.
+    // The school's line carries the period, so it is no field that the test above can compare.
     [Theory]
-    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015")]
-    [InlineData("Civilekonom, Exempelskolan|• 2012 - 2015")]
-    public void ExtractAndSegment_AnEducationAndItsPeriodWithMarksInTheText_KeepsThePeriod(string body)
+    [InlineData("Civilekonom|*Exempelskolan 2012 - 2015")]
+    [InlineData("*Civilekonom|*Exempelskolan 2012 - 2015")]
+    public void ExtractAndSegment_ASchoolAndItsPeriodAsAnItemUnderTheDegree_KeepsThePeriod(string body)
     {
         var content = Read("Utbildning", body);
 
@@ -156,14 +192,60 @@ public class DocxListSegmentationTests
     }
 
     [Fact]
-    public void ExtractAndSegment_APeriodBelowTheNextEducationWithMarksInTheText_IsNotTheFirstOnes() =>
-        Read("Utbildning", "• Civilekonom, Exempelskolan|• Gymnasieexamen|• 2009 - 2012").Education[0].Period.ShouldBeNull();
+    public void ExtractAndSegment_CoursesAsAnItemAboveThePeriod_AreTheEducationsText()
+    {
+        var content = Read("Utbildning", "Civilekonom, Exempelskolan|*Statistik, Juridik|2012 - 2015");
+
+        content.Education.Select(e => (e.Degree, e.Institution, e.Period, e.Description))
+            .ShouldBe([("Civilekonom", "Exempelskolan", "2012 - 2015", "Statistik, Juridik")]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ExtractAndSegment_ASchoolAsAnItemUnderAnUndatedDegree_IsItsSchool() =>
+        Read("Utbildning", "Civilekonom|*Exempelskolan, Göteborg|*Kurs i handel").Education
+            .Select(e => (e.Degree, e.Institution, e.Description))
+            .ShouldBe([("Civilekonom", "Exempelskolan, Göteborg", "Kurs i handel")]);
+
+    // Marks in the text, as a PDF gives them. The education is only what stands above the first item that can be another
+    // one, and the rest is kept under the user's heading: no line is in no field, and none is in the wrong education.
+    [Theory]
+    [InlineData("- Civilekonom, Exempelskolan|- 2015")]
+    [InlineData("Civilekonom, Exempelskolan|- 2015")]
+    [InlineData("Civilekonom, Exempelskolan|- 2012/13 - 2014/15")]
+    [InlineData("Civilekonom, Exempelskolan|- 2012 - 2015 (distans)")]
+    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015|• Gymnasieexamen|• 2009 - 2012")]
+    [InlineData("Civilekonom, Exempelskolan|• 2012 - 2015|Gymnasieexamen|Exempelgymnasiet|• 2009 - 2012")]
+    [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap|• 2015 - 2018")]
+    [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap 2015 - 2018")]
+    [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap, 2015 - 2018")]
+    [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap")]
+    public void ExtractAndSegment_AnEducationAboveMarkedItems_TakesNoneOfThem(string body)
+    {
+        var content = Read("Utbildning", body);
+
+        content.Education.Select(e => (e.Degree, e.Institution, e.Period, e.Description))
+            .ShouldBe([("Civilekonom", "Exempelskolan", null, null)]);
+        content.Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines).ShouldBe(body.Split('|')[1..]);
+    }
+
+    [Theory]
+    [InlineData("• Exempelgymnasiet, Naturvetenskap, 2012|• Exempeluniversitetet, Systemvetenskap, 2015", "2012")]
+    [InlineData("• Truckkort, 2019|• Undersköterska, Malmö, 2015", "2019")]
+    [InlineData("• Webbutveckling, Exempelskolan 2019 - 2021|• Exempeluniversitetet, Civilekonom", "2019 - 2021")]
+    public void ExtractAndSegment_ADatedEducationAboveAMarkedOne_DoesNotTakeIt(string body, string period)
+    {
+        var content = Read("Utbildning", body);
+
+        content.Education.Select(e => (e.Period, e.Description)).ShouldBe([(period, null)]);
+        content.Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines).ShouldBe([body.Split('|')[1]]);
+    }
 
     // #2358: an education asks for a list item in five places. A mark that Word draws answers as one in the text does.
     [Theory]
     [InlineData("a dated item under an undated education", "Civilekonom, Exempelskolan|*Kurs i juridik 2014 - 2015|*Kurs i handel")]
     [InlineData("an item that reads as an education", "Civilekonom, Exempelskolan|*Truckutbildning, Provskolan|*Kurs i handel")]
-    [InlineData("a school as the first item", "Civilekonom|*Exempelskolan, Göteborg|*Kurs i handel")]
     [InlineData("sentences set apart", "Civilekonom, Exempelskolan|2012 - 2015||*Examensarbete om test.|*Kurser i statistik.")]
     [InlineData("a sentence and items set apart", "Civilekonom, Exempelskolan|2012 - 2015||Läste även på halvfart.|*Kurser i statistik.")]
     [InlineData("sentences above a header", "*Läste på halvfart.|Civilekonom|Exempelskolan|2012 - 2015")]
@@ -190,11 +272,22 @@ public class DocxListSegmentationTests
     public void ExtractAndSegment_AnItemUnderThePeriodThatOpensItsJob_StaysAField() =>
         Jobs("2020 - 2023|*Testledare|Exempel AB").ShouldBe([(null, "Testledare", "2020 - 2023", "Exempel AB")]);
 
-    // Known limit, ADR 0192: an undated job written as two items has the form of two duties.
+    // Known limit, ADR 0192: an undated job written as two items has the form of two duties when no list knows its employer.
     [Fact]
     public void ExtractAndSegment_AnUndatedJobAsTwoItemsUnderADatedJob_IsReadAsThatJobsText() =>
-        Jobs("Testledare, Exempel AB|2020 - 2023||*Testare|*Prov AB")
-            .ShouldBe([("Testledare", "Exempel AB", "2020 - 2023", "Testare\nProv AB")]);
+        Jobs("Testledare, Exempel AB|2020 - 2023||*Testare|*Provhuset")
+            .ShouldBe([("Testledare", "Exempel AB", "2020 - 2023", "Testare\nProvhuset")]);
+
+    // The same limit in an education: the lines are kept under the user's heading.
+    [Fact]
+    public void ExtractAndSegment_AnUndatedEducationAsTwoItemsUnderADatedOne_IsKeptUnderTheUsersHeading()
+    {
+        var content = Read("Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Gymnasieexamen|*Provgymnasiet");
+
+        content.Education.ShouldHaveSingleItem().Description.ShouldBeNull();
+        content.Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines)
+            .ShouldBe(["Gymnasieexamen", "Provgymnasiet"]);
+    }
 
     // Known limit, ADR 0192: an undated role as one item has the form of a duty.
     [Fact]

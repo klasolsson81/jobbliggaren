@@ -94,17 +94,20 @@ internal static class EducationRuns
         if (texts.Length == 0)
             return 0;
 
-        var header = HeaderEnd(entry, texts, vocabulary);
+        var header = HeaderEnd(texts, vocabulary);
 
-        // A dated list item below the header is the entry's own date only when it is a period and no more.
+        // A dated item below the header is the entry's own date only when Word draws its mark and it is a period
+        // and no more.
         var date = Array.FindIndex(texts, CarriesDate);
-        if (date > header && entry[date].IsListItem && !IsOwnPeriod(entry, header, date))
+        if (date > header && entry[date].IsListItem && !IsOwnDate(texts, header, date))
             date = -1;
 
         var fieldsEnd = Math.Max(header, date);
         for (var i = header + 1; i < entry.Count; i++)
         {
-            var isCandidate = (entry[i].IsListItem && i != date) || (date >= 0 && i > fieldsEnd);
+            var isCandidate = date >= 0
+                ? i > fieldsEnd || CvLineShapes.IsMarkerLed(texts[i])
+                : entry[i].IsListItem;
             if (!isCandidate || !ReadsAsEducation(entry[i]))
                 continue;
 
@@ -125,10 +128,10 @@ internal static class EducationRuns
     // The last line that holds the entry's degree or school. The line under the header is one of them when
     // it is the degree under a school line (#2420), or a school line ("Exempeluniversitetet, Göteborg")
     // under a header that names no school.
-    private static int HeaderEnd(IReadOnlyList<CvLine> entry, string[] texts, EntryVocabulary vocabulary)
+    private static int HeaderEnd(string[] texts, EntryVocabulary vocabulary)
     {
         var header = EntryHeader.LineIndex(texts);
-        if (header + 1 >= texts.Length || (entry[header + 1].IsListItem && !entry[header].IsListItem))
+        if (header + 1 >= texts.Length || CvLineShapes.IsMarkerLed(texts[header + 1]))
             return header;
 
         return vocabulary.EmployerFirst.TryReadStacked(texts, out _, out _)
@@ -158,11 +161,12 @@ internal static class EducationRuns
     private static char? MarkOf(CvLine line) =>
         CvLineShapes.IsMarkerLed(line.Text) ? line.Text.TrimStart()[0] : null;
 
-    // "• Degree, School" over "• 2015 – 2018" (#2465). A period with the mark in its text has to stand directly below
-    // the header: an item between them can be the education that the period belongs to.
-    private static bool IsOwnPeriod(IReadOnlyList<CvLine> entry, int header, int date) =>
-        (entry[date].Provenance.IsListItem || date == header + 1)
-        && DatePatterns.IsDateOnlyLine(CvLineShapes.WithoutLeadMarker(entry[date].Text));
+    // "2015 – 2018" as an item of its own, or "Exempelskolan 2015 – 2018" directly under a degree written alone
+    // (#2465). With the mark in its text the line is read as a detail.
+    private static bool IsOwnDate(string[] texts, int header, int date) =>
+        !CvLineShapes.IsMarkerLed(texts[date])
+        && (DatePatterns.IsDateOnlyLine(texts[date])
+            || (date == header + 1 && !CvLineShapes.TryReadEntryFields(texts[header], out _, out _, out _)));
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a
     // label's scope ("Kurser:") is a detail whatever it holds.

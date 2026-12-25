@@ -670,7 +670,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static TypedSplit SplitTypedEntries(
         IReadOnlyList<CvLine> lines, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
-        var runs = WordListText.Read(BlankLineRuns(lines));
+        var runs = WordListText.Read(BlankLineRuns(lines), vocabulary);
         var lead = new List<IReadOnlyList<string>>();
         var entries = new List<EntryBuilder>();
 

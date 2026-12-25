@@ -601,6 +601,9 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
         && CvLineShapes.IsCommaSeparator(separator)
         && ContactPatterns.IsBarePlace(second, CvLineShapes.CaseOf(line), places);
 
+    /// <summary>The whole line is a known place.</summary>
+    internal bool IsPlace(string line) => ContactPatterns.IsBarePlace(line, CvLineShapes.CaseOf(line), places);
+
     /// <summary>A line the vocabularies read as an organisation: one that names an organisation
     /// ("Exempel AB", "Exempel AB, Göteborg"), or "X, known place".</summary>
     internal bool IsOrganisationLine(string line) => IsOrganisation(line) || IsCommaPlaceLine(line);

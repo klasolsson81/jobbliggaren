@@ -4,6 +4,7 @@ import { createTranslator } from "next-intl";
 import svPages from "../../../../messages/sv/pages.json";
 import { JobAdList } from "@/components/job-ads/job-ad-list";
 import type { JobAdDto } from "@/lib/dto/job-ads";
+import type { JobbUrlState } from "@/lib/job-ads/search-params";
 import JobbPage from "./page";
 
 /**
@@ -55,6 +56,7 @@ vi.mock("next-intl/server", () => ({
 }));
 
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   redirect: (url: string) => {
     redirect(url);
     throw new Error(`NEXT_REDIRECT:${url}`);
@@ -85,16 +87,19 @@ vi.mock("@/lib/api/junior-it-count", () => ({
 // at the bottom of this file can see whether the page carries the results' verdict up to it.
 vi.mock("@/components/job-ads/jobb-hero-search", async () => {
   const { useIsSearchStorable } = await import("@/components/job-ads/search-storability");
+  const { useJobbNavigation } = await import("@/components/job-ads/jobb-navigation");
   return {
     JobbHeroSearch: (props: Record<string, unknown>) => {
       heroSearchProps = props;
+      sharedState = useJobbNavigation().state;
       return (
         <span data-testid="hero-storable">{String(useIsSearchStorable(probeSearch()))}</span>
       );
     },
   };
 });
-// #2366 — what the page hands the hero field and the filter pills, read by the set-aside-chips pin below.
+// #2373 — the search the page shares with its controls: the field, the filter row, the chips and the sort.
+let sharedState: JobbUrlState | null = null;
 let heroSearchProps: Record<string, unknown> | null = null;
 let heroFiltersProps: Record<string, unknown> | null = null;
 vi.mock("@/components/job-ads/jobb-hero-filters", () => ({
@@ -369,11 +374,11 @@ describe("/jobb — a planted commit flag reaches nothing", () => {
   });
 });
 
-// The hero field writes the whole URL on every word, so it must be told each toggle or it switches it back.
+// Every control writes the whole URL, so the state they share must hold each toggle or a choice switches it back.
 describe("/jobb — the view toggles", () => {
-  it("hands all four to the hero field", async () => {
+  it("reach the state every control writes from", async () => {
     ads = [];
-    heroSearchProps = null;
+    sharedState = null;
     await renderPage({
       matchning: "off",
       relaterade: "on",
@@ -381,7 +386,7 @@ describe("/jobb — the view toggles", () => {
       baraMatchade: "on",
     });
 
-    expect(heroSearchProps).toMatchObject({
+    expect(sharedState).toMatchObject({
       matchningOff: true,
       includeRelated: true,
       hideApplied: true,
@@ -391,13 +396,12 @@ describe("/jobb — the view toggles", () => {
 });
 
 // #2366 — the page parses the set-aside chips once, normalised, and hands the same value to the
-// results, the chip panel and the filter pills.
+// results and to every control.
 describe("/jobb — set-aside chips", () => {
   it("normalises them against the active values and passes them on", async () => {
     ads = [];
     resultsProps = null;
-    heroSearchProps = null;
-    heroFiltersProps = null;
+    sharedState = null;
     await renderPage({
       municipality: "m1",
       parkedMunicipality: "m2.m1",
@@ -414,9 +418,7 @@ describe("/jobb — set-aside chips", () => {
       remote: true,
     };
     expect(resultsProps).toHaveProperty("urlState.parked", expected);
-    expect(chipPanelProps).toHaveProperty("urlState.parked", expected);
-    expect(heroSearchProps).toHaveProperty("parked", expected);
-    expect(heroFiltersProps).toHaveProperty("parked", expected);
+    expect(sharedState).toHaveProperty("parked", expected);
   });
 
   // #2395 — Distans is an Ort value: active, it keeps Ort's set-aside places; it is never set aside
@@ -485,11 +487,20 @@ describe("/jobb — the chip panel", () => {
     expect(chipPanelProps).toHaveProperty("parents", {});
   });
 
-  it("the panel and the results read the same URL state", async () => {
+  it("the controls and the results read the same URL state", async () => {
     await renderPage({ municipality: "m1", q: "java", sortBy: "ExpiresAtAsc" });
 
-    expect(chipPanelProps?.urlState).toBe(resultsProps?.urlState);
-    expect(chipPanelProps).toHaveProperty("urlState.sortBy", "ExpiresAtAsc");
+    expect(sharedState).toBe(resultsProps?.urlState);
+    expect(sharedState).toHaveProperty("sortBy", "ExpiresAtAsc");
+  });
+
+  it("an address by relevance with no word to rank by is read as newest first", async () => {
+    await renderPage({ municipality: "m1", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "PublishedAtDesc");
+    await renderPage({ q: "-java", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "PublishedAtDesc");
+    await renderPage({ q: "java", sortBy: "Relevance" });
+    expect(sharedState).toHaveProperty("sortBy", "Relevance");
   });
 
   it("grade chips follow matching: on with a stated occupation, off with ?matchning=off", async () => {
@@ -522,11 +533,8 @@ describe("/jobb — the chip panel", () => {
     });
     await renderPage({ region: "r1", municipality: "m2", parkedMunicipality: "m1" });
 
-    for (const props of [chipPanelProps, resultsProps]) {
-      expect(props).toHaveProperty("urlState.parked.municipality", []);
-    }
-    expect(heroSearchProps).toHaveProperty("parked.municipality", []);
-    expect(heroFiltersProps).toHaveProperty("parked.municipality", []);
+    expect(resultsProps).toHaveProperty("urlState.parked.municipality", []);
+    expect(sharedState).toHaveProperty("parked.municipality", []);
     expect(heroSearchProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
     expect(heroFiltersProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
   });

@@ -1,15 +1,14 @@
 "use client";
 
-// "use client": toggle and remove buttons with click handlers, an optimistic overlay over the URL
-// state, and router navigation.
+// "use client": toggle and remove buttons with click handlers, the shared URL state and
+// its navigation.
 
-import { useOptimistic, useRef, useState, useTransition, type ReactNode } from "react";
-import { useRouter } from "next/navigation";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Check, Minus, Search, X } from "lucide-react";
+import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { isListMatchGrade, type ListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
-  buildJobbHref,
   EMPTY_PARKED,
   type JobbUrlState,
   type LensGroupId,
@@ -17,7 +16,10 @@ import {
 import {
   applyLensClick,
   buildChipGroups,
+  chipConceptIds,
   removeChipFromState,
+  taxonomyNames,
+  withTaxonomyParents,
   type ChipGroup,
   type ConceptLabelResolver,
   type ConceptParents,
@@ -28,6 +30,7 @@ import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
 import { formatOrgNr } from "@/lib/company-follows/org-nr";
 import { useSoleEmployerName } from "@/lib/job-ads/sole-employer-name-store";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
+import { useJobbNavigation } from "./jobb-navigation";
 
 /**
  * #2366 — the /jobb chip panel (variant B, Klas 2026-11-30): the search's active filters as one
@@ -41,8 +44,9 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
  * toolbar. A lens click and a grade × are view-state and are not.
  */
 interface JobbChipPanelProps {
-  urlState: JobbUrlState;
-  /** concept id → name, from the page's labels read. A missing id renders as an unknown code. */
+  /** Names a value picked since the page was loaded, which the labels read below knows nothing of. */
+  taxonomy: TaxonomyTree | null;
+  /** concept id → name, from the page's labels read. An id of the loaded search it lacks is an unknown code. */
   labels: Readonly<Record<string, string>>;
   /** concept id → the wider value covering it in its dimension, from the same read. */
   parents: ConceptParents;
@@ -52,7 +56,7 @@ interface JobbChipPanelProps {
 }
 
 export function JobbChipPanel({
-  urlState,
+  taxonomy,
   labels,
   parents,
   matchActive,
@@ -63,8 +67,7 @@ export function JobbChipPanel({
   const tDimension = useTranslations("jobads.dimensions");
   const tEnum = useTranslations("jobads.enums");
   const tGrade = useTranslations("jobads.ui.gradeFilter");
-  const router = useRouter();
-  const [, startTransition] = useTransition();
+  const { state: view, landed, navigate } = useJobbNavigation();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Names and parents only ever accumulate. A labels read that failed or was rate-limited arrives
@@ -80,15 +83,24 @@ export function JobbChipPanel({
     });
   }
 
-  const [view, setView] = useOptimistic(urlState, (_current, next: JobbUrlState) => next);
+  // #2373 — the search shown is the one asked for, and it runs ahead of the page and its two reads. The tree names
+  // nearly all of it, first of the two so that no chip is renamed, and moved, when the page lands. A picked
+  // occupation name is in neither; its chip waits for the page rather than calling a good value unknown.
+  const treeNames = useMemo(() => taxonomyNames(taxonomy), [taxonomy]);
+  const allParents = useMemo(() => withTaxonomyParents(known.parents, taxonomy), [known.parents, taxonomy]);
+  const nameOf = (conceptId: string) => treeNames.get(conceptId) ?? known.labels[conceptId];
+  const asked = new Set(chipConceptIds(landed));
+  const groupsOf = (search: JobbUrlState) =>
+    buildChipGroups(
+      search,
+      resolveLabel,
+      remoteLabel,
+      allParents,
+      (id) => nameOf(id) !== undefined || asked.has(id),
+    );
 
   function go(next: JobbUrlState, capture: boolean) {
-    startTransition(() => {
-      setView(next);
-      router.push(buildJobbHref(next), { scroll: false });
-    });
-    // After the navigation, so Next queues the action behind the results (ADR 0060).
-    if (capture) void captureRecentSearchAction(next).catch(() => undefined);
+    navigate(next, "push", capture ? captureRecentSearchAction : undefined);
   }
 
   // DESIGN.md §6: focus lost with a removed chip goes to the next chip's stop, else the previous,
@@ -107,22 +119,20 @@ export function JobbChipPanel({
   }
 
   const resolveLabel: ConceptLabelResolver = (_axis, conceptId) => {
-    const resolved = known.labels[conceptId];
+    const resolved = nameOf(conceptId);
     if (resolved === undefined) return t("toolbar.unknownCode", { code: conceptId });
     // Anställningsform och omfattning byter språk med locale:n; ort och yrke är egennamn (#1537).
     return codedTaxonomyName(tEnum, conceptId, resolved);
   };
   const remoteLabel = tDimension("distans");
-  const groups = buildChipGroups(view, resolveLabel, remoteLabel, known.parents);
+  const groups = groupsOf(view);
 
   function onLens(groupId: LensGroupId, target: LensTarget, control: HTMLElement) {
-    const next = applyLensClick(view, groupId, target, known.parents);
+    const next = applyLensClick(view, groupId, target, allParents);
     if (next === null) return;
     // A click that leaves the row one value, its covered values dropped, turns the row's buttons
     // into a plain chip: none of them can keep the focus.
-    const row = buildChipGroups(next, resolveLabel, remoteLabel, known.parents).find(
-      (g) => g.id === groupId,
-    );
+    const row = groupsOf(next).find((g) => g.id === groupId);
     if (row?.kind !== "lens") releaseFocus(control, control.closest("[data-chip-row]") ?? control);
     go(next, false);
   }

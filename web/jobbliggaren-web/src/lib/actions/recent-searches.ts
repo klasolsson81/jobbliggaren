@@ -63,7 +63,8 @@ const captureInputSchema = z.object({
 /**
  * #2285 (ADR 0060 Amendment 2026-11-22) — stores the search the user just ran on purpose, or the one on screen when they
  * click "Spara sökningen". A Server Action, so a POST that Next checks against the request's Origin; no GET stores a
- * search. The /jobb hero and toolbar call it with their committed state, and the live preview never does.
+ * search. The /jobb field, chips and sort hand it their search, the live preview never does, and `JobbNavigation` runs it
+ * once the page has arrived: Next shows no navigation before an action called after it has answered (#2373).
  *
  * It takes a plain object only. FormData, which a form submitted without JavaScript would send, and anything the schema
  * refuses answer `stored: false` without reaching the backend (security-auditor, #2285 plan read). The argument is

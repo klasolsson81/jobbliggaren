@@ -82,6 +82,21 @@ public class SkillResolverReserveTests
     public void ALabelThatStandsInTheText_AndALabelOfSeveralWords_AreRead(string line, string[] expected) =>
         Labels(line).Distinct().ShouldBe(expected);
 
+    // #2368, ADR 0213: a surface of our own additions counts in a text where it stands as written, and nowhere else.
+    [Theory]
+    [InlineData("Utvecklade tjänster i .NET och Azure", new[] { ".NET", "Windows Azure, molnplattform" })]
+    [InlineData("Arbetade i ett agile team med Excel.", new[] { "MS Excel" })]
+    [InlineData("I excel at teamwork and react quickly", new string[0])]
+    [InlineData("Byggde pipelines i Azure DevOps", new[] { "DevOps" })]
+    [InlineData("Arbetade agilt i teamet", new[] { "Agila arbetsmetoder" })]
+    [InlineData("Byggde tjänster i .NET och ASP.NET, se foretag.net", new[] { ".NET", "ASP.NET", "ASP.NET, programmeringsspråk" })]
+    [InlineData("Se foretag.net", new string[0])]
+    [InlineData("Skrev till anna@foretag .net om lagret", new string[0])]
+    [InlineData("excel anna@exempel.se", new string[0])]
+    [InlineData("Excel anna@exempel.se", new[] { "MS Excel" })]
+    public void AnAddition_CountsWhereItStandsAsWritten(string line, string[] expected) =>
+        Labels(line).ShouldBe(expected);
+
     // "ansvara för kassa" needs both of its lexemes from one item.
     [Theory]
     [InlineData("Ansvarade för kassa i butiken", new[] { "ansvara för kassa" })]

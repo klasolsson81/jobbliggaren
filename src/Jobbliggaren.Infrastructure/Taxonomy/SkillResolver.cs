@@ -68,10 +68,12 @@ internal sealed class SkillResolver(SkillTaxonomyIndex index) : ISkillResolver
 
         // In a running text a label of several lexemes is matched by its stems, and a label of one only where
         // it stands as written. "C#", "C++" and "C" share the lexeme "c", and "Modul 2" holds both lexemes of
-        // "Modula-2", so a label with a one-character lexeme is not matched there at all.
+        // "Modula-2", so a label with a one-character lexeme is not matched there at all. A surface of our own
+        // additions counts where it stands as written (ADR 0213). ResolveForms does not ask that of a prose that
+        // is a label once its addresses are gone ("excel anna@exempel.se"), so it is asked here.
         var prose = WebAddressTokens.Remove(text, index.IsLabel);
         return index.ResolveForms(prose)
-            .Where(form => form.Lexemes.Count > 1)
+            .Where(form => form.AsWritten?.StandsIn(prose) ?? form.Lexemes.Count > 1)
             .Concat(WrittenLabels.In(prose, index))
             .Where(form => form.Lexemes.All(lexeme => lexeme.Length > 1));
     }

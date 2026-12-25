@@ -6,8 +6,9 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// <summary>
 /// Loads the committed, frozen JobTech skill-taxonomy snapshot
 /// (<c>jobad-skill-taxonomy.v30.json</c>) embedded in this assembly (F4-4,
-/// ADR 0071/0074 Path C). The deterministic skill vocabulary the
-/// <see cref="JobAdKeywordExtractor"/> matches ad terms against.
+/// ADR 0071/0074 Path C): JobTech's part of the deterministic skill vocabulary in
+/// <see cref="SkillTaxonomyIndex"/>. Our own additions to it are read by
+/// <see cref="SkillAdditionsLoader"/> and merged in the index, never here.
 /// <para>
 /// Generated off-build by <c>tools/jobad-skill-taxonomy/generate.mjs</c> from the
 /// JobTech Taxonomy v1 GraphQL (taxonomy.api.jobtechdev.se, EPL-2.0 — recorded in

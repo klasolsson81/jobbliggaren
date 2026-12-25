@@ -7,6 +7,48 @@
       "reason": "says-more",
       "note": "The only concept is \"Entity Framework Core, ramverk\", one generation of the product. A CV that names it can pick that concept in the search.",
       "measured": { "ads": 16 }
+    },
+    {
+      "word": "agil utveckling",
+      "reason": "other-thing",
+      "note": "JobTech already has it, as the label of its own ESCO concept, so the word resolves without us.",
+      "measured": { "ads": 22 }
+    },
+    {
+      "word": "agilt arbetssätt",
+      "reason": "too-rare",
+      "note": "It adds no ad, because the surface \"agilt\" stands wherever it does.",
+      "measured": { "ads": 52 }
+    },
+    {
+      "word": ".NET Core",
+      "reason": "too-rare",
+      "note": "It adds no ad, because the surface \".NET\" stands wherever it does.",
+      "measured": { "ads": 16 }
+    },
+    {
+      "word": "dotnet",
+      "reason": "too-rare",
+      "note": "Another spelling of .NET, and it adds no ad.",
+      "measured": { "ads": 2 }
+    },
+    {
+      "word": "Dot Net",
+      "reason": "too-rare",
+      "note": "Another spelling of .NET that no ad used.",
+      "measured": { "ads": 0 }
+    },
+    {
+      "word": "K8s",
+      "reason": "too-rare",
+      "note": "A short form of Kubernetes, and it adds one ad.",
+      "measured": { "ads": 2 }
+    },
+    {
+      "word": "Truckkortet",
+      "reason": "too-rare",
+      "note": "The definite form of Truckkort, and it adds no ad.",
+      "measured": { "ads": 6 }
     }
   ]
 }

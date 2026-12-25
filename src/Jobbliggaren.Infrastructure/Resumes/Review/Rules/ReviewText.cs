@@ -101,7 +101,7 @@ internal static class ReviewText
     internal static IEnumerable<string> DescriptionBullets(ReviewableExperience experience) =>
         experience.TextIsDescriptionOnly
             ? experience.Text.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0)
-            : EntryDescription.Lines(experience.Text, experience.Organization);
+            : EntryDescription.Lines(experience.Text, experience.Title, experience.Organization);
 
     /// <summary>
     /// The staging-shaped overload the improve engine's <c>WeakVerbTransform</c> scores by

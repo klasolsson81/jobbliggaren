@@ -240,6 +240,8 @@ export interface FacetCountsFilter {
   remote?: boolean;
   // #2261 — an active junior filter is context too, so the other facets count the list's own WHERE.
   junior?: boolean;
+  // #2073 — and so is the employer filter.
+  employer?: ReadonlyArray<string>;
   q?: string;
 }
 
@@ -275,6 +277,7 @@ export async function getFacetCounts(
   // #551 punkt 4 — bool-bindning backend-sidigt (JobAdsEndpoints), alltså "true".
   if (filter.remote) params.append("remote", "true");
   if (filter.junior) params.append("junior", "true");
+  for (const v of filter.employer ?? []) params.append("employer", v);
   if (filter.q) params.set("q", filter.q);
 
   try {

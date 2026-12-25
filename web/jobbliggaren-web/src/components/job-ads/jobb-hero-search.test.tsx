@@ -82,6 +82,10 @@ function setup(extra?: Partial<Parameters<typeof JobbHeroSearch>[0]>) {
       worktimeExtent={[]}
       matchGrades={[]}
       employer={[]}
+      matchningOff={false}
+      includeRelated={false}
+      hideApplied={false}
+      onlyMatched={false}
       sortBy="PublishedAtDesc"
       {...extra}
     />,
@@ -362,6 +366,10 @@ describe("JobbHeroSearch — fältet SPEGLAR söket (E2i, CTO VAL 1 = C′)", ()
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -421,6 +429,10 @@ describe("JobbHeroSearch — roundtrip-race (CTO-addendum BESLUT 1)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -441,6 +453,10 @@ describe("JobbHeroSearch — roundtrip-race (CTO-addendum BESLUT 1)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -466,6 +482,10 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -496,6 +516,10 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -520,6 +544,10 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -544,6 +572,10 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -758,6 +790,10 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
         parked={parked}
       />,
@@ -787,6 +823,10 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
     const { rerender } = render(
@@ -844,6 +884,10 @@ describe("JobbHeroSearch — degraderad taxonomi", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -877,6 +921,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
     const { rerender } = render(<JobbHeroSearch {...props} />);
@@ -918,6 +966,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parents: { z5AM_ayf_WcL: "MVqp_eS8_kDZ" },
     };
@@ -951,6 +1003,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parked: parkedOf(false),
     };
@@ -987,6 +1043,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parked: parkedOf(false),
     };
@@ -1190,6 +1250,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [] as string[],
       matchGrades: [] as string[],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
     const { rerender } = render(<JobbHeroSearch {...props} />);
@@ -1243,6 +1307,27 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(
       screen.queryByRole("button", { name: "Spara sökningen" }),
     ).toBeNull();
+  });
+
+  // #2074 — a company link's search holds only the employer, and the backend can store it.
+  it("offers Spara sökningen for a search that carries only an employer", () => {
+    setup({ employer: ["5566010101"] });
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
+  // A sole trader's organisation number is a personnummer: the backend answers no, and the hero follows it.
+  it("offers no save for an employer the backend does not store", () => {
+    isStorableMock.mockImplementation(() => false);
+    setup({ employer: ["8112189876"] });
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+    expect(isStorableMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ employer: ["8112189876"] }),
+    );
+  });
+
+  it("holds no save line for a search that carries only the junior filter, which is never stored", () => {
+    const { container } = setup({ junior: true });
+    expect(container.querySelector(".jp-hero__searchsaveslot")).toBeNull();
   });
 
   it("döljer länken när det inte finns något sparbart sök (tomt)", () => {
@@ -1301,6 +1386,10 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [] as string[],
       matchGrades: [] as string[],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
     const { rerender } = render(<JobbHeroSearch {...props} />);
@@ -1377,6 +1466,10 @@ describe("JobbHeroSearch — the junior filter (#2261)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -1384,6 +1477,86 @@ describe("JobbHeroSearch — the junior filter (#2261)", () => {
     expect(replaceMock).toHaveBeenLastCalledWith("/jobb?junior=on&q=volvo", {
       scroll: false,
     });
+  });
+});
+
+// The toggles are set in the filter row; the field only carries them. Without this, typing a word
+// brought applied ads back and switched matching on again.
+describe("JobbHeroSearch — the view toggles", () => {
+  const TOGGLES = [
+    [{ matchningOff: true }, "matchning", "off"],
+    [{ includeRelated: true }, "relaterade", "on"],
+    [{ hideApplied: true }, "doljAnsokta", "on"],
+    [{ onlyMatched: true }, "baraMatchade", "on"],
+  ] as const;
+
+  it.each(TOGGLES)("a typed word keeps %o", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    setup(toggle);
+    await user.type(screen.getByRole("combobox"), "volvo ");
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}&q=volvo`, {
+      scroll: false,
+    });
+  });
+
+  it.each(TOGGLES)("clearing the field keeps %o", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    setup({ q: "volvo", ...toggle });
+    await user.click(screen.getByRole("button", { name: "Rensa sökfältet" }));
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}`, { scroll: false });
+  });
+
+  // The filters are the same, so only the toggle tells the two searches apart.
+  it.each(TOGGLES)("a word typed after the filter row set %o keeps it", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    const { rerender } = setup();
+    const off = {
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
+    };
+    const hero = (toggles: typeof off) => (
+      <JobbHeroSearch
+        taxonomy={taxonomy}
+        q=""
+        occupationGroup={[]}
+        occupationName={[]}
+        region={[]}
+        municipality={[]}
+        remote={false}
+        junior={false}
+        employmentType={[]}
+        worktimeExtent={[]}
+        matchGrades={[]}
+        employer={[]}
+        {...toggles}
+        sortBy="PublishedAtDesc"
+      />
+    );
+    rerender(hero({ ...off, ...toggle }));
+    await user.type(screen.getByRole("combobox"), "volvo ");
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}&q=volvo`, {
+      scroll: false,
+    });
+
+    // And switched off again there, the next word does not bring it back.
+    rerender(hero(off));
+    await user.type(screen.getByRole("combobox"), "saab ");
+    expect(String(replaceMock.mock.calls.at(-1)?.[0])).not.toContain(param);
+  });
+
+  it.each(TOGGLES)("the no-JS form carries %o as a hidden input", (toggle, param, value) => {
+    const { container } = setup({ q: "volvo", ...toggle });
+    const inputs = container.querySelectorAll(`input[type="hidden"][name="${param}"]`);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toHaveValue(value);
+  });
+
+  it("the no-JS form has no input for a toggle at its default", () => {
+    const { container } = setup({ q: "volvo" });
+    for (const [, param] of TOGGLES)
+      expect(container.querySelector(`input[name="${param}"]`)).toBeNull();
   });
 });
 
@@ -1409,6 +1582,10 @@ describe("JobbHeroSearch — the occupation-name axis (#2199)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />,
     );
@@ -1461,6 +1638,10 @@ describe("JobbHeroSearch — text typed before hydration (#1787)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc",
       ...extra,
     };
@@ -1620,6 +1801,10 @@ describe("JobbHeroSearch — minus-ord (#2143)", () => {
         worktimeExtent={[]}
         matchGrades={[]}
         employer={[]}
+        matchningOff={false}
+        includeRelated={false}
+        hideApplied={false}
+        onlyMatched={false}
         sortBy="PublishedAtDesc"
       />
     );

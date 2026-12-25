@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Jobbliggaren.Application.Common;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
@@ -56,7 +58,8 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 internal sealed class PerUserJobAdSearchQuery(
     AppDbContext db,
     JobAdSearchTextResolver textResolver,
-    IJobAdSearchQuery searchQuery) : IPerUserJobAdSearchQuery
+    IJobAdSearchQuery searchQuery,
+    IDateTimeProvider clock) : IPerUserJobAdSearchQuery
 {
     // facett-kolumner (EF.Property-nycklar) — parity MatchScorer; kolumn-
     // namnen är en Infrastructure-hemlighet som aldrig läcker till Application.
@@ -310,16 +313,17 @@ internal sealed class PerUserJobAdSearchQuery(
             ssyk, relatedSsyk, regions, municipalities, containmentRegions, employment, fast.PreferredRemote);
         var selectedRanks = grades.Select(GradeToRank).Distinct().ToArray();
 
-        // Bounded per-employer GROUP BY over PUBLIC Active job_ads (parity #447 ActiveAdCount +
-        // the CountPerUserAsync grade-WHERE). The Status == Active predicate below IS the whole
-        // exclusion: JobAd has no soft-delete axis and no query filter (#821 — and a hand-rolled
+        // Bounded per-employer GROUP BY over PUBLIC open job_ads (parity #447 ActiveAdCount +
+        // the CountPerUserAsync grade-WHERE). The JobAdOpenness predicate below IS the whole
+        // exclusion, and the one /jobb?employer= lists by (#2279):
+        // JobAd has no soft-delete axis and no query filter (#821 — and a hand-rolled
         // deleted_at predicate was always forbidden, ADR 0048). org.nr is the GROUP key only, server-side.
         // Only Postgres computes the generated shadow columns + translates GradeRankExpression +
         // the GROUP BY, so the count is proven by the Testcontainers oracle (InMemory hides all).
         var counts = await db.JobAds
             .AsNoTracking()
-            .Where(j => orgNrs.Contains(EF.Property<string?>(j, OrganizationNumberColumn))
-                        && j.Status == JobAdStatus.Active)
+            .Where(j => orgNrs.Contains(EF.Property<string?>(j, OrganizationNumberColumn)))
+            .Where(JobAdOpenness.IsOpen(clock.UtcNow))
             .Where(RankInSet(rankExpr, selectedRanks))
             .GroupBy(j => EF.Property<string?>(j, OrganizationNumberColumn))
             .Select(g => new { OrgNr = g.Key, Count = g.Count() })

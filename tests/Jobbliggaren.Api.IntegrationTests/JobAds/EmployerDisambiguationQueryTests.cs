@@ -62,7 +62,7 @@ public class EmployerDisambiguationQueryTests(ApiFactory factory)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await new EmployerDisambiguationQuery(db).SearchAsync(nameQuery, limit, ct);
+        return await new EmployerDisambiguationQuery(db, scope.ServiceProvider.GetRequiredService<IDateTimeProvider>()).SearchAsync(nameQuery, limit, ct);
     }
 
     // Unique brand token so ILIKE %token% matches ONLY this test's seeded ads in the shared DB.
@@ -218,7 +218,7 @@ public class EmployerDisambiguationQueryTests(ApiFactory factory)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        return await new EmployerDisambiguationQuery(db)
+        return await new EmployerDisambiguationQuery(db, scope.ServiceProvider.GetRequiredService<IDateTimeProvider>())
             .SuggestActiveEmployersAsync(nameTerm, limit, ct);
     }
 
@@ -378,7 +378,7 @@ public class EmployerDisambiguationQueryTests(ApiFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
         var sql = EmployerDisambiguationQuery
-            .SuggestActiveEmployersQuery(db, "volvo", 10)
+            .SuggestActiveEmployersQuery(db, "volvo", 10, DateTimeOffset.UtcNow)
             .ToQueryString();
 
         // Checked explicitly, because "LIKE" is a substring of "ILIKE": asserting the presence of

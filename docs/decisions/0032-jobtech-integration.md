@@ -968,7 +968,7 @@ Audit-rad per pass (även 0-count) bevarar operativ observabilitet (cron körde,
 
 Båda nya jobben i Worker-lagret via `DisableConcurrentExecution(300)` per ADR 0032 §9 X4-precedens (overlap-skydd; 5 min är gott om marginal mot förväntad `ExecuteUpdateAsync`-tid på ~51k-rad-tabell).
 
-**Beslut 1.G — `JobAdSearchQuery.ApplyCriteria` får `Status = Active`-filter (SPOT)**
+**Beslut 1.G — `JobAdSearchQuery.ApplyCriteria` får `Status = Active`-filter (SPOT)** *(narrowed by the Amendment 2026-12-25: Active, and not past its last application day)*
 
 Ortogonalt mot Beslut 1.A–1.F men i samma release-enhet (CTO Q4=(W), REP per Martin 2017 kap. 13): `IJobAdSearchQuery.ApplyCriteria` (ADR 0062) får `source.Where(j => j.Status == JobAdStatus.Active)` som **första** filter-steg, före `ApplyQ`/`ApplyFilters`. SPOT-mekanism — alla tre konsumenter (`ListJobAdsQueryHandler`, `RunSavedSearchQueryHandler`, `ListRecentSearchesQueryHandler`) får filtret automatiskt. Cross-ref dokumenterad i ADR 0062-amendment 2026-05-23.
 
@@ -1809,3 +1809,42 @@ still never emits `url` or `directApply` (ADR 0171), and the public page is unto
   `RecruiterErasureMatchQuery`
 - §4, Amendment 2026-05-12 (§8 sanitizer), Amendment 2026-07-26 §C2 (retention, one home),
   ADR 0053 Amendment 2026-10-19 (the "Ansök" link)
+
+## Amendment 2026-12-25 - `/jobb` hides an ad at midnight after its last application day (#2279)
+
+**Status:** Accepted - narrows Beslut 1.G. It moves no job and deletes nothing. **Decision-maker:** Klas,
+2026-12-25: "Ja, dölj vid midnatt".
+
+An ad's last day ends at 23:59:59 Swedish time, and `ExpireJobAdsJob` archives it at 03:45 UTC. In between
+`/jobb` listed and counted ads that nobody could apply for any more.
+
+### D1 - one expression for "open"
+
+`JobAdOpenness.IsOpen(now)`: Active, and `ExpiresAt` is null or not before `now`. The boundary is the
+archiver's. It has no source condition, unlike `JobAdPublication.IsListed`, because a signed-in user also sees
+ads that were never imported.
+
+These reads use it:
+
+- everything through `JobAdSearchComposition.ApplyFilter`: the list and its total, the facet counts, the new-ad
+  counts, the match sort and the match count, the saved and applied filters, and saved and recent searches;
+- the numbers that lead to that list: ads per followed employer, the company lookup, the employer suggestions
+  and the matching ads per employer;
+- the landing page's two numbers (ADR 0064).
+
+### D2 - what stays on Active, and why
+
+- **Everything that writes or deletes:** the archiver, the snapshot-miss tracker, the clean-up of matches and
+  criterion ads whose ad left Active, the recruiter erasure and the occupation profile. The source can still
+  extend a last day, and a deletion made at midnight could not be undone.
+- **What is computed ahead and kept:** the background matching, the watch scan and the mails.
+- **`/matchningar`, the match report's count of that page, and the lists of new ads from followed employers and
+  criteria.** They show what was found for the user, and rows and counts there share one set of their own. The
+  difference lasts until the archiver has run.
+- **The marks on a page of ads and the title suggestions.** They add nothing to a number beside the list.
+
+### D3 - why the archiver does not move to midnight
+
+Archiving is one-way for this purpose: an ad archived at midnight and extended by the 02:00 snapshot would have
+lost its place, and its matches, for no reason. The snapshot refreshes `ExpiresAt` first, and then the archiver
+runs. A read-time condition is right again the moment the source extends the day.

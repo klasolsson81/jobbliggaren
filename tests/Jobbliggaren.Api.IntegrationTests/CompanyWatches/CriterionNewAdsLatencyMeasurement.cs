@@ -123,7 +123,8 @@ public class CriterionNewAdsLatencyMeasurement(JobAdBrowsePlanFixture fixture, I
 
         var expander = scope.ServiceProvider.GetRequiredService<IOccupationSynonymExpander>();
         var grading = new PerUserJobAdSearchQuery(
-            db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)));
+            db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)),
+            scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var page = new ListNewCriterionAdsQueryHandler(
             db, user, Substitute.For<IFailedAccessLogger>(), profileBuilder, grading);
         var query = new ListNewCriterionAdsQuery(criteria[0].Value);

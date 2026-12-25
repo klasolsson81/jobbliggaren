@@ -97,7 +97,8 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
             labelMatcher,
             _fixture.Services.GetRequiredService<IOccupationNameLineageProvider>(),
             db,
-            _fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>());
+            _fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>(),
+            _fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var sut = new JobAdSearchQuery(db, resolver);
 
         // Non-vacuity first: an exclusion that removed nothing would time a predicate that never ran.
@@ -150,7 +151,8 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO saved_job_ads (id, job_seeker_id, job_ad_id, created_at) SELECT gen_random_uuid(), {seeker.Value}, id, now() FROM job_ads WHERE status = 'Active' ORDER BY id LIMIT 200",
             ct);
-        var perUser = new PerUserJobAdSearchQuery(db, resolver, sut);
+        var perUser = new PerUserJobAdSearchQuery(
+            db, resolver, sut, _fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var savedOnly = new JobAdStatusFilter(SavedOnly: true, AppliedOnly: false, HideApplied: false);
         var (stP50, stP95) = await MeasureAsync(
             () => perUser.SearchByStatusAsync(

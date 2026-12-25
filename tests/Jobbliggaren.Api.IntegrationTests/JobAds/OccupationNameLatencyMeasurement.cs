@@ -79,7 +79,8 @@ public class OccupationNameLatencyMeasurement(JobAdBrowsePlanFixture fixture, IT
             Substitute.For<ITaxonomyLabelMatcher>(),
             lineageProvider,
             db,
-            Substitute.For<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>());
+            Substitute.For<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>(),
+            scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var search = new JobAdSearchQuery(db, resolver);
 
         var (current, deprecated) = ReadNames();

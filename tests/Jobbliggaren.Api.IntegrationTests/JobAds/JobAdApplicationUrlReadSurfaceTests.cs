@@ -23,7 +23,8 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 [Collection("Api")]
 public sealed class JobAdApplicationUrlReadSurfaceTests(ApiFactory factory)
 {
-    private static readonly DateTimeOffset T0 = new(2026, 10, 19, 9, 0, 0, TimeSpan.Zero);
+    // Relative to the host's own clock: the list drops an ad whose last application day has passed (#2279).
+    private static readonly DateTimeOffset T0 = DateTimeOffset.UtcNow.AddDays(-1);
     private const string EmployerPage = "https://career.example.se/jobs/4567890-integration-developer";
 
     private readonly HttpClient _client = factory.CreateClient();

@@ -106,7 +106,16 @@ internal sealed record ResolvedSearchText(
 /// SSYK ids.
 /// </summary>
 internal sealed record TextTerm(
-    string Term, string? ContainsPattern, IReadOnlyCollection<string> Ssyks, TextTermRole Role);
+    string Term, string? ContainsPattern, IReadOnlyCollection<string> Ssyks, TextTermRole Role)
+{
+    /// <summary>
+    /// #2147 — the text both the full-text arm and the relevance sort read, so the two cannot disagree. A
+    /// positive term goes to <c>websearch_to_tsquery</c>, which could read a dash in it as NOT; an excluded
+    /// term goes to <c>plainto_tsquery</c>, which has no operators.
+    /// </summary>
+    public string FullTextQuery =>
+        Role == TextTermRole.Positive ? WebSearchText.WithoutNegation(Term) : Term;
+}
 
 internal enum TextTermRole
 {

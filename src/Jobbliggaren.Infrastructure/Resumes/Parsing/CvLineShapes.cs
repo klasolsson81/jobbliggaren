@@ -17,7 +17,7 @@ internal static class CvLineShapes
 
     private static readonly SearchValues<char> Markers = SearchValues.Create(MarkerGlyphs);
 
-    private readonly record struct HeaderSeparator(string Token, bool JoinsProse);
+    private readonly record struct HeaderSeparator(string Token, bool JoinsProse, bool NamesWorkplace = false);
 
     // Read in this order, not by position in the line, so "Role — Employer, City" splits on the dash.
     // A separator that also joins two prose clauses reads a header only when it starts upper-case.
@@ -30,10 +30,10 @@ internal static class CvLineShapes
         new(" - ", JoinsProse: false),
         new(CommaSeparator, JoinsProse: true),
         new(" | ", JoinsProse: false),
-        new(" @ ", JoinsProse: false),
-        new(" at ", JoinsProse: true),
-        new(" på ", JoinsProse: true),
-        new(" hos ", JoinsProse: true),
+        new(" @ ", JoinsProse: false, NamesWorkplace: true),
+        new(" at ", JoinsProse: true, NamesWorkplace: true),
+        new(" på ", JoinsProse: true, NamesWorkplace: true),
+        new(" hos ", JoinsProse: true, NamesWorkplace: true),
     ];
 
     // The marks that end a sentence or a clause (#2347). The entry-boundary reader's header and prose
@@ -105,6 +105,10 @@ internal static class CvLineShapes
     internal static bool ReadsLowercaseHeader(string separator) =>
         TitleOrgSeparators.Any(s => !s.JoinsProse && s.Token == separator);
 
+    /// <summary>The separator says that the workplace stands after it, so the role stands before it (#2420).</summary>
+    internal static bool NamesWorkplace(string separator) =>
+        TitleOrgSeparators.Any(s => s.NamesWorkplace && s.Token == separator);
+
     internal static bool IsCommaSeparator(string separator) => separator == CommaSeparator;
 
     /// <summary>The trimmed line holds no white space: one word, whatever its punctuation (#2347).</summary>
@@ -173,10 +177,11 @@ internal static class CvLineShapes
     /// <see cref="TryReadHeaderFields"/>, except that text ending in a sentence or clause mark once its
     /// trailing date is removed is split only on a separator that never joins prose.
     /// </summary>
-    internal static bool TryReadEntryFields(string line, out string title, out string organization)
+    internal static bool TryReadEntryFields(
+        string line, out string title, out string organization, out string separator)
     {
         var text = DatePatterns.StripTrailingDate(line.Trim());
-        return TrySplit(text, readsProseJoins: !EndsInClauseMark(text), out title, out organization, out _);
+        return TrySplit(text, readsProseJoins: !EndsInClauseMark(text), out title, out organization, out separator);
     }
 
     private static bool TrySplit(

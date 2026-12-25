@@ -337,7 +337,7 @@ public class ReviewTextExcerptTests
         var verdict = CvCriterionVerdict.Assessed(
             "A8", RubricCategory.Content, CriterionVerdict.Pass, [evidence]);
 
-        var redacted = EvidenceRedactor.Redact([verdict]).ShouldHaveSingleItem();
+        var redacted = EvidenceRedactor.Redact([verdict], personnummerFound: true).ShouldHaveSingleItem();
 
         var span = redacted.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>().Span;
         span.Quote.Contains(mask, StringComparison.Ordinal).ShouldBeTrue(

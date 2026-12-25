@@ -571,6 +571,9 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// so every caller of the detector reads the same entries.</summary>
     internal static EntryVocabulary WithoutPlaces(CvParsingLexiconData lexicon) => new(lexicon, CvPlaceLexicon.Empty);
 
+    /// <summary>The headers that write the employer before the role, for the field reader (#2420).</summary>
+    internal EmployerFirstHeader EmployerFirst => new(lexicon, places);
+
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
 
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>

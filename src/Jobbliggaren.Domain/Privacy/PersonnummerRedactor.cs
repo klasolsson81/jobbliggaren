@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Jobbliggaren.Domain.Privacy;
 
@@ -17,7 +19,7 @@ namespace Jobbliggaren.Domain.Privacy;
 /// INSIDE a single quoted snippet is masked too (#427 V1/V2), and the offsets still map correctly
 /// because the span is masked in place.</para>
 /// </summary>
-public static class PersonnummerRedactor
+public static partial class PersonnummerRedactor
 {
     /// <summary>
     /// Returns <paramref name="text"/> with every detected personnummer/samordningsnummer replaced
@@ -39,5 +41,51 @@ public static class PersonnummerRedactor
             buffer.Remove(match.StartOffset, match.Length).Insert(match.StartOffset, match.Masked);
 
         return buffer.ToString();
+    }
+
+    // The digits with at most one hyphen after each, and up to two columns before the last four.
+    [GeneratedRegex(@"(?<!\d)(?:(?:\d-?){8}|(?:\d-?){6})(?:[\p{Zs}\t]-?){0,2}\d(?:-?\d){3}(?!-?\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex HyphenatedCandidateRegex();
+
+    /// <summary>
+    /// <see cref="Redact"/> for text cited from a CV that the import scan flagged. It also masks a personnummer with a
+    /// hyphen anywhere among its digits, as in "1981-12-18-9876": the scan joins the digits around a Word file's
+    /// non-breaking hyphens, and the text shows them (#2465). Only for a flagged CV, because telephone numbers and dates
+    /// have the same shape.
+    /// </summary>
+    public static string RedactFlagged(string text)
+    {
+        var redacted = Redact(text);
+        StringBuilder? buffer = null;
+        Span<char> digits = stackalloc char[12];
+        var start = 0;
+        while (start < redacted.Length)
+        {
+            var candidates = HyphenatedCandidateRegex().EnumerateMatches(redacted, start);
+            if (!candidates.MoveNext())
+                break;
+
+            var candidate = candidates.Current;
+            var span = redacted.AsSpan(candidate.Index, candidate.Length);
+            var length = 0;
+            foreach (var c in span)
+            {
+                if (CharUnicodeInfo.GetDecimalDigitValue(c) >= 0)
+                    digits[length++] = c;
+            }
+
+            // A rejected candidate must not hide a personnummer that starts inside it.
+            if (!Personnummer.TryParse(digits[..length], out _))
+            {
+                start = candidate.Index + 1;
+                continue;
+            }
+
+            buffer ??= new StringBuilder(redacted);
+            buffer.Remove(candidate.Index, candidate.Length).Insert(candidate.Index, Personnummer.MaskSpan(span));
+            start = candidate.Index + candidate.Length;
+        }
+
+        return buffer?.ToString() ?? redacted;
     }
 }

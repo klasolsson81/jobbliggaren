@@ -592,14 +592,20 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // written keep apart. H reads every run as written, leaves deleted text out, and ends a line at every paragraph
     // end and break. A accepts every change. O rejects every insertion and keeps every deletion. A tracked change is
     // a container or a mark; none of its attributes is read.
+    // #2465: R, A and O are read as the page shows them. R reads one branch of mc:AlternateContent and the
+    // non-breaking hyphen, in all three run content outside a paragraph ends its line, and in A and O a text box that
+    // a change removes or adds leaves no line. All four are also read
+    // running on, without any of that. A line only a running-on reading holds goes to the scan, so nothing the page's
+    // reading leaves out or splits is lost to it.
     private enum Emission { Nothing, Text, Separator, LineEnd, OwnLine }
 
-    private enum StoryEvent { Text, DeletedText, ParagraphEnd, Break, Separator, TextBoxStart }
+    private enum StoryEvent { Text, DeletedText, Hyphen, ParagraphEnd, Break, Separator, TextBoxStart, LooseLineEnd }
 
     private enum Frame
     {
         Other, Paragraph, ParagraphProperties, MarkProperties, RunProperties, RowProperties, CellProperties,
         MathControlProperties, Row, Cell, RemovingContainer, AddingContainer, Text, DeletedText, TabStops,
+        TextBox, AlternateContent, AlternateBranch,
     }
 
     // What a revision mark says about the paragraph, row or cell that carries it.
@@ -613,23 +619,127 @@ internal static class PdfPigOpenXmlCvTextExtractor
         private static bool EndsLine(Emission emission) => emission is Emission.LineEnd or Emission.OwnLine;
     }
 
-    // #1810: one node loop reads every story. #1803: it writes R as it goes and buffers H, A and O for the group, and
-    // a group a tracked change touches adds each of them that differs from R and from the others to RevisionText.
+    // Where a reading stands: the length of its text and what it owes.
+    private readonly record struct Position(int Length, bool SeparatorPending, bool HasLooseLine);
+
+    // One reading's text, and what it owes the next thing it writes.
+    private sealed class Reading(StringBuilder text, bool holdsSeparators = false)
+    {
+        private bool _separatorPending;
+
+        // Holds text from outside a paragraph that no line end has followed.
+        public bool HasLooseLine { get; private set; }
+
+        public Position Position => new(text.Length, _separatorPending, HasLooseLine);
+
+        public void Return(Position position)
+        {
+            text.Length = position.Length;
+            _separatorPending = position.SeparatorPending;
+            HasLooseLine = position.HasLooseLine;
+        }
+
+        public void Clear() => Return(default);
+
+        public string From(int start) => text.ToString(start, text.Length - start);
+
+        public void Write(StoryEvent storyEvent, Emission emission, string value, bool loose, int limit)
+        {
+            // A line end that accepting removes separates only what is written on both sides of it.
+            if (holdsSeparators && emission == Emission.Separator
+                && storyEvent is StoryEvent.ParagraphEnd or StoryEvent.Break or StoryEvent.TextBoxStart)
+            {
+                _separatorPending = true;
+                return;
+            }
+
+            if (emission is Emission.LineEnd or Emission.OwnLine)
+            {
+                _separatorPending = false;
+                HasLooseLine = false;
+            }
+            else if (_separatorPending && emission == Emission.Separator)
+            {
+                return;
+            }
+            else if (emission == Emission.Text)
+            {
+                HasLooseLine |= loose;
+                if (_separatorPending)
+                {
+                    _separatorPending = false;
+                    Append(Emission.Separator, string.Empty, limit);
+                }
+            }
+
+            Append(emission, value, limit);
+        }
+
+        // #268 SEC-1: nothing is appended past the limit, so a single oversized node is truncated, never appended whole.
+        private void Append(Emission emission, string value, int limit)
+        {
+            if (text.Length >= limit)
+                return;
+
+            switch (emission)
+            {
+                case Emission.Text:
+                    text.Append(value.AsSpan(0, Math.Min(value.Length, limit - text.Length)));
+                    break;
+                case Emission.Separator:
+                    AppendSeparator(text);
+                    break;
+                case Emission.LineEnd:
+                    text.Append('\n');
+                    break;
+                case Emission.OwnLine:
+                    StartOwnLine(text);
+                    break;
+            }
+        }
+    }
+
+    // An open mc:AlternateContent. R reads its first branch that holds text; a later one is skipped, and a branch
+    // without text gives way to the next one that writes anything.
+    private sealed class AlternateBlock
+    {
+        public required Position Start { get; init; }
+
+        public Position? OuterReturn { get; set; }
+
+        public bool HadBranch { get; set; }
+
+        public bool HoldsText { get; set; }
+
+        public bool SkipsBranch { get; set; }
+    }
+
+    // #1810: one node loop reads every story. #1803: it writes R as it goes and buffers the other readings for the
+    // group. A group whose readings can differ adds to RevisionText every line of theirs that no earlier one holds.
     private sealed class StoryReader(StringBuilder accepted, RevisionRooms revision)
     {
+        private const string MarkupCompatibilityNamespace = "http://schemas.openxmlformats.org/markup-compatibility/2006";
         private const string DrawingNamespace = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
         private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
         private const string MathNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/math";
 
-        private readonly StringBuilder _written = new();
-        private readonly StringBuilder _joined = new();
-        private readonly StringBuilder _rejected = new();
+        private readonly Reading _shownR = new(accepted, holdsSeparators: true);
+        private readonly Reading _shownA = new(new StringBuilder());
+        private readonly Reading _shownO = new(new StringBuilder());
+
+        private readonly Reading _runOnR = new(new StringBuilder(), holdsSeparators: true);
+        private readonly Reading _runOnH = new(new StringBuilder());
+        private readonly Reading _runOnA = new(new StringBuilder());
+        private readonly Reading _runOnO = new(new StringBuilder());
 
         // Every open element, so that a close undoes what its open did and a child knows its parent.
         private readonly List<Frame> _frames = [];
         private readonly List<Marks> _paragraphs = [];
         private readonly List<Marks> _rows = [];
         private readonly List<Marks> _cells = [];
+        private readonly List<AlternateBlock> _alternates = [];
+        // True for an open paragraph, false for an open text box. Run content belongs to the innermost.
+        private readonly List<bool> _paragraphOrTextBox = [];
 
         private int _removingContainers;
         private int _addingContainers;
@@ -640,6 +750,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
         private int _addedCells;
         private int _markedParagraphs;
         private int _tabStops;
+        private int _skippedBranches;
+        // Where R goes back to when the branch being read writes something, after branches without text.
+        private Position? _return;
         // The depth of the shape a w:pict or w:object holds; its style says whether it floats.
         private int _vmlShapeDepth = -1;
 
@@ -649,8 +762,6 @@ internal static class PdfPigOpenXmlCvTextExtractor
         private bool _insideText;
         private bool _insideDeletedText;
         private StoryEvent? _textKind;
-
-        private bool _separatorPending;
 
         public void Read(XmlReader reader, CancellationToken cancellationToken)
         {
@@ -692,6 +803,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 switch (reader.LocalName)
                 {
                     case "p":
+                        EndLooseLine();
                         frame = Frame.Paragraph;
                         break;
                     case "pPr":
@@ -710,6 +822,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                         frame = Frame.Row;
                         break;
                     case "tc":
+                        EndLooseLine();
                         frame = Frame.Cell;
                         break;
                     case "t":
@@ -746,7 +859,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     case "tab" or "ptab" or "sym" when _tabStops == 0:
                         Apply(StoryEvent.Separator);
                         break;
+                    // ISO/IEC 29500-1 17.3.3.18: the element is U+002D. A w:softHyphen shows only where a line wraps.
+                    case "noBreakHyphen":
+                        Apply(StoryEvent.Hyphen, text: "-");
+                        break;
                     case "txbxContent":
+                        frame = Frame.TextBox;
                         Apply(StoryEvent.TextBoxStart);
                         break;
                     case "pict" or "object":
@@ -767,6 +885,13 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 frame = Frame.MathControlProperties;
             }
+            else if (reader.NamespaceURI == MarkupCompatibilityNamespace)
+            {
+                if (reader.LocalName == "AlternateContent")
+                    frame = Frame.AlternateContent;
+                else if (reader.LocalName is "Choice" or "Fallback" && parent == Frame.AlternateContent)
+                    frame = Frame.AlternateBranch;
+            }
 
             // A self-closing element has no end element, so it opens nothing that a close would undo.
             if (reader.IsEmptyElement)
@@ -777,6 +902,16 @@ internal static class PdfPigOpenXmlCvTextExtractor
             {
                 case Frame.Paragraph:
                     _paragraphs.Add(default);
+                    _paragraphOrTextBox.Add(true);
+                    break;
+                case Frame.TextBox:
+                    _paragraphOrTextBox.Add(false);
+                    break;
+                case Frame.AlternateContent:
+                    _alternates.Add(new AlternateBlock { Start = _return ?? _shownR.Position });
+                    break;
+                case Frame.AlternateBranch:
+                    OpenBranch(_alternates[^1]);
                     break;
                 case Frame.Row:
                     _rows.Add(default);
@@ -796,6 +931,46 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     _tabStops++;
                     break;
             }
+        }
+
+        private void OpenBranch(AlternateBlock block)
+        {
+            block.SkipsBranch = block.HoldsText;
+            if (block.SkipsBranch)
+            {
+                _skippedBranches++;
+                return;
+            }
+
+            block.OuterReturn = _return;
+            if (block.HadBranch)
+                _return ??= block.Start;
+            block.HadBranch = true;
+        }
+
+        private void CloseBranch(AlternateBlock block)
+        {
+            if (block.SkipsBranch)
+                _skippedBranches--;
+            else if (_return is not null)
+                _return = block.OuterReturn;
+        }
+
+        private void CloseAlternateContent()
+        {
+            var holdsText = _alternates[^1].HoldsText;
+            _alternates.RemoveAt(_alternates.Count - 1);
+            if (holdsText && _alternates.Count > 0)
+                _alternates[^1].HoldsText = true;
+        }
+
+        // R may be about to go back to where a branch without text started.
+        private bool ShownRHasLooseLine => (_return ?? _shownR.Position).HasLooseLine;
+
+        private void EndLooseLine()
+        {
+            if (ShownRHasLooseLine || _shownA.HasLooseLine || _shownO.HasLooseLine)
+                Apply(StoryEvent.LooseLineEnd);
         }
 
         // Under properties a revision element marks what the properties belong to; anywhere else it holds content.
@@ -849,6 +1024,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 case Frame.Paragraph:
                     var mark = _paragraphs[^1];
                     _paragraphs.RemoveAt(_paragraphs.Count - 1);
+                    _paragraphOrTextBox.RemoveAt(_paragraphOrTextBox.Count - 1);
                     if (mark.Removed || mark.Added)
                         _markedParagraphs--;
                     Apply(StoryEvent.ParagraphEnd, mark);
@@ -856,7 +1032,18 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 case Frame.Row:
                     Unmark(_rows, ref _removedRows, ref _addedRows);
                     break;
+                case Frame.TextBox:
+                    EndLooseLine();
+                    _paragraphOrTextBox.RemoveAt(_paragraphOrTextBox.Count - 1);
+                    break;
+                case Frame.AlternateBranch:
+                    CloseBranch(_alternates[^1]);
+                    break;
+                case Frame.AlternateContent:
+                    CloseAlternateContent();
+                    break;
                 case Frame.Cell:
+                    EndLooseLine();
                     Unmark(_cells, ref _removedCells, ref _addedCells);
                     break;
                 case Frame.RemovingContainer:
@@ -891,28 +1078,73 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         private void Apply(StoryEvent storyEvent, Marks mark = default, string text = "")
         {
-            var emissions = EmissionsFor(storyEvent, mark);
-            if (emissions.EndsGroup)
+            if (_alternates.Count > 0 && !string.IsNullOrWhiteSpace(text))
+                _alternates[^1].HoldsText = true;
+
+            var runOn = EmissionsFor(storyEvent, mark);
+            var shown = Shown(storyEvent, runOn);
+            _groupChanged |= shown != runOn;
+
+            if (_return is { } start && shown.R != Emission.Nothing)
+            {
+                _return = null;
+                _shownR.Return(start);
+                _groupChanged = true;
+            }
+
+            var loose = _paragraphOrTextBox.Count == 0 || !_paragraphOrTextBox[^1];
+            // The branches of a block are compared with each other, so no group ends inside one.
+            if (_alternates.Count == 0 && shown.EndsGroup && runOn.EndsGroup)
             {
                 EndGroup();
-                WriteAccepted(storyEvent, emissions.R, text);
+                _shownR.Write(storyEvent, shown.R, text, loose, MaxOutputChars);
                 StartGroup();
                 return;
             }
 
-            WriteAccepted(storyEvent, emissions.R, text);
-            Write(_written, emissions.H, text, revision.WrittenSpace);
-            Write(_joined, emissions.A, text, revision.ChangedSpace);
-            Write(_rejected, emissions.O, text, revision.ChangedSpace);
+            _shownR.Write(storyEvent, shown.R, text, loose, MaxOutputChars);
+            _shownA.Write(storyEvent, shown.A, text, loose, revision.Shown.Space);
+            _shownO.Write(storyEvent, shown.O, text, loose, revision.Shown.Space);
+            _runOnR.Write(storyEvent, runOn.R, text, loose, revision.Shown.Space);
+            _runOnH.Write(storyEvent, runOn.H, text, loose, revision.Written.Space);
+            _runOnA.Write(storyEvent, runOn.A, text, loose, revision.Changed.Space);
+            _runOnO.Write(storyEvent, runOn.O, text, loose, revision.Changed.Space);
+        }
+
+        private bool InsideRemoved =>
+            _removingContainers > 0 || _movedFromRanges > 0 || _removedRows > 0 || _removedCells > 0;
+
+        // A deletion inside an insertion is kept by the rejected reading.
+        private bool InsideAdded => !InsideRemoved && (_addingContainers > 0 || _addedRows > 0 || _addedCells > 0);
+
+        // What R, A and O write where the page shows something else than the readings that run on. H always runs on.
+        private Emissions Shown(StoryEvent storyEvent, Emissions runOn)
+        {
+            var shown = storyEvent switch
+            {
+                StoryEvent.Hyphen when _removingContainers == 0 => runOn with { R = Emission.Text },
+                StoryEvent.LooseLineEnd => new(EndOf(ShownRHasLooseLine), Emission.Nothing,
+                    EndOf(_shownA.HasLooseLine), EndOf(_shownO.HasLooseLine)),
+                // #1821: a text box that a change removes or adds takes its lines with it.
+                StoryEvent.TextBoxStart or StoryEvent.ParagraphEnd => runOn with
+                {
+                    A = InsideRemoved ? Emission.Nothing : runOn.A,
+                    O = InsideAdded ? Emission.Nothing : runOn.O,
+                },
+                _ => runOn,
+            };
+
+            return _skippedBranches > 0 ? shown with { R = Emission.Nothing } : shown;
+
+            static Emission EndOf(bool looseLine) => looseLine ? Emission.OwnLine : Emission.Nothing;
         }
 
         private Emissions EmissionsFor(StoryEvent storyEvent, Marks mark)
         {
             // R accepts only the run-level containers; A and O also read deleted rows, cells and moved ranges.
             var runRemoved = _removingContainers > 0;
-            var removed = runRemoved || _movedFromRanges > 0 || _removedRows > 0 || _removedCells > 0;
-            // A deletion inside an insertion is kept by the rejected reading.
-            var added = !removed && (_addingContainers > 0 || _addedRows > 0 || _addedCells > 0);
+            var removed = InsideRemoved;
+            var added = InsideAdded;
 
             return storyEvent switch
             {
@@ -942,64 +1174,17 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     Emission.OwnLine,
                     Emission.OwnLine,
                     Emission.OwnLine),
+                StoryEvent.Hyphen or StoryEvent.LooseLineEnd => default,
                 _ => throw new ArgumentOutOfRangeException(nameof(storyEvent), storyEvent, null),
             };
-        }
-
-        private void WriteAccepted(StoryEvent storyEvent, Emission emission, string text)
-        {
-            if (emission == Emission.Separator && storyEvent is StoryEvent.ParagraphEnd or StoryEvent.Break or StoryEvent.TextBoxStart)
-            {
-                _separatorPending = true;
-                return;
-            }
-
-            if (emission is Emission.LineEnd or Emission.OwnLine)
-            {
-                _separatorPending = false;
-            }
-            else if (_separatorPending && emission == Emission.Separator)
-            {
-                return;
-            }
-            else if (_separatorPending && emission == Emission.Text)
-            {
-                _separatorPending = false;
-                Write(accepted, Emission.Separator, string.Empty, MaxOutputChars);
-            }
-
-            Write(accepted, emission, text, MaxOutputChars);
-        }
-
-        // #268 SEC-1: nothing is appended past the limit, so a single oversized node is truncated, never appended whole.
-        private static void Write(StringBuilder builder, Emission emission, string text, int limit)
-        {
-            if (builder.Length >= limit)
-                return;
-
-            switch (emission)
-            {
-                case Emission.Text:
-                    builder.Append(text.AsSpan(0, Math.Min(text.Length, limit - builder.Length)));
-                    break;
-                case Emission.Separator:
-                    AppendSeparator(builder);
-                    break;
-                case Emission.LineEnd:
-                    builder.Append('\n');
-                    break;
-                case Emission.OwnLine:
-                    StartOwnLine(builder);
-                    break;
-            }
         }
 
         private void StartGroup()
         {
             _groupStart = accepted.Length;
-            _written.Clear();
-            _joined.Clear();
-            _rejected.Clear();
+            foreach (var reading in new[] { _shownA, _shownO, _runOnR, _runOnH, _runOnA, _runOnO })
+                reading.Clear();
+
             // A group that starts inside an open change carries it.
             _groupChanged = _removingContainers > 0 || _addingContainers > 0 || _movedFromRanges > 0
                 || _removedRows > 0 || _addedRows > 0 || _removedCells > 0 || _addedCells > 0 || _markedParagraphs > 0;
@@ -1010,60 +1195,79 @@ internal static class PdfPigOpenXmlCvTextExtractor
             if (!_groupChanged)
                 return;
 
-            List<string> added = [accepted.ToString(_groupStart, accepted.Length - _groupStart)];
-            var written = _written.ToString();
-            if (IsNew(written))
-            {
-                revision.AddWritten(written);
-                added.Add(written);
-            }
+            var held = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var line in _shownR.From(_groupStart).Split('\n'))
+                held.Add(line.Trim());
 
-            foreach (var reading in new[] { _joined.ToString(), _rejected.ToString() })
+            AddMissing(_runOnH, revision.Written);
+            AddMissing(_runOnA, revision.Changed);
+            AddMissing(_runOnO, revision.Changed);
+            AddMissing(_runOnR, revision.Shown);
+            AddMissing(_shownA, revision.Shown);
+            AddMissing(_shownO, revision.Shown);
+
+            // The scan never reads across a line end, and the whitespace around a line changes no match.
+            void AddMissing(Reading reading, Room room)
             {
-                if (IsNew(reading))
+                foreach (var line in reading.From(0).Split('\n'))
                 {
-                    revision.AddChanged(reading);
-                    added.Add(reading);
+                    var key = line.Trim();
+                    if (!held.Contains(key) && room.TryAdd(line))
+                        held.Add(key);
                 }
             }
-
-            bool IsNew(string reading) => !added.Contains(reading);
         }
     }
 
-    // #1803: RevisionText's rooms for one kind of story, MaxOutputChars each. H has a room of its own, so A and O can
-    // never crowd out what H reaches, and the scan keeps everything it read before tracked changes were read.
+    // One of RevisionText's rooms, MaxOutputChars long.
+    private sealed class Room
+    {
+        private readonly StringBuilder _text = new();
+
+        public int Space => MaxOutputChars - _text.Length;
+
+        public int Length
+        {
+            get => _text.Length;
+            set => _text.Length = value;
+        }
+
+        // Adds the line on a line of its own, so no candidate spans two readings, cut where the room ends. False when
+        // the room did not take all of it, so another room may still.
+        public bool TryAdd(string line)
+        {
+            if (Space <= 0)
+                return false;
+
+            StartOwnLine(_text);
+            var length = Math.Min(line.Length, Math.Max(0, Space));
+            _text.Append(line.AsSpan(0, length));
+            return length == line.Length;
+        }
+
+        public override string ToString() => Normalize(_text.ToString());
+    }
+
+    // #1803: RevisionText's rooms for one kind of story. H has a room of its own, so A and O can never crowd out what
+    // H reaches, and the scan keeps everything it read before tracked changes were read. #2465: the page's
+    // readings share the third room with the R that runs on, so they take nothing from what Written and Changed reach.
     private sealed class RevisionRooms
     {
-        private readonly StringBuilder _written = new();
-        private readonly StringBuilder _changed = new();
+        public Room Written { get; } = new();
 
-        public int WrittenSpace => MaxOutputChars - _written.Length;
+        public Room Changed { get; } = new();
 
-        public int ChangedSpace => MaxOutputChars - _changed.Length;
+        public Room Shown { get; } = new();
 
-        public void AddWritten(string reading) => Add(_written, reading);
+        public (int Written, int Changed, int Shown) Mark() => (Written.Length, Changed.Length, Shown.Length);
 
-        public void AddChanged(string reading) => Add(_changed, reading);
-
-        public (int Written, int Changed) Mark() => (_written.Length, _changed.Length);
-
-        public void RollBack((int Written, int Changed) mark)
+        public void RollBack((int Written, int Changed, int Shown) mark)
         {
-            _written.Length = mark.Written;
-            _changed.Length = mark.Changed;
+            Written.Length = mark.Written;
+            Changed.Length = mark.Changed;
+            Shown.Length = mark.Shown;
         }
 
-        public IEnumerable<string> Rooms() => [Normalize(_written.ToString()), Normalize(_changed.ToString())];
-
-        // Each reading starts its own line, so no candidate spans two readings.
-        private static void Add(StringBuilder room, string reading)
-        {
-            if (room.Length >= MaxOutputChars)
-                return;
-
-            StartOwnLine(room);
-            room.Append(reading.AsSpan(0, Math.Min(reading.Length, Math.Max(0, MaxOutputChars - room.Length))));
-        }
+        public IEnumerable<string> Rooms() => [Written.ToString(), Changed.ToString(), Shown.ToString()];
     }
 }

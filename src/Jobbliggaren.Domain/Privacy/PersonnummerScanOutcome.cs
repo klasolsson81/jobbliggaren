@@ -35,7 +35,8 @@ public sealed record PersonnummerScanOutcome
     public bool Found { get; }
 
     /// <summary>How many BODY detections (not de-duplicated — a number repeated twice
-    /// counts twice). Filename detections are a
+    /// counts twice; a further reading of the same lines at import adds only the numbers it alone
+    /// holds, #2465). Filename detections are a
     /// bool flag only (<see cref="FoundInFileName"/>), never folded into this count.</summary>
     public int Count { get; }
 

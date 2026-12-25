@@ -20,7 +20,7 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Profiles;
 /// <item><b>BuildFullForVerdictAsync (the page-scoped TAG/modal path)</b></item>
 /// </list>
 /// are now IDENTICAL and DEK-FREE: both return
-/// <c>FullCandidateMatchProfile(fast-with-LatestRole, CvSkillConceptIds)</c> where
+/// <c>FullCandidateMatchProfile(fast, CvSkillConceptIds)</c> where
 /// <c>CvSkillConceptIds = jobSeeker.MatchPreferences.PreferredSkills</c> — the user-CONFIRMED
 /// plaintext concept-ids (the trusted capability source, ADR 0079 Beslut 1), NOT the raw CV
 /// skill list. The reroute removes:
@@ -30,13 +30,12 @@ namespace Jobbliggaren.Application.UnitTests.Matching.Profiles;
 /// confirmed set is plaintext on the JobSeeker, no encrypted Content read;</item>
 /// <item>any read of <c>Resume.TopSkills</c> / <c>MasterVersion.Content.Skills</c>.</item>
 /// </list>
-/// The ONLY CV read is the denormalised plaintext <see cref="Resume.LatestRole"/> (ADR
-/// 0058/0059, DEK-free, no <c>Include(Versions)</c>) for the Title dimension (STEG 4).
+/// The builder reads no CV at all (#1871): the profile comes from the JobSeeker row alone.
 ///
 /// <para>
 /// <b>NEW semantic (ADR 0079 Beslut 1):</b> the confirmed skills drive matching EVEN WITHOUT a
 /// promoted CV (no <see cref="JobSeeker.PrimaryResumeId"/> → still
-/// <c>CvSkillConceptIds = PreferredSkills</c>; only Title is empty). An empty confirmed set →
+/// <c>CvSkillConceptIds = PreferredSkills</c>). An empty confirmed set →
 /// empty <c>CvSkillConceptIds</c> → the skill/requirement dimensions report
 /// <c>NotAssessed</c> downstream (honest — nothing confirmed yet).
 /// </para>
@@ -125,10 +124,8 @@ public class MatchProfileBuilderFullTests
         return seeker;
     }
 
-    // A Resume whose Master content carries an Experience with the given role → the
-    // denormalised plaintext Resume.LatestRole projection (ADR 0058/0059) is populated. The
-    // builder reads ONLY LatestRole off the resume (DEK-free), so skills on the content are
-    // irrelevant to the profile — the confirmed set comes from MatchPreferences.
+    // A Resume whose Master content carries an Experience with the given role. The builder
+    // reads nothing from it; it is here to show a primary CV leaves the profile unchanged.
     private static async Task<Resume> SeedResumeWithLatestRoleAsync(
         Jobbliggaren.Infrastructure.Persistence.AppDbContext db,
         JobSeekerId jobSeekerId,
@@ -142,20 +139,6 @@ public class MatchProfileBuilderFullTests
                 new Experience("Acme AB", latestRole,
                     new DateOnly(2024, 1, 1), null, null),
             ]);
-        resume.UpdateMasterContent(content, FakeDateTimeProvider.Default);
-        db.Resumes.Add(resume);
-        await db.SaveChangesAsync(CancellationToken.None);
-        return resume;
-    }
-
-    // A Resume with NO experiences → Resume.LatestRole stays null (it is derived from
-    // content.Experiences) → honest empty Title.
-    private static async Task<Resume> SeedResumeWithoutRoleAsync(
-        Jobbliggaren.Infrastructure.Persistence.AppDbContext db,
-        JobSeekerId jobSeekerId)
-    {
-        var resume = Resume.Create(jobSeekerId, "Mitt CV", "Test User", FakeDateTimeProvider.Default).Value;
-        var content = new ResumeContent(new PersonalInfo("Test User", null, null, null));
         resume.UpdateMasterContent(content, FakeDateTimeProvider.Default);
         db.Resumes.Add(resume);
         await db.SaveChangesAsync(CancellationToken.None);
@@ -211,7 +194,6 @@ public class MatchProfileBuilderFullTests
         // The confirmed plaintext set IS the capability source (no resolve, no CV-skill read).
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         AssertFastFromPrefs(profile.Fast);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
     }
 
     [Fact]
@@ -229,7 +211,6 @@ public class MatchProfileBuilderFullTests
         // Same source as the SORT path (the verdict surface reads what the user CONFIRMED).
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         AssertFastFromPrefs(profile.Fast);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
     }
 
     [Fact]
@@ -250,7 +231,6 @@ public class MatchProfileBuilderFullTests
         var tag = await builder.BuildFullForVerdictAsync(CancellationToken.None);
 
         sort.CvSkillConceptIds.ShouldBe(tag.CvSkillConceptIds);
-        sort.Fast.Title.ShouldBe(tag.Fast.Title);
         sort.Fast.SsykGroupConceptIds.ShouldBe(tag.Fast.SsykGroupConceptIds);
         sort.Fast.PreferredRegionConceptIds.ShouldBe(tag.Fast.PreferredRegionConceptIds);
         sort.Fast.PreferredEmploymentTypeConceptIds.ShouldBe(tag.Fast.PreferredEmploymentTypeConceptIds);
@@ -259,12 +239,11 @@ public class MatchProfileBuilderFullTests
 
     // =================================================================
     // NEW semantic (ADR 0079 Beslut 1): confirmed skills drive matching even WITHOUT a
-    // promoted CV — no PrimaryResumeId → CvSkillConceptIds is still the confirmed set; only
-    // Title is empty (no role to compare).
+    // promoted CV — no PrimaryResumeId → CvSkillConceptIds is still the confirmed set.
     // =================================================================
 
     [Fact]
-    public async Task BuildFullFromTopSkills_ConfirmedSkillsButNoPrimaryResume_CarriesSkills_EmptyTitle()
+    public async Task BuildFullFromTopSkills_ConfirmedSkillsButNoPrimaryResume_CarriesSkills()
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId, Prefs(), primaryResumeId: null);
@@ -276,11 +255,10 @@ public class MatchProfileBuilderFullTests
             ConfirmedSkills,
             "Confirmed skills drive matching even without a promoted CV (ADR 0079 Beslut 1).");
         AssertFastFromPrefs(profile.Fast);
-        profile.Fast.Title.ShouldBe(string.Empty, "No primary CV → no role → honest empty Title.");
     }
 
     [Fact]
-    public async Task BuildFullFromCvSkills_ConfirmedSkillsButNoPrimaryResume_CarriesSkills_EmptyTitle()
+    public async Task BuildFullFromCvSkills_ConfirmedSkillsButNoPrimaryResume_CarriesSkills()
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId, Prefs(), primaryResumeId: null);
@@ -290,7 +268,28 @@ public class MatchProfileBuilderFullTests
 
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         AssertFastFromPrefs(profile.Fast);
-        profile.Fast.Title.ShouldBe(string.Empty);
+    }
+
+    [Fact]
+    public async Task BuildFullForVerdictAsync_PrimaryCvWithARole_ProfileComesFromPreferencesAlone()
+    {
+        var withoutCvDb = TestAppDbContextFactory.Create();
+        await SeedSeekerAsync(withoutCvDb, _userId, PrefsWithMunicipality(), primaryResumeId: null);
+        var withCvDb = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(withCvDb, _userId, PrefsWithMunicipality());
+        var resume = await SeedResumeWithLatestRoleAsync(withCvDb, seeker.Id, "Backend-utvecklare");
+        seeker.SetPrimaryResume(resume.Id, FakeDateTimeProvider.Default);
+        await withCvDb.SaveChangesAsync(CancellationToken.None);
+
+        var withoutCv = await NewBuilder(withoutCvDb).BuildFullForVerdictAsync(CancellationToken.None);
+        var withCv = await NewBuilder(withCvDb).BuildFullForVerdictAsync(CancellationToken.None);
+
+        resume.LatestRole.ShouldBe("Backend-utvecklare");
+        withCv.Fast.SsykGroupConceptIds.ShouldBe(withoutCv.Fast.SsykGroupConceptIds);
+        withCv.Fast.PreferredRegionConceptIds.ShouldBe(withoutCv.Fast.PreferredRegionConceptIds);
+        withCv.Fast.PreferredEmploymentTypeConceptIds.ShouldBe(withoutCv.Fast.PreferredEmploymentTypeConceptIds);
+        withCv.Fast.PreferredMunicipalityConceptIds.ShouldBe(withoutCv.Fast.PreferredMunicipalityConceptIds);
+        withCv.CvSkillConceptIds.ShouldBe(withoutCv.CvSkillConceptIds);
     }
 
     // =================================================================
@@ -342,7 +341,6 @@ public class MatchProfileBuilderFullTests
         profile.ShouldNotBeNull();
         profile.CvSkillConceptIds.ShouldBeEmpty();
         profile.Fast.SsykGroupConceptIds.ShouldBeEmpty();
-        profile.Fast.Title.ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -358,52 +356,6 @@ public class MatchProfileBuilderFullTests
         profile.ShouldNotBeNull();
         profile.CvSkillConceptIds.ShouldBeEmpty();
         profile.Fast.SsykGroupConceptIds.ShouldBeEmpty();
-        profile.Fast.Title.ShouldBe(string.Empty);
-    }
-
-    // =================================================================
-    // STEG 4 (ADR 0079 / #5a) — the title dimension reads the primary CV's denormalised
-    // plaintext Resume.LatestRole (DEK-free) into Fast.Title, on BOTH Full builders.
-    // EVIDENCE-ONLY: Title is absent from MatchGradeCalculator AND from the
-    // PerUserJobAdSearchQuery ORDER BY — so this can move NEITHER a grade nor a sort
-    // position (regression-pinned by the unchanged MatchGradeCalculatorTests + the SORT
-    // oracle). These cases verify the projection, not any grade/sort effect.
-    // =================================================================
-
-    [Fact]
-    public async Task BuildFullFromTopSkills_PrimaryCvWithExperience_SetsFastTitleToLatestRole()
-    {
-        var db = TestAppDbContextFactory.Create();
-        var seeker = await SeedSeekerAsync(db, _userId, Prefs());
-        var resume = await SeedResumeWithLatestRoleAsync(db, seeker.Id, "Backend-utvecklare");
-        seeker.SetPrimaryResume(resume.Id, FakeDateTimeProvider.Default);
-        await db.SaveChangesAsync(CancellationToken.None);
-        var builder = NewBuilder(db);
-
-        var profile = await builder.BuildFullForSortAsync(CancellationToken.None);
-
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
-        // ...without disturbing the preference-derived Fast dimensions.
-        profile.Fast.SsykGroupConceptIds.ShouldBe(["grp_12345"]);
-        profile.Fast.PreferredRegionConceptIds.ShouldBe(["stockholm_AB"]);
-        profile.Fast.PreferredEmploymentTypeConceptIds.ShouldBe(["et_fast"]);
-    }
-
-    [Fact]
-    public async Task BuildFullFromTopSkills_PrimaryCvWithoutExperience_SetsFastTitleToEmpty()
-    {
-        // A CV that carries NO experience → Resume.LatestRole is null (it is derived from
-        // content.Experiences) → honest empty title (NotAssessed), never a null/placeholder.
-        var db = TestAppDbContextFactory.Create();
-        var seeker = await SeedSeekerAsync(db, _userId, Prefs());
-        var resume = await SeedResumeWithoutRoleAsync(db, seeker.Id);
-        seeker.SetPrimaryResume(resume.Id, FakeDateTimeProvider.Default);
-        await db.SaveChangesAsync(CancellationToken.None);
-        var builder = NewBuilder(db);
-
-        var profile = await builder.BuildFullForSortAsync(CancellationToken.None);
-
-        profile.Fast.Title.ShouldBe(string.Empty);
     }
 
     // =================================================================
@@ -412,16 +364,15 @@ public class MatchProfileBuilderFullTests
     // Worker background-matching scan. The build is IDENTICAL to BuildFullForSortAsync (shared
     // BuildFullCoreAsync) — only the LOAD KEY differs (passed id vs ICurrentUser). These cases
     // pin: parity, no-ICurrentUser-dependency (the decisive property), honest-empty for an
-    // unknown user, owner-scoping by the passed id (no cross-contamination), and the DEK-free
-    // LatestRole-only CV read.
+    // unknown user, and owner-scoping by the passed id (no cross-contamination).
     // =================================================================
 
     [Fact]
     public async Task BuildFullForUserId_ForSeededUser_MatchesBuildFullForSortExactly()
     {
         // PARITY: by-id and the owner-scoped sort path build the SAME profile for the SAME
-        // user — identical Fast lists, identical CvSkillConceptIds (= confirmed PreferredSkills),
-        // identical LatestRole Title. Only the load key differs.
+        // user — identical Fast lists, identical CvSkillConceptIds (= confirmed PreferredSkills).
+        // Only the load key differs.
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId, Prefs());
         var resume = await SeedResumeWithLatestRoleAsync(db, seeker.Id, "Backend-utvecklare");
@@ -434,8 +385,6 @@ public class MatchProfileBuilderFullTests
 
         byId.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         byId.CvSkillConceptIds.ShouldBe(bySort.CvSkillConceptIds);
-        byId.Fast.Title.ShouldBe("Backend-utvecklare");
-        byId.Fast.Title.ShouldBe(bySort.Fast.Title);
         byId.Fast.SsykGroupConceptIds.ShouldBe(bySort.Fast.SsykGroupConceptIds);
         byId.Fast.PreferredRegionConceptIds.ShouldBe(bySort.Fast.PreferredRegionConceptIds);
         byId.Fast.PreferredEmploymentTypeConceptIds.ShouldBe(bySort.Fast.PreferredEmploymentTypeConceptIds);
@@ -466,13 +415,11 @@ public class MatchProfileBuilderFullTests
         // The by-id path produced the real profile despite the absent current user.
         byId.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
         AssertFastFromPrefs(byId.Fast);
-        byId.Fast.Title.ShouldBe("Backend-utvecklare");
 
         // ...while the owner-scoped sort path correctly degrades to EmptyFull (the contrast that
         // proves the two paths read different keys).
         bySort.CvSkillConceptIds.ShouldBeEmpty();
         bySort.Fast.SsykGroupConceptIds.ShouldBeEmpty();
-        bySort.Fast.Title.ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -494,7 +441,6 @@ public class MatchProfileBuilderFullTests
         profile.Fast.PreferredRegionConceptIds.ShouldBeEmpty();
         profile.Fast.PreferredEmploymentTypeConceptIds.ShouldBeEmpty();
         profile.Fast.PreferredMunicipalityConceptIds.ShouldBeEmpty();
-        profile.Fast.Title.ShouldBe(string.Empty);
     }
 
     [Fact]
@@ -541,36 +487,12 @@ public class MatchProfileBuilderFullTests
         profileB.CvSkillConceptIds.ShouldBe(["skill_b1"]);
     }
 
-    [Fact]
-    public async Task BuildFullForUserId_PromotedCv_ReadsOnlyLatestRole_DekFree()
-    {
-        // DEK-FREE: for a user with a promoted CV, the by-id build reads ONLY the denormalised
-        // plaintext LatestRole for the Title dimension — same DEK-free contract as the owner
-        // path (no Include(Versions), no encrypted content materialised). The CvSkillConceptIds
-        // come from the CONFIRMED MatchPreferences.PreferredSkills, never from the CV content,
-        // and the Title equals the LatestRole projection.
-        var db = TestAppDbContextFactory.Create();
-        var seeker = await SeedSeekerAsync(db, _userId, Prefs());
-        var resume = await SeedResumeWithLatestRoleAsync(db, seeker.Id, "Backend-utvecklare");
-        seeker.SetPrimaryResume(resume.Id, FakeDateTimeProvider.Default);
-        await db.SaveChangesAsync(CancellationToken.None);
-        var builder = NewBuilder(db);
-
-        var profile = await builder.BuildFullForUserIdAsync(seeker.UserId, CancellationToken.None);
-
-        // Title is the plaintext LatestRole projection (DEK-free read).
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
-        // Skills are the confirmed preference set, NOT anything off the CV content.
-        profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        AssertFastFromPrefs(profile.Fast);
-    }
-
     // =================================================================
     // ADR 0084 §Implementation PR-3 (#300) — SPOT injection on the Full path. The broadening
     // lives on the embedded Fast profile (FullCandidateMatchProfile mirrors
     // RelatedSsykGroupConceptIds via Fast — no own field). When includeRelated:true the two
     // OWNER Full methods (sort + verdict) carry the related set from the taxonomy ACL into
-    // Fast.RelatedSsykGroupConceptIds; the rest of the Full profile (CvSkillConceptIds, Title)
+    // Fast.RelatedSsykGroupConceptIds; the rest of the Full profile (CvSkillConceptIds)
     // is unchanged. When false (default), the ACL is NOT consulted and Related stays [].
     //
     // The BACKGROUND by-id method (BuildFullForUserIdAsync) has NO includeRelated parameter and
@@ -605,7 +527,6 @@ public class MatchProfileBuilderFullTests
         // Exact + the rest of the Full profile is untouched by broadening.
         profile.Fast.SsykGroupConceptIds.ShouldBe(ExactGroups);
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
         await taxonomy.Received(1).GetRelatedOccupationGroupsAsync(
             Arg.Is<IReadOnlyList<string>>(s => s != null && s.SequenceEqual(ExactGroups)),
             Arg.Any<CancellationToken>());
@@ -633,7 +554,6 @@ public class MatchProfileBuilderFullTests
         profile.Fast.RelatedSsykGroupConceptIds.ShouldBe(RelatedGroups);
         profile.Fast.SsykGroupConceptIds.ShouldBe(ExactGroups);
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
         await taxonomy.Received(1).GetRelatedOccupationGroupsAsync(
             Arg.Is<IReadOnlyList<string>>(s => s != null && s.SequenceEqual(ExactGroups)),
             Arg.Any<CancellationToken>());
@@ -701,10 +621,9 @@ public class MatchProfileBuilderFullTests
 
         var profile = await builder.BuildFullForUserIdAsync(seeker.UserId, CancellationToken.None);
 
-        // The real profile is built (exact + skills + title) ...
+        // The real profile is built (exact + skills) ...
         profile.Fast.SsykGroupConceptIds.ShouldBe(ExactGroups);
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
         // ... but Related is EMPTY: the background path structurally cannot broaden.
         profile.Fast.RelatedSsykGroupConceptIds.ShouldBeEmpty(
             "Bakgrundsvägen breddar ALDRIG (svar D: relaterade är list-only, driver inga notiser).");
@@ -751,7 +670,6 @@ public class MatchProfileBuilderFullTests
             Arg.Any<CancellationToken>());
         // The rest of the Full profile is untouched by containment derivation.
         profile.CvSkillConceptIds.ShouldBe(ConfirmedSkills);
-        profile.Fast.Title.ShouldBe("Backend-utvecklare");
         profile.Fast.RelatedSsykGroupConceptIds.ShouldBeEmpty();
     }
 

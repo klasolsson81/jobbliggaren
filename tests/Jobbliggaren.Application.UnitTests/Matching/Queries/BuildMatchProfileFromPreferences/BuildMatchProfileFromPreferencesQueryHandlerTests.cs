@@ -50,7 +50,6 @@ public class BuildMatchProfileFromPreferencesQueryHandlerTests
     public async Task Handle_DelegatesToProfileBuilder_AndReturnsItsResult()
     {
         var expected = new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: ["grp_12345"],
             PreferredRegionConceptIds: ["stockholm_AB"],
             PreferredEmploymentTypeConceptIds: ["et_fast"],

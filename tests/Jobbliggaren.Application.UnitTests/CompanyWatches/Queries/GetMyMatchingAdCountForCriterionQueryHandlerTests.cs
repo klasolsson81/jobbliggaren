@@ -67,12 +67,12 @@ public class GetMyMatchingAdCountForCriterionQueryHandlerTests
 
     // Non-empty Fast.SsykGroupConceptIds → assessable, so the grade filter IS consulted.
     private static FullCandidateMatchProfile AssessableProfile() =>
-        new(new CandidateMatchProfile("", ["ssyk-2512"], [], [], []), []);
+        new(new CandidateMatchProfile(["ssyk-2512"], [], [], []), []);
 
     // Empty Fast.SsykGroupConceptIds → matching is undefined, and FilterToMatchingAsync fail-fasts
     // on exactly this profile rather than returning an empty set that would read as "zero matches".
     private static FullCandidateMatchProfile ProfilelessProfile() =>
-        new(new CandidateMatchProfile("", [], [], [], []), []);
+        new(new CandidateMatchProfile([], [], [], []), []);
 
     private void MagnitudeIs(int count) =>
         _browse.CountActiveAdsAsync(

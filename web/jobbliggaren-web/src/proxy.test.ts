@@ -296,6 +296,28 @@ describe("proxy refresh driver (PR2b-3b)", () => {
     expect(location).toContain("next=%2Foversikt");
   });
 
+  it("unauthenticated HEAD on a protected path — redirected like a GET", async () => {
+    const res = await proxy(makeRequest("/oversikt", { method: "HEAD" }));
+
+    expect(res.status).toBe(307);
+    expect(res.headers.get("location")).toContain("/logga-in");
+  });
+
+  // #2429: the page is still open and its session cookie is gone. A redirect makes the browser post the action again,
+  // to the login page, and the page ends on the route error surface.
+  it.each([
+    ["a Server Action", { method: "POST", headers: { "next-action": "4000deadbeef" } }],
+    ["a form posted without JavaScript", { method: "POST" }],
+  ])("unauthenticated on a protected path — %s passes through, never a redirect, no backend call", async (_label, init) => {
+    const res = await proxy(makeRequest("/mina-sidor/notiser", init));
+
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get("x-middleware-request-x-nonce")).toBeTruthy();
+    expect(res.headers.get("set-cookie")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("non-protected path — plain passthrough, no backend call even when authenticated", async () => {
     const res = await proxy(
       makeRequest("/cv-granskning", { cookies: { [SESSION_COOKIE_NAME]: "OLDID" } })
@@ -649,10 +671,17 @@ describe("proxy — the Strict-cookie bounce (#2094)", () => {
     expect(res.status).toBe(307);
   });
 
-  it.each(["HEAD", "POST"])("does not bounce a %s", async (method) => {
-    const res = await proxy(makeRequest("/matchningar", { headers: MAIL_CLICK, method }));
+  it("does not bounce a HEAD: the login redirect", async () => {
+    const { res } = await bounced("/matchningar", { method: "HEAD" });
 
-    expect(res.status).not.toBe(200);
+    expect(res.status).toBe(307);
+  });
+
+  it("does not bounce a POST: it passes through with no document of the proxy's own (#2429)", async () => {
+    const { res, html } = await bounced("/matchningar", { method: "POST" });
+
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(html).toBe("");
   });
 
   it("does not bounce a click that carries the session cookie", async () => {
@@ -930,11 +959,13 @@ describe("proxy: the public job page", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("still sends an anonymous POST to /jobb/<uuid> to the login page", async () => {
+  it("passes an anonymous POST to /jobb/<uuid> without next-action through, neither rewritten nor redirected (#2429)", async () => {
     const res = await proxy(makeRequest(`/jobb/${ID}`, { method: "POST" }));
 
-    expect(res.status).toBe(307);
-    expect(new URL(res.headers.get("location") ?? "", "https://app.test").pathname).toBe("/logga-in");
+    expect(res.headers.get("location")).toBeNull();
+    expect(res.headers.get("x-middleware-rewrite")).toBeNull();
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("rewrites an anonymous Server Action posted to /jobb/<uuid> (the language switch) to the internal page, without asking the API", async () => {

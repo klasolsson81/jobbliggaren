@@ -1,5 +1,4 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
-using Jobbliggaren.Application.Common.Abstractions.TextAnalysis;
 using Jobbliggaren.Application.Common.Exceptions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
@@ -7,7 +6,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,14 +19,12 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 /// seeded JobAd (raw_payload → STORED generated shadow columns) on real Postgres
 /// (Testcontainers, ALDRIG EF-InMemory — InMemory ignorerar
 /// <c>HasComputedColumnSql(stored: true)</c> så NULL/Match-distinktionen skulle ge
-/// falska gröna, jfr JobAdFacetsSurvivePurgeTests) + the real Swedish Snowball
-/// <c>ITextAnalyzer</c> (dim-2 lexem måste matcha to_tsvector's stem). Mirrors
-/// OccupationCodeDeriverIntegrationTests' real-analyzer construction and
+/// falska gröna, jfr JobAdFacetsSurvivePurgeTests). Mirrors
 /// JobAdFacetsSurvivePurgeTests' raw_payload seeding (occupation_group /
 /// workplace_address.region_concept_id / employment_type top-level paths).
 ///
 /// SUT contract (CTO Decision 3/4/5, bound shapes):
-///   internal sealed class MatchScorer(AppDbContext db, ITextAnalyzer analyzer)
+///   internal sealed class MatchScorer(AppDbContext db)
 ///       : IMatchScorer
 ///   ValueTask&lt;MatchScore&gt; ScoreAsync(JobAdId, CandidateMatchProfile, CancellationToken)
 /// Per-dimension semantics (CTO Decision 3 — LOCKED; #552 grade-gate amendment):
@@ -45,16 +41,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Matching;
 ///     The remaining NotAssessed-by-NULL survivors are: an UNSTATED dimension (CV-side empty),
 ///     the #477 containment carve-out (a län-only ad in the preferred kommun's parent län),
 ///     and the impl-trap NULL-on-ONE-ort-shadow-while-the-OTHER-is-present case.
-///   • dim-1 SSYK / dim-3 Region+Employment: Match / NoMatch / NotAssessed (no Partial).
-///   • dim-2 Title: Match (all ad lexemes covered) / Partial (overlap + leftover) /
-///     NoMatch (disjoint) / NotAssessed (empty title or NotSupportedException).
-///     Matched = cv∩ad lexemes; Missing = ad\cv lexemes; both Ordinal-sorted.
-///   • English CV title → no language signal in F4-5 (CTO re-ruling 2026-06-15,
-///     Resolution B) → Swedish-stemmed → disjoint → TitleSimilarity.NoMatch while
-///     the concept-id dims still score. The NotSupportedException→NotAssessed catch
-///     is a dormant forward-compat guard that never fires (the scorer always passes
-///     TextLanguage.Swedish). Since F4-9 wired the English analyzer (it no longer
-///     throws), the guard is now harmless dead-defense, not a live trigger.
+///   • SSYK / Region / Employment: Match / NoMatch / NotAssessed (no Partial).
 ///   • JobAd not found → NotFoundException.
 ///
 /// RED until IMatchScorer + MatchScore/MatchDimension/CandidateMatchProfile/
@@ -70,27 +57,13 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
     // SUT factory + seeding helpers
     // ---------------------------------------------------------------
 
-    // Constructs the real Infrastructure scorer directly (paritet
-    // OccupationCodeDeriverIntegrationTests.NewDeriver / SwedishStemmerPostgres
-    // ParityTests.NewAnalyzer): a fresh scoped AppDbContext + the real Swedish
-    // analyzer. The DbContext is held by the returned disposable scope.
+    // Constructs the real Infrastructure scorer directly on a fresh scoped AppDbContext.
+    // The DbContext is held by the returned disposable scope.
     private (IServiceScope Scope, MatchScorer Scorer) NewScorer()
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return (scope, new MatchScorer(db, analyzer));
-    }
-
-    // Re-derives the expected dim-2 lexemes LIVE via the same analyzer the scorer
-    // uses — so Matched/Missing assertions never go stale against a stemmer bump
-    // (anti-stale, F4-2/F4-3 lesson). Returns Ordinal-distinct lexemes.
-    private static List<string> SwedishLexemes(string text)
-    {
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-        return analyzer.ToLexemes(text, TextLanguage.Swedish)
-            .Distinct(StringComparer.Ordinal)
-            .ToList();
+        return (scope, new MatchScorer(db));
     }
 
     // Seeds an Imported JobAd whose raw_payload drives the facet columns:
@@ -211,7 +184,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adGroup = NewConceptId("grp");
         var jobAdId = await SeedJobAdAsync("Systemutvecklare", adGroup, null, null, ct);
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [adGroup, NewConceptId("grp")],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -233,7 +205,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adGroup = NewConceptId("grp");
         var jobAdId = await SeedJobAdAsync("Systemutvecklare", adGroup, null, null, ct);
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [NewConceptId("grp"), NewConceptId("grp")],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -256,7 +227,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adGroup = NewConceptId("grp");
         var jobAdId = await SeedJobAdAsync("Systemutvecklare", adGroup, null, null, ct);
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [], // empty CV-side input → NotAssessed, never NoMatch
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -278,7 +248,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // occupation_group omitted from payload → occupation_group_concept_id NULL.
         var jobAdId = await SeedJobAdAsync("Systemutvecklare", null, null, null, ct);
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [NewConceptId("grp")], // CV present, ad NULL → NotAssessed
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -294,213 +263,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
     }
 
     // =================================================================
-    // dim 2 — Title similarity (Match / Partial / NoMatch / NotAssessed)
-    // =================================================================
-
-    [Fact]
-    public async Task MatchScorer_TitleSimilarity_CvLexemesCoverAllAdLexemes_IsMatch()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // Ad title "Systemutvecklare"; CV title is a superset ("Senior
-        // systemutvecklare") so every ad lexeme is covered → Match, Missing empty.
-        const string adTitle = "Systemutvecklare";
-        const string cvTitle = "Senior systemutvecklare";
-        var jobAdId = await SeedJobAdAsync(adTitle, null, null, null, ct);
-        var profile = new CandidateMatchProfile(
-            cvTitle, [], [], [], []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        var adLex = SwedishLexemes(adTitle);
-        var cvLex = SwedishLexemes(cvTitle);
-        var expectedMatched = adLex.Where(l => cvLex.Contains(l))
-            .OrderBy(l => l, StringComparer.Ordinal).ToList();
-
-        score.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.Match);
-        score.TitleSimilarity.Matched.ShouldBe(expectedMatched);
-        score.TitleSimilarity.Matched.ShouldNotBeEmpty();
-        score.TitleSimilarity.Missing.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task MatchScorer_TitleSimilarity_OverlapWithLeftover_IsPartial()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // Shared "utvecklare" stem (utveckl), but the ad also wants "backend" which
-        // the CV lacks → Partial; Matched non-empty, Missing non-empty. NB: Swedish
-        // Snowball does NOT decompose compounds, so "Systemutvecklare" stems to
-        // "systemutveckl" (≠ "utveckl") — verified via to_tsvector('swedish'); the
-        // fixture uses the simple word "Utvecklare" so the shared stem is real.
-        const string adTitle = "Utvecklare backend";
-        const string cvTitle = "Utvecklare frontend";
-        var jobAdId = await SeedJobAdAsync(adTitle, null, null, null, ct);
-        var profile = new CandidateMatchProfile(cvTitle, [], [], [], []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        var adLex = SwedishLexemes(adTitle);
-        var cvLex = SwedishLexemes(cvTitle);
-        var expectedMatched = adLex.Where(l => cvLex.Contains(l))
-            .OrderBy(l => l, StringComparer.Ordinal).ToList();
-        var expectedMissing = adLex.Where(l => !cvLex.Contains(l))
-            .OrderBy(l => l, StringComparer.Ordinal).ToList();
-
-        // Sanity: this fixture is genuinely Partial (overlap + leftover).
-        expectedMatched.ShouldNotBeEmpty();
-        expectedMissing.ShouldNotBeEmpty();
-
-        score.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.Partial);
-        score.TitleSimilarity.Matched.ShouldBe(expectedMatched);
-        score.TitleSimilarity.Missing.ShouldBe(expectedMissing);
-    }
-
-    [Fact]
-    public async Task MatchScorer_TitleSimilarity_DisjointLexemes_IsNoMatch()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // Both titles yield lexemes but they share none → NoMatch.
-        const string adTitle = "Sjuksköterska";
-        const string cvTitle = "Lastbilschaufför";
-        var jobAdId = await SeedJobAdAsync(adTitle, null, null, null, ct);
-        var profile = new CandidateMatchProfile(cvTitle, [], [], [], []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        var adLex = SwedishLexemes(adTitle);
-        var cvLex = SwedishLexemes(cvTitle);
-        // Sanity: genuinely disjoint, both non-empty.
-        adLex.ShouldNotBeEmpty();
-        cvLex.ShouldNotBeEmpty();
-        adLex.Any(l => cvLex.Contains(l)).ShouldBeFalse();
-
-        score.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.NoMatch);
-        score.TitleSimilarity.Matched.ShouldBeEmpty();
-        // Missing = all ad lexemes (the CV covers none of them).
-        score.TitleSimilarity.Missing.ShouldBe(
-            adLex.OrderBy(l => l, StringComparer.Ordinal).ToList());
-    }
-
-    [Fact]
-    public async Task MatchScorer_TitleSimilarity_EmptyCvTitle_IsNotAssessed()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        var jobAdId = await SeedJobAdAsync("Systemutvecklare", null, null, null, ct);
-        // Empty CV title yields no lexemes → NotAssessed (CTO Decision 3 rule 1).
-        var profile = new CandidateMatchProfile(string.Empty, [], [], [], []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        score.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.NotAssessed);
-        score.TitleSimilarity.Matched.ShouldBeEmpty();
-        score.TitleSimilarity.Missing.ShouldBeEmpty();
-    }
-
-    [Fact]
-    public async Task MatchScorer_TitleSimilarity_MatchedAndMissing_AreOrdinalSorted()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // Multi-token titles so ordering is observable; assert lists are Ordinal
-        // non-decreasing (determinism — CTO Decision 3).
-        const string adTitle = "Utvecklare arkitekt projektledare";
-        const string cvTitle = "Arkitekt utvecklare designer";
-        var jobAdId = await SeedJobAdAsync(adTitle, null, null, null, ct);
-        var profile = new CandidateMatchProfile(cvTitle, [], [], [], []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        var matched = score.TitleSimilarity.Matched;
-        var missing = score.TitleSimilarity.Missing;
-        matched.ShouldBe(matched.OrderBy(l => l, StringComparer.Ordinal).ToList(),
-            "Matched-lexem ska vara Ordinal-sorterade (determinism).");
-        missing.ShouldBe(missing.OrderBy(l => l, StringComparer.Ordinal).ToList(),
-            "Missing-lexem ska vara Ordinal-sorterade (determinism).");
-    }
-
-    // =================================================================
-    // dim 2 — English title → NotSupportedException caught NARROWLY →
-    //         TitleSimilarity.NotAssessed while the OTHER three dims still score
-    // =================================================================
-
-    [Fact]
-    public async Task MatchScorer_EnglishCvTitle_DegradesToNoMatch_OtherDimensionsStillScore()
-    {
-        var ct = TestContext.Current.CancellationToken;
-        // CTO re-ruling 2026-06-15 (Resolution B): F4-5 has no language signal
-        // (CandidateMatchProfile is 4-field, no detector — detection is F4-8/9,
-        // ADR 0074 amendment). The scorer always analyzes both titles as Swedish;
-        // an English CV title is Swedish-stemmed → disjoint lexemes from the Swedish
-        // ad title → TitleSimilarity.NoMatch (graceful degradation: the
-        // language-agnostic concept-id dims — SSYK/region/employment — carry the
-        // cross-lingual match). The NotSupportedException→NotAssessed catch in the
-        // scorer is a dormant forward-compat guard (it does NOT fire here because
-        // the language parameter is always Swedish). NotAssessed for non-Swedish
-        // titles is deferred to F4-8/9 where the language is known.
-        var adGroup = NewConceptId("grp");
-        var adRegion = NewConceptId("reg");
-        var adEmployment = NewConceptId("emp");
-        const string adTitle = "Mjukvaruutvecklare";
-        var jobAdId = await SeedJobAdAsync(
-            adTitle, adGroup, adRegion, adEmployment, ct);
-
-        var profile = new CandidateMatchProfile(
-            Title: "Software Engineer", // English → Swedish-stemmed → disjoint
-            SsykGroupConceptIds: [adGroup],
-            PreferredRegionConceptIds: [adRegion],
-            PreferredEmploymentTypeConceptIds: [adEmployment],
-            PreferredMunicipalityConceptIds: []);
-
-        var (scope, scorer) = NewScorer();
-        using var _ = scope;
-
-        // Must NOT crash the whole scoring.
-        var score = await scorer.ScoreAsync(jobAdId, profile, ct);
-
-        // Sanity: the English CV lexemes genuinely share no Swedish stem with the ad.
-        var adLex = SwedishLexemes(adTitle);
-        var cvLex = SwedishLexemes("Software Engineer");
-        adLex.ShouldNotBeEmpty();
-        cvLex.ShouldNotBeEmpty();
-        adLex.Any(l => cvLex.Contains(l)).ShouldBeFalse();
-
-        score.TitleSimilarity.Verdict.ShouldBe(MatchDimensionVerdict.NoMatch);
-        score.TitleSimilarity.Matched.ShouldBeEmpty();
-        // Missing = the ad's Swedish title lexemes (the CV covers none of them).
-        score.TitleSimilarity.Missing.ShouldBe(
-            adLex.OrderBy(l => l, StringComparer.Ordinal).ToList());
-
-        // The three concept-id dimensions are unaffected (language-agnostic).
-        score.SsykOverlap.Verdict.ShouldBe(MatchDimensionVerdict.Match);
-        score.RegionFit.Verdict.ShouldBe(MatchDimensionVerdict.Match);
-        score.EmploymentFit.Verdict.ShouldBe(MatchDimensionVerdict.Match);
-    }
-
-    [Fact]
-    public async Task MatchScorer_RealAnalyzer_HandlesEnglish_F49()
-    {
-        // F4-9 wired the English analyzer (ADR 0074 F4-2 amendment); ToLexemes no longer
-        // throws for English. The scorer still passes Swedish hardcoded (F4-5 has no
-        // language signal), so the dormant NotSupportedException→NotAssessed guard simply
-        // never fires — harmless forward-compat — and the English-CV-title degradation above
-        // (Swedish-stemmed → disjoint → NoMatch) is unchanged.
-        var analyzer = new LocalTextAnalyzer(new SnowballStemmer());
-
-        var lexemes = analyzer.ToLexemes("Software Engineer", TextLanguage.English);
-
-        lexemes.ShouldNotBeEmpty();
-        await Task.CompletedTask;
-    }
-
-    // =================================================================
     // dim 3a — Region fit (Match / NoMatch / NotAssessed)
     // =================================================================
 
@@ -511,7 +273,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adRegion = NewConceptId("reg");
         var jobAdId = await SeedJobAdAsync("Titel", null, adRegion, null, ct);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [adRegion, NewConceptId("reg")], [], []);
+            [], [adRegion, NewConceptId("reg")], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -529,7 +291,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adRegion = NewConceptId("reg");
         var jobAdId = await SeedJobAdAsync("Titel", null, adRegion, null, ct);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [NewConceptId("reg"), NewConceptId("reg")], [], []);
+            [], [NewConceptId("reg"), NewConceptId("reg")], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -546,7 +308,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var adRegion = NewConceptId("reg");
         var jobAdId = await SeedJobAdAsync("Titel", null, adRegion, null, ct);
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -572,7 +334,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // municipality_concept_id shadows NULL.
         var jobAdId = await SeedJobAdAsync("Titel", null, null, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [NewConceptId("reg")], [], []);
+            [], [NewConceptId("reg")], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -620,7 +382,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [adRegion, NewConceptId("reg")], [], []);
+            [], [adRegion, NewConceptId("reg")], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -642,7 +404,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [], [adMunicipality, NewConceptId("mun")]);
+            [], [], [], [adMunicipality, NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -664,7 +426,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [adRegion], [], [adMunicipality]);
+            [], [adRegion], [], [adMunicipality]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -693,7 +455,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [adRegion], [], []);
+            [], [adRegion], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -715,7 +477,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
+            [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -744,7 +506,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [], [NewConceptId("mun")]);
+            [], [], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -768,7 +530,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // ad carries both ort values.
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: adMunicipality);
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -793,7 +555,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, null, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
+            [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -816,7 +578,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
             "Titel", null, null, null, ct, municipalityConceptId: null);
         // prefReg=[] (no region stated), prefMun=[K] → ort IS stated (via municipality).
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [], [NewConceptId("mun")]);
+            [], [], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -840,7 +602,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, null, null, ct, municipalityConceptId: null);
         // prefReg=[], prefMun=[] → NO ort preference stated.
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -866,7 +628,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
+            [], [NewConceptId("reg")], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -888,7 +650,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [adRegion], [], [NewConceptId("mun")]);
+            [], [adRegion], [], [NewConceptId("mun")]);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -926,7 +688,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
             "Titel", null, containmentLan, null, ct, municipalityConceptId: null);
 
         var withContainment = new CandidateMatchProfile(
-            "Titel", [], [], [], [prefMunicipality])
+            [], [], [], [prefMunicipality])
         {
             ContainmentRegionConceptIds = [containmentLan],
         };
@@ -945,7 +707,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // NoMatch (Missing = the ad's län). This proves the containment branch is exactly what flips
         // the verdict — a reverted branch would make the WITH-containment assertion above fail.
         var withoutContainment = new CandidateMatchProfile(
-            "Titel", [], [], [], [prefMunicipality]); // ContainmentRegionConceptIds defaults to []
+            [], [], [], [prefMunicipality]); // ContainmentRegionConceptIds defaults to []
 
         var contrast = await scorer.ScoreAsync(jobAdId, withoutContainment, ct);
         contrast.RegionFit.Verdict.ShouldBe(MatchDimensionVerdict.NoMatch,
@@ -966,7 +728,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // membership-gated on the ad's own region, not a blanket "any län-only ad is NotAssessed".
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, adRegion, null, ct, municipalityConceptId: null);
-        var profile = new CandidateMatchProfile("Titel", [], [], [], [prefMunicipality])
+        var profile = new CandidateMatchProfile([], [], [], [prefMunicipality])
         {
             ContainmentRegionConceptIds = [containmentLan],
         };
@@ -995,7 +757,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // to their own kommun; mirrors search).
         var jobAdId = await SeedJobAdAsync(
             "Titel", null, containmentLan, null, ct, municipalityConceptId: adMunicipality);
-        var profile = new CandidateMatchProfile("Titel", [], [], [], [prefMunicipality])
+        var profile = new CandidateMatchProfile([], [], [], [prefMunicipality])
         {
             ContainmentRegionConceptIds = [containmentLan],
         };
@@ -1029,7 +791,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", adGroup, containmentLan, adEmployment, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [adGroup], [], [adEmployment], [prefMunicipality])
+            [adGroup], [], [adEmployment], [prefMunicipality])
         {
             ContainmentRegionConceptIds = [containmentLan],
         };
@@ -1047,7 +809,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
 
         // CONTRAST — without the containment set the SAME ad RB1-floors to Basic (RegionFit NoMatch).
         var withoutContainment = new CandidateMatchProfile(
-            "Titel", [adGroup], [], [adEmployment], [prefMunicipality]);
+            [adGroup], [], [adEmployment], [prefMunicipality]);
         var contrast = await scorer.ScoreAsync(jobAdId, withoutContainment, ct);
         contrast.RegionFit.Verdict.ShouldBe(MatchDimensionVerdict.NoMatch);
         (await ScorerGrading.GradeAsync(scorer, jobAdId, withoutContainment, ct)).ShouldBe(MatchGrade.Basic,
@@ -1068,7 +830,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", adGroup, containmentLan, null, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            "Titel", [adGroup], [], [], [prefMunicipality])
+            [adGroup], [], [], [prefMunicipality])
         {
             ContainmentRegionConceptIds = [containmentLan],
         };
@@ -1096,7 +858,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adEmployment = NewConceptId("emp");
         var jobAdId = await SeedJobAdAsync("Titel", null, null, adEmployment, ct);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [adEmployment, NewConceptId("emp")], []);
+            [], [], [adEmployment, NewConceptId("emp")], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1114,7 +876,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var adEmployment = NewConceptId("emp");
         var jobAdId = await SeedJobAdAsync("Titel", null, null, adEmployment, ct);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [NewConceptId("emp"), NewConceptId("emp")], []);
+            [], [], [NewConceptId("emp"), NewConceptId("emp")], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1131,7 +893,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var adEmployment = NewConceptId("emp");
         var jobAdId = await SeedJobAdAsync("Titel", null, null, adEmployment, ct);
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1154,7 +916,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // employment_type omitted → employment_type_concept_id NULL.
         var jobAdId = await SeedJobAdAsync("Titel", null, null, null, ct);
         var profile = new CandidateMatchProfile(
-            "Titel", [], [], [NewConceptId("emp")], []);
+            [], [], [NewConceptId("emp")], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1177,7 +939,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var ct = TestContext.Current.CancellationToken;
         var jobAdId = await SeedJobAdAsync("Titel", null, null, null, ct);
         // Employment pref EMPTY → unstated.
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1198,7 +960,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         var unknownId = JobAdId.New();
-        var profile = new CandidateMatchProfile("Titel", [], [], [], []);
+        var profile = new CandidateMatchProfile([], [], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1222,7 +984,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
             "Utvecklare arkitekt projektledare", adGroup, adRegion, adEmployment, ct);
 
         var profile = new CandidateMatchProfile(
-            Title: "Arkitekt utvecklare designer",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [adRegion],
             PreferredEmploymentTypeConceptIds: [NewConceptId("emp")],
@@ -1242,7 +1003,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
                 // observable per-dimension shape (verdicts + ordered lists) is
                 // identical — the determinism contract.
                 AssertSameDimension(first.SsykOverlap, second.SsykOverlap);
-                AssertSameDimension(first.TitleSimilarity, second.TitleSimilarity);
                 AssertSameDimension(first.RegionFit, second.RegionFit);
                 AssertSameDimension(first.EmploymentFit, second.EmploymentFit);
             }
@@ -1277,7 +1037,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", adGroup, adRegion, adEmployment, ct, municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [adEmployment],
@@ -1308,7 +1067,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
             "Titel", adGroup, NewConceptId("reg"), adEmployment, ct,
             municipalityConceptId: adMunicipality);
         var profile = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [adEmployment],
@@ -1347,7 +1105,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var jobAdId = await SeedJobAdAsync(
             "Titel", adGroup, null, adEmployment, ct, municipalityConceptId: null);
         var profile = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [NewConceptId("reg")],
             PreferredEmploymentTypeConceptIds: [adEmployment],
@@ -1377,7 +1134,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // EmploymentFit NoMatch → RB1 floor → Basic.
         var jobAdId = await SeedJobAdAsync("Titel", adGroup, adRegion, null, ct);
         var profile = new CandidateMatchProfile(
-            Title: "Titel",
             SsykGroupConceptIds: [adGroup],
             PreferredRegionConceptIds: [adRegion],
             PreferredEmploymentTypeConceptIds: [NewConceptId("emp")],
@@ -1425,7 +1181,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // The ad's group is NOT in the exact set, but IS in the related set → the broadened
         // gate makes it a Match (today, with related unsupported, it would be NoMatch).
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [NewConceptId("grp"), NewConceptId("grp")], // exact: disjoint
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1454,7 +1209,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // The ad's group is in the EXACT set (and a non-empty related set is also supplied) →
         // exact precedence: still Match, unchanged from today.
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [adGroup, NewConceptId("grp")], // exact: contains the ad group
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1483,7 +1237,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // The ad's group is in NEITHER the exact nor the related set (both non-empty, both
         // disjoint from the ad) → NoMatch (the union still misses).
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [NewConceptId("grp"), NewConceptId("grp")], // exact: disjoint
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1515,7 +1268,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // to []) sees EXACTLY today's behaviour — PR-2 changes nothing when no related set is
         // supplied. We construct the profile the legacy way (no init-property) ON PURPOSE.
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [], // exact empty
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1542,7 +1294,6 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // side is assessable), so the gate is Match, not NotAssessed. Pins that an empty exact
         // does NOT short-circuit to NotAssessed when a related hit exists.
         var profile = new CandidateMatchProfile(
-            Title: "Systemutvecklare",
             SsykGroupConceptIds: [], // exact empty
             PreferredRegionConceptIds: [],
             PreferredEmploymentTypeConceptIds: [],
@@ -1587,7 +1338,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         var archived = await SeedJobAdAsync("Systemutvecklare", grp, reg, null, ct);
         await ArchiveAsync(archived, ct);
 
-        var profile = new CandidateMatchProfile("Systemutvecklare", [grp], [reg], [], []);
+        var profile = new CandidateMatchProfile([grp], [reg], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;
@@ -1601,9 +1352,8 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         // NotFoundException — which is what makes this spec the detector for that mutation.
         var archivedScore = await scorer.ScoreAsync(archived, profile, ct);
 
-        // And it scores IDENTICALLY: archiving changes none of the four inputs the scorer reads.
+        // And it scores IDENTICALLY: archiving changes none of the inputs the scorer reads.
         AssertSameDimension(liveScore.SsykOverlap, archivedScore.SsykOverlap);
-        AssertSameDimension(liveScore.TitleSimilarity, archivedScore.TitleSimilarity);
         AssertSameDimension(liveScore.RegionFit, archivedScore.RegionFit);
         AssertSameDimension(liveScore.EmploymentFit, archivedScore.EmploymentFit);
     }
@@ -1635,7 +1385,7 @@ public class MatchScorerIntegrationTests(ApiFactory factory)
         await ArchiveAsync(archived, ct);
         await EraseAsync(erased, ct);
 
-        var profile = new CandidateMatchProfile("Systemutvecklare", [grp], [reg], [], []);
+        var profile = new CandidateMatchProfile([grp], [reg], [], []);
 
         var (scope, scorer) = NewScorer();
         using var _ = scope;

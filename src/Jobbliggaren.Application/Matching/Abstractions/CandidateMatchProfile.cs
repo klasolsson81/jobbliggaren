@@ -2,11 +2,12 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 
 /// <summary>
 /// Fas 4 STEG 5 (F4-5, ADR 0074 row U5a; senior-cto-advisor Decision 1+2 = V1-b)
-/// — the CV-side input to the deterministic "Fast mode" match score. A plain,
+/// — the candidate-side input to the deterministic "Fast mode" match score. A plain,
 /// caller-supplied value object (BCL-only, parity <see cref="OccupationDerivationResult"/>):
-/// it carries the candidate's job title (for the stemmed title-similarity
-/// dimension) plus the <b>already F4-3-confirmed</b> SSYK level-4 group ids and the
-/// preferred region/employment-type/municipality concept ids.
+/// it carries the <b>already F4-3-confirmed</b> SSYK level-4 group ids and the
+/// preferred region/employment-type/municipality concept ids. It carries nothing from a
+/// CV: the job title it once held, for a title-similarity dimension, was retired in #1871
+/// (ADR 0076 amendment 2026-12-24).
 /// <para>
 /// <b><see cref="PreferredMunicipalityConceptIds"/> (Spår 3, ADR 0076-amendment
 /// 2026-06-21):</b> the finer-grained location granularity that folds into the same
@@ -24,15 +25,11 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// never <c>NoMatch</c>.
 /// </para>
 /// <para>
-/// <b>PII boundary (ADR 0074 Invariant 3):</b> <see cref="Title"/> is a plain
-/// string the caller supplies already structured — the same boundary as
-/// <see cref="IOccupationCodeDeriver"/> (security-auditor cleared). The
-/// personnummer guard + field-encryption pipeline live at the F4-8 call-site that
-/// produces this profile from CV content; F4-5 reads no raw CV PII and never logs.
+/// <b>PII boundary (ADR 0074 Invariant 3):</b> every member is a taxonomy concept id or a
+/// flag the user stated in Ställ in matchning. No free text and no CV content is carried.
 /// </para>
 /// </summary>
 public sealed record CandidateMatchProfile(
-    string Title,
     IReadOnlyList<string> SsykGroupConceptIds,
     IReadOnlyList<string> PreferredRegionConceptIds,
     IReadOnlyList<string> PreferredEmploymentTypeConceptIds,
@@ -48,7 +45,7 @@ public sealed record CandidateMatchProfile(
     /// <para>
     /// <b>Additive init-property with an empty default (NOT a positional parameter):</b> an
     /// empty list = "no related set supplied" = exact-only behaviour, so every existing
-    /// 5-argument construction is unchanged. The profile builder POPULATES this from the
+    /// positional construction is unchanged. The profile builder POPULATES this from the
     /// taxonomy read-model (ADR 0084 §Implementation — the SPOT injection in
     /// <c>MatchProfileBuilder.FastFromPreferences</c>) when the live <c>?includeRelated</c> /
     /// <c>?relaterade=on</c> toggle is on (off by default, #300); with it off the set stays
@@ -74,7 +71,7 @@ public sealed record CandidateMatchProfile(
     /// <para>
     /// <b>Additive init-property with an empty default (NOT a positional parameter):</b> an
     /// empty list = "no municipality preference / no containment" = pre-#477 behaviour, so every
-    /// existing 5-argument construction is unchanged. UNLIKE
+    /// existing positional construction is unchanged. UNLIKE
     /// <see cref="RelatedSsykGroupConceptIds"/>, the profile builder populates this
     /// UNCONDITIONALLY (it is a correctness fix, not the <c>?includeRelated</c>-gated broadening).
     /// <see cref="FullCandidateMatchProfile"/> reads it via its embedded

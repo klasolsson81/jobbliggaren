@@ -61,7 +61,6 @@ public class ListCompanyWatchesQueryHandlerTests
     private static FullCandidateMatchProfile EmptySsykProfile() =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],
@@ -72,7 +71,6 @@ public class ListCompanyWatchesQueryHandlerTests
     private static FullCandidateMatchProfile ProfileWithSsyk(params string[] ssyk) =>
         new(
             new CandidateMatchProfile(
-                Title: "Utvecklare",
                 SsykGroupConceptIds: ssyk,
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [],

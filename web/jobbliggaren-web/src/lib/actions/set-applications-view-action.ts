@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { getSessionId } from "@/lib/auth/session";
 import {
   APPLICATIONS_VIEW_COOKIE,
   isApplicationsView,
@@ -33,6 +34,9 @@ export async function setApplicationsViewAction(
   view: ApplicationsView,
 ): Promise<void> {
   if (!isApplicationsView(view)) return;
+  // A cookie write makes Next render the page again in the action's response. Without a session that render is the
+  // layout's redirect to the login page, in the middle of a view switch that needs no server (#2429).
+  if ((await getSessionId()) === null) return;
 
   const cookieStore = await cookies();
   cookieStore.set(APPLICATIONS_VIEW_COOKIE, view, {

@@ -12,9 +12,8 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <c>MatchDimensionVerdict</c> enum are Application abstractions (in
 /// <c>Matching/Abstractions/</c>, beside <c>JobAds/Abstractions/</c>); the impl
 /// <c>MatchScorer</c> is <c>internal sealed</c> in Infrastructure
-/// (<c>Jobbliggaren.Infrastructure.Matching</c>). The scorer reads the JobAd title
-/// + the facet columns (EF.Property) and consumes the local NLP tier
-/// (Snowball via <c>ITextAnalyzer</c>) for dim-2, but Application/Domain MUST NOT
+/// (<c>Jobbliggaren.Infrastructure.Matching</c>). The scorer reads the JobAd facet
+/// columns (EF.Property), and Application/Domain MUST NOT
 /// gain any NLP/Npgsql/EF dependency through the port — the port surface stays
 /// BCL + Domain-ids only (exactly like <c>IOccupationCodeDeriver</c> /
 /// <c>ITaxonomyReadModel</c> / the F4-2 NLP ports).
@@ -132,11 +131,13 @@ public class MatchScorerLayerTests
     }
 
     [Fact]
-    public void MatchScore_carries_exactly_the_four_F4_5_dimensions_no_total_no_skill_or_requirement()
+    public void MatchScore_carries_exactly_the_three_Fast_dimensions_no_total_no_skill_or_requirement()
     {
         // CTO Decision 0: NO top-level numeric total (Value: 0-100) and NO
         // skill/requirement dimensions (those are F4-6). The thin-vertical shape
-        // is exactly the four bound dimensions.
+        // is exactly the three bound dimensions. A fourth, TitleSimilarity, was retired
+        // in #1871 (ADR 0076 amendment 2026-12-24); this pin keeps it from coming back
+        // unnoticed.
         var score = typeof(Jobbliggaren.Application.Matching.Abstractions.MatchScore);
 
         var propNames = score
@@ -148,9 +149,9 @@ public class MatchScorerLayerTests
             .ToList();
 
         propNames.ShouldBe(
-            ["SsykOverlap", "TitleSimilarity", "RegionFit", "EmploymentFit"],
+            ["SsykOverlap", "RegionFit", "EmploymentFit"],
             ignoreOrder: true,
-            "MatchScore ska bära exakt de fyra F4-5-dimensionerna utan opak total " +
+            "MatchScore ska bära exakt de tre Fast-dimensionerna utan opak total " +
             "(Value) och utan skill/requirement (F4-6, CTO Decision 0). Faktiska: " +
             $"[{string.Join(", ", propNames)}].");
     }
@@ -228,6 +229,60 @@ public class MatchScorerLayerTests
     }
 
     // ===============================================================
+    // 4b. Matching reads no CV (#1871, ADR 0076 amendment 2026-12-24)
+    // ===============================================================
+
+    [Fact]
+    public void The_profile_builder_and_the_scorer_do_not_depend_on_the_CV_aggregate()
+    {
+        // The retired title dimension was the one place where CV content entered a match:
+        // MatchProfileBuilder read the primary CV's latest role. A profile is now built from
+        // the JobSeeker row alone. Reading a CV here again is a product decision, not a
+        // refactor: it has to change this test and the ADR.
+        const string cvNamespace = "Jobbliggaren.Domain.Resumes";
+        const string builderNamespace = "Jobbliggaren.Application.Matching.Profiles";
+
+        var builderTypes = Types.InAssembly(typeof(Jobbliggaren.Application.AssemblyMarker).Assembly)
+            .That().ResideInNamespace(builderNamespace);
+        var scorerTypes = Types.InAssembly(typeof(Jobbliggaren.Infrastructure.AssemblyMarker).Assembly)
+            .That().ResideInNamespace(ScorerNamespace);
+
+        // A rule over an empty set passes without looking at anything.
+        builderTypes.GetTypes().ShouldNotBeEmpty($"Inga typer i {builderNamespace}.");
+        scorerTypes.GetTypes().ShouldNotBeEmpty($"Inga typer i {ScorerNamespace}.");
+
+        var builder = builderTypes.ShouldNot().HaveDependencyOn(cvNamespace).GetResult();
+        var scorer = scorerTypes.ShouldNot().HaveDependencyOn(cvNamespace).GetResult();
+
+        builder.IsSuccessful.ShouldBeTrue(
+            "Profilbyggaren får inte läsa CV-aggregatet (#1871): " +
+            $"{string.Join(", ", builder.FailingTypeNames ?? [])}");
+        scorer.IsSuccessful.ShouldBeTrue(
+            "Matchningsmotorn får inte läsa CV-aggregatet (#1871): " +
+            $"{string.Join(", ", scorer.FailingTypeNames ?? [])}");
+    }
+
+    [Fact]
+    public void CandidateMatchProfile_carries_no_free_text()
+    {
+        // Every member is a list of taxonomy concept ids or a stated flag. A string member
+        // is how a CV title, or any other free text, would ride into the scorer again.
+        var profile = typeof(Jobbliggaren.Application.Matching.Abstractions.CandidateMatchProfile);
+
+        var freeText = profile
+            .GetProperties(
+                System.Reflection.BindingFlags.Public |
+                System.Reflection.BindingFlags.Instance)
+            .Where(p => p.PropertyType == typeof(string))
+            .Select(p => p.Name)
+            .ToList();
+
+        freeText.ShouldBeEmpty(
+            "CandidateMatchProfile får inte bära fritext (#1871, ADR 0076-tillägg 2026-12-24). " +
+            $"Otillåtna: [{string.Join(", ", freeText)}].");
+    }
+
+    // ===============================================================
     // 5. Application MUST NOT depend on the NLP libraries through the scorer
     //    (the port surface stays BCL-only — Snowball lives only in Infrastructure)
     // ===============================================================
@@ -235,11 +290,10 @@ public class MatchScorerLayerTests
     [Fact]
     public void Application_should_not_depend_on_NLP_libraries()
     {
-        // Surfacing the dim-2 stemmed-title pass behind IMatchScorer must NOT drag
-        // Snowball/WeCantSpell across the Application boundary — the scorer impl
-        // (in Infrastructure) is the only thing that touches ITextAnalyzer's
-        // Snowball-bound impl. Root namespaces: "Snowball" (libstemmer.net),
-        // "WeCantSpell" (Hunspell port).
+        // The matching port must NOT drag Snowball/WeCantSpell across the Application
+        // boundary. The scorer itself no longer stems anything (the title dimension is
+        // retired, #1871); the rule stays as the general guard. Root namespaces:
+        // "Snowball" (libstemmer.net), "WeCantSpell" (Hunspell port).
         var result = Types.InAssembly(
                 typeof(Jobbliggaren.Application.AssemblyMarker).Assembly)
             .ShouldNot()

@@ -126,11 +126,10 @@ export const matchVerdictSchema = z.enum([
 ]);
 export type MatchVerdict = z.infer<typeof matchVerdictSchema>;
 
-/** En annons graderade verdict (grad + de fyra delverdikten). */
+/** En annons graderade verdict (grad + de tre delverdikten). */
 export const jobAdMatchEntrySchema = z.object({
   grade: matchGradeSchema,
   ssykOverlap: matchVerdictSchema,
-  titleSimilarity: matchVerdictSchema,
   regionFit: matchVerdictSchema,
   employmentFit: matchVerdictSchema,
 });
@@ -179,7 +178,7 @@ export type MatchCause = z.infer<typeof matchCauseSchema>;
  * (list-altitud), detaljen bär dem (förklaringslagret). En rad per
  * matchnings-dimension: ordinalt verdict + bevis.
  *
- * matched/missing är Display-labels för JobTech-koncept-id:n + Snowball-stems —
+ * matched/missing är Display-labels för JobTech-koncept-id:n —
  * INTE rå CV-prosa (CTO D3 (d), security-auditor-bekräftad). Goodhart-vakt
  * (ADR 0053 Beslut 5 + ADR 0076): INGEN siffra/procent/mätare i kontraktet.
  */
@@ -230,7 +229,7 @@ export type MatchSkillDimensionDetail = z.infer<typeof matchSkillDimensionDetail
  * (klass 2). Den bär conceptId, och klienten resolvar varje till locale-copy (#1537).
  *
  * Egen typ, inte conceptId inuti `matchDimensionDetailSchema`, vars `matched` är
- * dokumenterad som visningsetiketter. Fyra av sju dimensioner bär verkligen visningstext;
+ * dokumenterad som visningsetiketter. Tre av sex dimensioner bär verkligen visningstext;
  * att låta en av dem betyda något annat hade gjort den typen till en lögn.
  */
 export const matchCodedDimensionDetailSchema = z.object({
@@ -263,8 +262,8 @@ export type MatchRegisterConcept = z.infer<typeof matchRegisterConceptSchema>;
  * Samma rad för de två dimensioner vars bevis är REGISTER-data servern namnger ur
  * taxonomi-snapshoten: yrkesgrupp (`ssykOverlap`) och region (`regionFit`).
  *
- * Egen typ, inte en breddad `matchDimensionDetailSchema`: fyra av sju dimensioner bär inget
- * concept-id alls (titel bär Snowball-stammar, de tre CV-dimensionerna bär Display-labels).
+ * Egen typ, inte en breddad `matchDimensionDetailSchema`: tre av sex dimensioner bär inget
+ * concept-id alls (de tre kompetensdimensionerna bär Display-labels).
  * Samma argument som gav `matchCodedDimensionDetailSchema` sin egen typ, tillämpat på en
  * tredje bevis-proveniens — och till skillnad från två parallella listor kan namn och id inte
  * glida isär, eftersom de sitter i samma post.
@@ -291,7 +290,6 @@ export type MatchRegisterDimensionDetail = z.infer<
 export const jobAdMatchDetailSchema = z.object({
   grade: matchGradeSchema.nullable(),
   ssykOverlap: matchRegisterDimensionDetailSchema,
-  titleSimilarity: matchDimensionDetailSchema,
   regionFit: matchRegisterDimensionDetailSchema,
   employmentFit: matchCodedDimensionDetailSchema,
   skillOverlap: matchSkillDimensionDetailSchema,

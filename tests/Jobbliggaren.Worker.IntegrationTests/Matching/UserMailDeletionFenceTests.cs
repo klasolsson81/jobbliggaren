@@ -22,7 +22,6 @@ using Jobbliggaren.Infrastructure.Auth.ExternalLogins;
 using Jobbliggaren.Infrastructure.Identity;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
@@ -571,7 +570,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
                     return new MatchProfileBuilder(_db, _inner.ServiceProvider.GetRequiredService<ICurrentUser>(),
                         _inner.ServiceProvider.GetRequiredService<ITaxonomyReadModel>());
                 if (type == typeof(IMatchScorer))
-                    return new MatchScorer(_db, new LocalTextAnalyzer(new SnowballStemmer()));
+                    return new MatchScorer(_db);
                 return _inner.ServiceProvider.GetService(type);
             }
 

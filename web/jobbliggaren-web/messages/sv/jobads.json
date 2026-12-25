@@ -239,7 +239,6 @@
       },
       "dimension": {
         "ssykOverlap": "Yrke",
-        "titleSimilarity": "Titel",
         "regionFit": "Ort",
         "employmentFit": "Anställningsform",
         "skillOverlap": "Kompetenser",
@@ -259,11 +258,6 @@
       "unnamedEvidence": {
         "ssykOverlap": "{count, plural, one {Annonsen anger ett yrke som saknas i vårt register.} other {Annonsen anger # yrken som saknas i vårt register.}}",
         "regionFit": "{count, plural, one {Annonsen anger en ort som saknas i vårt register.} other {Annonsen anger # orter som saknas i vårt register.}}"
-      },
-      "titleSummary": {
-        "Match": "Din roll stämmer med annonsens titel.",
-        "Partial": "Din roll stämmer delvis med annonsens titel.",
-        "NoMatch": "Din roll skiljer sig från annonsens titel."
       },
       "skillsFoot": "Välj kompetenser under Matchning på Mina sidor för att se vilka krav som matchar.",
       "requirementsEmpty": {

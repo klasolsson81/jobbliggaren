@@ -8,7 +8,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -131,7 +130,7 @@ public class MatchSortOracleTests(ApiFactory factory)
         var scope = _factory.Services.CreateScope();
         var search = scope.ServiceProvider.GetRequiredService<IJobAdSearchQuery>();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var scorer = new MatchScorer(db, new LocalTextAnalyzer(new SnowballStemmer()));
+        var scorer = new MatchScorer(db);
         return (scope, search, scorer);
     }
 
@@ -143,7 +142,6 @@ public class MatchSortOracleTests(ApiFactory factory)
     // cases below state both via ProfileWithOrt.
     private static FullCandidateMatchProfile Profile() => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: [PrefGroup],
             PreferredRegionConceptIds: [PrefRegion],
             PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -166,7 +164,6 @@ public class MatchSortOracleTests(ApiFactory factory)
         IReadOnlyList<string> preferredRegions,
         IReadOnlyList<string> preferredMunicipalities) => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: [PrefGroup],
             PreferredRegionConceptIds: preferredRegions,
             PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -183,7 +180,6 @@ public class MatchSortOracleTests(ApiFactory factory)
     // can also carry secondary signals (proving the FLAT cap: Related regardless of secondaries).
     private static FullCandidateMatchProfile ProfileWithRelated() => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: ExactGroups,
             PreferredRegionConceptIds: [PrefRegion],
             PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -1035,7 +1031,6 @@ public class MatchSortOracleTests(ApiFactory factory)
     private static FullCandidateMatchProfile ProfileWithCvSkill(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],

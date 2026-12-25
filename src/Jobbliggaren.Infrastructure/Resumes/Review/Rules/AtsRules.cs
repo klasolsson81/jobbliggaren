@@ -90,7 +90,7 @@ internal sealed class D6StandardHeadingsRule : ICriterionRule
 
 /// <summary>
 /// D3 Standardtypsnitt (High, AtsOnly) — the CV's body text uses a standard, ATS-safe font at a
-/// readable size (Fas 4b #891, ADR 0108). Reads the font runs the <c>ICvLayoutAnalyzer</c>
+/// readable size (Fas 4b #891, ADR 0108). Reads the font runs the <c>ICvFileReader</c>
 /// collected at import; the "body = the modal size by letter count" definition and the allowlist
 /// match are assessment POLICY and live HERE (never baked into the import artifact, so the
 /// definition stays revisable at review time). The posture is TERMINAL as of #957 (ADR 0108

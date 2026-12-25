@@ -19,7 +19,8 @@ public sealed class CvImportAnalysisResult(
     ParseConfidence confidence,
     IReadOnlyList<OccupationCandidate> occupationCandidates,
     IReadOnlyList<ProposedSkill> skillProposals,
-    bool declaredSkillsProposed)
+    bool declaredSkillsProposed,
+    CvLayoutMetrics layout)
 {
     public CvExtractionResult Extraction { get; } = extraction;
 
@@ -44,6 +45,9 @@ public sealed class CvImportAnalysisResult(
     /// <summary>True when the proposals come from the CV's Skills section, false when there are none or
     /// they come from the reserve (ADR 0210). Read by the replay; the import stores no source.</summary>
     public bool DeclaredSkillsProposed { get; } = declaredSkillsProposed;
+
+    /// <summary>The file's page geometry and size, read with the text. It carries no CV text.</summary>
+    public CvLayoutMetrics Layout { get; } = layout;
 
     public override string ToString() => nameof(CvImportAnalysisResult);
 }

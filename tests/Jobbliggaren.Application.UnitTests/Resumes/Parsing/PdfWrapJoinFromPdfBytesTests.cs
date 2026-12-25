@@ -32,8 +32,6 @@ public class PdfWrapJoinFromPdfBytesTests
         "Reliable and detail oriented tester who cut the time from a reported defect to a verified fix by "
         + "introducing a shared triage routine with the developers and the support team in both of the offices";
 
-    private readonly PdfPigOpenXmlCvTextExtractor _extractor = new();
-
     public PdfWrapJoinFromPdfBytesTests()
     {
         QuestPDF.Settings.License = LicenseType.Community;
@@ -74,8 +72,8 @@ public class PdfWrapJoinFromPdfBytesTests
         return lines;
     }
 
-    private CvExtractionResult Extract(byte[] pdf) =>
-        _extractor.Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken);
+    private static CvExtractionResult Extract(byte[] pdf) =>
+        PdfPigOpenXmlCvTextExtractor.Extract(pdf, CvFileKind.Pdf, TestContext.Current.CancellationToken);
 
     [Fact]
     public void AWrappedParagraph_IsOneLine_WithOneSpaceAtEachSeam()

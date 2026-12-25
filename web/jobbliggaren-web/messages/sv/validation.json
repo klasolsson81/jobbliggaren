@@ -58,6 +58,7 @@
     "sectionHeadingMax": "Rubrik får vara max 200 tecken.",
     "sectionEntryEmpty": "En sektionspost måste ha en titel eller innehåll.",
     "sectionEntryTitleMax": "Titel får vara max 200 tecken.",
-    "sectionEntryTooLong": "En sektionspost får innehålla max 2 000 tecken."
+    "sectionEntryTooLong": "En sektionspost får innehålla max 2 000 tecken.",
+    "contentTooLong": "CV:t är för långt. Det får ha högst 200 000 tecken och 10 000 rader."
   }
 }

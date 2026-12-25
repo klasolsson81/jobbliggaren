@@ -4,7 +4,7 @@ using Shouldly;
 namespace Jobbliggaren.Domain.UnitTests.Resumes.Parsing;
 
 // Fas 4b PR-6b (ADR 0093 §D4, NO AI/LLM) — CvLayoutMetrics is the non-PII structural VO the
-// ICvLayoutAnalyzer produces at import and the geometry criteria (B2 page count, D9 file size,
+// ICvFileReader produces at import and the geometry criteria (B2 page count, D9 file size,
 // E2 whitespace) read. Three factories model the three honest outcomes; the LOAD-BEARING
 // invariant is that FileSizeBytes is ALWAYS known (so D9 assesses PDF and DOCX alike) while
 // PageCount / MinMarginPoints are populated ONLY on the Analyzed (PDF-geometry) arm — the

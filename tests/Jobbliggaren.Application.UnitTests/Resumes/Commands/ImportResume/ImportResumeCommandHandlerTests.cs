@@ -8,12 +8,14 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Commands.ImportResume;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.DocxRevisionMarkup;
@@ -21,7 +23,7 @@ using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.DocxRevisionMark
 namespace Jobbliggaren.Application.UnitTests.Resumes.Commands.ImportResume;
 
 // Fas 4 STEG 8 (F4-8, ADR 0074) — the import/parse orchestration handler. THIN: the
-// Infrastructure ports (ICvTextExtractor, IResumeSegmenter, IOccupationCodeDeriver) do
+// Infrastructure ports (ICvFileReader, IResumeSegmenter, IOccupationCodeDeriver) do
 // the heavy lifting. The handler's own logic under test:
 // the file-format gate, the personnummer guard call-site (scan on the extracted text BEFORE
 // persist), the extraction→Failed-confidence fallback, the SSYK call-site (only when a
@@ -35,11 +37,10 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Commands.ImportResume;
 public class ImportResumeCommandHandlerTests
 {
     private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
-    private readonly ICvTextExtractor _extractor = Substitute.For<ICvTextExtractor>();
-    // Fas 4b PR-6b — the handler gained ICvLayoutAnalyzer (inserted BETWEEN extractor and
-    // segmenter). Default stub returns NotApplicable so the general cases are unaffected; the
-    // dedicated wiring test below re-stubs it to prove the metrics flow into the ParsedResume.
-    private readonly ICvLayoutAnalyzer _layoutAnalyzer = Substitute.For<ICvLayoutAnalyzer>();
+    private readonly ICvFileReader _reader = Substitute.For<ICvFileReader>();
+    // The geometry the stubbed reader returns with every text. NotApplicable leaves the general cases
+    // unaffected; the wiring test below sets it to prove the metrics reach the ParsedResume.
+    private CvLayoutMetrics _layout = CvLayoutMetrics.NotApplicable(0);
     private readonly IResumeSegmenter _segmenter = Substitute.For<IResumeSegmenter>();
     private readonly IOccupationCodeDeriver _deriver = Substitute.For<IOccupationCodeDeriver>();
     private readonly IOccupationExperienceDeriver _experienceDeriver =
@@ -79,11 +80,6 @@ public class ImportResumeCommandHandlerTests
             .DeriveApproximateYearsAsync(Arg.Any<IReadOnlyList<ParsedExperience>>(), Arg.Any<CancellationToken>())
             .Returns(new ValueTask<IReadOnlyDictionary<string, int>>(
                 new Dictionary<string, int>()));
-        // Default: geometry not analysable (harmless for the general cases — LayoutMetrics is not
-        // inspected there). The wiring test re-stubs this to an Analyzed value (last-wins).
-        _layoutAnalyzer.Analyze(
-                Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(CvLayoutMetrics.NotApplicable(0));
         // Default: the sealer returns a fixed opaque envelope (the capture tests assert the
         // aggregate stores exactly this, never the plaintext bytes).
         _sealer.Seal(Arg.Any<ReadOnlyMemory<byte>>()).Returns(SealedBytes);
@@ -93,7 +89,7 @@ public class ImportResumeCommandHandlerTests
     }
 
     private ImportResumeCommandHandler CreateSut(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
+        new(db, _currentUser, FakeDateTimeProvider.Default, _reader, _segmenter,
             _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
     private static ImportResumeCommand PdfCommand(
@@ -109,8 +105,11 @@ public class ImportResumeCommandHandlerTests
     }
 
     private void StubExtractor(string rawText, CvExtractionStatus status) =>
-        _extractor.Extract(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(new CvExtractionResult(rawText, status, string.Empty, string.Empty));
+        StubReader(new CvExtractionResult(rawText, status, string.Empty, string.Empty));
+
+    private void StubReader(CvExtractionResult extraction) =>
+        _reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
+            .Returns(_ => new ValueTask<CvFileReading>(new CvFileReading(extraction, _layout)));
 
     [Fact]
     public async Task Handle_PassesTheExtractorsLineProvenanceToTheSegmenter()
@@ -122,11 +121,10 @@ public class ImportResumeCommandHandlerTests
         const string rawText = "Anna Andersson\nanna@example.com";
         var provenance = CvTextProvenance.For(rawText,
             [new CvLineProvenance(null, 72.0, 3.05), new CvLineProvenance(null, 72.0, 3.05)]);
-        _extractor.Extract(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty)
-            {
-                Provenance = provenance,
-            });
+        StubReader(new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty)
+        {
+            Provenance = provenance,
+        });
         StubSegmenter(ConfidentSegmentation());
         StubDeriver();
 
@@ -197,12 +195,11 @@ public class ImportResumeCommandHandlerTests
     }
 
     [Fact]
-    public async Task Handle_ValidPdf_PassesTheAnalyzersLayoutMetricsIntoTheCreatedParsedResume()
+    public async Task Handle_ValidPdf_PassesTheReadersLayoutMetricsIntoTheCreatedParsedResume()
     {
-        // Fas 4b PR-6b wiring: the handler runs ICvLayoutAnalyzer on the SAME bytes and passes
-        // the resulting metrics into ParsedResume.Create. Stub a distinctive Analyzed value and
-        // assert it is carried verbatim onto the persisted aggregate (CvLayoutMetrics is a record
-        // → value equality). This is the seam that proves the analyzer is wired at all.
+        // Fas 4b PR-6b wiring: the reader returns the metrics with the text and the handler passes them
+        // into ParsedResume.Create. Stub a distinctive Analyzed value and assert it is carried verbatim
+        // onto the persisted aggregate (CvLayoutMetrics is a record → value equality).
         var db = TestAppDbContextFactory.Create();
         await SeedJobSeekerAsync(db);
         StubExtractor("Anna Andersson\nanna@example.com", CvExtractionStatus.Extracted);
@@ -210,16 +207,14 @@ public class ImportResumeCommandHandlerTests
         StubDeriver();
 
         var metrics = CvLayoutMetrics.Analyzed(fileSizeBytes: 1234, pageCount: 2, minMarginPoints: 40.0);
-        _layoutAnalyzer.Analyze(
-                Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(metrics);
+        _layout = metrics;
 
         await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
 
         var added = db.ParsedResumes.Local.ShouldHaveSingleItem();
         added.LayoutMetrics.ShouldBe(metrics);
-        // And the analyzer was invoked on the imported PDF bytes as the resolved Pdf kind.
-        _layoutAnalyzer.Received(1).Analyze(
+        // And the file was read once, as the resolved Pdf kind.
+        await _reader.Received(1).ReadAsync(
             Arg.Any<ReadOnlyMemory<byte>>(), CvFileKind.Pdf, Arg.Any<CancellationToken>());
     }
 
@@ -949,7 +944,26 @@ public class ImportResumeCommandHandlerTests
         result.Error.Code.ShouldBe("Resume.UnsupportedFileFormat");
         db.ParsedResumes.Local.ShouldBeEmpty();
         // No port is touched once the format gate rejects.
-        _extractor.DidNotReceive().Extract(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>());
+        await _reader.DidNotReceive().ReadAsync(
+            Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>());
+    }
+
+    // #2538: a refused PDF leaves nothing behind, and the user is told why.
+    [Fact]
+    public async Task Handle_PdfTheReaderRefuses_FailsWithItsOwnCode_AndStoresNothing()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubExtractor(string.Empty, CvExtractionStatus.TooDemanding);
+
+        var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("Resume.PdfTooDemanding");
+        result.Error.Kind.ShouldBe(ErrorKind.Validation);
+        db.ParsedResumes.Local.ShouldBeEmpty();
+        db.ResumeFiles.Local.ShouldBeEmpty();
+        _sealer.DidNotReceiveWithAnyArgs().Seal(default);
     }
 
     [Fact]
@@ -959,7 +973,7 @@ public class ImportResumeCommandHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns((Guid?)null);
         var sut = new ImportResumeCommandHandler(
-            db, currentUser, FakeDateTimeProvider.Default, _extractor, _layoutAnalyzer, _segmenter,
+            db, currentUser, FakeDateTimeProvider.Default, _reader, _segmenter,
             _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
         await Should.ThrowAsync<UnauthorizedException>(
@@ -983,7 +997,7 @@ public class ImportResumeCommandHandlerTests
     // ===============================================================
 
     private ImportResumeCommandHandler CreateSutWithTheRealExtractor(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, FakeDateTimeProvider.Default, new PdfPigOpenXmlCvTextExtractor(), _layoutAnalyzer,
+        new(db, _currentUser, FakeDateTimeProvider.Default, new CvFileReader(NullLogger<CvFileReader>.Instance),
             _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId,
             _requestContext);
 

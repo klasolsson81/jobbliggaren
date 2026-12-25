@@ -7,6 +7,7 @@ using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using Jobbliggaren.Infrastructure.TextAnalysis;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -219,7 +220,7 @@ public class CvImportAnalysisSkillReserveTests
             .Returns(new ValueTask<OccupationDerivationResult>(new OccupationDerivationResult(string.Empty, [])));
 
         var analysis = new CvImportAnalysis(
-            new PdfPigOpenXmlCvTextExtractor(), CvParsingLexiconFixture.Segmenter(), deriver, Resolver.Value,
+            new CvFileReader(NullLogger<CvFileReader>.Instance), CvParsingLexiconFixture.Segmenter(), deriver, Resolver.Value,
             NeverProposed.Value, CvParsingLexiconFixture.Port());
 
         return analysis.AnalyzeAsync(

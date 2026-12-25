@@ -521,3 +521,47 @@ describe("makeOptionalNullableString – per-field localized over-length message
     expect(message).not.toMatch(/Beskrivning/);
   });
 });
+
+describe("makeResumeContentSchema – hela CV:ts storlek (speglar domänens CvSize)", () => {
+  const contentWith = (lines: string[], entries: number) => ({
+    personalInfo: { fullName: "Anna" },
+    experiences: [],
+    educations: [],
+    skills: [],
+    sections: [
+      { heading: "Projekt", entries: Array.from({ length: entries }, () => ({ lines })) },
+    ],
+  });
+  // Namnet och rubriken är en rad var.
+  const rows = (count: number) => contentWith(Array(count).fill("a"), 1);
+
+  it("tar emot 10 000 rader och nekar en till, på båda språken", () => {
+    const fits = contentWith(Array(1_666).fill("a"), 6); // 9 996 + 2
+    expect(resumeContentSchema.safeParse(fits).success).toBe(true);
+
+    const over = contentWith(Array(1_667).fill("a"), 6); // 10 002 + 2
+    const sv = resumeContentSchema.safeParse(over);
+    expect(sv.error?.issues[0]?.message).toBe(svValidation.resume.contentTooLong);
+    const en = makeResumeContentSchema(tEn).safeParse(over);
+    expect(en.error?.issues[0]?.message).toBe(enValidation.resume.contentTooLong);
+  });
+
+  it("räknar en radbrytning som en rad", () => {
+    const breaks = contentWith(["a\r\n".repeat(600)], 17); // 17 × 601 + 2
+    expect(resumeContentSchema.safeParse(breaks).error?.issues[0]?.message).toBe(
+      svValidation.resume.contentTooLong,
+    );
+    expect(resumeContentSchema.safeParse(contentWith(["a\r\n".repeat(600)], 16)).success).toBe(true);
+  });
+
+  it("nekar mer än 200 000 tecken", () => {
+    expect(resumeContentSchema.safeParse(contentWith(["a".repeat(2_000)], 99)).success).toBe(true);
+    expect(
+      resumeContentSchema.safeParse(contentWith(["a".repeat(2_000)], 100)).error?.issues[0]?.message,
+    ).toBe(svValidation.resume.contentTooLong);
+  });
+
+  it("ett vanligt CV är långt ifrån gränsen", () => {
+    expect(resumeContentSchema.safeParse(rows(300)).success).toBe(true);
+  });
+});

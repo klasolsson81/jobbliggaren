@@ -17,6 +17,10 @@ public enum CvExtractionStatus
     /// <summary>No main text was extracted: it is empty, or the file could not be read. Maps to
     /// <c>ParseFallbackReason.ExtractionFailed</c>.</summary>
     Empty,
+
+    /// <summary>The PDF costs more to read than the reader allows, so none of it is returned (#2538).
+    /// The import refuses the file.</summary>
+    TooDemanding,
 }
 
 /// <summary>

@@ -393,8 +393,11 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         await OpenedNoneOfAsync(locked.Id);
     }
 
+    // #2538: a PDF is read in a process of its own, so an ordinary file needs time for that to start.
+    private static readonly TimeSpan LongerThanAFileTakes = TimeSpan.FromSeconds(10);
+
     // The actor is the clock: the per-file limit fires while the extractor is still reading, and the
-    // extractor surfaces that as a cancellation (ICvTextExtractor).
+    // extractor surfaces that as a cancellation (ICvFileReader).
     [Fact]
     public async Task Run_AFileThatOutlastsThePerFileLimit_IsCountedAsTimedOut_AndTheRunGoesOn()
     {
@@ -404,8 +407,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         await _lab.ImportAsync(slow, CvImportReplayLab.CvWithoutSkills, Ct);
 
         await using var replay = Replay(services => services
-            .WithPerFileLimit(TimeSpan.FromSeconds(2))
-            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+            .WithPerFileLimit(LongerThanAFileTakes)
+            .Decorate<ICvFileReader>((inner, _) => new ReaderOn(
                 inner,
                 CvImportReplayLab.CvWithoutSkills,
                 token =>
@@ -437,8 +440,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         bool? callbackRanInATask = null;
 
         await using var replay = Replay(services => services
-            .WithPerFileLimit(TimeSpan.FromSeconds(2))
-            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+            .WithPerFileLimit(LongerThanAFileTakes)
+            .Decorate<ICvFileReader>((inner, _) => new ReaderOn(
                 inner,
                 CvImportReplayLab.CvWithoutSkills,
                 token =>
@@ -487,7 +490,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
 
         await using var replay = Replay(services => services
             .WithPerFileLimit(TimeSpan.FromMinutes(5))
-            .Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+            .Decorate<ICvFileReader>((inner, _) => new ReaderOn(
                 inner, CvImportReplayLab.CvWithoutSkills, StopTheRunAndWaitOn)));
         var record = await _lab.RunAsync(replay, stop.Token);
 
@@ -506,7 +509,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         var stray = await _lab.SeedOwnerAsync(Ct);
         await _lab.ImportAsync(stray, CvImportReplayLab.CvWithoutSkills, Ct);
 
-        await using var replay = Replay(services => services.Decorate<ICvTextExtractor>((inner, _) => new ExtractorOn(
+        await using var replay = Replay(services => services.Decorate<ICvFileReader>((inner, _) => new ReaderOn(
             inner, CvImportReplayLab.CvWithoutSkills, _ => throw new OperationCanceledException())));
         var record = await _lab.RunAsync(replay, Ct);
 
@@ -594,16 +597,16 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         }
     }
 
-    // The real extractor on every file but one. On that file the test says what happens first.
-    private sealed class ExtractorOn(ICvTextExtractor inner, byte[] file, Action<CancellationToken> first)
-        : ICvTextExtractor
+    // The real reader on every file but one. On that file the test says what happens first.
+    private sealed class ReaderOn(ICvFileReader inner, byte[] file, Action<CancellationToken> first)
+        : ICvFileReader
     {
-        public CvExtractionResult Extract(ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
+        public ValueTask<CvFileReading> ReadAsync(ReadOnlyMemory<byte> fileBytes, CvFileKind kind, CancellationToken cancellationToken)
         {
             if (fileBytes.Span.SequenceEqual(file))
                 first(cancellationToken);
 
-            return inner.Extract(fileBytes, kind, cancellationToken);
+            return inner.ReadAsync(fileBytes, kind, cancellationToken);
         }
     }
 

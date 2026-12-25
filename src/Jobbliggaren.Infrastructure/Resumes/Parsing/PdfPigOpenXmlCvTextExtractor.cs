@@ -10,13 +10,14 @@ using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// Deterministic CV text extraction behind <see cref="ICvTextExtractor"/> (F4-8,
-/// NO AI/LLM). PdfPig (PDF) and DocumentFormat.OpenXml (DOCX) live ONLY here — no SDK
-/// type crosses the Application port. Fail-soft: a corrupt/encrypted/oversized/scanned
+/// Deterministic CV text extraction for <see cref="ICvFileReader"/> (F4-8, NO AI/LLM). A PDF is read
+/// here only inside the reader process, <see cref="PdfReaderProcess"/> (#2538); never call it with a PDF
+/// from a host. No SDK type crosses the Application port. Fail-soft: a corrupt/encrypted/oversized/scanned
 /// file never throws — it returns a fallback status so the handler routes to manual
 /// entry (OQ5). Bounded work keeps extraction within the ADR 0045 memory budget and
-/// mitigates zip/decompression bombs: a page cap + output-char cap (both paths), and on
-/// the DOCX path a pre-decompression declared-size guard + per-node truncation (#268
+/// mitigates zip/decompression bombs: on the PDF path the reader process, and a page cap and an
+/// output-char cap that refuse the file; on the DOCX path an output-char cap, a pre-decompression
+/// declared-size guard and per-node truncation (#268
 /// SEC-1) PLUS a hard byte-cap on the actually-decompressed main part read through a
 /// hardened <see cref="XmlReader"/> (#272 SEC-1 — closes the "lying" zip bomb that
 /// declares a small uncompressed size but inflates a large single node).
@@ -27,7 +28,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// propagates (it is NOT swallowed into the fail-soft <c>Empty</c> path).
 /// </para>
 /// </summary>
-internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
+internal static class PdfPigOpenXmlCvTextExtractor
 {
     // Defence-in-depth bounds (the validator already caps the input at 10 MiB).
     private const int MaxPages = 50;
@@ -58,7 +59,7 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
     private static XmlReaderSettings HardenedXmlSettings() =>
         HardenedXmlReaderSettings.Create(MaxOutputChars * 4L);
 
-    public CvExtractionResult Extract(
+    public static CvExtractionResult Extract(
         ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -83,7 +84,11 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
             // The pages in the content stream's order, which is what the char budget is charged on.
             var stream = new StringBuilder();
             var pages = new List<StreamPage>();
-            var pageCount = 0;
+
+            // #2538: a CV over a bound is refused whole. Reading the first part of it would show the user
+            // half a CV as if it were all of it.
+            if (document.NumberOfPages > MaxPages)
+                return TooDemanding();
 
             // #2353 D4: the physical lines of every appended page, in the order of its text. Wraps
             // are joined only when every appended page was measured whole.
@@ -92,40 +97,25 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
 
             foreach (var page in document.GetPages())
             {
-                // #272 SEC-2: cancellable BETWEEN pages (PdfPig's GetText is not itself
-                // cancellable; the page/char caps + 10 MiB input cap bound a single page).
+                // #272 SEC-2: cancellable BETWEEN pages. PdfPig's GetText is not itself cancellable; what
+                // one page may cost is bounded by the process it runs in (PdfReaderLimits).
                 cancellationToken.ThrowIfCancellationRequested();
-
-                if (++pageCount > MaxPages)
-                    break;
 
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
                 if (!string.IsNullOrEmpty(pageText))
                 {
-                    // #272 SEC-2: bound EACH page to the remaining char budget so a single
-                    // pathological page is truncated to the cap, not appended whole.
-                    var remaining = MaxOutputChars - stream.Length;
-                    if (pageText.Length >= remaining)
-                    {
-                        var cut = pageText[..remaining];
-                        stream.Append(cut);
-                        pages.Add(new StreamPage(cut, Lines: null, Upright: false, Whole: false));
-                        measuredWhole = false;
-                        break;
-                    }
+                    if (pageText.Length >= MaxOutputChars - stream.Length)
+                        return TooDemanding();
 
                     var lines = TryMeasure(page, pageText);
                     stream.Append(pageText).Append('\n');
                     pages.Add(new StreamPage(
-                        pageText, lines, Upright: lines is not null && PdfReadingOrder.IsUpright(page), Whole: true));
+                        pageText, lines, Upright: lines is not null && PdfReadingOrder.IsUpright(page)));
                     measuredWhole = measuredWhole && lines is not null;
                     if (lines is not null)
                         streamLines.AddRange(lines);
-
-                    if (stream.Length >= MaxOutputChars)
-                        break;
                 }
             }
 
@@ -164,12 +154,15 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
         }
     }
 
+    private static CvExtractionResult TooDemanding() =>
+        new(string.Empty, CvExtractionStatus.TooDemanding, string.Empty, string.Empty);
+
     /// <summary>
     /// One page of <c>GetText</c> in the content stream's order, with its measured lines (null when
-    /// the page was not measured). <paramref name="Whole"/> is false for the page the char cap cut.
+    /// the page was not measured).
     /// </summary>
     internal readonly record struct StreamPage(
-        string Text, IReadOnlyList<PdfPageLines.PhysicalLine>? Lines, bool Upright, bool Whole);
+        string Text, IReadOnlyList<PdfPageLines.PhysicalLine>? Lines, bool Upright);
 
     /// <summary>
     /// #2365: the same pages, each read top to bottom where it admits one reading
@@ -187,12 +180,6 @@ internal sealed class PdfPigOpenXmlCvTextExtractor : ICvTextExtractor
 
             foreach (var page in pages)
             {
-                if (!page.Whole)
-                {
-                    builder.Append(page.Text);
-                    continue;
-                }
-
                 var reading = PdfReadingOrder.Read(page.Text, page.Lines, page.Upright);
                 builder.Append(reading.Text).Append('\n');
                 reordered = reordered || reading.Reordered;

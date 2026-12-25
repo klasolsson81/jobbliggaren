@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Jobbliggaren.PdfReader</RootNamespace>
+    <AssemblyName>Jobbliggaren.PdfReader</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- As the API has it. Without it the reader's dependency list names assemblies that the API's published
+         folder leaves to the shared framework, and the reader starts only while the framework is as new. -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="..\Jobbliggaren.Infrastructure\Jobbliggaren.Infrastructure.csproj" />
+  </ItemGroup>
+
+</Project>

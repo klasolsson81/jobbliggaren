@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using System.Globalization;
+using Jobbliggaren.Application.Resumes.Abstractions;
+
+namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
+
+/// <summary>
+/// The body of <c>Jobbliggaren.PdfReader</c>: one PDF on standard input, one reading on standard output,
+/// then the process ends (#2538). It gets no configuration, no connection string and no key.
+/// <see cref="CvFileReader"/> starts it and sets its limits.
+/// </summary>
+public static class PdfReaderProcess
+{
+    internal const int OutOfMemoryExitCode = 3;
+
+    /// <summary>Sent before the file is read, so the host can tell a reader that never ran from a file it refused.</summary>
+    internal const byte Started = 1;
+
+    public static int Run()
+    {
+        // PdfPig catches exceptions broadly and goes on with what it has, running out of memory included.
+        // What it then returns is a part of the document, so one such exception anywhere refuses the file.
+        var ranOutOfMemory = false;
+        AppDomain.CurrentDomain.FirstChanceException += (_, thrown) =>
+            ranOutOfMemory |= thrown.Exception is OutOfMemoryException;
+
+        OfferToBeKilledFirst();
+        EndWithoutTheHost();
+
+        try
+        {
+            using var output = Console.OpenStandardOutput();
+            output.WriteByte(Started);
+            output.Flush();
+
+            byte[] file;
+            using (var input = Console.OpenStandardInput())
+            using (var buffer = new MemoryStream())
+            {
+                input.CopyTo(buffer);
+                file = buffer.ToArray();
+            }
+
+            var reading = new CvFileReading(
+                PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Pdf, CancellationToken.None),
+                PdfPigCvLayoutAnalyzer.Analyze(file, CvFileKind.Pdf, CancellationToken.None));
+
+            using var answer = new MemoryStream();
+            PdfReaderAnswer.Write(answer, reading);
+            if (ranOutOfMemory)
+                return OutOfMemoryExitCode;
+
+            answer.WriteTo(output);
+            return 0;
+        }
+        catch (OutOfMemoryException)
+        {
+            return OutOfMemoryExitCode;
+        }
+    }
+
+    // The host ends the reader at the deadline. This is for a host that is gone by then.
+    private static void EndWithoutTheHost() =>
+        new Thread(() =>
+        {
+            Thread.Sleep(PdfReaderLimits.Deadline + TimeSpan.FromSeconds(5));
+            using var self = Process.GetCurrentProcess();
+            self.Kill();
+        })
+        { IsBackground = true }.Start();
+
+    // The reader shares its container's memory limit with the host that started it. If the kernel has to
+    // choose, it is the reader that goes. A process may always raise its own score.
+    private static void OfferToBeKilledFirst()
+    {
+        if (!OperatingSystem.IsLinux())
+            return;
+
+        try
+        {
+            File.WriteAllText("/proc/self/oom_score_adj", 1000.ToString(CultureInfo.InvariantCulture));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // The limits above still hold without it.
+        }
+    }
+}

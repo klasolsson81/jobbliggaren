@@ -243,6 +243,11 @@ export interface FacetCountsFilter {
   // #2073 — and so is the employer filter.
   employer?: ReadonlyArray<string>;
   q?: string;
+  // #2565 — and the list's view choices, under the list query's names.
+  matchGrades?: ReadonlyArray<string>;
+  includeRelated?: boolean;
+  onlyMatched?: boolean;
+  hideApplied?: boolean;
 }
 
 /**
@@ -279,6 +284,10 @@ export async function getFacetCounts(
   if (filter.junior) params.append("junior", "true");
   for (const v of filter.employer ?? []) params.append("employer", v);
   if (filter.q) params.set("q", filter.q);
+  for (const v of filter.matchGrades ?? []) params.append("matchGrades", v);
+  if (filter.includeRelated) params.append("includeRelated", "true");
+  if (filter.onlyMatched) params.append("onlyMatched", "true");
+  if (filter.hideApplied) params.append("hideApplied", "true");
 
   try {
     const res = await authedFetch(

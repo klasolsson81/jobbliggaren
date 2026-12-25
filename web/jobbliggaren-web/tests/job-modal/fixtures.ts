@@ -153,7 +153,14 @@ export const JUNIOR_IT_PAGE = {
     pageSize: 20,
     totalPages: 1,
   },
-  places: [{ municipalityConceptId: MUNICIPALITY.conceptId, name: MUNICIPALITY.label, count: 2 }],
+  options: {
+    municipalities: [{ conceptId: MUNICIPALITY.conceptId, name: MUNICIPALITY.label, count: 2 }],
+    regions: [],
+    occupationGroups: [],
+    employmentTypes: [],
+    worktimeExtents: [],
+    remote: 0,
+  },
   floorHolds: false,
 };
 

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+import { lastPage } from "@/lib/job-ads/last-page";
 
 interface JobAdPaginationProps {
   page: number;
@@ -47,7 +48,7 @@ export function JobAdPagination({
 }: JobAdPaginationProps) {
   // Synchronous next-intl translator — keeps JobAdPagination a non-async RSC.
   const t = useTranslations("jobads.ui");
-  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const totalPages = lastPage(totalCount, pageSize);
   if (totalPages <= 1) return null;
 
   const items = buildPageItems(page, totalPages);

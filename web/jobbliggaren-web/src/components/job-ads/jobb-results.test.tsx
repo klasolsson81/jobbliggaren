@@ -9,7 +9,7 @@ import {
   useIsSearchStorable,
 } from "@/components/job-ads/search-storability";
 import type { JobAdDto } from "@/lib/dto/job-ads";
-import type { JobbUrlState } from "@/lib/job-ads/search-params";
+import type { JobbRawSearchParams, JobbUrlState } from "@/lib/job-ads/search-params";
 import { resetTotalCountForTest, useTotalCount } from "@/lib/job-ads/total-count-store";
 
 /**
@@ -77,10 +77,14 @@ vi.mock("@/lib/api/me-jobs", () => ({
   markJobsSeen: (...a: unknown[]) => markJobsSeen(...a),
 }));
 
-// The toolbar is a client island needing router context, and it renders the count VISUALLY. What
-// is measured here is the ANNOUNCED sentence, which `jobb-results.tsx` owns — so the island is
-// stubbed rather than mounted. Its own visual rendering is covered by `jobb-results-toolbar.test.tsx`.
-vi.mock("@/components/job-ads/jobb-results-toolbar", () => ({ JobbResultsToolbar: () => null }));
+// #2271 — where the results lead when the page asked for is past the last. The going is `go-to-page.test.tsx`'s.
+const wentTo: string[] = [];
+vi.mock("@/components/job-ads/go-to-page", () => ({
+  GoToPage: ({ href }: { href: string }) => {
+    wentTo.push(href);
+    return null;
+  },
+}));
 // #2366 — the sole employer's name, handed to the chip panel outside this boundary.
 const publishedNames: Array<{ orgNr: string; name: string }> = [];
 vi.mock("@/components/job-ads/sole-employer-name-publisher", () => ({
@@ -97,7 +101,13 @@ vi.mock("@/components/job-ads/job-ad-list", () => ({
     return null;
   },
 }));
-vi.mock("@/components/job-ads/job-ad-pagination", () => ({ JobAdPagination: () => null }));
+let pageHref: (page: number) => string = () => "";
+vi.mock("@/components/job-ads/job-ad-pagination", () => ({
+  JobAdPagination: ({ buildHref }: { buildHref: (page: number) => string }) => {
+    pageHref = buildHref;
+    return null;
+  },
+}));
 
 const { JobbResults } = await import("./jobb-results");
 
@@ -137,17 +147,16 @@ const STATE: JobbUrlState = {
 
 const renderHosted = async (
   over: Partial<JobbUrlState> = {},
-  { matchActive = false }: { matchActive?: boolean } = {},
+  { matchActive = false, rawParams = {} }: { matchActive?: boolean; rawParams?: JobbRawSearchParams } = {},
 ) =>
   render(
     <Announcer>
       {await JobbResults({
-        page: 1,
-        pageSize: 20,
+        page: Number(rawParams.page ?? "1"),
+        pageSize: Number(rawParams.pageSize ?? "20"),
         urlState: { ...STATE, ...over },
-        hasStatedDesiredOccupation: matchActive,
         matchActive,
-        rawParams: {},
+        rawParams,
       })}
     </Announcer>,
   );
@@ -192,6 +201,24 @@ describe("JobbResults — the load's completion reaches the surface region", () 
     expect(getJobAds).toHaveBeenCalledWith(
       expect.objectContaining({ junior: true }),
     );
+  });
+
+  // The filter counts take their view from the same function, so what is pinned here is what they count (#2565).
+  it.each([
+    [true, { matchGrades: ["Good"], includeRelated: true, onlyMatched: true, hideApplied: true }],
+    [false, { matchGrades: [], includeRelated: false, onlyMatched: false, hideApplied: true }],
+  ])("#2565: with matching active %s the list query carries the view choices that apply", async (matchActive, sent) => {
+    getJobAds.mockResolvedValue({
+      kind: "ok",
+      data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1 },
+    });
+
+    await renderHosted(
+      { matchGrades: ["Good"], includeRelated: true, onlyMatched: true, hideApplied: true },
+      { matchActive },
+    );
+
+    expect(getJobAds).toHaveBeenLastCalledWith(expect.objectContaining(sent));
   });
 
   it("#2366: set-aside chips ride the job-card link, and never reach the list query", async () => {
@@ -333,6 +360,113 @@ describe("JobbResults — the load's completion reaches the surface region", () 
   });
 });
 
+/** #2271 — `.jp-results` lays the count, the sort select and the list out by these classes. */
+describe("JobbResults — the count beside the sort select", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getJobsWatermark.mockResolvedValue({ kind: "error" });
+    getJobAdStatusBatch.mockResolvedValue({ savedIds: [], appliedIds: [] });
+    getEmployerApplicationCounts.mockResolvedValue({ countsByJobAdId: {} });
+    getFollowedJobAdIds.mockResolvedValue([]);
+  });
+  const answered = async (answer: unknown) => {
+    getJobAds.mockResolvedValue(answer);
+    return (await renderHosted()).container;
+  };
+
+  it("shows the grouped number of hits, and is no live region of its own", async () => {
+    const shown = await answered({ kind: "ok", data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1234 } });
+    const count = shown.querySelector(".jp-results-count");
+    expect(count).toHaveTextContent(/^1\s234 träffar$/);
+    // #1505 — an element mounted with its text is no reliable live region, and it would double the announcement.
+    expect(count?.closest("[role], [aria-live]")).toBeNull();
+    expect(count?.querySelector("[role], [aria-live]")).toBeNull();
+    expect(shown.querySelector(".jp-results__list")).not.toBeNull();
+  });
+
+  it("says so when there is no hit", async () => {
+    const shown = await answered({ kind: "ok", data: { items: [], page: 1, pageSize: 20, totalCount: 0 } });
+    expect(shown.querySelector(".jp-results-count")).toHaveTextContent(/^Inga träffar$/);
+  });
+
+  it.each([
+    ["a rate limit", { kind: "rateLimited", retryAfterSeconds: 42 }],
+    ["a technical error", { kind: "error" }],
+  ])("marks %s, which takes the sort select away, and has no count", async (_case, answer) => {
+    const shown = await answered(answer);
+    expect(shown.querySelector("[data-results-failed]")).not.toBeNull();
+    expect(shown.querySelector(".jp-results-count")).toBeNull();
+  });
+});
+
+/** #2271 — ads end every day, so an address can name a page that is gone; "Inga jobb hittades" stood there. */
+describe("JobbResults — a page past the last", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    wentTo.length = 0;
+    getJobsWatermark.mockResolvedValue({ kind: "ok", data: { lastSeenJobsAt: "2026-04-01T08:00:00Z" } });
+    getJobAdStatusBatch.mockResolvedValue({ savedIds: [], appliedIds: [] });
+    getEmployerApplicationCounts.mockResolvedValue({ countsByJobAdId: {} });
+    getFollowedJobAdIds.mockResolvedValue([]);
+    getSessionId.mockResolvedValue("s1");
+  });
+  const answer = (page: number, totalCount: number, pageSize = 20) =>
+    getJobAds.mockResolvedValue({ kind: "ok", data: { items: [], page, pageSize, totalCount } });
+
+  it("leads to the last page with every parameter kept, and claims neither a count nor an empty list", async () => {
+    answer(9, 41);
+    const { container } = await renderHosted(
+      { q: "data", region: ["r1"], sortBy: "ExpiresAtAsc" },
+      { rawParams: { page: "9", q: "data", region: "r1", sortBy: "ExpiresAtAsc", parkedMunicipality: "m1", doljAnsokta: "on" } },
+    );
+    expect(wentTo).toHaveLength(1);
+    const target = new URL(wentTo[0]!, "http://localhost");
+    expect(target.pathname).toBe("/jobb");
+    expect(Object.fromEntries(target.searchParams)).toEqual({
+      page: "3",
+      q: "data",
+      region: "r1",
+      sortBy: "ExpiresAtAsc",
+      parkedMunicipality: "m1",
+      doljAnsokta: "on",
+    });
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("Söker bland annonser…");
+    expect(announced()).toHaveTextContent("Söker bland annonser…");
+    expect(container.querySelector(".jp-job-skeleton")).not.toBeNull();
+    // Nothing on a page that is gone was seen.
+    expect(getSessionId).not.toHaveBeenCalled();
+    expect(getJobAdStatusBatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the number of ads per page the address asks for, as the page links do", async () => {
+    const rawParams = { page: "99", pageSize: "50" };
+    answer(99, 1000, 50);
+    await renderHosted({}, { rawParams });
+    expect(wentTo).toEqual(["/jobb?page=20&pageSize=50"]);
+
+    answer(2, 1000, 50);
+    await renderHosted({}, { rawParams: { ...rawParams, page: "2" } });
+    expect(pageHref(3)).toBe("/jobb?page=3&pageSize=50");
+  });
+
+  it("leads to the first page when that is all there is", async () => {
+    answer(2, 7);
+    await renderHosted({}, { rawParams: { page: "2" } });
+    expect(wentTo).toEqual(["/jobb"]);
+  });
+
+  it.each([
+    ["an empty list", 5, 0],
+    ["the last page itself", 3, 41],
+    // The rows and the total are two reads: every ad of the page can end in between.
+    ["the first page with a total but no rows", 1, 7],
+  ])("stays on %s, so nothing loops", async (_case, page, total) => {
+    answer(page, total);
+    await renderHosted({}, { rawParams: { page: String(page) } });
+    expect(wentTo).toEqual([]);
+  });
+});
+
 /**
  * #2199 PR 2b — the save verdict. Every branch that ends a load reports one for the search it fetched,
  * tagged with that search, so the hero's "Spara sökningen" answers the search on screen and nothing
@@ -379,7 +513,6 @@ describe("JobbResults — the save verdict reaches the hero's context", () => {
             page: 1,
             pageSize: 20,
             urlState: { ...STATE, q: fetched },
-            hasStatedDesiredOccupation: false,
             matchActive: false,
             rawParams: {},
           })}

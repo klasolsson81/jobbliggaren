@@ -275,6 +275,120 @@ public class PdfWrapEvidenceFromPdfBytesTests
         Lines(page).ShouldBe([FullLine, $"{first} {second}"]);
     }
 
+    // What says that the line goes on. A theory's case names it, so it is a string.
+    private const string WrittenMarker = "a written marker";
+    private const string ListNumber = "a list number";
+    private const string DrawnMarker = "a drawn marker";
+    private const string SharedElement = "a shared element";
+    private const string UnfinishedText = "an unfinished text";
+
+    // Runs past FullLine and sets the document's edge itself, so not even a lone dash fits after it.
+    private const string ToTheEdge = Bullet + " Lager";
+
+    private static (PositionedPdf Page, string First) WrappedBy(string evidence, string first, string tail) =>
+        evidence switch
+        {
+            WrittenMarker => (Page().Line(75, "•").Beside(Left, first).Line(Left, tail), "• " + first),
+            ListNumber => (Page().Line(74.8, "1. " + first).Line(Left, tail), "1. " + first),
+            DrawnMarker => (Page().Line(Left, first).Marker(Left).Line(Left, tail), first),
+            SharedElement => (Wrapped(Page(), 1, first, tail), first),
+            UnfinishedText => (Page().Line(Left, first + ",").Line(Left, tail), first + ","),
+            _ => throw new ArgumentOutOfRangeException(nameof(evidence), evidence, "No such evidence."),
+        };
+
+    [Theory]
+    [InlineData(DrawnMarker, "(Motviktstruck och ledstaplare) samt travers")]
+    [InlineData(DrawnMarker, "\"Exempelbutiken\" i hela regionen")]
+    [InlineData(DrawnMarker, "”Exempelbutiken” i hela regionen")]
+    [InlineData(DrawnMarker, "“Exempelbutiken” i hela regionen")]
+    [InlineData(SharedElement, "(Motviktstruck och ledstaplare) samt travers")]
+    [InlineData(SharedElement, "\"Exempelbutiken\" i hela regionen")]
+    [InlineData(SharedElement, "”Exempelbutiken” i hela regionen")]
+    [InlineData(SharedElement, "“Exempelbutiken” i hela regionen")]
+    [InlineData(UnfinishedText, "(Motviktstruck och ledstaplare) samt travers")]
+    [InlineData(UnfinishedText, "\"Exempelbutiken\" i hela regionen")]
+    [InlineData(UnfinishedText, "”Exempelbutiken” i hela regionen")]
+    [InlineData(UnfinishedText, "“Exempelbutiken” i hela regionen")]
+    public void AWrapBeforeAParenthesisOrAQuoteMark_IsJoined(string evidence, string tail)
+    {
+        // The issue's own title: before #2349 a line that opened with either was a bullet of its own.
+        var (page, first) = WrappedBy(evidence, Bullet, tail);
+        ShouldNotFitAfter(page, first);
+
+        Lines(page).ShouldBe([FullLine, $"{first} {tail}"]);
+    }
+
+    [Theory]
+    [InlineData(WrittenMarker, "– även i högsäsong")]
+    [InlineData(ListNumber, "– även i högsäsong")]
+    [InlineData(DrawnMarker, "– även i högsäsong")]
+    [InlineData(SharedElement, "– även i högsäsong")]
+    [InlineData(UnfinishedText, "– även i högsäsong")]
+    [InlineData(DrawnMarker, "— även i högsäsong")]
+    [InlineData(DrawnMarker, "- även i högsäsong")]
+    [InlineData(DrawnMarker, "* även i högsäsong")]
+    [InlineData(DrawnMarker, "· även i högsäsong")]
+    public void ATailThatOpensWithADashOrAnotherListGlyph_StaysSplit(string evidence, string tail)
+    {
+        // A written limit of #2349: a sentence dash that lands first on the new line has the shape of a
+        // list marker, so that line reads as a new item.
+        var (page, first) = WrappedBy(evidence, ToTheEdge, tail);
+        ShouldNotFitAfter(page, first);
+
+        Lines(page).ShouldBe([FullLine, first, tail]);
+    }
+
+    [Theory]
+    [InlineData(ListNumber, "2019")]
+    [InlineData(ListNumber, "2020 – 2023")]
+    [InlineData(ListNumber, "Exempelbolaget AB 2020 – 2023")]
+    [InlineData(ListNumber, "2020 – 2023, Exempelbolaget AB")]
+    [InlineData(DrawnMarker, "2019")]
+    [InlineData(DrawnMarker, "2020 – 2023")]
+    [InlineData(DrawnMarker, "Exempelbolaget AB 2020 – 2023")]
+    [InlineData(DrawnMarker, "2020 – 2023, Exempelbolaget AB")]
+    [InlineData(SharedElement, "2019")]
+    [InlineData(SharedElement, "2020 – 2023")]
+    [InlineData(SharedElement, "Exempelbolaget AB 2020 – 2023")]
+    [InlineData(SharedElement, "2020 – 2023, Exempelbolaget AB")]
+    [InlineData(UnfinishedText, "2019")]
+    [InlineData(UnfinishedText, "2020 – 2023")]
+    [InlineData(UnfinishedText, "Exempelbolaget AB 2020 – 2023")]
+    [InlineData(UnfinishedText, "2020 – 2023, Exempelbolaget AB")]
+    public void ATailThatIsAYear_OrOpensOrEndsWithADateRange_StaysSplit(string evidence, string tail)
+    {
+        // A written limit of #2349: an entry's date line has that shape.
+        var (page, first) = WrappedBy(evidence, ToTheEdge, tail);
+        ShouldNotFitAfter(page, first);
+
+        Lines(page).ShouldBe([FullLine, first, tail]);
+    }
+
+    [Theory]
+    [InlineData("2019")]
+    [InlineData("2020 – 2023")]
+    public void ADatedTailUnderAWrittenMarker_IsJoined(string tail)
+    {
+        // The limit above does not hold here: only the item's own tail stands at its text indent.
+        var (page, first) = WrappedBy(WrittenMarker, ToTheEdge, tail);
+        ShouldNotFitAfter(page, first);
+
+        Lines(page).ShouldBe([FullLine, $"{first} {tail}"]);
+    }
+
+    [Fact]
+    public void TwoItemsWithNoMarkerAndNoTag_AreJoined_WhenTheFirstEndsInACommaAtTheEdge()
+    {
+        // A written limit of #2349, and a wrong reading: the comma says the line goes on, and nothing on
+        // the page says that a new item starts.
+        const string first = "Truckkort A och B samt giltigt intyg för arbete med travers och lyftbord sedan flera år,";
+        const string second = "Körkort med behörighet B";
+        var page = Page().Line(Left, first).Line(Left, second);
+        ShouldNotFitAfter(page, first);
+
+        Lines(page).ShouldBe([FullLine, $"{first} {second}"]);
+    }
+
     [Fact]
     public void AVerbParticleAtTheEdge_IsAFinishedLine()
     {

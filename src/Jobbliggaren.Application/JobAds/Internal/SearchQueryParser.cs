@@ -40,7 +40,8 @@ namespace Jobbliggaren.Application.JobAds.Internal;
 /// strippas bort. websearch_to_tsquery hanterar sin egen lexem-tokenisering och
 /// kastar aldrig på dålig syntax (ADR 0062) → parsern behöver inte escapa
 /// tsquery-metatecken; dess ansvar är resurs-/DoS-hygien, inte injection-skydd
-/// (EF/Npgsql parametriserar).
+/// (EF/Npgsql parametriserar). A dash inside a positive word can still read as NOT there; the search
+/// port drops it from the full-text query only, so the residual stays verbatim (#2147).
 /// </para>
 ///
 /// <para>

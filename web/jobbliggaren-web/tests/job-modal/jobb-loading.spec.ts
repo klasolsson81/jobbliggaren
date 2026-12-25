@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { CHIP_PLACES, recentSearch } from "./fixtures";
+import { ADS, CHIP_PLACES, recentSearch } from "./fixtures";
 import { interceptList, type ListAnswers } from "./list-answers";
 import { APP_ORIGIN, SESSION_COOKIE, SESSION_ID, startHarness, type Harness } from "./servers";
 
@@ -145,6 +145,37 @@ test("the sort's list opened from the keyboard: Enter picks, and the focus stays
   await expect(sort(page)).toBeFocused();
   await expect(sort(page)).toHaveValue("ExpiresAtAsc");
 });
+
+// The change is still resting when the link is followed, and the link is what the user asked for last.
+for (const link of ["an ad", "an ad from the keyboard", "a menu link"] as const)
+  test(`an arrow key on the sort and then ${link}: the link wins, and the choice is stored once`, async ({ page }) => {
+    // The other page arrives after the change would have rested.
+    await page.route("**/ansokningar?_rsc=*", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    });
+    await open(page, "/jobb");
+    const history = await page.evaluate(() => window.history.length);
+    const ad = page.getByRole("link", { name: ADS.open.title });
+    const menu = page.getByRole("banner").getByRole("link", { name: "Ansökningar" });
+    await (link === "a menu link" ? menu : ad).hover();
+    await sort(page).focus();
+    await page.keyboard.press("ArrowDown");
+    if (link === "an ad from the keyboard") {
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Enter");
+    } else await page.mouse.down().then(() => page.mouse.up());
+
+    const wanted = link === "a menu link" ? /\/ansokningar$/ : new RegExp(`/jobb/${ADS.open.id}`);
+    await page.waitForURL(wanted);
+    await page.waitForTimeout(1200);
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveURL(wanted);
+    if (link === "a menu link") await expect(page.getByRole("heading", { level: 1 })).toHaveText("Mina ansökningar");
+    else await expect(page.getByRole("dialog", { name: ADS.open.title })).toContainText("Öppna annonsen");
+    expect(await page.evaluate(() => window.history.length), "one step in the history").toBe(history + 1);
+    await expect.poll(() => harness.captures.length).toBe(1);
+  });
 
 test("a page past the last leads to the last one, with the search kept, and Back leaves /jobb", async ({ page }) => {
   await page.goto("/ansokningar");

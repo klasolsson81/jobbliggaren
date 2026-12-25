@@ -348,7 +348,30 @@ describe("JobbResultsToolbar — the sort from the keyboard", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 
-  it("a resting change keeps another control's choice made meanwhile", async () => {
+  it("leaving the select searches at once, and only once, so a link followed afterwards is the later navigation", async () => {
+    renderToolbar();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    act(() => select().blur());
+    expect(pushMock.mock.calls).toEqual([["/jobb?sortBy=ExpiresAtAsc", { scroll: false }]]);
+
+    await rest();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaving the select on the option it had searches for nothing", async () => {
+    renderToolbar();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    step("PublishedAtDesc");
+    act(() => select().blur());
+    await rest();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("another control used while a change rests adds to it", async () => {
     function JuniorButton() {
       const { state, navigate } = useJobbNavigation();
       return <button onClick={() => navigate({ ...state, junior: true }, "push")}>Junior</button>;
@@ -362,7 +385,10 @@ describe("JobbResultsToolbar — the sort from the keyboard", () => {
       </JobbPage>,
     );
     holdJobbNavigation();
+    act(() => select().focus());
     step("ExpiresAtAsc");
+    // A browser moves the focus before it sends the click.
+    await act(async () => screen.getByRole("button", { name: "Junior" }).focus());
     await act(async () => screen.getByRole("button", { name: "Junior" }).click());
     await rest();
     expect(pushMock).toHaveBeenLastCalledWith("/jobb?junior=on&sortBy=ExpiresAtAsc", { scroll: false });

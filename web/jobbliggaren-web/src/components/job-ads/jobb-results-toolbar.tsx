@@ -113,6 +113,8 @@ export function JobbResultsToolbar({
   // The arrow keys on a closed select pass through the options one change at a time, and each change would be a search
   // of its own (stored, and one step in the history). So a change from the keyboard is shown at once and rests before
   // it navigates; a pick with the pointer navigates at once. The same rule as `public-job-ad-filter-form.tsx`.
+  // It rests only while the select has the focus. Left to the timer, its search would come after a link the user
+  // followed meanwhile, and Next drops the navigation under way for a later one.
   const [resting, setResting] = useState<JobAdSortBy | null>(null);
   const selectValue = resting ?? urlValue;
   const keyed = useRef(false);
@@ -143,7 +145,7 @@ export function JobbResultsToolbar({
     navigate({ ...urlState, sortBy: next }, mode, captureRecentSearchAction);
   }
 
-  const settle = useEffectEvent((next: JobAdSortBy) => {
+  function settle(next: JobAdSortBy) {
     // Stepped away and back again: nothing to search for.
     if (next === urlValue) {
       setResting(null);
@@ -151,10 +153,11 @@ export function JobbResultsToolbar({
     }
     sortBy(next, ownEntry.current ? "replace" : "push");
     ownEntry.current = true;
-  });
+  }
+  const onRested = useEffectEvent(settle);
   useEffect(() => {
     if (resting === null) return;
-    const timer = setTimeout(() => settle(resting), SETTLE_MS);
+    const timer = setTimeout(() => onRested(resting), SETTLE_MS);
     return () => clearTimeout(timer);
   }, [resting]);
 
@@ -194,6 +197,9 @@ export function JobbResultsToolbar({
           onChange={onSortChange}
           onFocus={() => {
             ownEntry.current = false;
+          }}
+          onBlur={() => {
+            if (resting !== null) settle(resting);
           }}
           onKeyDown={() => {
             keyed.current = true;

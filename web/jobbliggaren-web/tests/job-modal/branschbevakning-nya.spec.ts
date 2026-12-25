@@ -60,12 +60,12 @@ function record(key: string, value: unknown) {
 /**
  * The route's streamed boundary has been revealed. React reveals it on a timer after `load`, and the hidden `S:`
  * container briefly outlives the fallback, so for that window every node a locator names exists twice: once in
- * place and once hidden.
+ * place and once hidden. A 404 page can leave the container behind for good with only a `<template>` in it.
  */
 async function settled(page: Page) {
   await expect(page.locator('[role="status"][aria-busy="true"]')).toHaveCount(0);
   await expect(page.locator(".jp-skeleton")).toHaveCount(0);
-  await expect(page.locator('div[hidden][id^="S:"]')).toHaveCount(0);
+  await expect(page.locator('div[hidden][id^="S:"]:has(> :not(template))')).toHaveCount(0);
 }
 
 async function shot(page: Page, name: string) {

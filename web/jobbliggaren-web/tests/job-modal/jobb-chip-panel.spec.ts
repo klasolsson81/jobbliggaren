@@ -89,7 +89,7 @@ test("opening and closing an ad keeps the set-aside chips", async ({ page }) => 
   await loaded(page);
   const narrowed = page.url();
 
-  await page.locator(`a[href^="/jobb/${ADS.open.id}"]`).filter({ hasText: ADS.open.title }).click();
+  await page.getByRole("link", { name: ADS.open.title }).click();
   const modal = page.getByRole("dialog", { name: ADS.open.title });
   await expect(modal).toContainText("Öppna annonsen");
   await modal.getByRole("button", { name: "Stäng" }).click();

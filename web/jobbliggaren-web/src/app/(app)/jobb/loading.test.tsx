@@ -113,3 +113,38 @@ describe("/jobb loading.tsx — the quick-link row is reserved under the line", 
     expect(reserve?.closest('[aria-hidden="true"]')).not.toBeNull();
   });
 });
+
+// #2271 — the heights are the browser's to measure (tests/job-modal/jobb-loading.spec.ts). This pins what makes them
+// agree: the real parts' classes around the real parts' texts, and no height written by hand.
+describe("/jobb loading.tsx — drawn from the page's own classes and texts", () => {
+  it("draws every control of the hero with its class and its label", () => {
+    const { container } = render(<Loading />);
+    const texts = (selector: string) => [...container.querySelectorAll(selector)].map((el) => el.textContent);
+
+    expect(texts(".jp-hero-chip")).toEqual(["Senaste sökningar", "Sparade annonser"]);
+    expect(texts(".jp-hero-pill")).toEqual(["Ort", "Yrke", "Filter", "Matchning"]);
+    expect(texts(".jp-hero-hide-applied .jp-togglerow__label")).toEqual(["Dölj ansökta"]);
+    expect(texts(".jp-hero__searchlabels, .jp-hero__searchhelp")).toEqual([
+      messages.jobads.ui.heroSearch.fieldLabel,
+      messages.jobads.ui.heroSearch.help,
+    ]);
+    expect(container.querySelector(".jp-hero__searchrow .jp-hero__input")).not.toBeNull();
+    expect(container.innerHTML).not.toMatch(/\bh-(\d|\[)/);
+  });
+
+  it("draws the heading and the toolbar the same way", () => {
+    const { container } = render(<Loading />);
+    expect(container.querySelector(".jp-h2")).toHaveTextContent("Lediga jobb");
+    expect(container.querySelector(".jp-results-toolbar .jp-sortfield__label")).toHaveTextContent("Sortera");
+    expect(container.querySelector(".jp-results-toolbar .jp-sortfield__select")).not.toBeNull();
+  });
+
+  it("offers nothing to press or tab to", () => {
+    const { container } = render(<Loading />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByRole("combobox")).toBeNull();
+    // Only the page heads its results; two headings with one name would come and go.
+    expect(screen.queryByRole("heading")).toBeNull();
+    for (const control of container.querySelectorAll("button, input, select, a")) expect(control).toBeDisabled();
+  });
+});

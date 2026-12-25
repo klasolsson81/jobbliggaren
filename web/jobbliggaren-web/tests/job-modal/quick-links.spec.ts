@@ -262,20 +262,23 @@ test.describe("the /jobb hero", () => {
     });
   }
 
-  for (const width of [1280, 390] as const) {
+  for (const width of [1280, 800, 390] as const) {
     test(`the loading state reserves one link row at ${width} px`, async ({ page }) => {
       threeLinks();
       harness.juniorItCount = { status: 200, body: { count: 152 }, delayMs: 1500 };
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/jobb", { waitUntil: "commit" });
-      await expect(page.locator(".jp-hero__quicklinks-reserve")).toBeVisible();
+      await expect(page.locator("#main .jp-hero__quicklinks-reserve")).toBeVisible();
       // A viewport shot, which waits for no element to settle: the skeleton is replaced as soon as the count arrives.
       const dir = process.env.VISUAL_SHOTS_DIR;
       if (dir) {
         mkdirSync(dir, { recursive: true });
         await page.screenshot({ path: join(dir, `hero-loading-${width}.png`) });
       }
+      const loading = (await hero(page).boundingBox())?.height;
       await expect(nav(page).getByRole("link")).toHaveCount(3);
+      // At 390 px three links take more rows than the one reserved; `jobb-loading.spec.ts` compares one link there.
+      if (width > 768) expect((await hero(page).boundingBox())?.height, "the band's height").toBe(loading);
     });
   }
 

@@ -29,7 +29,9 @@ import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
 import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
 import { JobbNavigation } from "@/components/job-ads/jobb-navigation";
 import { JobbQuickLinks } from "@/components/job-ads/jobb-quick-links";
-import { JobbResults } from "@/components/job-ads/jobb-results";
+import { JobbResults, JobbResultsCount, readJobbResults } from "@/components/job-ads/jobb-results";
+import { SearchingStatus } from "@/components/job-ads/jobb-results-count";
+import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
 import { SearchStorability } from "@/components/job-ads/search-storability";
 import { RecentSearchesHeroChip } from "@/components/recent-searches/recent-searches-hero-chip";
@@ -93,6 +95,11 @@ interface PageProps {
 }
 
 const DEFAULT_PAGE_SIZE = 20;
+// The API's cap (ListJobAdsQueryValidator).
+const MAX_PAGE_SIZE = 100;
+// The API counts rows in 32 bits, and answers an error past that. A page this far off is past the last one anyway, and
+// the results then lead to the last.
+const MAX_PAGE = Math.floor((2 ** 31 - 1) / MAX_PAGE_SIZE);
 
 const HERO_HEADING_ID = "jobb-hero-title";
 const RESULTS_HEADING_ID = "jobb-results-title";
@@ -109,10 +116,10 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // #2366 — the params are read before the session too, so the chip panel's labels read can start
   // alongside the hero reads; like them it answers a guest with an error Result.
   const params = await searchParams;
-  const page = parsePositiveInt(params.page, 1);
+  const page = Math.min(parsePositiveInt(params.page, 1), MAX_PAGE);
   const pageSize = Math.min(
     parsePositiveInt(params.pageSize, DEFAULT_PAGE_SIZE),
-    100
+    MAX_PAGE_SIZE
   );
   const occupationGroup = toStringList(params.occupationGroup);
   const occupationName = toStringList(params.occupationName);
@@ -274,6 +281,10 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const remoteKey = remote ? "d" : "";
   const juniorKey = junior ? "j" : "";
   const employerKey = employer.join(".");
+  const searchKey = `${resultsKey}|${occupationGroupKey}|${occupationNameKey}|${regionKey}|${municipalityKey}|${employmentTypeKey}|${worktimeExtentKey}|${matchGradesKey}|${matchningKey}|${relateradeKey}|${statusKey}|${onlyMatchedKey}|${remoteKey}|${juniorKey}|${employerKey}`;
+
+  // One read for the two parts that show it; neither waits for the other's.
+  const results = readJobbResults({ page, pageSize, urlState: searchState, matchActive });
 
   return (
     // #2199 PR 2b — carries the results' save verdict up to the hero, which renders outside the
@@ -363,15 +374,21 @@ export default async function JobbPage({ searchParams }: PageProps) {
               announces filter and tag commits. Two regions with two jobs, never one region
               with two writers. */}
           <Announcer>
-          <Suspense
-            key={`${resultsKey}|${occupationGroupKey}|${occupationNameKey}|${regionKey}|${municipalityKey}|${employmentTypeKey}|${worktimeExtentKey}|${matchGradesKey}|${matchningKey}|${relateradeKey}|${statusKey}|${onlyMatchedKey}|${remoteKey}|${juniorKey}|${employerKey}`}
-            fallback={<JobAdListSkeleton />}
+          {/* #2271 — the sort select is outside the boundaries, so a search takes neither it nor its focus away. */}
+          <JobbResultsToolbar
+            hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+            matchActive={matchActive}
           >
+            <Suspense key={searchKey} fallback={<SearchingStatus />}>
+              <JobbResultsCount read={results} page={page} />
+            </Suspense>
+          </JobbResultsToolbar>
+          <Suspense key={searchKey} fallback={<JobAdListSkeleton />}>
             <JobbResults
+              read={results}
               page={page}
               pageSize={pageSize}
               urlState={searchState}
-              hasStatedDesiredOccupation={hasStatedDesiredOccupation}
               matchActive={matchActive}
               rawParams={params}
             />

@@ -1,37 +1,15 @@
-/**
- * Laddningstillstånd för /jobb-sökresultatet (F6 P4).
- *
- * Renderas som `<Suspense fallback>` runt resultat-Server-Componenten i
- * `jobb/page.tsx` — ENBART resultatdelen byts mot skeleton under en
- * sökning. Hero (sökfält, filter-pills) och sidans övriga chrome förblir
- * renderade: sökfältet användaren just använde försvinner aldrig.
- *
- * Speglar resultat-ytans två delar så layouten inte hoppar när riktiga
- * data landar:
- *  - en toolbar-rad: synlig "Söker bland annonser…"-text vänster (där
- *    träffräknaren landar) + sorterings-platshållare höger
- *  - skeleton-rader som speglar `.jp-job`-kortens mått (`.jp-job-skeleton`)
- *
- * jobbliggaren-design-components föreskriver "full row skeletons, not spinner"
- * för list-/tabell-laddning och "prefer Skeleton over Spinner for first
- * renders". Civic-utility: platt neutral grå (`.jp-skeleton`), ingen
- * shimmer, ingen puls, ingen glow, ingen gradient. Blocken är rent
- * statisk DOM.
- *
- * a11y (#1505): den synliga "Söker bland annonser…"-texten är vanligt innehåll
- * och det här elementet är INGEN live-region. Det kan inte vara det och vara
- * tillförlitligt — fallbacken monteras med sin text redan på plats, vilket är
- * precis vad ARIA22:s "before the status message occurs" utesluter. `Announce`
- * dirigerar samma mening till regionen i `Announcer`, som bär sin roll innan
- * meddelandet når den. `aria-busy` står kvar: den beskriver DEN HÄR subtree:ns
- * tillstånd, inte en annonsering, och är en global ARIA-state (applicerad på
- * `roletype`) som inte förutsätter en live-region. Skeleton-blocken (sort-
- * platshållaren + rad-listan) bär `aria-hidden` så inget läses som innehåll.
- * Inga interaktiva element finns i fallbacken — tangentbordsfokus påverkas inte.
- */
-
 import { useTranslations } from "next-intl";
 import { Announce } from "@/components/common/announcer";
+
+/**
+ * The loading state of /jobb's list: rows with the measures of the ad cards, and the sentence "Söker bland annonser…"
+ * for the page's live region. The row above it, with the count and the sort field, is not part of it: on the page that
+ * row stands outside the results' Suspense boundary, and `loading.tsx` draws its own.
+ *
+ * Full rows rather than a spinner, in flat grey without motion. The rows are `aria-hidden`; `aria-busy` describes this
+ * subtree's own state and is not an announcement. #1505 — this element is no live region: it is mounted with its text
+ * in place, which ARIA22 rules out, so `Announce` hands the sentence to the region in `Announcer`.
+ */
 
 // Antal skeleton-rader. Fyller resultat-ytan utan att bli en lång
 // platshållar-vägg. Inte prop-styrt: ingen anropare behöver variera
@@ -44,17 +22,6 @@ export function JobAdListSkeleton() {
   return (
     <div aria-busy="true">
       <Announce message={t("skeleton.searching")} />
-      {/* Toolbar-rad: synlig "Söker…"-text vänster (där träffräknaren
-          landar — samma slot, undviker layout-shift). sort-platshållaren
-          höger speglar select:ens mått. Texten är visuell signal; samma
-          mening annonseras via <Announce> ovan. */}
-      <div className="jp-results-toolbar">
-        <p className="jp-skeleton__status-text">{t("skeleton.searching")}</p>
-        <div
-          className="jp-skeleton jp-skeleton--sort"
-          aria-hidden="true"
-        />
-      </div>
       <ul className="jp-jobs" aria-hidden="true">
         {Array.from({ length: SKELETON_ROWS }, (_, i) => (
           <li key={i}>

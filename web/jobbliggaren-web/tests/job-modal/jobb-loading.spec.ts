@@ -1,0 +1,203 @@
+import { expect, test, type Page } from "@playwright/test";
+import { CHIP_PLACES, recentSearch } from "./fixtures";
+import { interceptList, type ListAnswers } from "./list-answers";
+import { APP_ORIGIN, SESSION_COOKIE, SESSION_ID, startHarness, type Harness } from "./servers";
+
+/**
+ * #2271 — /jobb stands still, in a real browser: the loading page (`loading.tsx`) has the hero and the toolbar where the
+ * page puts them, a search on the page moves neither the toolbar nor the list, the sort select keeps the focus and
+ * searches once for a run of arrow keys, and a page number past the last leads to the last page there is. Run with
+ * `pnpm exec playwright test -c playwright.job-modal.config.ts`.
+ */
+
+let harness: Harness;
+let list: ListAnswers;
+
+test.beforeAll(async () => {
+  harness = await startHarness();
+  list = interceptList();
+});
+
+test.afterAll(async () => {
+  list.stop();
+  await harness.stop();
+});
+
+test.beforeEach(async ({ context }) => {
+  harness.reset();
+  list.reset();
+  harness.listTotalCount = 45_852;
+  await context.addCookies([
+    { name: SESSION_COOKIE, value: SESSION_ID, url: APP_ORIGIN, secure: true, httpOnly: true, sameSite: "Strict" },
+  ]);
+});
+
+test.afterEach(() => {
+  expect(harness.misses, "the page read a backend route the harness does not answer").toEqual([]);
+});
+
+const { goteborg, molndal } = CHIP_PLACES;
+const CHIPS = `/jobb?municipality=${goteborg.conceptId}.${molndal.conceptId}`;
+const WIDTHS = [1280, 800, 390] as const;
+
+const results = (page: Page) => page.locator("#main section[aria-labelledby='jobb-results-title']");
+const sort = (page: Page) => page.locator("#jobb-sort");
+const waitingRows = (page: Page) => page.locator("#main .jp-job-skeleton");
+const ads = (page: Page) => page.locator("#main .jp-job");
+/** Only the loading page has it. */
+const reserve = (page: Page) => page.locator("#main .jp-hero__quicklinks-reserve");
+const param = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
+
+/** Signed in at `path`, with the list on screen, the page hydrated and nothing left to fetch. */
+async function open(page: Page, path: string) {
+  await page.goto(path);
+  await expect(results(page).getByRole("status")).toContainText("träff");
+  await page.waitForLoadState("networkidle");
+}
+
+/** Where the parts are, from the top of the document, in whole pixels. Only what is on screen counts: Next streams a hidden copy. */
+function layout(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => {
+      const shown = [...document.querySelectorAll(selector)].find((element) => element.getClientRects().length > 0);
+      if (!shown) return null;
+      const { left, top, width, height } = shown.getBoundingClientRect();
+      return [left, top + window.scrollY, width, height].map(Math.round);
+    };
+    return {
+      band: box("#main section.jp-hero"),
+      toolbar: box(".jp-results-toolbar"),
+      sort: box(".jp-sortfield__select"),
+      list: box("#main .jp-jobs > li")?.slice(0, 3),
+    };
+  });
+}
+
+for (const width of WIDTHS)
+  test(`the loading page has every part where the page puts it at ${width} px`, async ({ page }) => {
+    harness.juniorItCount = { status: 200, body: { count: 152 }, delayMs: 1500 };
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/jobb", { waitUntil: "commit" });
+    await expect(reserve(page)).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const loading = await layout(page);
+    await expect(reserve(page), "measured before the page came").toBeVisible();
+
+    await expect(ads(page).first()).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(loading.list).toBeTruthy();
+    expect(loading).toEqual(await layout(page));
+  });
+
+for (const width of WIDTHS)
+  test(`a search on the page moves nothing at ${width} px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, CHIPS);
+    const before = await layout(page);
+    list.delayMs = 1000;
+
+    await sort(page).selectOption("ExpiresAtAsc");
+    await expect(waitingRows(page).first()).toBeVisible();
+    expect(await layout(page), "while the list loads").toEqual(before);
+
+    await expect(ads(page).first()).toBeVisible();
+    expect(await layout(page), "with the new list").toEqual(before);
+  });
+
+test("arrow keys on the sort search once, for where they stop, and the focus stays", async ({ page }) => {
+  await open(page, "/jobb");
+  const history = await page.evaluate(() => window.history.length);
+  await sort(page).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(sort(page), "the choice shows at once").toHaveValue("MatchDesc");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await expect(sort(page)).toHaveValue("ExpiresAtAsc");
+
+  await page.waitForURL(/sortBy=ExpiresAtAsc/);
+  await page.waitForLoadState("networkidle");
+  await expect(ads(page).first()).toBeVisible();
+  await expect(sort(page)).toBeFocused();
+  // Every search from the sort is stored, once its page has arrived.
+  await expect.poll(() => harness.captures.length).toBeGreaterThan(0);
+  expect(harness.captures.map(({ body }) => body), "one search").toEqual([
+    expect.objectContaining({ sort: "ExpiresAtAsc" }),
+  ]);
+  expect(await page.evaluate(() => window.history.length)).toBe(history + 1);
+
+  // The focus is where the next choice starts from.
+  await page.keyboard.press("ArrowUp");
+  await expect.poll(() => param(page, "sortBy")).toBeNull();
+  await page.waitForLoadState("networkidle");
+  await expect(sort(page)).toBeFocused();
+});
+
+test("the sort's list opened from the keyboard: Enter picks, and the focus stays", async ({ page }) => {
+  await open(page, "/jobb");
+  await sort(page).focus();
+  await page.keyboard.press("Alt+ArrowDown");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+
+  await page.waitForURL(/sortBy=ExpiresAtAsc/);
+  await page.waitForLoadState("networkidle");
+  await expect(ads(page).first()).toBeVisible();
+  await expect(sort(page)).toBeFocused();
+  await expect(sort(page)).toHaveValue("ExpiresAtAsc");
+});
+
+test("a page past the last leads to the last one, with the search kept, and Back leaves /jobb", async ({ page }) => {
+  await page.goto("/ansokningar");
+  await page.waitForLoadState("networkidle");
+  harness.listTotalCount = 45;
+  list.total = () => 45;
+  const search = `${CHIPS}&q=utvecklare&sortBy=ExpiresAtAsc&doljAnsokta=on`;
+  await page.goto(`${search}&page=99`);
+
+  await expect.poll(() => param(page, "page")).toBe("3");
+  await expect(ads(page).first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const [wanted, landed] = [new URL(search, APP_ORIGIN), new URL(page.url())];
+  landed.searchParams.delete("page");
+  expect(Object.fromEntries(landed.searchParams)).toEqual(Object.fromEntries(wanted.searchParams));
+  await expect(page.getByText("Inga jobb hittades")).toHaveCount(0);
+  await expect(results(page).getByRole("status")).toContainText("45 träffar");
+  // The menu on the page before may fetch /jobb's first page ahead of a click.
+  expect(list.pages.filter((asked) => asked !== 1)).toEqual([99, 3]);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/ansokningar/);
+});
+
+test("a list that shrinks between the two reads ends on a page that exists", async ({ page }) => {
+  list.total = () => (list.pages.length === 1 ? 45 : 25);
+  await page.goto("/jobb?page=99");
+  await expect.poll(() => param(page, "page")).toBe("2");
+  await expect(ads(page).first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(list.pages).toEqual([99, 3, 2]);
+});
+
+test("a page number of a search with no hits stays, and says so", async ({ page }) => {
+  list.total = () => 0;
+  await page.goto("/jobb?page=99&q=utvecklare");
+  await expect(results(page).getByText("Inga jobb hittades").first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  expect(list.pages).toEqual([99]);
+  expect(param(page, "page")).toBe("99");
+});
+
+for (const fail of [500, 429] as const)
+  test(`a list that answers ${fail} takes the toolbar away, and the next search brings it back`, async ({ page }) => {
+    harness.recentSearches = [recentSearch(1, "utvecklare", true)];
+    list.fail = fail;
+    await page.goto("/jobb");
+    await expect(waitingRows(page)).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    await expect(sort(page)).toBeHidden();
+
+    list.fail = false;
+    await page.getByRole("navigation", { name: "Snabblänkar" }).getByRole("link", { name: "utvecklare" }).click();
+    await expect(ads(page).first()).toBeVisible();
+    await expect(sort(page)).toBeVisible();
+  });

@@ -293,8 +293,8 @@
 
 /* The touch bump the `--jp-control-h` comment above promises. It sits on the TOKEN, not on a
    class: the filter row is ONE form at ONE height (DESIGN.md §Komponenter), so a per-class
-   `min-height` would split the sort select from the hero pills and desync `.jp-skeleton--sort`,
-   which reads the token to avoid exactly that shift. Lifts all three consumers at once (#1384). */
+   `min-height` would split the sort select from the hero pills. The loading page's blocks wear the controls' own
+   classes (`loading.tsx`), so they follow (#1384). */
 @media (max-width: 768px) {
   :root {
     --jp-control-h: 44px;
@@ -2876,6 +2876,11 @@ a.jp-hero__quicklink:hover {
   align-items: flex-end;
   justify-content: space-between;
 }
+/* #2271 — the toolbar stands outside the results' Suspense boundary, so the list's outcome takes it away: a list that
+   could not be read has no count and no order. */
+.jp-results-toolbar:has([data-results-failed]) {
+  display: none;
+}
 /* Sorteringsfältet — den ENDA kontrollen i resultat-toolbaren (Matchning +
    Dölj ansökta bor nu i hero-filterraden, Klas 2026-06-30). Label ovanför,
    select under; båda läser de delade kontroll-tokenen (samma höjd + textstorlek
@@ -3096,6 +3101,17 @@ a.jp-hero__quicklink:hover {
   font-weight: var(--jp-fw-bold);
   /* E2f: ink — talet är information, inte interaktion. */
   color: var(--jp-ink-1);
+}
+/* #2271 — "Söker bland annonser…" in the count's place. The unseen count inside has the size, so the sort field wraps
+   to its own row exactly when it does beside a count; the sentence uses what room the row has, on two lines if so. */
+.jp-results-count--searching {
+  position: relative;
+  flex-grow: 1;
+}
+.jp-results-count--searching > p {
+  position: absolute;
+  inset: auto 0 0;
+  margin: 0;
 }
 
 /* Active filter chips — the chip panel's removable chips (#2366) */
@@ -4962,25 +4978,10 @@ a.jp-hero__quicklink:hover {
   height: 12px;
   width: 120px;
 }
-/* Toolbar-rad i laddningstillståndet (F6 P4):
-   - .jp-skeleton__status-text: synlig "Söker bland annonser…" vänster, samma
-     slot där .jp-results-count landar — undviker layout-shift. Stil matchar
-     .jp-results-count (17px, --jp-ink-1) så texten visuellt motsvarar den
-     träffräknare den ersätter under laddning. Ingen animation.
-   - .jp-skeleton--sort: speglar sort-kontrollens höjd genom att LÄSA
-     --jp-control-h, inte genom att upprepa dess värde. Höjden satt tidigare
-     40px hårdkodat medan .jp-sortfield__select läser tokenen — en ratchet av
-     tokenen hade flyttat kontrollen och lämnat skelettet kvar, alltså exakt den
-     layout-shift den här klassen finns för att undvika. (Kommentaren sa dessutom
-     ".jp-select-höjden"; den klassen städades bort i #1073.) */
-.jp-skeleton__status-text {
-  margin: 0;
-  font-size: var(--text-body-lg);
-  color: var(--jp-ink-1);
-}
-.jp-skeleton--sort {
-  height: var(--jp-control-h);
-  width: 232px;
+/* On the hero's plate (loading.tsx) the block wears a control's class; it is one flat surface, and no control. */
+.jp-hero .jp-skeleton {
+  border-color: transparent;
+  cursor: default;
 }
 
 /* Notifications bell (#1666). Lives in globals.css, not (app)/app.css: the shell is mounted under

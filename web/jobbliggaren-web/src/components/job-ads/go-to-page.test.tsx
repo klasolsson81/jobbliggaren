@@ -1,0 +1,46 @@
+import { act, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { GoToPage } from "./go-to-page";
+import { useJobbNavigation } from "./jobb-navigation";
+
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
+
+function JuniorButton() {
+  const { state, navigate } = useJobbNavigation();
+  return <button onClick={() => navigate({ ...state, junior: true }, "push")}>Junior</button>;
+}
+
+/** The page's list, which here is always one whose page is gone; the results replace it when a search lands. */
+function Page({ gone }: { gone: boolean }) {
+  return (
+    <JobbPage>
+      <JuniorButton />
+      {gone && <GoToPage href="/jobb?page=3&q=data" />}
+    </JobbPage>
+  );
+}
+
+describe("GoToPage", () => {
+  beforeEach(resetJobbRouter);
+
+  it("takes the place of the page that is gone, so Back does not lead there", () => {
+    render(<Page gone />);
+    expect(jobbRouter.replace.mock.calls).toEqual([["/jobb?page=3&q=data", { scroll: false }]]);
+    expect(jobbRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("does not take over from a choice the user made while the list loaded", async () => {
+    const { rerender } = render(<Page gone={false} />);
+    holdJobbNavigation();
+    await act(async () => screen.getByRole("button", { name: "Junior" }).click());
+    expect(jobbRouter.push).toHaveBeenCalledTimes(1);
+
+    rerender(<Page gone />);
+    expect(jobbRouter.replace).not.toHaveBeenCalled();
+  });
+});

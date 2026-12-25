@@ -29,6 +29,8 @@ interface JobbNavigationValue {
   state: JobbUrlState;
   /** The search of the page on screen. What the page sends beside it, such as the chips' names, covers this one. */
   landed: JobbUrlState;
+  /** Whether a choice of the user's is still loading. */
+  isLoading: boolean;
   /** Whether that search is in Senaste sökningar, or on its way there. */
   isSaved: boolean;
   /**
@@ -134,6 +136,7 @@ export function JobbNavigation({
       value={{
         state: current.state,
         landed: urlState,
+        isLoading: isPending,
         isSaved: isOneOfSearches(current.state, known),
         navigate,
         save,

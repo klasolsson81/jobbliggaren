@@ -104,10 +104,10 @@ him. Its job is the whole picture, so larger pieces go to child sessions.
 - A subagent pays off for wide searching, or when a child session cannot be started.
 - A small edit, a question or a handful of tool calls is cheaper to do directly.
 - A brief gives the goal, reason, limits and what done looks like, not the steps.
-- Fix bugs and follow-ups inside the issue without asking and without a new issue.
-  File an issue only for something unrelated, and do not start on it.
-- The app may refuse a new session in a turn that an event started. Do not wait: send
-  the work to the child that has the context, or use a subagent.
+- What you find on the same topic (the same page, feature or engine) is a new part of this
+  issue, never an issue of its own. "It was there before", "it must be measured" and "it needs
+  a choice" are no reasons to file: measure it, or ask Klas. The issue closes when each part is
+  fixed or he has said no. File an issue only for another topic, and do not start on it.
 
 ### 9.2 Access, and what may be read
 

@@ -300,3 +300,26 @@ was byte-identical across repeat runs, and `document:size` is closed 8/8.
 - Flipping it to blocking remains Beslut 6's ratchet: dedicated hardware, a stable distribution,
   and Klas's GO. This amendment does not anticipate that decision — it narrows what may be
   claimed from the instrument in the meantime.
+
+## Amendment 2026-12-25 — measured: the last application day in `/jobb`'s gate (#2279, ADR 0032)
+
+`LastApplicationDayLatencyMeasurement`, observe-only, on a loaded developer machine: 256 194 ads, 47 086 Active, 4 000
+of those past their last day. The two sides were timed in turn in one run, 60 calls each.
+
+| `/jobb` | before, p50 / p95 | after, p50 / p95 |
+|---|---|---|
+| count, no filter | 29 / 43 ms | 38 / 56 ms |
+| page and count, no filter | 21 / 29 ms | 30 / 40 ms |
+| page and count, closing first | 55 / 65 ms | 63 / 75 ms |
+| page and count, one yrkesgrupp | 9 / 12 ms | 9 / 13 ms |
+| page and count, `lärare` | 14 / 19 ms | 15 / 17 ms |
+| page and count, a word in every ad | 49 / 62 ms | 47 / 55 ms |
+| facet counts, yrkesgrupp | 31 / 37 ms | 31 / 37 ms |
+| page and count, `-lärare` | 648 / 722 ms | 648 / 705 ms |
+
+The condition costs a list with no filter about 9 ms. In this run the plan is the same before and after, a bitmap heap
+scan, with the condition as a filter on rows it already read. That is not always so: `expires_at` is not in the index, so
+where Postgres answers an Active-only count with an Index Only Scan, as it did for another read on the same index in
+`docs/reviews/2026-10-18-1663-pr2-latency.md`, the count now has to read the heap. The numbers are far inside the budget,
+so no index is added. A search of only a minus-word is over class (a)'s 300 ms on this
+corpus with and without the condition. In two earlier runs a word in every ad was near 300 ms at p95, also before.

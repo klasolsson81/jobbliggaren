@@ -150,7 +150,8 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
     // #2264 — the /jobb ↔ /junior parity oracle. Over every arm the stored membership has, the /jobb junior filter
     // admits exactly the ads the open list lists: a rule's Junior, the hand reading's, no signal, an Unclear in the
     // queue, an Unclear an administrator decided Junior, a rule's Junior an administrator vetoed, and an ad outside
-    // the field. Every ad is listed, so /jobb's own lifecycle gate (Active) and the list's (IsListed) agree on them.
+    // the field. An ad past its last application day is on neither, hours before the archiver runs (#2279). Every ad is
+    // imported from Platsbanken: the source is the one condition the list's gate has and /jobb's has not.
     [Fact]
     public async Task Junior_AdmitsExactlyTheAdsTheOpenJuniorListLists()
     {
@@ -163,6 +164,8 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
         var decidedJunior = await ImportAsync($"Student testare {token}", DataIt, Stockholm, StockholmsLan);
         var vetoed = await ImportAsync($"Junior testare {token}", DataIt, Stockholm, StockholmsLan);
         var outsideField = await ImportAsync($"Junior ekonomiassistent {token}", NotDataIt, Stockholm, StockholmsLan);
+        var pastItsLastDay = await ImportAsync($"Junior driftare {token}", DataIt, Stockholm, StockholmsLan);
+        await PassLastApplicationDayAsync(pastItsLastDay);
         var (admin, _, _) = await AdminAccountsKit.AdminAsync(factory, AdminAccountsKit.NewToken(), Ct);
         await DecideAsync(admin, decidedJunior, "Junior");
         await DecideAsync(admin, vetoed, "NotJunior");
@@ -172,13 +175,13 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
         var openList = await OpenJuniorListIdsAsync(Stockholm);
 
         jobb.ShouldBe([ruleJunior, readingJunior, decidedJunior], ignoreOrder: true);
-        new[] { ruleJunior, readingJunior, noSignal, queued, decidedJunior, vetoed, outsideField }
+        new[] { ruleJunior, readingJunior, noSignal, queued, decidedJunior, vetoed, outsideField, pastItsLastDay }
             .Where(openList.Contains)
             .ShouldBe(jobb, ignoreOrder: true);
     }
 
     [Fact]
-    public async Task TheClause_IsTheListsOwnPredicate_AfterTheActiveGate()
+    public async Task TheClause_IsTheListsOwnPredicate_AfterTheOpenGate()
     {
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -190,7 +193,7 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
         var actual = JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved).ToQueryString();
 
         var expected = db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(JobAdOpenness.IsOpen(resolved.AsOf))
             .Where(JuniorMembership.Of(db.JuniorAssessments, groups))
             .ToQueryString();
         actual.ShouldBe(expected);
@@ -207,7 +210,7 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
 
         resolved.JuniorItMembership.ShouldBeNull();
         JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved).ToQueryString()
-            .ShouldBe(db.JobAds.AsNoTracking().Where(j => j.Status == JobAdStatus.Active).ToQueryString());
+            .ShouldBe(db.JobAds.AsNoTracking().Where(JobAdOpenness.IsOpen(resolved.AsOf)).ToQueryString());
     }
 
     private static JobAdFilterCriteria Criteria(bool juniorIt) => new(
@@ -271,6 +274,16 @@ public sealed class ListJobAdsJuniorItFilterTests(ApiFactory factory)
             .OrderBy(r => r.Id.Value)
             .Select(r => $"{r.Id.Value}|{r.Q}|{r.LastViewedAt:O}|{r.LastSeenCount}")
             .ToList();
+    }
+
+    // The ad was classified while it was open, and then its last day went by.
+    private async Task PassLastApplicationDayAsync(Guid id)
+    {
+        using var scope = factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var passed = _clock.UtcNow.AddMinutes(-1);
+        (await db.JobAds.Where(j => j.Id == new JobAdId(id))
+            .ExecuteUpdateAsync(set => set.SetProperty(j => j.ExpiresAt, passed), Ct)).ShouldBe(1);
     }
 
     private async Task<Guid> ImportAsync(

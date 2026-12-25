@@ -1,9 +1,11 @@
 using System.Linq.Expressions;
 using Jobbliggaren.Application.Common;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.JobAds.Queries;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Infrastructure.Persistence;
@@ -56,7 +58,7 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 internal sealed class PerUserJobAdSearchQuery(
     AppDbContext db,
     JobAdSearchTextResolver textResolver,
-    IJobAdSearchQuery searchQuery) : IPerUserJobAdSearchQuery
+    IDateTimeProvider clock) : IPerUserJobAdSearchQuery
 {
     // facett-kolumner (EF.Property-nycklar) — parity MatchScorer; kolumn-
     // namnen är en Infrastructure-hemlighet som aldrig läcker till Application.
@@ -160,21 +162,13 @@ internal sealed class PerUserJobAdSearchQuery(
             graded = graded.Where(RankInSet(rankExpr, selectedRanks));
         }
 
-        // Count-korrekthet (CTO-re-bind rad-86-fix + #383): när grad-WHERE ELLER status-
-        // filtret är aktivt MÅSTE total-antalet räknas om över den (grad/status-)filtrerade
-        // mängden (`graded` bär redan status-EXISTS:en från baseQuery) — annars överräknar
-        // den delade anonyma port-counten → spök-paginering. Separat count-query (CLAUDE
-        // §3.6). Varken grad eller status aktiv ⇒ port-counten är exakt rätt (och bär
-        // TD-94-bitmap-plan-hygienen).
-        // #744 — den grad/status-filtrerade counten bär filter.Q (nås via
-        // ListJobAdsQueryHandler med fritext) → samma TOAST-detoast-seqscan som den delade
-        // port-counten fixade. Gata bitmap-plan-hygienen på q (no-op utan fritext). Den
-        // andra grenen delegerar till den delade port-counten, som self-gatar efter #744.
-        var totalCount = grades.Count > 0 || status.IsActive
-            ? await BitmapPlanCount.CountWithBitmapPlanAsync(
-                db, resolved.Text,
-                graded.CountAsync, cancellationToken)
-            : await searchQuery.CountAsync(filter, cancellationToken);
+        // The total counts the set the page is cut from: `graded` carries the grade and status predicates
+        // when they are active, and is the shared ApplyFilter set when they are not. It is counted from the
+        // filter resolved above, never resolved again, so the page and its total are held against one
+        // moment (#2279). Separate count query (§3.6), with the bitmap-plan hygiene gated on q (#744).
+        var totalCount = await BitmapPlanCount.CountWithBitmapPlanAsync(
+            db, resolved.Text,
+            graded.CountAsync, cancellationToken);
 
         // Ordning: match-rank (gyllene rung + grad-rank) när användaren valt "bästa
         // matchning"; annars den rena delade sorten (senast inlagda / kortast
@@ -310,16 +304,17 @@ internal sealed class PerUserJobAdSearchQuery(
             ssyk, relatedSsyk, regions, municipalities, containmentRegions, employment, fast.PreferredRemote);
         var selectedRanks = grades.Select(GradeToRank).Distinct().ToArray();
 
-        // Bounded per-employer GROUP BY over PUBLIC Active job_ads (parity #447 ActiveAdCount +
-        // the CountPerUserAsync grade-WHERE). The Status == Active predicate below IS the whole
-        // exclusion: JobAd has no soft-delete axis and no query filter (#821 — and a hand-rolled
+        // Bounded per-employer GROUP BY over PUBLIC open job_ads (parity #447 ActiveAdCount +
+        // the CountPerUserAsync grade-WHERE). The JobAdOpenness predicate below IS the whole
+        // exclusion, and the one /jobb?employer= lists by (#2279):
+        // JobAd has no soft-delete axis and no query filter (#821 — and a hand-rolled
         // deleted_at predicate was always forbidden, ADR 0048). org.nr is the GROUP key only, server-side.
         // Only Postgres computes the generated shadow columns + translates GradeRankExpression +
         // the GROUP BY, so the count is proven by the Testcontainers oracle (InMemory hides all).
         var counts = await db.JobAds
             .AsNoTracking()
-            .Where(j => orgNrs.Contains(EF.Property<string?>(j, OrganizationNumberColumn))
-                        && j.Status == JobAdStatus.Active)
+            .Where(j => orgNrs.Contains(EF.Property<string?>(j, OrganizationNumberColumn)))
+            .Where(JobAdOpenness.IsOpen(clock.UtcNow))
             .Where(RankInSet(rankExpr, selectedRanks))
             .GroupBy(j => EF.Property<string?>(j, OrganizationNumberColumn))
             .Select(g => new { OrgNr = g.Key, Count = g.Count() })

@@ -474,3 +474,9 @@ ADR 0186 remains **Accepted**.
 `PublicJuniorItJobAdDto` is replaced by `PublicJobAdListRowDto`, the same seven members, because `/lediga-jobb` now shows the last application day too. The two lists also share their orders (`PublicJobAdListOrders`), the row component and the form. The wire, the page's content and the read are unchanged. ADR 0166's trigger 21 still names the seven.
 
 ADR 0186 remains **Accepted**.
+
+## Amendment 2026-12-25 (#2279, ADR 0032) — A4: `/jobb` drops an ad after its last application day too
+
+`/jobb`'s gate is now `JobAdOpenness.IsOpen(now)`: Active, and the last application day not passed. It is still its own gate and not `JobAdPublication.IsListed`, so ruling D4 stands. Of the two classes by which the `/jobb` junior set could exceed `/junior`'s, one remains: an ad that is not from Platsbanken.
+
+ADR 0186 remains **Accepted**.

@@ -1,4 +1,5 @@
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Api.IntegrationTests.Sessions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Junior;
 using Jobbliggaren.Application.JobAds.Publication;
@@ -15,8 +16,7 @@ namespace Jobbliggaren.Api.IntegrationTests.JobAds;
 /// <summary>
 /// #2297 — the shared filter's SQL under its lifecycle gate. Each expectation is the query written out by hand, with the
 /// composition's own local names, so the comparison is byte for byte and never checks the composition against itself.
-/// The Active gate's cases were pinned on the composition as it stood before the gate became a parameter, so they
-/// prove that /jobb's statements did not move.
+/// The open gate is /jobb's (#2279): Active, and the last application day not passed.
 /// </summary>
 /// <remarks>
 /// The text arms are pinned elsewhere, by shape: <c>ListJobAdsExcludedTermsTests</c> holds the one status predicate and
@@ -39,110 +39,110 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task Active_NoAxis_ComposesTheGateAlone()
+    public async Task Open_NoAxis_ComposesTheGateAlone()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var actual = await ActiveAsync(scope, Criteria());
+        var actual = await OpenAsync(scope, Criteria());
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_AKommunAlone_ComposesOneInOnTheKommunColumn()
+    public async Task Open_AKommunAlone_ComposesOneInOnTheKommunColumn()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IReadOnlyList<string> municipalityValues = [Stockholm];
 
-        var actual = await ActiveAsync(scope, Criteria(municipality: municipalityValues));
+        var actual = await OpenAsync(scope, Criteria(municipality: municipalityValues));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => municipalityValues.Contains(j.MunicipalityConceptId))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_ALanAlone_ComposesOneInOnTheLanColumn()
+    public async Task Open_ALanAlone_ComposesOneInOnTheLanColumn()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IReadOnlyList<string> regionValues = [StockholmsLan];
 
-        var actual = await ActiveAsync(scope, Criteria(region: regionValues));
+        var actual = await OpenAsync(scope, Criteria(region: regionValues));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => regionValues.Contains(j.RegionConceptId))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_AKommunAndALan_ComposeTheirUnion()
+    public async Task Open_AKommunAndALan_ComposeTheirUnion()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IReadOnlyList<string> municipalityValues = [Stockholm];
         IReadOnlyList<string> regionValues = [StockholmsLan];
 
-        var actual = await ActiveAsync(scope, Criteria(municipality: municipalityValues, region: regionValues));
+        var actual = await OpenAsync(scope, Criteria(municipality: municipalityValues, region: regionValues));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => municipalityValues.Contains(j.MunicipalityConceptId) || regionValues.Contains(j.RegionConceptId))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_DistansAlone_ComposesTheRemoteColumn()
+    public async Task Open_DistansAlone_ComposesTheRemoteColumn()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-        var actual = await ActiveAsync(scope, Criteria(remote: true));
+        var actual = await OpenAsync(scope, Criteria(remote: true));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => j.Remote)
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_DistansAndAKommun_ComposeTheirUnion()
+    public async Task Open_DistansAndAKommun_ComposeTheirUnion()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IReadOnlyList<string> municipalityValues = [Stockholm];
 
-        var actual = await ActiveAsync(scope, Criteria(municipality: municipalityValues, remote: true));
+        var actual = await OpenAsync(scope, Criteria(municipality: municipalityValues, remote: true));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => j.Remote || municipalityValues.Contains(j.MunicipalityConceptId))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_DistansAndALan_ComposeTheirUnion()
+    public async Task Open_DistansAndALan_ComposeTheirUnion()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         IReadOnlyList<string> regionValues = [StockholmsLan];
 
-        var actual = await ActiveAsync(scope, Criteria(region: regionValues, remote: true));
+        var actual = await OpenAsync(scope, Criteria(region: regionValues, remote: true));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => j.Remote || regionValues.Contains(j.RegionConceptId))
             .ToQueryString());
     }
 
     [Fact]
-    public async Task Active_EveryAxisAndTheJuniorMembership_ComposeInTheirOrder()
+    public async Task Open_EveryAxisAndTheJuniorMembership_ComposeInTheirOrder()
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -154,7 +154,7 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
         IReadOnlyList<string> employerValues = [OrganizationNumber];
         var junior = await MembershipAsync(scope, db);
 
-        var actual = await ActiveAsync(scope, Criteria(
+        var actual = await OpenAsync(scope, Criteria(
             occupationGroup: groupValues,
             municipality: municipalityValues,
             region: regionValues,
@@ -165,7 +165,7 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
             juniorIt: true));
 
         actual.ShouldBe(db.JobAds.AsNoTracking()
-            .Where(j => j.Status == JobAdStatus.Active)
+            .Where(Open(Now))
             .Where(j => groupValues.Contains(j.OccupationGroupConceptId))
             .Where(j => j.Remote
                 || municipalityValues.Contains(j.MunicipalityConceptId)
@@ -351,10 +351,15 @@ public class JobAdLifecycleGateSqlTests(ApiFactory factory)
             EmploymentType: employmentType?.Single(),
             WorktimeExtent: worktimeExtent?.Single()).ToJuniorItCriteria();
 
-    private static async Task<string> ActiveAsync(IServiceScope scope, JobAdFilterCriteria criteria)
+    // Written out, not read from JobAdOpenness, so the comparison is against the predicate and not against itself.
+    private static System.Linq.Expressions.Expression<Func<JobAd, bool>> Open(DateTimeOffset now) =>
+        j => j.Status == JobAdStatus.Active && (j.ExpiresAt == null || j.ExpiresAt >= now);
+
+    private static async Task<string> OpenAsync(IServiceScope scope, JobAdFilterCriteria criteria)
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var resolver = SearchTextResolvers.For(scope, Substitute.For<IOccupationSynonymExpander>());
+        var resolver = SearchTextResolvers.For(
+            scope, Substitute.For<IOccupationSynonymExpander>(), new MutableFakeDateTimeProvider { UtcNow = Now });
         var resolved = await resolver.ResolveAsync(criteria, Ct);
         return JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved).ToQueryString();
     }

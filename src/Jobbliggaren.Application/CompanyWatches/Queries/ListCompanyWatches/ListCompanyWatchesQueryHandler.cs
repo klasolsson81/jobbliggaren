@@ -5,8 +5,10 @@ using Jobbliggaren.Application.CompanyRegister.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Queries;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
 using Mediator;
@@ -41,7 +43,8 @@ public sealed class ListCompanyWatchesQueryHandler(
     IPerUserJobAdSearchQuery perUserSearch,
     IProtectedIdentityTokenizer tokenizer,
     IBrandGroupProvider brandGroups,
-    ICompanyRegisterNameReader registerNames)
+    ICompanyRegisterNameReader registerNames,
+    IDateTimeProvider clock)
     : IQueryHandler<ListCompanyWatchesQuery, IReadOnlyList<CompanyWatchDto>>
 {
     /// <summary>
@@ -210,18 +213,17 @@ public sealed class ListCompanyWatchesQueryHandler(
             : await registerNames.GetNamesByOrganizationNumbersAsync(
                 missingRegisterOrgNrs, cancellationToken);
 
-        // #447 — active-ad count per followed employer. Same org.nr set, PUBLIC job_ads, but keyed on
-        // status='Active' — which is the WHOLE exclusion (JobAd has no soft-delete axis and no query
-        // filter, #821; there is no ADR 0048 soft-delete filter here to credit — #864 B4 truth-sync).
-        // Repo-wide translation form j.Status == JobAdStatus.Active, value-converted
-        // to `status = 'Active'`). GROUP BY the organization_number column server-side.
+        // #447 — active-ad count per followed employer. Same org.nr set, PUBLIC job_ads, but gated on
+        // JobAdOpenness (#2279: Active, last application day not passed — the predicate the linked
+        // /jobb?employer= lists by), which is the WHOLE exclusion (JobAd has no soft-delete axis and no
+        // query filter, #821). GROUP BY the organization_number column server-side.
         // Bounded to the handful of watched org.nrs. Postgres
         // translates this GROUP BY, so the count is proven by the
         // Testcontainers integration test (InMemory hides both).
         var activeAdCountByOrgNr = (await db.JobAds
                 .AsNoTracking()
-                .Where(j => orgNrs.Contains(j.OrganizationNumber)
-                            && j.Status == JobAdStatus.Active)
+                .Where(j => orgNrs.Contains(j.OrganizationNumber))
+                .Where(JobAdOpenness.IsOpen(clock.UtcNow))
                 .GroupBy(j => j.OrganizationNumber)
                 .Select(g => new { OrgNr = g.Key, Count = g.Count() })
                 .ToListAsync(cancellationToken))

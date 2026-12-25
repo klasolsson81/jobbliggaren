@@ -98,8 +98,8 @@ internal static class OpenXmlCvRenderer
     ///
     /// <para>It is also where the INSTRUMENT gets measured rather than the parser.
     /// <c>LayoutChainRunner.Decide</c> reads entry COUNTS, so this row prints
-    /// <c>PromotedFaithful</c>; <c>MarkerTrace</c> reads structure, so every marker prints
-    /// <c>RetainedButOrphaned</c>. It is the first row where the two verdicts disagree in the
+    /// <c>PromotedFaithful</c>; <c>MarkerTrace</c> reads structure, so every marker whose
+    /// employer no vocabulary knows prints <c>RetainedButOrphaned</c> (every marker did before #2420). It is the first row where the two verdicts disagree in the
     /// direction "the numbers are right and the content is wrong".</para></summary>
     internal static byte[] CompanyFirstHeaderWithBlanks(CvModel m) =>
         Build(m, new GridCoordinate(

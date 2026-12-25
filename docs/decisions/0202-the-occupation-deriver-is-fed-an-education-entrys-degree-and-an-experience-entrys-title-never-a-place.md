@@ -2,7 +2,7 @@
 
 **Status:** Accepted · **Date:** 2026-12-15 · **Deciders:** `senior-cto-advisor` (the variant, the form of the boundary key, the routing; `docs/reviews/2026-12-15-2418-cto.md`), `dotnet-architect` (where the policy lives, the pins; `docs/reviews/2026-12-15-2418-precode-dotnet-architect.md`). Klas Olsson: nothing was put to him for this change (senior-cto-advisor, point 3), and his two open G0 questions stay ADR 0197's.
 **Amends:** nothing in substance. ADR 0079 (Fork C), ADR 0197 (the occupation boundary, G0 and *Run gates*) and ADR 0201 (*What survives this ADR*) each get a dated amendment section for what this one changes in them.
-**Amended:** 2026-12-24 (#2365): a title or a degree over 200 characters is not read, by the dated section at the end.
+**Amended:** 2026-12-24 (#2365): a title or a degree over 200 characters is not read. 2026-12-25 (#2420): published cost (a) is closed where the vocabulary knows the employer. Both by the dated sections at the end.
 **Related:** [#2418](https://github.com/klasolsson81/jobbliggaren/issues/2418) · [#2420](https://github.com/klasolsson81/jobbliggaren/issues/2420) (the segmenter swap, residual (a) below) · #2367 (ADR 0201) · #2365 · #2417 · #2213 · #1060 β-1 · #2353 D8 · ADR 0040 · ADR 0074 · ADR 0079 · ADR 0180 · ADR 0193 D5 · ADR 0197 · ADR 0201 · AGENTS.md §5 · CLAUDE.md §9.6
 **Measured against:** base `d0c4e04de` (`origin/main`, the head bound of ADR 0201 is in), taxonomy version 30, a Testcontainers Postgres 18 seeded by `TaxonomySnapshotSeeder`, and the branch's working tree before its first commit, so no head commit is named. All readings are of 2026-12-15, and every CV, employer, school, role and degree in them is invented.
 
@@ -260,6 +260,15 @@ How a replay line is read across this change is ADR 0197's Amendment 2026-12-15 
 **What was compared.** 12 432 titles, every name and job title of the taxonomy among them: none is over the limit, and none gets another proposal. In the layout corpus (43 cases, 315 titles) none is over it. Of the 270 generated CVs, 30 have one, and they are the 30 that are built to be hostile.
 
 **The boundary.** The fixture of D3 has a title and a degree on each side of the limit, and the source-policy digest has moved. That declares the occupation boundary (ADR 0197). ADR 0197's own bound, that a listed name is looked for in the first 200 characters of a title, is taken out of the code, because no title is longer any more. The one caller outside the policy, the derivation from the latest role of a saved CV (`DeriveOccupationCodesQuery`), takes at most 100 characters.
+
+## Amendment 2026-12-25 (#2420) — published cost (a) is closed where the vocabulary knows the employer
+
+The segmenter now reads "Exempel AB, Receptionist" with the role as the title (ADR 0193, Amendment 2026-12-25). The first field must be an organisation and nothing else, which is narrower than the mirror of `IsRoleOrgLine` that cost (a) described: the bare mirror also takes "Montör vid Exempel AB - Butik Syd", whose title already holds the role.
+
+- **Measured.** A DOCX with "Exempel Frisör & Skönhet AB, Receptionist, 2019-2024" proposes the receptionist's group with five years and never the hairdresser's, and so does the same job on three lines (`OccupationDerivationSourcesIntegrationTests`). In `docx-company-first-header`, five of the eight markers now stand in their own field: three of the five employers and two of the three schools. The proposals of that arm (P1 to P3 above) were not measured again.
+- **What is left of (a)** is in that amendment's list. What reads worse than before is a role glued to its employer with no separator ("Säljare Exempel AB - Butik Syd") and a role that opens with the word "AB" ("AB montör, Exempel Cars").
+- **Cost (b) stands:** a line whose employer no vocabulary knows is not guessed.
+- **The policy is unchanged.** It is still fed Title and Degree only, its digest has not moved, and no occupation boundary is declared (ADR 0197).
 
 ## References
 

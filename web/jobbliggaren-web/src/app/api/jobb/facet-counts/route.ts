@@ -54,6 +54,8 @@ export async function GET(request: NextRequest) {
     remote: params.get("remote") === "true",
     // #2261 — only "true" is on, as for remote.
     junior: params.get("junior") === "true",
+    // #2073 — the backend checks the ten-digit form.
+    employer: params.getAll("employer"),
     q: params.get("q") ?? undefined,
   });
 

@@ -377,5 +377,5 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
     private static T Pick<T>(IReadOnlyList<T> items, Random rng) => items[rng.Next(items.Count)];
 
     private static ParsedExperience Entry(string? title, string? organization, string? period, string rawText) =>
-        new(title, organization, period, rawText, EntryDescription.Text(rawText, organization));
+        new(title, organization, period, rawText, EntryDescription.Text(rawText, title, organization));
 }

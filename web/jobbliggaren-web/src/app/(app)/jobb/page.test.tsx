@@ -369,6 +369,27 @@ describe("/jobb — a planted commit flag reaches nothing", () => {
   });
 });
 
+// The hero field writes the whole URL on every word, so it must be told each toggle or it switches it back.
+describe("/jobb — the view toggles", () => {
+  it("hands all four to the hero field", async () => {
+    ads = [];
+    heroSearchProps = null;
+    await renderPage({
+      matchning: "off",
+      relaterade: "on",
+      doljAnsokta: "on",
+      baraMatchade: "on",
+    });
+
+    expect(heroSearchProps).toMatchObject({
+      matchningOff: true,
+      includeRelated: true,
+      hideApplied: true,
+      onlyMatched: true,
+    });
+  });
+});
+
 // #2366 — the page parses the set-aside chips once, normalised, and hands the same value to the
 // results, the chip panel and the filter pills.
 describe("/jobb — set-aside chips", () => {

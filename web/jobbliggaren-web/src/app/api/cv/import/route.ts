@@ -37,22 +37,24 @@ const MAX_BODY_BYTES = MAX_UPLOAD_BYTES + 1024 * 1024;
 // typar inte fältet ännu → en explicit intersektion (ingen `any`).
 type StreamingRequestInit = RequestInit & { duplex: "half" };
 
-/**
- * Copyn för de nekanden användaren kan göra något åt. Backend sätter koden i
- * ProblemDetails `title` (`ImportResumeCommandHandler`, `CvSize`).
- */
-async function refusalCopyKey(
-  response: Response
-): Promise<"pdfTooDemanding" | "docxTooDemanding" | "tooLong" | "unreadable"> {
-  let code: unknown;
+/** Felkoden, som backend sätter i ProblemDetails `title`. Inget annat i kroppen läses. */
+async function refusalCode(response: Response): Promise<unknown> {
   try {
     const problem: unknown = await response.json();
-    if (typeof problem === "object" && problem !== null && "title" in problem) {
-      code = problem.title;
-    }
+    return typeof problem === "object" && problem !== null && "title" in problem
+      ? problem.title
+      : undefined;
   } catch {
-    return "unreadable";
+    return undefined;
   }
+}
+
+/**
+ * Copyn för de nekanden användaren kan göra något åt (`ImportResumeCommandHandler`, `CvSize`).
+ */
+function refusalCopyKey(
+  code: unknown
+): "pdfTooDemanding" | "docxTooDemanding" | "tooLong" | "unreadable" {
   if (code === "Resume.PdfTooDemanding") return "pdfTooDemanding";
   if (code === "Resume.DocxTooDemanding") return "docxTooDemanding";
   if (code === "Resume.TooLong") return "tooLong";
@@ -142,6 +144,13 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 413 }
     );
   }
+  if (
+    backendRes.status === 503 &&
+    (await refusalCode(backendRes)) === "Resume.ServerBusy"
+  ) {
+    // Taket för hela servern (`CvImportCeiling`): nekad innan filen lästes.
+    return NextResponse.json({ error: t("serverBusy") }, { status: 503 });
+  }
   if (backendRes.status >= 500) {
     // Felet är vårt. Användaren ska inte leta efter det i sin fil.
     return NextResponse.json({ error: t("serverError") }, { status: 502 });
@@ -150,7 +159,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     // 400/415/… — backend-body EKAS ALDRIG (PII-disciplin). Copyn är vår egen; bara
     // felkoden läses, och bara de koder vi har copy för.
     return NextResponse.json(
-      { error: t(await refusalCopyKey(backendRes)) },
+      { error: t(refusalCopyKey(await refusalCode(backendRes))) },
       { status: 400 }
     );
   }

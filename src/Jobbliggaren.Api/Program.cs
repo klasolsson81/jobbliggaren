@@ -34,6 +34,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 // An app-wide request-body ceiling, below the framework's implicit default.
 builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16L * 1024 * 1024);
+builder.WebHost.HoldLittleOfAnUnreadBody();
 
 // BEFORE ADDING AddRequestTimeouts/UseRequestTimeouts, read RecruiterErasureMatchQuery's
 // CommandTimeoutSeconds. The Art. 17 erasure dry run runs under a reviewed command ceiling of

@@ -141,4 +141,22 @@ public class GetFacetCountsQueryHandlerTests
 
         result.ShouldBeSameAs(counts);
     }
+
+    // #2073 — the employer filter is context like the others. The personnummer-shaped value goes through too: the
+    // list searches it, so a count that dropped it would count every employer.
+    [Fact]
+    public async Task Handle_ThreadsEmployersToThePortUnchanged_AndNullIsEmpty()
+    {
+        var captured = new List<JobAdFilterCriteria>();
+        _search.FacetCountsAsync(Arg.Do<JobAdFilterCriteria>(captured.Add), Arg.Any<FacetDimension>(), Arg.Any<CancellationToken>())
+            .Returns(EmptyCounts());
+        var handler = new GetFacetCountsQueryHandler(_search);
+
+        await handler.Handle(
+            new GetFacetCountsQuery(FacetDimension.Municipality, Employer: ["5566010101", "8112189876"]),
+            TestContext.Current.CancellationToken);
+        await handler.Handle(new GetFacetCountsQuery(FacetDimension.Municipality), TestContext.Current.CancellationToken);
+
+        captured.Select(c => c.Employer).ShouldBe([["5566010101", "8112189876"], []]);
+    }
 }

@@ -101,7 +101,7 @@ internal static class CvImprovementFixtures
         IReadOnlyList<string>? bullets = null)
     {
         var raw = rawText ?? BuildEntryRawText(title, organization, period, bullets);
-        return new(title, organization, period, raw, EntryDescription.Text(raw, organization));
+        return new(title, organization, period, raw, EntryDescription.Text(raw, title, organization));
     }
 
     // The realistic entry shape HeadingDrivenResumeSegmenter emits (parity CvReviewFixtures,

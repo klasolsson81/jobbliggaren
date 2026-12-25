@@ -80,6 +80,36 @@ public sealed class CvFileReaderTests : IDisposable
             async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
     }
 
+    [Theory]
+    [InlineData("reader.dll")]
+    [InlineData("reader.runtimeconfig.json")]
+    [InlineData("reader.deps.json")]
+    [InlineData("Some.Library.dll")]
+    [InlineData("dotnet")]
+    public void EnsureReaderIsDeployed_WithoutAFileTheReaderNeeds_StopsTheHost(string missing)
+    {
+        var folder = Directory.CreateTempSubdirectory("jbl-reader-");
+        try
+        {
+            foreach (var name in new[] { "reader.dll", "reader.runtimeconfig.json", "Some.Library.dll", "dotnet" })
+                File.WriteAllText(Path.Combine(folder.FullName, name), string.Empty);
+            File.WriteAllText(Path.Combine(folder.FullName, "reader.deps.json"), """
+                {"targets":{"net":{"reader/1.0":{},"Some.Library/2.0":{"runtime":{"lib/net8.0/Some.Library.dll":{}}}}}}
+                """);
+
+            void Check() => CvFileReader.EnsureReaderIsDeployed(
+                Path.Combine(folder.FullName, "reader.dll"), Path.Combine(folder.FullName, "dotnet"));
+
+            Check();
+            File.Delete(Path.Combine(folder.FullName, missing));
+            Should.Throw<InvalidOperationException>(Check).Message.ShouldContain(missing);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ReadAsync_WhenTheCallerGivesUp_IsCancelledAndNotRefused()
     {

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Jobbliggaren.Application.Resumes.Abstractions;
 
@@ -24,6 +25,7 @@ public static class PdfReaderProcess
             ranOutOfMemory |= thrown.Exception is OutOfMemoryException;
 
         OfferToBeKilledFirst();
+        EndWithoutTheHost();
 
         try
         {
@@ -56,6 +58,16 @@ public static class PdfReaderProcess
             return OutOfMemoryExitCode;
         }
     }
+
+    // The host ends the reader at the deadline. This is for a host that is gone by then.
+    private static void EndWithoutTheHost() =>
+        new Thread(() =>
+        {
+            Thread.Sleep(PdfReaderLimits.Deadline + TimeSpan.FromSeconds(5));
+            using var self = Process.GetCurrentProcess();
+            self.Kill();
+        })
+        { IsBackground = true }.Start();
 
     // The reader shares its container's memory limit with the host that started it. If the kernel has to
     // choose, it is the reader that goes. A process may always raise its own score.

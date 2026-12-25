@@ -141,6 +141,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       { status: 413 }
     );
   }
+  if (backendRes.status >= 500) {
+    // Felet är vårt. Användaren ska inte leta efter det i sin fil.
+    return NextResponse.json({ error: t("serverError") }, { status: 502 });
+  }
   if (!backendRes.ok) {
     // 400/415/… — backend-body EKAS ALDRIG (PII-disciplin). Copyn är vår egen; bara
     // felkoden läses, och bara de koder vi har copy för.

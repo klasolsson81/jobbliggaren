@@ -393,6 +393,9 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         await OpenedNoneOfAsync(locked.Id);
     }
 
+    // #2538: a PDF is read in a process of its own, so an ordinary file needs time for that to start.
+    private static readonly TimeSpan LongerThanAFileTakes = TimeSpan.FromSeconds(10);
+
     // The actor is the clock: the per-file limit fires while the extractor is still reading, and the
     // extractor surfaces that as a cancellation (ICvFileReader).
     [Fact]
@@ -404,7 +407,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         await _lab.ImportAsync(slow, CvImportReplayLab.CvWithoutSkills, Ct);
 
         await using var replay = Replay(services => services
-            .WithPerFileLimit(TimeSpan.FromSeconds(2))
+            .WithPerFileLimit(LongerThanAFileTakes)
             .Decorate<ICvFileReader>((inner, _) => new ReaderOn(
                 inner,
                 CvImportReplayLab.CvWithoutSkills,
@@ -437,7 +440,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         bool? callbackRanInATask = null;
 
         await using var replay = Replay(services => services
-            .WithPerFileLimit(TimeSpan.FromSeconds(2))
+            .WithPerFileLimit(LongerThanAFileTakes)
             .Decorate<ICvFileReader>((inner, _) => new ReaderOn(
                 inner,
                 CvImportReplayLab.CvWithoutSkills,

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Microsoft.Extensions.Logging;
@@ -33,14 +34,42 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
     internal CvFileReader(ILogger<CvFileReader> logger, TimeSpan deadline, string? readerPath = null)
         : this(logger) => (_deadline, _readerPath) = (deadline, readerPath ?? ReaderPath);
 
-    /// <summary>Called when a host registers the reader, so a build without it stops at start.</summary>
-    internal static void EnsureReaderIsDeployed()
+    /// <summary>
+    /// Called when a host registers the reader, so a build that cannot start it stops there and not at the
+    /// first PDF. It asks for what the runtime asks for: the reader, its two manifests and every assembly the
+    /// dependency manifest names.
+    /// </summary>
+    internal static void EnsureReaderIsDeployed() => EnsureReaderIsDeployed(ReaderPath, DotnetPath());
+
+    internal static void EnsureReaderIsDeployed(string readerPath, string dotnetPath)
     {
-        if (!File.Exists(ReaderPath))
+        var dependencies = Path.ChangeExtension(readerPath, ".deps.json");
+        string[] needed = [dotnetPath, readerPath, Path.ChangeExtension(readerPath, ".runtimeconfig.json"), dependencies];
+        var folder = Path.GetDirectoryName(readerPath)!;
+
+        var missing = needed.Where(path => !File.Exists(path)).ToList();
+        if (missing.Count == 0)
+            missing = [.. AssembliesIn(dependencies).Where(name => !File.Exists(Path.Combine(folder, name)))];
+
+        if (missing.Count > 0)
         {
             throw new InvalidOperationException(
-                $"{ReaderAssembly} is missing beside the application. The host has to reference the Jobbliggaren.PdfReader project.");
+                $"The PDF reader cannot start. Missing: {string.Join(", ", missing)}. The host has to reference the Jobbliggaren.PdfReader project.");
         }
+    }
+
+    // The manifest names a package's assembly by its place in the package; a build puts it beside the application.
+    private static List<string> AssembliesIn(string dependencies)
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(dependencies));
+        return
+        [
+            .. manifest.RootElement.GetProperty("targets").EnumerateObject()
+                .SelectMany(target => target.Value.EnumerateObject())
+                .Where(library => library.Value.TryGetProperty("runtime", out _))
+                .SelectMany(library => library.Value.GetProperty("runtime").EnumerateObject())
+                .Select(assembly => Path.GetFileName(assembly.Name)),
+        ];
     }
 
     private static string ReaderPath => Path.Combine(AppContext.BaseDirectory, ReaderAssembly);

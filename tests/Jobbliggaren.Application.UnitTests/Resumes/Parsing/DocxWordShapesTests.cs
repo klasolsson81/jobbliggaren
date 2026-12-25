@@ -57,6 +57,8 @@ public class DocxWordShapesTests
                 Kept("070")),
         ["deleted mark, then a deleted text box before digits"] =
             MarkedPara(DeletedMark, Kept("8112")) + Para(Kept("18-9876"), Del(TextBoxRun(Para(Kept("x")))), Kept("070-1")),
+        ["half the number in each branch, then deleted text before a digit"] =
+            Para(Alternate(Kept("811218"), Kept("-9876")), Del(Kept("1")), Kept("5")),
     };
 
     public static TheoryData<string> FormsFlaggedBefore() => [.. FlaggedBefore.Keys];
@@ -100,6 +102,7 @@ public class DocxWordShapesTests
         { "blank text, then text", Alternate(Kept(" "), Kept("Kontakt")), "Anna Kontakt B" },
         { "an empty text box, then text", Alternate(TextBoxRun("<w:p></w:p>"), Kept("Kontakt")), "Anna Kontakt B" },
         { "a block inside a block", Alternate(Kept("Kon") + Alternate(Kept("takt"), Kept("takt")), Kept("Kontakt")), "Anna Kontakt B" },
+        { "a block that holds only a block", Alternate(Alternate(Kept("Kontakt"), Kept("Annat")), Kept("Annat")), "Anna Kontakt B" },
         { "a block inside the fallback", Alternate(Picture, Kept("Kon") + Alternate(Picture, Kept("takt"))), "Anna Kontakt B" },
     };
 
@@ -173,6 +176,8 @@ public class DocxWordShapesTests
         { "before an empty paragraph with an end tag", Ins(Kept(Pnr)) + "<w:p></w:p>" + Para(Kept("070")), "811218-9876\n\n070" },
         { "in a content control", "<w:sdt><w:sdtContent>" + Ins(Kept(Pnr)) + "</w:sdtContent></w:sdt>" + Para(Kept("070")), "811218-9876\n070" },
         { "in a table cell", "<w:tbl><w:tr><w:tc>" + Ins(Kept(Pnr)) + "</w:tc><w:tc>" + Ins(Kept("070")) + "</w:tc></w:tr></w:tbl>",
+            "811218-9876\n070" },
+        { "last in a table, before more of it", "<w:tbl><w:tr><w:tc>" + Ins(Kept(Pnr)) + "</w:tc></w:tr></w:tbl>" + Ins(Kept("070")),
             "811218-9876\n070" },
         { "before a table", Ins(Kept(Pnr)) + "<w:tbl><w:tr><w:tc>" + Ins(Kept("070")) + "</w:tc></w:tr></w:tbl>", "811218-9876\n070" },
         { "before a block whose choice is an empty paragraph", Ins(Kept(Pnr)) + Alternate("<w:p></w:p>", Para(Kept("070"))),

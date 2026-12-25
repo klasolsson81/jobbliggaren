@@ -111,8 +111,8 @@ public class DocxTextOutsideRunsTests
     [Fact]
     public void Extract_DocxHeaderThatStopsInsideADrawingsText_IsNotJoinedToTheNextPart()
     {
-        var result = Extract(Body, ("document", Relationships + "header", "<w:p><a:p><a:r><a:t>811218-<"),
-            ("document", Relationships + "footer", "<w:p><a:t>9876</a:t></w:p>"));
+        var result = Extract(Body, ("document", Relationships + "header", "<w:p><a:p><a:r><a:t>811218-</a:t></a:r><"),
+            ("document", Relationships + "footer", "<a:t>9876</a:t>"));
 
         FlagCount(result).ShouldBe(0);
     }
@@ -131,7 +131,7 @@ public class DocxTextOutsideRunsTests
     private const string Hyphen = "<w:r><w:noBreakHyphen/></w:r>";
 
     public static TheoryData<string> TooLongForms() =>
-        ["one text", "a header", "a drawing", "a drawing's lines", "alternative text", "a deletion", "hyphens before the number", "a skipped branch, then a tracked change", "a skipped branch, then blank lines"];
+        ["one text", "a header", "a drawing", "a drawing's lines", "alternative text", "a deletion", "two readings of a line", "hyphens before the number", "a skipped branch, then a tracked change", "a skipped branch, then blank lines"];
 
     [Theory]
     [MemberData(nameof(TooLongForms))]
@@ -149,6 +149,8 @@ public class DocxTextOutsideRunsTests
                 Paragraphs(new string('a', 600_000), new string('b', 600_000)))),
             "alternative text" => Extract(Para("<w:r><w:drawing><wp:docPr descr=\"" + new string('a', 1_000_001) + "\"/></w:drawing></w:r>")),
             "a deletion" => Extract(Para(Del(DelText(new string('x', 1_000_001))), Kept(Pnr))),
+            "two readings of a line" =>
+                Extract(MarkedPara(DeletedMark, Kept(new string('a', 600_000)), Del(Kept("x")), Ins(Kept("y"))) + Para(Kept(Pnr))),
             "hyphens before the number" =>
                 Extract(Para(Kept(new string('a', 999_980)), string.Concat(Enumerable.Repeat(Hyphen, 20)), Kept(Pnr))),
             "a skipped branch, then a tracked change" =>

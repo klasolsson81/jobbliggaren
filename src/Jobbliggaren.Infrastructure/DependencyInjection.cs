@@ -1127,6 +1127,10 @@ public static class DependencyInjection
             Jobbliggaren.Application.JobAds.Abstractions.IJuniorItJobAdQuery,
             JobAds.JuniorItJobAdQuery>();
 
+        // The rules that read an ad's requirements for the public job page (ADR 0213), loaded once at host build, so a
+        // malformed file stops the host.
+        services.AddSingleton(JobAds.Requirements.JobAdRequirementRuleSetLoader.Load());
+
         // Reads the stored organisation number for a set of ads on the server, so following a
         // company from a job card never sends the raw number to the client (ADR 0087 D8(c)).
         services.AddScoped<

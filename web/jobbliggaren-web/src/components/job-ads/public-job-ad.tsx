@@ -14,6 +14,7 @@ import { formatAdDescription } from "./format-ad-description";
 import { JobAdDetailMeta } from "./job-ad-detail-meta";
 import { JobAdSourceLink } from "./job-ad-source-link";
 import { PublicJobAdList } from "./public-job-ad-list";
+import { PublicJobAdRequirements } from "./public-job-ad-requirements";
 import { ShareJobAd } from "./share-job-ad";
 import { StripBounceMarker } from "./strip-bounce-marker";
 import { useShareJobAdLabels } from "./use-share-job-ad-labels";
@@ -35,6 +36,9 @@ const RELATED_TITLE_ID = "jp-related-title";
  * in every locale, so its value carries `lang="sv"` (WCAG 3.1.2). The `JobPosting` data block (`buildJobPosting`)
  * asserts nothing this row and the rest of the page do not show, and is absent when the ad is not complete enough for
  * it; the page stays indexable either way. It never carries the group.
+ *
+ * The card's body opens with the ad's own sentences about requirements and merits, when the reader found any (ADR 0213),
+ * and then the whole text. The `JobPosting` and the metadata never read those quotes.
  *
  * The page is where a shared link lands, for a visitor who is not signed in (ADR 0183). The head ends with the one primary
  * action, so a visitor from a search result or a shared link sees where to apply without scrolling. With the employer's
@@ -145,6 +149,8 @@ export function PublicJobAd({
         </header>
 
         <div className="jp-modal__body">
+          <PublicJobAdRequirements quotes={jobAd.requirementQuotes} />
+
           <section aria-labelledby="jp-ad-description-title">
             <div id="jp-ad-description-title" className="jp-eyebrow mb-2">
               {tUi("detail.description")}

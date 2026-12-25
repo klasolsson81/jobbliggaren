@@ -446,3 +446,22 @@ D1–D9 and the earlier amendments stand and nothing above is rewritten. The leg
 No log line carries the link.
 
 ADR 0160 remains **Accepted**.
+
+## Amendment 2026-12-25 (#2484, ADR 0213) — D4's member set grows from 16 to 17: the ad's own requirements and merits, as quotes, through one gate
+
+D1–D9 and the earlier amendments stand and nothing above is rewritten. The decision and its measurements are in ADR 0213; this records what the PR settles in D4.
+
+**1. D4's member set grows from 16 to 17.** `PublicJobAdDto` gains `RequirementQuotes`, nullable, last: two lists of strings, `Required` and `Merits`, and null when there is nothing to show. `PublicJobAdDtoContractTests` and the wire pin in `PublicJobAdEndpointTests` are updated to the 17-member set, and both pin the nested member to exactly the two lists. D4's "never carried" and "left out on purpose" lists are unchanged.
+
+**2. Why this is not the extracted terms D4 never carries.** `ExtractedTerms` are taxonomy labels the matching reader assigns to an ad: our words, derived, stored on the row. A quote is a piece of `Description`, which the DTO already carries, found by another reader (`JobAdRequirementReader`), computed per request and stored nowhere. The member adds no value the same answer does not already hold.
+
+**3. Why the gate is not the public-only redaction D4 refuses.** D4 says a public-only redaction at read time would be a second normaliser on one read path. `PublicRequirementQuotes` is not one, for the reasons the 2026-10-25 amendment gives for `PublicApplicationLink`:
+- it never rewrites a value: a quote is given whole, character for character as it stands in `Description`, or it is left out;
+- it reuses the import's two recognisers (`RecruiterContactRedactor`, `PersonnummerScanner`) and adds no rule of its own beyond recognising what the import's scrub left behind, its marker and the asterisks of a masked identity number;
+- `Description` itself is served exactly as before.
+
+**4. Only through the gate, only on the 200.** `GetPublicJobAdQueryHandler` asks the gate after the second `Classify` has returned Listed, with the description and the occupation group of the row it serves. The gate answers null for the three groups in `OccupationGroupsWithoutPublicFilter` and for an ad with no group. A fault in reading the quotes gives null and a log line with the ad's id and the kind of fault; no log line carries a quote. `JobAdPublicSurfaceGuardTests` pins that the handler reaches the reader through the gate alone.
+
+**5. The ADR 0166 D10 reading.** `security-auditor` read the plan on 2026-12-24: no trigger fires, because every value comes from the read the page already makes and the page states nothing that `Description` does not; ADR 0166 is not amended and no DPIA addendum is written. Her conditions V1–V7, the residual risk and Klas's answer are in ADR 0213 D8. Putting the quotes into the `JobPosting` block would fire trigger 7 and is not done (ADR 0171 D4 is unchanged).
+
+ADR 0160 remains **Accepted**.

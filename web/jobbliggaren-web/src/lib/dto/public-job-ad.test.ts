@@ -18,13 +18,14 @@ const WIRE = {
   employmentTypeConceptId: "e1",
   worktimeExtentConceptId: "w1",
   applicationUrl: "https://jobb.example.se/ansok/1",
+  requirementQuotes: { required: ["Du har svensk legitimation."], merits: ["Körkort är meriterande."] },
 };
 
 describe("publicJobAdDtoSchema", () => {
-  it("reads the thirteen members the page uses and strips the rest of the wire (the three unread concept ids among them)", () => {
+  it("reads the fourteen members the page uses and strips the rest of the wire (the three unread concept ids among them)", () => {
     const parsed = publicJobAdDtoSchema.parse(WIRE);
 
-    expect(Object.keys(WIRE)).toHaveLength(16);
+    expect(Object.keys(WIRE)).toHaveLength(17);
     expect(Object.keys(parsed).sort()).toEqual(
       [
         "companyName",
@@ -40,6 +41,7 @@ describe("publicJobAdDtoSchema", () => {
         "occupationGroupName",
         "employmentTypeConceptId",
         "worktimeExtentConceptId",
+        "requirementQuotes",
       ].sort()
     );
     for (const unread of ["occupationGroupConceptId", "municipalityConceptId", "regionConceptId"]) {
@@ -84,6 +86,37 @@ describe("publicJobAdDtoSchema", () => {
     const parsed = publicJobAdDtoSchema.parse(withoutGroupName);
 
     expect(parsed.occupationGroupName).toBeUndefined();
+  });
+
+  it("reads the requirement quotes as the wire sends them: both lists, one empty list, or null", () => {
+    expect(publicJobAdDtoSchema.parse(WIRE).requirementQuotes).toEqual(WIRE.requirementQuotes);
+    const oneList = { required: ["Du har svensk legitimation."], merits: [] };
+    expect(publicJobAdDtoSchema.parse({ ...WIRE, requirementQuotes: oneList }).requirementQuotes).toEqual(oneList);
+    expect(publicJobAdDtoSchema.parse({ ...WIRE, requirementQuotes: null }).requirementQuotes).toBeNull();
+  });
+
+  it("parses an older API's wire without the requirement quotes, which then read as no quotes", () => {
+    const { requirementQuotes: _omitted, ...olderWire } = WIRE;
+
+    expect(publicJobAdDtoSchema.parse(olderWire).requirementQuotes ?? null).toBeNull();
+  });
+
+  it.each([
+    ["a string", "Du har svensk legitimation."],
+    ["one bare list", ["Du har svensk legitimation."]],
+    ["a missing list", { required: ["Du har svensk legitimation."] }],
+    ["a null list", { required: ["Du har svensk legitimation."], merits: null }],
+    ["a quote that is not a string", { required: ["Du har svensk legitimation.", 7], merits: [] }],
+  ])("reads requirement quotes of another shape (%s) as null, and the rest of the ad as sent", (_label, requirementQuotes) => {
+    const parsed = publicJobAdDtoSchema.parse({ ...WIRE, requirementQuotes });
+
+    expect(parsed).toEqual({ ...publicJobAdDtoSchema.parse(WIRE), requirementQuotes: null });
+  });
+
+  it("strips a member added to the requirement quotes later", () => {
+    const requirementQuotes = { ...WIRE.requirementQuotes, contact: "Anna" };
+
+    expect(publicJobAdDtoSchema.parse({ ...WIRE, requirementQuotes }).requirementQuotes).toEqual(WIRE.requirementQuotes);
   });
 
   it("accepts an ad with no deadline", () => {

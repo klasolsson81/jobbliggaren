@@ -3,11 +3,17 @@ import { isValidId } from "@/lib/validation/guid";
 import { jobAdUrlSchema } from "./job-ads";
 import { readableInstantSchema } from "./_helpers";
 
+const requirementQuotesSchema = z.object({
+  required: z.array(z.string()),
+  merits: z.array(z.string()),
+});
+export type PublicJobAdRequirementQuotes = z.infer<typeof requirementQuotesSchema>;
+
 /**
  * The anonymous public job-ad read (`GET /api/v1/public/job-ads/{id}`, ADR 0160 D4), and nothing more
  * of it than the page renders.
  *
- * The wire carries sixteen members. This schema names the thirteen the page uses and strips the rest, so
+ * The wire carries seventeen members. This schema names the fourteen the page uses and strips the rest, so
  * a field the backend adds later cannot reach the page by accident. Kommun, län and the occupation group
  * are read as their snapshot names only (ADR 0171; a name is null when the snapshot does not know the id),
  * and their concept ids stay unread: nothing on the page renders them. The group's name is read for the
@@ -24,7 +30,11 @@ import { readableInstantSchema } from "./_helpers";
  * `applicationUrl` is the employer's application page as the backend's gate admits it (#2214 PR 1b), under the
  * signed-in detail's rule: http(s) only and never "". It is optional for the same reason as the group's name, the
  * byte-unchanged `job-posting-json-ld.test.ts` fixture, and a wire without it shows no "Ansök".
- * An answer that does not parse is an error, never an empty page (`getPublicJobAd` throws on it).
+ * `requirementQuotes` is the employer's own sentences about requirements and merits (ADR 0213). It is optional for the
+ * same fixture and for a rollout, where the web can be newer than the API; a wire without it means the same as null, no
+ * section. It is also the one member that never fails the page: the quotes only repeat the description below them, so a
+ * value of any other shape reads as null and the ad is shown without the section.
+ * Any other member that does not parse is an error, never an empty page (`getPublicJobAd` answers `unavailable`).
  */
 export const publicJobAdDtoSchema = z.object({
   id: z.string().refine(isValidId),
@@ -44,5 +54,6 @@ export const publicJobAdDtoSchema = z.object({
   occupationGroupName: z.string().nullable().optional(),
   employmentTypeConceptId: z.string().nullable(),
   worktimeExtentConceptId: z.string().nullable(),
+  requirementQuotes: requirementQuotesSchema.nullable().optional().catch(null),
 });
 export type PublicJobAdDto = z.infer<typeof publicJobAdDtoSchema>;

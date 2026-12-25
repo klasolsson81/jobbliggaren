@@ -8,6 +8,12 @@
   "apply": {
     "heading": "Sök jobbet"
   },
+  "requirements": {
+    "heading": "Krav och meriter i annonsen",
+    "intro": "Citat ur annonstexten, utvalda automatiskt. Fler krav kan stå i annonsen, så läs hela texten.",
+    "required": "Krav",
+    "merits": "Meriterande"
+  },
   "recruiterNoticeLink": "Så behandlar vi uppgifter om kontaktpersoner i annonser",
   "share": {
     "heading": "Dela annonsen",

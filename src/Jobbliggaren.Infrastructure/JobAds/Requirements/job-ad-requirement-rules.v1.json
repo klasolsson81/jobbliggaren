@@ -1,0 +1,84 @@
+{
+  "//": "Rules for the quotes the public job page shows as the ad's own requirements and merits (#2484, ADR 0213). Edited only by a reviewed PR; a change to any pattern, word or threshold is a new ruleSetVersion. Every pattern is compiled under the linear-time engine, so no lookaround and no backreference. Patterns ignore case, except bullet, sentenceBoundary and keyValueLine, where a capital letter carries the meaning. required and merit: a sentence or an item is of the kind when a cue matches and no negation does; required is asked first. A heading pattern is matched against the line in lower case, without its bullet and without the characters in headingTrimStart and headingTrimEnd. sectionHeadings, sectionPrefix (on a line of at most maxSectionLength), keyValueLine, a line in capitals and a line led by a symbol outside lineOpeners belong to another section and end a list. contactLine, matched against the line in lower case without its bullet, is a line that points at a person to contact, or holds what the import left in place of a contact detail; it ends a list too, so a list never runs on into the ad's contact block. A description longer than maxDescriptionLength is not read. No text from any real ad is stored here.",
+  "ruleSetVersion": "1.0.0",
+  "minQuoteLength": 8,
+  "maxQuoteLength": 320,
+  "maxQuotesPerKind": 10,
+  "maxBlockItems": 14,
+  "minSpacedItems": 2,
+  "maxHeadingLength": 90,
+  "maxSectionLength": 60,
+  "proseLength": 150,
+  "minCapitalLetters": 4,
+  "maxDescriptionLength": 30000,
+  "required": {
+    "cues": [
+      "\\b(är|som|utgör|ses som|anses som|räknas som|vara) (ett |ett absolut |ett formellt |ett grundläggande |)(skall-?|ska-?|)krav\\b",
+      "\\bkrav(et|en)? (för|på) (tjänsten|rollen|anställningen?|arbetet|befattningen|uppdraget|dig|sökande|den sökande)\\b",
+      "\\b(innebär|ställer|ställs|finns|har vi) (det |vi |)(höga |stora |särskilda |vissa |)krav på\\b",
+      "\\b(ett|absolut|formellt|obligatoriskt|grundläggande) krav\\b",
+      "\\b(skall|ska)-?krav\\b",
+      "\\bobligatoriska? krav\\b",
+      "\\bkrävs\\b",
+      "\\b(tjänsten|rollen|arbetet|jobbet|befattningen|uppdraget|anställningen|vi|arbetsgivaren|yrket|positionen) kräver\\b",
+      "\\bkräver (vi|att du)\\b",
+      "\\b(du|sökande|den sökande) måste\\b",
+      "\\bmåste du\\b",
+      "\\b(är|utgör) en (absolut |grundläggande |)förutsättning\\b",
+      "\\ben förutsättning för (tjänsten|rollen|arbetet|anställningen?|uppdraget)\\b"
+    ],
+    "negations": [
+      "\\b(inget|inte|ej|icke|inga|ingen|utan) (ett |något |några |)(formellt |formella |)(krav|måste)\\b",
+      "\\bkrävs (inte|ej|ingen|inga|inget)\\b",
+      "\\b(inte|ej|ingen|inga|inget)\\b[^.;:!?]{0,60}\\bkrävs\\b",
+      "\\bkräver (inte|ej|ingen|inga|inget)\\b",
+      "\\b(som|vad som|det som|den som) krävs\\b",
+      "\\bkrävs (det |)för att (du ska |)(lyckas|trivas)\\b"
+    ],
+    "headings": [
+      "^(krav|skallkrav|skall-krav|ska-krav|obligatoriska krav|formella krav|grundläggande krav|övriga krav|kvalifikationskrav|kompetenskrav|krav \\(obs, obligatoriska\\)|det här ska du ha \\(skallkrav\\)|krav för (tjänsten|anställningen?|rollen)( är)?|krav på (dig|sökande)|vi kräver( att du)?|ett krav är att du( har)?|följande krav gäller|(det här|detta|följande) (krävs|kräver vi|är krav|är ett krav)( för (tjänsten|rollen|anställningen?|uppdraget))?|för tjänsten krävs( att du( har)?)?|för (tjänsten|anställningen?|rollen) kräver vi( att du( har)?)?)$"
+    ]
+  },
+  "merit": {
+    "cues": [
+      "\\bmeriterande\\b",
+      "\\b(är|ses som|räknas som|som) (en |)(stor |)merit\\b",
+      "\\b(är|vore|ses som) (ett |)(stort |)plus\\b",
+      "\\bett (stort |)plus om\\b",
+      "\\b(är|ses som) (en |)(stor |)fördel\\b",
+      "\\ben fördel om\\b",
+      "\\bönskvär[td]a?\\b"
+    ],
+    "negations": [
+      "\\b(inte|ej|inget|icke) (särskilt |)meriterande\\b"
+    ],
+    "headings": [
+      "^(meriterande|meriter|starka meriter|(det här|detta|följande) är meriterande|meriterande erfarenheter?|meriterande kvalifikationer|meriterande kompetenser?|meriterande (för|i) (tjänsten|anställningen|rollen)( är)?|meriterande är( om du( har)?)?|särskilt meriterande är|extra meriterande( är)?( om du( har)?)?|önskvärt|önskvärt/meriterande i övrigt|plus i kanten|extra plus( om du)?|det är( även| också|)? meriterande (om du|med)( även| också|)?( har| är|)?( erfarenhet av| kunskap om| kunskaper i|)?|vi ser det som meriterande om du( även| också|)?( har| är|)?|meriterande om du( även| också|)?( har| är|)?)$"
+    ]
+  },
+  "sectionHeadings": [
+    "^om (oss|dig|tjänsten|rollen|jobbet|företaget|uppdraget|anställningen|arbetsplatsen|verksamheten|enheten|arbetet|kunden|teamet|kundföretaget)$",
+    "^(vi erbjuder|vad erbjuder vi|vad vi erbjuder|vad kan vi erbjuda|vårt erbjudande|du erbjuds|erbjuds|hos oss får du|det här erbjuder vi|det här får du|vad får du|förmåner)( dig| hos oss|)$",
+    "^(ansökan|ansök|din ansökan|ansökan och kontakt|kontakt och ansökan|så söker du( jobbet| tjänsten|)|så ansöker du|kontakt|kontaktperson(er)?|kontaktuppgifter|upplysningar|information|övrigt|övrig information|övrig info|ytterligare information|mer information|bra att veta|praktisk information|villkor|anställningsvillkor|anställning(en)?|anställningsform|tillträde|placering|omfattning|arbetstid(er)?|lön|lön och förmåner|rekryteringsprocess(en)?|vår rekryteringsprocess|urval|bakgrundskontroll|säkerhetsprövning|fackliga (företrädare|representanter|kontaktpersoner))$",
+    "^(personliga egenskaper|dina personliga egenskaper|egenskaper|som person( är du)?|vem är du( som person)?|din profil|profil|personprofil|vem söker vi|vem vi söker|vi söker dig( som( har| är)?)?|din bakgrund|din kompetens|din erfarenhet|kvalifikationer|dina kvalifikationer|utbildning|erfarenhet|kompetens|personliga egenskaper och kvalifikationer)$",
+    "^(arbetsuppgifter|dina arbetsuppgifter|huvudsakliga arbetsuppgifter|dina huvudsakliga arbetsuppgifter|ansvarsområden|din roll|rollen|uppdraget|ditt uppdrag|arbetsbeskrivning|beskrivning|jobbeskrivning|exempel på arbetsuppgifter)$"
+  ],
+  "sectionPrefix": "^(om |vi erbjuder|vad erbjuder|vad vi |vad får|vad kan vi|vårt erbjudande|det här får du|det här erbjuder|du erbjuds|du får |hos oss |förmåner|varför |så |vill du |låter det|är du |är det här|välkommen|start|lön|anställning|arbetstid|tillträde|placering|ort|plats|omfattning|kontakt|ansök|information|övrig|ytterligare|villkor|vi söker|vem |din |dina |ditt |du kommer|i rollen|i arbetet|i uppdraget|arbetsuppgift|huvudsakliga|ansvar|personlig|egenskaper|som person|about |what |who |your |our |requirements|qualifications|responsibilities|mer om|läs mer|bra att veta|praktisk|sista ansökningsdag|rekrytering|urval|intervju|bakgrundskontroll|säkerhetsprövning|facklig|upplysningar)",
+  "keyValueLine": "^[\\p{Lu}][\\p{L} /-]{1,24}:\\s+\\S",
+  "contactLine": "@|kontaktuppgift borttagen|^(kontakt|frågor|(vid|har du|för|eventuella|ytterligare) frågor|för (mer|ytterligare|närmare) information|vill du veta mer|upplysningar|rekryterande chef|ansvarig rekryterare|rekryterare:|facklig|(telefon(nummer)?|tel|tfn|mobil|e-?post|mejl|e-?mail)\\.?:)|\\bkontakta (gärna |oss|mig|rekryter|ansvarig|hr\\b|vår|din|verksamhetschef|enhetschef|avdelningschef|sektionschef|chef)|\\b(frågor|upplysningar|information)\\b[^.;:!?]{0,40}\\b(besvaras|lämnas|ges) av\\b",
+  "openTail": "\\b(om du|du|har|är|av|med|att|och|eller|även|också|inom|som|följande)$",
+  "blockEnd": "[:;?]$",
+  "closedLine": "[.!]$",
+  "bullet": "^\\s*([•·∙▪●◦‣➢✓✔►»]\\s*|[*\\-–—]\\s+|\\d{1,2}[.)]\\s+)",
+  "sentenceBoundary": "(?<end>[.!?]+)\\s+[\\p{Lu}0-9\"“”'(]",
+  "lineOpeners": "\"“([",
+  "headingTrimStart": "*_#",
+  "headingTrimEnd": ":;.!?…*_",
+  "tokenTrimStart": "(\"“”'[",
+  "abbreviations": [
+    "t.ex.", "bl.a.", "m.m.", "dvs.", "d.v.s.", "etc.", "osv.", "o.s.v.", "ca.", "inkl.", "exkl.", "resp.",
+    "max.", "min.", "nr.", "st.", "kl.", "tel.", "fr.o.m.", "t.o.m.", "m.fl.", "s.k.", "e.d.", "f.d.",
+    "p.g.a.", "ev.", "obs.", "mfl.", "tex.", "bla.", "pga.", "e.dyl.", "i.e.", "e.g.", "motsv.", "alt.",
+    "el."
+  ]
+}

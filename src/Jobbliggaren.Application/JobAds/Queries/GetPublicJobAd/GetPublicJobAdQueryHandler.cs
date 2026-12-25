@@ -2,10 +2,12 @@ using System.Diagnostics;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Publication;
+using Jobbliggaren.Application.JobAds.Requirements;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 
@@ -18,7 +20,12 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 /// 410 beside a public "ended" answer would tell every crawler which ads someone asked to have
 /// erased (security-auditor, 2026-10-10; Klas accepted).
 /// </remarks>
-public sealed class GetPublicJobAdQueryHandler(IAppDbContext db, ITaxonomyReadModel taxonomy, IDateTimeProvider clock)
+public sealed partial class GetPublicJobAdQueryHandler(
+    IAppDbContext db,
+    ITaxonomyReadModel taxonomy,
+    JobAdRequirementRuleSet requirementRules,
+    IDateTimeProvider clock,
+    ILogger<GetPublicJobAdQueryHandler> logger)
     : IQueryHandler<GetPublicJobAdQuery, Result<PublicJobAdDto>>
 {
     public async ValueTask<Result<PublicJobAdDto>> Handle(
@@ -84,6 +91,9 @@ public sealed class GetPublicJobAdQueryHandler(IAppDbContext db, ITaxonomyReadMo
         var names = await PublicTaxonomyNames.ResolveAsync(
             taxonomy, [row.MunicipalityConceptId, row.RegionConceptId, row.OccupationGroupConceptId], cancellationToken);
 
+        // Read from the second row too, so the quotes are always pieces of the description served beside them (ADR 0213).
+        var quotes = ReadRequirementQuotes(query.Id, row.Description, row.OccupationGroupConceptId);
+
         return Result.Success(new PublicJobAdDto(
             Id: query.Id,
             Title: row.Title,
@@ -100,8 +110,30 @@ public sealed class GetPublicJobAdQueryHandler(IAppDbContext db, ITaxonomyReadMo
             OccupationGroupConceptId: row.OccupationGroupConceptId,
             OccupationGroupName: PublicTaxonomyNames.NameOf(names, row.OccupationGroupConceptId),
             EmploymentTypeConceptId: row.EmploymentTypeConceptId,
-            WorktimeExtentConceptId: row.WorktimeExtentConceptId));
+            WorktimeExtentConceptId: row.WorktimeExtentConceptId,
+            RequirementQuotes: quotes is null ? null : new PublicJobAdRequirementQuotesDto(quotes.Required, quotes.Merits)));
     }
+
+    /// <summary>
+    /// The quotes are an addition to a page that is whole without them, so a fault in reading them costs the section
+    /// and never the page. The log line names the ad and the kind of fault, and none of the ad's text.
+    /// </summary>
+    private JobAdRequirementQuotes? ReadRequirementQuotes(Guid jobAdId, string description, string? occupationGroupConceptId)
+    {
+        try
+        {
+            return PublicRequirementQuotes.Read(requirementRules, description, occupationGroupConceptId);
+        }
+        catch (Exception fault)
+        {
+            LogRequirementQuotesFailed(jobAdId, fault.GetType().Name);
+            return null;
+        }
+    }
+
+    [LoggerMessage(EventId = 5951, Level = LogLevel.Warning,
+        Message = "Requirement quotes for job ad {JobAdId} could not be read ({ErrorType}); the page is served without them")]
+    private partial void LogRequirementQuotesFailed(Guid jobAdId, string errorType);
 
     private static Result<PublicJobAdDto> Answer(JobAdPublicationState state) => state switch
     {

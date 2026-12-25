@@ -2,10 +2,14 @@ using Jobbliggaren.Application.JobAds;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.GetPublicJobAd;
 using Jobbliggaren.Application.JobAds.Queries.GetTaxonomyTree;
+using Jobbliggaren.Application.JobAds.Requirements;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Infrastructure.JobAds.Requirements;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.TestSupport;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -25,6 +29,7 @@ namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetPublicJobAd;
 public class GetPublicJobAdQueryHandlerTests
 {
     private static readonly FakeDateTimeProvider Clock = FakeDateTimeProvider.Default;
+    private static readonly JobAdRequirementRuleSet RequirementRules = JobAdRequirementRuleSetLoader.Load();
 
     /// <summary>What the snapshot knows in these tests. Three different names, so a swapped member fails.</summary>
     private static readonly Dictionary<string, string> SnapshotNames = new(StringComparer.Ordinal)
@@ -50,14 +55,15 @@ public class GetPublicJobAdQueryHandlerTests
     }
 
     private static JobAd Import(
-        DateTimeOffset publishedAt, DateTimeOffset? expiresAt, JobAdFacets? facets = null, string? applicationUrl = null)
+        DateTimeOffset publishedAt, DateTimeOffset? expiresAt, JobAdFacets? facets = null, string? applicationUrl = null,
+        string description = "Vi söker en backend-utvecklare.")
     {
         var externalId = TestIds.ExternalId();
         var payload = $"{{\"id\":\"{externalId}\"}}";
         return JobAd.Import(
             title: "Backend-utvecklare",
             company: Company.Create("Klarna").Value,
-            description: "Vi söker en backend-utvecklare.",
+            description: description,
             url: "https://arbetsformedlingen.se/platsbanken/annonser/1",
             external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
             rawPayload: payload,
@@ -84,8 +90,11 @@ public class GetPublicJobAdQueryHandlerTests
         return jobAd.Id.Value;
     }
 
-    private ValueTask<Domain.Common.Result<PublicJobAdDto>> HandleAsync(AppDbContext db, Guid id) =>
-        new GetPublicJobAdQueryHandler(db, _taxonomy, Clock).Handle(new GetPublicJobAdQuery(id), CancellationToken.None);
+    private ValueTask<Domain.Common.Result<PublicJobAdDto>> HandleAsync(
+        AppDbContext db, Guid id, JobAdRequirementRuleSet? rules = null, ILogger<GetPublicJobAdQueryHandler>? logger = null) =>
+        new GetPublicJobAdQueryHandler(
+                db, _taxonomy, rules ?? RequirementRules, Clock, logger ?? NullLogger<GetPublicJobAdQueryHandler>.Instance)
+            .Handle(new GetPublicJobAdQuery(id), CancellationToken.None);
 
     private ValueTask<IReadOnlyList<TaxonomyLabelDto>> ThePortWasNotAskedAsync() =>
         _taxonomy.DidNotReceive().ResolveLabelsAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>());
@@ -119,7 +128,8 @@ public class GetPublicJobAdQueryHandlerTests
             OccupationGroupConceptId: "grp_dev",
             OccupationGroupName: "Mjukvaru- och systemutvecklare m.fl.",
             EmploymentTypeConceptId: "et_fast",
-            WorktimeExtentConceptId: "wt_full"));
+            WorktimeExtentConceptId: "wt_full",
+            RequirementQuotes: null));
         await _taxonomy.Received(1).ResolveLabelsAsync(
             Arg.Is<IReadOnlyList<string>>(ids => ids.SequenceEqual(AllThreeIds)),
             Arg.Any<CancellationToken>());
@@ -152,6 +162,106 @@ public class GetPublicJobAdQueryHandlerTests
 
         result.IsSuccess.ShouldBeTrue("the ad itself is still listed; only the link stays off the public page");
         result.Value.ApplicationUrl.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ListedAdThatStatesRequirementsAndMerits_QuotesThem()
+    {
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20),
+            TestFacets.From(occupationGroup: "grp_dev"),
+            description: "Vi bygger appar.\n\nKrav\n- Vana av C# och SQL\n- God svenska i tal\n\nVana av React är meriterande."));
+
+        var result = await HandleAsync(db, id);
+
+        result.IsSuccess.ShouldBeTrue();
+        var quotes = result.Value.RequirementQuotes.ShouldNotBeNull();
+        quotes.Required.ShouldBe(["Vana av C# och SQL", "God svenska i tal"]);
+        quotes.Merits.ShouldBe(["Vana av React är meriterande."]);
+    }
+
+    [Fact]
+    public async Task Handle_ListedAdInAGroupWhoseAdsCanDescribeTheAssistedPerson_CarriesNoQuotes()
+    {
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20),
+            TestFacets.From(occupationGroup: "sq3e_WVv_Fjd"), description: "Körkort B krävs."));
+
+        var result = await HandleAsync(db, id);
+
+        result.IsSuccess.ShouldBeTrue("the ad itself is still listed; only the section is withheld");
+        result.Value.Description.ShouldBe("Körkort B krävs.");
+        result.Value.RequirementQuotes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_ListedAdWithAContactDetailInARequirement_DropsThatQuoteAndKeepsItsNeighbours()
+    {
+        // Import scrubs the address, so what the row holds, and the gate meets, is the scrub's marker. A detail the
+        // scrub did not know is covered in PublicRequirementQuotesTests.
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20),
+            TestFacets.From(occupationGroup: "grp_dev"),
+            description: "Vana av C# krävs. Intyg krävs, mejla till chef@example.com. God svenska krävs."));
+
+        var result = await HandleAsync(db, id);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.Description.ShouldContain("Intyg krävs");
+        result.Value.RequirementQuotes.ShouldNotBeNull().Required.ShouldBe(["Vana av C# krävs.", "God svenska krävs."]);
+    }
+
+    [Fact]
+    public async Task Handle_ListedAdWithoutAnOccupationGroup_CarriesNoQuotes()
+    {
+        // Nothing says such an ad is not one of the withheld groups (ADR 0213).
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20), description: "Körkort B krävs."));
+
+        var result = await HandleAsync(db, id);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.OccupationGroupConceptId.ShouldBeNull();
+        result.Value.Description.ShouldBe("Körkort B krävs.");
+        result.Value.RequirementQuotes.ShouldBeNull();
+    }
+
+    [Fact]
+    public async Task Handle_WhenReadingTheQuotesFaults_ServesTheAdWithoutThemAndLogsNoneOfItsText()
+    {
+        // The loader refuses a rule set like this one, so no input is known that faults the reader in production. The
+        // broken set stands in for a fault nobody has found, and pins what the page then gets.
+        const string description = "Vana av C# krävs. Det är t.ex. bra med SQL.";
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20),
+            TestFacets.From(occupationGroup: "grp_dev"), description: description));
+        (await HandleAsync(db, id)).Value.RequirementQuotes.ShouldNotBeNull("the control case");
+        var logger = new CapturingLogger<GetPublicJobAdQueryHandler>();
+
+        var result = await HandleAsync(db, id, RequirementRules with { Abbreviations = null! }, logger);
+
+        result.IsSuccess.ShouldBeTrue("a fault in the section must never cost the page");
+        result.Value.Description.ShouldBe(description);
+        result.Value.RequirementQuotes.ShouldBeNull();
+        var line = logger.Records.ShouldHaveSingleItem();
+        line.Level.ShouldBe(LogLevel.Warning);
+        line.Message.ShouldContain(id.ToString());
+        line.Message.ShouldContain(nameof(NullReferenceException));
+        line.Message.ShouldNotContain("krävs");
+    }
+
+    [Fact]
+    public async Task Handle_ListedAdWithNothingToQuote_CarriesNoQuotes()
+    {
+        await using var db = TestAppDbContextFactory.Create();
+        var id = await SeedAsync(db, Import(Clock.UtcNow.AddDays(-2), Clock.UtcNow.AddDays(20),
+            TestFacets.From(occupationGroup: "grp_dev"),
+            description: "Vi bygger appar. Ingen tidigare erfarenhet krävs."));
+
+        var result = await HandleAsync(db, id);
+
+        result.IsSuccess.ShouldBeTrue();
+        result.Value.RequirementQuotes.ShouldBeNull("null, never an object with two empty lists");
     }
 
     [Fact]

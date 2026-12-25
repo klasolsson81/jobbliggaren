@@ -39,6 +39,7 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-catalogue.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-list.tsx"),
+  resolve(SRC, "components/job-ads/public-job-ad-requirements.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filter-check.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filter-form.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filter-select.tsx"),
@@ -175,6 +176,12 @@ describe("(public-job) route group", () => {
     for (const file of ["job-market-insights-view.tsx", "occupation-list.tsx", "week-chart.tsx"]) {
       expect(read(resolve(SRC, "components/insights", file)), file).not.toMatch(/["']use client["']|from "next\/link"/);
     }
+  });
+
+  it("renders the requirement quotes on the server alone: no client component, no toggle and no link (ADR 0213)", () => {
+    expect(read(resolve(SRC, "components/job-ads/public-job-ad-requirements.tsx"))).not.toMatch(
+      /["']use client["']|<details|<a\s|from "next\/link"|InformationLink|\buse(State|Effect)\b/
+    );
   });
 
   it("logs nothing on the page's own path: no console call carries an ad's title, company or description", () => {

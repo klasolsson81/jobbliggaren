@@ -43,6 +43,7 @@ import {
   listedIds,
   related,
   relatedRow,
+  REQUIREMENT_QUOTES,
   seen,
   startStub,
   WITHHELD_GROUPS,
@@ -124,6 +125,9 @@ const nosnippetElements = (html) =>
     if (tag.includes('class="jp-modal__foot')) return "sign-in";
     return `unknown: ${tag.slice(0, 80)}`;
   });
+/** The requirement quotes' section as the server wrote it (ADR 0213), or null. */
+const requirementsSection = (html) =>
+  /<section[^<>]*aria-labelledby="jp-requirements-title"[^<>]*>[\s\S]*?<\/section>/.exec(html)?.[0] ?? null;
 /** Every JSON-LD data block on a page, as text. */
 const jsonLdBlocks = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => m[1]);
 
@@ -260,6 +264,47 @@ try {
     assert.ok(inHead(res.body, /<title>/), "the page's metadata sits in the head, so the head is where to look");
     const head = res.body.slice(0, res.body.indexOf("</head>"));
     assert.ok(!head.includes(AD.occupationGroupName), "the group is not in the title, a description or an OpenGraph tag");
+  });
+
+  // ADR 0213. The JobPosting carries the ad's description, and a quote is a part of that text, so the block is read with
+  // its description taken out, and the description itself must carry each quote exactly once.
+  await check("a listed ad quotes its requirements and merits in the server's HTML, before the ad text, and nowhere in the head or on its own in the JobPosting", async () => {
+    const res = await get(origin, `/jobb/${ID.listed}`);
+    const section = requirementsSection(res.body);
+    assert.ok(section, "the section is in the server's HTML");
+    const lists = [...section.matchAll(/<h3[^>]*>([^<]*)<\/h3><blockquote lang="sv"[^>]*><ul[^>]*>([\s\S]*?)<\/ul><\/blockquote>/g)].map(
+      ([, heading, items]) => [heading, [...items.matchAll(/<li[^>]*>([^<]*)<\/li>/g)].map((m) => m[1])]
+    );
+    assert.deepEqual(lists, [
+      ["Krav", REQUIREMENT_QUOTES.required],
+      ["Meriterande", REQUIREMENT_QUOTES.merits],
+    ]);
+    assert.ok(res.body.indexOf(section) < res.body.indexOf('id="jp-ad-description-title"'), "the section, then the ad text");
+    assert.doesNotMatch(section, /<(a|button|details|script)\b/, "nothing to press and no script");
+
+    const quotes = [...REQUIREMENT_QUOTES.required, ...REQUIREMENT_QUOTES.merits];
+    const intro = /<p>([^<]*)<\/p>/.exec(section)?.[1];
+    assert.ok(intro, "the section says what it is");
+    const head = res.body.slice(0, res.body.indexOf("</head>"));
+    assert.ok(inHead(res.body, /<title>/) && inHead(res.body, /<meta name="description"/), "the title and description sit in the head");
+    const [block] = jsonLdBlocks(res.body);
+    const { description, ...posting } = JSON.parse(block);
+    for (const text of [...quotes, intro, "Krav och meriter i annonsen", "Meriterande"]) {
+      assert.ok(!head.includes(text), `not in the title, a description, an OpenGraph or a Twitter tag: ${text.slice(0, 30)}`);
+      assert.ok(!JSON.stringify(posting).includes(text), `not in a JobPosting member of its own: ${text.slice(0, 30)}`);
+    }
+    for (const quote of quotes) assert.equal(description.split(quote).length, 2, "once in the JobPosting: in the ad's own text");
+    assert.ok(!description.includes(intro) && !description.includes("Krav och meriter i annonsen"), "none of our words in the JobPosting's description");
+  });
+
+  await check("an ad with requirements only has no merits heading, and an ad with nothing to quote has no section", async () => {
+    const one = requirementsSection((await get(origin, `/jobb/${ID.listedApply}`)).body);
+    assert.ok(one?.includes(">Krav</h3>"), "the requirements");
+    assert.ok(!one.includes("Meriterande"), "no heading over an empty list");
+    const none = await get(origin, `/jobb/${ID.listedNoKommun}`);
+    assert.equal(none.status, 200);
+    assert.equal(requirementsSection(none.body), null);
+    assert.doesNotMatch(none.body, /<blockquote|Krav och meriter i annonsen/);
   });
 
   // #2214 PR 1b, ADR 0166 D10 trigger 18: the application page is the head's one link to it and nowhere else. Next writes

@@ -33,19 +33,42 @@ export const ID = {
   outage: "66666666-6666-4666-8666-666666666666",
   raceOutage: "77777777-7777-4777-8777-777777777777",
   raceEnded: "88888888-8888-4888-8888-888888888888",
-  /** Listed, but with no resolved kommun: no JobPosting, still indexable (ADR 0171). */
+  /** Listed, but with no resolved kommun: no JobPosting, still indexable (ADR 0171). Nothing to quote either (ADR 0213). */
   listedNoKommun: "99999999-9999-4999-8999-999999999999",
-  /** Listed, with the employer's application page as the backend's gate admitted it: the head ends with Ansök. */
+  /** Listed, with the employer's application page as the backend's gate admitted it: the head ends with Ansök. Quotes requirements only. */
   listedApply: "12121212-1212-4212-8212-121212121212",
   /** Hex digits that have a case, for the upper-case redirect; no read is ever made for it. */
   hexCase: "abcdefab-abcd-4abc-8abc-abcdefabcdef",
+};
+
+/**
+ * What the API's reader quotes from the stub ad (ADR 0213), invented here: one quote near the longest the API sends (320
+ * characters), and one short. Each is an exact part of the description below, as on the wire.
+ */
+export const REQUIREMENT_QUOTES = {
+  required: [
+    "Du har svensk legitimation som sjuksköterska.",
+    "Vi kräver att du har minst två års erfarenhet av att arbeta självständigt på en mottagning med många besök, att du är van vid att prioritera när flera patienter behöver hjälp samtidigt och att du dokumenterar ditt arbete så noggrant att en kollega kan ta över utan att behöva ställa några frågor till dig.",
+    "B-körkort",
+  ],
+  merits: [
+    "Det är meriterande om du har specialistutbildning till distriktssköterska.",
+    "Erfarenhet av rådgivning per telefon är ett plus.",
+  ],
 };
 
 export const AD = {
   id: ID.listed,
   title: "Sjuksköterska till vårdcentral",
   companyName: "Region Exempel",
-  description: "Om tjänsten\n\nVi söker dig som vill arbeta med primärvård.",
+  description: [
+    "Om tjänsten",
+    "Vi söker dig som vill arbeta med primärvård.",
+    "Din profil",
+    `${REQUIREMENT_QUOTES.required[0]} ${REQUIREMENT_QUOTES.required[1]}`,
+    `- ${REQUIREMENT_QUOTES.required[2]}\n- Datorvana`,
+    REQUIREMENT_QUOTES.merits.join(" "),
+  ].join("\n\n"),
   url: "https://arbetsformedlingen.se/platsbanken/annonser/1",
   publishedAt: "2026-10-01T08:00:00+00:00",
   expiresAt: "2026-11-01T08:00:00+00:00",
@@ -58,6 +81,7 @@ export const AD = {
   employmentTypeConceptId: "gro4_cWF_6D7", // Vikariat
   worktimeExtentConceptId: "6YE1_gAC_R2G", // Heltid
   applicationUrl: null,
+  requirementQuotes: REQUIREMENT_QUOTES,
 };
 
 /** The application page `ID.listedApply` carries. */
@@ -498,9 +522,9 @@ export function stubHandler(req, res) {
     case ID.listed:
       return send(200, JSON.stringify(AD));
     case ID.listedNoKommun:
-      return send(200, JSON.stringify({ ...AD, id, municipalityConceptId: null, municipalityName: null }));
+      return send(200, JSON.stringify({ ...AD, id, municipalityConceptId: null, municipalityName: null, requirementQuotes: null }));
     case ID.listedApply:
-      return send(200, JSON.stringify({ ...AD, id, applicationUrl: APPLICATION_PAGE }));
+      return send(200, JSON.stringify({ ...AD, id, applicationUrl: APPLICATION_PAGE, requirementQuotes: { ...REQUIREMENT_QUOTES, merits: [] } }));
     case ID.ended:
     case ID.erased:
       return send(410, GONE_BODY);

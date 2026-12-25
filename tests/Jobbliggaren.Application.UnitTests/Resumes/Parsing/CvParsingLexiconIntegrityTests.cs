@@ -59,7 +59,7 @@ public class CvParsingLexiconIntegrityTests
     /// </summary>
     [Fact]
     public void ShippedLexicon_CarriesTheExpectedVersion() =>
-        CvParsingLexiconFixture.ReadFile().Version.ShouldBe(10);
+        CvParsingLexiconFixture.ReadFile().Version.ShouldBe(11);
 
     // v9 (#2365): the compound skills headings the issue measured as unread.
     [Theory]

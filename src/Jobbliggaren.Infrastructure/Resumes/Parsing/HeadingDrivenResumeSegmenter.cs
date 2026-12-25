@@ -399,7 +399,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var (title, organization) = EntryFields(entry, vocabulary);
             result.Add(new ParsedExperience(
-                title, organization, ExtractPeriod(entry), entry.RawText,
+                title, organization, ExtractPeriod(entry, vocabulary), entry.RawText,
                 EntryDescription.Text(entry.Text, title, organization, entry.Above, entry.Below),
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore));
@@ -418,7 +418,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var (degree, institution) = EntryFields(entry, vocabulary);
             result.Add(new ParsedEducation(
-                institution, degree, ExtractPeriod(entry), entry.RawText,
+                institution, degree, ExtractPeriod(entry, vocabulary), entry.RawText,
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore));
         }
@@ -780,6 +780,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         if (entry.Lines.Count == 0)
             return (null, null);
 
+        // #2420: an employer line above its role line. Read before the split, which would take the
+        // employer's own place ("Exempel AB, Göteborg") for the second field, and before the reading below, to
+        // which a school is no organisation.
+        if (vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
+            return (NullIfEmpty(stackedRole), NullIfEmpty(stackedEmployer));
+
         // #2353 (senior-cto-advisor D8): a role line above an organisation line above the period. The
         // vocabularies read the second line as the organisation, so each line is one field, read whole
         // ("Test Analyst, QA" is one role). A first line that names an organisation itself is read below.
@@ -791,11 +797,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         {
             return (NullIfEmpty(entry.Lines[0].Trim()), NullIfEmpty(entry.Lines[1].Trim()));
         }
-
-        // #2420: an employer line above its role line. Read before the split, which would take the
-        // employer's own place ("Exempel AB, Göteborg") for the second field.
-        if (vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
-            return (NullIfEmpty(stackedRole), NullIfEmpty(stackedEmployer));
 
         // Strip a TRAILING period from the header line BEFORE the title/organization split
         // so a header that packs the dates on the same line as the role/company
@@ -1036,7 +1037,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // reads Lines[0]. A full date range is still recovered from entry.Text above; a bare year on
     // line two is not. Honest-absent, and the user fills the gap — on the auto-promote path by
     // editing an already-saved CV, there being no approve step there (StripTrailingPeriod above).
-    private static string? ExtractPeriod(Entry entry)
+    private static string? ExtractPeriod(Entry entry, EntryVocabulary vocabulary)
     {
         // THE VETO (#1195, ADR 0136). An entry stating a period this engine recognises as a period
         // but has no authority to DATE gets no period at all — the honest-absent rule this method's
@@ -1062,6 +1063,19 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             return null;
 
         var year = YearRegex().Match(entry.Lines[0]);
+        if (year.Success)
+            return year.Value;
+
+        // #2420: the role line under an employer line is a header line too, and its trailing year has been
+        // taken out of the title. The field reader's own reading says which line that is. A range that is
+        // still unread here is one the value grammar cannot date (ADR 0136), and its first year is no period.
+        if (!vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var role, out _)
+            || DatePatterns.TryStripTrailingDateRange(entry.Lines[1].Trim(), out _))
+        {
+            return null;
+        }
+
+        year = YearRegex().Match(entry.Lines[1].Trim()[role.Length..]);
         return year.Success ? year.Value : null;
     }
 

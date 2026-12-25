@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// #2420: the shipped lexicon's v10 words that decide whether a header writes the employer first, and the
+/// #2420: the shipped lexicon's v10 and v11 words that decide whether a header writes the employer or the school first, and the
 /// loader's refusals for a word that could never match.
 /// </summary>
 public class CvHeaderOrderWordsTests
@@ -35,12 +35,39 @@ public class CvHeaderOrderWordsTests
     [InlineData("Avdelning Nord", true)]
     [InlineData("AVDELNING NORD", true)]
     [InlineData("Barn- och utbildningsförvaltningen", true)]
+    [InlineData("Tekniska förvaltningen", true)]
+    [InlineData("Institutionen för datavetenskap", true)]
+    [InlineData("Chef för ekonomiavdelningen", false)]
     [InlineData("Avdelningschef", false)]
     [InlineData("Enhetschef Nord", false)]
     [InlineData("Montör", false)]
     [InlineData("", false)]
-    public void IsOrganisationUnit_ReadsTheFirstAndTheLastWord(string field, bool expected) =>
+    public void IsOrganisationUnit_ReadsTheFirstWord_AndTheLastWhereNoPrepositionStandsBeforeIt(string field, bool expected) =>
         Lexicon.IsOrganisationUnit(field).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("Exempels universitet", true)]
+    [InlineData("Exempels tekniska högskola", true)]
+    [InlineData("EXEMPELS UNIVERSITET", true)]
+    [InlineData("Example University", true)]
+    [InlineData("Exempeluniversitetet", true)]
+    [InlineData("Högskolan i Exempelstad", true)]
+    [InlineData("Handelshögskolan vid Exempels universitet", true)]
+    [InlineData("Lärarexamen vid Exempels universitet", false)]
+    [InlineData("Kandidatexamen Exempels universitet", false)]
+    [InlineData("BSc Example University", false)]
+    [InlineData("Universitet", false)]
+    [InlineData("Högskola", false)]
+    [InlineData("Tekniskt gymnasium", false)]
+    [InlineData("Exempelgymnasiet", false)]
+    [InlineData("Grundskolan", false)]
+    [InlineData("", false)]
+    public void IsSchool_ReadsAUniversityOrHogskolaByItsName(string item, bool expected) =>
+        Lexicon.IsSchool(item).ShouldBe(expected);
+
+    [Fact]
+    public void ShippedSchoolForms_AreNoOrganisationForms() =>
+        Lexicon.IsOrganisation("Exempels universitet").ShouldBeFalse();
 
     [Fact]
     public void ShippedHeaderOrderWords_LoadEveryAuthoredWord()
@@ -48,6 +75,9 @@ public class CvHeaderOrderWordsTests
         Lexicon.WorkplacePrepositions.Count.ShouldBe(15);
         Lexicon.RegionCodeForms.Count.ShouldBe(3);
         Lexicon.UnitEndings.Count.ShouldBe(14);
+        Lexicon.SchoolSuffixes.Count.ShouldBe(5);
+        Lexicon.SchoolEndings.Count.ShouldBe(2);
+        Lexicon.StudyEndings.Count.ShouldBe(13);
     }
 
     [Theory]

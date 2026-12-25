@@ -354,7 +354,7 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 24 | `docx-table-label-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 25 | `docx-role-first-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 26 | `docx-role-first-no-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 27 | `docx-company-first-header` | 8 | 3 | 5 | 0 | 0 | 0 |
+| 27 | `docx-company-first-header` | 8 | 5 | 3 | 0 | 0 | 0 |
 | 28 | `docx-irreducible-unattributed-experience` | 9 | 8 | 0 | 1 | 0 | 0 |
 | 29 | `docx-intro-above-entries-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 | 30 | `docx-description-paragraph-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
@@ -406,8 +406,6 @@ One row per block that is not its own field on a promoted row.
 | `pdf-decorated-heading-glue` | Employment | Sigma IT | **InAnotherSection** | Summary | — | — |
 | `docx-company-first-header` | Employment | Volvo Cars | **InItsSectionNotAsItsField** | Experience | — | — |
 | `docx-company-first-header` | Employment | Sigma IT | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-header` | Education | Chalmers tekniska högskola | **InItsSectionNotAsItsField** | Education | — | — |
-| `docx-company-first-header` | Education | Göteborgs universitet | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | **InItsSectionNotAsItsField** | Education | — | — |
 | `docx-irreducible-unattributed-experience` | UnattributedExperience | Frilansande systemutvecklare | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
 | `docx-undated-roleonly-entry-with-blanks` | UndatedRoleOnlyExperience | Frilansande fotograf | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
@@ -663,8 +661,8 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-company-first-header` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Employment | Sigma IT | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-company-first-header` | Education | Chalmers tekniska högskola | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-company-first-header` | Education | Göteborgs universitet | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-company-first-header` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-company-first-header` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-company-first-header` | Education | Hvitfeldtska gymnasiet | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-irreducible-unattributed-experience` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-irreducible-unattributed-experience` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |

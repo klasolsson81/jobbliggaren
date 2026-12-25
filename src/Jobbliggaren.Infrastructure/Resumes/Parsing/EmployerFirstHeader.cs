@@ -6,9 +6,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// never where an entry begins (<see cref="EntryBoundaries"/>).
 ///
 /// <para>The order is read only where the vocabularies decide both sides. The first side must be an
-/// organisation and nothing else, because <see cref="CvParsingLexiconData.IsOrganisation"/> is also true
+/// organisation or a school and nothing else, because <see cref="CvParsingLexiconData.IsOrganisation"/> is also true
 /// for "Montör vid Exempel AB" and "Konsult, Exempel AB", which already hold the role. The second must be
-/// no organisation, no part of one and no place. Every other header keeps the order it was written in.</para>
+/// no organisation, no school, no part of one and no place. Every other header keeps the order it was written in.</para>
 /// </summary>
 internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
@@ -68,11 +68,12 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 
     // One item, with no header separator and no preposition that joins a role to its workplace.
     private bool NamesOneOrganisation(string field) =>
-        lexicon.IsOrganisation(field)
-        && InlineSeparators.Split(field).Count(item => InlineSeparators.TrimGlue(item).Length > 0) == 1
+        InlineSeparators.Split(field).Count(item => InlineSeparators.TrimGlue(item).Length > 0) == 1
         && !CvLineShapes.TryReadHeaderFields(field, out _, out _, out _)
-        && !lexicon.JoinsARoleToAWorkplace(field)
-        && !lexicon.EndsInARegionCode(field);
+        && (lexicon.IsSchool(field)
+            || (lexicon.IsOrganisation(field)
+                && !lexicon.JoinsARoleToAWorkplace(field)
+                && !lexicon.EndsInARegionCode(field)));
 
     // The first item is asked for a place, so "Göteborg, Receptionist" is no role and "Receptionist,
     // Göteborg" is one.
@@ -80,6 +81,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
         text.Length > 0
         && !DatePatterns.IsDateOnlyLine(text)
         && !lexicon.IsOrganisation(text)
+        && !InlineSeparators.Split(text).Any(lexicon.IsSchool)
         && !lexicon.IsOrganisationUnit(text)
         && !IsPlace(InlineSeparators.Split(text)[0]);
 

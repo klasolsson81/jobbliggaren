@@ -1,5 +1,5 @@
 {
-  "//": "Rules for the quotes the public job page shows as the ad's own requirements and merits (#2484, ADR 0213). Edited only by a reviewed PR; a change to any pattern, word or threshold is a new ruleSetVersion. Every pattern is compiled under the linear-time engine, so no lookaround and no backreference. Patterns ignore case, except bullet, sentenceBoundary and keyValueLine, where a capital letter carries the meaning. required and merit: a sentence or an item is of the kind when a cue matches and no negation does; required is asked first. A heading pattern is matched against the line in lower case, without its bullet and without the characters in headingTrimStart and headingTrimEnd. sectionHeadings, sectionPrefix (on a line of at most maxSectionLength), keyValueLine, a line in capitals and a line led by a symbol outside lineOpeners belong to another section and end a list. contactLine, matched against the line in lower case without its bullet, is a line that points at a person to contact, or holds what the import left in place of a contact detail; it ends a list too, so a list never runs on into the ad's contact block. A description longer than maxDescriptionLength is not read. No text from any real ad is stored here.",
+  "//": "Rules for the quotes the public job page shows as the ad's own requirements and merits (#2484, ADR 0213). Edited only by a reviewed PR; a change to any pattern, word or threshold is a new ruleSetVersion. Every pattern is compiled under the linear-time engine, so no lookaround and no backreference. Patterns ignore case, except bullet, sentenceBoundary and keyValueLine, where a capital letter carries the meaning. required and merit: a sentence or an item is of the kind when a cue matches and no negation does; required is asked first. A heading pattern is matched against the line in lower case, without its bullet and without the characters in headingTrimStart and headingTrimEnd. sectionHeadings, sectionPrefix (on a line of at most maxSectionLength), keyValueLine, a line in capitals and a line led by a symbol outside lineOpeners belong to another section and end a list. contactLine, matched against the line in lower case without its bullet, is a line that points at a person to contact, or holds what the import left in place of a contact detail; it ends a list too. runningTextLine, matched against the trimmed line, is how the ad's own running text opens or ends (the employer speaking, a welcome, a note on the selection); in a list without bullets it ends the list, because nothing else marks where such a list stops. A description longer than maxDescriptionLength is not read. No text from any real ad is stored here.",
   "ruleSetVersion": "1.0.0",
   "minQuoteLength": 8,
   "maxQuoteLength": 320,
@@ -28,10 +28,13 @@
       "\\ben förutsättning för (tjänsten|rollen|arbetet|anställningen?|uppdraget)\\b"
     ],
     "negations": [
-      "\\b(inget|inte|ej|icke|inga|ingen|utan) (ett |något |några |)(formellt |formella |)(krav|måste)\\b",
-      "\\bkrävs (inte|ej|ingen|inga|inget)\\b",
+      "\\b(inget|inte|ej|icke|inga|ingen)\\b[^.;:!?,]{0,30}\\b(skall-?|ska-?|)krav(et|en)?\\b",
+      "\\butan (ett |något |några |)(formellt |formella |)krav\\b",
+      "\\b(inte|ej|icke) måste\\b",
+      "\\bmåste (du |man |ni |)(dock |däremot |alltså |egentligen |heller |därför |)(inte|ej)\\b",
+      "\\bkrävs (dock |däremot |alltså |egentligen |heller |därför |det |)(inte|ej|ingen|inga|inget)\\b",
       "\\b(inte|ej|ingen|inga|inget)\\b[^.;:!?]{0,60}\\bkrävs\\b",
-      "\\bkräver (inte|ej|ingen|inga|inget)\\b",
+      "\\bkräver (vi |dock |däremot |alltså |egentligen |heller |)(inte|ej|ingen|inga|inget)\\b",
       "\\b(som|vad som|det som|den som) krävs\\b",
       "\\bkrävs (det |)för att (du ska |)(lyckas|trivas)\\b"
     ],
@@ -66,6 +69,7 @@
   "sectionPrefix": "^(om |vi erbjuder|vad erbjuder|vad vi |vad får|vad kan vi|vårt erbjudande|det här får du|det här erbjuder|du erbjuds|du får |hos oss |förmåner|varför |så |vill du |låter det|är du |är det här|välkommen|start|lön|anställning|arbetstid|tillträde|placering|ort|plats|omfattning|kontakt|ansök|information|övrig|ytterligare|villkor|vi söker|vem |din |dina |ditt |du kommer|i rollen|i arbetet|i uppdraget|arbetsuppgift|huvudsakliga|ansvar|personlig|egenskaper|som person|about |what |who |your |our |requirements|qualifications|responsibilities|mer om|läs mer|bra att veta|praktisk|sista ansökningsdag|rekrytering|urval|intervju|bakgrundskontroll|säkerhetsprövning|facklig|upplysningar)",
   "keyValueLine": "^[\\p{Lu}][\\p{L} /-]{1,24}:\\s+\\S",
   "contactLine": "@|kontaktuppgift borttagen|^(kontakt|frågor|(vid|har du|för|eventuella|ytterligare) frågor|för (mer|ytterligare|närmare) information|vill du veta mer|upplysningar|rekryterande chef|ansvarig rekryterare|rekryterare:|facklig|(telefon(nummer)?|tel|tfn|mobil|e-?post|mejl|e-?mail)\\.?:)|\\bkontakta (gärna |oss|mig|rekryter|ansvarig|hr\\b|vår|din|verksamhetschef|enhetschef|avdelningschef|sektionschef|chef)|\\b(frågor|upplysningar|information)\\b[^.;:!?]{0,40}\\b(besvaras|lämnas|ges) av\\b",
+  "runningTextLine": "!$|^(vi |stor vikt |urval |intervjuer |då |genom |hos oss |varmt välkommen|välkommen |ansökan |ansök |skicka )",
   "openTail": "\\b(om du|du|har|är|av|med|att|och|eller|även|också|inom|som|följande)$",
   "blockEnd": "[:;?]$",
   "closedLine": "[.!]$",

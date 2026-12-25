@@ -59,7 +59,8 @@ describe("PublicJobAd", () => {
   it("shows the whole description in the first render: headings, paragraphs and lists, with no excerpt and no toggle", () => {
     const { container } = render(<PublicJobAd jobAd={AD} />);
 
-    expect(screen.getByRole("heading", { level: 2, name: "Om tjänsten" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Annonsbeskrivning" })).toHaveClass("jp-eyebrow");
+    expect(screen.getByRole("heading", { level: 3, name: "Om tjänsten" })).toBeInTheDocument();
     expect(screen.getByText(/Vi söker dig som vill arbeta med primärvård/)).toBeInTheDocument();
     const description = container.querySelector<HTMLElement>(".jp-modal__description");
     expect(within(description!).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["Legitimation", "Körkort"]);

@@ -16,18 +16,25 @@ namespace Jobbliggaren.Application.JobAds.Requirements;
 /// </para>
 /// <para>
 /// <b>The work is bounded.</b> The text is third-party input, so a description longer than the rule set allows is not
-/// read, and every pattern carries a match timeout. An ad on which one runs out has no quotes: half a list would
-/// present the requirements it dropped as if they did not exist, and an exception would take the whole page with it.
+/// read, and every pattern carries a match timeout. One that runs out throws, and the reading stops there: half a
+/// list would present the requirements it dropped as if they did not exist. The caller serves the ad without quotes
+/// and logs the fault.
 /// </para>
 /// <para>
-/// <b>A list ends where the contact block begins.</b> A line that points at a person to contact is never an item, and
-/// nothing after it is read as one.
+/// <b>A list ends where the contact block begins.</b> A line with a contact word, or with what the import left in
+/// place of a contact detail, is never an item, and nothing after it is read as one.
+/// </para>
+/// <para>
+/// <b>A list without bullets ends where the ad's running text goes on.</b> Nothing marks the end of such a list, so
+/// a line that opens or ends the way the rule set says running text does (the employer speaking, a welcome, a note on
+/// the selection) is not an item, and nothing after it is read as one.
 /// </para>
 /// </remarks>
 public static class JobAdRequirementReader
 {
     private static readonly string[] LineBreaks = ["\r\n", "\n"];
 
+    /// <exception cref="RegexMatchTimeoutException">A pattern ran out of time on this text.</exception>
     public static JobAdRequirementQuotes Read(JobAdRequirementRuleSet rules, string description)
     {
         ArgumentNullException.ThrowIfNull(rules);
@@ -36,14 +43,7 @@ public static class JobAdRequirementReader
         if (description.Length > rules.MaxDescriptionLength)
             return JobAdRequirementQuotes.None;
 
-        try
-        {
-            return new Reading(rules, description.Split(LineBreaks, StringSplitOptions.None)).Run();
-        }
-        catch (RegexMatchTimeoutException)
-        {
-            return JobAdRequirementQuotes.None;
-        }
+        return new Reading(rules, description.Split(LineBreaks, StringSplitOptions.None)).Run();
     }
 
     private enum Kind
@@ -145,6 +145,9 @@ public static class JobAdRequirementReader
 
                     break;
                 }
+
+                if (!bulleted && rules.RunningTextLine.IsMatch(line))
+                    break;
 
                 items.Add(index);
                 index++;
@@ -287,7 +290,12 @@ public static class JobAdRequirementReader
         private bool IsAbbreviation(string line, int start, int end)
         {
             var sentence = line.AsSpan(start, end - start);
-            var token = sentence[(sentence.LastIndexOf(' ') + 1)..].TrimStart(rules.TokenTrimStart);
+            // Back to any white space, as the boundary pattern counts it: a tab or a no-break space ends a word too.
+            var tokenStart = sentence.Length;
+            while (tokenStart > 0 && !char.IsWhiteSpace(sentence[tokenStart - 1]))
+                tokenStart--;
+
+            var token = sentence[tokenStart..].TrimStart(rules.TokenTrimStart);
             if (rules.Abbreviations.Contains(token.ToString().ToLowerInvariant()))
                 return true;
 

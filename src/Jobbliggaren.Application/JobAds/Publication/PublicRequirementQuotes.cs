@@ -22,7 +22,9 @@ namespace Jobbliggaren.Application.JobAds.Publication;
 /// <b>A quote that points at a person is dropped; its neighbours stay.</b> The aggregate has already scrubbed the
 /// stored text with the same two recognisers, so normally only what the scrub left is there to find: its marker, and
 /// the asterisks of a masked identity number. The recognisers run again so that a tightened one reaches every stored
-/// row at once, as in <see cref="PublicApplicationLink"/>. Nothing here logs.
+/// row at once, as in <see cref="PublicApplicationLink"/>. A sentence with a contact word is dropped as well: the
+/// reader ends a list at such a line, and this is the same rule for a sentence outside a list. A bare name with no
+/// contact word cannot be told from any other words and is not caught. Nothing here logs.
 /// </para>
 /// </remarks>
 internal static class PublicRequirementQuotes
@@ -43,15 +45,16 @@ internal static class PublicRequirementQuotes
 
         var read = JobAdRequirementReader.Read(rules, description);
         var admitted = new JobAdRequirementQuotes(
-            [.. read.Required.Where(quote => IsAdmitted(quote, description))],
-            [.. read.Merits.Where(quote => IsAdmitted(quote, description))]);
+            [.. read.Required.Where(quote => IsAdmitted(rules, quote, description))],
+            [.. read.Merits.Where(quote => IsAdmitted(rules, quote, description))]);
         return admitted.IsEmpty ? null : admitted;
     }
 
-    private static bool IsAdmitted(string quote, string description) =>
+    private static bool IsAdmitted(JobAdRequirementRuleSet rules, string quote, string description) =>
         description.Contains(quote, StringComparison.Ordinal)
         && !quote.Contains(RecruiterContactRedactor.Marker, StringComparison.Ordinal)
         && quote.AsSpan().Count('*') < MaskedIdentityNumberAsterisks
         && RecruiterContactRedactor.Redact(quote).Found.Count == 0
-        && PersonnummerScanner.ScanWithGaps(quote).Count == 0;
+        && PersonnummerScanner.ScanWithGaps(quote).Count == 0
+        && !rules.ContactLine.IsMatch(quote);
 }

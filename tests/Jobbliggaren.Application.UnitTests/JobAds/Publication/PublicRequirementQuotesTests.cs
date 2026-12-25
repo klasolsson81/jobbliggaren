@@ -27,6 +27,8 @@ public class PublicRequirementQuotesTests
     [InlineData("Intyg krävs, ange ******-****.")] // what the import leaves of an identity number
     [InlineData("Intyg krävs, ange ******** ****.")]
     [InlineData("Intyg krävs, ange ** ** ** - ** **.")]
+    [InlineData("Har du frågor om krav för tjänsten, kontakta rekryterande chef Bo Ek.")] // a contact word, outside any list
+    [InlineData("Kontakta gärna Bo Ek om du undrar vad tjänsten kräver av dig.")]
     public void Read_AQuoteThatPointsAtAPerson_IsDroppedAndItsNeighboursStay(string sentence)
     {
         JobAdRequirementReader.Read(Rules, sentence).Required.ShouldBe([sentence], "non-vacuity: the reader does quote it");

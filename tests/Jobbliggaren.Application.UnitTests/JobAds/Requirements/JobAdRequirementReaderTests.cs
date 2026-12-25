@@ -157,6 +157,39 @@ public class JobAdRequirementReaderTests
         ShouldBe(Read("Krav", "Du får gärna ha truckkort, det är meriterande", "Truckkort A och B"),
             ["Truckkort A och B"], ["Du får gärna ha truckkort, det är meriterande"]);
 
+    // Nothing marks the end of a list without bullets, so the ad's running text would be read as its last items.
+    [Theory]
+    [InlineData("Varmt välkommen med din ansökan!")]
+    [InlineData("Välkommen med din ansökan")]
+    [InlineData("Sök redan i dag!")]
+    [InlineData("Stor vikt läggs vid personlig lämplighet.")]
+    [InlineData("Vi lägger stor vikt vid personlig lämplighet.")]
+    [InlineData("Vi tror på god kommunikation.")]
+    [InlineData("Urval sker löpande.")]
+    [InlineData("Intervjuer hålls i mars.")]
+    [InlineData("Då arbetet är fysiskt får du arbetskläder.")]
+    [InlineData("Hos oss får du arbetskläder")]
+    public void Read_ALineOfRunningText_EndsAListWithoutBulletsAndIsNoItem(string runningText)
+    {
+        ShouldBe(Read("Krav", "Truckkort A och B", "Vana av lagerarbete", "God fysik"),
+            ["Truckkort A och B", "Vana av lagerarbete", "God fysik"], Nothing);
+
+        ShouldBe(Read("Krav", "Truckkort A och B", "Vana av lagerarbete", runningText, "God fysik"),
+            ["Truckkort A och B", "Vana av lagerarbete"], Nothing);
+        ShouldBe(Read("Meriterande", "", "Truckkort A och B", "", "Vana av lagerarbete", "", runningText, "", "God fysik"),
+            Nothing, ["Truckkort A och B", "Vana av lagerarbete"]);
+    }
+
+    [Fact]
+    public void Read_ALineOfRunningTextThatStatesARequirement_EndsTheListAndIsQuotedAsTheSentenceItIs() =>
+        ShouldBe(Read("Meriterande", "Truckkort A och B", "Vi kräver att du har körkort B.", "God fysik"),
+            ["Vi kräver att du har körkort B."], ["Truckkort A och B"]);
+
+    [Fact]
+    public void Read_ABulletTheEmployerWroteAsRunningText_IsStillAnItem() =>
+        ShouldBe(Read("Krav", "• Truckkort A och B", "• Vi ser att du har god fysik", "• Vana av lagerarbete"),
+            ["Truckkort A och B", "Vi ser att du har god fysik", "Vana av lagerarbete"], Nothing);
+
     [Fact]
     public void Read_ABreakInBulletStyle_EndsTheList() =>
         ShouldBe(Read("Krav", "• Truckkort A och B", "• Vana av lagerarbete", "Bageriet ligger vid torget"),
@@ -255,12 +288,33 @@ public class JobAdRequirementReaderTests
     [Theory]
     [InlineData("Ingen tidigare erfarenhet krävs.")]
     [InlineData("Körkort är inget krav.")]
+    [InlineData("Körkort är inget absolut krav.")]
+    [InlineData("Körkort är inte ett formellt krav för tjänsten.")]
+    [InlineData("Inget av dessa språk är ett krav för tjänsten.")]
+    [InlineData("Körkort är inget skallkrav.")]
+    [InlineData("Du måste inte ha arbetat med detta tidigare.")]
+    [InlineData("Du måste dock inte ha arbetat med detta tidigare.")]
+    [InlineData("Måste du inte ha körkort söker du ändå.")]
+    [InlineData("Erfarenhet krävs dock inte.")]
+    [InlineData("Erfarenhet kräver vi inte.")]
     [InlineData("Det krävs ingen utbildning.")]
     [InlineData("Tjänsten kräver inte körkort.")]
     [InlineData("Truckkort är inte meriterande.")]
     [InlineData("Du får den utrustning som krävs.")]
     public void Read_ANegatedCue_GivesNothing(string sentence) =>
         ShouldBe(Read(sentence), Nothing, Nothing);
+
+    [Theory]
+    [InlineData("Körkort är ett absolut krav.")]
+    [InlineData("Du måste ha körkort, inte nödvändigtvis för lastbil.")]
+    [InlineData("Arbetet sker utan handledning, och truckkort är ett krav.")]
+    public void Read_ACueThatIsNotTheThingNegated_IsStillARequirement(string sentence) =>
+        ShouldBe(Read(sentence), [sentence], Nothing);
+
+    [Fact]
+    public void Read_AMeritThatIsSaidNotToBeARequirement_IsAMeritOnly() =>
+        ShouldBe(Read("Erfarenhet av arbetsledning är meriterande, men inget absolut krav."),
+            Nothing, ["Erfarenhet av arbetsledning är meriterande, men inget absolut krav."]);
 
     [Theory]
     [InlineData("Du arbetar med kravställning mot leverantörer.")]
@@ -366,6 +420,8 @@ public class JobAdRequirementReaderTests
     [InlineData("inte ", "krävs")] // the bounded gap in a negation
     [InlineData("krav ", "")]
     [InlineData("a. B", "")] // a sentence boundary every fourth character
+    [InlineData("A.\t", "")] // a boundary at white space that is not a space: the word before it is one letter, not the line
+    [InlineData("A.\u00a0", "")]
     [InlineData("(t.ex. ", "")] // an abbreviation at every boundary
     [InlineData("• ", "")]
     [InlineData("*", "")]
@@ -380,16 +436,18 @@ public class JobAdRequirementReaderTests
     }
 
     [Fact]
-    public void Read_WhenAPatternRunsOutOfTime_GivesNoQuotesInsteadOfSomeOrAnException()
+    public void Read_WhenAPatternRunsOutOfTime_ThrowsInsteadOfGivingSomeOfTheQuotes()
     {
         // The loader compiles only linear-time patterns, so no input is known that reaches this in production. The
-        // backtracking pattern stands in for one, and pins what the ad then gets.
+        // backtracking pattern stands in for one. The fault goes to the caller, which serves the ad without quotes and
+        // logs it: a reader that answered "none" here would hide that it ever happened.
         var slow = new Regex(@"^(\w+\s?)+$", RegexOptions.None, TimeSpan.FromMilliseconds(1));
         var late = $"{new string('a', 5000)}!";
         Should.Throw<RegexMatchTimeoutException>(() => slow.IsMatch(late));
         var rules = Rules with { Merit = Rules.Merit with { Cues = [slow] } };
 
         JobAdRequirementReader.Read(rules, "Truckkort krävs.").Required.ShouldBe(["Truckkort krävs."], "the control case");
-        JobAdRequirementReader.Read(rules, $"Truckkort krävs.\n{late.ToUpperInvariant()}").IsEmpty.ShouldBeTrue();
+        Should.Throw<RegexMatchTimeoutException>(
+            () => JobAdRequirementReader.Read(rules, $"Truckkort krävs.\n{late.ToUpperInvariant()}"));
     }
 }

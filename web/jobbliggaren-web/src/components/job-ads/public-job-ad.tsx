@@ -38,7 +38,9 @@ const RELATED_TITLE_ID = "jp-related-title";
  * it; the page stays indexable either way. It never carries the group.
  *
  * The card's body opens with the ad's own sentences about requirements and merits, when the reader found any (ADR 0213),
- * and then the whole text. The `JobPosting` and the metadata never read those quotes.
+ * and then the whole text. The `JobPosting` and the metadata never read those quotes. The label of the whole text is a
+ * heading of the same level as the quotes' own, with the ad's headings one level below it: read by headings, the ad text
+ * would otherwise belong to the last list of quotes.
  *
  * The page is where a shared link lands, for a visitor who is not signed in (ADR 0183). The head ends with the one primary
  * action, so a visitor from a search result or a shared link sees where to apply without scrolling. With the employer's
@@ -152,10 +154,10 @@ export function PublicJobAd({
           <PublicJobAdRequirements quotes={jobAd.requirementQuotes} />
 
           <section aria-labelledby="jp-ad-description-title">
-            <div id="jp-ad-description-title" className="jp-eyebrow mb-2">
+            <h2 id="jp-ad-description-title" className="jp-eyebrow mb-2">
               {tUi("detail.description")}
-            </div>
-            <div className="jp-modal__description">{formatAdDescription(jobAd.description, 2)}</div>
+            </h2>
+            <div className="jp-modal__description">{formatAdDescription(jobAd.description, 3)}</div>
           </section>
 
           <p className="jp-recruiter-notice">

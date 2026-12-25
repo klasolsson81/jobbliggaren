@@ -21,9 +21,10 @@ internal static class JobAdRequirementRuleSetLoader
     // For a pattern in which a capital letter carries the meaning: IgnoreCase makes \p{Lu} match any cased letter.
     private const RegexOptions CaseSensitiveOptions = RegexOptions.NonBacktracking | RegexOptions.CultureInvariant;
 
-    // A backstop only: the engine is what bounds the work. The limit is wall-clock time, so a short one would let a
-    // stalled machine publish an ad as if it stated no requirements.
-    internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(10);
+    // A backstop only: the engine is what bounds the work. The limit is wall-clock time, so a stalled machine can reach
+    // it, and the ad is then served without the section. It stays well under the time the web waits for this read
+    // (five seconds, and two and a half in its probe), so that running out costs the section and never the page.
+    internal static readonly TimeSpan MatchTimeout = TimeSpan.FromSeconds(1);
 
     private static readonly Regex DeclaredVersionShape = new(@"^[0-9]+(\.[0-9]+){0,2}\z", RegexOptions.CultureInvariant, MatchTimeout);
 
@@ -82,6 +83,7 @@ internal static class JobAdRequirementRuleSetLoader
             Compile("sectionPrefix", file.SectionPrefix),
             Compile("keyValueLine", file.KeyValueLine, CaseSensitiveOptions),
             Compile("contactLine", file.ContactLine),
+            Compile("runningTextLine", file.RunningTextLine),
             Compile("openTail", file.OpenTail),
             Compile("blockEnd", file.BlockEnd),
             Compile("closedLine", file.ClosedLine),
@@ -216,6 +218,9 @@ internal sealed record JobAdRequirementRuleSetFile
 
     [JsonPropertyName("contactLine")]
     public string ContactLine { get; init; } = "";
+
+    [JsonPropertyName("runningTextLine")]
+    public string RunningTextLine { get; init; } = "";
 
     [JsonPropertyName("openTail")]
     public string OpenTail { get; init; } = "";

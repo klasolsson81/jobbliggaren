@@ -105,6 +105,9 @@ describe("PublicJobAd: the requirement quotes (ADR 0213)", () => {
     const section = screen.getByRole("region", { name: COPY.heading });
     expect(section).toBe(container.querySelector(".jp-modal__body")?.firstElementChild);
     expect(section.nextElementSibling).toHaveAttribute("aria-labelledby", "jp-ad-description-title");
+    // Read by headings, the ad text is its own part and not the rest of the last list of quotes.
+    const outline = [...container.querySelectorAll(".jp-modal__body :is(h2, h3)")].map((h) => `${h.tagName} ${h.textContent}`);
+    expect(outline.slice(0, 5)).toEqual(["H2 " + COPY.heading, "H3 Krav", "H3 Meriterande", "H2 Annonsbeskrivning", "H3 Om tjänsten"]);
     const levels = [...container.querySelectorAll("h1, h2, h3, h4, h5, h6")].map((h) => Number(h.tagName[1]));
     expect(levels[0]).toBe(1);
     levels.slice(1).forEach((level, i) => expect(level - levels[i]!).toBeLessThanOrEqual(1));

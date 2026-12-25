@@ -23,6 +23,7 @@ namespace Jobbliggaren.Application.JobAds.Requirements;
 /// <param name="SectionPrefix">How a short heading of another section begins.</param>
 /// <param name="KeyValueLine">A fact line, such as a start date after its label.</param>
 /// <param name="ContactLine">A line that points at a person to contact, matched against the heading key.</param>
+/// <param name="RunningTextLine">How a line of the ad's own running text opens or ends: it is never an item of a list without bullets.</param>
 /// <param name="OpenTail">The last word of a short line whose sentence goes on in the list below it.</param>
 /// <param name="BlockEnd">The punctuation that introduces something else.</param>
 /// <param name="ClosedLine">The punctuation that makes a short line a sentence instead of a heading.</param>
@@ -51,6 +52,7 @@ public sealed record JobAdRequirementRuleSet(
     Regex SectionPrefix,
     Regex KeyValueLine,
     Regex ContactLine,
+    Regex RunningTextLine,
     Regex OpenTail,
     Regex BlockEnd,
     Regex ClosedLine,

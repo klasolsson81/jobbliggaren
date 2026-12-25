@@ -44,7 +44,7 @@ public class JobAdRequirementRuleSetLoaderTests
         [
             .. rules.Required.Cues, .. rules.Required.Negations, .. rules.Required.Headings,
             .. rules.Merit.Cues, .. rules.Merit.Negations, .. rules.Merit.Headings,
-            .. rules.SectionHeadings, rules.SectionPrefix, rules.KeyValueLine, rules.ContactLine, rules.OpenTail, rules.BlockEnd,
+            .. rules.SectionHeadings, rules.SectionPrefix, rules.KeyValueLine, rules.ContactLine, rules.RunningTextLine, rules.OpenTail, rules.BlockEnd,
             rules.ClosedLine, rules.Bullet, rules.SentenceBoundary,
         ];
 
@@ -77,6 +77,7 @@ public class JobAdRequirementRuleSetLoaderTests
     [InlineData("sectionPrefix", "\"(om\"")] // does not compile
     [InlineData("keyValueLine", "\"(?<!x)a\"")] // a lookbehind: not linear-time
     [InlineData("contactLine", "\"\"")]
+    [InlineData("runningTextLine", "\"\"")]
     [InlineData("openTail", "\"a(?=b)\"")] // a lookahead
     [InlineData("blockEnd", "\"(a)\\\\1\"")] // a backreference
     [InlineData("closedLine", "\"\"")]

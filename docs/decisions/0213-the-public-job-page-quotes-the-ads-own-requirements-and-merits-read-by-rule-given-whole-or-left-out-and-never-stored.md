@@ -42,9 +42,13 @@ longer than 320 characters is left out, never shortened, and the same text is qu
 
 **D3. The reader is a pure, rule-based function** (`JobAdRequirementReader.Read`, in Application; no model, ADR 0071).
 It reads the list under a requirement or merit heading, and outside such lists every sentence that carries a cue, such as
-"krävs", "är ett krav", "meriterande" or "är ett plus". A negated cue gives nothing ("inget krav", "krävs inte"). A list
-ends at a blank line, at another heading, at a line of another section, at a paragraph of prose, at a line that points at
-a person to contact, and after fourteen items. A sentence that only introduces something else is skipped.
+"krävs", "är ett krav", "meriterande" or "är ett plus". A negated cue gives nothing ("inget krav", "inget absolut krav",
+"krävs inte", "du måste inte"), so a sentence that calls something a merit and no requirement is a merit only. A list
+ends at a blank line, at another heading, at a line of another section, at a paragraph of prose, at a line with a contact
+word or with what the import left in place of a contact detail, and after fourteen items. A list without bullets has
+nothing that marks its end, so it also ends at a line that opens or ends the way the ad's running text does: the employer
+speaking ("Vi …", "Stor vikt …"), a note on the selection, a welcome, an exclamation mark. A sentence that only introduces
+something else is skipped.
 
 **D4. The rules are a versioned data file**, `job-ad-requirement-rules.v1.json`, embedded in Infrastructure and loaded
 once at host build. Every word list, pattern and threshold is in the file. A file the loader cannot map, a missing list,
@@ -52,9 +56,12 @@ or a pattern that does not compile fails the host start. A change to any pattern
 `ruleSetVersion` in a reviewed PR. Neither the file nor a test holds text from a real ad.
 
 **D5. The work is bounded.** Every pattern is compiled for linear-time matching (`RegexOptions.NonBacktracking`), which
-the loader enforces by refusing lookarounds and backreferences, and carries a ten-second timeout as a backstop. A
-description longer than 30 000 characters is not read. An ad on which a pattern runs out of time has no quotes, because
-half a list would present the requirements it dropped as if they did not exist.
+the loader enforces by refusing lookarounds and backreferences, and carries a one-second timeout as a backstop, well
+under the five seconds the web waits for the read. A description longer than 30 000 characters is not read. A pattern
+that runs out of time stops the reading with an exception, because half a list would present the requirements it dropped
+as if they did not exist; the handler then serves the ad without quotes and logs the fault (D7). The reader's own loops
+are linear in the text as well: a word is looked for back to the nearest white space of any kind, after the review found
+that a tab or a no-break space made that search, and its copy, as long as the line.
 
 **D6. The quotes are computed on every request and stored nowhere.** There is no column, no cache and no migration. A
 change to the rules reaches every ad at the next request, and an erased ad (ADR 0160 D6) leaves no second copy behind.
@@ -69,6 +76,9 @@ Application, beside `PublicApplicationLink`):
 - It drops a quote that is not found in the description character for character.
 - It drops a quote that holds the marker the import leaves in place of a contact detail, the asterisks of a masked
   identity number, or anything the import's two recognisers find when they run again. Its neighbours stay.
+- It drops a quote with a contact word, by the same rule that ends a list (`contactLine`), so a sentence outside a list
+  that names whom to ask is not lifted up as a requirement. A name with no contact word beside it cannot be told from
+  other words and is not caught.
 - It answers null when nothing is left, never an object with two empty lists.
 
 `GetPublicJobAdQueryHandler` asks the gate only after the second `Classify` has returned Listed, with the description of
@@ -88,14 +98,19 @@ them and logs the ad's id and the kind of fault, and none of the ad's text.
 | V1 | Every quote is an exact piece of the description, and is read only after the second `Classify`, on the 200 | D2, D7 |
 | V2 | A quote with the import's marker or a masked identity number is dropped, and the recognisers run again, gap-aware | D7 |
 | V3 | An ad with no occupation group has no section | D7 |
-| V4 | A list never runs on into the contact block | D3; the rule `contactLine` |
+| V4 | A list ends at a line with a contact word or the import's marker, and no quote holds either | D3, D7; the rule `contactLine` |
 | V5 | Bounded work, and a failure gives no section, never an error page and never text in a log | D5, D7 |
 | V6 | Nothing of the section outside the page body | D10 |
 | V7 | The page does not imply that the list is complete | D1 |
 
 - **The residual risk.** An assistance ad filed under another occupation group gets the section. The upper bound measured
   on 2026-10-11 is 246 titles with "assistent till/åt" and 136 with health words, of 41 548 listed ads. The section
-  repeats sentences that stand in the same ad's text on the same page.
+  repeats sentences that stand in the same ad's text on the same page. A line that holds only a name and a role, with no
+  contact word, can be quoted when it stands directly after a list without bullets; the name already stands in the ad
+  text below, and the page's notice on contact persons covers it.
+- **The finished change** was read by `security-auditor` on 2026-12-25: approved, with no blocker and no major finding.
+  Her three minor findings are met in D5 and D7: the white-space search, the contact word in the gate, and a timeout that
+  reaches the log.
 - She would refuse: quotes for the three groups or for an ad without a group, a quote that is rewritten, shortened or
   joined, and quotes stored in a column or a cache or shown on another surface.
 - **The question to Klas**, put together with the live look at the section (CLAUDE.md §12.1): may the job page show the
@@ -126,7 +141,7 @@ Taken by the driving session on 2026-12-24 and 2026-12-25, on a sample of 3 576 
 at most 200 from each of 21 occupation fields. The sample is a local file and is not in the repository.
 
 - **Coverage, with the shipped rules (1.0.0) and the C# reader, on each text after the import's two redactors:** at
-  least one quote in 2 596 ads (72.6 %); a requirement in 1 479 (41.4 %); a merit in 2 237 (62.6 %); 9 005 quotes in all.
+  least one quote in 2 596 ads (72.6 %); a requirement in 1 477 (41.3 %); a merit in 2 239 (62.6 %); 8 975 quotes in all.
   By occupation field the share of ads with a quote runs from 31 % to 99 %.
 - **Size:** two quotes in the median ad and seven at the 90th percentile; the cap of ten per list touches under one ad in
   a hundred. A quote is 63 characters at the median and 137 at the 90th percentile. The longest description is 7 744
@@ -140,6 +155,13 @@ at most 200 from each of 21 occupation fields. The sample is a local file and is
   wrong.
 - **The C# reader against the prototype:** the two differ in 2 of the 3 576 ads, both by the heading fix. The contact
   rule changed three ads, each by keeping one list item more, and removed nothing.
+- **The final review's two rules, against the reader before them:** 33 quotes fewer and 3 more, in 29 ads, and the same
+  2 596 ads with a section. Read by hand, 24 of the removed were lines after a list without bullets: about twenty were
+  running text ("Välkommen med din ansökan!", "Stor vikt kommer att läggas vid personlig lämplighet."), and about four
+  did say what the employer looks for, in the employer's own voice. Nine held a negation: three say that something is a
+  merit and no requirement and are now merits, three say that something is not a requirement, and three state a
+  requirement with a negation beside it. Two more openers of running text were tried and left out, because in the sample
+  they ended three real lists and removed nothing wrong. The size figures above were taken before these two rules.
 
 ## What is not measured
 

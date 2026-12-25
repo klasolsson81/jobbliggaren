@@ -10,7 +10,7 @@
   },
   "requirements": {
     "heading": "Krav och meriter i annonsen",
-    "intro": "Citat ur annonstexten, utvalda automatiskt. Fler krav kan stå i annonsen, så läs hela texten.",
+    "intro": "Citat ur annonstexten, utvalda automatiskt. Annonsen kan ha krav som inte visas här, så läs hela texten.",
     "required": "Krav",
     "merits": "Meriterande"
   },

@@ -22,7 +22,7 @@ export function PublicJobAdRequirements({ quotes }: { quotes: PublicJobAdRequire
   if (required.length === 0 && merits.length === 0) return null;
 
   return (
-    <section aria-labelledby={TITLE_ID} className="mb-2">
+    <section aria-labelledby={TITLE_ID} className="mb-5">
       <h2 id={TITLE_ID} className="jp-eyebrow mb-2">
         {t("heading")}
       </h2>

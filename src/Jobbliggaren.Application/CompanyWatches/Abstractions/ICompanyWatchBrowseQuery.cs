@@ -118,9 +118,10 @@ public interface ICompanyWatchBrowseQuery
     ValueTask<int> CountMatchingCompaniesAsync(
         CompanyWatchCriteriaSpec criteria, int ceiling, CancellationToken cancellationToken);
     /// <summary>
-    /// #1559, re-keyed to the materialised member set by #1681 part 2 (ADR 0139) — the ACTIVE public
-    /// job ads posted by the companies this criterion matches, newest first, as their <c>job_ads</c>
-    /// ids. The caller loads and projects the ads themselves through <c>IAppDbContext</c> (which DOES
+    /// #1559, re-keyed to the materialised member set by #1681 part 2 (ADR 0139) — the OPEN public
+    /// job ads (Active, last application day not passed, #2279) posted by the companies this criterion
+    /// matches, newest first, as their <c>job_ads</c> ids. The caller loads and
+    /// projects the ads themselves through <c>IAppDbContext</c> (which DOES
     /// carry <c>JobAds</c>); this port only answers the half that needs the materialised set.
     ///
     /// <para>
@@ -158,7 +159,8 @@ public interface ICompanyWatchBrowseQuery
         int page, int pageSize, CancellationToken cancellationToken);
 
     /// <summary>
-    /// #1559, re-keyed by #1681 part 2 — the MAGNITUDE of the criterion's ACTIVE ad set: "how many
+    /// #1559, re-keyed by #1681 part 2 — the MAGNITUDE of the criterion's OPEN ad set, the ads
+    /// <see cref="BrowseAdIdsAsync"/> pages: "how many
     /// active ads do the companies this criterion matches have right now", capped at
     /// <paramref name="ceiling"/>. A <see cref="MaterialisedAdCount.Count"/> equal to
     /// <paramref name="ceiling"/> means SATURATED and the copy must say so, never the bare number
@@ -183,7 +185,7 @@ public interface ICompanyWatchBrowseQuery
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// #1656 (b), re-keyed by #1681 part 2 — the criterion's ACTIVE ad ids as a WHOLE ORDERED SET
+    /// #1656 (b), re-keyed by #1681 part 2 — the criterion's OPEN ad ids as a WHOLE ORDERED SET
     /// (same order as <see cref="BrowseAdIdsAsync"/>, same materialised set), or a REFUSAL when that
     /// set is larger than <paramref name="maxSetSize"/>.
     ///

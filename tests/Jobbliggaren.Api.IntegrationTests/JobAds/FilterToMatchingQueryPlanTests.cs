@@ -338,7 +338,8 @@ public class FilterToMatchingQueryPlanTests(JobAdBrowsePlanFixture fixture, ITes
     private static PerUserJobAdSearchQuery NewSut(IServiceScope scope, AppDbContext db)
     {
         var expander = scope.ServiceProvider.GetRequiredService<IOccupationSynonymExpander>();
-        return new PerUserJobAdSearchQuery(db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)));
+        return new PerUserJobAdSearchQuery(db, SearchTextResolvers.For(scope, expander),
+            scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
     }
 
     /// <summary>

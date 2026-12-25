@@ -1,11 +1,11 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Companies.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.JobAds.Publication;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
-using Jobbliggaren.Domain.JobAds;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,7 +35,8 @@ public sealed class LookupCompanyQueryHandler(
     ICurrentUser currentUser,
     ICompanyRegistry registry,
     IMatchProfileBuilder profileBuilder,
-    IPerUserJobAdSearchQuery perUserSearch)
+    IPerUserJobAdSearchQuery perUserSearch,
+    IDateTimeProvider clock)
     : IQueryHandler<LookupCompanyQuery, Result<CompanyLookupDto>>
 {
     public async ValueTask<Result<CompanyLookupDto>> Handle(
@@ -70,15 +71,14 @@ public sealed class LookupCompanyQueryHandler(
         // ---- Found: enrich with our own bounded, org.nr-keyed projections. ----
 
         // #447 idiom — public open-role count for THIS org.nr (mapped organization_number column;
-        // the Status == Active predicate below IS the whole exclusion — JobAd has no soft-delete
-        // axis and no query filter, #821). Bounded single-key aggregate.
+        // the JobAdOpenness predicate below IS the whole exclusion, and the one /jobb?employer= lists by
+        // (#2279) — JobAd has no soft-delete axis and no query filter, #821). Bounded single-key aggregate.
         var orgNrValue = (string?)orgNr.Value;
         var activeAdCount = await db.JobAds
             .AsNoTracking()
-            .CountAsync(
-                j => j.OrganizationNumber == orgNrValue
-                     && j.Status == JobAdStatus.Active,
-                cancellationToken);
+            .Where(j => j.OrganizationNumber == orgNrValue)
+            .Where(JobAdOpenness.IsOpen(clock.UtcNow))
+            .CountAsync(cancellationToken);
 
         // #452 idiom — the current user's >= Good matching count, SSYK-gated: no stated occupation
         // => null (not-assessed, the FE renders the nudge), never a misleading hard 0. Reads only

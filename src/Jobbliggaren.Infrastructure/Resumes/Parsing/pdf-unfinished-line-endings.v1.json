@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "note": "#2349, ADR 0192. Words that cannot end a phrase, so a line that ends in one is not finished. Each was measured at a line end before a capital or a digit (ADR 0192, D15); add a word only when a measurement shows it there. Read only by PdfLineJoiner, and only at a line end where the next word did not fit. Matched whole and in lower case. LEFT OUT on purpose: prepositions that are also verb particles (till, i, på, med, av, för, från, om, vid; to, in, on, for, with, up, of). They properly end a line ('hjälpte till', 'satte på', 'signed up'). Own-authored; no third-party data.",
+  "sv": ["och", "samt", "hos", "ungefär"],
+  "en": ["and", "the"]
+}

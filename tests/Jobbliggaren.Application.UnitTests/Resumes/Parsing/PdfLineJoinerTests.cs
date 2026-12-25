@@ -23,7 +23,7 @@ public class PdfLineJoinerTests
             x += width + 3;
         }
 
-        return new PhysicalLine(page, words);
+        return new PhysicalLine(page, words) { Band = new BaselineBand(700, 700, 11) };
     }
 
     // Right = 72 + 400 + 3 + 5 = 480 with a gap of 3, so a first word wider than 17 does not fit.
@@ -165,6 +165,125 @@ public class PdfLineJoinerTests
         joined.Provenance[0].SpaceWidth.ShouldBe(3);
     }
 
+    [Theory]
+    [InlineData("the time from a reported defect to the", "Verified fix", true)]
+    [InlineData("the time from a reported defect,", "9 to 3 days", true)]
+    [InlineData("the time from a reported defect (in", "Jira) fell", true)]
+    [InlineData("the time (in Jira) from a reported defect", "Verified fix", false)]
+    [InlineData("the time from a reported defect The", "Verified fix", false)]
+    [InlineData("the time from a reported defect and", "2020 – 2023", false)]
+    [InlineData("the time from a reported defect and", "Exempel AB 2020 – 2023", false)]
+    [InlineData("the time from a reported defect and", "2020 – 2023, Exempel AB", false)]
+    public void ALineUnfinishedInItsOwnText_GoesOn_ButNeverIntoAnEntrysDate(string previous, string next, bool joins) =>
+        PdfLineJoiner.IsWrap(Full(), previous, Line(1, 72, 40, 20), next, Edge).ShouldBe(joins);
+
+    [Fact]
+    public void AnUnfinishedLine_GoesOnOnlyAtItsOwnLeft_AndInItsOwnSize()
+    {
+        const string previous = "the time from a reported defect to the";
+        var next = Line(1, 72, 40, 20);
+
+        PdfLineJoiner.IsWrap(Full(), previous, Line(1, 90, 40, 20), "Verified fix", Edge).ShouldBeFalse();
+        PdfLineJoiner.IsWrap(Full(), previous, next with { Band = new BaselineBand(700, 700, 14) }, "Verified fix", Edge)
+            .ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData("● Kassabiträde på Exempelbutiken AB 2015 – 2018")]
+    [InlineData("● Kassabiträde på Exempelbutiken AB 2018")]
+    public void AnItemLineThatEndsInADate_IsNotContinuedAtItsTextIndent(string previous)
+    {
+        var item = PdfLineJoiner.ItemOf(ItemLine(), previous).ShouldNotBeNull();
+
+        PdfLineJoiner.IsWrap(ItemLine(), previous, Line(1, 108, 40, 20), "Hanterade kassan", Edge, item).ShouldBeFalse();
+    }
+
+    // The glyph's own gap is wider than the point size too, and it does not count.
+    [Theory]
+    [InlineData(470, true)]
+    [InlineData(400, false)]
+    public void AnItemLineWithAGapAsWideAsATab_IsNotContinuedAtItsTextIndent(double endOfFirstField, bool joins)
+    {
+        const string previous = "● Montör Göteborg";
+        var line = new PhysicalLine(1, [new Word(90, 96), new Word(108, 300), new Word(303, endOfFirstField), new Word(473, 480)])
+        {
+            Band = new BaselineBand(700, 700, 11),
+        };
+        var item = PdfLineJoiner.ItemOf(line, previous).ShouldNotBeNull();
+
+        PdfLineJoiner.IsWrap(line, previous, Line(1, 108, 40, 20), "Exempelbolaget AB", Edge, item).ShouldBe(joins);
+    }
+
+    [Fact]
+    public void AJustifiedItemLine_IsContinuedAtItsTextIndent_HoweverWideItsGaps()
+    {
+        // Every gap is 17 pt at 11 pt type: the room a long next word left, shared by the whole line.
+        const string previous = "● Ansvarade för inköp och";
+        var line = new PhysicalLine(1, [new Word(90, 96), new Word(108, 200), new Word(217, 300), new Word(317, 400), new Word(417, 480)])
+        {
+            Band = new BaselineBand(700, 700, 11),
+        };
+        var item = PdfLineJoiner.ItemOf(line, previous).ShouldNotBeNull();
+
+        PdfLineJoiner.IsWrap(line, previous, Line(1, 108, 140, 20), "Verksamhetsutvecklingsplaner", Edge, item).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(10, true)]  // three times the word space: Word's marker
+    [InlineData(3, false)]  // the word space: the word "o"
+    public void TheLetterO_IsAMarkerOnlyByTheGapAfterIt(double gap, bool isMarker)
+    {
+        var line = new PhysicalLine(1, [new Word(72, 78), new Word(78 + gap, 200), new Word(203, 240)]);
+
+        (PdfLineJoiner.ItemOf(line, "o eskalerade ärenden") is not null).ShouldBe(isMarker);
+        PdfLineJoiner.IsWrap(Line(1, 72, 400, 20), "the time from a reported defect", line, "o eskalerade ärenden", Edge)
+            .ShouldBe(!isMarker);
+    }
+
+    [Fact]
+    public void ALetterItemOfTwoWords_IsMeasuredWithTheSpaceOfTheLineAbove()
+    {
+        var line = new PhysicalLine(1, [new Word(72, 78), new Word(88, 200)]);
+
+        PdfLineJoiner.IsWrap(Line(1, 72, 400, 20), "the time from a reported defect", line, "o truckkort", Edge)
+            .ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(200, true)]  // 72 + 200 leaves room for the next word before 480: an authored end
+    [InlineData(400, false)] // the next word did not fit
+    public void ALineEndInsideAnElement_IsAuthored_WhenTheNextWordWouldHaveFittedInTheElement(double width, bool authored)
+    {
+        PhysicalLine[] lines =
+        [
+            Line(1, 72, width, 5) with { FirstElement = 1, LastElement = 1 },
+            Line(1, 72, 40, 20) with { FirstElement = 1, LastElement = 1 },
+            Line(1, 72, 400, 5) with { FirstElement = authored ? 1 : 2, LastElement = 2 },
+        ];
+
+        PdfLineJoiner.BreaksLinesInsideAnElement(lines).ShouldBe(authored);
+    }
+
+    [Fact]
+    public void ReplacingALineEndWithASpace_NeverHidesAPersonnummerCandidate()
+    {
+        // The scan reads the joined text. Synthetic numbers of every form the scanner reads, against
+        // every kind of text a line can end or open with.
+        string[] numbers = ["811218-9876", "8112189876", "19811218-9876", "198112189876", "811218+9876", "811218 9876"];
+        string[] beside = ["", "nr ", "2020", "40 ", "1234", "070-123 45 67", "(", ",", "-", "2020 – 2023"];
+        foreach (var number in numbers)
+        {
+            foreach (var other in beside)
+            {
+                string[] seams = [$"text {number}\n{other} text", $"text {other}\n{number} text", $"{number}\n{number}"];
+                foreach (var seam in seams)
+                    CandidateCount(seam.Replace('\n', ' ')).ShouldBeGreaterThanOrEqualTo(CandidateCount(seam), seam);
+            }
+        }
+
+        CandidateCount("text 811218-9876\nnr text").ShouldBe(1, "the premise: the scan reads these");
+    }
+
     [Fact]
     public void APersonnummerTheLayoutSplitInAListItem_IsFoundOnlyOnceTheWrapIsJoined()
     {
@@ -174,6 +293,28 @@ public class PdfLineJoinerTests
 
         CandidateCount(text).ShouldBe(0);
         CandidateCount(joined.Text).ShouldBe(1);
+    }
+
+    // Two refusals a list item at its text indent meets: a row of fields, and a marker drawn beside the next
+    // line. A number that fails its checksum is no reason to join, and prose is not a list item.
+    [Theory]
+    [InlineData("● Personnummer: 811218", "9876 i registret", true, false, true)]
+    [InlineData("● Personnummer: 811218-", "9876 i registret", true, false, true)]
+    [InlineData("● Personnummer: 19811218", "9876 i registret", true, false, true)]
+    [InlineData("● Personnummer: 811218", "9876 i registret", false, true, true)]
+    [InlineData("● Personnummer: 811218", "9875 i registret", true, false, false)]
+    [InlineData("Mitt personnummer är 811218", "9876 i registret", false, false, false)]
+    public void APersonnummerSplitInsideAListItem_IsJoined_WhateverRefusesTheLine(
+        string previous, string next, bool tab, bool drawn, bool joins)
+    {
+        var line = new PhysicalLine(1, [new Word(72, 78), new Word(90, tab ? 200 : 437), new Word(440, 480)])
+        {
+            Band = new BaselineBand(700, 700, 11),
+        };
+
+        PdfLineJoiner.IsWrap(line, previous, Line(1, 90, 60, 24) with { HasDrawnMarker = drawn }, next, Edge,
+                PdfLineJoiner.ItemOf(line, previous))
+            .ShouldBe(joins);
     }
 
     private static int CandidateCount(string text) =>

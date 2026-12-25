@@ -5,7 +5,7 @@ import { APP_ORIGIN, SESSION_COOKIE, SESSION_ID, startHarness, type Harness } fr
 
 /**
  * #2271 — /jobb stands still, in a real browser: the loading page (`loading.tsx`) has the hero and the toolbar where the
- * page puts them, a search on the page moves neither the toolbar nor the list, the sort select keeps the focus and
+ * page puts them, a search on the page moves neither the row above the list nor the list, the sort select keeps the focus and
  * searches once for a run of arrow keys, and a page number past the last leads to the last page there is. Run with
  * `pnpm exec playwright test -c playwright.job-modal.config.ts`.
  */
@@ -66,7 +66,8 @@ function layout(page: Page) {
     };
     return {
       band: box("#main section.jp-hero"),
-      toolbar: box(".jp-results-toolbar"),
+      // The count's own width is its text's, so only where it stands.
+      count: box("#main .jp-results-count")?.slice(0, 2),
       sort: box(".jp-sortfield__select"),
       list: box("#main .jp-jobs > li")?.slice(0, 3),
     };
@@ -103,6 +104,82 @@ for (const width of WIDTHS)
     await expect(ads(page).first()).toBeVisible();
     expect(await layout(page), "with the new list").toEqual(before);
   });
+
+test("the loading page's grey blocks do not answer the pointer", async ({ page }) => {
+  harness.juniorItCount = { status: 200, body: { count: 152 }, delayMs: 2500 };
+  await page.goto("/jobb", { waitUntil: "commit" });
+  await expect(reserve(page)).toBeVisible();
+  // The dark theme, where a control's hover colour is a light one.
+  await page.evaluate(() => document.documentElement.setAttribute("data-theme", "dark"));
+  for (const block of [".jp-hero-chip", ".jp-hero-pill"]) {
+    const first = page.locator(`#main .jp-skeleton${block}`).filter({ visible: true }).first();
+    const colors = () => first.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).borderColor]);
+    const before = await colors();
+    const box = await first.boundingBox();
+    if (box === null) throw new Error(`${block} is not on screen`);
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(200);
+    expect(await colors(), block).toEqual(before);
+  }
+  await expect(reserve(page), "read before the page came").toBeVisible();
+});
+
+
+// React waits 300 ms between two reveals, so a count in a boundary of its own would hold the ads back.
+test("the count and the ads come together", async ({ page }) => {
+  await open(page, "/jobb");
+  Object.assign(list, { delayMs: 300, tagsDelayMs: 100 });
+  const frames = page.evaluate(
+    () =>
+      new Promise<string[]>((resolve) => {
+        const shown = (selector: string) =>
+          [...document.querySelectorAll(selector)].some((element) => element.getClientRects().length > 0);
+        const seen: string[] = [];
+        const frame = () => {
+          const now = `count ${shown(".jp-results-count:not(.jp-results-count--searching) b")}, ads ${shown("#main .jp-job")}`;
+          if (seen.at(-1) !== now) seen.push(now);
+          if (seen.length > 1 && now === seen[0]) resolve(seen);
+          else requestAnimationFrame(frame);
+        };
+        frame();
+      }),
+  );
+  await sort(page).selectOption("ExpiresAtAsc");
+  expect(await frames).toEqual(["count true, ads true", "count false, ads false", "count true, ads true"]);
+});
+
+test("an order picked before the page is ready does not stay in the select without its list", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/_next/static/chunks/**/*.js*", async (route) => {
+    await held;
+    await route.continue();
+  });
+  await page.goto("/jobb", { waitUntil: "commit" });
+  await expect(ads(page).first()).toBeVisible();
+  await sort(page).selectOption("ExpiresAtAsc");
+  release();
+  await page.waitForLoadState("networkidle");
+  await expect(sort(page)).toHaveValue("PublishedAtDesc");
+  await expect(page).toHaveURL("/jobb");
+});
+
+// WCAG 1.4.4: text at 200 % on a phone.
+test("with large text the searching sentence covers nothing above it", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 900 });
+  await open(page, CHIPS);
+  await page.addStyleTag({ content: ".jp-results-count { font-size: 34px; line-height: 1.5; }" });
+  list.delayMs = 1500;
+  await sort(page).selectOption("ExpiresAtAsc");
+  const sentence = page.locator(".jp-results-count--searching > p");
+  await expect(sentence).toBeVisible();
+  const [text, frame] = [await sentence.boundingBox(), await page.locator("#main .jp-results").boundingBox()];
+  if (text === null || frame === null) throw new Error("the results are not on screen");
+  expect(text.height, "the sentence takes two lines here").toBeGreaterThan(60);
+  // 24 px of margin stand above the results.
+  expect(text.y).toBeGreaterThan(frame.y - 24);
+  await expect(ads(page).first()).toBeVisible();
+});
 
 test("arrow keys on the sort search once, for where they stop, and the focus stays", async ({ page }) => {
   await open(page, "/jobb");
@@ -200,6 +277,33 @@ test("a page past the last leads to the last one, with the search kept, and Back
   await expect(page).toHaveURL(/\/ansokningar/);
 });
 
+// "Dölj ansökta" with 21 hits: applying to the last one, on page 2, leaves 20 and no page 2, while its ad is open.
+test("an open ad stays open when its page of the list is gone, and closing it leads to the last page", async ({ page }) => {
+  harness.listTotalCount = 21;
+  list.total = () => harness.listTotalCount ?? 0;
+  await open(page, "/jobb?doljAnsokta=on&page=2");
+  await page.getByRole("link", { name: ADS.open.title }).click();
+  const modal = page.getByRole("dialog", { name: ADS.open.title });
+  await expect(modal).toContainText("Öppna annonsen");
+
+  harness.listTotalCount = 20;
+  const asked = list.pages.length;
+  await modal.getByRole("button", { name: "Markera som ansökt" }).click();
+  await expect.poll(() => list.pages.length, "the list under the ad is read again").toBeGreaterThan(asked);
+  await page.waitForLoadState("networkidle");
+  await page.waitForTimeout(500);
+  await expect(modal.getByRole("link", { name: "Visa ansökan" })).toBeFocused();
+  await expect(page).toHaveURL(new RegExp(`/jobb/${ADS.open.id}`));
+
+  await modal.getByRole("button", { name: "Stäng" }).click();
+  await expect(results(page).getByRole("status")).toContainText("20 träffar");
+  await expect(ads(page).first()).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(page).toHaveURL("/jobb?doljAnsokta=on");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(list.pages.length, "no round in a circle").toBeLessThan(asked + 5);
+});
+
 test("a list that shrinks between the two reads ends on a page that exists", async ({ page }) => {
   list.total = () => (list.pages.length === 1 ? 45 : 25);
   await page.goto("/jobb?page=99");
@@ -219,7 +323,7 @@ test("a page number of a search with no hits stays, and says so", async ({ page 
 });
 
 for (const fail of [500, 429] as const)
-  test(`a list that answers ${fail} takes the toolbar away, and the next search brings it back`, async ({ page }) => {
+  test(`a list that answers ${fail} takes the sort select away, and the next search brings it back`, async ({ page }) => {
     harness.recentSearches = [recentSearch(1, "utvecklare", true)];
     list.fail = fail;
     await page.goto("/jobb");

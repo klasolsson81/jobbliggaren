@@ -7,7 +7,7 @@ import { formatNumber } from "@/lib/i18n/format";
 import { useTotalCount } from "@/lib/job-ads/total-count-store";
 
 /**
- * The left end of /jobb's results toolbar: the number of hits, or the "Söker bland annonser…" that stands in for it.
+ * The row above /jobb's list, beside the sort select: the number of hits, or the "Söker bland annonser…" that stands in for it.
  *
  * #1505 — neither is a live region. The element is mounted together with its text, which ARIA22 rules out; the
  * sentences are announced through the page's own region instead (`Announce`).

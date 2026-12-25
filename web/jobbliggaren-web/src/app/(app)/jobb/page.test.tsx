@@ -142,28 +142,20 @@ vi.mock("@/components/job-ads/jobb-quick-links", () => ({
 // The async-RSC seam described above. `ads` is set per test; `resultsProps` is what the page passed.
 let ads: JobAdDto[] = [];
 let resultsProps: Record<string, unknown> | null = null;
-// #2271 — what the page asked the list for, and the wait for it while a test holds one.
-let readRequest: Record<string, unknown> | null = null;
+// #2271 — the wait for the list, while a test holds one.
 let loading: Promise<void> | null = null;
 // The sort select's Server Action, which no test here reaches.
 vi.mock("@/lib/actions/recent-searches", () => ({ captureRecentSearchAction: vi.fn() }));
 vi.mock("@/components/job-ads/jobb-results", async () => {
   const { ReportSearchStorability } = await import("@/components/job-ads/search-storability");
   return {
-    readJobbResults: (request: Record<string, unknown>) => {
-      readRequest = request;
-      return Promise.resolve();
-    },
-    JobbResultsCount: () => {
-      if (loading !== null) use(loading);
-      return <span>2 träffar</span>;
-    },
     JobbResults: (props: Record<string, unknown>) => {
       resultsProps = props;
       if (loading !== null) use(loading);
       return (
         <>
           <ReportSearchStorability search={probeSearch()} storable />
+          <div className="jp-results-count">2 träffar</div>
           <JobAdList jobAds={ads} />
         </>
       );
@@ -378,20 +370,20 @@ describe("/jobb — what a search leaves standing", () => {
     const container = document.body;
     expect(screen.getByLabelText("Sortera")).toBe(sort);
     expect(container.querySelector(".jp-job-skeleton")).not.toBeNull();
-    expect(container.querySelector(".jp-results-toolbar")).toHaveTextContent("Söker bland annonser…");
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("Söker bland annonser…");
 
     await act(async () => land());
     loading = null;
 
     expect(container.querySelector(".jp-job-skeleton")).toBeNull();
-    expect(container.querySelector(".jp-results-toolbar")).toHaveTextContent("2 träffar");
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("2 träffar");
     expect(screen.getByLabelText("Sortera")).toBe(sort);
     expect(sort).toHaveFocus();
   });
 
   it("asks for a page number the API can count to, whatever the address says", async () => {
     await renderPage({ page: "99999999999" });
-    const page = readRequest?.page as number;
+    const page = resultsProps?.page as number;
     expect(page).toBeGreaterThan(1_000_000);
     expect(page * 100).toBeLessThanOrEqual(2 ** 31 - 1);
   });
@@ -591,10 +583,9 @@ describe("/jobb — the chip panel", () => {
     expect(heroFiltersProps).toHaveProperty("parents", { m2: "r1", m1: "r1" });
   });
 
-  it("hands the results the matching flags it derived once", async () => {
+  it("hands the results the matching flag it derived once", async () => {
     await renderPage({ matchning: "off" });
     expect(resultsProps).toHaveProperty("matchActive", false);
-    expect(readRequest).toHaveProperty("matchActive", false);
   });
 });
 

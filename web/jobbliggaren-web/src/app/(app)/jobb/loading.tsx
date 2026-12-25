@@ -3,7 +3,6 @@ import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Announcer } from "@/components/common/announcer";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
-import { SearchingStatus } from "@/components/job-ads/jobb-results-count";
 
 /**
  * What /jobb shows while it is navigated to (#739). The `<Suspense>` boundaries in page.tsx only cover a search on the
@@ -12,7 +11,7 @@ import { SearchingStatus } from "@/components/job-ads/jobb-results-count";
  * #2271 — the page must not jump when it arrives, so nothing here has a height of its own. Every part is the real
  * part's class around the real part's text: text that never depends on data is shown, and a control is a grey block
  * with its label unseen inside, which gives it the control's size at every width, text size and language. A change to
- * the hero or the toolbar in page.tsx belongs here too; `tests/job-modal/jobb-loading.spec.ts` compares the two.
+ * the hero or the results' row in page.tsx belongs here too; `tests/job-modal/jobb-loading.spec.ts` compares the two.
  *
  * What cannot be known here is drawn as it is for most: matching on (a stated occupation), one row of quick links
  * (ADR 0188), and no filters.
@@ -86,8 +85,7 @@ export default function Loading() {
           {t("jobb.resultsHeading")}
         </p>
         <Announcer>
-          <div className="jp-results-toolbar">
-            <SearchingStatus />
+          <div className="jp-results">
             <div className="jp-sortfield" aria-hidden="true">
               <span className="jp-sortfield__label">{tJobAds("ui.toolbar.sortLabel")}</span>
               {/* The browser gives a select the width of its longest option, so only a select has that width. */}
@@ -97,8 +95,8 @@ export default function Loading() {
                 </select>
               </span>
             </div>
+            <JobAdListSkeleton />
           </div>
-          <JobAdListSkeleton />
         </Announcer>
       </div>
     </>

@@ -7,8 +7,9 @@ import { useJobbNavigation } from "./jobb-navigation";
 
 vi.mock("next/navigation", async () => {
   const { jobbRouter: router } = await import("@/test/jobb-router");
-  return { useRouter: () => router };
+  return { useRouter: () => router, usePathname: () => pathname };
 });
+let pathname = "/jobb";
 
 function JuniorButton() {
   const { state, navigate } = useJobbNavigation();
@@ -26,12 +27,25 @@ function Page({ gone }: { gone: boolean }) {
 }
 
 describe("GoToPage", () => {
-  beforeEach(resetJobbRouter);
+  beforeEach(() => {
+    resetJobbRouter();
+    pathname = "/jobb";
+  });
 
   it("takes the place of the page that is gone, so Back does not lead there", () => {
     render(<Page gone />);
     expect(jobbRouter.replace.mock.calls).toEqual([["/jobb?page=3&q=data", { scroll: false }]]);
     expect(jobbRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("leaves an ad open above the list alone, and turns the page once it is closed", () => {
+    pathname = "/jobb/a1";
+    const { rerender } = render(<Page gone />);
+    expect(jobbRouter.replace).not.toHaveBeenCalled();
+
+    pathname = "/jobb";
+    rerender(<Page gone />);
+    expect(jobbRouter.replace).toHaveBeenCalledTimes(1);
   });
 
   it("does not take over from a choice the user made while the list loaded", async () => {

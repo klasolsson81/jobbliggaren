@@ -29,8 +29,7 @@ import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
 import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
 import { JobbNavigation } from "@/components/job-ads/jobb-navigation";
 import { JobbQuickLinks } from "@/components/job-ads/jobb-quick-links";
-import { JobbResults, JobbResultsCount, readJobbResults } from "@/components/job-ads/jobb-results";
-import { SearchingStatus } from "@/components/job-ads/jobb-results-count";
+import { JobbResults } from "@/components/job-ads/jobb-results";
 import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
 import { SearchStorability } from "@/components/job-ads/search-storability";
@@ -283,9 +282,6 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const employerKey = employer.join(".");
   const searchKey = `${resultsKey}|${occupationGroupKey}|${occupationNameKey}|${regionKey}|${municipalityKey}|${employmentTypeKey}|${worktimeExtentKey}|${matchGradesKey}|${matchningKey}|${relateradeKey}|${statusKey}|${onlyMatchedKey}|${remoteKey}|${juniorKey}|${employerKey}`;
 
-  // One read for the two parts that show it; neither waits for the other's.
-  const results = readJobbResults({ page, pageSize, urlState: searchState, matchActive });
-
   return (
     // #2199 PR 2b — carries the results' save verdict up to the hero, which renders outside the
     // Suspense boundary; the hero offers "Spara sökningen" only when it answers the search on screen.
@@ -374,25 +370,21 @@ export default async function JobbPage({ searchParams }: PageProps) {
               announces filter and tag commits. Two regions with two jobs, never one region
               with two writers. */}
           <Announcer>
-          {/* #2271 — the sort select is outside the boundaries, so a search takes neither it nor its focus away. */}
+          {/* #2271 — the sort select is outside the boundary, so a search takes neither it nor its focus away. */}
           <JobbResultsToolbar
             hasStatedDesiredOccupation={hasStatedDesiredOccupation}
             matchActive={matchActive}
           >
-            <Suspense key={searchKey} fallback={<SearchingStatus />}>
-              <JobbResultsCount read={results} page={page} />
+            <Suspense key={searchKey} fallback={<JobAdListSkeleton />}>
+              <JobbResults
+                page={page}
+                pageSize={pageSize}
+                urlState={searchState}
+                matchActive={matchActive}
+                rawParams={params}
+              />
             </Suspense>
           </JobbResultsToolbar>
-          <Suspense key={searchKey} fallback={<JobAdListSkeleton />}>
-            <JobbResults
-              read={results}
-              page={page}
-              pageSize={pageSize}
-              urlState={searchState}
-              matchActive={matchActive}
-              rawParams={params}
-            />
-          </Suspense>
           </Announcer>
         </section>
       </div>

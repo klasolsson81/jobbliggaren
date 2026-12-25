@@ -13,14 +13,14 @@ import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
 import { useJobbNavigation } from "./jobb-navigation";
 
 /**
- * Result toolbar for /jobb (HANDOVER-v3.md §7.2, ADR 0055): the hit count on the left and the
- * sort select on the right, the one control left next to the jobs. Matchning and Dölj ansökta
- * live in the hero filter row; the active-filter chips live in the chip panel above this row
- * (`jobb-chip-panel.tsx`, #2366).
+ * The frame of /jobb's results (HANDOVER-v3.md §7.2, ADR 0055): the hit count on the left and the sort select on the
+ * right, the one control left next to the jobs, with the list under them. Matchning and Dölj ansökta live in the hero
+ * filter row; the active-filter chips live in the chip panel above this row (`jobb-chip-panel.tsx`, #2366).
  *
- * #2271 — the row stands outside the results' Suspense boundary, so a search replaces neither the sort select nor the
- * focus in it, and the list keeps its place. Only the count, `children`, loads: it has a boundary of its own. A list
- * that could not be read has no count and no order to choose, so the row is not shown then (`data-results-failed`).
+ * #2271 — `children` is the results' Suspense boundary, which holds both the count and the list. The sort select stands
+ * beside it, so a search replaces neither the select nor the focus in it, and the list keeps its place. `.jp-results`
+ * lays the three out: the select is first in the document and second on screen. A list that could not be read has no
+ * order to choose, so the select is not shown then (`data-results-failed`).
  *
  * The sort select reads the shared control tokens through `.jp-sortfield`. Relevance is disabled
  * while q has fewer than two positive characters (ADR 0042 Beslut D, derived from the URL state,
@@ -31,7 +31,7 @@ import { useJobbNavigation } from "./jobb-navigation";
 export const SETTLE_MS = 400;
 
 interface JobbResultsToolbarProps {
-  /** The count, in its own Suspense boundary. */
+  /** The count and the list, in their Suspense boundary. */
   children: ReactNode;
   /**
    * F4-16 (ADR 0076 Decision 7, CTO D8) — server-härlett: true så snart minst
@@ -161,6 +161,14 @@ export function JobbResultsToolbar({
     return () => clearTimeout(timer);
   }, [resting]);
 
+  // The select is on screen before the page is ready for it, and React leaves an order picked then as it is. The list
+  // does not have that order, so the select shows the list's again. It does not search: a browser that restores a
+  // form on reload picks an order the same way.
+  const select = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    if (select.current) select.current.value = selectValue;
+  }, [selectValue]);
+
   // Back and Forward end a resting change without its search.
   useEffect(() => {
     const drop = () => {
@@ -178,11 +186,7 @@ export function JobbResultsToolbar({
   }
 
   return (
-    <>
-    {/* The count on the left, the sort field on the right. */}
-    <div className="jp-results-toolbar">
-      {children}
-
+    <div className="jp-results">
       {/* Sortering — label + select läser de delade kontroll-tokenen
           (.jp-sortfield → --jp-control-h/-fs), ingen inline-px. "Sortera"-labeln
           behåller htmlFor-associationen (a11y). */}
@@ -191,6 +195,7 @@ export function JobbResultsToolbar({
           {t("toolbar.sortLabel")}
         </label>
         <select
+          ref={select}
           id="jobb-sort"
           className="jp-sortfield__select"
           value={selectValue}
@@ -220,7 +225,6 @@ export function JobbResultsToolbar({
           ))}
         </select>
       </div>
-    </div>
 
     {/* F4-16 (CTO D8) — in-/jobb-disclosure. Platt civic info-not (ingen
         boxad alert, ingen skugga/gradient — design §3.D). Namnger orsak
@@ -235,6 +239,8 @@ export function JobbResultsToolbar({
         </Link>
       </p>
     )}
-    </>
+
+      {children}
+    </div>
   );
 }

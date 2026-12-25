@@ -103,7 +103,7 @@ vi.mock("@/components/job-ads/job-ad-list", () => ({
 }));
 vi.mock("@/components/job-ads/job-ad-pagination", () => ({ JobAdPagination: () => null }));
 
-const { JobbResults, JobbResultsCount, readJobbResults } = await import("./jobb-results");
+const { JobbResults } = await import("./jobb-results");
 
 const sampleAd = (id: string): JobAdDto => ({
   id,
@@ -139,31 +139,21 @@ const STATE: JobbUrlState = {
   sortBy: "PublishedAtDesc",
 };
 
-/** The page's one read and the two parts that show it, as `page.tsx` composes them. */
-const results = async (
-  urlState: JobbUrlState,
-  { matchActive = false, rawParams = {} }: { matchActive?: boolean; rawParams?: JobbRawSearchParams } = {},
-) => {
-  const page = Number(rawParams.page ?? "1");
-  const read = readJobbResults({ page, pageSize: 20, urlState, matchActive });
-  return {
-    count: await JobbResultsCount({ read, page }),
-    list: await JobbResults({ read, page, pageSize: 20, urlState, matchActive, rawParams }),
-  };
-};
-
 const renderHosted = async (
   over: Partial<JobbUrlState> = {},
-  options: { matchActive?: boolean; rawParams?: JobbRawSearchParams } = {},
-) => {
-  const { count, list } = await results({ ...STATE, ...over }, options);
-  return render(
+  { matchActive = false, rawParams = {} }: { matchActive?: boolean; rawParams?: JobbRawSearchParams } = {},
+) =>
+  render(
     <Announcer>
-      <div data-testid="count">{count}</div>
-      {list}
+      {await JobbResults({
+        page: Number(rawParams.page ?? "1"),
+        pageSize: 20,
+        urlState: { ...STATE, ...over },
+        matchActive,
+        rawParams,
+      })}
     </Announcer>,
   );
-};
 
 describe("JobbResults — the load's completion reaches the surface region", () => {
   beforeEach(() => {
@@ -346,37 +336,42 @@ describe("JobbResults — the load's completion reaches the surface region", () 
   });
 });
 
-/** #2271 — the count stands in the toolbar, outside the list's boundary, and reads the same answer. */
-describe("JobbResultsCount — the toolbar's part of the results", () => {
+/** #2271 — `.jp-results` lays the count, the sort select and the list out by these classes. */
+describe("JobbResults — the count beside the sort select", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     getJobsWatermark.mockResolvedValue({ kind: "error" });
+    getJobAdStatusBatch.mockResolvedValue({ savedIds: [], appliedIds: [] });
+    getEmployerApplicationCounts.mockResolvedValue({ countsByJobAdId: {} });
+    getFollowedJobAdIds.mockResolvedValue([]);
   });
-  const count = async (answer: unknown) => {
+  const answered = async (answer: unknown) => {
     getJobAds.mockResolvedValue(answer);
-    const read = readJobbResults({ page: 1, pageSize: 20, urlState: STATE, matchActive: false });
-    return render(await JobbResultsCount({ read, page: 1 })).container;
+    return (await renderHosted()).container;
   };
 
   it("shows the grouped number of hits, and is no live region of its own", async () => {
-    const shown = await count({ kind: "ok", data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1234 } });
-    expect(shown).toHaveTextContent(/^1\s234 träffar$/);
+    const shown = await answered({ kind: "ok", data: { items: [sampleAd("a1")], page: 1, pageSize: 20, totalCount: 1234 } });
+    const count = shown.querySelector(".jp-results-count");
+    expect(count).toHaveTextContent(/^1\s234 träffar$/);
     // #1505 — an element mounted with its text is no reliable live region, and it would double the announcement.
-    expect(shown.querySelector("[role], [aria-live]")).toBeNull();
+    expect(count?.closest("[role], [aria-live]")).toBeNull();
+    expect(count?.querySelector("[role], [aria-live]")).toBeNull();
+    expect(shown.querySelector(".jp-results__list")).not.toBeNull();
   });
 
   it("says so when there is no hit", async () => {
-    const shown = await count({ kind: "ok", data: { items: [], page: 1, pageSize: 20, totalCount: 0 } });
-    expect(shown).toHaveTextContent(/^Inga träffar$/);
+    const shown = await answered({ kind: "ok", data: { items: [], page: 1, pageSize: 20, totalCount: 0 } });
+    expect(shown.querySelector(".jp-results-count")).toHaveTextContent(/^Inga träffar$/);
   });
 
   it.each([
     ["a rate limit", { kind: "rateLimited", retryAfterSeconds: 42 }],
     ["a technical error", { kind: "error" }],
-  ])("marks %s, which takes the toolbar away", async (_case, answer) => {
-    const shown = await count(answer);
+  ])("marks %s, which takes the sort select away, and has no count", async (_case, answer) => {
+    const shown = await answered(answer);
     expect(shown.querySelector("[data-results-failed]")).not.toBeNull();
-    expect(shown).toHaveTextContent("");
+    expect(shown.querySelector(".jp-results-count")).toBeNull();
   });
 });
 
@@ -411,7 +406,7 @@ describe("JobbResults — a page past the last", () => {
       parkedMunicipality: "m1",
       doljAnsokta: "on",
     });
-    expect(container.querySelector('[data-testid="count"]')).toHaveTextContent("Söker bland annonser…");
+    expect(container.querySelector(".jp-results-count")).toHaveTextContent("Söker bland annonser…");
     expect(announced()).toHaveTextContent("Söker bland annonser…");
     expect(container.querySelector(".jp-job-skeleton")).not.toBeNull();
     // Nothing on a page that is gone was seen.
@@ -479,7 +474,13 @@ describe("JobbResults — the save verdict reaches the hero's context", () => {
       <SearchStorability>
         {staleYes && <ReportSearchStorability search={stateFor(shown)} storable />}
         <Announcer>
-          {(await results({ ...STATE, q: fetched })).list}
+          {await JobbResults({
+            page: 1,
+            pageSize: 20,
+            urlState: { ...STATE, q: fetched },
+            matchActive: false,
+            rawParams: {},
+          })}
         </Announcer>
         <Probe search={stateFor(shown)} />
       </SearchStorability>,

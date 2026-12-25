@@ -1,6 +1,9 @@
 import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { renderToString } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../messages/sv";
 import { JobbPage } from "@/test/jobb-page";
 import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 import { JobbResultsToolbar, SETTLE_MS } from "./jobb-results-toolbar";
@@ -392,5 +395,26 @@ describe("JobbResultsToolbar — the sort from the keyboard", () => {
     await act(async () => screen.getByRole("button", { name: "Junior" }).click());
     await rest();
     expect(pushMock).toHaveBeenLastCalledWith("/jobb?junior=on&sortBy=ExpiresAtAsc", { scroll: false });
+  });
+});
+
+// #2271 — the select is on screen before the page is ready for it.
+describe("JobbResultsToolbar — an order picked before the page is ready", () => {
+  it("gives way to the order the list has, and searches for nothing", async () => {
+    const page = (
+      <NextIntlClientProvider locale="sv" messages={messages} timeZone="Europe/Stockholm">
+        {toolbar()}
+      </NextIntlClientProvider>
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(page);
+    const select = screen.getByLabelText<HTMLSelectElement>("Sortera");
+    select.value = "ExpiresAtAsc";
+
+    render(page, { container, hydrate: true });
+    expect(screen.getByLabelText("Sortera")).toBe(select);
+    expect(select).toHaveValue("PublishedAtDesc");
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });

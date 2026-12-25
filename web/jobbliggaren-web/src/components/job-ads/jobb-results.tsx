@@ -2,7 +2,6 @@ import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { getTranslations, getFormatter } from "next-intl/server";
 import { formatNumber } from "@/lib/i18n/format";
-import type { ReactNode } from "react";
 import { Announce } from "@/components/common/announcer";
 import { ReportSearchStorability } from "@/components/job-ads/search-storability";
 import { getSessionId } from "@/lib/auth/session";
@@ -26,68 +25,23 @@ import { maxCreatedAt } from "@/lib/job-ads/seen-window";
 import { JobAdList } from "@/components/job-ads/job-ad-list";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
 import { GoToPage } from "@/components/job-ads/go-to-page";
-import { HitCount, SearchingStatus } from "@/components/job-ads/jobb-results-count";
+import { HitCount } from "@/components/job-ads/jobb-results-count";
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { SoleEmployerNamePublisher } from "@/components/job-ads/sole-employer-name-publisher";
 import { TotalCountPublisher } from "@/components/job-ads/total-count-publisher";
 
 /**
- * The results part of /jobb: the only part of the page that depends on `getJobAds()`. The page starts one read
- * (`readJobbResults`) and hands it to two async Server Components, each in a Suspense boundary of its own:
- * `JobbResultsCount` in the toolbar and `JobbResults`, the list. A search replaces those two alone: the hero, the
- * chips (`jobb-chip-panel.tsx`, #2366) and the sort select (#2271) stay, with the user's focus.
+ * The results part of /jobb, and the only part of the page that depends on
+ * `getJobAds()`. It is its own async Server Component so that `jobb/page.tsx` can
+ * render the hero at once and wrap only this component in
+ * `<Suspense fallback={<JobAdListSkeleton />}>`: during a search only the results
+ * are replaced by the skeleton, and the search field the user just used stays.
+ *
+ * It is two children of the flex container `JobbResultsToolbar` draws: the hit count, which CSS puts beside the
+ * sort select, and the list under both (`.jp-results`, #2271). One boundary, since React holds a second one's reveal
+ * back for 300 ms; and around neither the sort select nor the active-filter chips (`jobb-chip-panel.tsx`, #2366),
+ * which stay with the user's focus.
  */
-
-/** The switches that only mean something while matching is active, so a stale or edited URL changes nothing. */
-function matchingSwitches(urlState: JobbUrlState, matchActive: boolean) {
-  return {
-    // `?relaterade=on`: also include ads graded as a related occupation.
-    includeRelated: matchActive && (urlState.includeRelated ?? false),
-    // `?baraMatchade=on`: only ads with a positive grade.
-    onlyMatched: matchActive && (urlState.onlyMatched ?? false),
-  };
-}
-
-/** Reads the list and, beside it, the user's "seen up to" watermark. */
-export async function readJobbResults({
-  page,
-  pageSize,
-  urlState,
-  matchActive,
-}: Pick<JobbResultsProps, "page" | "pageSize" | "urlState" | "matchActive">) {
-  // With matching inactive, a match sort falls back to newest first. The toolbar
-  // applies the same rule to its select from the same matchActive, so the order
-  // shown and the order used agree; the URL may keep the inert MatchDesc until
-  // the user next picks a sort.
-  const sortBy: JobAdSortBy =
-    !matchActive && urlState.sortBy === "MatchDesc" ? "PublishedAtDesc" : urlState.sortBy;
-  const [list, watermark] = await Promise.all([
-    getJobAds({
-      page,
-      pageSize,
-      sortBy,
-      occupationGroup: urlState.occupationGroup,
-      occupationName: urlState.occupationName,
-      region: urlState.region,
-      municipality: urlState.municipality,
-      remote: urlState.remote,
-      junior: urlState.junior,
-      employmentType: urlState.employmentType,
-      worktimeExtent: urlState.worktimeExtent,
-      matchGrades: urlState.matchGrades,
-      ...matchingSwitches(urlState, matchActive),
-      // `?doljAnsokta=on`: hide ads the user has applied to, independent of matching.
-      hideApplied: urlState.hideApplied ?? false,
-      // Organisation numbers validated in page.tsx; an exact filter, independent of matching.
-      employer: urlState.employer ?? [],
-      q: urlState.q,
-    }),
-    getJobsWatermark(),
-  ]);
-  return { list, watermark };
-}
-
-type JobbResultsRead = ReturnType<typeof readJobbResults>;
 
 /**
  * The page to go to when the one asked for is past the last, else null. Always a lower page than the one asked for, so
@@ -98,27 +52,7 @@ function pageInstead(page: number, { totalCount, pageSize }: { totalCount: numbe
   return totalCount > 0 && page > last ? last : null;
 }
 
-/** The hit count in the toolbar. A read that failed has none, and its marker takes the toolbar away. */
-export async function JobbResultsCount({
-  read,
-  page,
-}: {
-  read: JobbResultsRead;
-  page: number;
-}): Promise<ReactNode> {
-  const { list } = await read;
-  if (list.kind !== "ok") return <span hidden data-results-failed="" />;
-  if (pageInstead(page, list.data) !== null) return <SearchingStatus />;
-  return (
-    <div className="jp-results-count">
-      <HitCount totalCount={list.data.totalCount} />
-    </div>
-  );
-}
-
 interface JobbResultsProps {
-  /** The page's one read of the list, from `readJobbResults`. */
-  read: JobbResultsRead;
   page: number;
   pageSize: number;
   /**
@@ -140,19 +74,50 @@ interface JobbResultsProps {
 }
 
 export async function JobbResults({
-  read,
   page,
   pageSize,
   urlState,
   matchActive,
   rawParams,
 }: JobbResultsProps) {
+  const {
+    q,
+    occupationGroup,
+    occupationName,
+    region,
+    municipality,
+    remote,
+    junior,
+    employmentType,
+    worktimeExtent,
+    matchGrades,
+    sortBy,
+  } = urlState;
+  // `?relaterade=on`: also include ads graded as a related occupation, while matching is active.
+  const includeRelated = urlState.includeRelated ?? false;
+  // `?doljAnsokta=on`: hide ads the user has applied to, independent of matching.
+  const hideApplied = urlState.hideApplied ?? false;
+  // `?baraMatchade=on`: only ads with a positive grade, while matching is active.
+  const onlyMatched = urlState.onlyMatched ?? false;
+  // Organisation numbers validated in page.tsx; an exact filter, independent of matching.
   const employer = urlState.employer ?? [];
-  const { includeRelated } = matchingSwitches(urlState, matchActive);
   const t = await getTranslations("jobads.ui");
   // The announced count is formatted by the same helper the toolbar renders with,
   // so the number a screen reader hears and the number on screen cannot diverge.
   const format = await getFormatter();
+  // Both toggles are matching concepts. Their controls render only while matching
+  // is on, so these guards stop a stale or edited URL from widening or narrowing
+  // the list when it is off.
+  const effectiveIncludeRelated = matchActive && includeRelated;
+  const effectiveOnlyMatched = matchActive && onlyMatched;
+
+  // With matching inactive, a match sort falls back to newest first. The toolbar
+  // applies the same rule to its select from the same matchActive, so the order
+  // shown and the order used agree; the URL may keep the inert MatchDesc until
+  // the user next picks a sort.
+  const effectiveSortBy: JobAdSortBy =
+    !matchActive && sortBy === "MatchDesc" ? "PublishedAtDesc" : sortBy;
+
   // Every row links into the job modal with the current list's query string (see
   // `JobAdCard.listQuery`). With a bare `/jobb/[id]` link the list beneath the
   // modal re-rendered with empty search params, and `router.back()` restores only
@@ -169,9 +134,32 @@ export async function JobbResults({
     rawParams.page && rawParams.page !== "1" ? `page=${rawParams.page}` : "";
   const listQuery = [listBaseQuery, pageParam].filter(Boolean).join("&");
 
-  // "New" is judged against the watermark as read, and the watermark moves forward afterwards (as
+  // The user's "seen up to" watermark is read alongside the list. "New" is judged
+  // against the watermark as read, and the watermark moves forward afterwards (as
   // on /matchningar). A read error or a guest gives null, so nothing is new.
-  const { list: result, watermark: watermarkResult } = await read;
+  const [result, watermarkResult] = await Promise.all([
+    getJobAds({
+      page,
+      pageSize,
+      sortBy: effectiveSortBy,
+      occupationGroup,
+      occupationName,
+      region,
+      municipality,
+      remote,
+      junior,
+      employmentType,
+      worktimeExtent,
+      matchGrades,
+      includeRelated: effectiveIncludeRelated,
+      hideApplied,
+      onlyMatched: effectiveOnlyMatched,
+      employer,
+      q,
+    }),
+    getJobsWatermark(),
+  ]);
+
   const watermark =
     watermarkResult.kind === "ok" ? watermarkResult.data.lastSeenJobsAt : null;
 
@@ -209,7 +197,7 @@ export async function JobbResults({
         getJobAdStatusBatch(itemIds),
         // Only ads with a positive grade are present (ADR 0076).
         matchActive
-          ? getJobAdMatchTags(itemIds, includeRelated)
+          ? getJobAdMatchTags(itemIds, effectiveIncludeRelated)
           : Promise.resolve<JobAdMatchBatch>({ entries: {} }),
         getEmployerApplicationCounts(itemIds),
         getFollowedJobAdIds(itemIds),
@@ -282,7 +270,10 @@ export async function JobbResults({
             <SoleEmployerNamePublisher orgNr={employer[0]} name={soleEmployerName} />
           )}
           <TotalCountPublisher totalCount={result.data.totalCount} />
-          <div className="flex flex-col gap-2.5">
+          <div className="jp-results-count">
+            <HitCount totalCount={result.data.totalCount} />
+          </div>
+          <div className="jp-results__list flex flex-col gap-2.5">
             <JobAdList
               jobAds={result.data.items}
               newIdSet={newIdSet}
@@ -309,13 +300,11 @@ export async function JobbResults({
       redirect("/logga-in");
     case "rateLimited":
       return (
-        // #1395 — `mt-6` matches `.jp-results-toolbar`'s own top margin, so this branch sits
-        // where the results would. Without it the card butts against the section heading added
-        // above the boundary and reads as that heading's own box. The margin lives HERE and not
-        // on the `.jp-h2`: `.jp-*` is unlayered and beats `@layer utilities`, so an `mb-*` on
-        // the heading computes to 0 (globals.css names the same trap). Same placement as
-        // `foretag-sok-results.tsx`'s ErrorShell, which carries its own margin for this reason.
-        <div className="mt-6 rounded-md border border-warning-700/30 bg-warning-50 px-6 py-4">
+        // #2271 — `data-results-failed` hides the sort select: a list that could not be read has no order to choose.
+        <div
+          data-results-failed=""
+          className="rounded-md border border-warning-700/30 bg-warning-50 px-6 py-4"
+        >
           {/* #1505 — a start that is never closed leaves a screen reader waiting on a load that
               has in fact finished, which is worse than the silence it replaced. Title AND body,
               because the title alone says an error occurred and only the body says what to do
@@ -343,7 +332,10 @@ export async function JobbResults({
     case "forbidden":
     case "error":
       return (
-        <div className="mt-6 rounded-md border border-danger-600/30 bg-danger-50 px-6 py-4 text-danger-700">
+        <div
+          data-results-failed=""
+          className="rounded-md border border-danger-600/30 bg-danger-50 px-6 py-4 text-danger-700"
+        >
           {/* #1505 — same reason as the rate-limit branch: every branch that ends a load closes
               its own announcement. This card carries no role at all, so before this it reached a
               screen reader through nothing. */}

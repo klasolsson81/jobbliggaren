@@ -2867,18 +2867,28 @@ a.jp-hero__quicklink:hover {
 }
 
 /* Result toolbar */
-.jp-results-toolbar {
+.jp-results {
   margin-top: 24px;
-  margin-bottom: 16px;
   display: flex;
   flex-wrap: wrap;
   gap: 14px;
   align-items: flex-end;
   justify-content: space-between;
 }
-/* #2271 — the toolbar stands outside the results' Suspense boundary, so the list's outcome takes it away: a list that
-   could not be read has no count and no order. */
-.jp-results-toolbar:has([data-results-failed]) {
+/* #2271 — the count and the list come in one Suspense boundary, and the sort field stands outside it, before them in the
+   document. The count goes first on screen, and the list takes a row of its own, 16px down. */
+.jp-results > .jp-sortfield {
+  order: 1;
+}
+.jp-results > :is(.jp-results__list, .jp-matchsort-note, [data-results-failed]) {
+  order: 2;
+  flex: 0 0 100%;
+  min-width: 0;
+}
+.jp-results > .jp-results__list {
+  margin-top: 2px;
+}
+.jp-results:has(> [data-results-failed]) > .jp-sortfield {
   display: none;
 }
 /* Sorteringsfältet — den ENDA kontrollen i resultat-toolbaren (Matchning +
@@ -3103,15 +3113,20 @@ a.jp-hero__quicklink:hover {
   color: var(--jp-ink-1);
 }
 /* #2271 — "Söker bland annonser…" in the count's place. The unseen count inside has the size, so the sort field wraps
-   to its own row exactly when it does beside a count; the sentence uses what room the row has, on two lines if so. */
+   to its own row exactly when it does beside a count. The sentence shares its cell and adds no width. On two lines it
+   reaches 12px into the row's own margin, so beside the sort field it moves nothing; with larger text the row grows. */
 .jp-results-count--searching {
-  position: relative;
+  display: grid;
   flex-grow: 1;
 }
+.jp-results-count--searching > * {
+  grid-area: 1 / 1;
+  align-self: end;
+}
 .jp-results-count--searching > p {
-  position: absolute;
-  inset: auto 0 0;
-  margin: 0;
+  width: 0;
+  min-width: 100%;
+  margin: -12px 0 0;
 }
 
 /* Active filter chips — the chip panel's removable chips (#2366) */
@@ -4978,10 +4993,11 @@ a.jp-hero__quicklink:hover {
   height: 12px;
   width: 120px;
 }
-/* On the hero's plate (loading.tsx) the block wears a control's class; it is one flat surface, and no control. */
+/* On the hero's plate (loading.tsx) the block wears a control's class; it is one flat surface, and no control, so it
+   does not answer the pointer. */
 .jp-hero .jp-skeleton {
   border-color: transparent;
-  cursor: default;
+  pointer-events: none;
 }
 
 /* Notifications bell (#1666). Lives in globals.css, not (app)/app.css: the shell is mounted under

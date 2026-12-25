@@ -62,7 +62,10 @@ internal static class PdfLineJoiner
         builder.Append(textLines[0]);
         for (var i = 1; i < lines.Count; i++)
         {
-            if (IsWrap(lines[i - 1], textLines[i - 1], lines[i], textLines[i], edge, item, elementsAreWhole))
+            var overItsPeriod = i - first == 1 && i + 1 < lines.Count
+                && IsPeriodUnder(lines[i - 1], lines[i], lines[i + 1], textLines[i + 1]);
+            if (IsWrap(
+                lines[i - 1], textLines[i - 1], lines[i], textLines[i], edge, item, elementsAreWhole, overItsPeriod))
             {
                 builder.Append(' ').Append(textLines[i]);
                 continue;
@@ -82,10 +85,14 @@ internal static class PdfLineJoiner
     /// <param name="elementsAreWhole">
     /// The document shows no line broken inside a marked-content element, so sharing one is evidence.
     /// </param>
+    /// <param name="overItsPeriod">
+    /// The two lines stand alone over a period at their own left edge: an employer over its role (#2420) has
+    /// that shape, so neither a drawn dot nor a shared element says they are one line.
+    /// </param>
     internal static bool IsWrap(
         PdfPageLines.PhysicalLine previous, string previousText,
         PdfPageLines.PhysicalLine next, string nextText,
-        double edge, ListItem? item = null, bool elementsAreWhole = false)
+        double edge, ListItem? item = null, bool elementsAreWhole = false, bool overItsPeriod = false)
     {
         if (previous.Page != next.Page || previous.SpaceWidth is not { } space)
             return false;
@@ -128,14 +135,26 @@ internal static class PdfLineJoiner
 
         // A timeline draws the same dot beside a header, so where the PDF tags the two lines apart they
         // are apart.
-        if (atTextIndent && (previous.LastElement is null || next.FirstElement is null || ShareAnElement(previous, next)))
+        if (!overItsPeriod
+            && ((atTextIndent
+                    && (previous.LastElement is null || next.FirstElement is null || ShareAnElement(previous, next)))
+                || (elementsAreWhole && ShareAnElement(previous, next))))
+        {
             return true;
-
-        if (elementsAreWhole && ShareAnElement(previous, next))
-            return true;
+        }
 
         return (atTextIndent || Math.Abs(next.Left - previous.Left) <= space) && IsUnfinished(ending);
     }
+
+    private static bool IsPeriodUnder(
+        PdfPageLines.PhysicalLine first, PdfPageLines.PhysicalLine second,
+        PdfPageLines.PhysicalLine below, string belowText) =>
+        below.Page == second.Page
+        && first.SpaceWidth is { } space
+        && Math.Abs(second.Left - first.Left) <= space
+        && Math.Abs(below.Left - first.Left) <= space
+        && !string.IsNullOrWhiteSpace(belowText)
+        && DatePatterns.IsDateOnlyLine(belowText.Trim());
 
     // A line that opens with a list marker, and has a word after it, starts an item. Its text begins at
     // that word, or at the line's own start when the marker is drawn beside it.

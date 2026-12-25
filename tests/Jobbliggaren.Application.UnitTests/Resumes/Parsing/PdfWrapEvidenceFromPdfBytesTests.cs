@@ -3,6 +3,7 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Review;
 using Shouldly;
@@ -117,6 +118,75 @@ public class PdfWrapEvidenceFromPdfBytesTests
         experience.Count.ShouldBe(2);
         experience[0].Organization.ShouldBe("Fiktiva Lager AB");
         experience[1].Organization.ShouldBe("Exempelbolaget AB");
+    }
+
+    private static ParsedExperience OnlyExperience(PositionedPdf page)
+    {
+        var extraction = Extract(page);
+        return CvParsingLexiconFixture.Segmenter()
+            .Segment(extraction.RawText, extraction.Provenance).Content.Experience.ShouldHaveSingleItem();
+    }
+
+    [Fact]
+    public void AnEmployerAboveItsRole_BesideADrawnDot_KeepsTheRoleOnItsOwnLine()
+    {
+        // #2420 reads the role from the line under the employer, so that line must stay a line.
+        var page = Page().Line(57, "Erfarenhet")
+            .Line(75, "Exempel AB").Beside(478, "2020 – 2023").Marker(75).Line(75, "Montör")
+            .Line(75, "Installerade elcentraler i nybyggda hus.");
+        ShouldNotFitAfter(page, "Exempel AB");
+
+        var experience = OnlyExperience(page);
+
+        experience.Title.ShouldBe("Montör");
+        experience.Organization.ShouldBe("Exempel AB");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ALongEmployerAboveItsRoleAndPeriod_KeepsTheRoleOnItsOwnLine(bool drawnDot)
+    {
+        const string Employer =
+            "Exempelbolagets Nordiska Integrationstjänster Betalningslösningar Driftcentral Väst AB";
+        const string Role = "Montörsarbetsledare";
+        var page = Page().Line(57, "Erfarenhet");
+        page = drawnDot
+            ? page.Line(75, Employer).Marker(75).Line(75, Role).Line(75, "2020 – 2023")
+            : page.Element(1, p => p.Line(57, Employer).Line(57, Role)).Line(57, "2020 – 2023");
+        ShouldNotFitAfter(page, Employer);
+
+        var experience = OnlyExperience(page);
+
+        experience.Title.ShouldBe(Role);
+        experience.Organization.ShouldBe(Employer);
+    }
+
+    [Fact]
+    public void AWrappedBulletAboveTheNextEntrysPeriod_IsOneLine()
+    {
+        // The period stands to the left of the bullet's text, so it opens the next entry.
+        var page = Page().Line(Left, Bullet).Marker(Left).Line(Left, BulletTail).Line(57, "2018 – 2020");
+        ShouldNotFitAfter(page, Bullet);
+
+        Extract(page).RawText.ShouldContain($"{Bullet} {BulletTail}");
+    }
+
+    [Fact]
+    public void AWrappedBulletUnderAnEmployerAndItsRole_LeavesTheRoleReadable()
+    {
+        // #2420 reads "Montör" as the role only where every line under it is prose. The first half of the
+        // bullet is not, and the whole bullet is.
+        var page = Page().Line(57, "Erfarenhet")
+            .Line(57, "Exempel AB, Göteborg").Beside(478, "2020 – 2023").Line(57, "Montör")
+            .Line(Left, Bullet).Marker(Left).Line(Left, BulletTail + ".");
+        ShouldNotFitAfter(page, Bullet);
+
+        var experience = OnlyExperience(page);
+
+        experience.Title.ShouldBe("Montör");
+        experience.Organization.ShouldBe("Exempel AB, Göteborg");
+        experience.Description.ShouldBe($"{Bullet} {BulletTail}.");
     }
 
     [Fact]

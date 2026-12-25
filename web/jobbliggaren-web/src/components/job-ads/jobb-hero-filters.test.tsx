@@ -52,8 +52,8 @@ beforeEach(() => {
   pushMock.mockClear();
 });
 
-function setup(extra?: Partial<Parameters<typeof JobbHeroFilters>[0]>) {
-  return render(
+function filters(extra?: Partial<Parameters<typeof JobbHeroFilters>[0]>) {
+  return (
     <JobbHeroFilters
       taxonomy={taxonomy}
       initialOccupationGroup={[]}
@@ -75,8 +75,12 @@ function setup(extra?: Partial<Parameters<typeof JobbHeroFilters>[0]>) {
       employer={[]}
       sortBy="PublishedAtDesc"
       {...extra}
-    />,
+    />
   );
+}
+
+function setup(extra?: Partial<Parameters<typeof JobbHeroFilters>[0]>) {
+  return render(filters(extra));
 }
 
 describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)", () => {
@@ -431,6 +435,41 @@ describe("JobbHeroFilters — facet-counts + Visa N annonser (E2c)", () => {
       const url = new URL(urls[0]!, "http://localhost");
       expect(url.pathname).toBe("/api/jobb/facet-counts");
       expect(url.searchParams.get("junior")).toBe("true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // #2073 — every option's number counts the chosen companies' ads only, and a changed company asks again.
+  it.each([
+    [/^Ort/, ["Municipality", "Region"]],
+    [/^Yrke/, ["OccupationGroup"]],
+    [/^Filter/, ["EmploymentType", "WorktimeExtent"]],
+  ])("#2073: the chosen employers reach every facet-count fetch of %s", async (pill, dimensions) => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/jobb/facet-counts")
+          seen.push(`${url.searchParams.get("dimension")}:${url.searchParams.getAll("employer").join("+")}`);
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    try {
+      const { rerender } = setup({ employer: ["5566010101", "5566020202"] });
+      await user.click(screen.getByRole("button", { name: pill }));
+      await waitFor(() =>
+        expect([...seen].sort()).toEqual(dimensions.map((d) => `${d}:5566010101+5566020202`)),
+      );
+
+      seen.length = 0;
+      rerender(filters({ employer: ["5566020202"] }));
+      await waitFor(() =>
+        expect([...seen].sort()).toEqual(dimensions.map((d) => `${d}:5566020202`)),
+      );
     } finally {
       vi.unstubAllGlobals();
     }

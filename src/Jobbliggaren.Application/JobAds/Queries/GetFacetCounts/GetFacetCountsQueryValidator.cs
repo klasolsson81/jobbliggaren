@@ -1,4 +1,5 @@
 using FluentValidation;
+using Jobbliggaren.Application.RecentJobSearches.Common;
 using Jobbliggaren.Domain.SavedSearches;
 
 namespace Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
@@ -83,6 +84,17 @@ public sealed class GetFacetCountsQueryValidator : AbstractValidator<GetFacetCou
             .Matches(ConceptIdPattern)
             .When(q => q.WorktimeExtent is not null)
             .WithMessage("Omfattning måste vara en giltig JobTech concept-id (1-32 tecken, alfanumeriskt + _-).");
+
+        // #2073 — the employer filter as context: the list's own rule, ten digits per value and the shared cap.
+        RuleFor(q => q.Employer!)
+            .Must(l => l.Count <= SearchCriteria.MaxConceptIds)
+            .When(q => q.Employer is not null)
+            .WithMessage($"Max {SearchCriteria.MaxConceptIds} arbetsgivare per sökning.");
+
+        RuleForEach(q => q.Employer)
+            .Matches(RecentSearchCandidateValidator.OrganizationNumberPattern)
+            .When(q => q.Employer is not null)
+            .WithMessage("Organisationsnummer måste vara 10 siffror.");
 
         // Samma Q-gräns som list-vägen (Domain-konstant, single source) —
         // residual-konsistensen kräver att även valideringen är symmetrisk. #831 flyttade

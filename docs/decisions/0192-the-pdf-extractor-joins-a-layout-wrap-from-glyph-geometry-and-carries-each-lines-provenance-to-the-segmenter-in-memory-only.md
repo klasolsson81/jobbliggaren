@@ -290,6 +290,8 @@ A line that ends in a date (`DatePatterns.StripTrailingDate`), or that holds a g
 
 An authored line end inside an element is the second reading, and the document itself is asked whether it has any (`PdfLineJoiner.BreaksLinesInsideAnElement`). If the next line's first word would have fitted before the element's own widest line end, that line end is authored for certain, because the element's widest line cannot pass its column's edge. One such line end anywhere, and no element is evidence in that document.
 
+**Two lines alone over their period are not joined by D13's drawn marker or by D14.** An employer above its role above the period (#2420) has that shape, and a long employer line leaves no room for the role. Joined, the role was read as part of the employer. The refusal asks that the period stands alone on the third line, at the left edge the first two share. A bullet's last line above the next entry's period does not have it, because the bullet's text is indented.
+
 ### D15 (new) — A line whose own text is unfinished goes on
 
 The line ends in a comma, holds an open parenthesis, or ends in a word of `pdf-unfinished-line-endings.v1.json` (version 1, Swedish and English, matched whole and in lower case); the next line starts at the same left or at the item's text indent, in the same point size, and is not dated.
@@ -314,6 +316,7 @@ Replacing a line end with a space cannot hide a candidate the scan found on eith
 - **A column narrower than the document's widest line still never joins** (D2), tagged or not.
 - **A wrapped line that returns to its marker's left** (`list-style-position: inside`) is not at the text indent, so an untagged one stays split before a capital.
 - **In a tagged PDF, a wrap in a drawn item that falls exactly where a bold run starts or ends** joins two elements, so before a capital it stays split.
+- **A wrapped one-line text directly over a period at its own left edge stays split,** before a capital or a digit, unless its own words are unfinished (D15).
 - **A bullet line that ends in a year is not continued at its text indent before a capital or a digit** (D12). Before a lower-case letter it still is.
 - **An untagged header with a drawn dot, no date and no tab, that ends within one word of the edge, joins an undated line under it at the same left.**
 - **Word's `o` is still text to every reader after the join:** the segmenter does not see a list item, and the review reads `o` as the bullet's first word. A drawn marker is not told to the segmenter either.

@@ -376,13 +376,8 @@ describe("buildPageHref (#823 q-klampen, #846 hemvisten)", () => {
     expect(href).toContain("page=2");
   });
 
-  // NAMNET beskriver vad testet TÄCKER, inte hur många fält typen har (aldrig `page`,
-  // som `targetPage` ersätter; `pageSize` har sitt eget test nedan). Det är INTE en
-  // fullständighetsgaranti för /jobb: `matchning` läses av page.tsx men saknas i
-  // `JobbRawSearchParams`, så `?matchning=off` tappas vid ett sida-2-klick
-  // (pre-existerande — se ⚠-noten på typen). Ett test som hette "varje
-  // dimension" hade lovat mer än det asserterar, vilket är precis den
-  // test-fiktion CLAUDE.md §7 förbjuder.
+  // The name says what the test covers, not how many fields the type has: never `page`, which
+  // `targetPage` replaces, and `pageSize` has its own test below.
   it("bär vidare varje param den läser utom page, som targetPage ersätter", () => {
     const href = buildPageHref(
       {
@@ -393,6 +388,7 @@ describe("buildPageHref (#823 q-klampen, #846 hemvisten)", () => {
         employmentType: ["1"],
         worktimeExtent: ["2"],
         matchGrades: ["Strong", "Good"],
+        matchning: "off",
         relaterade: "on",
         doljAnsokta: "on",
         baraMatchade: "on",
@@ -411,6 +407,7 @@ describe("buildPageHref (#823 q-klampen, #846 hemvisten)", () => {
     expect(href).toContain("employmentType=1");
     expect(href).toContain("worktimeExtent=2");
     expect(href).toContain("matchGrades=Strong.Good");
+    expect(href).toContain("matchning=off");
     expect(href).toContain("relaterade=on");
     expect(href).toContain("doljAnsokta=on");
     expect(href).toContain("baraMatchade=on");
@@ -424,7 +421,7 @@ describe("buildPageHref (#823 q-klampen, #846 hemvisten)", () => {
       "/jobb?page=3&sortBy=Relevance&occupationGroup=2512" +
         "&occupationName=z5AM_ayf_WcL&region=01" +
         "&municipality=0180.0181&employmentType=1&worktimeExtent=2" +
-        "&matchGrades=Strong.Good&relaterade=on&doljAnsokta=on" +
+        "&matchGrades=Strong.Good&matchning=off&relaterade=on&doljAnsokta=on" +
         "&baraMatchade=on&employer=5565021000&q=backend"
     );
   });
@@ -625,6 +622,16 @@ describe("#551 punkt 4 — Distans som ort-axel i URL:en", () => {
     expect(buildPageHref({ ...params, distans: "1" }, 2, 20)).not.toContain(
       "distans",
     );
+  });
+});
+
+describe("buildPageHref — matching switched off", () => {
+  it("the page-2 link keeps matchning=off", () => {
+    expect(buildPageHref({ matchning: "off" }, 2, 20)).toBe("/jobb?page=2&matchning=off");
+  });
+
+  it.each([undefined, "on", ""])("a value other than 'off' is not written (%s)", (matchning) => {
+    expect(buildPageHref({ matchning }, 2, 20)).toBe("/jobb?page=2");
   });
 });
 

@@ -546,7 +546,7 @@ public static class LayoutCaseCatalog
         // beta-1 moved that population from an honest block to a promote, and an accepted cost that
         // is published nowhere is a laundered one. One variable: within-line order.
         new("docx-company-first-header",
-            "the field-bearing line written COMPANY-first — the shape whose slots come out swapped",
+            "the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer",
             "(c) table-based Word template — the arm that publishes beta-1's cost",
             "docx", "cv.docx", Docx, OpenXmlCvRenderer.CompanyFirstHeaderWithBlanks, CvModel.Swedish,
             p =>

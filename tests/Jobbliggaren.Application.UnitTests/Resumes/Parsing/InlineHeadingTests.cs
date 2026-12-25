@@ -348,7 +348,7 @@ public class InlineHeadingTests
                 yield return CvLineShapes.WithoutLeadMarker(value);
             }
 
-            if (CvLineShapes.TryReadEntryFields(form, out var title, out var organization))
+            if (CvLineShapes.TryReadEntryFields(form, out var title, out var organization, out _))
             {
                 yield return title;
                 yield return organization;

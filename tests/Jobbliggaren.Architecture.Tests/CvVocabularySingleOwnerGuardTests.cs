@@ -16,7 +16,7 @@ namespace Jobbliggaren.Architecture.Tests;
 ///
 /// <para><b>The organisation forms.</b> <c>CvParsingLexiconData.IsOrganisation</c> reads a field
 /// through the same normaliser the loader stores the forms through. Asking the sets from anywhere
-/// else skips it.</para>
+/// else skips it. The words that decide a header's order (#2420) have their own predicates beside it.</para>
 /// </summary>
 public partial class CvVocabularySingleOwnerGuardTests
 {
@@ -57,8 +57,8 @@ public partial class CvVocabularySingleOwnerGuardTests
             "hittade ingen fråga mot organisationsformerna i CvParsingLexicon.cs — antingen har ägaren " +
             "flyttat (uppdatera listan) eller så matchar inte mönstret längre.");
         offenders.ShouldBeEmpty(
-            "Dessa filer frågar OrganisationSuffixes/OrganisationPrefixes/OrganisationNames direkt i stället för via " +
-            $"CvParsingLexiconData.IsOrganisation: {string.Join(", ", offenders)}.");
+            "Dessa filer frågar lexikonets organisations-, skol- eller ordningsord direkt i stället för via predikaten i " +
+            $"CvParsingLexiconData: {string.Join(", ", offenders)}.");
     }
 
     private static (int Scanned, List<string> Owners, List<string> Offenders) Scan(
@@ -94,7 +94,7 @@ public partial class CvVocabularySingleOwnerGuardTests
     [GeneratedRegex(@"\bCvPlaceLexicon\s+(?<name>[A-Za-z_]\w*)\b(?!\s*\()", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceLexiconDeclaration();
 
-    [GeneratedRegex(@"\bOrganisation(Suffixes|Prefixes|Names)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
+    [GeneratedRegex(@"\b(Organisation(Suffixes|Prefixes|Names)|School(Suffixes|Endings)|StudyEndings|UnitEndings|RegionCodeForms|WorkplacePrepositions)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
         RegexOptions.CultureInvariant)]
     private static partial Regex OrganisationFormsQuery();
 

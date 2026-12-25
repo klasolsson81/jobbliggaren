@@ -39,9 +39,8 @@ namespace Jobbliggaren.Application.JobAds.Abstractions;
 /// CONTAINED-seam är ersatt — Domän-VO:t <c>SearchCriteria</c> bär nu employer, så de
 /// persisterade vägarna (<c>RunSavedSearchQueryHandler</c> +
 /// <c>ListRecentSearchesQueryHandler</c>) passerar det verkliga värdet och reproducerar
-/// arbetsgivar-filtret. (Rena facet-/count-vägar utan employer-facet, t.ex.
-/// <c>GetFacetCounts</c>/<c>GetMyMatchCount</c>, passerar fortfarande medvetet
-/// <c>Employer: []</c> — de har ingen employer-dimension.)
+/// arbetsgivar-filtret. Since #2073 <c>GetFacetCounts</c> carries it too, as filter context
+/// and never as a counted dimension. <c>GetMyMatchCount</c> still passes <c>Employer: []</c>.
 /// </para>
 /// <para>
 /// <b>#551 PR-B D5 (distans/remote, ADR 0076 #551-amendment):</b>

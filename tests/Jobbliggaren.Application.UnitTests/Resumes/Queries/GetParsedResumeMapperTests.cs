@@ -27,7 +27,8 @@ public class GetParsedResumeMapperTests
                 new ParsedExperience("Backend-utvecklare", "Acme AB", "2021–2024", "Acme AB, 2021–2024"),
                 new ParsedExperience("Konsult", "Beta AB", null, "Beta AB"),
             ],
-            education: [new ParsedEducation("KTH", "Civilingenjör", "2015–2020", "KTH 2015–2020")],
+            education: [new ParsedEducation("KTH", "Civilingenjör", "2015–2020", "KTH 2015–2020",
+                Description: "Examensarbete om testautomation.")],
             skills: ["C#", "PostgreSQL"],
             languages: ["Svenska", "Engelska"]);
 
@@ -99,6 +100,7 @@ public class GetParsedResumeMapperTests
         content.Educations[0].Institution.ShouldBe("KTH");
         content.Educations[0].Degree.ShouldBe("Civilingenjör");
         content.Educations[0].Period.ShouldBe("2015–2020");
+        content.Educations[0].Description.ShouldBe("Examensarbete om testautomation.");
 
         content.Skills.ShouldBe(["C#", "PostgreSQL"]);
         content.Languages.ShouldBe(["Svenska", "Engelska"]);

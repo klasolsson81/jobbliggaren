@@ -88,6 +88,31 @@ public class CanonicalReviewCitationLosslessnessTests
             "fallback (STOPP). Missing: " + string.Join(" | ", missing));
     }
 
+    // #2358: an education's description is saved and shown, and judged by no criterion. The text is one
+    // that A1, A2, A6, A7 and C3 would mark if it were read.
+    [Theory]
+    [InlineData(RenderProfile.Ats)]
+    [InlineData(RenderProfile.Visual)]
+    public async Task CanonicalReview_AnEducationsDescription_ChangesNoVerdictAndNoCitation(RenderProfile profile)
+    {
+        var without = WeakContent();
+        var with = new ResumeContent(
+            without.PersonalInfo, without.Experiences,
+            [without.Educations[0] with { Description = "Ansvarade för rutinerna och är en flexibel lagspelare." }],
+            without.Skills, without.Summary, without.Languages, without.SkillGroups, without.Sections, without.Preamble);
+
+        (await VerdictsAsync(with, profile)).ShouldBe(await VerdictsAsync(without, profile));
+    }
+
+    private static async Task<string> VerdictsAsync(ResumeContent content, RenderProfile profile)
+    {
+        var context = CvReviewContext.FromCanonical(content, ResumeContentLinearizer.Linearize(content), ResumeLanguage.Sv);
+        var result = await NewEngine().ReviewAsync(context, profile, TestContext.Current.CancellationToken);
+        result.Verdicts.ShouldNotBeEmpty();
+        return System.Text.Json.JsonSerializer.Serialize(
+            result.Verdicts.Select(v => new { Verdict = v, Evidence = v.Evidence.Cast<object>() }));
+    }
+
     [Fact]
     public async Task CanonicalReview_CitedSpansWithOffsets_ResolveToTheirQuote()
     {

@@ -373,3 +373,7 @@ It holds for education in the same way, and a university or a högskola is read 
 - **" · " is no header separator,** so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
 
 **The corpus.** `docx-company-first-header` is the only arm that moves: three of its eight markers (Klarna AB, Västra Götalandsregionen, Consid AB) move to their own field with v10, and two more (Chalmers tekniska högskola, Göteborgs universitet) with v11. Volvo Cars, Sigma IT and Hvitfeldtska gymnasiet stay swapped. No other arm, gate verdict or entry count moves.
+
+## Amendment 2026-12-25 (#2358) — an education's attached lines
+
+D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.

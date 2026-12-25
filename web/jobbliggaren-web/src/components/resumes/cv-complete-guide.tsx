@@ -75,6 +75,7 @@ type EducationFormValue = {
   startDate: string;
   endDate: string;
   ongoing: boolean;
+  description: string;
   // Display-only tolkad period från parsern. Ingår ALDRIG i payloaden.
   periodHint: string;
 };
@@ -142,6 +143,9 @@ function toFormValues(name: string, content: ParsedContentDto): FormValues {
       startDate: "",
       endDate: "",
       ongoing: false,
+      // #2358: the parser's own detail lines, never rawText, which repeats the
+      // degree, the school and the period.
+      description: e.description ?? "",
       periodHint: e.period ?? "",
     })),
     skills: content.skills.map((s) => ({ name: s })),
@@ -182,6 +186,7 @@ type RawContentPayload = {
     degree: string;
     startDate: string;
     endDate?: string;
+    description?: string;
   }>;
   skills: Array<{ name: string; yearsExperience: number | null }>;
   summary?: string;
@@ -221,6 +226,7 @@ function toRawPayload(values: FormValues): RawContentPayload {
       degree: e.degree,
       startDate: e.startDate,
       endDate: e.ongoing ? undefined : e.endDate || undefined,
+      description: e.description || undefined,
     })),
     // Guiden bär inga år per kompetens (yearsExperience null).
     skills: values.skills
@@ -1874,6 +1880,7 @@ function EducationCard({
     degree: errorFor(`educations.${index}.degree`),
     startDate: errorFor(`educations.${index}.startDate`),
     endDate: errorFor(`educations.${index}.endDate`),
+    description: errorFor(`educations.${index}.description`),
   };
 
   if (!expanded) {
@@ -2046,6 +2053,27 @@ function EducationCard({
               disabled={disabled}
             />
           )}
+        />
+      </div>
+
+      <div className="jp-guide__field">
+        <Label htmlFor={`guide-edu-${index}-description`}>
+          {tr("experience.descriptionLabel")}
+        </Label>
+        <Textarea
+          id={`guide-edu-${index}-description`}
+          {...register(`educations.${index}.description`)}
+          aria-invalid={errors.description ? true : undefined}
+          aria-describedby={describedBy(
+            errors.description && `guide-edu-${index}-description-error`,
+          )}
+          rows={3}
+          maxLength={2000}
+          disabled={disabled}
+        />
+        <FieldMessage
+          id={`guide-edu-${index}-description-error`}
+          message={errors.description}
         />
       </div>
 
@@ -2436,6 +2464,7 @@ function emptyEducation(): EducationFormValue {
     startDate: "",
     endDate: "",
     ongoing: false,
+    description: "",
     periodHint: "",
   };
 }

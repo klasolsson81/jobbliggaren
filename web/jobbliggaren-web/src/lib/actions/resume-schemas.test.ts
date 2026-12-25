@@ -250,6 +250,22 @@ describe("resumeContentSchema – educations", () => {
     expect(result.success).toBe(false);
   });
 
+  // #2358: the domain's own cap, and a missing key becomes null, never an error.
+  it.each([
+    [undefined, true],
+    ["a".repeat(2000), true],
+    ["a".repeat(2001), false],
+  ])("caps an education's description at 2 000 characters", (description, ok) => {
+    const result = resumeContentSchema.safeParse({
+      ...base,
+      educations: [{ institution: "KTH", degree: "Examen", description }],
+    });
+    expect(result.success).toBe(ok);
+    if (result.success) {
+      expect(result.data.educations[0]?.description).toBe(description ?? null);
+    }
+  });
+
   it("rejects education with empty institution", () => {
     const result = resumeContentSchema.safeParse({
       ...base,

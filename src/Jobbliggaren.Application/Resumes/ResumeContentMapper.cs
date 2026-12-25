@@ -70,7 +70,7 @@ internal static class ResumeContentMapper
 
     /// <summary>One education entry, as <see cref="ToDomain"/> maps every one of them (#2357).</summary>
     public static Education ToEducation(EducationDto e) =>
-        new(e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod);
+        new(e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod, e.Description);
 
     /// <summary>
     /// The inverse projection (Fas 4b PR-7, #656; CTO D-F): maps server-COMPOSED domain
@@ -97,7 +97,7 @@ internal static class ResumeContentMapper
                 .ToList(),
             content.Educations
                 .Select(e => new EducationDto(
-                    e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod))
+                    e.Institution, e.Degree, e.StartDate, e.EndDate, e.RawPeriod, e.Description))
                 .ToList(),
             content.Skills
                 .Select(s => new SkillDto(s.Name, s.YearsExperience))

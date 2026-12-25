@@ -45,6 +45,7 @@ type FormValues = {
     degree: string;
     startDate: string;
     endDate: string;
+    description: string;
     rawPeriod: string;
   }>;
   skills: Array<{
@@ -76,6 +77,7 @@ function toFormValues(content: ResumeContentDto): FormValues {
       degree: e.degree,
       startDate: e.startDate ?? "",
       endDate: e.endDate ?? "",
+      description: e.description ?? "",
       rawPeriod: e.rawPeriod ?? "",
     })),
     skills: content.skills.map((s) => ({
@@ -109,6 +111,7 @@ type RawContentPayload = {
     degree: string;
     startDate?: string;
     endDate?: string;
+    description?: string;
     rawPeriod?: string;
   }>;
   skills: Array<{ name: string; yearsExperience: number | null }>;
@@ -136,6 +139,7 @@ function toRawPayload(values: FormValues): RawContentPayload {
       degree: e.degree,
       startDate: e.startDate || undefined,
       endDate: e.endDate || undefined,
+      description: e.description || undefined,
       rawPeriod: e.rawPeriod || undefined,
     })),
     skills: values.skills.map((s) => ({
@@ -509,6 +513,17 @@ export function ResumeContentForm({
                   {tr("rawPeriodHint", { period: field.rawPeriod })}
                 </p>
               )}
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={`edu-${index}-description`}>{tr("descriptionLabel")}</Label>
+                <Textarea
+                  id={`edu-${index}-description`}
+                  {...register(`educations.${index}.description`)}
+                  {...fieldA11y(`educations.${index}.description`)}
+                  rows={3}
+                  maxLength={2000}
+                  disabled={isPending}
+                />
+              </div>
               <div>
                 <Button
                   type="button"
@@ -641,6 +656,7 @@ function emptyEducationFormItem() {
     degree: e.degree,
     startDate: e.startDate ?? "",
     endDate: e.endDate ?? "",
+    description: e.description ?? "",
     rawPeriod: e.rawPeriod ?? "",
   };
 }

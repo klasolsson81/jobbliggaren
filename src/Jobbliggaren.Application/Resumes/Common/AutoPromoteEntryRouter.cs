@@ -23,8 +23,9 @@ namespace Jobbliggaren.Application.Resumes.Common;
 /// line is non-blank and fits (<see cref="SectionEntry.LineFits"/>). An entry that cannot be held stays
 /// where it is and the CV is held back on its own code, which tells the user what to fix.</para>
 ///
-/// <para><b>What else moves.</b> A job that stays structured keeps the leading lines of its description
-/// that fit <see cref="Experience.DescriptionMaxLength"/>; the lines past them that fit a free-section
+/// <para><b>What else moves.</b> An entry that stays structured keeps the leading lines of its
+/// description that fit its kind's cap (<see cref="Experience.DescriptionMaxLength"/>,
+/// <see cref="Education.DescriptionMaxLength"/>); the lines past them that fit a free-section
 /// entry move, word for word, as one entry in its own section at its place
 /// (<see cref="AutoPromoteContentMapper.CutDescription"/>, the one cut both read; ADR 0194 D4). A first
 /// line too long for either is kept nowhere.</para>
@@ -59,9 +60,8 @@ internal static class AutoPromoteEntryRouter
             e => e.SectionHeading,
             e => e.RoutedEntriesBefore,
             e => e.RawText,
-            e => AutoPromoteContentMapper.CutDescription(e.Description).Movable);
+            e => AutoPromoteContentMapper.CutDescription(e.Description, Experience.DescriptionMaxLength).Movable);
 
-        // An education has no description (ADR 0194 amendment D1), so nothing of it is past a cap.
         var (keptEducation, movedEducation) = Partition(
             parsed.Education,
             e => ResumeEntryBuildability.Validate(
@@ -69,7 +69,7 @@ internal static class AutoPromoteEntryRouter
             e => e.SectionHeading,
             e => e.RoutedEntriesBefore,
             e => e.RawText,
-            _ => []);
+            e => AutoPromoteContentMapper.CutDescription(e.Description, Education.DescriptionMaxLength).Movable);
 
         if (movedExperience.Count == 0 && movedEducation.Count == 0)
             return parsed;
@@ -115,9 +115,9 @@ internal static class AutoPromoteEntryRouter
 
             kept.Add(entry);
 
-            // A structured job keeps the lines of its description that fit the Domain's cap; the lines
+            // A structured entry keeps the lines of its description that fit the Domain's cap; the lines
             // past them go word for word to its own section, at its place (ADR 0194 D4; Klas 2026-12-01,
-            // "Ja, i samma PR (Rek.)").
+            // "Ja, i samma PR (Rek.)", for a job; an education the same way, #2358).
             if (sectionHeading is not null && movableRemainder(entry) is { Count: > 0 } remainder
                 && CanHold(sectionHeading, remainder))
             {

@@ -140,6 +140,12 @@ public static class ResumeEntryBuildability
             return Result.Failure(DomainError.Validation(
                 "Resume.EducationDegreeTooLong", "Examen får vara max 200 tecken."));
 
+        // #2358: parity with the experience rule above. Length-only; Description is optional.
+        if (education.Description is { Length: > Education.DescriptionMaxLength })
+            return Result.Failure(DomainError.Validation(
+                "Resume.EducationDescriptionTooLong",
+                "Beskrivning får vara max 2 000 tecken."));
+
         // Honest date absence (CTO-bind 5a-pre) — parity with the experience rule above.
         if (education.StartDate is { } eduStart && education.EndDate is { } eduEnd
             && eduEnd < eduStart)

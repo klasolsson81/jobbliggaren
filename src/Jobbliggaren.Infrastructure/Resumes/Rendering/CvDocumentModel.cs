@@ -89,8 +89,8 @@ internal sealed record CvDocumentModel(
     /// Projects the promoted, canonical <see cref="ResumeContent"/> (TD-112 / #202) — the FULL
     /// AppCopy, no field dropped (PR-8b 8b.0, closing the ADR 0095 D-E deferral). The structured
     /// <c>DateOnly</c> periods are formatted to the same year-span display form the parsed path uses
-    /// (CTO D1 / Variant A) via <see cref="FormatPeriod"/>; the experience body is the user's own
-    /// <c>Description</c> (verbatim, never synthesised — §5) and education has no body. The Fas 4b
+    /// (CTO D1 / Variant A) via <see cref="FormatPeriod"/>; the body of an experience and of
+    /// an education is the user's own <c>Description</c> (verbatim, never synthesised — §5). The Fas 4b
     /// superset now all projects: <see cref="ResumeContent.SkillGroups"/> → <see cref="SkillGroups"/>
     /// (the flat <see cref="ResumeContent.Skills"/> stays authoritative — DRY, ADR 0095 D-A),
     /// <see cref="SpokenLanguage.Proficiency"/> → the localised proficiency label via
@@ -121,7 +121,7 @@ internal sealed record CvDocumentModel(
                 .Select(e => new EducationLine(
                     e.Institution, e.Degree,
                     FormatPeriod(e.StartDate, e.EndDate, e.RawPeriod, ongoingLabel),
-                    string.Empty))
+                    e.Description ?? string.Empty))
                 .ToList(),
             content.Skills.Select(s => s.Name).ToList(),
             content.SkillGroups

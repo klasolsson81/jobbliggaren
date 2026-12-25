@@ -206,10 +206,10 @@ public class AutoPromoteEntryRouterTests
     }
 
     [Fact]
-    public void Gate_AnEducationBetweenTheLinesAttachedAboveAndBelowIt_KeepsItsPlaceAmongThem()
+    public void Gate_AMovedEducationWithALineAboveAndAParagraphBelow_KeepsItsPlaceAndItsDescription()
     {
         // R3 (senior-cto-advisor 2026-12-01): the segmenter has already set aside the line above the
-        // entry's anchor and the paragraph below it; the entry lands between them.
+        // entry's anchor, so the entry lands after it. The paragraph below is its description (#2358).
         string[] above = ["Utbytesår vid ett partneruniversitet."];
         string[] middle = ["Exempelhögskolan AB, Göteborg", "2017 – 2018"];
         string[] below = ["Examensarbete om testautomation."];
@@ -220,7 +220,7 @@ public class AutoPromoteEntryRouterTests
         content.Education.Count.ShouldBe(3);
         content.Education[1].Degree.ShouldBeNull();
         Saved(Evaluate(content, text)).Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines)
-            .ShouldBe([above, middle, below]);
+            .ShouldBe([above, [.. middle, .. below]]);
     }
 
     [Fact]
@@ -390,8 +390,8 @@ public class AutoPromoteEntryRouterTests
         // it; #665 (eec4c31f2) is the precedent for that class, and PersonnummerTextNormalizerTests
         // .Scan_DoubleSeparatorNoSpace_FalseNegativeDirectly_FlaggedAfterNormalize pins that today's
         // scanner flags the form used here. The only claim made is that the gate then holds the CV back:
-        // the text is an education's own detail line, which no field the projection maps holds, so only
-        // the moved entry carries it to the guard (senior-cto-advisor R10).
+        // the text is an education's own detail line in an artifact stored before an education had a
+        // description (#2358), so only the moved entry carries it to the guard (senior-cto-advisor R10).
         var content = new ParsedResumeContent(
             new ParsedContact(null, "testa@example.com", null, null),
             experience: [new ParsedExperience("Testledare", "Kund Ett AB", "2020 – 2023",

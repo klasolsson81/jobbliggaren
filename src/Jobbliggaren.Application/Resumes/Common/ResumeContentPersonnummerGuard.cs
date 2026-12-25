@@ -63,7 +63,7 @@ internal static class ResumeContentPersonnummerGuard
     /// <summary>
     /// Concatenates every user free-text field of the submitted content so the personnummer scan
     /// sees the whole surface (DQ6 — name/contact, summary, experience company/role/description/
-    /// period, education institution/degree/period, skill names, the imported preamble (#1060),
+    /// period, education institution/degree/period/description, skill names, the imported preamble (#1060),
     /// and the Fas 4b superset free text: spoken-language
     /// names, skill-group names + members, and dynamic-section headings/entry titles/lines —
     /// ADR 0095 D-E, mandatory: a personnummer typed into any of these must be flagged). Order is
@@ -109,6 +109,7 @@ internal static class ResumeContentPersonnummerGuard
             sb.AppendLine(ed.Institution);
             sb.AppendLine(ed.Degree);
             sb.AppendLine(ed.RawPeriod);
+            sb.AppendLine(ed.Description);
         }
 
         foreach (var s in content.Skills)

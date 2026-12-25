@@ -241,25 +241,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxWithSingleOversizedTextNode_TruncatedToCap_NoOom()
-    {
-        // One <w:t> node larger than the 1M output-char cap. Under the package-size ceiling, so
-        // the pre-flight guard passes; the per-node truncation must cap the output rather than
-        // append the whole node, and never throw.
-        var huge = new string('a', 1_500_000);
-        var bytes = BuildDocx(huge);
-
-        CvExtractionResult result = default!;
-        Should.NotThrow(() => result = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None));
-
-        result.Status.ShouldBe(CvExtractionStatus.Extracted);
-        result.RawText.Length.ShouldBeLessThanOrEqualTo(1_000_000,
-            "Output ska kapas vid MaxOutputChars även för en enda enorm textnod (#268 SEC-1).");
-        result.RawText.Length.ShouldBeGreaterThan(900_000,
-            "Och den ska faktiskt extrahera (inte fail-soft till tomt) under taket.");
-    }
-
-    [Fact]
     public void Extract_ValidZipButNotADocx_FailsSoftEmpty_NeverThrows()
     {
         // A valid ZIP with no word/document.xml (a renamed archive / degenerate OPC). The
@@ -726,7 +707,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     [InlineData("after")]
     public void Extract_DocxTextBoxInAlternateContent_StartsItsOwnLineInEveryBranch(string personnummer)
     {
-        // Both branches are read today (#1801, point 2), so the oracle holds whether one or both are.
+        // The oracle holds whether one branch is read or both; DocxWordShapesTests pins that one is (#1801).
         var (anchor, inBox) = personnummer switch
         {
             "before" => ("811218-9876", "070-123 45 67"),
@@ -865,16 +846,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxMainTextAtTheCharacterCap_StillScansTheOtherStories()
-    {
-        var result = ExtractStories("<w:p><w:r><w:t>" + new string('A', 1_000_001) + "</w:t></w:r></w:p>",
-            DocxStoryFixture.Paragraph("header", "811218-9876"));
-
-        result.RawText.Length.ShouldBe(1_000_000);
-        FlagCount(result).ShouldBe(1);
-    }
-
-    [Fact]
     public void Extract_DocxHeaderWithTwoRelationships_IsReadOnce()
     {
         var docx = BuildDocxWithRelationships(
@@ -982,6 +953,28 @@ public class PdfPigOpenXmlCvTextExtractorTests
         FlagCount(result).ShouldBe(1);
     }
 
+    // #2538: the header may hold a personnummer, and the list that names it cannot be read.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Extract_DocxWithDamagedRelationships_GivesNoTextAtAll(bool cutShort)
+    {
+        var relationships = RelationshipsXml(
+            "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+        var docx = BuildDocxWithRelationshipsXml(AnnaBody, cutShort ? relationships[..^10] : relationships);
+        if (!cutShort)
+        {
+            // The part's packed bytes follow its name in the file.
+            var name = "word/_rels/document.xml.rels"u8;
+            docx.AsSpan(docx.AsSpan().IndexOf(name) + name.Length, 8).Fill(0xFF);
+        }
+
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
+
+        result.Status.ShouldBe(CvExtractionStatus.Empty);
+        result.RawText.ShouldBeEmpty();
+    }
+
     [Fact]
     public void Extract_DocxRelationshipsTheReaderRejects_CostTheMainTextNothing()
     {
@@ -1087,7 +1080,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
     [Fact]
     public void Extract_DocxTextBoxInAlternateContentInAHeader_ReachesTheScan()
     {
-        // Both branches are read today (#1801), so the oracle holds whether one or both are.
+        // The oracle holds whether one branch is read or both; DocxWordShapesTests pins that one is (#1801).
         var box = "<w:p><w:r><mc:AlternateContent>" +
             "<mc:Choice Requires=\"wps\">" + TextBox("drawing anchor", "811218-9876") + "</mc:Choice>" +
             "<mc:Fallback>" + TextBox("vml floating", "811218-9876") + "</mc:Fallback>" +
@@ -1355,15 +1348,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxMainTextAtTheCharacterCap_StillScansAHeadersDeletedPersonnummer()
-    {
-        var result = ExtractStories(Para(Kept(new string('A', 1_000_001))),
-            DocxStoryFixture.Part("header", Para(Del(DelText(Pnr)))));
-
-        FlagCount(result).ShouldBe(1);
-    }
-
-    [Fact]
     public void Extract_DocxKeptPersonnummerInAGroupEveryReadingChanges_IsCountedOncePerReading()
     {
         var result = ExtractStories(
@@ -1421,14 +1405,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxDeletedTextPastTheCharacterCap_KeepsTheTextAfterItInRawText()
-    {
-        var result = ExtractStories(Para(Del(DelText(new string('x', 1_000_001))), Kept(Pnr)));
-
-        result.RawText.ShouldBe("811218-9876");
-    }
-
-    [Fact]
     public void Extract_DocxMovedAndInsertedSpacesAroundAPersonnummer_KeepItApart()
     {
         var result = ExtractStories(Para(Kept("1"), MovedFrom(Kept(" ")), Kept(Pnr), Ins(Kept(" ")), Kept("3")));
@@ -1451,24 +1427,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxMainStoryDeletionPastItsRoom_LeavesTheOtherStoriesRoom()
-    {
-        var result = ExtractStories(Para(Del(DelText(new string('x', 1_000_001)))),
-            DocxStoryFixture.Part("header", Para(Del(DelText(Pnr)))));
-
-        FlagCount(result).ShouldBe(1);
-    }
-
-    [Fact]
-    public void Extract_DocxMovedPersonnummerAfterADeletionPastItsRoom_ReachesTheScan()
-    {
-        // The rejected reading of the first group fills its room; the written reading of the second has its own.
-        var result = ExtractStories(Para(Del(DelText(new string('x', 1_000_001)))) + Para(MovedFrom(Kept(Pnr))));
-
-        FlagCount(result).ShouldBe(1);
-    }
-
-    [Fact]
     public void Extract_DocxDeletionAfterTheLastParagraph_ReachesTheScan()
     {
         var result = ExtractStories(AnnaBody + Del(DelText(Pnr)));
@@ -1480,14 +1438,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
     public void Extract_DocxDeletedTextBoxsSecondParagraph_ReachesTheScan()
     {
         var result = ExtractStories(Para(Del(TextBoxRun(Para(Kept("a")), Para(Kept(Pnr))))));
-
-        FlagCount(result).ShouldBe(1);
-    }
-
-    [Fact]
-    public void Extract_DocxMovedPersonnummerBeforeTheCharacterCap_ReachesTheScan()
-    {
-        var result = ExtractStories(Para(MovedFrom(Kept(Pnr)), Kept(new string('A', 1_000_000))));
 
         FlagCount(result).ShouldBe(1);
     }
@@ -1560,14 +1510,6 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var result = ExtractStories(Para(Kept(Pnr)) + filler, headers);
 
         result.RevisionText.Split('\n').ShouldBe(["Rad 1", "Rad 2", "Rad 3"]);
-    }
-
-    [Fact]
-    public void Extract_DocxDeletionLongerThanARoom_IsCutAtTheRoom()
-    {
-        var result = ExtractStories(Para(Del(DelText(new string('x', 2_000_000)))));
-
-        result.RevisionText.Length.ShouldBe(1_000_000);
     }
 
     public static TheoryData<string> InsertedTableParts() => ["row", "row with an end-tag mark", "cell"];

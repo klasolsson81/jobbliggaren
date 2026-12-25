@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Junior;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Persistence;
 
@@ -21,6 +22,9 @@ namespace Jobbliggaren.Infrastructure.JobAds;
 /// <see cref="JuniorMembership.Of"/> over the stored assessments, the one definition <c>/junior</c> reads too
 /// (ADR 0187). The filter carries the predicate, never its ingredients.
 /// </para>
+/// <para>
+/// #2279 — it stamps the instant the filter is read at, so a page and its count pass the same ads.
+/// </para>
 /// </summary>
 internal sealed class JobAdSearchTextResolver(
     ISearchQueryParser parser,
@@ -28,7 +32,8 @@ internal sealed class JobAdSearchTextResolver(
     ITaxonomyLabelMatcher labelMatcher,
     IOccupationNameLineageProvider occupationNames,
     AppDbContext db,
-    IJuniorFieldCatalog juniorFields)
+    IJuniorFieldCatalog juniorFields,
+    IDateTimeProvider clock)
 {
     public async ValueTask<ResolvedJobAdFilter> ResolveAsync(
         JobAdFilterCriteria criteria, CancellationToken cancellationToken)
@@ -49,7 +54,8 @@ internal sealed class JobAdSearchTextResolver(
             criteria,
             new ResolvedSearchText(positive, excluded, labels),
             occupationNames.Lineage.Expand(criteria.OccupationName),
-            junior);
+            junior,
+            clock.UtcNow);
     }
 
     /// <summary>#2199 — the exact count per occupation-name pick, from ad counts grouped by (name, group).</summary>
@@ -74,7 +80,8 @@ internal sealed class ResolvedJobAdFilter(
     JobAdFilterCriteria criteria,
     ResolvedSearchText text,
     OccupationNameExpansion occupationNames,
-    Expression<Func<JobAd, bool>>? juniorItMembership)
+    Expression<Func<JobAd, bool>>? juniorItMembership,
+    DateTimeOffset asOf)
 {
     public JobAdFilterCriteria Criteria { get; } = criteria;
 
@@ -85,6 +92,9 @@ internal sealed class ResolvedJobAdFilter(
 
     /// <summary>#2261 — the junior IT list's membership when <see cref="JobAdFilterCriteria.JuniorIt"/> is on, else null.</summary>
     public Expression<Func<JobAd, bool>>? JuniorItMembership { get; } = juniorItMembership;
+
+    /// <summary>#2279 — the instant an ad's last application day is held against (<c>JobAdOpenness</c>).</summary>
+    public DateTimeOffset AsOf { get; } = asOf;
 }
 
 /// <summary>The positive residual, the minus-words, and the concepts the minus-words name exactly.</summary>
@@ -106,7 +116,16 @@ internal sealed record ResolvedSearchText(
 /// SSYK ids.
 /// </summary>
 internal sealed record TextTerm(
-    string Term, string? ContainsPattern, IReadOnlyCollection<string> Ssyks, TextTermRole Role);
+    string Term, string? ContainsPattern, IReadOnlyCollection<string> Ssyks, TextTermRole Role)
+{
+    /// <summary>
+    /// #2147 — the text both the full-text arm and the relevance sort read, so the two cannot disagree. A
+    /// positive term goes to <c>websearch_to_tsquery</c>, which could read a dash in it as NOT; an excluded
+    /// term goes to <c>plainto_tsquery</c>, which has no operators.
+    /// </summary>
+    public string FullTextQuery =>
+        Role == TextTermRole.Positive ? WebSearchText.WithoutNegation(Term) : Term;
+}
 
 internal enum TextTermRole
 {

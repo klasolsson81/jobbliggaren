@@ -452,4 +452,14 @@ in their text; this amendment records what became different in them.
 - **What keeps it so.** In the Architecture tests, `PublicJobAdFilterGuardTests.TheListedGate_IsComposedOnlyByTheJuniorListsPort` asserts that the only caller of `ApplyListedFilter` is the junior lists' port, and `PublicJobAdFilterGuardTests.TheGateCore_StaysInsideTheComposition` asserts that `Compose` is private and `LifecycleGate` a private nested type. `JobAdLifecycleReadRegistry` (ADR 0113) holds the reads through `ApplyListedFilter` as `Active` rows, as ADR 0186's Amendment 2026-12-06, item 4, names them.
 - **What does not change.** `Status = Active` as the signed-in search's lifecycle filter, the port `IJobAdSearchQuery` and its contract (Beslut 2–3), the FTS-hybrid and the q arms (Beslut 1 and the Amendments 2026-06-13, 2026-08-30 and 2026-10-11), and the rejection of a global query filter on `JobAd`.
 
+## Amendment 2026-12-25 — the q given to `websearch_to_tsquery` has no dash it could read as NOT (#2147, ADR 0167)
+
+**Status:** Accepted 2026-12-25. **Source:** ADR 0167's Amendment 2026-12-25. Beslut 1 passes q to `websearch_to_tsquery` in the filter and in `ts_rank`. Both now pass `TextTerm.FullTextQuery`, which is q without the dashes websearch would read as NOT. The substring arms, the row set of every search that did not negate, and the index use are unchanged.
+
+ADR 0062 remains **Accepted**.
+
+## Amendment 2026-12-25 — the signed-in search's gate is Active and not past the last application day (#2279)
+
+**Status:** Accepted 2026-12-25. **Source:** ADR 0032's Amendment 2026-12-25. The Amendment 2026-12-06 describes the gate's member `Active`. It is now `Open(now)`, which composes `JobAdOpenness.IsOpen(now)`. The composition, its two entries and the rule that no consuming handler writes a lifecycle condition are unchanged.
+
 ADR 0062 remains **Accepted**.

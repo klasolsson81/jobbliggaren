@@ -18,7 +18,7 @@ public enum CvExtractionStatus
     /// <c>ParseFallbackReason.ExtractionFailed</c>.</summary>
     Empty,
 
-    /// <summary>The PDF costs more to read than the reader allows, so none of it is returned (#2538).
+    /// <summary>The file costs more to read, or holds more text (#2465), than the reader allows, so none of it is returned (#2538).
     /// The import refuses the file.</summary>
     TooDemanding,
 }
@@ -29,16 +29,21 @@ public enum CvExtractionStatus
 /// (parity <c>OccupationDerivationResult</c>). <see cref="RawText"/> is the normalized main
 /// text; segmentation and persistence read it. <see cref="AuxiliaryText"/> is the text of
 /// a DOCX's headers, footers, footnotes, endnotes and comments, read the same way.
-/// <see cref="RevisionText"/> holds, for each group of a DOCX story that carries a tracked
-/// change (the stretch between two line ends every reading shares), each of three further
-/// readings that differs from how <see cref="RawText"/> or <see cref="AuxiliaryText"/> reads
-/// the group: the run text as written, deleted text left out and every paragraph end and break
-/// a line end; the text with every change accepted;
-/// and the text with every insertion rejected and every deletion kept.
+/// It also holds, once for each line, what any of its stories shows outside its runs (#2465): the
+/// text of SmartArt, charts, equations and old WordArt, alternative text, and the choices of an old drop-down field.
+/// <see cref="RevisionText"/> holds, for each group of a DOCX story (the stretch between two line
+/// ends every reading shares), the lines that further readings give and <see cref="RawText"/> or
+/// <see cref="AuxiliaryText"/> does not hold. Where a tracked change stands: the run text as written,
+/// deleted text left out and every paragraph end and break a line end; the text with every change accepted;
+/// and the text with every insertion rejected and every deletion kept, the last two with and without the lines
+/// of a text box that the change takes away. Where the page shows less than
+/// the file holds, or ends a line the markup does not (#2465): the same text with every branch of an
+/// <c>mc:AlternateContent</c>, without its non-breaking hyphens, and with run content outside a
+/// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
 /// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
 /// <see cref="AuxiliaryText"/> is empty for a PDF. <see cref="RevisionText"/> is empty for a DOCX
-/// without tracked changes and for a PDF whose two readings hold the same lines. The personnummer scan reads
+/// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
 /// all three through <see cref="ScanText"/>, so the scanned surface is larger than
 /// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged
 /// (ADR 0074 Invariant 3).
@@ -61,4 +66,8 @@ public sealed record CvExtractionResult(
         RawText
         + (AuxiliaryText.Length == 0 ? string.Empty : "\n" + AuxiliaryText)
         + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText);
+
+    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start; its length when
+    /// there are none.</summary>
+    public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;
 }

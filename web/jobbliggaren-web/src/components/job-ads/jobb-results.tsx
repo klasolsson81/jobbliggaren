@@ -17,14 +17,19 @@ import { assertNever } from "@/lib/dto/_helpers";
 import {
   buildJobbHref,
   buildPageHref,
+  DEFAULT_PAGE_SIZE,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
+import { lastPage } from "@/lib/job-ads/last-page";
 import { maxCreatedAt } from "@/lib/job-ads/seen-window";
 import { JobAdList } from "@/components/job-ads/job-ad-list";
-import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
+import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
+import { GoToPage } from "@/components/job-ads/go-to-page";
+import { HitCount } from "@/components/job-ads/jobb-results-count";
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { SoleEmployerNamePublisher } from "@/components/job-ads/sole-employer-name-publisher";
+import { TotalCountPublisher } from "@/components/job-ads/total-count-publisher";
 
 /**
  * The results part of /jobb, and the only part of the page that depends on
@@ -33,11 +38,20 @@ import { SoleEmployerNamePublisher } from "@/components/job-ads/sole-employer-na
  * `<Suspense fallback={<JobAdListSkeleton />}>`: during a search only the results
  * are replaced by the skeleton, and the search field the user just used stays.
  *
- * The hit count in `JobbResultsToolbar` depends on the data, so the toolbar renders
- * here with the list, and `JobAdListSkeleton` reserves the toolbar's row so the layout
- * does not jump when the data arrives. The active-filter chips render on the page,
- * outside the boundary (`jobb-chip-panel.tsx`, #2366).
+ * It is two children of the flex container `JobbResultsToolbar` draws: the hit count, which CSS puts beside the
+ * sort select, and the list under both (`.jp-results`, #2271). One boundary, since React holds a second one's reveal
+ * back for 300 ms; and around neither the sort select nor the active-filter chips (`jobb-chip-panel.tsx`, #2366),
+ * which stay with the user's focus.
  */
+
+/**
+ * The page to go to when the one asked for is past the last, else null. Always a lower page than the one asked for, so
+ * a total that shrinks between two reads leads further back and never round in a circle; an empty list stays put.
+ */
+function pageInstead(page: number, { totalCount, pageSize }: { totalCount: number; pageSize: number }): number | null {
+  const last = lastPage(totalCount, pageSize);
+  return totalCount > 0 && page > last ? last : null;
+}
 
 interface JobbResultsProps {
   page: number;
@@ -48,8 +62,6 @@ interface JobbResultsProps {
    * `parked` is never a filter: it rides the job-card link so closing an ad keeps the chips.
    */
   urlState: JobbUrlState;
-  /** Whether the user has stated an occupation, from the page's profile read. */
-  hasStatedDesiredOccupation: boolean;
   /**
    * Whether matching is active, derived once by the page: `hasStatedDesiredOccupation &&
    * !matchningOff`. Everything below that depends on matching reads it.
@@ -66,7 +78,6 @@ export async function JobbResults({
   page,
   pageSize,
   urlState,
-  hasStatedDesiredOccupation,
   matchActive,
   rawParams,
 }: JobbResultsProps) {
@@ -155,6 +166,18 @@ export async function JobbResults({
 
   switch (result.kind) {
     case "ok": {
+      // Ads end every day, so a saved or shared address can name a page that is gone. Before anything below: nothing
+      // on such a page was seen.
+      const instead = pageInstead(page, result.data);
+      if (instead !== null) {
+        return (
+          <>
+            <JobAdListSkeleton />
+            <GoToPage href={buildPageHref(rawParams, instead, DEFAULT_PAGE_SIZE)} />
+          </>
+        );
+      }
+
       // An ad is new when it was ingested (`createdAt`) after the watermark as read.
       const watermarkMs = watermark != null ? Date.parse(watermark) : Number.NaN;
       const newIdSet = new Set<string>(
@@ -247,14 +270,11 @@ export async function JobbResults({
           {soleEmployerName !== undefined && employer[0] !== undefined && (
             <SoleEmployerNamePublisher orgNr={employer[0]} name={soleEmployerName} />
           )}
-          {/* Hit count and sort on one row (ADR 0055). */}
-          <JobbResultsToolbar
-            totalCount={result.data.totalCount}
-            urlState={urlState}
-            hasStatedDesiredOccupation={hasStatedDesiredOccupation}
-            matchActive={matchActive}
-          />
-          <div className="flex flex-col gap-2.5">
+          <TotalCountPublisher totalCount={result.data.totalCount} />
+          <div className="jp-results-count">
+            <HitCount totalCount={result.data.totalCount} />
+          </div>
+          <div className="jp-results__list flex flex-col gap-2.5">
             <JobAdList
               jobAds={result.data.items}
               newIdSet={newIdSet}
@@ -270,7 +290,7 @@ export async function JobbResults({
               pageSize={result.data.pageSize}
               totalCount={result.data.totalCount}
               buildHref={(targetPage) =>
-                buildPageHref(rawParams, targetPage, pageSize)
+                buildPageHref(rawParams, targetPage, DEFAULT_PAGE_SIZE)
               }
             />
           </div>
@@ -281,13 +301,11 @@ export async function JobbResults({
       redirect("/logga-in");
     case "rateLimited":
       return (
-        // #1395 — `mt-6` matches `.jp-results-toolbar`'s own top margin, so this branch sits
-        // where the results would. Without it the card butts against the section heading added
-        // above the boundary and reads as that heading's own box. The margin lives HERE and not
-        // on the `.jp-h2`: `.jp-*` is unlayered and beats `@layer utilities`, so an `mb-*` on
-        // the heading computes to 0 (globals.css names the same trap). Same placement as
-        // `foretag-sok-results.tsx`'s ErrorShell, which carries its own margin for this reason.
-        <div className="mt-6 rounded-md border border-warning-700/30 bg-warning-50 px-6 py-4">
+        // #2271 — `data-results-failed` hides the sort select: a list that could not be read has no order to choose.
+        <div
+          data-results-failed=""
+          className="rounded-md border border-warning-700/30 bg-warning-50 px-6 py-4"
+        >
           {/* #1505 — a start that is never closed leaves a screen reader waiting on a load that
               has in fact finished, which is worse than the silence it replaced. Title AND body,
               because the title alone says an error occurred and only the body says what to do
@@ -298,6 +316,7 @@ export async function JobbResults({
           {/* #2199 PR 2b — no verdict came back, and a save here would re-run a list that
               does not answer, so nothing would be stored. */}
           <ReportSearchStorability search={urlState} storable={false} />
+          <TotalCountPublisher totalCount={null} />
           <p className="text-body font-medium text-warning-700">
             {t("results.rateLimitedTitle")}
           </p>
@@ -314,7 +333,10 @@ export async function JobbResults({
     case "forbidden":
     case "error":
       return (
-        <div className="mt-6 rounded-md border border-danger-600/30 bg-danger-50 px-6 py-4 text-danger-700">
+        <div
+          data-results-failed=""
+          className="rounded-md border border-danger-600/30 bg-danger-50 px-6 py-4 text-danger-700"
+        >
           {/* #1505 — same reason as the rate-limit branch: every branch that ends a load closes
               its own announcement. This card carries no role at all, so before this it reached a
               screen reader through nothing. */}
@@ -322,6 +344,7 @@ export async function JobbResults({
             message={`${t("results.errorTitle")} ${t("results.errorBody")}`}
           />
           <ReportSearchStorability search={urlState} storable={false} />
+          <TotalCountPublisher totalCount={null} />
           <p className="text-body font-medium">{t("results.errorTitle")}</p>
           <p className="mt-1 text-body-sm">{t("results.errorBody")}</p>
         </div>

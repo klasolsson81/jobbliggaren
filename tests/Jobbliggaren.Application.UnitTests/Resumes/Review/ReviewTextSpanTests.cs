@@ -91,7 +91,7 @@ public class ReviewTextSpanTests
         var verdict = CvCriterionVerdict.Assessed(
             "A1", RubricCategory.Content, CriterionVerdict.Fail, [notLocated]);
 
-        var redacted = EvidenceRedactor.Redact([verdict]).ShouldHaveSingleItem();
+        var redacted = EvidenceRedactor.Redact([verdict], personnummerFound: true).ShouldHaveSingleItem();
 
         var span = redacted.Evidence.ShouldHaveSingleItem().ShouldBeOfType<TextSpanEvidence>().Span;
         span.Start.ShouldBe(TextSpan.NotLocated, "a pnr-free NotLocated span keeps its sentinel (no zeroing).");

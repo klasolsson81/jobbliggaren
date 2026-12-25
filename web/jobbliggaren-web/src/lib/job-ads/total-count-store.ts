@@ -3,23 +3,19 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Fas E2c (CTO VAL 2) — delning av list-svarets totalCount mellan två
- * client-öar i samma sidträd: `JobbResultsToolbar` (inne i resultat-
- * Suspensen, äger talet via RSC-fetchen) publicerar; popoverns
- * "Visa N annonser"-knapp (hero-ön, utanför Suspensen) prenumererar.
+ * Fas E2c (CTO VAL 2) — the list answer's totalCount, shared between two parts of the page:
+ * `TotalCountPublisher`, inside the results' Suspense boundary, publishes it, and the filter
+ * popovers' "Visa N annonser", in the hero outside it, reads it. The number is PagedResult.TotalCount:
+ * no extra request, and never a sum of facet counts.
  *
- * Modul-lokal store + useSyncExternalStore i stället för Context:
- * öarna saknar gemensam client-förälder (hero renderas synkront, toolbaren
- * streamas — F6 P4 B1), och att lyfta state skulle bryta streaming-
- * arkitekturen. Talet ägs av PagedResult.TotalCount (SPOT — ingen extra
- * request, ingen summering av facett-counts som vore semantiskt fel).
- * `null` = inget list-svar publicerat ännu (knappen visar då "Visa
- * annonser" utan tal — ärlig degradering).
+ * `null` = no number to show: nothing published yet, the last list answered with an error or a rate
+ * limit, or the user has left the page (`jobb-navigation.tsx` clears it). The button then reads "Visa
+ * annonser".
  */
 let currentTotalCount: number | null = null;
 const listeners = new Set<() => void>();
 
-export function publishTotalCount(totalCount: number): void {
+export function publishTotalCount(totalCount: number | null): void {
   if (currentTotalCount === totalCount) return;
   currentTotalCount = totalCount;
   for (const listener of listeners) listener();

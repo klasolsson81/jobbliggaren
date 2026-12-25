@@ -25,12 +25,12 @@ namespace Jobbliggaren.Application.Landing.Common;
 /// </para>
 /// </summary>
 /// <param name="ActiveCount">
-/// Antal JobAds med Status=Active (Status är hela avgränsningen — JobAd har ingen soft-delete-axel,
-/// #821), eller <c>null</c> när värdet inte är
+/// Antal öppna JobAds (<c>JobAdOpenness</c>: Status=Active och sista ansökningsdagen inte passerad, #2279;
+/// JobAd har ingen soft-delete-axel, #821), eller <c>null</c> när värdet inte är
 /// mätt (cache-miss). Aldrig ett uppskattat eller påhittat tal.
 /// </param>
 /// <param name="NewToday">
-/// Antal JobAds med Status=Active OCH PublishedAt &gt;= dagens UTC-midnatt, eller <c>null</c> när värdet
+/// Antal öppna JobAds med PublishedAt &gt;= dagens svenska midnatt, eller <c>null</c> när värdet
 /// inte är mätt. En mätt nolla är <c>0</c>, aldrig <c>null</c>.
 /// </param>
 /// <param name="IsStale">

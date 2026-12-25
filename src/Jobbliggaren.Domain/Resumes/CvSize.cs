@@ -41,7 +41,8 @@ public readonly record struct CvSize(int Characters, int Lines)
                 .With(experience.Description).With(experience.RawPeriod);
 
         foreach (var education in content.Educations)
-            size = size.With(education.Institution).With(education.Degree).With(education.RawPeriod);
+            size = size.With(education.Institution).With(education.Degree)
+                .With(education.RawPeriod).With(education.Description);
 
         foreach (var skill in content.Skills)
             size = size.With(skill.Name);

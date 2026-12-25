@@ -150,7 +150,8 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
             [
                 new Education(
                     "KTH", "Civilingenjör Datateknik",
-                    new DateOnly(2016, 8, 20), new DateOnly(2021, 6, 10)),
+                    new DateOnly(2016, 8, 20), new DateOnly(2021, 6, 10),
+                    Description: "Examensarbete om testautomation."),
             ],
             skills:
             [

@@ -94,6 +94,22 @@ public static class LayoutCaseCatalog
     private static readonly IReadOnlyList<string> WrappingItems =
         [.. WrappingEnglish.Employments.Select(e => e.Bullet.TrimEnd('.'))];
 
+    // #2349: the same items with every word capitalised, so wherever the layout wraps one, the
+    // continuation opens in upper case.
+    private static readonly CvModel WrappingCapitalised = WrappingEnglish with
+    {
+        Employments =
+        [
+            .. WrappingEnglish.Employments.Select(e => e with
+            {
+                Bullet = string.Join(' ', e.Bullet.Split(' ').Select(w => char.ToUpperInvariant(w[0]) + w[1..])),
+            }),
+        ],
+    };
+
+    private static readonly IReadOnlyList<string> WrappingCapitalisedItems =
+        [.. WrappingCapitalised.Employments.Select(e => e.Bullet.TrimEnd('.'))];
+
     // The nine separators SplitTitleOrganization tries, in its order (see the irreducible arm).
     private static readonly string[] HeaderSeparators =
         [" — ", " – ", " - ", ", ", " | ", " @ ", " at ", " på ", " hos "];
@@ -530,7 +546,7 @@ public static class LayoutCaseCatalog
         // beta-1 moved that population from an honest block to a promote, and an accepted cost that
         // is published nowhere is a laundered one. One variable: within-line order.
         new("docx-company-first-header",
-            "the field-bearing line written COMPANY-first — the shape whose slots come out swapped",
+            "the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer",
             "(c) table-based Word template — the arm that publishes beta-1's cost",
             "docx", "cv.docx", Docx, OpenXmlCvRenderer.CompanyFirstHeaderWithBlanks, CvModel.Swedish,
             p =>
@@ -878,7 +894,65 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "pdf-single-column-sv",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-mixed-header-layouts-drawn-marker-wrapped-list",
+            "the wrapped-list arm with a marker drawn beside every list item and every item continuing "
+            + "in upper case",
+            "(b) single-column chronological — #2349: a browser's list, wrapping before a capital",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.MixedHeaderLayoutsDrawnMarkerList, WrappingCapitalised,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.Require(WrappingCapitalisedItems.All(item => p.PdfLines().All(l => l.Text.Trim() != item)),
+                    "expected every declared list item to wrap in the unjoined text");
+                p.Require(p.PdfLines().All(l => !l.Text.StartsWith('•')), "found a bullet glyph in the text layer");
+                p.RequireSmallFilledShapes(WrappingCapitalisedItems.Count);
+            },
+            "one column; every list item indented with a small filled shape beside it and no glyph, wrapping "
+            + "at the text edge, its continuation in upper case",
+            SpikeMeasuredExtractSegment: false,
+            ProjectHeadingRendered: WrappingCapitalised.Headings.UnknownProjects,
+            WrappedItems: WrappingCapitalisedItems),
+
+        // #2358: an education's own detail lines, and the same educations as a bulleted list.
+        new("pdf-education-details",
+            "single-column chronological with one sentence below the first and the last education",
+            "(b) single-column chronological — #2358: an education with a detail line",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumn, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+            },
+            "one column with uniform leading; each detail sentence stands on a line of its own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("pdf-education-bulleted-list",
+            "single-column chronological with the educations as a bulleted list, one dated item each",
+            "(b) single-column chronological — #2358: educations written as a list",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.BulletedEducations, CvModel.SwedishWithEducationDetails,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                RequireEducationDetails(p);
+                foreach (var e in CvModel.SwedishWithEducationDetails.Educations)
+                    p.RequireLine(QuestPdfCvRenderer.BulletedEducationLine(e));
+            },
+            "one column with uniform leading; every education is one bulleted line that ends in its period",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-education-details",
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
+
+    private static void RequireEducationDetails(ByteProofContext p)
+    {
+        foreach (var detail in CvModel.SwedishWithEducationDetails.Educations.Select(e => e.Detail).OfType<string>())
+            p.RequireLine(detail);
+    }
 
     private static LayoutCase SkillsHeadingCase(string id, string heading, string written) =>
         new(id,

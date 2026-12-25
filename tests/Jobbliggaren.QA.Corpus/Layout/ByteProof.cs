@@ -88,6 +88,17 @@ public sealed partial class ByteProofContext(string caseId, ReadOnlyMemory<byte>
         Require(WidestGutter() < minWidth, Invariant(
             $"expected no vertical gutter wider than {minWidth} pt, found one of {WidestGutter():F1} pt"));
 
+    /// <summary>Proves page 1 paints exactly <paramref name="count"/> filled shapes of at most five
+    /// points each way: list markers drawn and not written (#2349).</summary>
+    public void RequireSmallFilledShapes(int count)
+    {
+        using var document = PdfDocument.Open(bytes.ToArray());
+        var found = document.GetPage(1).Paths.Count(path =>
+            path.IsFilled && path.GetBoundingRectangle() is { Width: > 0 and <= 5, Height: > 0 and <= 5 });
+
+        Require(found == count, Invariant($"expected {count} small filled shapes, found {found}"));
+    }
+
     /// <summary>Proves at least <paramref name="minCount"/> baselines carry words on BOTH sides of
     /// <paramref name="splitX"/> — the interleaved-row signature, which is what makes two columns'
     /// runs fuse onto one output line.</summary>

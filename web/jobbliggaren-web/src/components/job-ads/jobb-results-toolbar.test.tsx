@@ -1,10 +1,16 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { JobbResultsToolbar } from "./jobb-results-toolbar";
+import { renderToString } from "react-dom/server";
+import { NextIntlClientProvider } from "next-intl";
+import messages from "../../../messages/sv";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { JobbResultsToolbar, SETTLE_MS } from "./jobb-results-toolbar";
+import { useJobbNavigation } from "./jobb-navigation";
 import type { JobbUrlState } from "@/lib/job-ads/search-params";
 
-const pushMock = vi.fn();
+const { push: pushMock, replace: replaceMock } = jobbRouter;
 
 // #2285 — the Server Action a toolbar action stores its search through.
 const captureMock = vi.fn<(search: unknown) => Promise<{ stored: boolean }>>(
@@ -14,51 +20,34 @@ vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (search: unknown) => captureMock(search),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
-// The toolbar takes the search's URL state as one value (#2366). The tests below override single
-// fields of it, as they overrode single props before.
+// The toolbar on the page at a search.
 type ToolbarOverrides = Partial<JobbUrlState> &
   Partial<
     Pick<
       React.ComponentProps<typeof JobbResultsToolbar>,
-      "totalCount" | "hasStatedDesiredOccupation" | "matchActive"
+      "hasStatedDesiredOccupation" | "matchActive"
     >
   >;
 
 function toolbar({
-  totalCount = 5,
   hasStatedDesiredOccupation = true,
   matchActive = true,
   ...state
 }: ToolbarOverrides = {}) {
   return (
-    <JobbResultsToolbar
-      totalCount={totalCount}
-      urlState={{
-        q: "",
-        occupationGroup: [],
-        occupationName: [],
-        region: [],
-        municipality: [],
-        remote: false,
-        junior: false,
-        employmentType: [],
-        worktimeExtent: [],
-        matchGrades: [],
-        includeRelated: false,
-        matchningOff: false,
-        hideApplied: false,
-        onlyMatched: false,
-        employer: [],
-        sortBy: "PublishedAtDesc",
-        ...state,
-      }}
-      hasStatedDesiredOccupation={hasStatedDesiredOccupation}
-      matchActive={matchActive}
-    />
+    <JobbPage urlState={state}>
+      <JobbResultsToolbar
+        hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+        matchActive={matchActive}
+      >
+        <div>5 träffar</div>
+      </JobbResultsToolbar>
+    </JobbPage>
   );
 }
 
@@ -67,29 +56,15 @@ function renderToolbar(over: ToolbarOverrides = {}) {
 }
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
   captureMock.mockClear();
 });
 
 // 2026-06-30 — Matchning + Dölj ansökta flyttade till hero-filterraden
 // (jobb-hero-filters.test.tsx täcker dem). Since #2366 the chips live in the chip panel
-// (jobb-chip-panel.test.tsx); the toolbar has the count and the sort.
+// (jobb-chip-panel.test.tsx); the toolbar has the sort, and a place for the count (jobb-results-count.test.tsx).
 
-describe("JobbResultsToolbar — träffar + sort", () => {
-  it("visar mono-formaterat antal träffar", () => {
-    const { container } = renderToolbar({ totalCount: 1234 });
-    // sv-SE grupperar med NBSP.
-    const count = container.querySelector(".jp-results-count");
-    expect(count).not.toBeNull();
-    expect(count).toHaveTextContent(/1\s234 träffar/);
-    // #1505 — the counter is NOT a live region: it renders with its own text, which is the shape
-    // ARIA22 rules out. Restoring the role here would re-create the defect AND double the
-    // announcement the surface region now carries. Nothing else in the blocking suites pins this
-    // (`jobb-results.test.tsx` stubs this island out), so it is pinned at the element itself.
-    expect(count).not.toHaveAttribute("role");
-    expect(count).not.toHaveAttribute("aria-live");
-  });
-
+describe("JobbResultsToolbar — sort", () => {
   it("sort-alternativen bär labels (Relevans / Sortera efter matchning / Datum (nyast) / Ansökningsdatum (sista ansökan))", () => {
     renderToolbar({ q: "ab" });
     expect(screen.getByRole("option", { name: "Relevans" })).toBeInTheDocument();
@@ -124,6 +99,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     );
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&q=data&sortBy=MatchDesc",
+      { scroll: false },
     );
   });
 
@@ -160,6 +136,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 
@@ -177,6 +154,7 @@ describe("JobbResultsToolbar — träffar + sort", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?occupationGroup=MVqp_eS8_kDZ&doljAnsokta=on&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 
@@ -240,6 +218,7 @@ describe("JobbResultsToolbar — the occupation-name axis (#2199)", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       `/jobb?occupationName=${NAME}&q=data&sortBy=Relevance`,
+      { scroll: false },
     );
   });
 });
@@ -251,6 +230,7 @@ describe("JobbResultsToolbar — the junior filter (#2261)", () => {
     await user.selectOptions(screen.getByLabelText("Sortera"), "Relevans");
     expect(pushMock).toHaveBeenCalledWith(
       "/jobb?junior=on&q=data&sortBy=Relevance",
+      { scroll: false },
     );
   });
 });
@@ -276,5 +256,165 @@ describe("JobbResultsToolbar — set-aside chips (#2366)", () => {
       "Ansökningsdatum (sista ansökan)",
     );
     expect(lastHref().searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
+  });
+});
+
+// #2271 — the arrow keys on a closed native select change its value once per press, and each change was a search.
+describe("JobbResultsToolbar — the sort from the keyboard", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const select = () => screen.getByLabelText<HTMLSelectElement>("Sortera");
+  /** What a browser sends for an arrow key on a closed select. */
+  const step = (value: string) => {
+    fireEvent.keyDown(select(), { key: "ArrowDown" });
+    fireEvent.change(select(), { target: { value } });
+  };
+  const rest = (ms = SETTLE_MS) => act(async () => vi.advanceTimersByTime(ms));
+
+  it("a run through the options searches once, for the one it rests on, and shows each on the way", async () => {
+    renderToolbar({ q: "data" });
+    act(() => select().focus());
+
+    step("MatchDesc");
+    expect(select()).toHaveValue("MatchDesc");
+    await rest(SETTLE_MS - 1);
+    step("Relevance");
+    await rest(SETTLE_MS - 1);
+    expect(pushMock).not.toHaveBeenCalled();
+
+    await rest(1);
+    expect(pushMock.mock.calls).toEqual([["/jobb?q=data&sortBy=Relevance", { scroll: false }]]);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+    expect(select()).toHaveValue("Relevance");
+    expect(select()).toHaveFocus();
+  });
+
+  it("a pick with the pointer searches at once, also after the keys were used", async () => {
+    renderToolbar();
+    fireEvent.keyDown(select(), { key: "Tab" });
+    fireEvent.pointerDown(select());
+    fireEvent.change(select(), { target: { value: "ExpiresAtAsc" } });
+    await rest(0);
+    expect(pushMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stepping away and back again searches for nothing", async () => {
+    renderToolbar();
+    step("ExpiresAtAsc");
+    step("PublishedAtDesc");
+    await rest();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(captureMock).not.toHaveBeenCalled();
+    // The next choice is the visit's first search, so it takes over no entry of the history.
+    step("ExpiresAtAsc");
+    await rest();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock).not.toHaveBeenCalled();
+  });
+
+  it("the next change in the same visit takes over the first one's history entry; a new visit does not", async () => {
+    renderToolbar();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    await rest();
+    step("MatchDesc");
+    await rest();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(replaceMock.mock.calls).toEqual([["/jobb?sortBy=MatchDesc", { scroll: false }]]);
+
+    act(() => select().blur());
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    await rest();
+    expect(pushMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("Back ends a resting change without a search, and the select shows the list's order again", async () => {
+    renderToolbar();
+    step("ExpiresAtAsc");
+    fireEvent.popState(window);
+    await rest();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(select()).toHaveValue("PublishedAtDesc");
+  });
+
+  it("a resting change is dropped when the user leaves the page", async () => {
+    const { unmount } = renderToolbar();
+    step("ExpiresAtAsc");
+    unmount();
+    await rest();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("leaving the select searches at once, and only once, so a link followed afterwards is the later navigation", async () => {
+    renderToolbar();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    act(() => select().blur());
+    expect(pushMock.mock.calls).toEqual([["/jobb?sortBy=ExpiresAtAsc", { scroll: false }]]);
+
+    await rest();
+    expect(pushMock).toHaveBeenCalledTimes(1);
+    expect(captureMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaving the select on the option it had searches for nothing", async () => {
+    renderToolbar();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    step("PublishedAtDesc");
+    act(() => select().blur());
+    await rest();
+    expect(pushMock).not.toHaveBeenCalled();
+    expect(captureMock).not.toHaveBeenCalled();
+  });
+
+  it("another control used while a change rests adds to it", async () => {
+    function JuniorButton() {
+      const { state, navigate } = useJobbNavigation();
+      return <button onClick={() => navigate({ ...state, junior: true }, "push")}>Junior</button>;
+    }
+    render(
+      <JobbPage>
+        <JuniorButton />
+        <JobbResultsToolbar hasStatedDesiredOccupation matchActive>
+          <div />
+        </JobbResultsToolbar>
+      </JobbPage>,
+    );
+    holdJobbNavigation();
+    act(() => select().focus());
+    step("ExpiresAtAsc");
+    // A browser moves the focus before it sends the click.
+    await act(async () => screen.getByRole("button", { name: "Junior" }).focus());
+    await act(async () => screen.getByRole("button", { name: "Junior" }).click());
+    await rest();
+    expect(pushMock).toHaveBeenLastCalledWith("/jobb?junior=on&sortBy=ExpiresAtAsc", { scroll: false });
+  });
+});
+
+// #2271 — the select is on screen before the page is ready for it.
+describe("JobbResultsToolbar — an order picked before the page is ready", () => {
+  it("gives way to the order the list has, and searches for nothing", async () => {
+    const page = (
+      <NextIntlClientProvider locale="sv" messages={messages} timeZone="Europe/Stockholm">
+        {toolbar()}
+      </NextIntlClientProvider>
+    );
+    const container = document.createElement("div");
+    document.body.append(container);
+    container.innerHTML = renderToString(page);
+    const select = screen.getByLabelText<HTMLSelectElement>("Sortera");
+    select.value = "ExpiresAtAsc";
+
+    render(page, { container, hydrate: true });
+    expect(screen.getByLabelText("Sortera")).toBe(select);
+    expect(select).toHaveValue("PublishedAtDesc");
+    expect(pushMock).not.toHaveBeenCalled();
   });
 });

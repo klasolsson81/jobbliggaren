@@ -348,6 +348,8 @@ public class RecentSearchesTests(ApiFactory factory)
     [InlineData("q=backend", true)]
     [InlineData("occupationGroup=" + ReligiousOccupationGroups.Priests, false)]
     [InlineData("q=19811218-9876", false)]
+    [InlineData("employer=5566010101", true)]
+    [InlineData("employer=8112189876", false)]
     [InlineData("sortBy=PublishedAtDesc", false)]
     public async Task The_job_ads_list_answers_whether_the_search_can_be_stored(string query, bool storable)
     {

@@ -97,7 +97,8 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
             labelMatcher,
             _fixture.Services.GetRequiredService<IOccupationNameLineageProvider>(),
             db,
-            _fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>());
+            _fixture.Services.GetRequiredService<Jobbliggaren.Application.JobAds.Junior.IJuniorFieldCatalog>(),
+            _fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var sut = new JobAdSearchQuery(db, resolver);
 
         // Non-vacuity first: an exclusion that removed nothing would time a predicate that never ran.
@@ -107,6 +108,9 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
         (await sut.CountAsync(Filter("-are"), ct)).ShouldBeLessThan(active / 10);
         (await sut.CountAsync(Filter("deltid -i(-deltid"), ct)).ShouldBe(0);
         (await sut.CountAsync(Filter("-x(or(-deltid"), ct)).ShouldBe(active);
+        // #2147: a positive word finds ads that hold it, so it never reaches past the 15 % that say deltid.
+        (await sut.CountAsync(Filter("i(-deltid"), ct)).ShouldBeInRange(1, active / 2);
+        (await sut.CountAsync(Filter("\"i\"-deltid"), ct)).ShouldBeInRange(1, active / 2);
 
         var plan = await ExplainExclusionCountAsync(db, ct);
         _output.WriteLine("Count of \"-deltid\" under the GUCs BitmapPlanCount sets for it:");
@@ -123,6 +127,7 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
                      "-deltid -stockholm -heltid -sommar -kock", "-c++", "-!!! -??? -### -&&& -***",
                      "-i(-deltid", "-x(or(-deltid", "-x\"-deltid",
                      "-i(-deltid -x(or(-stockholm -i!-heltid -x\"-sommar -i<-kock",
+                     "deltid", "i(-deltid", "x(or(-deltid", "\"i\"-deltid",
                  })
         {
             var criteria = new JobAdSearchCriteria(Filter(q), JobAdSortBy.PublishedAtDesc, Page: 1, PageSize: 20);
@@ -146,7 +151,8 @@ public class ExcludedTermLatencyMeasurement(JobAdBrowsePlanFixture fixture, ITes
         await db.Database.ExecuteSqlAsync(
             $"INSERT INTO saved_job_ads (id, job_seeker_id, job_ad_id, created_at) SELECT gen_random_uuid(), {seeker.Value}, id, now() FROM job_ads WHERE status = 'Active' ORDER BY id LIMIT 200",
             ct);
-        var perUser = new PerUserJobAdSearchQuery(db, resolver, sut);
+        var perUser = new PerUserJobAdSearchQuery(
+            db, resolver, _fixture.Services.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var savedOnly = new JobAdStatusFilter(SavedOnly: true, AppliedOnly: false, HideApplied: false);
         var (stP50, stP95) = await MeasureAsync(
             () => perUser.SearchByStatusAsync(

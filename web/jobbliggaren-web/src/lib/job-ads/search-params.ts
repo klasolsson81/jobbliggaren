@@ -6,6 +6,7 @@ import {
 } from "@/lib/dto/job-ads";
 import { DEFAULT_ORDER, DISTANS_ON_VALUE, DISTANS_PARAM } from "./job-ad-url-contract";
 import { DISTANS_CHIP_ID } from "./ort-selection";
+import { positiveQ } from "./search-text-grammar";
 
 /**
  * Centraliserad searchParams-builder för /jobb (F4). Hero-filter-popovers
@@ -43,9 +44,10 @@ export interface JobbUrlState {
   // remote, JobAdSearchComposition.ApplyFilter D5), så Distans BREDDAR ort-valet i
   // stället för att skära i det. En BOOLEAN, därför inte en joinad lista.
   //
-  // REQUIRED, till skillnad från matchningOff/includeRelated/hideApplied. De är
-  // runtime-view-state som vissa byggare medvetet inte bär, och deras frånvaro är
-  // ofarlig. Distans är en FACETT som når backend — utelämnad tappas den tyst ur
+  // REQUIRED, till skillnad från matchningOff/includeRelated/hideApplied/onlyMatched. De är
+  // runtime-view-state som en byggare av ett helt NYTT sök (en senaste sökning, en företagslänk)
+  // medvetet inte bär. En byggare som för ett pågående sök VIDARE måste bära dem, annars slås de
+  // om. Distans är en FACETT som når backend — utelämnad tappas den tyst ur
   // varje href den byggaren producerar. Ett obligatoriskt fält gör det till ett
   // kompileringsfel för varje byggare som KONSTRUERAR en JobbUrlState.
   //
@@ -266,23 +268,6 @@ export function normalizeParked(
   return out;
 }
 
-/** #2366 — element-wise equality per axis; an absent state equals the empty one. */
-export function sameParked(
-  a: JobbParkedState | undefined,
-  b: JobbParkedState | undefined
-): boolean {
-  const left = a ?? EMPTY_PARKED;
-  const right = b ?? EMPTY_PARKED;
-  return (
-    left.remote === right.remote &&
-    LENS_AXES.every(
-      (axis) =>
-        left[axis].length === right[axis].length &&
-        left[axis].every((value, i) => value === right[axis][i])
-    )
-  );
-}
-
 /** #2366 — the parked params of a raw URL, normalised against its active values. */
 export function parseParkedParams(
   raw: JobbRawSearchParams,
@@ -374,6 +359,22 @@ export const JUNIOR_PARAM = "junior";
 export const JUNIOR_ON_VALUE = "on";
 
 export const DEFAULT_SORT_BY: JobAdSortBy = DEFAULT_ORDER;
+
+/** The ads per page when the address names no number; an address that asks for this many leaves it out. */
+export const DEFAULT_PAGE_SIZE = 20;
+
+/** Whether `q` has words to rank by. A word the search leaves out is none (#2143). */
+export function canSortByRelevance(q: string): boolean {
+  return positiveQ(q).length >= Q_MIN_LENGTH;
+}
+
+/**
+ * The sort a search can have: relevance with no word to rank by becomes the default order. The API refuses a list
+ * asked for by relevance without a search text (ADR 0042 Beslut D), and the page has no sort control then.
+ */
+export function sortFor(q: string, sortBy: JobAdSortBy): JobAdSortBy {
+  return sortBy === "Relevance" && !canSortByRelevance(q) ? DEFAULT_SORT_BY : sortBy;
+}
 
 /**
  * The separator that joins the values of ONE axis into ONE query value.
@@ -625,17 +626,6 @@ export function buildJobbHref(state: JobbUrlState): string {
  * den beskriver ostrukturerad extern input, inte vår modell av den.
  *
  * #846 — flyttad hit från `jobb-results.tsx` tillsammans med `buildPageHref`.
- *
- * ⚠ OFULLSTÄNDIG mot vad `/jobb` faktiskt läser: `matchning` SAKNAS. `page.tsx`
- * deklarerar `matchning?: string`, läser `params.matchning === MATCHNING_OFF_VALUE`
- * och skickar hela `params` som `rawParams` — så värdet NÅR `buildPageHref` och
- * släpps på golvet. Följd: `/jobb?matchning=off` + "Nästa sida" ⇒ länken saknar
- * `matchning=off` ⇒ matchningen slås PÅ igen på sida 2 (badges tillbaka) medan
- * `matchGrades` bärs vidare. Samma felklass som varje bevarande-rad i
- * `buildPageHref` bär en kommentar om, och samma "en URL vi själva genererar som
- * påstår ett tillstånd sidan inte kör" som #823. **Pre-existerande** — den gamla
- * inline-typen saknade fältet också; #846 flyttade defekten, införde den inte.
- * Bärs som eget steg i epik #1032 (code-reviewer Major, PR #1037).
  */
 export interface JobbRawSearchParams {
   page?: string;
@@ -648,6 +638,8 @@ export interface JobbRawSearchParams {
   employmentType?: string | string[];
   worktimeExtent?: string | string[];
   matchGrades?: string | string[];
+  // Carried in the page href so a page-2 click does not switch matching back on.
+  matchning?: string;
   // #300 PR-5 — bärs i paginerings-href:en så sida-2-klicket inte tappar
   // "Visa relaterade också"-toggle:n (samma felklass som matchGrades).
   relaterade?: string;
@@ -772,6 +764,9 @@ export function buildPageHref(
   // som municipality/Klass-2 ovan; buildPageHref är en andra URL-builder vid
   // sidan av buildJobbHref). Page-validatorn droppar Top/okänt redan.
   setAxis(url, "matchGrades", toStringList(params.matchGrades));
+  // issue #292 — without this a page-2 click switches matching back on. Kept only when off, as buildJobbHref.
+  if (params.matchning === MATCHNING_OFF_VALUE)
+    url.set(MATCHNING_PARAM, MATCHNING_OFF_VALUE);
   // #300 PR-5 — utan denna rad tappar sida-2-klicket "Visa relaterade också"-
   // toggle:n (samma felklass som matchGrades ovan). Bevaras BARA när on (paritet
   // med buildJobbHref); page.tsx parsar bara on-värdet.

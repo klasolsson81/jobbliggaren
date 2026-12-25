@@ -10,7 +10,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 
 // #2418, ADR 0202: an experience entry feeds its Title and an education entry its Degree; Organization and
 // Institution are never fed. Every field is invented. The shapes are the segmenter's: a role-first line
-// gives Title the role, and a company-first line gives it the employer, which the policy feeds as it stands.
+// gives Title the role, and a company-first line gives it the employer where no vocabulary knows the
+// employer (#2420), which the policy feeds as it stands.
 public class OccupationDerivationSourcesTests
 {
     // ADR 0197 reads this digest as a key of the replay's occupation boundary. A change to what the policy
@@ -25,9 +26,10 @@ public class OccupationDerivationSourcesTests
     }
 
     [Fact]
-    public void AnEducationEntry_GivesItsDegree_AndNeverItsInstitution()
+    public void AnEducationEntry_GivesItsDegree_AndNeverItsInstitutionOrDescription()
     {
-        OccupationDerivationSources.Of(new ParsedEducation("Frisörskolan Exempel", "Gymnasieexamen", "2012–2015", "raw"))
+        OccupationDerivationSources.Of(new ParsedEducation("Frisörskolan Exempel", "Gymnasieexamen", "2012–2015", "raw",
+                Description: "Praktik som receptionist"))
             .ShouldBe(["Gymnasieexamen"]);
     }
 

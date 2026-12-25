@@ -5,9 +5,11 @@ using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 using NSubstitute;
 using Shouldly;
+using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.DocxRevisionMarkup;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Import;
 
@@ -72,6 +74,40 @@ public class CvImportAnalysisTests
         var result = await AnalyzeAsync();
 
         result.OccupationCandidates.ShouldBe([other]);
+    }
+
+    // #2465: the scan reads a line again where a tracked change or a non-breaking hyphen gives it more than one
+    // reading. The user is told how many numbers were found, so the same number read again is not one more.
+    private const string Hyphen = "<w:r><w:noBreakHyphen/></w:r>";
+
+    private static readonly Dictionary<string, (string Body, int Count)> Counted = new(StringComparer.Ordinal)
+    {
+        ["a phone number with a non-breaking hyphen after it"] =
+            (Para(Kept(Pnr + " 070"), Hyphen, Kept("123 45 67")), 1),
+        ["its own non-breaking hyphen"] = (Para(Kept("811218"), Hyphen, Kept("9876")), 1),
+        ["a tracked change on its line"] = (Para(Kept(Pnr + " "), Del(DelText("ett")), Ins(Kept("två"))), 1),
+        ["deleted and still in the file"] = (Para(Kept("Anna "), Del(DelText(Pnr))), 1),
+        ["split by an insertion"] = (Para(Kept("811218-"), Ins(Kept("x")), Kept("9876")), 1),
+        ["twice on the page"] = (Para(Kept(Pnr)) + Para(Kept(Pnr + " 070"), Hyphen, Kept("123 45 67")), 2),
+        ["two numbers, one of them deleted"] =
+            (Para(Kept(Pnr + " "), Del(DelText("701063-2391"))), 2),
+        ["with and without its century"] =
+            (Para(Kept(Pnr + " "), Del(DelText("19" + Pnr))), 1),
+        ["none"] = (Para(Kept("070"), Hyphen, Kept("123 45 67")), 0),
+    };
+
+    public static TheoryData<string> CountedForms() => [.. Counted.Keys];
+
+    [Theory]
+    [MemberData(nameof(CountedForms))]
+    public async Task APersonnummerThatFurtherReadingsRepeat_IsCountedOnce(string form)
+    {
+        Extracts(PdfPigOpenXmlCvTextExtractor.Extract(
+            DocxStoryFixture.Build(Counted[form].Body), CvFileKind.Docx, CancellationToken.None));
+        _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
+            ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
+
+        (await AnalyzeAsync()).BodyPersonnummerMatches.Count.ShouldBe(Counted[form].Count);
     }
 
     private void Extracts(CvExtractionResult extraction) =>

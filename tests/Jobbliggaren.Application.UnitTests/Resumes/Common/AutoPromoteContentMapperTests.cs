@@ -19,7 +19,7 @@ public class AutoPromoteContentMapperTests
 {
     // The description the segmenter stores for an entry (#2353): EntryDescription.Lines of its block.
     private static ParsedExperience Described(ParsedExperience entry) =>
-        entry with { Description = EntryDescription.Text(entry.RawText, entry.Organization) };
+        entry with { Description = EntryDescription.Text(entry.RawText, entry.Title, entry.Organization) };
 
     // The mapper's output through the aggregate's own validation, as CreateFromParsed runs it.
     private static (ResumeContent Content, Result<Resume> Created) Promote(ParsedResumeContent parse)

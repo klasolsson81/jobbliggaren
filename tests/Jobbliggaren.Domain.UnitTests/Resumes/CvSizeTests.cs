@@ -29,7 +29,7 @@ public class CvSizeTests
         var content = new ResumeContent(
             new PersonalInfo("a", "b", "c", "d"),
             [new Experience("e", "f", null, null, "g\nh", "i")],
-            [new Education("j", "k", null, null, "l")],
+            [new Education("j", "k", null, null, "l", "v\nw")],
             [new Skill("m", null)],
             "n",
             [new SpokenLanguage("o", LanguageProficiency.NotStated)],
@@ -37,8 +37,8 @@ public class CvSizeTests
             [new ResumeSection("q", [new SectionEntry("r", ["s", ""]), new SectionEntry(null, ["t"])])],
             "u");
 
-        // Every letter, the second "m" and the line break inside the description.
-        CvSize.Of(content).ShouldBe(new CvSize(23, 23));
+        // Every letter, the second "m" and the line break inside each of the two descriptions.
+        CvSize.Of(content).ShouldBe(new CvSize(26, 25));
     }
 
     [Theory]

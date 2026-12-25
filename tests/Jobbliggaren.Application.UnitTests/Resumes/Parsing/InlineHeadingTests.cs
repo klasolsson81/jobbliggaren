@@ -348,7 +348,7 @@ public class InlineHeadingTests
                 yield return CvLineShapes.WithoutLeadMarker(value);
             }
 
-            if (CvLineShapes.TryReadEntryFields(form, out var title, out var organization))
+            if (CvLineShapes.TryReadEntryFields(form, out var title, out var organization, out _))
             {
                 yield return title;
                 yield return organization;
@@ -369,18 +369,17 @@ public class InlineHeadingTests
         }
     }
 
-    // An education has no description, so a label's lines under Utbildning are routed (M2).
+    // A label's lines below an education are part of its description (#2358).
     [Fact]
-    public void Segment_ColonLabelInsideAnEducation_IsRoutedUnderTheEducationHeading()
+    public void Segment_ColonLabelInsideAnEducation_IsThatEducationsDescription()
     {
         var content = _sut.Segment(Cv(
             "Utbildning", "", "Civilingenjör — Exempeluniversitetet 2012 – 2017", "",
             "Kurser:", "Databaser, Nätverk", "", "Gymnasieexamen — Exempelgymnasiet 2009 – 2012")).Content;
 
         content.Education.Select(e => e.Institution).ShouldBe(["Exempeluniversitetet", "Exempelgymnasiet"]);
-        var routed = content.Sections.ShouldHaveSingleItem();
-        routed.Heading.ShouldBe("Utbildning");
-        routed.Entries.ShouldHaveSingleItem().Lines.ShouldBe(["Kurser:", "Databaser, Nätverk"]);
+        content.Education.Select(e => e.Description).ShouldBe(["Kurser:\nDatabaser, Nätverk", null]);
+        content.Sections.ShouldBeEmpty();
     }
 
     // ── Decision 1 (senior-cto-advisor 2026-11-30): the other entry kind's whole-line heading ────

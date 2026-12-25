@@ -187,3 +187,59 @@ As the commit's message (`6aa156074`) states it: the 2,383-character lead and a 
 
 1. A first description line over both caps is saved nowhere.
 2. A line after the first one too long to move is not saved.
+
+## Amendment 2026-12-25 (#2358) — an education has a description of its own
+
+> Additive: nothing above this heading is rewritten. It closes the question the 2026-11-29 amendment's D1 left open ("Whether an education gets a description is #2358"). Klas decided it on 2026-12-25: an education gets a description of its own, as a job has. Every example is invented.
+
+**Cause.** An education's own detail line ("Examensarbete om testautomation.") was in the parsed entry's `RawText` and in no saved field, so the automatic save dropped it. Set apart by a blank line, the same text was saved as a loose entry under the user's heading.
+
+### D1 — The field
+
+`ParsedEducation.Description` and `Education.Description` are trailing optional members of the encrypted JSON: an older row reads as none, with no migration and no backfill. The cap is `Education.DescriptionMaxLength` (2,000, its own constant), and the lines past it are moved as a job's are (ADR 0196 D6). The personnummer guard reads the field from the same commit, because the same text was scanned as a free section before.
+
+It is saved and shown (the ATS text, the document model). **No review criterion and no skill or occupation proposal reads it.**
+
+### D2 — What describes an education
+
+The entry's own lines, read by `EntryDescription`, and the prose runs below it (rule 4). `EducationRuns` decides where the education ends:
+
+- **A line that itself reads as an education ends it.** Such a line carries a date at its end, or two fields whose second starts with a capital. That line and what follows it are kept word for word, in place, under the user's own heading. "Gymnasieexamen, Exempelgymnasiet" never describes a Kandidatexamen.
+- Two lines under a header are the entry's own although they read so: the degree under a school line (#2420), and a school line ("Exempeluniversitetet, Göteborg") under a header that names no school.
+- In an entry with no date, only a list item can end it: nothing shows where its header stops.
+- A line in a label's scope ("Kurser:") is a detail whatever it holds.
+- **A run of list items only, set apart by a blank line, stays under the user's heading** ("• Truckkort A och B"). Nothing in it says that it belongs to the education above.
+
+### D3 — A line above an education is not its description
+
+This differs from a job (rule 3). In
+
+`Civilingenjör / Exempeluniversitetet / 2012 – 2017`, blank line, `Examensarbete om testautomation. / Gymnasieexamen / Exempelgymnasiet / 2009 – 2012`
+
+the sentence can belong to either education, and nothing in the text says which. It stays under the user's heading: a loose line is untidy, a description under the wrong degree is false.
+
+The same example was read with the sentence as the degree and "Gymnasieexamen" as the school, because a header over two lines was read only from a run's first line. Under an education heading, sentences a run opens with are now set aside when a readable header stands directly below them. A job's run is read as before.
+
+### D4 — A bulleted list of dated educations is split
+
+`EntryBoundaries.Split` takes no list item as a header, because under a job an item is a detail. Under an education heading, two or more items with the same mark, each a complete header that ends in its own date range, are one education each, when the section is one run: no blank line anywhere in it. The list is not split when anything but a plain sentence stands above the first item: "Civilingenjör, Exempeluniversitetet" above "• Utbytesår, Exempelhögskolan Syd, 2014 – 2015" keeps the degree. More degrees are therefore read from such a CV, and the occupation proposals read degrees (ADR 0202).
+
+### Known limits
+
+- "Examensarbete hos Exempel AB" and "Examensarbete inom maskininlärning" above a year of its own read as educations, so they are kept under the heading and not in the description.
+- **A bulleted list in a section that has a blank line in it is not split.** The first item is read as the education, and the later items are kept word for word under the heading. Rule 5 (#2249 D1(b)) stands: a run the author delimited is not cut.
+- A list whose items carry a single year is not split: the first is read, the rest are kept under the heading.
+- **A single line over 2,000 characters is not saved, and neither is what follows it in the same description.** This is a job's rule (ADR 0196 D6), and for an education it is new: a paragraph that long, set apart by a blank line, held the CV back before (`Resume.SectionEntryTooLong`), and a shorter paragraph after it was saved under the heading. The original file is kept with the CV.
+- **The same long line among text kept under the heading holds the CV back** (`Resume.SectionEntryTooLong`). Before, that text was dropped and the CV was saved without it. The two places differ on purpose: under a job or an education the line is dropped silently (ADR 0196 D6), under the user's heading the CV is held back.
+- **A list item that wraps, where the page gives no evidence that the line goes on** (#2349), is read as two lines. Its first half then becomes the description of the education above it, and its second half stays under the heading. **This is the one shape where text can stand under the wrong degree, which D3 exists to prevent.** Accepted, because the reading before was worse: of three educations in such a file `main` saved one and lost the other two, and now two are saved and the text of the third is kept. Pinned by `EducationDetailWrapCorpusTests.WrappedListItemWithoutEvidence_PutsItsFirstHalfUnderTheEducationAbove`.
+- In text with no blank line, a section under a heading the lexicon does not know, directly after the last education, becomes part of that education's description, as it does for a job. It was in no saved field before.
+
+### Evidence
+
+Layout corpus, on `main` at `dd6145c6c` and with this change: the 44 existing rows are identical. Two rows are added. On `pdf-education-details` both detail lines were in no saved field and are now in their own education's description. On `pdf-education-bulleted-list` one of three educations was saved and now all three are.
+
+### The question to `security-auditor`
+
+*Open* and the 2026-11-29 amendment ask whether the personnummer guard can bridge a line end now that the header and period lines no longer stand between description lines. `security-auditor` ruled on 2026-12-25: it cannot. The guard's gap profile allows spaces and tabs only, no line break in any form was bridged when tried, and none of 30,000 generated CVs gave the guard a hit that the raw text did not have. The mechanism is the same for a job's description, so the question is closed for both.
+
+**Rejected:** attaching the lines above as a job does (D3); a run of list items as the description (D2); a second reflection test for the guard, because the existing one covers the new field.

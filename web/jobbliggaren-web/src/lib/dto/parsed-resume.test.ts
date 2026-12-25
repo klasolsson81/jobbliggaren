@@ -386,6 +386,16 @@ describe("parsedContentDtoSchema (preamble-fältet, #844/ADR 0109)", () => {
     sections: [],
   };
 
+  it("keeps an education's description, and accepts a response without the key (#2358)", () => {
+    const education = { institution: "KTH", degree: "Examen", period: null, rawText: "raw" };
+    const result = parsedContentDtoSchema.parse({
+      ...base,
+      preamble: null,
+      educations: [{ ...education, description: "Examensarbete." }, education],
+    });
+    expect(result.educations.map((e) => e.description)).toEqual(["Examensarbete.", undefined]);
+  });
+
   it("ytar preambeln verbatim när nyckeln finns (redan pnr-redigerad wire-sida)", () => {
     const result = parsedContentDtoSchema.safeParse({
       ...base,

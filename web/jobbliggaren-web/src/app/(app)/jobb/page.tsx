@@ -10,7 +10,9 @@ import { getTaxonomyTree, resolveTaxonomyLabels } from "@/lib/api/taxonomy";
 import { jobAdSortBySchema, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { isListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
+  DEFAULT_PAGE_SIZE,
   parseQParam,
+  sortFor,
   MATCHNING_OFF_VALUE,
   RELATERADE_ON_VALUE,
   DISTANS_ON_VALUE,
@@ -26,8 +28,10 @@ import { Announcer } from "@/components/common/announcer";
 import { JobbChipPanel } from "@/components/job-ads/jobb-chip-panel";
 import { JobbHeroFilters } from "@/components/job-ads/jobb-hero-filters";
 import { JobbHeroSearch } from "@/components/job-ads/jobb-hero-search";
+import { JobbNavigation } from "@/components/job-ads/jobb-navigation";
 import { JobbQuickLinks } from "@/components/job-ads/jobb-quick-links";
 import { JobbResults } from "@/components/job-ads/jobb-results";
+import { JobbResultsToolbar } from "@/components/job-ads/jobb-results-toolbar";
 import { JobAdListSkeleton } from "@/components/job-ads/job-ad-list-skeleton";
 import { SearchStorability } from "@/components/job-ads/search-storability";
 import { RecentSearchesHeroChip } from "@/components/recent-searches/recent-searches-hero-chip";
@@ -90,7 +94,11 @@ interface PageProps {
   searchParams: Promise<JobbSearchParams>;
 }
 
-const DEFAULT_PAGE_SIZE = 20;
+// The API's cap (ListJobAdsQueryValidator).
+const MAX_PAGE_SIZE = 100;
+// The API counts rows in 32 bits, and answers an error past that. A page this far off is past the last one anyway, and
+// the results then lead to the last.
+const MAX_PAGE = Math.floor((2 ** 31 - 1) / MAX_PAGE_SIZE);
 
 const HERO_HEADING_ID = "jobb-hero-title";
 const RESULTS_HEADING_ID = "jobb-results-title";
@@ -107,12 +115,11 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // #2366 — the params are read before the session too, so the chip panel's labels read can start
   // alongside the hero reads; like them it answers a guest with an error Result.
   const params = await searchParams;
-  const page = parsePositiveInt(params.page, 1);
+  const page = Math.min(parsePositiveInt(params.page, 1), MAX_PAGE);
   const pageSize = Math.min(
     parsePositiveInt(params.pageSize, DEFAULT_PAGE_SIZE),
-    100
+    MAX_PAGE_SIZE
   );
-  const sortBy = parseSortBy(params.sortBy);
   const occupationGroup = toStringList(params.occupationGroup);
   const occupationName = toStringList(params.occupationName);
   const region = toStringList(params.region);
@@ -142,6 +149,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
   // would fail validation, and the hero would carry the invalid q into every
   // later search. buildPageHref shares the parser.
   const q = parseQParam(params.q);
+  const sortBy = sortFor(q ?? "", parseSortBy(params.sortBy));
   // #2366 — set-aside chip values, normalised against the active ones. Not an input to the
   // result list, so not part of the Suspense key below.
   const parked = parseParkedParams(params, {
@@ -272,11 +280,14 @@ export default async function JobbPage({ searchParams }: PageProps) {
   const remoteKey = remote ? "d" : "";
   const juniorKey = junior ? "j" : "";
   const employerKey = employer.join(".");
+  const searchKey = `${resultsKey}|${occupationGroupKey}|${occupationNameKey}|${regionKey}|${municipalityKey}|${employmentTypeKey}|${worktimeExtentKey}|${matchGradesKey}|${matchningKey}|${relateradeKey}|${statusKey}|${onlyMatchedKey}|${remoteKey}|${juniorKey}|${employerKey}`;
 
   return (
     // #2199 PR 2b — carries the results' save verdict up to the hero, which renders outside the
     // Suspense boundary; the hero offers "Spara sökningen" only when it answers the search on screen.
     <SearchStorability>
+    {/* #2373 — the one owner of the search's URL state, around every control that changes it. */}
+    <JobbNavigation urlState={searchState} recentSearches={recentSearches}>
       {/* The hero banner (ADR 0068) renders outside the Suspense boundary and
           stays visible while results load. */}
       <section className="jp-hero">
@@ -308,49 +319,14 @@ export default async function JobbPage({ searchParams }: PageProps) {
                   plain GET form to /jobb whose hidden inputs carry the active
                   filters. The label above the field carries the instruction, so
                   there is no placeholder. */}
-              <JobbHeroSearch
-                taxonomy={taxonomy}
-                q={q ?? ""}
-                occupationGroup={occupationGroup}
-                occupationName={occupationName}
-                region={region}
-                municipality={municipality}
-                remote={remote}
-                junior={junior}
-                employmentType={employmentType}
-                worktimeExtent={worktimeExtent}
-                matchGrades={matchGrades}
-                employer={employer}
-                sortBy={sortBy}
-                pageSize={params.pageSize}
-                parked={searchState.parked}
-                parents={chipParents}
-              />
+              <JobbHeroSearch taxonomy={taxonomy} parents={chipParents} />
 
               {/* Filter pills with Platsbanken-style popovers (ADR 0055). Every
-                  change navigates at once with router.push in a transition. */}
+                  change navigates at once. */}
               <JobbHeroFilters
                 taxonomy={taxonomy}
-                initialOccupationGroup={occupationGroup}
-                initialOccupationName={occupationName}
-                initialRegion={region}
-                initialMunicipality={municipality}
-                initialRemote={remote}
-                initialJunior={junior}
-                initialEmploymentType={employmentType}
-                initialWorktimeExtent={worktimeExtent}
-                initialMatchGrades={matchGrades}
-                initialMatchningOff={matchningOff}
-                initialIncludeRelated={includeRelated}
-                initialHideApplied={hideApplied}
-                initialOnlyMatched={onlyMatched}
                 hasStatedDesiredOccupation={hasStatedDesiredOccupation}
                 hasSeeker={hasSeeker}
-                q={q ?? ""}
-                employer={employer}
-                sortBy={sortBy}
-                pageSize={params.pageSize}
-                parked={searchState.parked}
                 parents={chipParents}
               />
             </div>
@@ -378,7 +354,7 @@ export default async function JobbPage({ searchParams }: PageProps) {
           {/* #2366 — the active-filter chips, here and not inside the boundary below: a click must
               not swap them for the skeleton, or the chip the user pressed and its focus are gone. */}
           <JobbChipPanel
-            urlState={searchState}
+            taxonomy={taxonomy}
             labels={chipLabels}
             parents={chipParents}
             matchActive={matchActive}
@@ -394,23 +370,26 @@ export default async function JobbPage({ searchParams }: PageProps) {
               announces filter and tag commits. Two regions with two jobs, never one region
               with two writers. */}
           <Announcer>
-          <Suspense
-            key={`${resultsKey}|${occupationGroupKey}|${occupationNameKey}|${regionKey}|${municipalityKey}|${employmentTypeKey}|${worktimeExtentKey}|${matchGradesKey}|${matchningKey}|${relateradeKey}|${statusKey}|${onlyMatchedKey}|${remoteKey}|${juniorKey}|${employerKey}`}
-            fallback={<JobAdListSkeleton />}
+          {/* #2271 — the sort select is outside the boundary, so a search takes neither it nor its focus away. */}
+          <JobbResultsToolbar
+            hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+            matchActive={matchActive}
           >
-            <JobbResults
-              page={page}
-              pageSize={pageSize}
-              urlState={searchState}
-              hasStatedDesiredOccupation={hasStatedDesiredOccupation}
-              matchActive={matchActive}
-              rawParams={params}
-            />
-          </Suspense>
+            <Suspense key={searchKey} fallback={<JobAdListSkeleton />}>
+              <JobbResults
+                page={page}
+                pageSize={pageSize}
+                urlState={searchState}
+                matchActive={matchActive}
+                rawParams={params}
+              />
+            </Suspense>
+          </JobbResultsToolbar>
           </Announcer>
         </section>
       </div>
       <PageFeedback pageKey="jobs" />
+    </JobbNavigation>
     </SearchStorability>
   );
 }

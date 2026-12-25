@@ -39,6 +39,8 @@ describe("classifyWord", () => {
     ["Absolut-fjolljobb", "Absolut-fjolljobb"],
     ["+göteborg", "göteborg"],
     ["(-deltid", "(-deltid"],
+    ["i(-deltid", "i(-deltid"],
+    ['"x"-deltid', '"x"-deltid'],
   ])("%s is the positive word %s", (token, word) => {
     expect(classifyWord(token)).toEqual({ kind: "positive", word });
   });

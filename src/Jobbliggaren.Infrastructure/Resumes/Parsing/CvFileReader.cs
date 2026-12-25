@@ -9,14 +9,17 @@ using Microsoft.Extensions.Logging;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// <see cref="ICvFileReader"/>. A DOCX is read here, under the byte limits of
-/// <see cref="PdfPigOpenXmlCvTextExtractor"/>. A PDF is read in a process of its own, started for that file
-/// and ended with it (#2538): PdfPig cannot be interrupted, and what a page costs is not known before it is
-/// built. A process has a heap the runtime enforces, a deadline, and an end that takes nothing else with it.
+/// <see cref="ICvFileReader"/>. Every file is read in a process of its own, started for that file and ended
+/// with it (#2538): PdfPig cannot be interrupted, and what a file costs is not known before it has
+/// been read. A process has a heap the runtime enforces, a deadline, and an end that
+/// takes nothing else with it.
 /// </summary>
 internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFileReader, IDisposable
 {
     internal const string ReaderAssembly = "Jobbliggaren.PdfReader.dll";
+
+    // 128 + SIGKILL, as .NET reports it on Linux.
+    private const int KilledExitCode = 137;
 
     // What the runtime needs to start and to compare text as this process does. Nothing else is handed
     // over: a host's environment holds connection strings and keys.
@@ -29,6 +32,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
     private readonly SemaphoreSlim _readers = new(PdfReaderLimits.ReadersAtOnce);
     private readonly TimeSpan _deadline = PdfReaderLimits.Deadline;
     private readonly string _readerPath = ReaderPath;
+    private long _bytesSinceMemoryWasReturned;
 
     /// <summary>For a test: a deadline it need not wait out, or a reader that cannot start.</summary>
     internal CvFileReader(ILogger<CvFileReader> logger, TimeSpan deadline, string? readerPath = null)
@@ -36,7 +40,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 
     /// <summary>
     /// Called when a host registers the reader, so a build that cannot start it stops there and not at the
-    /// first PDF. It asks for what the runtime asks for: the reader, its two manifests and every assembly the
+    /// first CV. It asks for what the runtime asks for: the reader, its two manifests and every assembly the
     /// dependency manifest names.
     /// </summary>
     internal static void EnsureReaderIsDeployed() => EnsureReaderIsDeployed(ReaderPath, DotnetPath());
@@ -54,7 +58,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
         if (missing.Count > 0)
         {
             throw new InvalidOperationException(
-                $"The PDF reader cannot start. Missing: {string.Join(", ", missing)}. The host has to reference the Jobbliggaren.PdfReader project.");
+                $"The CV file reader cannot start. Missing: {string.Join(", ", missing)}. The host has to reference the Jobbliggaren.PdfReader project.");
         }
     }
 
@@ -79,17 +83,11 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (kind != CvFileKind.Pdf)
-        {
-            return new CvFileReading(
-                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken),
-                PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken));
-        }
-
         await _readers.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await ReadPdfAsync(file, cancellationToken).ConfigureAwait(false);
+            ReturnMemoryBeforeAReaderStarts(file.Length);
+            return await ReadInItsOwnProcessAsync(file, kind, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -99,11 +97,25 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 
     public void Dispose() => _readers.Dispose();
 
-    private async Task<CvFileReading> ReadPdfAsync(ReadOnlyMemory<byte> file, CancellationToken cancellationToken)
+    // The reader shares the container's memory with this process, and the runtime does not know that a reader is
+    // about to need it: it keeps what earlier files left behind until its own heap is large (#2554). It pauses
+    // every request, so not Aggressive, which pauses for much longer; a background collection comes too late. An
+    // ordinary CV is far below the limit and does not pay for this.
+    private void ReturnMemoryBeforeAReaderStarts(int fileBytes)
+    {
+        if (Interlocked.Add(ref _bytesSinceMemoryWasReturned, fileBytes) < PdfReaderLimits.BytesBeforeMemoryIsReturned)
+            return;
+
+        Interlocked.Exchange(ref _bytesSinceMemoryWasReturned, 0);
+        GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true, compacting: true);
+    }
+
+    private async Task<CvFileReading> ReadInItsOwnProcessAsync(
+        ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
     {
         var started = Stopwatch.GetTimestamp();
-        using var process = Process.Start(StartInfo(_readerPath))
-            ?? throw new InvalidOperationException("The PDF reader did not start.");
+        using var process = Process.Start(StartInfo(_readerPath, kind))
+            ?? throw new InvalidOperationException("The CV file reader did not start.");
         using var clock = new CancellationTokenSource(_deadline);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(clock.Token, cancellationToken);
 
@@ -131,20 +143,27 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 
         // A fault of ours, not of the file: the user must not be told to change the CV.
         if (answer is ([] or [not PdfReaderProcess.Started, ..]) && !deadline.IsCancellationRequested)
-            throw new InvalidOperationException($"The PDF reader ended before it started to read. Exit code: {process.ExitCode}.");
+            throw new InvalidOperationException($"The CV file reader ended before it started to read. Exit code: {process.ExitCode}.");
 
         if (answer is [PdfReaderProcess.Started, ..] && PdfReaderAnswer.TryRead(answer.AsMemory(1)) is { } reading)
             return reading;
 
+        // Ended by the kernel, which does so when the container is out of memory. The reader's own heap limit ends it
+        // with another code, so this says nothing about the file either (#2554).
+        if (answer is not null && process.ExitCode == KilledExitCode && !deadline.IsCancellationRequested)
+            throw new InvalidOperationException("The CV file reader was ended from outside while it read.");
+
         LogRefused(
-            logger, file.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
+            logger, kind, file.Length, (long)Stopwatch.GetElapsedTime(started).TotalMilliseconds,
             deadline.IsCancellationRequested, process.ExitCode);
         return new CvFileReading(
             new CvExtractionResult(string.Empty, CvExtractionStatus.TooDemanding, string.Empty, string.Empty),
-            CvLayoutMetrics.Failed(file.Length));
+            kind == CvFileKind.Pdf
+                ? CvLayoutMetrics.Failed(file.Length)
+                : CvLayoutMetrics.NotApplicable(file.Length));
     }
 
-    private static ProcessStartInfo StartInfo(string readerPath)
+    private static ProcessStartInfo StartInfo(string readerPath, CvFileKind kind)
     {
         var start = new ProcessStartInfo(DotnetPath())
         {
@@ -156,6 +175,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
             WorkingDirectory = AppContext.BaseDirectory,
         };
         start.ArgumentList.Add(readerPath);
+        start.ArgumentList.Add(kind.ToString());
 
         start.Environment.Clear();
         foreach (var name in InheritedVariables)
@@ -230,7 +250,7 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
 
     [LoggerMessage(
         EventId = 25380, Level = LogLevel.Warning,
-        Message = "A PDF was refused by the reader. Bytes: {Bytes}, elapsed ms: {ElapsedMs}, deadline reached: {DeadlineReached}, exit code: {ExitCode}")]
+        Message = "A CV file was refused by the reader. Kind: {Kind}, bytes: {Bytes}, elapsed ms: {ElapsedMs}, deadline reached: {DeadlineReached}, exit code: {ExitCode}")]
     private static partial void LogRefused(
-        ILogger logger, int bytes, long elapsedMs, bool deadlineReached, int exitCode);
+        ILogger logger, CvFileKind kind, int bytes, long elapsedMs, bool deadlineReached, int exitCode);
 }

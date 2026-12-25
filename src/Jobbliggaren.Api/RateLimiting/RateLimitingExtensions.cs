@@ -72,6 +72,9 @@ public static partial class RateLimitingExtensions
     private static partial void LogRateLimitExceeded(
         ILogger logger, string path, string method);
 
+    [LoggerMessage(2002, LogLevel.Warning, "A CV import was turned away: the server's places were taken.")]
+    private static partial void LogCvImportCeilingReached(ILogger logger);
+
     public static IServiceCollection AddJobbliggarenRateLimiting(
         this IServiceCollection services,
         IConfiguration configuration)
@@ -82,7 +85,7 @@ public static partial class RateLimitingExtensions
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+            var perUserAndRoute = PartitionedRateLimiter.Create<HttpContext, string>(context =>
             {
                 var endpoint = context.GetEndpoint();
                 if (endpoint?.Metadata.GetMetadata<HeavyCvWorkMetadata>() is { } heavyCvWork)
@@ -102,6 +105,7 @@ public static partial class RateLimitingExtensions
                     _ => RateLimitPartition.GetNoLimiter("other-endpoints"),
                 };
             });
+            options.GlobalLimiter = CvImportCeiling.Around(perUserAndRoute, rateLimitOpts.CvImportCeiling);
 
             // OnRejected — strukturerad warning + Retry-After-header (Sec-Major-3).
             // Loggar inte PII (klient-IP är personuppgift per GDPR Recital 30; email/
@@ -111,6 +115,12 @@ public static partial class RateLimitingExtensions
                 var logger = ctx.HttpContext.RequestServices
                     .GetRequiredService<ILoggerFactory>()
                     .CreateLogger("Jobbliggaren.Api.RateLimiting");
+                if (CvImportCeiling.Refused(ctx.Lease))
+                {
+                    LogCvImportCeilingReached(logger);
+                    return new ValueTask(CvImportCeiling.Refusal().ExecuteAsync(ctx.HttpContext));
+                }
+
                 LogRateLimitExceeded(
                     logger,
                     ctx.HttpContext.Request.Path,

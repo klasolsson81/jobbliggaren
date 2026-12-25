@@ -312,7 +312,8 @@ public class NotificationFeedLatencyMeasurement(JobAdBrowsePlanFixture fixture, 
         var profileBuilder = new MatchProfileBuilder(db, user, taxonomy);
         var expander = scope.ServiceProvider.GetRequiredService<IOccupationSynonymExpander>();
         var grading = new PerUserJobAdSearchQuery(
-            db, SearchTextResolvers.For(scope, expander), new JobAdSearchQuery(db, SearchTextResolvers.For(scope, expander)));
+            db, SearchTextResolvers.For(scope, expander),
+            scope.ServiceProvider.GetRequiredService<Jobbliggaren.Domain.Common.IDateTimeProvider>());
         var bell = new GetMyNotificationFeedQueryHandler(db, user, profileBuilder, grading);
 
         var profile = (await profileBuilder.BuildFullForSortAsync(ct)).Fast;

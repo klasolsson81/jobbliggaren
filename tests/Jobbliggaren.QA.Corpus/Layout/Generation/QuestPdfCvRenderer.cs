@@ -121,6 +121,30 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
         }));
 
+    /// <summary>#2358: <see cref="SingleColumn"/> with the educations written as a bulleted list, one
+    /// dated item each, and any detail line below its item.</summary>
+    internal static byte[] BulletedEducations(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m);
+            col.Item().Text(m.Headings.Education);
+            foreach (var e in m.Educations)
+            {
+                col.Item().Text(BulletedEducationLine(e));
+                if (e.Detail is { } detail)
+                    col.Item().Text(detail);
+            }
+
+            Section(col, m.Headings.Skills, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
+    /// <summary>The line <see cref="BulletedEducations"/> writes one education on.</summary>
+    internal static string BulletedEducationLine(EducationBlock e) => $"• {e.Degree} - {e.Marker}, {e.Period}";
+
     /// <summary>The one line <see cref="InlineSkillsAfterEducation"/> writes the skills on.</summary>
     internal static string InlineSkillsLine(CvModel m) => $"{m.Headings.Skills}: {string.Join(", ", m.Skills)}";
 
@@ -445,6 +469,13 @@ internal static class QuestPdfCvRenderer
     internal static byte[] MixedHeaderLayoutsIndentedList(CvModel m) =>
         MixedHeaderLayouts(m, item => (item.TrimEnd('.'), ListIndentPoints));
 
+    /// <summary>
+    /// <see cref="MixedHeaderLayoutsIndentedList"/> with a marker drawn beside each list item, as Chrome
+    /// prints an HTML list (measured 2026-12-25, #2349): a filled shape, no glyph in the text layer.
+    /// </summary>
+    internal static byte[] MixedHeaderLayoutsDrawnMarkerList(CvModel m) =>
+        MixedHeaderLayouts(m, item => (item.TrimEnd('.'), ListIndentPoints), drawnMarker: true);
+
     /// <summary>The glyph-led twin of <see cref="MixedHeaderLayoutsIndentedList"/>: the same header
     /// layouts, with each list item led by a bullet glyph at the margin instead of indented.</summary>
     internal static byte[] MixedHeaderLayoutsGlyphList(CvModel m) =>
@@ -456,7 +487,12 @@ internal static class QuestPdfCvRenderer
 
     private const float ListIndentPoints = 18f;
 
-    private static byte[] MixedHeaderLayouts(CvModel m, Func<string, (string Text, float Indent)> item) =>
+    // Chrome's marker at 10 pt: 3 pt wide, 8.25 pt left of the text.
+    private const float MarkerPoints = 3f;
+    private const float MarkerGapPoints = 8.25f;
+
+    private static byte[] MixedHeaderLayouts(
+        CvModel m, Func<string, (string Text, float Indent)> item, bool drawnMarker = false) =>
         Render(page => page.Content().Column(col =>
         {
             Identity(col, m);
@@ -477,7 +513,18 @@ internal static class QuestPdfCvRenderer
 
                 col.Item().Text(e.Period);
                 var (text, indent) = item(e.Bullet);
-                col.Item().PaddingLeft(indent).Text(text);
+                if (!drawnMarker)
+                {
+                    col.Item().PaddingLeft(indent).Text(text);
+                    continue;
+                }
+
+                col.Item().PaddingLeft(indent).Layers(layers =>
+                {
+                    layers.Layer().OffsetX(-MarkerGapPoints - MarkerPoints).OffsetY(MarkerPoints + 1)
+                        .Width(MarkerPoints).Height(MarkerPoints).Background(Colors.Black);
+                    layers.PrimaryLayer().Text(text);
+                });
             }
 
             Education(col, m);
@@ -768,6 +815,8 @@ internal static class QuestPdfCvRenderer
         {
             col.Item().Text($"{e.Degree} - {e.Marker}");
             col.Item().Text(e.Period);
+            if (e.Detail is { } detail)
+                col.Item().Text(detail);
         }
     }
 

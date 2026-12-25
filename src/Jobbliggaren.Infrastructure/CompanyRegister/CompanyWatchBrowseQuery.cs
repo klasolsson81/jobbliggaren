@@ -256,7 +256,9 @@ internal sealed class CompanyWatchBrowseQuery(
     /// </para>
     ///
     /// <para>
-    /// <b><c>j.status = @ad_status</c> is the WHOLE ad-side exclusion.</b> <c>JobAd</c> has no
+    /// <b><c>j.status = @ad_status</c> is the WHOLE ad-side exclusion of this fragment.</b> The three
+    /// reads a user sees add <see cref="LastDayNotPassed"/> (#2279); the nightly scan does not, because
+    /// it feeds a writer (ADR 0032, Amendment 2026-12-25). <c>JobAd</c> has no
     /// soft-delete axis and no query filter (#821) - a retracted ad is excluded by its Status, and
     /// there is no <c>deleted_at</c> predicate to add here (ADR 0048 forbids a hand-rolled one).
     /// </para>
@@ -278,6 +280,10 @@ internal sealed class CompanyWatchBrowseQuery(
                 WHERE criterion_id = @criterion_id))
           AND j.status = @ad_status
         """;
+
+    // #2279 — JobAdOpenness.IsOpen's second half. The page, the count and the id set all append it, so a
+    // Branschbevakning and the ads-per-employer numbers beside it agree from midnight.
+    private const string LastDayNotPassed = " AND (j.expires_at IS NULL OR j.expires_at >= @now)";
 
     // ORDER BY is TOTAL for the same reason ItemsSql's is: published_at is not unique (a bulk
     // ingest stamps many ads identically), Postgres sorts are not stable, and a non-total order
@@ -340,6 +346,7 @@ internal sealed class CompanyWatchBrowseQuery(
         + MaterialisedGate
         + " THEN (SELECT count(*) FROM (SELECT 1 "
         + MaterialisedAdsFromWhere
+        + LastDayNotPassed
         + """
          LIMIT @count_cap) t) END AS ads
         FROM company_watch_criterion_materialisations m
@@ -400,6 +407,7 @@ internal sealed class CompanyWatchBrowseQuery(
         // trailing space — the shape the sibling statements already use.
         + "SELECT j.id, j.published_at "
         + MaterialisedAdsFromWhere
+        + LastDayNotPassed
         + " AND "
         + MaterialisedGate
         + MaterialisedAdsOrderBy
@@ -451,6 +459,7 @@ internal sealed class CompanyWatchBrowseQuery(
     private const string MaterialisedAdIdsSql =
         "SELECT j.id "
         + MaterialisedAdsFromWhere
+        + LastDayNotPassed
         + MaterialisedAdsOrderBy
         + """
 
@@ -466,11 +475,14 @@ internal sealed class CompanyWatchBrowseQuery(
 
         var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
+        // One instant for the count and the page, so an ad cannot leave between them.
+        var now = clock.UtcNow;
+
         // Separate count query BEFORE pagination (CLAUDE.md 3.6) - and here it doubles as the state
         // read, so the gate costs no extra round trip.
         var counted = await ReadAdCountAsync(
             connection, criterionId, fingerprint,
-            CompanyBrowseCriteria.MaxServableRows(pageSize), cancellationToken).ConfigureAwait(false);
+            CompanyBrowseCriteria.MaxServableRows(pageSize), now, cancellationToken).ConfigureAwait(false);
 
         if (counted.State != CriterionMaterialisationState.Materialised)
         {
@@ -480,7 +492,7 @@ internal sealed class CompanyWatchBrowseQuery(
         }
 
         var ids = new List<JobAdId>();
-        await using (var idsCmd = BuildAdIdsCommand(connection, criterionId, page, pageSize))
+        await using (var idsCmd = BuildAdIdsCommand(connection, criterionId, now, page, pageSize))
         {
             await using var reader = await idsCmd
                 .ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
@@ -499,7 +511,7 @@ internal sealed class CompanyWatchBrowseQuery(
         ArgumentOutOfRangeException.ThrowIfLessThan(ceiling, 1);
 
         var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await ReadAdCountAsync(connection, criterionId, fingerprint, ceiling, cancellationToken)
+        return await ReadAdCountAsync(connection, criterionId, fingerprint, ceiling, clock.UtcNow, cancellationToken)
             .ConfigureAwait(false);
     }
 
@@ -508,21 +520,23 @@ internal sealed class CompanyWatchBrowseQuery(
     /// <see cref="CompanyWatchMaterialisationOptions.MaxReadAgeHours"/> for why the bound exists and
     /// how it is derived from the cadence.
     /// </summary>
-    private DateTimeOffset MinMaterialisedAt() =>
-        clock.UtcNow.AddHours(-materialisationOptions.Value.MaxReadAgeHours);
+    private DateTimeOffset MinMaterialisedAt(DateTimeOffset now) =>
+        now.AddHours(-materialisationOptions.Value.MaxReadAgeHours);
 
     private async Task<MaterialisedAdCount> ReadAdCountAsync(
         NpgsqlConnection connection,
         CompanyWatchCriterionId criterionId,
         CriteriaFingerprint fingerprint,
         int cap,
+        DateTimeOffset now,
         CancellationToken cancellationToken)
     {
-        // ONE instant, bound into the statement AND compared against below. Calling MinMaterialisedAt()
-        // twice would read the clock twice, and a row landing between the two reads would be gated one
+        // ONE instant, bound into the statement AND compared against below. Reading the clock again here
+        // would give two, and a row landing between the two reads would be gated one
         // way by Postgres and the other way by C# — the divergence this pair exists to prevent.
-        var minMaterialisedAt = MinMaterialisedAt();
-        await using var cmd = BuildAdCountCommand(connection, criterionId, fingerprint, minMaterialisedAt, cap);
+        var minMaterialisedAt = MinMaterialisedAt(now);
+        await using var cmd = BuildAdCountCommand(
+            connection, criterionId, fingerprint, minMaterialisedAt, now, cap);
         await using var reader = await cmd
             .ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -576,9 +590,10 @@ internal sealed class CompanyWatchBrowseQuery(
         var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
         // One instant, bound and compared — see ReadAdCountAsync.
-        var minMaterialisedAt = MinMaterialisedAt();
+        var now = clock.UtcNow;
+        var minMaterialisedAt = MinMaterialisedAt(now);
         await using var cmd = BuildAdIdSetCommand(
-            connection, criterionId, fingerprint, minMaterialisedAt, maxSetSize);
+            connection, criterionId, fingerprint, minMaterialisedAt, now, maxSetSize);
         await using var reader = await cmd
             .ExecuteReaderAsync(cancellationToken).ConfigureAwait(false);
 
@@ -632,7 +647,7 @@ internal sealed class CompanyWatchBrowseQuery(
         var connection = await OpenConnectionAsync(cancellationToken).ConfigureAwait(false);
 
         // One instant, bound and compared — see ReadAdCountAsync.
-        var minMaterialisedAt = MinMaterialisedAt();
+        var minMaterialisedAt = MinMaterialisedAt(clock.UtcNow);
         await using var cmd = BuildNewAdIdScanCommand(
             connection, criterionId, fingerprint, minMaterialisedAt, sinceExclusive, untilInclusive);
         await using var reader = await cmd
@@ -681,12 +696,13 @@ internal sealed class CompanyWatchBrowseQuery(
     /// </summary>
     internal static NpgsqlCommand BuildAdIdSetCommand(
         NpgsqlConnection connection, CompanyWatchCriterionId criterionId,
-        CriteriaFingerprint fingerprint, DateTimeOffset minMaterialisedAt, int maxSetSize)
+        CriteriaFingerprint fingerprint, DateTimeOffset minMaterialisedAt, DateTimeOffset now, int maxSetSize)
     {
         var cmd = connection.CreateCommand();
         cmd.CommandTimeout = CommandTimeoutSeconds;
         cmd.CommandText = MaterialisedAdIdSetSql;
         BindMaterialisedGate(cmd, criterionId, fingerprint, minMaterialisedAt);
+        BindNow(cmd, now);
         cmd.Parameters.AddWithValue("@set_limit", NpgsqlDbType.Integer, maxSetSize + 1);
         return cmd;
     }
@@ -715,13 +731,14 @@ internal sealed class CompanyWatchBrowseQuery(
     /// text rather than a hand-typed lookalike.
     /// </summary>
     internal static NpgsqlCommand BuildAdIdsCommand(
-        NpgsqlConnection connection, CompanyWatchCriterionId criterionId, int page, int pageSize)
+        NpgsqlConnection connection, CompanyWatchCriterionId criterionId, DateTimeOffset now, int page, int pageSize)
     {
         var cmd = connection.CreateCommand();
         cmd.CommandTimeout = CommandTimeoutSeconds;
         cmd.CommandText = MaterialisedAdIdsSql;
         cmd.Parameters.AddWithValue("@criterion_id", NpgsqlDbType.Uuid, criterionId.Value);
         BindAdStatus(cmd);
+        BindNow(cmd, now);
         cmd.Parameters.AddWithValue("@limit", NpgsqlDbType.Integer, pageSize);
         cmd.Parameters.AddWithValue("@offset", NpgsqlDbType.Integer, (page - 1) * pageSize);
         return cmd;
@@ -734,12 +751,13 @@ internal sealed class CompanyWatchBrowseQuery(
     /// </summary>
     internal static NpgsqlCommand BuildAdCountCommand(
         NpgsqlConnection connection, CompanyWatchCriterionId criterionId,
-        CriteriaFingerprint fingerprint, DateTimeOffset minMaterialisedAt, int cap)
+        CriteriaFingerprint fingerprint, DateTimeOffset minMaterialisedAt, DateTimeOffset now, int cap)
     {
         var cmd = connection.CreateCommand();
         cmd.CommandTimeout = CommandTimeoutSeconds;
         cmd.CommandText = MaterialisedAdCountSql;
         BindMaterialisedGate(cmd, criterionId, fingerprint, minMaterialisedAt);
+        BindNow(cmd, now);
         cmd.Parameters.AddWithValue("@count_cap", NpgsqlDbType.Integer, cap);
         return cmd;
     }
@@ -783,6 +801,10 @@ internal sealed class CompanyWatchBrowseQuery(
     /// </summary>
     private static void BindAdStatus(NpgsqlCommand cmd) =>
         cmd.Parameters.AddWithValue("@ad_status", NpgsqlDbType.Text, JobAdStatus.Active.Value);
+
+    // Bound as UTC: Npgsql refuses a timestamptz parameter carrying another offset.
+    private static void BindNow(NpgsqlCommand cmd, DateTimeOffset now) =>
+        cmd.Parameters.AddWithValue("@now", NpgsqlDbType.TimestampTz, now.ToUniversalTime());
 
     /// <summary>
     /// The page query, exactly as production emits it. <c>internal</c> so

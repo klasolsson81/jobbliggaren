@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.CompilerServices;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -11,7 +12,7 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
-// #2538: what reading one PDF may cost, and that the reader process returns what the extractor and the
+// #2538: what reading one CV file may cost, and that the reader process returns what the extractor and the
 // layout analyser return in this one.
 public sealed class CvFileReaderTests : IDisposable
 {
@@ -36,6 +37,72 @@ public sealed class CvFileReaderTests : IDisposable
         extraction.Provenance.LineCount.ShouldBeGreaterThan(0);
         ShouldBeTheSame(reading.Extraction, extraction);
         ShouldBeTheSame(reading.Layout, PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, Ct));
+    }
+
+    [Fact]
+    public async Task ReadAsync_ARealDocx_GivesTheSameReadingAsInThisProcess()
+    {
+        var docx = Word(package =>
+        {
+            Part(package, "word/document.xml", Body(
+                "<w:p><w:r><w:t>Anna Andersson, Göteborg</w:t></w:r></w:p>"
+                + "<w:p><w:r><w:t>Erfarenhet </w:t></w:r><w:ins w:id=\"1\"><w:r><w:t>och mer</w:t></w:r></w:ins></w:p>"));
+            Part(package, "word/_rels/document.xml.rels", $"""
+                <Relationships xmlns="{Relationships}"><Relationship Id="h" Type="{OfficeRelationships}/header" Target="header1.xml"/></Relationships>
+                """);
+            Part(package, "word/header1.xml", $"<w:hdr xmlns:w=\"{Wordprocessing}\"><w:p><w:r><w:t>Sidhuvud</w:t></w:r></w:p></w:hdr>");
+        });
+
+        var reading = await _reader.ReadAsync(docx, CvFileKind.Docx, Ct);
+
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, Ct);
+        extraction.RawText.ShouldContain("Göteborg");
+        extraction.AuxiliaryText.ShouldBe("Sidhuvud");
+        extraction.RevisionText.ShouldNotBeEmpty();
+        ShouldBeTheSame(reading.Extraction, extraction);
+        reading.Layout.ShouldBe(CvLayoutMetrics.NotApplicable(docx.Length));
+    }
+
+    // The header is what the personnummer scan would miss.
+    [Theory]
+    [InlineData("word/document.xml")]
+    [InlineData("/word/document.xml")]
+    [InlineData("Word/Document.xml")]
+    public async Task ReadAsync_ADocx_FindsItsPartsHoweverThePackageWritesTheirNames(string mainPart)
+    {
+        var docx = Word(
+            package =>
+            {
+                Part(package, "word/document.xml", Body("<w:p><w:r><w:t>Anna</w:t></w:r></w:p>"));
+                Part(package, "word/_rels/document.xml.rels", $"""
+                    <Relationships xmlns="{Relationships}"><Relationship Id="h" Type="{OfficeRelationships}/header" Target="Header1.xml"/></Relationships>
+                    """);
+                Part(package, "word/header1.xml", $"<w:hdr xmlns:w=\"{Wordprocessing}\"><w:p><w:r><w:t>Sidhuvud</w:t></w:r></w:p></w:hdr>");
+            },
+            mainPart: mainPart);
+
+        var extraction = (await _reader.ReadAsync(docx, CvFileKind.Docx, Ct)).Extraction;
+
+        extraction.RawText.ShouldBe("Anna");
+        extraction.AuxiliaryText.ShouldBe("Sidhuvud");
+    }
+
+    [Fact]
+    public async Task ReadAsync_ADocxAtTheDeadline_IsRefusedWhole()
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeSpan.Zero);
+        var docx = Word(package => Part(package, "word/document.xml", Body("<w:p><w:r><w:t>Anna</w:t></w:r></w:p>")));
+
+        ShouldBeRefused(await reader.ReadAsync(docx, CvFileKind.Docx, Ct), CvLayoutMetrics.NotApplicable(docx.Length));
+    }
+
+    [Fact]
+    public async Task ReadAsync_AFileThatIsNoDocx_IsEmptyAndNotRefused()
+    {
+        var reading = await _reader.ReadAsync("PK no more"u8.ToArray(), CvFileKind.Docx, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Empty);
+        reading.Layout.GeometryStatus.ShouldBe(LayoutGeometryStatus.NotApplicable);
     }
 
     [Fact]
@@ -79,6 +146,63 @@ public sealed class CvFileReaderTests : IDisposable
         await Should.ThrowAsync<InvalidOperationException>(
             async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
     }
+
+    // The kernel does this when the container is out of memory, and it says nothing about the file (#2554).
+    [Fact]
+    public async Task ReadAsync_WhenTheReaderIsKilledFromOutside_IsAFaultAndNotARefusedFile()
+    {
+        Assert.SkipUnless(OperatingSystem.IsLinux(), "The exit code and /proc are Linux's.");
+        var folder = Path.Combine(Path.GetTempPath(), $"jbl-reader-{Guid.NewGuid():N}");
+        Directory.CreateSymbolicLink(folder, AppContext.BaseDirectory);
+        try
+        {
+            // A path of its own, so the test finds its own reader among those of other tests.
+            var path = Path.Combine(folder, CvFileReader.ReaderAssembly);
+            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, path);
+            var reading = reader.ReadAsync(Cv(pages: 50), CvFileKind.Pdf, Ct).AsTask();
+
+            using var process = Process.GetProcesses().Single(candidate => CommandLineOf(candidate).Contains(path, StringComparison.Ordinal));
+            // It raises its score just before it says that it has started.
+            while (File.ReadAllText($"/proc/{process.Id}/oom_score_adj").Trim() != "1000")
+                await Task.Delay(5, Ct);
+            await Task.Delay(50, Ct);
+            process.Kill();
+
+            (await Should.ThrowAsync<InvalidOperationException>(() => reading)).Message.ShouldContain("from outside");
+        }
+        finally
+        {
+            Directory.Delete(folder);
+        }
+    }
+
+    private static string CommandLineOf(Process process)
+    {
+        try
+        {
+            return File.ReadAllText($"/proc/{process.Id}/cmdline");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+
+    // The reader needs the container's memory, so what earlier files left behind goes first (#2554).
+    [Fact]
+    public async Task ReadAsync_ALargeFile_ReturnsWhatEarlierFilesLeftBehindBeforeTheReaderStarts()
+    {
+        var earlier = LeftBehind();
+        var large = new byte[PdfReaderLimits.BytesBeforeMemoryIsReturned];
+        "%PDF-1.7 no more"u8.CopyTo(large);
+
+        await _reader.ReadAsync(large, CvFileKind.Pdf, Ct);
+
+        earlier.IsAlive.ShouldBeFalse();
+    }
+
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static WeakReference LeftBehind() => new(new byte[8 * 1024 * 1024]);
 
     [Theory]
     [InlineData("reader.dll")]
@@ -180,11 +304,14 @@ public sealed class CvFileReaderTests : IDisposable
         PdfReaderAnswer.TryRead(bytes).ShouldBeNull();
     }
 
-    private static void ShouldBeRefused(CvFileReading reading, int fileSize)
+    private static void ShouldBeRefused(CvFileReading reading, int fileSize) =>
+        ShouldBeRefused(reading, CvLayoutMetrics.Failed(fileSize));
+
+    private static void ShouldBeRefused(CvFileReading reading, CvLayoutMetrics layout)
     {
         reading.Extraction.Status.ShouldBe(CvExtractionStatus.TooDemanding);
         reading.Extraction.RawText.ShouldBeEmpty();
-        reading.Layout.ShouldBe(CvLayoutMetrics.Failed(fileSize));
+        reading.Layout.ShouldBe(layout);
     }
 
     private static void ShouldBeTheSame(CvExtractionResult actual, CvExtractionResult expected)
@@ -221,6 +348,38 @@ public sealed class CvFileReaderTests : IDisposable
             });
         }
     }).GeneratePdf();
+
+    private const string Wordprocessing = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private const string OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
+    // A Word package without its parts, which the caller adds.
+    private static byte[] Word(
+        Action<ZipArchive> parts, string mainPart = "word/document.xml")
+    {
+        using var docx = new MemoryStream();
+        using (var package = new ZipArchive(docx, ZipArchiveMode.Create, leaveOpen: true))
+        {
+            Part(package, "[Content_Types].xml", $"""
+                <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>
+                """);
+            Part(package, "_rels/.rels", $"""
+                <Relationships xmlns="{Relationships}"><Relationship Id="r" Type="{OfficeRelationships}/officeDocument" Target="{mainPart}"/></Relationships>
+                """);
+            parts(package);
+        }
+
+        return docx.ToArray();
+    }
+
+    private static void Part(ZipArchive package, string name, string content)
+    {
+        using var writer = new StreamWriter(package.CreateEntry(name).Open());
+        writer.Write(content);
+    }
+
+    private static string Body(string content) =>
+        $"<w:document xmlns:w=\"{Wordprocessing}\"><w:body>{content}</w:body></w:document>";
 
     // A one-page PDF with this content stream, packed.
     private static byte[] OnePage(string content)

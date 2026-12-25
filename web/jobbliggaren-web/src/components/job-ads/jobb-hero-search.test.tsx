@@ -1,17 +1,25 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
 import { renderToString } from "react-dom/server";
 import { NextIntlClientProvider } from "next-intl";
 import userEvent from "@testing-library/user-event";
 import messages from "../../../messages/sv";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { queryLabel } from "@/test/recent-search-label";
 import { JobbHeroSearch } from "./jobb-hero-search";
+import { useJobbNavigation } from "./jobb-navigation";
+import type { RecentJobSearchDto } from "@/lib/dto/recent-searches";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
+import type { ConceptParents } from "@/lib/job-ads/chip-models";
+import { DEFAULT_SORT_BY, EMPTY_PARKED, type JobbUrlState } from "@/lib/job-ads/search-params";
 
-const replaceMock = vi.fn();
-const pushMock = vi.fn();
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock, replace: replaceMock }),
-}));
+const { replace: replaceMock } = jobbRouter;
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
 // #2199 PR 2b — the backend's save verdict reaches the hero through `search-storability`, which its own
 // test and `jobb-results.test.tsx` cover. Here it is a plain answer: yes unless a test says otherwise, so
@@ -67,22 +75,60 @@ const taxonomy: TaxonomyTree = {
   ],
 };
 
-function setup(extra?: Partial<Parameters<typeof JobbHeroSearch>[0]>) {
+/** The field on the page at a search; rendered again with another one, that search arrives from outside. */
+function Hero({
+  taxonomy: tree,
+  parents,
+  recentSearches,
+  ...search
+}: Partial<JobbUrlState> & {
+  taxonomy: TaxonomyTree | null;
+  parents?: ConceptParents;
+  recentSearches?: ReadonlyArray<RecentJobSearchDto>;
+}) {
+  return (
+    <JobbPage urlState={search} recentSearches={recentSearches}>
+      <JobbHeroSearch taxonomy={tree} parents={parents} />
+    </JobbPage>
+  );
+}
+
+/** Another control on the page, such as the sort or the Ort popover. */
+function Change({ to }: { to: Partial<JobbUrlState> }) {
+  const { state, navigate } = useJobbNavigation();
+  return <button onClick={() => navigate({ ...state, ...to }, "push")}>Ändra</button>;
+}
+
+function recentSearch(over: Partial<RecentJobSearchDto>): RecentJobSearchDto {
+  return {
+    id: "11111111-1111-1111-1111-111111111111",
+    q: null,
+    occupationGroupList: [],
+    occupationNameList: [],
+    municipalityList: [],
+    regionList: [],
+    employmentTypeList: [],
+    worktimeExtentList: [],
+    employerList: [],
+    remote: false,
+    occupationGroupLabels: [],
+    occupationNameLabels: [],
+    municipalityLabels: [],
+    regionLabels: [],
+    sortBy: DEFAULT_SORT_BY,
+    label: queryLabel("utvecklare"),
+    currentCount: 0,
+    newCount: 0,
+    lastViewedAt: "2026-06-27T10:00:00Z",
+    isQuickLink: false,
+    ...over,
+  };
+}
+
+function setup(extra?: Partial<ComponentProps<typeof Hero>>) {
   return render(
-    <JobbHeroSearch
+    <Hero
       taxonomy={taxonomy}
-      q=""
-      occupationGroup={[]}
-      occupationName={[]}
-      region={[]}
-      municipality={[]}
-      remote={false}
-      junior={false}
-      employmentType={[]}
-      worktimeExtent={[]}
-      matchGrades={[]}
-      employer={[]}
-      sortBy="PublishedAtDesc"
       {...extra}
     />,
   );
@@ -118,8 +164,7 @@ const helpLine = () =>
   )?.textContent ?? "";
 
 beforeEach(() => {
-  replaceMock.mockClear();
-  pushMock.mockClear();
+  resetJobbRouter();
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -349,20 +394,9 @@ describe("JobbHeroSearch — fältet SPEGLAR söket (E2i, CTO VAL 1 = C′)", ()
     // Egen RSC-roundtrip landar (base ikapp) — texten ska INTE röras
     // (own-commit-detektionen via lastCommitted).
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
         municipality={["PVZL_BQT_XtL"]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(input).toHaveValue("göteborg ");
@@ -397,6 +431,7 @@ describe("JobbHeroSearch — fältet SPEGLAR söket (E2i, CTO VAL 1 = C′)", ()
 
 describe("JobbHeroSearch — roundtrip-race (CTO-addendum BESLUT 1)", () => {
   it("mellanliggande egen props-leverans serialiserar INTE om texten (två commits i flykt)", async () => {
+    holdJobbNavigation();
     const user = userEvent.setup();
     const { rerender } = setup();
     const input = screen.getByRole("combobox");
@@ -408,40 +443,19 @@ describe("JobbHeroSearch — roundtrip-race (CTO-addendum BESLUT 1)", () => {
     // får inte mis-klassas som extern (texten skulle re-serialiseras
     // kanoniskt mitt under skrivning — E2d/E2h-felklassen).
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
         municipality={["PVZL_BQT_XtL"]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(input).toHaveValue("göteborg volvo ");
 
     // S2 landar — fortfarande egen, texten orörd.
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
         q="volvo"
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
         municipality={["PVZL_BQT_XtL"]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(input).toHaveValue("göteborg volvo ");
@@ -453,20 +467,10 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
     const { rerender } = setup({ q: "volvo" });
     expect(screen.getByRole("combobox")).toHaveValue("volvo");
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
         q="sjuksköterska"
-        occupationGroup={[]}
-        occupationName={[]}
         region={["CifL_Rzy_Mku"]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(screen.getByRole("combobox")).toHaveValue(
@@ -483,20 +487,9 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
     );
     // Extern borttagning av Göteborg (toolbar-×) → bara det ordet plockas.
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
         q="volvo lastbil"
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(screen.getByRole("combobox")).toHaveValue("volvo lastbil");
@@ -507,20 +500,8 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
     const { rerender } = setup();
     await user.type(screen.getByRole("combobox"), "göteborg volvo ");
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(screen.getByRole("combobox")).toHaveValue("");
@@ -531,20 +512,9 @@ describe("JobbHeroSearch — extern divergens (C′ regel 2/3)", () => {
     const { rerender } = setup();
     // Distans slås på i ort-popovern: nya props där bara `remote` skiljer.
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
         remote={true}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     await user.type(screen.getByRole("combobox"), "volvo ");
@@ -735,6 +705,7 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
   });
 
   it("an older own round trip arriving while a later commit is in flight does not bring them back", async () => {
+    holdJobbNavigation();
     const user = userEvent.setup();
     const { rerender } = setup({ municipality: ["PVZL_BQT_XtL"], parked });
     const field = screen.getByRole("combobox");
@@ -745,20 +716,10 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
     await user.type(field, "volvo ");
     // c1's round trip lands while c2 is still in flight.
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
         q="volvo"
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
         municipality={["PVZL_BQT_XtL"]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
         parked={parked}
       />,
     );
@@ -787,17 +748,21 @@ describe("JobbHeroSearch — set-aside chips (#2366)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
     const { rerender } = render(
-      <JobbHeroSearch {...props} parked={{ ...parked, municipality: ["zHxw_uJZ_NNh"] }} />,
+      <Hero {...props} parked={{ ...parked, municipality: ["zHxw_uJZ_NNh"] }} />,
     );
     const field = screen.getByRole("combobox");
     await user.click(field);
     await user.keyboard("{Enter}");
     await user.keyboard("{Enter}");
     // Same filters, only the set-aside chips differ: the URL no longer sets Solna aside.
-    rerender(<JobbHeroSearch {...props} parked={parked} />);
+    rerender(<Hero {...props} parked={parked} />);
     await user.type(field, " lastbil ");
     const url = hrefOf(replaceMock.mock.calls.at(-1));
     expect(url.searchParams.get("q")).toContain("lastbil");
@@ -831,20 +796,8 @@ describe("JobbHeroSearch — degraderad taxonomi", () => {
   it("utan träd blir orden fritext-q", async () => {
     const user = userEvent.setup();
     render(
-      <JobbHeroSearch
+      <Hero
         taxonomy={null}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     await user.type(screen.getByRole("combobox"), "göteborg ");
@@ -862,7 +815,7 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
   // #2199 PR 2b — offered only when the backend admits the search; a refusal (a personnummer, a
   // religious occupation) or a verdict that has not come back yet offers nothing, and changes no copy.
   // #2366 — a lens click is view-state over the same search and stores nothing (ADR 0060), so it
-  // neither hides the offer nor makes one; any other change from the URL counts as saved.
+  // neither hides the offer nor makes one.
   it("a lens click in the chip panel leaves the offer to save as it was", () => {
     const props = {
       taxonomy,
@@ -877,12 +830,16 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
-    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const { rerender } = render(<Hero {...props} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
     rerender(
-      <JobbHeroSearch
+      <Hero
         {...props}
         municipality={["PVZL_BQT_XtL"]}
         parked={{
@@ -896,8 +853,41 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       />,
     );
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    // A change to the search itself is no lens move: it counts as saved, as before.
-    rerender(<JobbHeroSearch {...props} q="utvecklare java" municipality={["PVZL_BQT_XtL"]} />);
+  });
+
+  // #2373 — what decides is whether the search is in Senaste sökningar, never how it got on screen.
+  // Until then every change from outside the field hid the button, a filter pick included, which
+  // stores nothing.
+  it("offers a search that arrived from outside the field and is in no list", () => {
+    const { rerender } = render(<Hero taxonomy={taxonomy} q="utvecklare" />);
+    rerender(<Hero taxonomy={taxonomy} q="utvecklare" municipality={["PVZL_BQT_XtL"]} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
+  it("offers nothing for a search Senaste sökningar already holds, and offers it once removed there", () => {
+    const listed = [recentSearch({ q: "utvecklare", municipalityList: ["PVZL_BQT_XtL"] })];
+    const search = { taxonomy, q: "utvecklare", municipality: ["PVZL_BQT_XtL"] };
+    const { rerender } = render(<Hero taxonomy={taxonomy} recentSearches={listed} />);
+    rerender(<Hero {...search} recentSearches={listed} />);
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+    rerender(<Hero {...search} recentSearches={[]} />);
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
+  it("a lens click in a listed search offers nothing", () => {
+    const listed = [recentSearch({ municipalityList: ["PVZL_BQT_XtL", "zHxw_uJZ_NNh"] })];
+    const { rerender } = render(
+      <Hero taxonomy={taxonomy} municipality={["PVZL_BQT_XtL", "zHxw_uJZ_NNh"]} recentSearches={listed} />,
+    );
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+    rerender(
+      <Hero
+        taxonomy={taxonomy}
+        municipality={["PVZL_BQT_XtL"]}
+        parked={{ ...EMPTY_PARKED, municipality: ["zHxw_uJZ_NNh"] }}
+        recentSearches={listed}
+      />,
+    );
     expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
   });
 
@@ -918,12 +908,16 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parents: { z5AM_ayf_WcL: "MVqp_eS8_kDZ" },
     };
-    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const { rerender } = render(<Hero {...props} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    rerender(<JobbHeroSearch {...props} occupationName={[]} parents={{}} />);
+    rerender(<Hero {...props} occupationName={[]} parents={{}} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
   });
 
@@ -951,18 +945,19 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parked: parkedOf(false),
     };
-    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const { rerender } = render(<Hero {...props} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(true)} />);
+    rerender(<Hero {...props} remote={false} parked={parkedOf(true)} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    rerender(<JobbHeroSearch {...props} />);
+    rerender(<Hero {...props} />);
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
-    // Distans turned off with nothing set aside is a change to the search: it counts as saved.
-    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(false)} />);
-    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
   });
 
   it("a lens click that moves only Distans leaves the text as typed", async () => {
@@ -987,17 +982,21 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
       parked: parkedOf(false),
     };
     const user = userEvent.setup();
-    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const { rerender } = render(<Hero {...props} />);
     const input = screen.getByRole("combobox");
     await user.type(input, " jav");
     const typed = (input as HTMLInputElement).value;
-    rerender(<JobbHeroSearch {...props} remote={false} parked={parkedOf(true)} />);
+    rerender(<Hero {...props} remote={false} parked={parkedOf(true)} />);
     expect(input).toHaveValue(typed);
-    rerender(<JobbHeroSearch {...props} />);
+    rerender(<Hero {...props} />);
     expect(input).toHaveValue(typed);
   });
 
@@ -1155,6 +1154,46 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.queryByText("Sökningen är sparad i Senaste sökningar")).toBeNull();
   });
 
+  // The button follows the sort, so the line from before the change can no longer stand beside it.
+  it.each([
+    ["a failed save", false, "Sökningen kunde inte sparas. Försök igen."],
+    ["a save", true, "Sökningen är sparad i Senaste sökningar"],
+  ])("clears the line of %s when the sort changes", async (_name, stored, line) => {
+    const user = userEvent.setup();
+    captureMock.mockImplementation(async () => ({ stored }));
+    render(
+      <JobbPage urlState={{ q: "utvecklare" }}>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ sortBy: "ExpiresAtAsc" }} />
+      </JobbPage>,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
+    expect((await screen.findAllByText(line)).length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(screen.queryByText(line)).toBeNull();
+  });
+
+  it("does not report a save on the search with another sort, chosen before the answer came", async () => {
+    const user = userEvent.setup();
+    let answer: (value: { stored: boolean }) => void = () => {};
+    captureMock.mockImplementation(
+      () => new Promise<{ stored: boolean }>((resolve) => (answer = resolve)),
+    );
+    render(
+      <JobbPage urlState={{ q: "utvecklare" }}>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ sortBy: "ExpiresAtAsc" }} />
+      </JobbPage>,
+    );
+    await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    await act(async () => answer({ stored: true }));
+
+    expect(screen.queryByText("Sökningen är sparad i Senaste sökningar")).toBeNull();
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
   // design-reviewer, PR #2321 Major 3; the height itself is rendered in recent-search-capture.spec.ts.
   it("marks a retry's wait so it keeps the failure's height", async () => {
     const user = userEvent.setup();
@@ -1190,13 +1229,14 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [] as string[],
       matchGrades: [] as string[],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
-    const { rerender } = render(<JobbHeroSearch {...props} />);
-    rerender(<JobbHeroSearch {...props} q="" municipality={["PVZL_BQT_XtL"]} />);
-    // State that came from the URL counts as saved; a live edit makes it savable again.
-    await user.type(screen.getByRole("combobox"), "lager ");
-
+    const { rerender } = render(<Hero {...props} />);
+    rerender(<Hero {...props} q="" municipality={["PVZL_BQT_XtL"]} />);
     await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
 
     expect(
@@ -1245,6 +1285,27 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     ).toBeNull();
   });
 
+  // #2074 — a company link's search holds only the employer, and the backend can store it.
+  it("offers Spara sökningen for a search that carries only an employer", () => {
+    setup({ employer: ["5566010101"] });
+    expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
+  });
+
+  // A sole trader's organisation number is a personnummer: the backend answers no, and the hero follows it.
+  it("offers no save for an employer the backend does not store", () => {
+    isStorableMock.mockImplementation(() => false);
+    setup({ employer: ["8112189876"] });
+    expect(screen.queryByRole("button", { name: "Spara sökningen" })).toBeNull();
+    expect(isStorableMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ employer: ["8112189876"] }),
+    );
+  });
+
+  it("holds no save line for a search that carries only the junior filter, which is never stored", () => {
+    const { container } = setup({ junior: true });
+    expect(container.querySelector(".jp-hero__searchsaveslot")).toBeNull();
+  });
+
   it("döljer länken när det inte finns något sparbart sök (tomt)", () => {
     setup();
     expect(
@@ -1284,9 +1345,8 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
   });
 
   it("omrendering efter spara: länken förblir borta (own-roundtrip, ingen re-init)", async () => {
-    // nextjs-ui M2 — efter spara-klicket levereras samma filter-state igen (the re-render a
-    // stored search revalidates, #2285). Own-roundtrip-detektorn klassar basen som EGEN och
-    // håller savedByIntent stabil.
+    // nextjs-ui M2 — after the save the page delivers the same search again (the re-render a stored
+    // search revalidates, #2285).
     const user = userEvent.setup();
     const props = {
       taxonomy,
@@ -1301,28 +1361,18 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       worktimeExtent: [] as string[],
       matchGrades: [] as string[],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc" as const,
     };
-    const { rerender } = render(<JobbHeroSearch {...props} />);
+    const { rerender } = render(<Hero {...props} />);
     await user.click(screen.getByRole("button", { name: "Spara sökningen" }));
     expect(
       screen.queryByRole("button", { name: "Spara sökningen" }),
     ).toBeNull();
-    // Färska array-refs → sentinel-grenen körs; samma filter-state → own-roundtrip.
-    rerender(
-      <JobbHeroSearch
-        {...props}
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-      />,
-    );
+    rerender(<Hero {...props} />);
     expect(
       screen.queryByRole("button", { name: "Spara sökningen" }),
     ).toBeNull();
@@ -1364,26 +1414,83 @@ describe("JobbHeroSearch — the junior filter (#2261)", () => {
     const user = userEvent.setup();
     const { rerender } = setup();
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
         junior={true}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     await user.type(screen.getByRole("combobox"), "volvo ");
     expect(replaceMock).toHaveBeenLastCalledWith("/jobb?junior=on&q=volvo", {
       scroll: false,
     });
+  });
+});
+
+// The toggles are set in the filter row; the field only carries them. Without this, typing a word
+// brought applied ads back and switched matching on again.
+describe("JobbHeroSearch — the view toggles", () => {
+  const TOGGLES = [
+    [{ matchningOff: true }, "matchning", "off"],
+    [{ includeRelated: true }, "relaterade", "on"],
+    [{ hideApplied: true }, "doljAnsokta", "on"],
+    [{ onlyMatched: true }, "baraMatchade", "on"],
+  ] as const;
+
+  it.each(TOGGLES)("a typed word keeps %o", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    setup(toggle);
+    await user.type(screen.getByRole("combobox"), "volvo ");
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}&q=volvo`, {
+      scroll: false,
+    });
+  });
+
+  it.each(TOGGLES)("clearing the field keeps %o", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    setup({ q: "volvo", ...toggle });
+    await user.click(screen.getByRole("button", { name: "Rensa sökfältet" }));
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}`, { scroll: false });
+  });
+
+  // The filters are the same, so only the toggle tells the two searches apart.
+  it.each(TOGGLES)("a word typed after the filter row set %o keeps it", async (toggle, param, value) => {
+    const user = userEvent.setup();
+    const { rerender } = setup();
+    const off = {
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
+    };
+    const hero = (toggles: typeof off) => (
+      <Hero
+        taxonomy={taxonomy}
+        {...toggles}
+      />
+    );
+    rerender(hero({ ...off, ...toggle }));
+    await user.type(screen.getByRole("combobox"), "volvo ");
+    expect(replaceMock).toHaveBeenLastCalledWith(`/jobb?${param}=${value}&q=volvo`, {
+      scroll: false,
+    });
+
+    // And switched off again there, the next word does not bring it back.
+    rerender(hero(off));
+    await user.type(screen.getByRole("combobox"), "saab ");
+    expect(String(replaceMock.mock.calls.at(-1)?.[0])).not.toContain(param);
+  });
+
+  it.each(TOGGLES)("the no-JS form carries %o as a hidden input", (toggle, param, value) => {
+    const { container } = setup({ q: "volvo", ...toggle });
+    const inputs = container.querySelectorAll(`input[type="hidden"][name="${param}"]`);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toHaveValue(value);
+  });
+
+  it("the no-JS form has no input for a toggle at its default", () => {
+    const { container } = setup({ q: "volvo" });
+    for (const [, param] of TOGGLES)
+      expect(container.querySelector(`input[name="${param}"]`)).toBeNull();
   });
 });
 
@@ -1396,20 +1503,9 @@ describe("JobbHeroSearch — the occupation-name axis (#2199)", () => {
     const user = userEvent.setup();
     const { rerender } = setup();
     rerender(
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
-        q=""
-        occupationGroup={[]}
         occupationName={[NAME]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     await user.type(screen.getByRole("combobox"), "volvo ");
@@ -1445,7 +1541,7 @@ describe("JobbHeroSearch — the occupation-name axis (#2199)", () => {
 // start from the server's markup, edit it the way a person does, and then hydrate it, so
 // the text's fate is decided by the component and not by how fast hydration happens.
 describe("JobbHeroSearch — text typed before hydration (#1787)", () => {
-  type HeroProps = Parameters<typeof JobbHeroSearch>[0];
+  type HeroProps = ComponentProps<typeof Hero>;
 
   function heroProps(extra?: Partial<HeroProps>): HeroProps {
     return {
@@ -1461,6 +1557,10 @@ describe("JobbHeroSearch — text typed before hydration (#1787)", () => {
       worktimeExtent: [],
       matchGrades: [],
       employer: [],
+      matchningOff: false,
+      includeRelated: false,
+      hideApplied: false,
+      onlyMatched: false,
       sortBy: "PublishedAtDesc",
       ...extra,
     };
@@ -1474,7 +1574,7 @@ describe("JobbHeroSearch — text typed before hydration (#1787)", () => {
         messages={messages}
         timeZone="Europe/Stockholm"
       >
-        <JobbHeroSearch {...props} />
+        <Hero {...props} />
       </NextIntlClientProvider>,
     );
     document.body.appendChild(container);
@@ -1485,7 +1585,7 @@ describe("JobbHeroSearch — text typed before hydration (#1787)", () => {
   }
 
   function hydrate(container: HTMLElement, props: HeroProps) {
-    render(<JobbHeroSearch {...props} />, { container, hydrate: true });
+    render(<Hero {...props} />, { container, hydrate: true });
   }
 
   const submit = () =>
@@ -1607,20 +1707,9 @@ describe("JobbHeroSearch — minus-ord (#2143)", () => {
     expect(noticeLine()).toMatch(/Du kan utesluta högst 5 ord/);
 
     const at = (q: string) => (
-      <JobbHeroSearch
+      <Hero
         taxonomy={taxonomy}
         q={q}
-        occupationGroup={[]}
-        occupationName={[]}
-        region={[]}
-        municipality={[]}
-        remote={false}
-        junior={false}
-        employmentType={[]}
-        worktimeExtent={[]}
-        matchGrades={[]}
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />
     );
     // The own commit lands, then the toolbar's × removes "-aa" (an external change).

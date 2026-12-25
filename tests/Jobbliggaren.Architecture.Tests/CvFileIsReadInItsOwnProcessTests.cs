@@ -4,10 +4,10 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// #2538: a PDF from a user is opened in the reader process only, because no other place can bound what it
+/// #2538: a CV file from a user, PDF or DOCX, is opened in the reader process only, because no other place can bound what it
 /// costs. Everyone else asks <c>ICvFileReader</c>.
 /// </summary>
-public class PdfIsReadInItsOwnProcessTests
+public class CvFileIsReadInItsOwnProcessTests
 {
     private const string Parsing = "Jobbliggaren.Infrastructure.Resumes.Parsing.";
 
@@ -16,14 +16,21 @@ public class PdfIsReadInItsOwnProcessTests
         Users(method => method.DeclaringType.FullName == "UglyToad.PdfPig.PdfDocument" && method.Name == "Open")
             .ShouldBe([Parsing + "PdfPigCvLayoutAnalyzer", Parsing + "PdfPigOpenXmlCvTextExtractor"], ignoreOrder: true);
 
+    [Fact]
+    public void The_Word_SDK_never_opens_a_file() =>
+        // It leaves a clear-text copy of the CV in the temp directory when the process that opened it is ended.
+        Users(method => method.DeclaringType.FullName is
+                "DocumentFormat.OpenXml.Packaging.WordprocessingDocument" or "System.IO.Packaging.Package"
+                && method.Name == "Open")
+            .ShouldBeEmpty();
+
     [Theory]
     [InlineData("PdfPigOpenXmlCvTextExtractor", "Extract")]
     [InlineData("PdfPigCvLayoutAnalyzer", "Analyze")]
-    public void Only_the_reader_and_its_process_call_them(string type, string method) =>
-        // CvFileReader calls them for a DOCX and starts PdfReaderProcess for a PDF; CvFileReaderTests holds that.
+    public void Only_the_reader_process_calls_them(string type, string method) =>
         Users(called => called.DeclaringType.FullName == Parsing + type && called.Name == method)
             .Except([Parsing + type], StringComparer.Ordinal)
-            .ShouldBe([Parsing + "CvFileReader", Parsing + "PdfReaderProcess"], ignoreOrder: true);
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
 
     private static List<string> Users(Func<MethodReference, bool> wanted)
     {

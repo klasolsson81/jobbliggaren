@@ -109,6 +109,7 @@ public class ParsedResumeContentBackCompatTests
         var education = content.Education.ShouldHaveSingleItem();
         education.SectionHeading.ShouldBeNull();
         education.RoutedEntriesBefore.ShouldBe(0);
+        education.Description.ShouldBeNull();
     }
 
     [Fact]
@@ -119,7 +120,7 @@ public class ParsedResumeContentBackCompatTests
             experience: [new ParsedExperience("Testledare", null, "2020 – 2023", "Testledare\n2020 – 2023",
                 SectionHeading: "ARBETSLIVSERFARENHET", RoutedEntriesBefore: 2)],
             education: [new ParsedEducation(null, "Kurs: Databaser 7,5 hp", null, "Kurs: Databaser 7,5 hp",
-                SectionHeading: "Utbildning", RoutedEntriesBefore: 1)]);
+                SectionHeading: "Utbildning", RoutedEntriesBefore: 1, Description: "Fördjupning i relationsdatabaser.")]);
 
         var json = JsonSerializer.Serialize(original, Options);
         var restored = JsonSerializer.Deserialize<ParsedResumeContent>(json, Options);
@@ -129,5 +130,6 @@ public class ParsedResumeContentBackCompatTests
         restored.Experience[0].RoutedEntriesBefore.ShouldBe(2);
         restored.Education.ShouldHaveSingleItem().SectionHeading.ShouldBe("Utbildning");
         restored.Education[0].RoutedEntriesBefore.ShouldBe(1);
+        restored.Education[0].Description.ShouldBe("Fördjupning i relationsdatabaser.");
     }
 }

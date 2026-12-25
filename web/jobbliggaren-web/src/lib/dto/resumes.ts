@@ -37,6 +37,9 @@ export const educationDtoSchema = z.object({
   endDate: z.string().nullable(),
   /** Verbatim periodsträng — samma kontrakt som experience.rawPeriod. */
   rawPeriod: z.string().nullish(),
+  /** The education's own detail lines, verbatim (#2358). nullish: an older
+   * response has no such key. */
+  description: z.string().nullish(),
 });
 export type EducationDto = z.infer<typeof educationDtoSchema>;
 

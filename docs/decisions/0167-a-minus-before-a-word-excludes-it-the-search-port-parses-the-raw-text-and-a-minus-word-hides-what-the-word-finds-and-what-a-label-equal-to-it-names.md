@@ -238,6 +238,25 @@ these numbers, each read before against the unvacuumed corpus: D6's count (five 
 253 ms without it), and D7 (`-are` 663 ms p95 with the full-text arm first). The planner-usability oracle pins that the anti join's inner
 side is servable by all three GIN indexes (D5).
 
+## Amendment 2026-12-25 — a dash inside a plus-word is never a NOT (#2147)
+
+D1 says that only a token-initial dash excludes. The full-text arm did not hold that for the positive text: `websearch_to_tsquery` reads a dash
+as NOT wherever it waits for an operand, which is also after an operator it skips or after a quote. `i(-deltid` became `!'deltid'`, so a word
+the field shows as positive returned every ad except the ones it finds, and read the whole table to do it.
+
+- **What changed.** `TextTerm.FullTextQuery` drops each dash run that stands at the start or after whitespace, a quote or one of `! & | ( ) <`
+  (`WebSearchText.WithoutNegation`). The full-text arm and the relevance sort both read that property, so they cannot rank on another query
+  than the one that filtered. The parser, the stored q, the substring arms and the field's grammar are unchanged, and so is the excluded arm,
+  which uses `plainto_tsquery`.
+- **What does not change.** A search that did not negate keeps its tsquery, hyphenated words (`it-tekniker`), quoted phrases in the full-text
+  arm and websearch's `or` included. Neither phrases nor `or` is a promised feature. The known exceptions are a quoted word that starts with
+  the dash (`"-5"` now searches 5) and an `or` with only a dash after it, which becomes a word.
+- **Stored searches.** One that holds such a word goes from hiding those ads to finding them, so its new-results count can jump once.
+- **What keeps it so.** The set of characters is PostgreSQL's, not ours. `PositiveTermTsQueryTests` runs fixed and seeded random texts against
+  the real server, so a major version that adds an operator fails there.
+- **Not covered.** The recruiter erasure's own `websearch_to_tsquery` (ADR 0106) reads its identifier unparsed. Dropping the dash there can
+  lose matches, so it is a separate decision.
+
 ## References
 
 - `docs/reviews/2026-10-11-2143-form-dotnet-architect.md` (local-only)

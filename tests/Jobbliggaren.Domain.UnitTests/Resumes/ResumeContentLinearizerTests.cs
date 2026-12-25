@@ -30,7 +30,8 @@ public class ResumeContentLinearizerTests
         ],
         educations:
         [
-            new Education("KTH", "Civilingenjör datateknik", new DateOnly(2016, 8, 1), new DateOnly(2021, 6, 1)),
+            new Education("KTH", "Civilingenjör datateknik", new DateOnly(2016, 8, 1), new DateOnly(2021, 6, 1),
+                Description: "Examensarbete om testautomation.\nUtbytesår i Exempelstad."),
         ],
         skills: [new Skill("C#", 8), new Skill("PostgreSQL", null), new Skill("Kubernetes", 3)],
         summary: "Erfaren backend-utvecklare inom betalsystem med fokus på åtkomst och säkerhet.",
@@ -56,7 +57,7 @@ public class ResumeContentLinearizerTests
     /// <summary>
     /// Every user-authored text unit the pnr-guard's CollectFreeText discipline covers
     /// (contact fields, summary, experience company/role/description, education
-    /// institution/degree, skill names, language names, skill-group names + members,
+    /// institution/degree/description, skill names, language names, skill-group names + members,
     /// section headings/titles/lines) — the citable universe the measurement runs over.
     /// </summary>
     private static List<string> CitableUnits(ResumeContent content)
@@ -81,6 +82,7 @@ public class ResumeContentLinearizerTests
         {
             units.Add(education.Institution);
             units.Add(education.Degree);
+            units.Add(education.Description);
         }
 
         units.AddRange(content.Skills.Select(s => s.Name));
@@ -103,6 +105,23 @@ public class ResumeContentLinearizerTests
         }
 
         return units.Where(u => !string.IsNullOrWhiteSpace(u)).Select(u => u!).ToList();
+    }
+
+    // #2358: the description is the last line block of its own education, as a job's is.
+    [Fact]
+    public void Linearize_AnEducationsDescription_StandsOnceAfterItsPeriod()
+    {
+        var text = ResumeContentLinearizer.Linearize(new ResumeContent(
+            new PersonalInfo(null, null, null, null),
+            educations:
+            [
+                new Education("Exempeluniversitetet", "Civilingenjör", null, null, "2012 – 2017", "Examensarbete om testautomation."),
+                new Education("Exempelgymnasiet", "Gymnasieexamen", null, null, "2009 – 2012", " "),
+            ])).Text;
+
+        text.ShouldBe(
+            "Civilingenjör\nExempeluniversitetet\n2012 – 2017\nExamensarbete om testautomation.\n\n"
+            + "Gymnasieexamen\nExempelgymnasiet\n2009 – 2012");
     }
 
     [Fact]

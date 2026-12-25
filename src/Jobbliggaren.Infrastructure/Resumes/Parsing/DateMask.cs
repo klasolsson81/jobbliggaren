@@ -182,9 +182,10 @@ internal static partial class DateMask
     {
         var masked = new bool[text.Length];
         Mark(range.Matches(text), masked);
-        Mark(Point().Matches(text), masked);
+        var plain = DatePatterns.WithPlainHyphens(text);
+        Mark(Point().Matches(plain), masked);
 
-        var quantities = Quantity().Matches(text).Select(m => m.Index).ToHashSet();
+        var quantities = Quantity().Matches(plain).Select(m => m.Index).ToHashSet();
         Mark(year.Matches(text).Where(m => !quantities.Contains(m.Index)), masked);
 
         var result = new StringBuilder(text.Length);

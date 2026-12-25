@@ -414,3 +414,16 @@ The list handler's code is unchanged. A list request no longer runs a capture af
 `recent-search-capture-callers.test.ts` lists the panel beside the hero and the toolbar.
 
 **Note 2026-12-07 (#2395, ADR 0042 Amendment 2026-12-07).** Distans is a value of the Ort group, so `isLensMove` counts it among Ort's values. A click that moves only Distans between active and set aside is a lens move: it stores nothing and leaves the hero's offer to save as it was.
+
+# Amendment 2026-12-25 — the store runs after the page has arrived, and the offer to save follows the list (#2373)
+
+**Status:** Accepted.
+
+**When the action runs.** The Amendment 2026-11-22 says that Next queues an action called after a navigation behind it. Measured in a browser on Next 16.5.3, it does not: the router shows nothing until the action has answered, so with a store that took 4 seconds the list came after 4.1. The controls now hand the action to `JobbNavigation` (`jobb-navigation.tsx`), which runs it once the page has arrived, or when the user leaves /jobb before that. Who calls it and what is stored are unchanged.
+
+**What it changes in the history.** Enter in the field used to add a history entry when its search was stored and none when it was not, a side effect of the same queue. It now adds none in either case, as ADR 0067's E2h VAL 2 decided.
+
+**The hero's offer to save** replaces that paragraph of the Amendment 2026-12-01. A search counts as saved when it is in Senaste sökningar, or was just handed to the store and has not been refused. How it got on screen no longer matters. Before, every change from outside the field hid "Spara sökningen", a filter pick included, although a filter pick stores nothing.
+- The comparison (`search-identity.ts`) reads the axes and the sort `FilterHashCalculator` hashes. It decides only whether the button shows; the backend still decides what is stored.
+- A lens click still leaves the offer as it was: a search also counts as saved when it is with its set-aside values back.
+- A chip ×, "Rensa" or sort change whose store was refused now offers the button, as Enter already did.

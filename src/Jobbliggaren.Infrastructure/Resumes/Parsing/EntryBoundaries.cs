@@ -286,7 +286,8 @@ internal static class EntryBoundaries
         return trimmed.Length > 0 && (DatePatterns.IsDateOnlyLine(trimmed) || EndsInRange(trimmed));
     }
 
-    private static bool IsDatedHeader(CvLine line, string? excludedName)
+    /// <summary>"Role — Employer 2020 – 2023": a complete header that ends in its own date range.</summary>
+    internal static bool IsDatedHeader(CvLine line, string? excludedName)
     {
         var trimmed = line.Text.Trim();
         return DatePatterns.TryStripTrailingDateRange(trimmed, out var head)
@@ -571,7 +572,13 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// so every caller of the detector reads the same entries.</summary>
     internal static EntryVocabulary WithoutPlaces(CvParsingLexiconData lexicon) => new(lexicon, CvPlaceLexicon.Empty);
 
+    /// <summary>The headers that write the employer before the role, for the field reader (#2420).</summary>
+    internal EmployerFirstHeader EmployerFirst => new(lexicon, places);
+
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
+
+    /// <summary>The field names a university or a högskola, and nothing else (#2420).</summary>
+    internal bool IsSchool(string field) => lexicon.IsSchool(field);
 
     /// <summary>"Exempel AB, Göteborg": the first field names an organisation and the second a place.</summary>
     internal bool IsEmployerLine(string line) =>

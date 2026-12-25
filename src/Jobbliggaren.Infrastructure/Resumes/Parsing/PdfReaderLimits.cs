@@ -1,7 +1,7 @@
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// What reading one PDF may cost (#2538). A real CV uses a small part of each; a file that reaches one is
+/// What reading one CV file may cost (#2538). A real CV uses a small part of each; a file that reaches one is
 /// refused whole.
 /// </summary>
 internal static class PdfReaderLimits
@@ -17,6 +17,9 @@ internal static class PdfReaderLimits
     /// (<c>HeavyCvWorkMetadata.Import</c>), so one user cannot hold them all.
     /// </summary>
     public const int ReadersAtOnce = 2;
+
+    /// <summary>How many bytes of CV files this process handles before it returns their memory.</summary>
+    public const long BytesBeforeMemoryIsReturned = 4L * 1024 * 1024;
 
     /// <summary>The most a reader may answer: room for the longest text it returns, twice.</summary>
     public const int AnswerBytes = 16 * 1024 * 1024;

@@ -2,7 +2,6 @@ using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.Resumes.Common;
-using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
@@ -37,9 +36,7 @@ public sealed class CvImportAnalysis(
         // PDF's stream-order lines included (ADR 0074 Invariant 1). The normalizer bridges
         // spaced/OCR-gapped forms on a transient scan copy only; the text that is segmented and stored is
         // the original, un-normalized extraction.
-        var scanCopy = PersonnummerTextNormalizer.Normalize(
-            extraction.ScanText, PersonnummerGapProfile.ExtractedDocumentText);
-        var bodyPersonnummerMatches = PersonnummerScanner.Scan(scanCopy);
+        var bodyPersonnummerMatches = CvPersonnummerScan.Find(extraction);
 
         // Segment the original text, or record a Failed confidence when extraction yielded no usable
         // text (OQ5).

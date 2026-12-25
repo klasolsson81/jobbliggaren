@@ -48,7 +48,9 @@ public class JobAdFacetCountsTests(ApiFactory factory)
         bool erased = false,
         string? employmentType = null,
         string? worktimeExtent = null,
-        bool remote = false)
+        bool remote = false,
+        string? organizationNumber = null,
+        string? occupationName = null)
     {
         using var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -80,8 +82,17 @@ public class JobAdFacetCountsTests(ApiFactory factory)
             ? "null"
             : $"{{\"concept_id\":\"{worktimeExtent}\"}}";
 
+        var employerJson = organizationNumber is null
+            ? "null"
+            : $"{{\"name\":\"Test Company AB\",\"organization_number\":\"{organizationNumber}\"}}";
+        var occupationJson = occupationName is null
+            ? "null"
+            : $"{{\"concept_id\":\"{occupationName}\"}}";
+
         var rawPayload =
             $"{{\"id\":\"{externalId}\"," +
+            $"\"employer\":{employerJson}," +
+            $"\"occupation\":{occupationJson}," +
             $"\"occupation_group\":{occupationGroupJson}," +
             $"\"employment_type\":{employmentTypeJson}," +
             $"\"working_hours_type\":{worktimeExtentJson}," +
@@ -132,7 +143,8 @@ public class JobAdFacetCountsTests(ApiFactory factory)
         string? q = null,
         IReadOnlyList<string>? employmentType = null,
         IReadOnlyList<string>? worktimeExtent = null,
-        bool remote = false) =>
+        bool remote = false,
+        IReadOnlyList<string>? employer = null) =>
         new(
             OccupationGroup: occupationGroup ?? [],
             OccupationName: [],
@@ -140,7 +152,7 @@ public class JobAdFacetCountsTests(ApiFactory factory)
             Region: region ?? [],
             EmploymentType: employmentType ?? [],
             WorktimeExtent: worktimeExtent ?? [],
-            Employer: [],
+            Employer: employer ?? [],
             Remote: remote, JuniorIt: false,
             Q: q);
 
@@ -617,5 +629,59 @@ public class JobAdFacetCountsTests(ApiFactory factory)
 
         counts[et].ShouldBe(1);
         counts.Keys.ShouldNotContain(k => string.IsNullOrEmpty(k));
+    }
+
+    // #2073 — the employer filter stays when any other dimension is counted, so each number is the list's own.
+    [Theory]
+    [InlineData(FacetDimension.Municipality)]
+    [InlineData(FacetDimension.Region)]
+    [InlineData(FacetDimension.OccupationGroup)]
+    [InlineData(FacetDimension.EmploymentType)]
+    [InlineData(FacetDimension.WorktimeExtent)]
+    public async Task FacetCountsAsync_WithAnEmployerFilter_CountsOnlyThatEmployersAds(FacetDimension dimension)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var value = $"fc{Guid.NewGuid():N}"[..16];
+        var chosen = "55" + Random.Shared.Next(10_000_000, 49_999_999);
+        var other = "55" + Random.Shared.Next(50_000_000, 99_999_999);
+
+        foreach (var organizationNumber in new[] { chosen, chosen, other, null })
+            await SeedAsync(
+                "Ad", value, value, value, ct,
+                employmentType: value, worktimeExtent: value, organizationNumber: organizationNumber);
+
+        using var scope = _factory.Services.CreateScope();
+        var sut = CreateSut(scope);
+
+        (await sut.FacetCountsAsync(Criteria(), dimension, ct))[value].ShouldBe(4);
+        (await sut.FacetCountsAsync(Criteria(employer: [chosen]), dimension, ct))
+            .ShouldBe(new Dictionary<string, int> { [value] = 2 });
+    }
+
+    // An occupation-name is counted through its own path in the port, and only for names in the shipped taxonomy, so
+    // this uses a real one and narrows the shared database with a unique employment type.
+    [Fact]
+    public async Task FacetCountsAsync_OccupationNameWithAnEmployerFilter_CountsOnlyThatEmployersAds()
+    {
+        const string name = "z5AM_ayf_WcL";
+        const string group = "DJh5_yyF_hEM";
+        var ct = TestContext.Current.CancellationToken;
+        var run = $"et{Guid.NewGuid():N}"[..16];
+        var chosen = "55" + Random.Shared.Next(10_000_000, 49_999_999);
+        var other = "55" + Random.Shared.Next(50_000_000, 99_999_999);
+
+        foreach (var organizationNumber in new[] { chosen, chosen, other, null })
+            await SeedAsync(
+                "Ad", group, null, null, ct,
+                employmentType: run, organizationNumber: organizationNumber, occupationName: name);
+
+        using var scope = _factory.Services.CreateScope();
+        var sut = CreateSut(scope);
+
+        (await sut.FacetCountsAsync(Criteria(employmentType: [run]), FacetDimension.OccupationName, ct))[name]
+            .ShouldBe(4);
+        (await sut.FacetCountsAsync(
+            Criteria(employmentType: [run], employer: [chosen]), FacetDimension.OccupationName, ct))[name]
+            .ShouldBe(2);
     }
 }

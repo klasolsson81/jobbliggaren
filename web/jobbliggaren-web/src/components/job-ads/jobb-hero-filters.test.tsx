@@ -1,17 +1,19 @@
-import { Suspense, use, useState } from "react";
+import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JobbHeroFilters } from "./jobb-hero-filters";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
+import type { JobbUrlState } from "@/lib/job-ads/search-params";
+import { JobbPage } from "@/test/jobb-page";
+import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
 
-const pushMock = vi.fn();
+const { push: pushMock } = jobbRouter;
+vi.mock("next/navigation", async () => {
+  const { jobbRouter: router } = await import("@/test/jobb-router");
+  return { useRouter: () => router };
+});
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: pushMock }),
-}));
-
-// useTransition i jsdom kör startTransition synkront nog för push-assert.
 const taxonomy: TaxonomyTree = {
   // ADR 0043-amendment 2026-06-13 (Klass 2) — required; not exercised here.
   employmentTypes: [],
@@ -49,34 +51,40 @@ const taxonomy: TaxonomyTree = {
 };
 
 beforeEach(() => {
-  pushMock.mockClear();
+  resetJobbRouter();
 });
 
-function setup(extra?: Partial<Parameters<typeof JobbHeroFilters>[0]>) {
-  return render(
-    <JobbHeroFilters
-      taxonomy={taxonomy}
-      initialOccupationGroup={[]}
-      initialOccupationName={[]}
-      initialRegion={[]}
-      initialMunicipality={[]}
-      initialRemote={false}
-      initialJunior={false}
-      initialEmploymentType={[]}
-      initialWorktimeExtent={[]}
-      initialMatchGrades={[]}
-      initialMatchningOff={false}
-      initialIncludeRelated={false}
-      initialHideApplied={false}
-      initialOnlyMatched={false}
-      hasStatedDesiredOccupation={false}
-      hasSeeker={false}
-      q=""
-      employer={[]}
-      sortBy="PublishedAtDesc"
-      {...extra}
-    />,
+/** The filter row on the page at a search. */
+function Filters({
+  taxonomy: tree,
+  hasStatedDesiredOccupation = false,
+  hasSeeker = false,
+  parents,
+  ...search
+}: Partial<JobbUrlState> & Partial<ComponentProps<typeof JobbHeroFilters>> & { taxonomy: TaxonomyTree | null }) {
+  return (
+    <JobbPage urlState={search}>
+      <JobbHeroFilters
+        taxonomy={tree}
+        hasStatedDesiredOccupation={hasStatedDesiredOccupation}
+        hasSeeker={hasSeeker}
+        parents={parents}
+      />
+    </JobbPage>
   );
+}
+
+function filters(extra?: Partial<ComponentProps<typeof Filters>>) {
+  return (
+    <Filters
+      taxonomy={taxonomy}
+      {...extra}
+    />
+  );
+}
+
+function setup(extra?: Partial<ComponentProps<typeof Filters>>) {
+  return render(filters(extra));
 }
 
 describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)", () => {
@@ -122,7 +130,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("kommun-rader RENDERAS markerade när Hela länet är valt (E2f)", async () => {
     const user = userEvent.setup();
-    setup({ initialRegion: ["CifL_Rzy_Mku"] });
+    setup({ region: ["CifL_Rzy_Mku"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
 
@@ -138,7 +146,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
   it("Hela {länsnamn}-raden är tri-state 'mixed' vid partiellt val (E2d-Minor)", async () => {
     const user = userEvent.setup();
     // Bara Solna vald (inte hela länet, inte Stockholm) → partiellt.
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"] });
+    setup({ municipality: ["zHxw_uJZ_NNh"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
 
@@ -150,7 +158,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("kommun-klick under helläns-val = hela länet minus den kommunen (E2f)", async () => {
     const user = userEvent.setup();
-    setup({ initialRegion: ["CifL_Rzy_Mku"] });
+    setup({ region: ["CifL_Rzy_Mku"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Solna"));
@@ -161,7 +169,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("markering som kompletterar länets alla kommuner kollapsar till Hela länet (E2f)", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["AvNB_uwa_6n6"] });
+    setup({ municipality: ["AvNB_uwa_6n6"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Solna"));
@@ -172,7 +180,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("Hela länet rensar länets egna kommun-val men inte andra läns", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh", "PVZL_BQT_XtL"] });
+    setup({ municipality: ["zHxw_uJZ_NNh", "PVZL_BQT_XtL"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Hela Stockholms län"));
@@ -186,7 +194,7 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("cross-län-mix är giltig: helt län + kommun i annat län (backend-union)", async () => {
     const user = userEvent.setup();
-    setup({ initialRegion: ["oDpK_oQy_3Zc"] });
+    setup({ region: ["oDpK_oQy_3Zc"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Solna"));
@@ -200,8 +208,8 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
   it("header-Rensa nollar BÅDA ort-axlarna", async () => {
     const user = userEvent.setup();
     setup({
-      initialRegion: ["oDpK_oQy_3Zc"],
-      initialMunicipality: ["zHxw_uJZ_NNh"],
+      region: ["oDpK_oQy_3Zc"],
+      municipality: ["zHxw_uJZ_NNh"],
     });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
 
@@ -216,8 +224,8 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
 
   it("Ort-pillens räknare = region + kommun", () => {
     setup({
-      initialRegion: ["oDpK_oQy_3Zc"],
-      initialMunicipality: ["zHxw_uJZ_NNh"],
+      region: ["oDpK_oQy_3Zc"],
+      municipality: ["zHxw_uJZ_NNh"],
     });
     const ortBtn = screen.getByRole("button", { name: /^Ort/ });
     expect(within(ortBtn).getByText("2")).toBeInTheDocument();
@@ -229,26 +237,9 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
     // aldrig. useOptimistic (CTO Variant A): props är sanningen.
     const user = userEvent.setup();
     const { rerender } = render(
-      <JobbHeroFilters
+      <Filters
         taxonomy={taxonomy}
-        initialOccupationGroup={[]}
-        initialOccupationName={[]}
-        initialRegion={["CifL_Rzy_Mku"]}
-        initialMunicipality={[]}
-        initialRemote={false}
-        initialJunior={false}
-        initialEmploymentType={[]}
-        initialWorktimeExtent={[]}
-        initialMatchGrades={[]}
-        initialMatchningOff={false}
-        initialIncludeRelated={false}
-        initialHideApplied={false}
-        initialOnlyMatched={false}
-        hasStatedDesiredOccupation={false}
-        hasSeeker={false}
-        q=""
-        employer={[]}
-        sortBy="PublishedAtDesc"
+        region={["CifL_Rzy_Mku"]}
       />,
     );
     expect(
@@ -258,26 +249,8 @@ describe("JobbHeroFilters — Ort tvåkolumns Län→Kommun (ADR 0067 Fas E2b)",
     // Extern ändring (chip-× / Rensa alla filter / recent-navigering) →
     // RSC re-render med nya props.
     rerender(
-      <JobbHeroFilters
+      <Filters
         taxonomy={taxonomy}
-        initialOccupationGroup={[]}
-        initialOccupationName={[]}
-        initialRegion={[]}
-        initialMunicipality={[]}
-        initialRemote={false}
-        initialJunior={false}
-        initialEmploymentType={[]}
-        initialWorktimeExtent={[]}
-        initialMatchGrades={[]}
-        initialMatchningOff={false}
-        initialIncludeRelated={false}
-        initialHideApplied={false}
-        initialOnlyMatched={false}
-        hasStatedDesiredOccupation={false}
-        hasSeeker={false}
-        q=""
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     expect(
@@ -425,12 +398,47 @@ describe("JobbHeroFilters — facet-counts + Visa N annonser (E2c)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     try {
-      setup({ initialJunior: true });
+      setup({ junior: true });
       await user.click(screen.getByRole("button", { name: /^Ort/ }));
       await waitFor(() => expect(urls.length).toBeGreaterThan(0));
       const url = new URL(urls[0]!, "http://localhost");
       expect(url.pathname).toBe("/api/jobb/facet-counts");
       expect(url.searchParams.get("junior")).toBe("true");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  // #2073 — every option's number counts the chosen companies' ads only, and a changed company asks again.
+  it.each([
+    [/^Ort/, ["Municipality", "Region"]],
+    [/^Yrke/, ["OccupationGroup"]],
+    [/^Filter/, ["EmploymentType", "WorktimeExtent"]],
+  ])("#2073: the chosen employers reach every facet-count fetch of %s", async (pill, dimensions) => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/jobb/facet-counts")
+          seen.push(`${url.searchParams.get("dimension")}:${url.searchParams.getAll("employer").join("+")}`);
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+
+    try {
+      const { rerender } = setup({ employer: ["5566010101", "5566020202"] });
+      await user.click(screen.getByRole("button", { name: pill }));
+      await waitFor(() =>
+        expect([...seen].sort()).toEqual(dimensions.map((d) => `${d}:5566010101+5566020202`)),
+      );
+
+      seen.length = 0;
+      rerender(filters({ employer: ["5566020202"] }));
+      await waitFor(() =>
+        expect([...seen].sort()).toEqual(dimensions.map((d) => `${d}:5566020202`)),
+      );
     } finally {
       vi.unstubAllGlobals();
     }
@@ -506,26 +514,8 @@ describe("JobbHeroFilters — degraderad taxonomi", () => {
   it("visar civil fallback-text när trädet saknas", async () => {
     const user = userEvent.setup();
     render(
-      <JobbHeroFilters
+      <Filters
         taxonomy={null}
-        initialOccupationGroup={[]}
-        initialOccupationName={[]}
-        initialRegion={[]}
-        initialMunicipality={[]}
-        initialRemote={false}
-        initialJunior={false}
-        initialEmploymentType={[]}
-        initialWorktimeExtent={[]}
-        initialMatchGrades={[]}
-        initialMatchningOff={false}
-        initialIncludeRelated={false}
-        initialHideApplied={false}
-        initialOnlyMatched={false}
-        hasStatedDesiredOccupation={false}
-        hasSeeker={false}
-        q=""
-        employer={[]}
-        sortBy="PublishedAtDesc"
       />,
     );
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
@@ -546,7 +536,7 @@ describe("JobbHeroFilters — Matchning (flyttad från toolbaren)", () => {
   });
 
   it("VISAR pillen när hasStatedDesiredOccupation=true (även när matchningen är AV)", () => {
-    setup({ hasStatedDesiredOccupation: true, initialMatchningOff: true });
+    setup({ hasStatedDesiredOccupation: true, matchningOff: true });
     expect(
       screen.getByRole("button", { name: /^Matchning/ }),
     ).toBeInTheDocument();
@@ -560,7 +550,7 @@ describe("JobbHeroFilters — Matchning (flyttad från toolbaren)", () => {
   });
 
   it("pillen är data-active=false när matchningen är AV", () => {
-    setup({ hasStatedDesiredOccupation: true, initialMatchningOff: true });
+    setup({ hasStatedDesiredOccupation: true, matchningOff: true });
     expect(
       screen.getByRole("button", { name: /^Matchning/ }),
     ).toHaveAttribute("data-active", "false");
@@ -569,7 +559,7 @@ describe("JobbHeroFilters — Matchning (flyttad från toolbaren)", () => {
   it("count-badge speglar antal smalnade grad-val (2 valda → 2)", () => {
     setup({
       hasStatedDesiredOccupation: true,
-      initialMatchGrades: ["Good", "Strong"],
+      matchGrades: ["Good", "Strong"],
     });
     const pill = screen.getByRole("button", { name: /^Matchning/ });
     expect(within(pill).getByText("2")).toBeInTheDocument();
@@ -613,7 +603,7 @@ describe("JobbHeroFilters — Dölj ansökta (hero-toggle)", () => {
   });
 
   it("aria-checked reflects the enabled state", () => {
-    setup({ hasSeeker: true, initialHideApplied: true });
+    setup({ hasSeeker: true, hideApplied: true });
     expect(
       screen.getByRole("switch", { name: "Dölj ansökta", checked: true }),
     ).toBeInTheDocument();
@@ -628,7 +618,7 @@ describe("JobbHeroFilters — Dölj ansökta (hero-toggle)", () => {
 
   it("klick (på → av) navigerar till ren /jobb", async () => {
     const user = userEvent.setup();
-    setup({ hasSeeker: true, initialHideApplied: true });
+    setup({ hasSeeker: true, hideApplied: true });
     await user.click(screen.getByRole("switch", { name: "Dölj ansökta" }));
     expect(pushMock).toHaveBeenCalledWith("/jobb", { scroll: false });
   });
@@ -650,7 +640,7 @@ describe("Distans i ort-popovern (#551 punkt 4)", () => {
 
   it("klick (på → av) navigerar till ren /jobb", async () => {
     const user = userEvent.setup();
-    setup({ initialRemote: true });
+    setup({ remote: true });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByRole("checkbox", { name: "Distans" }));
     expect(pushMock).toHaveBeenCalledWith("/jobb", { scroll: false });
@@ -658,7 +648,7 @@ describe("Distans i ort-popovern (#551 punkt 4)", () => {
 
   it("distans reser BREDVID ett kommun-val, aldrig i stället för det", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"] });
+    setup({ municipality: ["zHxw_uJZ_NNh"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByRole("checkbox", { name: "Distans" }));
     const href = pushMock.mock.calls.at(-1)![0] as string;
@@ -668,7 +658,7 @@ describe("Distans i ort-popovern (#551 punkt 4)", () => {
 
   it("popoverns Rensa nollar distans tillsammans med de två id-axlarna", async () => {
     const user = userEvent.setup();
-    setup({ initialRemote: true, initialRegion: ["i46j_HmG_v64"] });
+    setup({ remote: true, region: ["i46j_HmG_v64"] });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     const dialog = screen.getByRole("dialog", { name: "Ort" });
     await user.click(within(dialog).getByRole("button", { name: /Rensa/ }));
@@ -679,7 +669,7 @@ describe("Distans i ort-popovern (#551 punkt 4)", () => {
   // blir ett aktivt Distans-filter osynligt i stängt läge, och Distans är ett
   // ort-värde som en kommun (#2395).
   it("Ort-pillen räknar distans, så filtret syns utan att popovern öppnas", () => {
-    setup({ initialRemote: true });
+    setup({ remote: true });
     expect(
       screen.getByRole("button", { name: /^Ort/ }),
     ).toHaveAttribute("data-active", "true");
@@ -699,7 +689,7 @@ describe("Juniora IT-jobb in the Filter panel (#2261)", () => {
 
   it("a click (on → off) navigates to a clean /jobb", async () => {
     const user = userEvent.setup();
-    setup({ initialJunior: true });
+    setup({ junior: true });
     await user.click(screen.getByRole("button", { name: /^Filter/ }));
     await user.click(screen.getByRole("checkbox", { name: "Juniora IT-jobb" }));
     expect(pushMock).toHaveBeenCalledWith("/jobb", { scroll: false });
@@ -707,7 +697,7 @@ describe("Juniora IT-jobb in the Filter panel (#2261)", () => {
 
   it("keeps every other axis when it is turned on", async () => {
     const user = userEvent.setup();
-    setup({ q: "java", initialMunicipality: ["zHxw_uJZ_NNh"], initialRemote: true });
+    setup({ q: "java", municipality: ["zHxw_uJZ_NNh"], remote: true });
     await user.click(screen.getByRole("button", { name: /^Filter/ }));
     await user.click(screen.getByRole("checkbox", { name: "Juniora IT-jobb" }));
     const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
@@ -719,7 +709,7 @@ describe("Juniora IT-jobb in the Filter panel (#2261)", () => {
 
   // It has no chip, so the Filter pill is where an active junior filter shows while the panel is closed.
   it("the Filter pill counts it, so the filter shows without opening the panel", () => {
-    setup({ initialJunior: true });
+    setup({ junior: true });
     const pill = screen.getByRole("button", { name: /^Filter/ });
     expect(pill).toHaveAttribute("data-active", "true");
     expect(pill).toHaveTextContent("1");
@@ -733,13 +723,13 @@ describe("HideApplied keyboard navigation", () => {
       hasSeeker: true,
       hasStatedDesiredOccupation: true,
       q: "backend",
-      initialRegion: ["CifL_Rzy_Mku"],
-      initialOccupationGroup: ["MVqp_eS8_kDZ"],
-      initialRemote: true,
-      initialEmploymentType: ["gro4_cWF_6D7"],
-      initialWorktimeExtent: ["6YE1_gAC_R2G"],
-      initialMatchGrades: ["Good", "Strong"],
-      initialIncludeRelated: true,
+      region: ["CifL_Rzy_Mku"],
+      occupationGroup: ["MVqp_eS8_kDZ"],
+      remote: true,
+      employmentType: ["gro4_cWF_6D7"],
+      worktimeExtent: ["6YE1_gAC_R2G"],
+      matchGrades: ["Good", "Strong"],
+      includeRelated: true,
       employer: ["5566524301"],
       sortBy: "MatchDesc",
       pageSize: "50",
@@ -747,7 +737,7 @@ describe("HideApplied keyboard navigation", () => {
     const control = screen.getByRole("switch", { name: "Dölj ansökta", checked: false });
     control.focus();
     await user.keyboard(key);
-    const url = new URL(pushMock.mock.calls.at(-1)?.[0], "http://localhost");
+    const url = new URL(String(pushMock.mock.calls.at(-1)?.[0]), "http://localhost");
     expect(url.searchParams.get("doljAnsokta")).toBe("on");
     expect(url.searchParams.get("q")).toBe("backend");
     expect(url.searchParams.get("region")).toBe("CifL_Rzy_Mku");
@@ -778,7 +768,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("carries them through a pick in the same group", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Västra Götalands län"));
     await user.click(screen.getByText("Göteborg"));
@@ -789,7 +779,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
   // #2395 — Distans is an Ort value: set aside, it reads as off here, like a set-aside place.
   it("a set-aside Distans shows unticked and is not counted in the pill", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
     const pill = screen.getByRole("button", { name: /^Ort/ });
     expect(pill).toHaveTextContent("1");
     await user.click(pill);
@@ -798,7 +788,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("ticking a set-aside Distans makes it active and drops the set-aside flag", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByRole("checkbox", { name: "Distans" }));
     const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
@@ -809,7 +799,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("a pick in Ort carries a set-aside Distans", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked: { ...parked, remote: true } });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Västra Götalands län"));
     await user.click(screen.getByText("Göteborg"));
@@ -819,7 +809,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("an active Distans keeps Ort's set-aside places when the last place is unticked", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], initialRemote: true, parked });
+    setup({ municipality: ["zHxw_uJZ_NNh"], remote: true, parked });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Solna"));
@@ -831,56 +821,18 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("carries them through a toggle outside the group", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked, hasSeeker: true });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked, hasSeeker: true });
     await user.click(screen.getByRole("switch", { name: "Dölj ansökta" }));
     const url = new URL(pushMock.mock.calls.at(-1)![0] as string, "http://localhost");
     expect(url.searchParams.get("parkedMunicipality")).toBe("AvNB_uwa_6n6");
   });
 
   // dotnet-architect N1 (PR #2370): a second pick while the first navigation is in flight builds on
-  // the first pick's set-aside values, not on the props. The real router keeps the transition
-  // pending until the page arrives; here the mocked push sets a state that suspends inside the same
-  // transition, which holds it open the same way.
+  // the first pick's set-aside values, not on the page's.
   it("a pick in flight does not bring back the values the previous pick dropped", async () => {
-    const pending = new Promise<never>(() => undefined);
-    let setHref: (href: string) => void = () => undefined;
-    function Navigation() {
-      const [href, set] = useState("");
-      setHref = set;
-      if (href !== "") use(pending);
-      return null;
-    }
-    pushMock.mockImplementation((href: string) => setHref(href));
+    holdJobbNavigation();
     const user = userEvent.setup();
-    render(
-      <>
-        <JobbHeroFilters
-          taxonomy={taxonomy}
-          initialOccupationGroup={[]}
-          initialOccupationName={[]}
-          initialRegion={[]}
-          initialMunicipality={["zHxw_uJZ_NNh"]}
-          initialRemote={false}
-          initialJunior={false}
-          initialEmploymentType={[]}
-          initialWorktimeExtent={[]}
-          initialMatchGrades={[]}
-          initialMatchningOff={false}
-          initialIncludeRelated={false}
-          initialHideApplied={false}
-          initialOnlyMatched={false}
-          hasStatedDesiredOccupation={false}
-          hasSeeker={false}
-          q=""
-          employer={[]}
-          sortBy="PublishedAtDesc"
-          parked={parked}
-        />
-        <Suspense fallback={null}>
-          <Navigation />
-        </Suspense>
-      </>,
-    );
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     // The first pick empties Ort, so its set-aside value goes.
@@ -891,7 +843,6 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
     await user.click(screen.getByText("Västra Götalands län"));
     await user.click(screen.getByText("Göteborg"));
     expect(pushMock).toHaveBeenLastCalledWith("/jobb?region=oDpK_oQy_3Zc", { scroll: false });
-    pushMock.mockReset();
   });
 
   // dotnet-architect (PR #2372): the popover drops a set-aside value its pick covers, as every
@@ -899,7 +850,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
   it("drops one the pick covers: the whole region of a set-aside municipality", async () => {
     const user = userEvent.setup();
     setup({
-      initialMunicipality: ["zHxw_uJZ_NNh"],
+      municipality: ["zHxw_uJZ_NNh"],
       parked,
       parents: { AvNB_uwa_6n6: "CifL_Rzy_Mku", zHxw_uJZ_NNh: "CifL_Rzy_Mku" },
     });
@@ -911,7 +862,7 @@ describe("JobbHeroFilters — set-aside chips (#2366)", () => {
 
   it("drops them when the pick leaves their group with no active value", async () => {
     const user = userEvent.setup();
-    setup({ initialMunicipality: ["zHxw_uJZ_NNh"], parked });
+    setup({ municipality: ["zHxw_uJZ_NNh"], parked });
     await user.click(screen.getByRole("button", { name: /^Ort/ }));
     await user.click(screen.getByText("Stockholms län"));
     await user.click(screen.getByText("Solna"));

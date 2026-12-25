@@ -308,6 +308,20 @@ public class ResumeEntryBuildabilityTests
         result.Error.Code.ShouldBe("Resume.EducationInstitutionRequired");
     }
 
+    // #2358: the description's own cap, with literal numbers so a changed constant turns this red.
+    [Theory]
+    [InlineData(2_000, true)]
+    [InlineData(2_001, false)]
+    public void Validate_AnEducationsDescription_IsAcceptedUpToItsCap(int length, bool accepted)
+    {
+        var result = ResumeEntryBuildability.Validate(new Education(
+            "Exempeluniversitetet", "Civilingenjör", null, null, Description: new string('a', length)));
+
+        result.IsSuccess.ShouldBe(accepted);
+        if (!accepted)
+            result.Error.Code.ShouldBe("Resume.EducationDescriptionTooLong");
+    }
+
     /// <summary>
     /// The exact shape the auto-promote path hands this reader on every entry it builds: labels
     /// from the parse, structured dates honestly absent, no description (the mapper always emits
@@ -316,7 +330,7 @@ public class ResumeEntryBuildabilityTests
     /// set it at all — so without this, a new rule IN THE EXPERIENCE READER that rejected an entry
     /// with no structured dates and no description would move no test in this file. (The
     /// education half is weaker and says so: <c>Validate_EducationAtEveryBound_ReturnsSuccess</c>
-    /// already carries null dates, and Education has no Description at all.)
+    /// already carries null dates.)
     ///
     /// <para>Deliberately not the other direction: this test hand-builds the shape rather than
     /// calling <c>AutoPromoteContentMapper</c>, so a change to the PROJECTION cannot reach it. The

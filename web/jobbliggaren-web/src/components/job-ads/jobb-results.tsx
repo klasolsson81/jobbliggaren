@@ -17,6 +17,7 @@ import { assertNever } from "@/lib/dto/_helpers";
 import {
   buildJobbHref,
   buildPageHref,
+  DEFAULT_PAGE_SIZE,
   type JobbRawSearchParams,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
@@ -172,7 +173,7 @@ export async function JobbResults({
         return (
           <>
             <JobAdListSkeleton />
-            <GoToPage href={buildPageHref(rawParams, instead, pageSize)} />
+            <GoToPage href={buildPageHref(rawParams, instead, DEFAULT_PAGE_SIZE)} />
           </>
         );
       }
@@ -289,7 +290,7 @@ export async function JobbResults({
               pageSize={result.data.pageSize}
               totalCount={result.data.totalCount}
               buildHref={(targetPage) =>
-                buildPageHref(rawParams, targetPage, pageSize)
+                buildPageHref(rawParams, targetPage, DEFAULT_PAGE_SIZE)
               }
             />
           </div>

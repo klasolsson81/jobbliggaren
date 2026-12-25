@@ -115,9 +115,8 @@ test("the loading page's grey blocks do not answer the pointer", async ({ page }
     const first = page.locator(`#main .jp-skeleton${block}`).filter({ visible: true }).first();
     const colors = () => first.evaluate((element) => [getComputedStyle(element).backgroundColor, getComputedStyle(element).borderColor]);
     const before = await colors();
-    const box = await first.boundingBox();
-    if (box === null) throw new Error(`${block} is not on screen`);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    // Forced: the block lets the pointer through, which Playwright otherwise waits to end.
+    await first.hover({ force: true });
     await page.waitForTimeout(200);
     expect(await colors(), block).toEqual(before);
   }

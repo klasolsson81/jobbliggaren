@@ -101,7 +101,13 @@ vi.mock("@/components/job-ads/job-ad-list", () => ({
     return null;
   },
 }));
-vi.mock("@/components/job-ads/job-ad-pagination", () => ({ JobAdPagination: () => null }));
+let pageHref: (page: number) => string = () => "";
+vi.mock("@/components/job-ads/job-ad-pagination", () => ({
+  JobAdPagination: ({ buildHref }: { buildHref: (page: number) => string }) => {
+    pageHref = buildHref;
+    return null;
+  },
+}));
 
 const { JobbResults } = await import("./jobb-results");
 
@@ -147,7 +153,7 @@ const renderHosted = async (
     <Announcer>
       {await JobbResults({
         page: Number(rawParams.page ?? "1"),
-        pageSize: 20,
+        pageSize: Number(rawParams.pageSize ?? "20"),
         urlState: { ...STATE, ...over },
         matchActive,
         rawParams,
@@ -386,8 +392,8 @@ describe("JobbResults — a page past the last", () => {
     getFollowedJobAdIds.mockResolvedValue([]);
     getSessionId.mockResolvedValue("s1");
   });
-  const answer = (page: number, totalCount: number) =>
-    getJobAds.mockResolvedValue({ kind: "ok", data: { items: [], page, pageSize: 20, totalCount } });
+  const answer = (page: number, totalCount: number, pageSize = 20) =>
+    getJobAds.mockResolvedValue({ kind: "ok", data: { items: [], page, pageSize, totalCount } });
 
   it("leads to the last page with every parameter kept, and claims neither a count nor an empty list", async () => {
     answer(9, 41);
@@ -412,6 +418,17 @@ describe("JobbResults — a page past the last", () => {
     // Nothing on a page that is gone was seen.
     expect(getSessionId).not.toHaveBeenCalled();
     expect(getJobAdStatusBatch).not.toHaveBeenCalled();
+  });
+
+  it("keeps the number of ads per page the address asks for, as the page links do", async () => {
+    const rawParams = { page: "99", pageSize: "50" };
+    answer(99, 1000, 50);
+    await renderHosted({}, { rawParams });
+    expect(wentTo).toEqual(["/jobb?page=20&pageSize=50"]);
+
+    answer(2, 1000, 50);
+    await renderHosted({}, { rawParams: { ...rawParams, page: "2" } });
+    expect(pageHref(3)).toBe("/jobb?page=3&pageSize=50");
   });
 
   it("leads to the first page when that is all there is", async () => {

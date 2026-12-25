@@ -10,6 +10,7 @@ import { getTaxonomyTree, resolveTaxonomyLabels } from "@/lib/api/taxonomy";
 import { jobAdSortBySchema, type JobAdSortBy } from "@/lib/dto/job-ads";
 import { isListMatchGrade } from "@/lib/dto/job-ad-match";
 import {
+  DEFAULT_PAGE_SIZE,
   parseQParam,
   sortFor,
   MATCHNING_OFF_VALUE,
@@ -93,7 +94,6 @@ interface PageProps {
   searchParams: Promise<JobbSearchParams>;
 }
 
-const DEFAULT_PAGE_SIZE = 20;
 // The API's cap (ListJobAdsQueryValidator).
 const MAX_PAGE_SIZE = 100;
 // The API counts rows in 32 bits, and answers an error past that. A page this far off is past the last one anyway, and

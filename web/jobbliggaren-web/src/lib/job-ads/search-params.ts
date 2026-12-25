@@ -360,6 +360,9 @@ export const JUNIOR_ON_VALUE = "on";
 
 export const DEFAULT_SORT_BY: JobAdSortBy = DEFAULT_ORDER;
 
+/** The ads per page when the address names no number; an address that asks for this many leaves it out. */
+export const DEFAULT_PAGE_SIZE = 20;
+
 /** Whether `q` has words to rank by. A word the search leaves out is none (#2143). */
 export function canSortByRelevance(q: string): boolean {
   return positiveQ(q).length >= Q_MIN_LENGTH;

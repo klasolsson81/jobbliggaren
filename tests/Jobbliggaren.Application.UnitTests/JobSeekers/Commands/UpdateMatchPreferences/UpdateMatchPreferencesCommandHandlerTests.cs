@@ -3,9 +3,14 @@ using System.Reflection;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences;
+using Jobbliggaren.Application.RecentJobSearches.Common;
 using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using Shouldly;
@@ -366,5 +371,124 @@ public class UpdateMatchPreferencesCommandHandlerTests
         var other = db.JobSeekers.Single(js => js.UserId == otherUserId);
         other.MatchPreferences.ShouldBe(Seeded());
         other.UpdatedAt.ShouldBe(SeedClock.UtcNow);
+    }
+
+    // #2512 — a match with an ad in a religious occupation group goes with the occupation that gave it, whatever has
+    // become of the ad. The user's other matches and everyone else's stay.
+    [Theory]
+    [InlineData(ReligiousOccupationGroups.Priests)]
+    [InlineData(ReligiousOccupationGroups.Pastors)]
+    [InlineData(ReligiousOccupationGroups.Deacons)]
+    [InlineData(ReligiousOccupationGroups.LeadersOfReligiousCommunities)]
+    public async Task Handle_WhenAReligiousOccupationIsRemoved_DeletesTheMatchesItGave_AndNoOther(string group)
+    {
+        var db = await SeedAsync(preferences: Choosing(group, "grp_a"));
+        var endedAd = Ad(group);
+        endedAd.Archive(SeedClock).IsSuccess.ShouldBeTrue();
+        var ordinaryAd = Ad("grp_a");
+        var otherUserId = Guid.NewGuid();
+        await SeedMatchesAsync(db, (_userId, Ad(group)), (_userId, endedAd), (_userId, ordinaryAd), (otherUserId, Ad(group)));
+
+        var result = await HandleAndSaveAsync(db, Occupations("grp_a"));
+
+        result.IsSuccess.ShouldBeTrue();
+        db.UserJobAdMatches.Single(match => match.UserId == _userId).JobAdId.ShouldBe(ordinaryAd.Id);
+        db.UserJobAdMatches.Count(match => match.UserId == otherUserId).ShouldBe(1);
+    }
+
+    // One religious occupation stays and one goes: only the matches of the one that goes are deleted.
+    [Fact]
+    public async Task Handle_WhenOneOfTwoReligiousOccupationsIsRemoved_KeepsTheMatchesOfTheOther()
+    {
+        var db = await SeedAsync(
+            preferences: Choosing(ReligiousOccupationGroups.Priests, ReligiousOccupationGroups.Deacons));
+        var keptAd = Ad(ReligiousOccupationGroups.Deacons);
+        await SeedMatchesAsync(db, (_userId, Ad(ReligiousOccupationGroups.Priests)), (_userId, keptAd));
+
+        var result = await HandleAndSaveAsync(db, Occupations(ReligiousOccupationGroups.Deacons));
+
+        result.IsSuccess.ShouldBeTrue();
+        db.UserJobAdMatches.Single().JobAdId.ShouldBe(keptAd.Id);
+    }
+
+    public static TheoryData<string, UpdateMatchPreferencesCommand> WritesThatKeepEveryMatch => new()
+    {
+        { "an ordinary occupation is removed", Occupations(ReligiousOccupationGroups.Priests) },
+        { "an occupation is added", Occupations(ReligiousOccupationGroups.Priests, "grp_a", "grp_c") },
+        { "another part is saved", new UpdateMatchPreferencesCommand(Skills: NewSkills()) },
+    };
+
+    [Theory]
+    [MemberData(nameof(WritesThatKeepEveryMatch))]
+    public async Task Handle_WhenNoReligiousOccupationIsRemoved_KeepsEveryMatch(
+        string write, UpdateMatchPreferencesCommand command)
+    {
+        var db = await SeedAsync(preferences: Choosing(ReligiousOccupationGroups.Priests, "grp_a"));
+        await SeedMatchesAsync(db, (_userId, Ad(ReligiousOccupationGroups.Priests)), (_userId, Ad("grp_a")));
+
+        var result = await HandleAndSaveAsync(db, command);
+
+        result.IsSuccess.ShouldBeTrue();
+        db.UserJobAdMatches.Count().ShouldBe(2, write);
+    }
+
+    // UnitOfWorkBehavior saves after a failure too, so a refused command must not have marked a match for deletion.
+    [Fact]
+    public async Task Handle_WhenTheRemovalIsRefused_DeletesNoMatch()
+    {
+        var db = await SeedAsync(preferences: Choosing(ReligiousOccupationGroups.Priests, "grp_a"));
+        await SeedMatchesAsync(db, (_userId, Ad(ReligiousOccupationGroups.Priests)));
+        var orphanYears = new UpdateMatchPreferencesCommand(
+            Occupations: new OccupationsPartInput(
+                PreferredOccupationGroups: ["grp_a"],
+                PreferredOccupationExperience: [new OccupationExperienceInput("grp_not_chosen", 3)]));
+
+        var result = await HandleAndSaveAsync(db, orphanYears);
+
+        result.IsFailure.ShouldBeTrue();
+        db.UserJobAdMatches.Count().ShouldBe(1);
+        Stored(db).MatchPreferences.PreferredOccupationGroups.ShouldContain(ReligiousOccupationGroups.Priests);
+    }
+
+    private static MatchPreferences Choosing(params string[] groups) =>
+        MatchPreferences.Create(groups, [], []).Value;
+
+    private static UpdateMatchPreferencesCommand Occupations(params string[] groups) =>
+        new(Occupations: new OccupationsPartInput(PreferredOccupationGroups: groups));
+
+    // The handler, then the save UnitOfWorkBehavior makes after it.
+    private async Task<Result> HandleAndSaveAsync(AppDbContext db, UpdateMatchPreferencesCommand command)
+    {
+        var result = await Handler(db).Handle(command, CancellationToken.None);
+        await db.SaveChangesAsync(CancellationToken.None);
+        return result;
+    }
+
+    private static async Task SeedMatchesAsync(AppDbContext db, params (Guid UserId, JobAd Ad)[] matches)
+    {
+        foreach (var (userId, ad) in matches)
+        {
+            db.JobAds.Add(ad);
+            db.UserJobAdMatches.Add(
+                UserJobAdMatch.Create(userId, ad.Id, NotifiableMatchGrade.Good, [], SeedClock).Value);
+        }
+
+        await db.SaveChangesAsync(CancellationToken.None);
+    }
+
+    private static JobAd Ad(string occupationGroup)
+    {
+        var externalId = $"ext-{Guid.NewGuid():N}";
+        return JobAd.Import(
+            title: "Roll",
+            company: Company.Create("Bolag AB").Value,
+            description: "beskrivning",
+            url: $"https://example.com/jobs/{externalId}",
+            external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
+            rawPayload: $"{{\"id\":\"{externalId}\"}}",
+            facets: TestFacets.From(occupationGroup: occupationGroup),
+            publishedAt: SeedClock.UtcNow,
+            expiresAt: SeedClock.UtcNow.AddDays(30),
+            clock: SeedClock, declaredContacts: [], applicationUrl: null, extractTerms: TestKeywordExtraction.None).Value;
     }
 }

@@ -957,17 +957,18 @@ public class EntryBoundariesSegmentationTests
         experiences[1].Period.ShouldBe("2018 – 2021");
     }
 
-    // "Employer, City" / "Role" / period keeps the reading it had: the employer line is not beside
-    // its period, so nothing decides that its second line is the role.
+    // "Employer, City" / "Role" / period: the first line is the whole employer, so the line between it and
+    // the period is the role (#2420).
     [Fact]
-    public void Segment_EmployerLineAboveARoleLine_ReadsAsBefore()
+    public void Segment_EmployerLineAboveARoleLine_ReadsBothLinesWhole()
     {
         var experience = _sut.Segment(Cv(false, "Arbetslivserfarenhet",
             ["Exempel AB, Göteborg", "Testare", "2020 – 2023", "Testade betalflöden."])).Content.Experience
             .ShouldHaveSingleItem();
 
-        experience.Title.ShouldBe("Exempel AB");
-        experience.Organization.ShouldBe("Göteborg");
+        experience.Title.ShouldBe("Testare");
+        experience.Organization.ShouldBe("Exempel AB, Göteborg");
+        experience.Description.ShouldBe("Testade betalflöden.");
     }
 
     [Fact]

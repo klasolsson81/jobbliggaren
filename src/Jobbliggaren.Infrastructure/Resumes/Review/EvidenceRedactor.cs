@@ -25,15 +25,15 @@ namespace Jobbliggaren.Infrastructure.Resumes.Review;
 /// </summary>
 internal static class EvidenceRedactor
 {
-    public static List<CvCriterionVerdict> Redact(IReadOnlyList<CvCriterionVerdict> verdicts)
+    public static List<CvCriterionVerdict> Redact(IReadOnlyList<CvCriterionVerdict> verdicts, bool personnummerFound)
     {
         var result = new List<CvCriterionVerdict>(verdicts.Count);
         foreach (var verdict in verdicts)
-            result.Add(RedactVerdict(verdict));
+            result.Add(RedactVerdict(verdict, personnummerFound ? PersonnummerRedactor.RedactFlagged : PersonnummerRedactor.Redact));
         return result;
     }
 
-    private static CvCriterionVerdict RedactVerdict(CvCriterionVerdict verdict)
+    private static CvCriterionVerdict RedactVerdict(CvCriterionVerdict verdict, Func<string, string> redact)
     {
         // NotAssessed carries no cited evidence (only a reason) — nothing to redact.
         if (verdict.Verdict == CriterionVerdict.NotAssessed)
@@ -41,21 +41,21 @@ internal static class EvidenceRedactor
 
         var redacted = new List<CitedEvidence>(verdict.Evidence.Count);
         foreach (var evidence in verdict.Evidence)
-            redacted.Add(RedactEvidence(evidence));
+            redacted.Add(RedactEvidence(evidence, redact));
 
         // Assessed verdicts always carry ≥1 evidence (Inv. 2) — the factory guard holds.
         return CvCriterionVerdict.Assessed(verdict.CriterionId, verdict.Category, verdict.Verdict, redacted);
     }
 
-    private static CitedEvidence RedactEvidence(CitedEvidence evidence)
+    private static CitedEvidence RedactEvidence(CitedEvidence evidence, Func<string, string> redact)
     {
         switch (evidence)
         {
             case TextSpanEvidence textSpan:
                 {
-                    var redactedQuote = PersonnummerRedactor.Redact(textSpan.Span.Quote);
+                    var redactedQuote = redact(textSpan.Span.Quote);
                     var quoteHadPnr = !string.Equals(redactedQuote, textSpan.Span.Quote, StringComparison.Ordinal);
-                    var redactedNote = textSpan.Note is null ? null : PersonnummerRedactor.Redact(textSpan.Note);
+                    var redactedNote = textSpan.Note is null ? null : redact(textSpan.Note);
 
                     // Fork 3B: a span that quoted a personnummer keeps no offset into RawText.
                     // Written as `with` on BOTH arms so the next additive field survives without a
@@ -78,7 +78,7 @@ internal static class EvidenceRedactor
             // (same reference) and the original instance is reused — no allocation, B4 untouched.
             case StructuralEvidence structural:
                 {
-                    var redacted = PersonnummerRedactor.Redact(structural.Observation);
+                    var redacted = redact(structural.Observation);
                     return ReferenceEquals(redacted, structural.Observation)
                         ? evidence
                         : new StructuralEvidence(redacted);

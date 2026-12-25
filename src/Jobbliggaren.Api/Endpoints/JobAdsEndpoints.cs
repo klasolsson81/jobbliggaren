@@ -178,6 +178,8 @@ public static class JobAdsEndpoints
             string[]? occupationName = null,
             // #2261 — an active junior filter as context, so a count for another dimension counts the list's WHERE.
             bool junior = false,
+            // #2073 — the active employer filter as context. Input only: the answer is keyed on concept-id.
+            string[]? employer = null,
             CancellationToken ct = default) =>
         {
             http.Response.Headers.CacheControl = "private, no-store";
@@ -192,7 +194,8 @@ public static class JobAdsEndpoints
                     Remote: remote,
                     Q: q,
                     OccupationName: occupationName,
-                    JuniorIt: junior), ct);
+                    JuniorIt: junior,
+                    Employer: employer), ct);
             return Results.Ok(result);
         })
         .RequireRateLimiting(RateLimitingExtensions.FacetCountsPolicy);

@@ -204,3 +204,32 @@ for (const width of [1280, 390]) {
     await shot(page, `save-retrying-${width}`);
   });
 }
+
+// #2074 — a company link carries only the employer. The view toggles beside it have to outlive the next word.
+test("a company link's search can be saved, and a typed word keeps the company and the view toggles", async ({ page }) => {
+  harness.listStorable = true;
+  await page.goto("/jobb?employer=5566010101&matchning=off&doljAnsokta=on");
+  await settled(page);
+  await hydrated(page);
+
+  await page.getByRole("button", { name: "Spara sökningen" }).click();
+  await expect(page.locator("p.jp-hero__searchsaved")).toHaveText("Sökningen är sparad i Senaste sökningar");
+  expect(harness.captures).toHaveLength(1);
+  expect(harness.captures[0]?.body?.employer).toEqual(["5566010101"]);
+
+  await field(page).pressSequentially("planerare ", { delay: 40 });
+  await expect(page).toHaveURL(/[?&]q=planerare/);
+  const search = new URL(page.url()).searchParams;
+  expect(search.get("employer")).toBe("5566010101");
+  expect(search.get("matchning")).toBe("off");
+  expect(search.get("doljAnsokta")).toBe("on");
+});
+
+test("page 2 keeps matching switched off", async ({ page }) => {
+  harness.listTotalCount = 45;
+  await page.goto("/jobb?matchning=off");
+  await settled(page);
+  await page.getByRole("link", { name: "Nästa" }).click();
+  await page.waitForURL(/page=2/);
+  expect(new URL(page.url()).searchParams.get("matchning")).toBe("off");
+});

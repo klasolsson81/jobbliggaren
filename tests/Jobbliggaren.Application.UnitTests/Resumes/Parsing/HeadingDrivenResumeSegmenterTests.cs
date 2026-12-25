@@ -807,8 +807,8 @@ public class HeadingDrivenResumeSegmenterTests
         // cell. So the guard was load-bearing and unpinned at once.
         //
         // Producible by production: SplitEntries yields a one-line entry from any non-blank line
-        // with blanks on both sides, which is what a Word document with an EMPTY PARAGRAPH either
-        // side of its date line extracts to. Both halves are asserted — that it does not throw, AND
+        // with blanks on both sides, which is what a Word document with a FORMATTED EMPTY PARAGRAPH
+        // (<w:p><w:pPr/></w:p>) either side of its date line extracts to; a plain one, <w:p/>, gives no blank line (#1805). Both halves are asserted — that it does not throw, AND
         // that it degrades to honest absence rather than to some invented field.
         const string cv =
             """

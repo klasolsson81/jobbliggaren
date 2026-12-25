@@ -17,7 +17,8 @@ namespace Jobbliggaren.QA.Corpus.Layout.Generation;
 /// <c>PdfPigOpenXmlCvTextExtractor</c>'s <c>EndElement when LocalName == "p"</c> newline handler
 /// never fires and the blank line DOES NOT EXIST. <c>new Paragraph(new ParagraphProperties())</c>
 /// serialises to <c>&lt;w:p&gt;&lt;w:pPr /&gt;&lt;/w:p&gt;</c> and does produce it. Word writes the
-/// latter. Measured 2026-07-26: two documents differing only in which form they used produced
+/// latter only for an empty paragraph that carries formatting; it writes a plain one as
+/// <c>&lt;w:p/&gt;</c>, which gives no blank line (measured on Word 16, #1805). Measured 2026-07-26: two documents differing only in which form they used produced
 /// BYTE-IDENTICAL extracted text at 1393 chars. A fixture that builds blank lines the first way
 /// silently measures a fiction, which is why <c>ByteProof</c> asserts the serialization form from
 /// <c>word/document.xml</c> rather than trusting this comment.</para>

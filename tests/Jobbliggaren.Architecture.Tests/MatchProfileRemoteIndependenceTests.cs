@@ -43,7 +43,7 @@ public class MatchProfileRemoteIndependenceTests
 
         member.ShouldNotBeNull();
         member.PropertyType.ShouldBe(typeof(bool));
-        new CandidateMatchProfile(string.Empty, [], [], [], []).PreferredRemote.ShouldBeFalse(
+        new CandidateMatchProfile([], [], [], []).PreferredRemote.ShouldBeFalse(
             "Default false = Distans not ticked, so every existing construction keeps its behaviour.");
     }
 

@@ -21,7 +21,7 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// mails the due Top matches in the same run. NO AI/LLM (ADR 0071).
 /// <para>
 /// <b>DEK-free:</b> the profile comes from <see cref="IMatchProfileBuilder.BuildFullForUserIdAsync"/>
-/// (plaintext PreferredSkills + LatestRole, no per-user KMS in the hot loop), and it is built only for a
+/// (plaintext PreferredSkills, no CV read, no per-user KMS in the hot loop), and it is built only for a
 /// user who has a new candidate ad (security-auditor V6).
 /// </para>
 /// <para>

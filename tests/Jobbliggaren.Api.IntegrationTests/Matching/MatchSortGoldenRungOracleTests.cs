@@ -104,7 +104,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
     private static FullCandidateMatchProfile Profile(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -120,7 +119,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
         string preferredMunicipality, params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -133,7 +131,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
     private static FullCandidateMatchProfile ProfileWithRelated(params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ExactGroups,
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -152,7 +149,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
         string preferredMunicipality, string containmentRegion, params string[] cvSkillConceptIds) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],
@@ -431,7 +427,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
 
         var profile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: [PrefGroup],
                 PreferredRegionConceptIds: ortStated ? [PrefRegion] : [],
                 PreferredEmploymentTypeConceptIds: employmentStated ? [PrefEmployment] : [],
@@ -675,7 +670,6 @@ public class MatchSortGoldenRungOracleTests(ApiFactory factory)
         // län-only exactGood ad (set directly — the taxonomy derivation is profile-builder-tested).
         var profile = new FullCandidateMatchProfile(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ExactGroups,
                 PreferredRegionConceptIds: [PrefRegion],
                 PreferredEmploymentTypeConceptIds: [PrefEmployment],

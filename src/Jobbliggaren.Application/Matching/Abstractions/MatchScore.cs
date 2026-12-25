@@ -7,10 +7,9 @@ namespace Jobbliggaren.Application.Matching.Abstractions;
 /// Decision 3 = V3-a). An explainability/honesty contract — not a domain invariant —
 /// so it lives beside the port, mirroring <c>OccupationMatchKind</c> / <c>TextLanguage</c>.
 /// <list type="bullet">
-/// <item><see cref="Match"/> — data present on both sides and they overlap (for
-/// title: every ad lexeme is covered).</item>
-/// <item><see cref="Partial"/> — partial overlap with leftover (title dimension
-/// only; the set-membership dimensions are binary and never report Partial).</item>
+/// <item><see cref="Match"/> — data present on both sides and they overlap.</item>
+/// <item><see cref="Partial"/> — partial overlap with leftover (the concept-coverage
+/// dimensions only; the membership dimensions are binary and never report Partial).</item>
 /// <item><see cref="NoMatch"/> — data present on <b>both</b> sides and disjoint.</item>
 /// <item><see cref="NotAssessed"/> — the <b>CV side</b> for the dimension is empty
 /// (no CV / no resolved skills), so we cannot assess it. The honest "not assessed v1"
@@ -56,7 +55,7 @@ public enum MatchDimensionVerdict
 /// One scored dimension of the Fast-mode match, with cited evidence
 /// (explainable-by-design — CLAUDE.md §5 / ADR 0071: a match is never an opaque
 /// number). <see cref="Matched"/> is the overlapping evidence (matching concept ids
-/// / shared title lexemes); <see cref="Missing"/> is what the ad wants that the CV
+/// or display labels); <see cref="Missing"/> is what the ad wants that the CV
 /// lacks (the civic-useful direction: "what you are missing for this ad"). There is
 /// deliberately NO numeric score on a dimension — a per-dimension number would
 /// invite summing into the opaque total the Goodhart guard forbids (CTO Decision 0).
@@ -68,8 +67,9 @@ public sealed record MatchDimension(
 
 /// <summary>
 /// The deterministic "Fast mode" match score (F4-5, BUILD §8.2, ADR 0074 row U5a).
-/// A thin vertical over exactly four dimensions — SSYK level-4 overlap, stemmed
-/// title similarity, location ("ort") fit, employment-type fit. <see cref="RegionFit"/>
+/// A thin vertical over exactly three dimensions — SSYK level-4 overlap, location
+/// ("ort") fit, employment-type fit. A fourth, stemmed title similarity against the CV's
+/// latest role, was retired in #1871 (ADR 0076 amendment 2026-12-24). <see cref="RegionFit"/>
 /// is the location dimension: a region ∪ municipality union (Spår 3, ADR 0076-amendment
 /// 2026-06-21) — the property keeps the name <c>RegionFit</c> while its semantics widened
 /// to two granularities. It consumes NEITHER F4-4/F4-4b
@@ -90,6 +90,5 @@ public sealed record MatchDimension(
 /// </summary>
 public sealed record MatchScore(
     MatchDimension SsykOverlap,
-    MatchDimension TitleSimilarity,
     MatchDimension RegionFit,
     MatchDimension EmploymentFit);

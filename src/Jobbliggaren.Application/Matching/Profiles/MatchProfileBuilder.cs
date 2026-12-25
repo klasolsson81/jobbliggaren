@@ -2,7 +2,6 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Domain.JobSeekers;
-using Jobbliggaren.Domain.Resumes;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jobbliggaren.Application.Matching.Profiles;
@@ -46,8 +45,9 @@ namespace Jobbliggaren.Application.Matching.Profiles;
 /// tag/modal) but share one implementation. The confirmed set is independent of a promoted CV:
 /// a user who confirmed skills via search-add (no CV) still gets skill matching. An empty
 /// confirmed set → <c>CvSkillConceptIds = []</c> → the skill/requirement dimensions report
-/// <c>NotAssessed</c> (honest — nothing confirmed yet). The only CV read is the denormalized
-/// plaintext <c>LatestRole</c> for the Title dimension (STEG 4, ADR 0058/0059, DEK-free).
+/// <c>NotAssessed</c> (honest — nothing confirmed yet). No builder reads a CV: the
+/// title-similarity dimension, the one CV read this class had (the primary CV's
+/// <c>LatestRole</c>), was retired in #1871 (ADR 0076 amendment 2026-12-24).
 /// Lives in the Application layer (touches only <see cref="IAppDbContext"/> +
 /// <see cref="ICurrentUser"/>); unit-testable without a DB.
 /// </para>
@@ -59,7 +59,6 @@ public sealed class MatchProfileBuilder(
     : IMatchProfileBuilder
 {
     private static readonly CandidateMatchProfile EmptyFast = new(
-        Title: string.Empty,
         SsykGroupConceptIds: [],
         PreferredRegionConceptIds: [],
         PreferredEmploymentTypeConceptIds: [],
@@ -141,32 +140,12 @@ public sealed class MatchProfileBuilder(
         // even when no CV is promoted (a user can confirm skills via search-add).
         var confirmedSkills = jobSeeker.MatchPreferences.PreferredSkills;
 
-        // The ONLY CV read is the denormalized plaintext LatestRole for the Title dimension
-        // (STEG 4, ADR 0058/0059 — DEK-free; no Include(Versions) ⇒ no encrypted ResumeVersion
-        // materializes). No primary CV → empty Title → honest NotAssessed title.
-        Resume? resume = null;
-        if (jobSeeker.PrimaryResumeId is { } primaryResumeId)
-        {
-            resume = await db.Resumes
-                .AsNoTracking()
-                .Where(r => r.Id == primaryResumeId && r.JobSeekerId == jobSeeker.Id)
-                .FirstOrDefaultAsync(cancellationToken);
-        }
-
-        return new FullCandidateMatchProfile(WithLatestRole(fast, resume), confirmedSkills);
+        // NO CV READ (#1871, ADR 0076 amendment 2026-12-24). This method used to read the
+        // primary CV's LatestRole for a title-similarity dimension. That dimension is retired,
+        // so the profile is built from the JobSeeker row alone, whether or not a CV is marked
+        // primary.
+        return new FullCandidateMatchProfile(fast, confirmedSkills);
     }
-
-    // STEG 4 (ADR 0079 / #5a; reverses ADR 0076 F4-16 Decision D7=A "title out of scope"):
-    // the title dimension reads the primary CV's denormalized plaintext LatestRole
-    // (ADR 0058/0059, DEK-free — available on the already-loaded Resume) so it produces a
-    // real verdict + evidence instead of a permanent NotAssessed. EVIDENCE-ONLY: Title is
-    // absent from MatchGradeCalculator and the PerUserJobAdSearchQuery ORDER BY, so this
-    // can never move a grade or a sort position (regression-pinned by the unchanged
-    // MatchGradeCalculatorTests + MatchSortOracleTests). The Fast/no-CV path keeps
-    // Title = "" → honest NotAssessed (no role to compare).
-    private static CandidateMatchProfile WithLatestRole(
-        CandidateMatchProfile fast, Resume? resume) =>
-        fast with { Title = resume?.LatestRole ?? string.Empty };
 
     // Owner-scoped load: gate on ICurrentUser, then delegate to the by-id load. No
     // authenticated user → null → the honest empty profile.
@@ -218,7 +197,6 @@ public sealed class MatchProfileBuilder(
             preferences.PreferredMunicipalities, cancellationToken);
 
         var fast = new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: preferences.PreferredOccupationGroups,
             PreferredRegionConceptIds: preferences.PreferredRegions,
             PreferredEmploymentTypeConceptIds: preferences.PreferredEmploymentTypes,

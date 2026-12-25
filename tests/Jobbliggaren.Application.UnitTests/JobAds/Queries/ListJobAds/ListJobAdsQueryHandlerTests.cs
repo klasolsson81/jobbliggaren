@@ -57,7 +57,7 @@ public class ListJobAdsQueryHandlerTests
     }
 
     private static CandidateMatchProfile EmptyFast =>
-        new(Title: string.Empty, SsykGroupConceptIds: [], PreferredRegionConceptIds: [], PreferredEmploymentTypeConceptIds: [], PreferredMunicipalityConceptIds: []);
+        new(SsykGroupConceptIds: [], PreferredRegionConceptIds: [], PreferredEmploymentTypeConceptIds: [], PreferredMunicipalityConceptIds: []);
 
     private static FullCandidateMatchProfile EmptyFullProfile =>
         new(EmptyFast, []);
@@ -69,7 +69,6 @@ public class ListJobAdsQueryHandlerTests
         IReadOnlyList<string>? cvSkills = null) =>
         new(
             new CandidateMatchProfile(
-                Title: string.Empty,
                 SsykGroupConceptIds: ssyk ?? ["grp-occupation"],
                 PreferredRegionConceptIds: regions ?? [],
                 PreferredEmploymentTypeConceptIds: employment ?? [],

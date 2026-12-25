@@ -28,7 +28,6 @@ const validBody = {
     [ID_A]: {
       grade: "Strong",
       ssykOverlap: "Match",
-      titleSimilarity: "Match",
       regionFit: "Partial",
       employmentFit: "NotAssessed",
     },
@@ -114,7 +113,6 @@ describe("getJobAdMatchTags", () => {
           [ID_A]: {
             grade: "Related",
             ssykOverlap: "Match",
-            titleSimilarity: "Partial",
             regionFit: "Match",
             employmentFit: "Match",
           },
@@ -161,7 +159,6 @@ describe("getJobAdMatchTags", () => {
           [ID_A]: {
             grade: "Top",
             ssykOverlap: "Match",
-            titleSimilarity: "NotAssessed",
             regionFit: "Match",
             employmentFit: "Match",
           },
@@ -203,7 +200,6 @@ function registerDetailRow(verdict: string, cause: string | null = null) {
 const validDetail = {
   grade: "Top",
   ssykOverlap: registerDetailRow("Match"),
-  titleSimilarity: detailRow("NotAssessed"),
   regionFit: registerDetailRow("Match", "RemoteOverride"),
   employmentFit: codedDetailRow("Match"),
   skillOverlap: { verdict: "Partial", matched: ["Java"], missing: ["AWS"] },

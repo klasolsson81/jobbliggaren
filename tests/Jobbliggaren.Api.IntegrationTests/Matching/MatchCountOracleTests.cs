@@ -7,7 +7,6 @@ using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.Matching;
 using Jobbliggaren.Infrastructure.Persistence;
-using Jobbliggaren.Infrastructure.TextAnalysis;
 using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -116,7 +115,7 @@ public class MatchCountOracleTests(ApiFactory factory)
     {
         var scope = _factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var scorer = new MatchScorer(db, new LocalTextAnalyzer(new SnowballStemmer()));
+        var scorer = new MatchScorer(db);
         return (scope, scorer);
     }
 
@@ -125,7 +124,6 @@ public class MatchCountOracleTests(ApiFactory factory)
     // the Fast band only).
     private static FullCandidateMatchProfile Profile() => new(
         new CandidateMatchProfile(
-            Title: string.Empty,
             SsykGroupConceptIds: ExactGroups,
             PreferredRegionConceptIds: [PrefRegion],
             PreferredEmploymentTypeConceptIds: [PrefEmployment],

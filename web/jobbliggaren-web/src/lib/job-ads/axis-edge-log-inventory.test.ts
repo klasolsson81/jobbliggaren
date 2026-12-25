@@ -107,6 +107,7 @@ const FULL_RAW_PARAMS: Required<JobbRawSearchParams> = {
   employmentType: ["et1"],
   worktimeExtent: ["wt1"],
   matchGrades: ["Strong"],
+  matchning: "off",
   relaterade: "on",
   doljAnsokta: "on",
   baraMatchade: "on",
@@ -222,7 +223,7 @@ describe("/jobb axis inventory — an edge-log verdict per emitted query key", (
     // re-derive the union, then give the new key a verdict.
     expect(EMITTED.size).toBeGreaterThan(0);
     expect(JOBB_HREF_KEYS.size).toBe(23);
-    expect(PAGE_HREF_KEYS.size).toBe(23);
+    expect(PAGE_HREF_KEYS.size).toBe(24);
     expect(EMITTED.size).toBe(24);
     expect(keysJudged("must-not-reach-a-stored-log-post").length).toBeGreaterThan(0);
   });

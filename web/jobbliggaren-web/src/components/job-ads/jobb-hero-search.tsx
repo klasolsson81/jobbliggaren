@@ -20,18 +20,25 @@ import {
 } from "@/lib/dto/job-ads";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import {
+  BARA_MATCHADE_PARAM,
   buildJobbHref,
   DEFAULT_SORT_BY,
   DISTANS_ON_VALUE,
   DISTANS_PARAM,
+  DOLJ_ANSOKTA_PARAM,
   JUNIOR_ON_VALUE,
   JUNIOR_PARAM,
   LENS_AXES,
+  MATCHNING_OFF_VALUE,
+  MATCHNING_PARAM,
   normalizeParked,
   PARKED_DISTANS_PARAM,
   PARKED_PARAM,
+  RELATERADE_ON_VALUE,
+  RELATERADE_PARAM,
   sameParked,
   serializeJobbAxis,
+  STATUS_ON_VALUE,
   type JobbParkedState,
   type JobbUrlState,
 } from "@/lib/job-ads/search-params";
@@ -109,6 +116,12 @@ interface JobbHeroSearchProps {
   junior: boolean;
   matchGrades: ReadonlyArray<string>;
   employer: ReadonlyArray<string>;
+  // The view toggles set in the filter row. Required, so a caller cannot leave one out and
+  // have the next word switch it back.
+  matchningOff: boolean;
+  includeRelated: boolean;
+  hideApplied: boolean;
+  onlyMatched: boolean;
   sortBy: JobAdSortBy;
   pageSize?: string;
   /**
@@ -148,6 +161,10 @@ export function JobbHeroSearch({
   worktimeExtent,
   matchGrades,
   employer,
+  matchningOff,
+  includeRelated,
+  hideApplied,
+  onlyMatched,
   sortBy,
   pageSize,
   parked,
@@ -197,6 +214,10 @@ export function JobbHeroSearch({
       worktimeExtent: [...worktimeExtent],
       matchGrades: [...matchGrades],
       employer,
+      matchningOff,
+      includeRelated,
+      hideApplied,
+      onlyMatched,
       sortBy,
       pageSize,
       parked,
@@ -213,6 +234,10 @@ export function JobbHeroSearch({
       worktimeExtent,
       matchGrades,
       employer,
+      matchningOff,
+      includeRelated,
+      hideApplied,
+      onlyMatched,
       sortBy,
       pageSize,
       parked,
@@ -273,21 +298,30 @@ export function JobbHeroSearch({
   if (base !== prevBase) {
     const hitIndex = recentCommits.findIndex((s) => sameUrlState(base, s));
     const adoptViewState = (ownCommitsPending: boolean) => {
-      // sameUrlState ignores sort, page size and the set-aside chips (#2366), so they are
-      // taken from the base here. Otherwise an external sort change with unchanged filters
-      // would leave a stale sortBy in the delta base, and the next text commit would
-      // silently revert it; the same holds for a chip set aside in the chip panel.
+      // sameUrlState ignores sort, page size, the view toggles and the set-aside chips (#2366),
+      // so they are taken from the base here. Otherwise an external sort change with unchanged
+      // filters would leave a stale sortBy in the delta base, and the next text commit would
+      // silently revert it; the same holds for a toggle in the filter row and for a chip set
+      // aside in the chip panel.
       const adoptParked =
         !ownCommitsPending && !sameParked(lastCommitted.parked, base.parked);
       if (
         lastCommitted.sortBy !== base.sortBy ||
         lastCommitted.pageSize !== base.pageSize ||
+        lastCommitted.matchningOff !== base.matchningOff ||
+        lastCommitted.includeRelated !== base.includeRelated ||
+        lastCommitted.hideApplied !== base.hideApplied ||
+        lastCommitted.onlyMatched !== base.onlyMatched ||
         adoptParked
       )
         setLastCommitted({
           ...lastCommitted,
           sortBy: base.sortBy,
           pageSize: base.pageSize,
+          matchningOff: base.matchningOff,
+          includeRelated: base.includeRelated,
+          hideApplied: base.hideApplied,
+          onlyMatched: base.onlyMatched,
           ...(adoptParked ? { parked: base.parked } : {}),
         });
     };
@@ -629,6 +663,8 @@ export function JobbHeroSearch({
     .map(([name, values]) => [name, serializeJobbAxis(values)] as const)
     .filter(([, joined]) => joined.length > 0);
 
+  // The axes the backend can store. Not junior: a junior search is never stored (#2261), so
+  // counting it would only reserve an empty line.
   const hasSavableSearch =
     committedQ.length > 0 ||
     lastCommitted.occupationGroup.length > 0 ||
@@ -637,7 +673,8 @@ export function JobbHeroSearch({
     lastCommitted.municipality.length > 0 ||
     lastCommitted.remote ||
     lastCommitted.employmentType.length > 0 ||
-    lastCommitted.worktimeExtent.length > 0;
+    lastCommitted.worktimeExtent.length > 0 ||
+    (lastCommitted.employer ?? []).length > 0;
 
   // "Spara sökningen" shows when a savable search has not been committed with intent.
   // Clicking it stores the search on screen through the Server Action, with no navigation
@@ -811,6 +848,19 @@ export function JobbHeroSearch({
       {/* #2261 — the junior flag, for the same reason: a native GET would drop `?junior=on`. */}
       {lastCommitted.junior && (
         <input type="hidden" name={JUNIOR_PARAM} value={JUNIOR_ON_VALUE} />
+      )}
+      {/* The view toggles, flags as well: a native GET would switch them back. */}
+      {lastCommitted.matchningOff && (
+        <input type="hidden" name={MATCHNING_PARAM} value={MATCHNING_OFF_VALUE} />
+      )}
+      {lastCommitted.includeRelated && (
+        <input type="hidden" name={RELATERADE_PARAM} value={RELATERADE_ON_VALUE} />
+      )}
+      {lastCommitted.hideApplied && (
+        <input type="hidden" name={DOLJ_ANSOKTA_PARAM} value={STATUS_ON_VALUE} />
+      )}
+      {lastCommitted.onlyMatched && (
+        <input type="hidden" name={BARA_MATCHADE_PARAM} value={STATUS_ON_VALUE} />
       )}
       {sortBy !== DEFAULT_SORT_BY && (
         <input type="hidden" name="sortBy" value={sortBy} />

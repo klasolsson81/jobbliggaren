@@ -14,10 +14,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 {
     /// <summary>"Exempel AB - Montör": the two fields of a split header line, employer first.</summary>
     internal bool IsEmployerThenRole(string first, string second, string separator) =>
-        !CvLineShapes.NamesWorkplace(separator) && IsEmployerThenRole(first, second);
-
-    /// <summary>The first text is an employer and nothing else, and the second reads as a role.</summary>
-    internal bool IsEmployerThenRole(string first, string second) => IsEmployerAlone(first) && ReadsAsRole(second);
+        !CvLineShapes.NamesWorkplace(separator) && IsEmployerAlone(first) && ReadsAsRole(second);
 
     /// <summary>
     /// "Exempel AB" / "Montör", with the period on a line of its own below them or at the end of either.
@@ -70,7 +67,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
         && (IsPlace(rest) || lexicon.IsOrganisationUnit(rest));
 
     // One item, with no header separator and no preposition that joins a role to its workplace.
-    private bool NamesOneOrganisation(string field) =>
+    internal bool NamesOneOrganisation(string field) =>
         InlineSeparators.Split(field).Count(item => InlineSeparators.TrimGlue(item).Length > 0) == 1
         && !CvLineShapes.TryReadHeaderFields(field, out _, out _, out _)
         && (lexicon.IsSchool(field)
@@ -80,7 +77,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 
     // The first item is asked for a place, so "Göteborg, Receptionist" is no role and "Receptionist,
     // Göteborg" is one.
-    internal bool ReadsAsRole(string text) =>
+    private bool ReadsAsRole(string text) =>
         text.Length > 0
         && !DatePatterns.IsDateOnlyLine(text)
         && !lexicon.IsOrganisation(text)

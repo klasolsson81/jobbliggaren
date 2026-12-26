@@ -612,6 +612,8 @@ public static class DependencyInjection
         services.AddCvLexicon();
         // #2343: constructed here, so a missing or malformed place asset stops the host at start.
         services.AddSingleton(Resumes.Parsing.CvPlaceLexiconLoader.Load());
+        // #2574: loaded here for the same reason. The segmenter asks it which texts name an occupation.
+        _ = Taxonomy.OccupationTitles.EnsureLoaded();
         services.AddSingleton<
             Jobbliggaren.Application.Resumes.Abstractions.IResumeSegmenter,
             Resumes.Parsing.HeadingDrivenResumeSegmenter>();

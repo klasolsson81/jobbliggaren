@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// #2420: the shipped lexicon's v10 and v11 words that decide whether a header writes the employer or the school first, and the
+/// #2420, #2574: the shipped lexicon's v10 to v12 words that decide which side of a header is which, and the
 /// loader's refusals for a word that could never match.
 /// </summary>
 public class CvHeaderOrderWordsTests
@@ -65,6 +65,21 @@ public class CvHeaderOrderWordsTests
     public void IsSchool_ReadsAUniversityOrHogskolaByItsName(string item, bool expected) =>
         Lexicon.IsSchool(item).ShouldBe(expected);
 
+    [Theory]
+    [InlineData("Kandidatexamen", true)]
+    [InlineData("Kandidatexamen i historia", true)]
+    [InlineData("Naturvetenskapligt program", true)]
+    [InlineData("Ekonomi", false)]
+    [InlineData("Programmering 1", false)]
+    [InlineData("Kandidatexamen 180 hp", false)]
+    [InlineData("Kandidatexamen juni", false)]
+    [InlineData("Kandidatexamen Sommaren", false)]
+    [InlineData("Utbildning på heltid", false)]
+    [InlineData("Kandidatexamen (heltid)", false)]
+    [InlineData("", false)]
+    public void IsDegree_ReadsAWordThatNamesStudies_AndNothingBesideTheDegree(string field, bool expected) =>
+        Lexicon.IsDegree(field).ShouldBe(expected);
+
     [Fact]
     public void ShippedSchoolForms_AreNoOrganisationForms() =>
         Lexicon.IsOrganisation("Exempels universitet").ShouldBeFalse();
@@ -78,6 +93,7 @@ public class CvHeaderOrderWordsTests
         Lexicon.SchoolSuffixes.Count.ShouldBe(5);
         Lexicon.SchoolEndings.Count.ShouldBe(2);
         Lexicon.StudyEndings.Count.ShouldBe(13);
+        Lexicon.TermWords.Count.ShouldBe(34);
     }
 
     [Theory]

@@ -34,7 +34,8 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> UnitEndings,
     FrozenSet<string> SchoolSuffixes,
     FrozenSet<string> SchoolEndings,
-    FrozenSet<string> StudyEndings)
+    FrozenSet<string> StudyEndings,
+    FrozenSet<string> TermWords)
 {
     /// <summary>
     /// Is this line a CV-title BANNER ("Curriculum Vitae", "Meritförteckning", "- CV")? (#428, #898.)
@@ -143,6 +144,25 @@ internal sealed record CvParsingLexiconData(
                 && SchoolSuffixes.Contains(words[^1].ToLowerInvariant())
                 && !JoinsARoleToAWorkplace(item));
     }
+
+    /// <summary>
+    /// Does this field name a degree or a programme (#2574)? It does when a word in it names studies
+    /// ("Kandidatexamen i historia", "Naturvetenskapligt program"). A field with a digit in it ("Programmering
+    /// 180 hp"), a month, a season or a form of study ("Kandidatexamen juni") holds more than the degree.
+    /// </summary>
+    internal bool IsDegree(string field)
+    {
+        var words = BareWords(field);
+        return words.Any(word => EndsInAny(word, StudyEndings))
+            && !field.Any(char.IsDigit)
+            && !words.Any(word => TermWords.Contains(word.ToLowerInvariant()) || CvMonthNames.TryGetOrdinal(word, out _));
+    }
+
+    /// <summary>The words of a field without the punctuation around them: "(heltid)" is "heltid".</summary>
+    internal static string[] BareWords(string field) =>
+        [.. field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => word.Trim('(', ')', '[', ']', '.', ',', ';', '/', '"'))
+            .Where(word => word.Length > 0)];
 
     private static bool EndsInAny(string word, FrozenSet<string> endings) =>
         endings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
@@ -328,7 +348,8 @@ internal static partial class CvParsingLexiconLoader
             LoadFieldWords(file, "unitEndings", file.HeaderOrder?.UnitEndings, IsLowerCase),
             LoadFieldWords(file, "schoolForms.suffixes", file.SchoolForms?.Suffixes, IsLowerCase),
             LoadFieldWords(file, "schoolForms.endings", file.SchoolForms?.Endings, IsLowerCase),
-            LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase));
+            LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase),
+            LoadFieldWords(file, "schoolForms.termWords", file.SchoolForms?.TermWords, IsLowerCase));
     }
 
     /// <summary>
@@ -649,5 +670,6 @@ internal static partial class CvParsingLexiconLoader
     private sealed record HeaderOrderFile(
         string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings);
 
-    private sealed record SchoolFormsFile(string[]? Suffixes, string[]? Endings, string[]? StudyEndings);
+    private sealed record SchoolFormsFile(
+        string[]? Suffixes, string[]? Endings, string[]? StudyEndings, string[]? TermWords);
 }

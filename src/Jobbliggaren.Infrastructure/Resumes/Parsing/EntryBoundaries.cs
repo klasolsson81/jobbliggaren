@@ -147,14 +147,14 @@ internal static class EntryBoundaries
 
         if (!IsRangeRow(lines[f].Text))
         {
-            return IsDatedHeader(lines[f], excludedName, vocabulary) && HasOneReading(lines, f, -1, excludedName, vocabulary)
+            return IsDatedHeader(lines[f], excludedName) && HasOneReading(lines, f, -1, excludedName, vocabulary)
                 ? new Anchor(Layout.DatedHeader, f, f)
                 : null;
         }
 
         if (f == 0)
         {
-            return lines.Count > 1 && IsCompleteHeader(lines[1], excludedName, vocabulary)
+            return lines.Count > 1 && IsCompleteHeader(lines[1], excludedName)
                 ? new Anchor(Layout.PeriodFirst, 0, 0)
                 : null;
         }
@@ -162,15 +162,11 @@ internal static class EntryBoundaries
         if (EmployerAnchor(lines, f, -1, excludedName, vocabulary) is { } employer)
             return employer;
 
-        if (IsCompleteHeader(lines[f - 1], excludedName, vocabulary))
+        if (IsCompleteHeader(lines[f - 1], excludedName))
         {
-            if (HasOneReading(lines, f - 1, -1, excludedName, vocabulary))
-                return new Anchor(Layout.OneLineHeader, f - 1, f);
-
-            // "Montör" / "Exempel AB · Heltid" or "Butik Nord · Exempel AB": a dotted line below a line
-            // that can be its role is the lower line of a two-line header (#2574).
-            if (!vocabulary.Dotted.IsHeader(lines[f - 1].Text))
-                return null;
+            return HasOneReading(lines, f - 1, -1, excludedName, vocabulary)
+                ? new Anchor(Layout.OneLineHeader, f - 1, f)
+                : null;
         }
 
         return f == 2
@@ -184,8 +180,6 @@ internal static class EntryBoundaries
     // Where the entry whose date sits on line i starts, read in the run's layout — or null. In a run
     // whose header sits above its date, an employer line above the date is read first, whatever the
     // run's layout (#2353 rule B). In a period-first run the line above a date ends the entry before.
-    // In a run that opened with a one-line header, "Montör · Exempel AB" is one too, whatever stands
-    // above it (#2574). The run's first header has no such run to go by, so there the line above decides.
     private static Anchor? StartAt(
         IReadOnlyList<CvLine> lines, int i, Layout layout, int previousDateLine, string? excludedName,
         EntryVocabulary vocabulary)
@@ -199,21 +193,19 @@ internal static class EntryBoundaries
 
         return layout switch
         {
-            Layout.DatedHeader when IsDatedHeader(lines[i], excludedName, vocabulary)
-                && (HasOneReading(lines, i, previousDateLine, excludedName, vocabulary)
-                    || vocabulary.Dotted.IsRoleThenEmployer(lines[i].Text))
+            Layout.DatedHeader when IsDatedHeader(lines[i], excludedName)
+                && HasOneReading(lines, i, previousDateLine, excludedName, vocabulary)
                 => new Anchor(layout, i, i),
             Layout.PeriodFirst when IsRangeRow(lines[i].Text)
                 && i - previousDateLine >= 2
                 && i + 1 < lines.Count
-                && IsCompleteHeader(lines[i + 1], excludedName, vocabulary)
+                && IsCompleteHeader(lines[i + 1], excludedName)
                 && (i - 1 == previousDateLine + 1 || !CouldHeadTheRange(lines[i - 1], lines[i], excludedName))
                 => new Anchor(layout, i, i),
             Layout.OneLineHeader when IsRangeRow(lines[i].Text)
                 && i - 1 > previousDateLine
-                && IsCompleteHeader(lines[i - 1], excludedName, vocabulary)
-                && (HasOneReading(lines, i - 1, previousDateLine, excludedName, vocabulary)
-                    || vocabulary.Dotted.IsRoleThenEmployer(lines[i - 1].Text))
+                && IsCompleteHeader(lines[i - 1], excludedName)
+                && HasOneReading(lines, i - 1, previousDateLine, excludedName, vocabulary)
                 => new Anchor(layout, i - 1, i),
             // #2353 rule C: in a two-line run, "X, known place" is an organisation line too.
             Layout.TwoLineHeader when IsRangeRow(lines[i].Text)
@@ -294,15 +286,18 @@ internal static class EntryBoundaries
         return trimmed.Length > 0 && (DatePatterns.IsDateOnlyLine(trimmed) || EndsInRange(trimmed));
     }
 
-    /// <summary>"Role — Employer 2020 – 2023": a complete header that ends in its own date range. Without a
-    /// vocabulary no middle dot is read as a separator (#2574).</summary>
-    internal static bool IsDatedHeader(CvLine line, string? excludedName, EntryVocabulary? vocabulary = null)
+    /// <summary>The line states a period of its own: a date on a line of its own, or a line that ends in a
+    /// range. A list item never does, because under a job an item is a detail.</summary>
+    internal static bool CarriesItsOwnPeriod(string line) => !IsBulletLine(line) && IsDated(line);
+
+    /// <summary>"Role — Employer 2020 – 2023": a complete header that ends in its own date range.</summary>
+    internal static bool IsDatedHeader(CvLine line, string? excludedName)
     {
         var trimmed = line.Text.Trim();
         return DatePatterns.TryStripTrailingDateRange(trimmed, out var head)
             && head.Length > 0
             && IsHeaderShaped(ShapeText(line, head), excludedName)
-            && IsCompleteHeader(line, excludedName, vocabulary);
+            && IsCompleteHeader(line, excludedName);
     }
 
     // #2351 (senior-cto-advisor D5): a line the extractor joined from a layout wrap has the shape of
@@ -326,16 +321,12 @@ internal static class EntryBoundaries
             && (excludedName is null || !trimmed.Contains(excludedName, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Every caller asks for a line beside a period, which is what a dotted header needs (#2574).
-    private static bool IsCompleteHeader(CvLine line, string? excludedName, EntryVocabulary? vocabulary)
+    private static bool IsCompleteHeader(CvLine line, string? excludedName)
     {
         var trimmed = line.Text.Trim();
-        if (!IsHeaderShaped(line, excludedName))
-            return false;
-
-        return vocabulary?.Dotted.IsHeader(trimmed) == true
-            || (CvLineShapes.TryReadHeaderFields(trimmed, out _, out _, out var separator)
-                && (!char.IsLower(trimmed[0]) || CvLineShapes.ReadsLowercaseHeader(separator)));
+        return IsHeaderShaped(line, excludedName)
+            && CvLineShapes.TryReadHeaderFields(trimmed, out _, out _, out var separator)
+            && (!char.IsLower(trimmed[0]) || CvLineShapes.ReadsLowercaseHeader(separator));
     }
 
     private static bool SplitsIntoFields(string line) =>
@@ -588,7 +579,8 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// <summary>The headers that write the employer before the role, for the field reader (#2420).</summary>
     internal EmployerFirstHeader EmployerFirst => new(lexicon, places);
 
-    /// <summary>The headers that glue the role and the employer with a middle dot (#2574).</summary>
+    /// <summary>The headers that glue the role and the employer with a middle dot (#2574). No boundary rule
+    /// asks: the segmenter does, after it has read the section without them.</summary>
     internal DottedHeader Dotted => new(lexicon, places);
 
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);

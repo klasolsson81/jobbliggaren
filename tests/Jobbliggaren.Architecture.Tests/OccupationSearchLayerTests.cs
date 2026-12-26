@@ -74,13 +74,14 @@ public class OccupationSearchLayerTests
     }
 
     // The search and the CV proposal read the words the index resolved, with their refusals. A type that read
-    // the words itself would have to repeat both.
+    // the words itself would have to repeat both. OccupationTitles is the exception (#2574): it answers only
+    // whether a text names an occupation, never which one, so it has neither ids nor refusals to repeat.
     [Fact]
-    public void The_words_have_one_reader_the_shared_index_beside_what_loads_and_registers_them()
+    public void The_words_have_one_reader_the_shared_index_beside_what_loads_them_and_the_title_check()
     {
         OutermostTypesDependingOn(Types.InAssembly(Infrastructure), $"{TaxonomyNamespace}.OccupationWordsLoader")
             .Where(t => t != typeof(OccupationWordsLoader))
-            .ShouldBe([typeof(CvImportChainRegistration)]);
+            .ShouldBe([typeof(CvImportChainRegistration), typeof(OccupationTitles)], ignoreOrder: true);
 
         typeof(OccupationNameIndex).GetConstructors().ShouldHaveSingleItem()
             .GetParameters().Select(p => p.ParameterType).ShouldContain(typeof(OccupationWords));

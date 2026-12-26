@@ -378,26 +378,32 @@ It holds for education in the same way, and a university or a högskola is read 
 
 D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.
 
-## Amendment 2026-12-26 (#2574) — a middle dot is a header separator where a period stands beside the line
+## Amendment 2026-12-26 (#2574) — a middle dot between two known names is read as the dash, where the entry cannot be built without it
 
 Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · " is no header separator.** Every example is invented.
 
-**Why it is not one more row in the separator table.** The product's own export writes "Montör · Exempel AB", and so do many CVs. The same glyph also glues a list ("Excel · SAP") and a workplace to its town or its terms ("Exempel AB · Göteborg", "Exempel AB · Heltid"). Read as a plain separator it invented jobs out of lists and fused jobs whose employer line holds a dot, in CVs that are saved right today.
+**Why it is not one more row in the separator table.** The product's own export writes "Montör · Exempel AB", and so do many CVs. The same glyph also glues a list ("Excel · SAP") and a name to its terms or its town ("Montör · Heltid", "Exempel AB · Göteborg"). Read as a plain separator, or on the ground that nothing speaks against it, it invents jobs out of lists and replaces employers that are read right without it.
 
-**What is read** (`DottedHeader`). A line is split on its middle dot when all of this holds:
+**Which lines** (`DottedHeader`). A line with exactly one middle dot and no colon, where both sides are known:
 
-1. It holds exactly one middle dot, and no dash that splits it. The dash is read first, so "Montör - Exempel AB · Heltid" keeps its reading.
-2. A period stands beside it: at its end, on the line above or on the line below.
-3. Either the vocabularies decide both sides, one an organisation or a school and the other a role, or nothing speaks against it: neither side is a known place or a date, the line does not open in lower case, holds no colon ("Verktyg: Excel · SAP") and does not end like a sentence, the first side does not split by itself, and the line does not stand between a period and a header the vocabularies decide ("2020 – 2023" / "Heltid · Distans" / "Montör - Exempel AB"). "Montör, Exempel AB · Heltid" and "Montör på Exempel AB · Heltid" therefore read as before.
+1. One side is an organisation or a school by the forms of this ADR.
+2. The other is the name of an occupation (`OccupationTitles`: the whole text equals an occupation-name of the taxonomy snapshot, a head of one, or an occupation word). In an education it may instead be a degree or a programme: a word in it names studies, and it holds no digit, month, season, form of employment or study (`schoolForms.termWords`, lexicon version 12) and ends in no place.
+3. Neither side splits by itself on another separator.
 
-The order of the two fields is then read as for every other separator (`EmployerFirstHeader`).
+**When** (`ReadWithDots` in the segmenter). The section is read without the dot. An entry that can be built stays as it is, its lines and fields alike. Only where an entry cannot be built, and its run of lines holds such a line beside a date, is the section read once more with that dot written as " - ". There is therefore no reading that " - " does not have. The new reading is kept for a run only when all of this holds; otherwise the first one stands:
 
-**This moves entry boundaries, which #2420 did not.** Klas approved it on 2026-12-25. `EntryBoundaries` reads a dotted line as a complete header, with one exception: a dotted line below a line that can be its role is the lower line of a two-line header ("Montör" / "Exempel AB · Heltid" / period, or "Montör" / "Butik Nord · Exempel AB" / period). In a run that opened with a one-line header, "Montör · Exempel AB" is a header whatever stands above it. The field reader refuses a dotted line whose period has another header directly below it, because the dotted line is then the end of the entry above. A sentence there, or a line whose comma or preposition is followed by a lower-case word, is the entry's text and no header. Of two dotted lines the lower one is the header, unless the vocabularies decide the upper one and not the lower.
+- every entry that could be built before is still there, with the same lines and fields,
+- every new entry can be built and has one period, which is read,
+- a line read again is the header of its entry, its two sides are that entry's two fields, and no entry holds two of them.
 
-**What still reads wrong, and is known.** The first three read the same way with " - ".
+What is stored as text is the line as the user wrote it. No boundary rule knows the dot, and nothing here runs in a CV where every entry can be built or where no line holds such a dot.
 
-- **"Montör · Heltid" above a period gives "Heltid" as the employer.** No vocabulary holds the forms of employment.
-- **An employer no vocabulary knows, written first** ("Exempel Cars · Montör"), gives the two names swapped.
-- **A role with a spaced dash in it** ("Säljare - butik · Exempel AB") is split at the dash.
-- **Two items of a list directly above a period**, set off by a blank line ("C# · SQL" / "2020 – 2023"), read as a job.
-- **Not read, as before:** a line with two dots ("Montör · Exempel AB · Göteborg"), a dotted line with no period beside it, "Montör · Göteborg", a role with a comma beside an employer no vocabulary knows ("Test Analyst, QA · Exempel Cars"), and an education written as a dated list item with a dot.
+**What is saved.** A CV that was saved keeps every job and education it had, and may gain those that could not be built before. A CV that was held back, because none of its jobs or none of its educations could be built, is saved when a dotted one can. The entries that still cannot be built are then kept word for word in a free section, as ADR 0196 says for every CV. A CV can therefore be saved with one job read and the others as text.
+
+**Not read, as before.**
+
+- An employer or a school no vocabulary knows ("Montör · Exempel Cars", "Kandidatexamen · Exempelgymnasiet"), and a title the taxonomy does not hold. In a CV with no blank line between its jobs, one such header leaves the whole section as it was.
+- An employer with its town or unit behind a comma ("Montör · Exempel AB, Göteborg"). The comma splits the line, as before.
+- A line with two dots, and a dotted line with no date beside it.
+- A header with a bare year on the line below it. The year would be in no field.
+- A dotted header below a sentence with no blank line between them. The sentence is read as the title, as before.

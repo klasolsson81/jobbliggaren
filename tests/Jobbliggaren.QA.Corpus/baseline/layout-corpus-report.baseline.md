@@ -324,10 +324,10 @@ text is published in §2b, not here.
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 45 | `pdf-education-details` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 46 | `pdf-education-bulleted-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 47 | `pdf-single-column-middle-dot` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 48 | `docx-role-first-middle-dot` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 49 | `docx-role-first-middle-dot-no-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
-| 50 | `docx-company-first-middle-dot` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 47 | `pdf-single-column-middle-dot` | **Blocked** | 5 | 1 | — | — | 3 | 1 | — | IncompleteContent |
+| 48 | `docx-role-first-middle-dot` | **PromotedLossy** | 5 | 5 | 1 | 1 | 3 | 3 | 2 | — |
+| 49 | `docx-role-first-middle-dot-no-blanks` | **Blocked** | 5 | 1 | — | — | 3 | 1 | — | IncompleteContent |
+| 50 | `docx-company-first-middle-dot` | **PromotedLossy** | 5 | 5 | 1 | 1 | 3 | 3 | 2 | — |
 | 51 | `docx-dotted-tools-paragraph` | **PromotedFaithful** | 5 | 10 | 5 | 5 | 3 | 3 | 3 | — |
 
 ## 2b. Authored blocks and where the promoted CV holds them
@@ -398,10 +398,10 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | 8 | 7 | 1 | 0 | 0 | 0 |
 | 45 | `pdf-education-details` | 10 | 10 | 0 | 0 | 0 | 0 |
 | 46 | `pdf-education-bulleted-list` | 10 | 10 | 0 | 0 | 0 | 0 |
-| 47 | `pdf-single-column-middle-dot` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 48 | `docx-role-first-middle-dot` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 49 | `docx-role-first-middle-dot-no-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
-| 50 | `docx-company-first-middle-dot` | 8 | 5 | 3 | 0 | 0 | 0 |
+| 47 | `pdf-single-column-middle-dot` | 8 | — | — | — | — | — |
+| 48 | `docx-role-first-middle-dot` | 8 | 2 | 1 | 5 | 0 | 0 |
+| 49 | `docx-role-first-middle-dot-no-blanks` | 8 | — | — | — | — | — |
+| 50 | `docx-company-first-middle-dot` | 8 | 2 | 1 | 5 | 0 | 0 |
 | 51 | `docx-dotted-tools-paragraph` | 8 | 8 | 0 | 0 | 0 | 0 |
 
 One row per block that is not its own field on a promoted row.
@@ -442,9 +442,18 @@ One row per block that is not its own field on a promoted row.
 | `docx-irreducible-unattributed-experience` | UnattributedExperience | Frilansande systemutvecklare | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
 | `docx-undated-roleonly-entry-with-blanks` | UndatedRoleOnlyExperience | Frilansande fotograf | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Employment | Consid AB | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-middle-dot` | Employment | Volvo Cars | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-middle-dot` | Employment | Sigma IT | **InItsSectionNotAsItsField** | Experience | — | — |
-| `docx-company-first-middle-dot` | Education | Hvitfeldtska gymnasiet | **InItsSectionNotAsItsField** | Education | — | — |
+| `docx-role-first-middle-dot` | Employment | Klarna AB | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-role-first-middle-dot` | Employment | Volvo Cars | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-role-first-middle-dot` | Employment | Consid AB | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-role-first-middle-dot` | Employment | Sigma IT | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-role-first-middle-dot` | Education | Chalmers tekniska högskola | **InItsSectionNotAsItsField** | Education | — | — |
+| `docx-role-first-middle-dot` | Education | Hvitfeldtska gymnasiet | **DemotedToFreeSection** | UTBILDNING | yes | yes |
+| `docx-company-first-middle-dot` | Employment | Klarna AB | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-company-first-middle-dot` | Employment | Volvo Cars | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-company-first-middle-dot` | Employment | Consid AB | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-company-first-middle-dot` | Employment | Sigma IT | **DemotedToFreeSection** | ARBETSLIVSERFARENHET | yes | yes |
+| `docx-company-first-middle-dot` | Education | Chalmers tekniska högskola | **InItsSectionNotAsItsField** | Education | — | — |
+| `docx-company-first-middle-dot` | Education | Hvitfeldtska gymnasiet | **DemotedToFreeSection** | UTBILDNING | yes | yes |
 
 ## 3. Marker trace
 
@@ -845,38 +854,38 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `pdf-education-bulleted-list` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `pdf-education-bulleted-list` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `pdf-education-bulleted-list` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
-| `pdf-single-column-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-middle-dot` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Klarna AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-role-first-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
 | `docx-role-first-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-role-first-middle-dot` | Employment | Consid AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-role-first-middle-dot` | Employment | Sigma IT | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-role-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-role-first-middle-dot` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
-| `docx-role-first-middle-dot-no-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-middle-dot` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-middle-dot` | Employment | Volvo Cars | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-role-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Klarna AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-company-first-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
 | `docx-company-first-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-middle-dot` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-middle-dot` | Employment | Sigma IT | yes | yes | no | yes | — | **RetainedButOrphaned** |
-| `docx-company-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-company-first-middle-dot` | Employment | Consid AB | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-company-first-middle-dot` | Employment | Sigma IT | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
+| `docx-company-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | yes | — | **RetainedButOrphaned** |
 | `docx-company-first-middle-dot` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
-| `docx-company-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | yes | — | **RetainedButOrphaned** |
+| `docx-company-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | Custom | **AbsorbedIntoOtherSection** |
 | `docx-dotted-tools-paragraph` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
 | `docx-dotted-tools-paragraph` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
 | `docx-dotted-tools-paragraph` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
@@ -936,9 +945,9 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | yes | Extracted | 2150 | 49 | **0** | yes | En | 5 | null |
 | 45 | `pdf-education-details` | yes | Extracted | 1611 | 50 | **0** | yes | Sv | 5 | null |
 | 46 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
-| 47 | `pdf-single-column-middle-dot` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 5 | null |
+| 47 | `pdf-single-column-middle-dot` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 6 | null |
 | 48 | `docx-role-first-middle-dot` | yes | Extracted | 1543 | 62 | **14** | yes | Sv | 5 | null |
-| 49 | `docx-role-first-middle-dot-no-blanks` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 5 | null |
+| 49 | `docx-role-first-middle-dot-no-blanks` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 6 | null |
 | 50 | `docx-company-first-middle-dot` | yes | Extracted | 1543 | 62 | **14** | yes | Sv | 5 | null |
 | 51 | `docx-dotted-tools-paragraph` | yes | Extracted | 1306 | 67 | **19** | yes | Sv | 5 | null |
 
@@ -1140,9 +1149,9 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 45 | `pdf-education-details` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 46 | `pdf-education-bulleted-list` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 47 | `pdf-single-column-middle-dot` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 47 | `pdf-single-column-middle-dot` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
 | 48 | `docx-role-first-middle-dot` | passed | passed | passed | passed | passed | — | — | — | yes |
-| 49 | `docx-role-first-middle-dot-no-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 49 | `docx-role-first-middle-dot-no-blanks` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
 | 50 | `docx-company-first-middle-dot` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 51 | `docx-dotted-tools-paragraph` | passed | passed | passed | passed | passed | — | — | — | yes |
 
@@ -1200,9 +1209,9 @@ corpus measures. The value itself is never printed.
 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | Confident | no | no | none | no |
 | `pdf-education-details` | Confident | no | no | none | no |
 | `pdf-education-bulleted-list` | Confident | no | no | none | no |
-| `pdf-single-column-middle-dot` | Confident | no | no | none | no |
+| `pdf-single-column-middle-dot` | Confident | no | — | none | no |
 | `docx-role-first-middle-dot` | Confident | no | no | none | no |
-| `docx-role-first-middle-dot-no-blanks` | Confident | no | no | none | no |
+| `docx-role-first-middle-dot-no-blanks` | Confident | no | — | none | no |
 | `docx-company-first-middle-dot` | Confident | no | no | none | no |
 | `docx-dotted-tools-paragraph` | Confident | no | no | none | no |
 
@@ -1630,8 +1639,8 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 
 - `Contact: Confident — name extracted; email extracted; phone extracted`
 - `Profile: Confident — heading 'profil' matched; summary text present`
-- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
-- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 1 entries`
+- `Education: Confident — heading 'utbildning' matched; 1 entries`
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 
@@ -1648,8 +1657,8 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 
 - `Contact: Confident — name extracted; email extracted; phone extracted`
 - `Profile: Confident — heading 'profil' matched; summary text present`
-- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
-- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 1 entries`
+- `Education: Confident — heading 'utbildning' matched; 1 entries`
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 

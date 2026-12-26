@@ -17,23 +17,17 @@ internal static class CvLineShapes
 
     private static readonly SearchValues<char> Markers = SearchValues.Create(MarkerGlyphs);
 
-    private readonly record struct HeaderSeparator(
-        string Token, bool JoinsProse, bool NamesWorkplace = false, bool NeedsEvidence = false);
+    private readonly record struct HeaderSeparator(string Token, bool JoinsProse, bool NamesWorkplace = false);
 
     // Read in this order, not by position in the line, so "Role — Employer, City" splits on the dash.
     // A separator that also joins two prose clauses reads a header only when it starts upper-case.
-    // A middle dot also glues the items of a list ("Excel · SAP"), so a line is split on it only where
-    // DottedHeader finds evidence of a header (#2574). Every other reader passes it over.
     private const string CommaSeparator = ", ";
-    private const char MiddleDot = '·';
-    private const string DotSeparator = " · ";
 
     private static readonly HeaderSeparator[] TitleOrgSeparators =
     [
         new(" — ", JoinsProse: false),
         new(" – ", JoinsProse: false),
         new(" - ", JoinsProse: false),
-        new(DotSeparator, JoinsProse: false, NeedsEvidence: true),
         new(CommaSeparator, JoinsProse: true),
         new(" | ", JoinsProse: false),
         new(" @ ", JoinsProse: false, NamesWorkplace: true),
@@ -190,31 +184,12 @@ internal static class CvLineShapes
         return TrySplit(text, readsProseJoins: !EndsInClauseMark(text), out title, out organization, out separator);
     }
 
-    /// <summary>
-    /// The two sides of a line that holds one middle dot and no dash that splits it first (#2574). The
-    /// form alone does not say that the line is a header: <see cref="DottedHeader"/> asks for the evidence.
-    /// </summary>
-    internal static bool TryReadDottedFields(string line, out string first, out string second)
-    {
-        var text = DatePatterns.StripTrailingDate(line.Trim());
-        if (text.Count(c => c == MiddleDot) == 1
-            && TrySplit(text, readsProseJoins: false, out first, out second, out var separator, readsDot: true)
-            && separator == DotSeparator)
-        {
-            return true;
-        }
-
-        first = second = string.Empty;
-        return false;
-    }
-
     private static bool TrySplit(
-        string text, bool readsProseJoins, out string title, out string organization, out string separator,
-        bool readsDot = false)
+        string text, bool readsProseJoins, out string title, out string organization, out string separator)
     {
         foreach (var candidate in TitleOrgSeparators)
         {
-            if ((candidate.JoinsProse && !readsProseJoins) || (candidate.NeedsEvidence && !readsDot))
+            if (candidate.JoinsProse && !readsProseJoins)
                 continue;
 
             var index = text.IndexOf(candidate.Token, StringComparison.OrdinalIgnoreCase);

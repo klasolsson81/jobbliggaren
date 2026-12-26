@@ -1,113 +1,79 @@
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Taxonomy;
+
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// Which lines that glue two texts with a middle dot are an entry's header (#2574): "Montör · Exempel AB".
-/// The same dot glues the items of a list ("Excel · SAP") and a workplace to its town, so the dot is a
-/// header separator only with evidence: a period stands beside the line, and either the vocabularies
-/// say which side is the employer and which the role, or nothing says that a side is something else.
-/// A line without that evidence reads as if the dot were not there.
+/// Which lines that glue two texts with a middle dot name a role and its employer, or a degree and its
+/// school (#2574): "Montör · Exempel AB". The same dot glues the items of a list ("Excel · SAP") and a
+/// role to its terms ("Montör · Heltid"), so both sides need evidence of their own: one is an
+/// organisation or a school by its form, and the other is an occupation name, or in an education a
+/// degree. That nothing speaks against a side is no evidence. The segmenter asks only where an entry
+/// cannot be built without the dot.
 /// </summary>
 internal readonly struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
+    private const char MiddleDot = '·';
+    private const string Separator = " · ";
+    private const string Dash = " - ";
+
     private EmployerFirstHeader EmployerFirst => new(lexicon, places);
 
-    /// <summary>The line is a header split on its dot. The caller knows that a period stands beside it.</summary>
-    internal bool IsHeader(string line) => TryRead(line, out _, out _);
+    internal static bool HoldsADot(string line) => line.Contains(Separator, StringComparison.Ordinal);
 
-    /// <summary>"Montör · Exempel AB": the second side names an organisation and the first does not.</summary>
-    internal bool IsRoleThenEmployer(string line) =>
-        TryRead(line, out var first, out var second)
-        && lexicon.IsOrganisation(second)
-        && !lexicon.IsOrganisation(first);
+    /// <summary>The line with its middle dot written as the dash every header reader splits on.</summary>
+    internal static string WithDash(string line) => line.Replace(Separator, Dash, StringComparison.Ordinal);
 
-    /// <summary>
-    /// The two sides of an entry's header line, for the field reader. Refused where no period stands
-    /// beside the line, and where the line under the period is a header of its own: the dotted line is
-    /// then the end of the entry above.
-    /// </summary>
-    internal bool TryReadFields(IReadOnlyList<string> lines, int headerLine, out string first, out string second)
+    /// <summary>The two fields of a line both of whose sides are known, in either order. A date at the
+    /// line's end belongs to neither.</summary>
+    internal bool TryRead(string line, ParsedSectionKind kind, out string role, out string employer)
     {
-        first = second = string.Empty;
-        return PeriodStandsBeside(lines, headerLine)
-            && !IsHeaderUnderThePeriod(lines, headerLine)
-            && !IsHeaderUnderTheLine(lines, headerLine)
-            && TryRead(lines[headerLine], out first, out second);
-    }
-
-    private static bool PeriodStandsBeside(IReadOnlyList<string> lines, int headerLine)
-    {
-        var line = lines[headerLine].Trim();
-        return DatePatterns.StripTrailingDate(line).Length < line.Length
-            || (headerLine > 0 && DatePatterns.IsDateOnlyLine(lines[headerLine - 1]))
-            || (headerLine + 1 < lines.Count && DatePatterns.IsDateOnlyLine(lines[headerLine + 1]));
-    }
-
-    // A sentence under the period is the entry's text, and so is a line whose comma or preposition is
-    // followed by a lower-case word. Of two dotted lines the one the vocabularies decide is the header.
-    private bool IsHeaderUnderThePeriod(IReadOnlyList<string> lines, int headerLine)
-    {
-        if (headerLine + 2 >= lines.Count || !DatePatterns.IsDateOnlyLine(lines[headerLine + 1]))
+        role = employer = string.Empty;
+        if (!HoldsADot(line) || line.LastIndexOf(MiddleDot) != line.IndexOf(MiddleDot) || line.Contains(':', StringComparison.Ordinal))
             return false;
 
-        var below = lines[headerLine + 2];
-        if (EntryBoundaries.IsProseLine(below))
+        var text = DatePatterns.StripTrailingDate(CvLineShapes.WithoutLeadMarker(line.Trim()));
+        var at = text.IndexOf(Separator, StringComparison.Ordinal);
+        if (at <= 0)
             return false;
 
-        if (IsHeader(below))
-            return !IsDecided(lines[headerLine]) || IsDecided(below);
+        var first = text[..at].Trim();
+        var second = text[(at + Separator.Length)..].Trim();
+        if (SplitsByItself(first) || SplitsByItself(second))
+            return false;
 
-        return CvLineShapes.TryReadHeaderFields(below, out var first, out var second, out var separator)
-            && (CvLineShapes.ReadsLowercaseHeader(separator)
-                || AreRoleAndEmployer(first, second)
-                || char.IsUpper(second[0]));
+        if (EmployerFirst.NamesOneOrganisation(second) && IsRole(first, kind))
+            (role, employer) = (first, second);
+        else if (EmployerFirst.NamesOneOrganisation(first) && IsRole(second, kind))
+            (role, employer) = (second, first);
+
+        return role.Length > 0;
     }
 
-    // "2020 – 2023" / "Heltid · Distans" / "Montör - Exempel AB": the period stands first, and the
-    // vocabularies decide the line below the dotted one and not the dotted one.
-    private bool IsHeaderUnderTheLine(IReadOnlyList<string> lines, int headerLine)
+    // "Team Lead, Exempel AB" holds two fields of its own, so the dot beside it is not the one that
+    // separates the role from the employer.
+    private static bool SplitsByItself(string side) => CvLineShapes.TryReadHeaderFields(side, out _, out _, out _);
+
+    private bool IsRole(string side, ParsedSectionKind kind) =>
+        OccupationTitles.Contains(side) || (kind == ParsedSectionKind.Education && IsDegree(side));
+
+    // A bare year at the end of the line is taken out as its date, so "Kandidatexamen juni 2018" leaves the
+    // month behind, and lexicon.IsDegree refuses it.
+    private bool IsDegree(string side) =>
+        lexicon.IsDegree(side)
+        && !lexicon.IsOrganisation(side)
+        && !EndsInAPlace(side);
+
+    // "Kandidatexamen Upplands Väsby": the town may be more than one word, and may stand in parentheses.
+    private bool EndsInAPlace(string side)
     {
-        if (headerLine == 0 || headerLine + 1 >= lines.Count || !DatePatterns.IsDateOnlyLine(lines[headerLine - 1]))
-            return false;
+        var words = CvParsingLexiconData.BareWords(side);
+        for (var from = 0; from < words.Length; from++)
+        {
+            if (EmployerFirst.IsPlace(string.Join(' ', words[from..])))
+                return true;
+        }
 
-        var below = lines[headerLine + 1];
-        return !EntryBoundaries.IsProseLine(below)
-            && !IsDecided(lines[headerLine])
-            && (IsDecided(below)
-                || (CvLineShapes.TryReadHeaderFields(below, out var first, out var second, out _)
-                    && AreRoleAndEmployer(first, second)));
+        return false;
     }
-
-    private bool IsDecided(string line) =>
-        CvLineShapes.TryReadDottedFields(line, out var first, out var second) && AreRoleAndEmployer(first, second);
-
-    private bool TryRead(string line, out string first, out string second) =>
-        CvLineShapes.TryReadDottedFields(line, out first, out second)
-        && (AreRoleAndEmployer(first, second) || CouldBeRoleAndEmployer(first, second));
-
-    // The vocabularies decide both sides, in either order.
-    private bool AreRoleAndEmployer(string first, string second) =>
-        EmployerFirst.IsEmployerThenRole(first, second)
-        || (EmployerFirst.ReadsAsRole(first)
-            && !HoldsRoleAndWorkplace(first)
-            && (lexicon.IsOrganisation(second) || lexicon.IsSchool(second)));
-
-    // The vocabularies do not decide. A line that opens in lower case is a list, one with a colon is a
-    // labelled list and one that ends in a clause mark is a sentence. A place or a date is no field, and
-    // a first side that splits by itself ("Montör, Nordprov · Heltid") holds both fields already.
-    private bool CouldBeRoleAndEmployer(string first, string second) =>
-        !char.IsLower(first[0])
-        && !first.Contains(':', StringComparison.Ordinal)
-        && !second.Contains(':', StringComparison.Ordinal)
-        && !CvLineShapes.EndsInClauseMark(second)
-        && !CvLineShapes.TryReadHeaderFields(first, out _, out _, out _)
-        && IsNoPlaceOrDate(first)
-        && IsNoPlaceOrDate(second);
-
-    private bool IsNoPlaceOrDate(string field) =>
-        !EmployerFirst.IsPlace(field) && !DatePatterns.IsDateOnlyLine(field);
-
-    // "Montör på Nordprov". A comma says less: "Test Analyst, QA" is one role.
-    private static bool HoldsRoleAndWorkplace(string field) =>
-        CvLineShapes.TryReadHeaderFields(field, out _, out _, out var separator)
-        && !CvLineShapes.IsCommaSeparator(separator);
 }

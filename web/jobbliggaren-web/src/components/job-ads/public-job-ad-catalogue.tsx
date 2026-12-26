@@ -3,6 +3,7 @@ import { PublicCataloguePageFocus } from "@/components/job-ads/public-catalogue-
 import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { clearedHref, PublicJobAdFilters } from "@/components/job-ads/public-job-ad-filters";
 import { PublicJobAdList } from "@/components/job-ads/public-job-ad-list";
+import { PublicListAbout } from "@/components/job-ads/public-list-about";
 import type { PublicJobAdCataloguePage } from "@/lib/dto/public-job-ad-catalogue";
 import { formatNumber } from "@/lib/i18n/format";
 import { JUNIOR_IT_PATH } from "@/lib/job-ads/junior-it-params";
@@ -12,12 +13,13 @@ import { hasPublicFilter } from "@/lib/job-ads/public-list-query";
 const COUNT_ID = "catalogue-count";
 
 /**
- * One page of the public catalogue at `/lediga-jobb` (ADR 0176). The heading, the lede and the sentence that links to
- * the junior list carry no number and stay true at every tick, so they may be quoted in a search result. The filters
- * (#2394), the count line, the list and the pager sit in ONE `data-nosnippet` block: a quoted count or row goes stale
- * within minutes in a copy we cannot update, and a row can carry a sole trader's name (ADR 0166 W2, W4). Three states, as
- * on `/junior`: ads; no ad under a filter, where the form stays and a link clears it; and no ad at all, which is the empty
- * state alone, with no link, form, count line, list or pager (ADR 0190 D5).
+ * One page of the public catalogue at `/lediga-jobb` (ADR 0176). The heading, the lede, the sentence that links to the
+ * junior list and the passage after the list (#2486) carry no number and stay true at every tick, so they may be quoted
+ * in a search result or an AI answer. The filters (#2394), the count line, the list and the pager sit in ONE
+ * `data-nosnippet` block: a quoted count or row goes stale within minutes in a copy we cannot update, and a row can
+ * carry a sole trader's name (ADR 0166 W2, W4). Nothing else may stand outside it (`public-lists-quotable.test.tsx`).
+ * Three states, as on `/junior`: ads; no ad under a filter, where the form stays and a link clears it; and no ad at all,
+ * which is the empty state alone, with no link, form, count line, list, pager or passage (ADR 0190 D5).
  */
 export function PublicJobAdCatalogue({ page, query }: { page: PublicJobAdCataloguePage; query: PublicCatalogueQuery }) {
   const t = useTranslations("publicjob.catalogue");
@@ -97,6 +99,7 @@ export function PublicJobAdCatalogue({ page, query }: { page: PublicJobAdCatalog
                 </div>
               )}
             </div>
+            <PublicListAbout list="catalogue" />
           </>
         )}
       </div>

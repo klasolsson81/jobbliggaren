@@ -62,6 +62,10 @@
     "published": "Publicerad",
     "location": "Ort",
     "lastApplication": "Sista ansökningsdag",
+    "about": {
+      "title": "Hittar du inte det du söker?",
+      "body": "På Jobbliggaren finns lediga jobb i hela Sverige, inom allt från vård och skola till bygg, transport och IT. Du kan filtrera på ort och yrkesgrupp, och när du är inloggad även söka med egna ord."
+    },
     "empty": {
       "title": "Inga lediga jobb just nu",
       "body": "Försök igen om en stund."
@@ -91,6 +95,10 @@
     "lede": "Juniortjänster, traineeprogram och IT-jobb utan krav på erfarenhet.",
     "metaDescription": "Lediga juniora IT-jobb just nu, till exempel som junior systemutvecklare, utvecklare eller testare, traineeprogram och jobb utan krav på tidigare erfarenhet. Annonserna kommer från Platsbanken och listan uppdateras löpande.",
     "count": "{count, plural, one {ledigt jobb} other {lediga jobb}}",
+    "about": {
+      "title": "Så väljs jobben ut",
+      "body": "Jobbliggarens lista över juniora IT-jobb omfattar bland annat systemutveckling, test, support, drift och IT-säkerhet. En IT-annons utan krav på erfarenhet kommer med först när vi har bedömt att det är ett juniorjobb."
+    },
     "empty": {
       "title": "Inga juniora IT-jobb just nu",
       "body": "Titta in igen om några dagar."

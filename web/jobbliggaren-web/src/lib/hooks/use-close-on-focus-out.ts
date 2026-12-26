@@ -12,8 +12,9 @@ import { PORTALED_LAYER_SELECTOR } from "./use-dismissable";
  * focus stays where the user sent it.
  *
  * Focus that moves into a portaled layer the panel opened (an InfoDialog) stays inside the panel's
- * reach. A focusout with no next element (the focused node re-rendered away, or the window lost
- * focus) never closes it.
+ * reach. Focus that moves to an element around the panel has not left it either: a press on plain
+ * text in the panel gives the focus to the page's focusable `<main>`. A focusout with no next element
+ * (the focused node re-rendered away, or the window lost focus) never closes it.
  */
 export function useCloseOnFocusOut(
   open: boolean,
@@ -36,7 +37,7 @@ export function useCloseOnFocusOut(
     const onFocusOut = (e: FocusEvent) => {
       const next = e.relatedTarget;
       if (!(next instanceof Element)) return;
-      if (panel.contains(next) || next.closest(PORTALED_LAYER_SELECTOR)) return;
+      if (panel.contains(next) || next.contains(panel) || next.closest(PORTALED_LAYER_SELECTOR)) return;
       if (triggerRef.current?.contains(next) && (placement !== "sheet" || pressOnTrigger)) return;
       onClose();
     };

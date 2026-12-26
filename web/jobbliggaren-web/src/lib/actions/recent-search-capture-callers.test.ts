@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
  * `RecentSearchCaptureConsumerTests`. A search is stored only by the Server Action, and the action is called only by the
  * /jobb hero, the toolbar (a sort change) and the chip panel (a ×, Rensa; never a lens click, #2366) on a deliberate
  * search; the API helper is called only by the action. So no render, no filter
- * pick and no GET reaches the capture, which is what the privacy policy's "att bara bocka i ett filter räcker inte"
+ * pick and no GET reaches the capture, which is what the privacy policy's "Att bara skriva i sökrutan eller bocka i ett filter räcker inte"
  * rests on. `strict-cookie-bounce-render-writes.test.ts` cannot see this: it does not see a write awaited during render.
  */
 const SRC = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

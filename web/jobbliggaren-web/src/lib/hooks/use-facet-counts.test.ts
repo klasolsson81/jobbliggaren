@@ -90,3 +90,27 @@ describe("useFacetCounts — the view choices", () => {
     await waitFor(() => expect(result.current).toBeNull());
   });
 });
+
+// #2579 — a word half typed in the search field can make every row's number another search's.
+describe("useFacetCounts — while no one number is right for every row", () => {
+  it("asks for nothing, and forgets the answer it had", async () => {
+    vi.useFakeTimers();
+    const { result, rerender } = renderHook(
+      ({ exact }: { exact: boolean }) => useFacetCounts("Municipality", FILTER, true, exact),
+      { initialProps: { exact: true } },
+    );
+    await act(() => vi.advanceTimersByTimeAsync(FACET_COUNTS_DEBOUNCE_MS));
+    expect(result.current).toEqual({ AvNB_uwa_6n6: 9 });
+
+    rerender({ exact: false });
+    expect(result.current).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(FACET_COUNTS_DEBOUNCE_MS * 2));
+    expect(sent).toHaveLength(1);
+
+    rerender({ exact: true });
+    expect(result.current).toBeNull();
+    await act(() => vi.advanceTimersByTimeAsync(FACET_COUNTS_DEBOUNCE_MS));
+    expect(sent).toHaveLength(2);
+    expect(result.current).toEqual({ AvNB_uwa_6n6: 9 });
+  });
+});

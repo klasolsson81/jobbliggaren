@@ -78,7 +78,42 @@ describe("JobbKlass2Panel — Omfattning (radio single-select)", () => {
     const user = userEvent.setup();
     const { onWorktimeExtentChange } = setup();
     await user.click(screen.getByRole("radio", { name: "Heltid" }));
-    expect(onWorktimeExtentChange).toHaveBeenCalledWith(["6YE1_gAC_R2G"]);
+    expect(onWorktimeExtentChange).toHaveBeenCalledWith(["6YE1_gAC_R2G"], "Heltid");
+  });
+
+  // #2579 — a radio group is walked option by option, so an arrow key names the options it may be on its way to.
+  it("an arrow key chooses the next option, with the names of all, and moves the focus to it", async () => {
+    const user = userEvent.setup();
+    const { onWorktimeExtentChange } = setup();
+    screen.getByRole("radio", { name: "Alla" }).focus();
+    await user.keyboard("{ArrowDown}");
+    expect(onWorktimeExtentChange).toHaveBeenCalledWith(["947z_JGS_Uk2"], ["Deltid", "Heltid"]);
+    expect(screen.getByRole("radio", { name: "Deltid" })).toHaveFocus();
+  });
+
+  it.each([["click"], [" "], ["{Enter}"]])("%s chooses one option, by its own name", async (how) => {
+    const user = userEvent.setup();
+    const { onWorktimeExtentChange } = setup();
+    const deltid = screen.getByRole("radio", { name: "Deltid" });
+    if (how === "click") await user.click(deltid);
+    else {
+      deltid.focus();
+      await user.keyboard(how);
+    }
+    expect(onWorktimeExtentChange.mock.calls).toEqual([[["947z_JGS_Uk2"], "Deltid"]]);
+  });
+
+  // #2579 — a choice that changes nothing must not search a word half typed in the search field.
+  it.each([["click"], [" "], ["{Enter}"]])("the option already on answers %s with nothing", async (how) => {
+    const user = userEvent.setup();
+    const { onWorktimeExtentChange } = setup({ worktimeExtent: [] });
+    const all = screen.getByRole("radio", { name: "Alla" });
+    if (how === "click") await user.click(all);
+    else {
+      all.focus();
+      await user.keyboard(how);
+    }
+    expect(onWorktimeExtentChange).not.toHaveBeenCalled();
   });
 
   it("val av 'Alla' emitterar en TOM array (inget filter)", async () => {
@@ -122,10 +157,10 @@ describe("JobbKlass2Panel — Anställningsform (checkbox multi-select)", () => 
     await user.click(
       screen.getByRole("checkbox", { name: "Vanlig anställning" }),
     );
-    expect(onEmploymentTypeChange).toHaveBeenCalledWith([
-      "gro4_cWF_6D7",
-      "PFZr_Syz_cUq",
-    ]);
+    expect(onEmploymentTypeChange).toHaveBeenCalledWith(
+      ["gro4_cWF_6D7", "PFZr_Syz_cUq"],
+      "Vanlig anställning",
+    );
   });
 
   it("avkryssa en redan vald option tar bort den", async () => {
@@ -134,7 +169,7 @@ describe("JobbKlass2Panel — Anställningsform (checkbox multi-select)", () => 
       employmentType: ["gro4_cWF_6D7", "PFZr_Syz_cUq"],
     });
     await user.click(screen.getByRole("checkbox", { name: "Vikariat" }));
-    expect(onEmploymentTypeChange).toHaveBeenCalledWith(["PFZr_Syz_cUq"]);
+    expect(onEmploymentTypeChange).toHaveBeenCalledWith(["PFZr_Syz_cUq"], "Vikariat");
   });
 
   it("Rensa i Anställningsform-sektionen nollar alla val", async () => {

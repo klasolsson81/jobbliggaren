@@ -21,6 +21,9 @@ import type { JobbViewChoices } from "@/lib/job-ads/search-params";
  * konsumenten visar då inga counts; popovern förblir användbar
  * (counts är en hint, aldrig en förutsättning). `enabled=false` (stängd
  * popover) avbryter in-flight och behåller `null` — ingen bakgrunds-poll.
+ *
+ * `exact=false` (#2579): no one number is right for every row. Nothing is asked for or shown, and the last
+ * answer is forgotten, since it was for another search and must not come back when the numbers do.
  */
 export interface FacetCountsFilterState extends JobbViewChoices {
   // #2565 — the inherited view choices come from `jobbViewChoices`, as the list's do: a count is the ads the list shows.
@@ -47,8 +50,10 @@ export function useFacetCounts(
   dimension: FacetDimension,
   filter: FacetCountsFilterState,
   enabled: boolean,
+  exact = true,
 ): FacetCounts | null {
   const [counts, setCounts] = useState<FacetCounts | null>(null);
+  if (!exact && counts !== null) setCounts(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Stabil dependency-nyckel — listorna är nya referenser per render.
@@ -79,7 +84,7 @@ export function useFacetCounts(
   });
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !exact) {
       abortRef.current?.abort();
       // Behåll senaste counts under stängning (ingen flimmer-nollning);
       // nästa öppning re-fetchar via enabled-flippen.
@@ -138,7 +143,7 @@ export function useFacetCounts(
       clearTimeout(timer);
       abortRef.current?.abort();
     };
-  }, [dimension, filterKey, enabled]);
+  }, [dimension, filterKey, enabled, exact]);
 
   return counts;
 }

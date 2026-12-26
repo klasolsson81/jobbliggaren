@@ -5,6 +5,7 @@ import { useFormatter, useTranslations } from "next-intl";
 import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatNumber } from "@/lib/i18n/format";
 import { useFocusAfterCommit } from "@/lib/hooks/use-focus-after-commit";
+import type { Choice } from "@/lib/job-ads/tokenize";
 import { PopoverShell } from "@/components/popover/popover-shell";
 
 /**
@@ -90,8 +91,11 @@ interface JobbFilterPopoverBaseProps {
   open: boolean;
   /** conceptId-lista för ITEM-axeln (occupationGroup eller municipality). */
   selected: ReadonlyArray<string>;
-  /** Live-commit: emitterar hela nästa conceptId-listan (item-axeln). */
-  onChange: (next: string[]) => void;
+  /**
+   * Live-commit: emitterar hela nästa conceptId-listan (item-axeln). `choice` is the visible name of the row clicked, or
+   * for "Välj alla" the names of the group and all its rows; "Rensa" gives none (#2579).
+   */
+  onChange: (next: string[], choice?: Choice) => void;
   onClose: () => void;
   /** Återställ ALLA axlar denna picker äger (header-Rensa). */
   onClearAll: () => void;
@@ -472,7 +476,8 @@ export function JobbFilterPopover({
                     selected,
                     rightIds,
                     selectAllChecked,
-                    onChange,
+                    (next) =>
+                      onChange(next, activeGroup ? [activeGroup.label, ...rightItems.map((it) => it.label)] : undefined),
                   );
                 }
               }}
@@ -499,7 +504,7 @@ export function JobbFilterPopover({
                       activeGroup.conceptId,
                     );
                   } else {
-                    toggle(selected, it.conceptId, onChange);
+                    toggle(selected, it.conceptId, (next) => onChange(next, it.label));
                   }
                 }}
               />

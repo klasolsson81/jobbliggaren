@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { JobbPage } from "@/test/jobb-page";
 import { JobbHeroFilters } from "./jobb-hero-filters";
@@ -32,7 +32,8 @@ const taxonomy: TaxonomyTree = {
 
 function renderPage() {
   render(
-    <>
+    // AppShell's own `<main>` is focusable, so a press on plain text in a popover gives it the focus.
+    <main tabIndex={-1}>
       <JobbPage>
         <JobbHeroFilters taxonomy={taxonomy} hasStatedDesiredOccupation hasSeeker={false} />
       </JobbPage>
@@ -40,7 +41,7 @@ function renderPage() {
       <select aria-label="Sortera">
         <option>Senast publicerad</option>
       </select>
-    </>,
+    </main>,
   );
 }
 
@@ -55,6 +56,25 @@ describe("a /jobb filter popover closes when focus leaves it (#2212)", () => {
 
     expect(screen.queryByRole("dialog", { name: "Ort" })).toBeNull();
     expect(screen.getByRole("combobox", { name: "Sortera" })).toHaveFocus();
+  });
+
+  // Ort leaves the focus on its pill, and Yrke moves it into the panel: each has its own listener.
+  it.each([
+    ["Ort", "Distansjobb tas med oavsett vilka län eller kommuner du valt."],
+    ["Yrke", "Välj ett yrkesområde till vänster."],
+  ])("a press on plain text in %s leaves the popover open", async (name, text) => {
+    const user = userEvent.setup();
+    renderPage();
+    const pill = screen.getByRole("button", { name: new RegExp(`^${name}`) });
+    await user.click(pill);
+    const popover = screen.getByRole("dialog", { name });
+    if (name === "Ort") expect(pill).toHaveFocus();
+    else await waitFor(() => expect(within(popover).getByRole("searchbox", { name: "Sök yrke" })).toHaveFocus());
+
+    await user.click(within(popover).getByText(text));
+
+    expect(screen.getByRole("main")).toHaveFocus();
+    expect(screen.getByRole("dialog", { name })).toBeInTheDocument();
   });
 
   it("an InfoDialog opened from Matchning leaves the popover open under it", async () => {

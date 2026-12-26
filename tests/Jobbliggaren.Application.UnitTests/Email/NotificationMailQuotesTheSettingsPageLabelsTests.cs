@@ -14,13 +14,14 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
     private static readonly Regex Quoted = new("”(?<label>[^”]*)”", RegexOptions.CultureInvariant);
 
     // F-V9 (#2413): the keys of every label a mail quotes. The e-mail consent is named in the state form, unquoted
-    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report one per section.
+    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report its own and one per part.
     public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
         { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
         {
             "PeriodicReport",
             [
+                "reportMail.toggleLabel",
                 "backgroundMatch.summaryLabel", "backgroundMatch.goodInReportLabel",
                 "followedCompanyNotifications.toggleLabel",
                 "criterionAdMailConsent.toggleLabel",

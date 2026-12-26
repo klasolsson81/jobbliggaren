@@ -95,6 +95,30 @@ public sealed class GoodMatchesAreMailedOnlyAfterTheChoiceTests(WorkerTestFixtur
         GoodTitles(PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem()).ShouldBe(["Ny"]);
     }
 
+    // The report off is a pause: on again it takes with it what was stored meanwhile, up to the age every row has, and the
+    // choice of Good matches keeps its stamp.
+    [Fact]
+    public async Task MatchesStoredWhileTheReportWasOff_AreMailedWhenItIsOnAgain_ButNoneOlderThanFourteenDays()
+    {
+        var chosenAt = Now.AddDays(-30);
+        var (userId, email) = await SeekerAsync(chosenAt);
+        await ChangeAsync(userId, Now.AddDays(-20), (seeker, clock) => seeker.SetPeriodicReportMail(on: false, clock));
+        await MatchAsync(userId, "Bra, femton dagar", NotifiableMatchGrade.Good, Now.AddDays(-15));
+        await MatchAsync(userId, "Bra, tretton dagar", NotifiableMatchGrade.Good, Now.AddDays(-13));
+        await MatchAsync(userId, "Stark, femton dagar", NotifiableMatchGrade.Strong, Now.AddDays(-15));
+        await MatchAsync(userId, "Stark, tretton dagar", NotifiableMatchGrade.Strong, Now.AddDays(-13));
+        var sender = Substitute.For<IEmailSender>();
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(0);
+
+        await ChangeAsync(userId, Now, (seeker, clock) => seeker.SetPeriodicReportMail(on: true, clock));
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddMinutes(1), Ct)).ShouldBe(1);
+
+        var mail = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
+        GoodTitles(mail).ShouldBe(["Bra, tretton dagar"]);
+        mail.Matches!.Strong.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Stark, tretton dagar"]);
+        (await StatusesAsync(userId))["Bra, femton dagar"].ShouldBe(NotificationStatus.Pending);
+    }
+
     private static IEnumerable<string> GoodTitles(PeriodicReportEmail mail) =>
         mail.Matches.ShouldNotBeNull().Good.ShouldNotBeNull().Items.Select(item => item.JobTitle);
 

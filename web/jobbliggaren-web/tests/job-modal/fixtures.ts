@@ -74,6 +74,7 @@ export function profile(occupationStated: boolean) {
     goodMatchReportMailEnabled: false,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
+    periodicReportMailEnabled: true,
     juniorQuickLinkEnabled: true,
     createdAt: "2026-05-12T09:30:00+02:00",
     hasStatedDesiredOccupation: occupationStated,

@@ -316,6 +316,7 @@ public class JobSeekerNotificationMailConsentTests
                 break;
             case OtherControl.MatchSummaryMail:
                 seeker.SetMatchSummaryMail(on, clock);
+                seeker.SetPeriodicReportMail(on, clock);
                 break;
             case OtherControl.DigestCadence:
                 seeker.SetDigestCadence(on ? DigestCadence.Weekly : DigestCadence.Daily, clock).IsSuccess.ShouldBeTrue();

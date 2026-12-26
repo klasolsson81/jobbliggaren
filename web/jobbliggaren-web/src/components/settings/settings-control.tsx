@@ -76,6 +76,7 @@ export function WithdrawUnit({
   action,
   actionLabel,
   onWithdraw,
+  className,
 }: {
   write: ControlWrite<boolean>;
   unitRef: UnitRef;
@@ -86,10 +87,11 @@ export function WithdrawUnit({
   /** The button's name, which opens with `action` (2.5.3). */
   actionLabel: string;
   onWithdraw: () => void;
+  className: string;
 }) {
   const refused = write.outcome?.ok === false;
   return (
-    <div ref={unitRef} className="jp-settings-group jp-settings-control">
+    <div ref={unitRef} className={className}>
       <div className="jp-settings-withdraw">
         <p id={textId} className="jp-settings-withdraw__text">
           {keepHyphenatedWords(text)}

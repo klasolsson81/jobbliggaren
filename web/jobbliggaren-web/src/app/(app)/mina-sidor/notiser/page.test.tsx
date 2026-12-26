@@ -26,7 +26,9 @@ vi.mock("@/lib/actions/me", () => ({
   updateNotificationMailConsentAction: vi.fn(),
   updateNotificationConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
+  updatePeriodicReportMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
+  updateGoodMatchReportMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
   updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
@@ -40,16 +42,18 @@ vi.mock("next/navigation", () => ({
 const MAIL = "Få e-postnotiser";
 const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
-const SUMMARY = "Matchningar i rapporten";
-const GOOD = "Bra matchningar i rapporten";
-const FOLLOW = "Nya annonser via e-post";
-const CRITERION = "Branschbevakningar via e-post";
+const REPORT = "Rapporten";
+const STRONG = "Starka matchningar";
+const GOOD = "Bra matchningar";
+const FOLLOW = "Företag du följer";
+const CRITERION = "Branschbevakningar";
 
 interface Saved {
   mail?: boolean;
   match?: boolean;
   top?: boolean;
-  summary?: boolean;
+  report?: boolean;
+  strong?: boolean;
   good?: boolean;
   follow?: boolean;
   criterion?: boolean;
@@ -59,7 +63,8 @@ function profile({
   mail = false,
   match = false,
   top = true,
-  summary = true,
+  report = true,
+  strong = true,
   good = false,
   follow = false,
   criterion = false,
@@ -73,7 +78,8 @@ function profile({
     notificationMailConsentEnabled: mail,
     criterionAdMailConsentEnabled: criterion,
     topMatchMailEnabled: top,
-    matchSummaryMailEnabled: summary,
+    matchSummaryMailEnabled: strong,
+    periodicReportMailEnabled: report,
     goodMatchReportMailEnabled: good,
     juniorQuickLinkEnabled: true,
     createdAt: "2026-05-01T08:00:00Z",
@@ -129,13 +135,22 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", String(follow));
   });
 
-  // #1665: read from its own field, never from the summary beside it.
+  // #1665: read from its own field, never from the strong matches beside it.
   it.each([true, false])("shows the saved choice of good matches (%s) on its own switch", async (good) => {
-    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true, summary: !good, good }) });
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true, strong: !good, good }) });
     await renderPage();
 
     expect(screen.getByRole("switch", { name: GOOD })).toHaveAttribute("aria-checked", String(good));
-    expect(screen.getByRole("switch", { name: SUMMARY })).toHaveAttribute("aria-checked", String(!good));
+    expect(screen.getByRole("switch", { name: STRONG })).toHaveAttribute("aria-checked", String(!good));
+  });
+
+  it.each([true, false])("shows the saved report switch (%s), and its parts only while it is on", async (report) => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true, report }) });
+    await renderPage();
+
+    expect(screen.getByRole("switch", { name: REPORT })).toHaveAttribute("aria-checked", String(report));
+    expect(screen.queryByRole("switch", { name: STRONG }) !== null).toBe(report);
+    expect(screen.queryByRole("switch", { name: FOLLOW }) !== null).toBe(report);
   });
 
   // #1665: read from its own field, never from the followed-company consent beside it.
@@ -159,15 +174,15 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
   // Each switch shows its own saved value: a value read into the wrong switch would show a mail
   // as off while it is sent, or on while it is not.
   it.each([
-    [{ mail: true, match: true, top: true, summary: false }],
-    [{ mail: true, match: true, top: false, summary: true }],
-  ])("shows the saved e-mail, Toppmatch and summary values on their own switches (%o)", async (saved) => {
+    [{ mail: true, match: true, top: true, strong: false }],
+    [{ mail: true, match: true, top: false, strong: true }],
+  ])("shows the saved e-mail, Toppmatch and strong-match values on their own switches (%o)", async (saved) => {
     getMyProfile.mockResolvedValue({ kind: "ok", data: profile(saved) });
     await renderPage();
 
     expect(screen.getByRole("switch", { name: MAIL })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("switch", { name: TOP })).toHaveAttribute("aria-checked", String(saved.top));
-    expect(screen.getByRole("switch", { name: SUMMARY })).toHaveAttribute("aria-checked", String(saved.summary));
+    expect(screen.getByRole("switch", { name: STRONG })).toHaveAttribute("aria-checked", String(saved.strong));
   });
 
   // #2413: the e-mail consent's switch carries its bound text, from its one key, on and off.
@@ -194,7 +209,8 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
 
     // The menu beside the card links to Matchning; in the card only the e-mail consent's bound text names matching.
     const card = emailCard();
-    expect(screen.queryByRole("region", { name: "Matchningar" })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("switch", { name: TOP })).not.toBeInTheDocument();
+    expect(within(card).queryByRole("switch", { name: STRONG })).not.toBeInTheDocument();
     expect(within(card).queryAllByText(/matchning/i)).toEqual([
       within(card).getByText(svSettings.notificationMailConsent.toggleDescription),
     ]);
@@ -205,9 +221,7 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true }) });
     await renderPage();
 
-    const group = screen.getByRole("region", { name: "Matchningar" });
-    expect(emailCard()).toContainElement(group);
-    expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
+    expect(within(emailCard()).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
   });
 
   it("shows the e-mail consent off: every other switch hidden", async () => {

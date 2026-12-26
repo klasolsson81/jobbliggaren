@@ -288,6 +288,7 @@ export type NotificationSettings = {
   backgroundMatchNotificationsEnabled: boolean;
   topMatchMailEnabled: boolean;
   matchSummaryMailEnabled: boolean;
+  periodicReportMailEnabled: boolean;
   goodMatchReportMailEnabled: boolean;
   followedCompanyNotificationsEnabled: boolean;
   criterionAdMailConsentEnabled: boolean;
@@ -300,6 +301,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   backgroundMatchNotificationsEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
+  periodicReportMailEnabled: true,
   goodMatchReportMailEnabled: false,
   followedCompanyNotificationsEnabled: false,
   criterionAdMailConsentEnabled: false,
@@ -311,6 +313,7 @@ const SETTINGS_WRITES: Record<string, keyof NotificationSettings> = {
   "PUT /api/v1/me/background-match-notification-consent": "backgroundMatchNotificationsEnabled",
   "PUT /api/v1/me/top-match-mail": "topMatchMailEnabled",
   "PUT /api/v1/me/match-summary-mail": "matchSummaryMailEnabled",
+  "PUT /api/v1/me/periodic-report-mail": "periodicReportMailEnabled",
   "PUT /api/v1/me/good-match-report-mail": "goodMatchReportMailEnabled",
   "PUT /api/v1/me/followed-company-notification-consent": "followedCompanyNotificationsEnabled",
   "PUT /api/v1/me/criterion-ad-mail-consent": "criterionAdMailConsentEnabled",

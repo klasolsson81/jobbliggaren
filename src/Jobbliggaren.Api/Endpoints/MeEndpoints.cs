@@ -6,6 +6,7 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands.SetDigestCadence;
 using Jobbliggaren.Application.JobSeekers.Commands.SetJuniorQuickLink;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
+using Jobbliggaren.Application.JobSeekers.Commands.SetPeriodicReportMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateCriterionAdMailConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNotificationConsent;
@@ -150,6 +151,16 @@ public static class MeEndpoints
         // (user-owned mutation).
         group.MapPut("/top-match-mail", async (
             SetTopMatchMailCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+
+        group.MapPut("/periodic-report-mail", async (
+            SetPeriodicReportMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(command, ct);
             return result.IsSuccess

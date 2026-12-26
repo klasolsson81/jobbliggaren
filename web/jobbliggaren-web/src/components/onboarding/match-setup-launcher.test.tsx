@@ -42,8 +42,7 @@ const data: MatchSetupData = {
   persistedSkillGroups: [twinPair], persistedOccupationExperience: [],
   importCvHref: "/cv/importera", cvProposalSource: null, resumeStep: 1,
   persistedNotices: {
-    settings: { matchConsent: true, mailConsent: false, topMatchMail: true, summaryMail: false, cadence: "Daily" },
-    otherReportMail: false,
+    settings: { matchConsent: true, mailConsent: false, topMatchMail: true, reportMail: false, cadence: "Daily" },
   },
 };
 function latest(): RailProps { return railProps.mock.lastCall![0]; }

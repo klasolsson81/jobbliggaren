@@ -82,6 +82,9 @@ export const jobSeekerProfileSchema = z.object({
   // them → required keys.
   topMatchMailEnabled: z.boolean(),
   matchSummaryMailEnabled: z.boolean(),
+  // #1665: the whole periodic report, `true` = on (the default for every user). A pause like the two above. An API that
+  // does not know it yet sends no key, and it pauses nothing, so a missing key reads as on.
+  periodicReportMailEnabled: z.boolean().default(true),
   // ADR 0188 (#2265): whether the junior quick link shows in the /jobb hero, `true` = shown (the default for every
   // user). The backend always projects it → required key.
   juniorQuickLinkEnabled: z.boolean(),

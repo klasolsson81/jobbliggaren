@@ -13,9 +13,10 @@ const {
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
-  summaryApiMock,
+  strongApiMock,
   revalidatePathMock,
   goodApiMock,
+  reportApiMock,
 } = vi.hoisted(() => ({
   consentApiMock: vi.fn(),
   followConsentApiMock: vi.fn(),
@@ -23,8 +24,9 @@ const {
   cadenceApiMock: vi.fn(),
   mailApiMock: vi.fn(),
   topMatchApiMock: vi.fn(),
-  summaryApiMock: vi.fn(),
+  strongApiMock: vi.fn(),
   goodApiMock: vi.fn(),
+  reportApiMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }));
 
@@ -48,8 +50,9 @@ vi.mock("@/lib/api/me", () => ({
   updateDigestCadence: cadenceApiMock,
   updateNotificationMailConsent: mailApiMock,
   updateTopMatchMail: topMatchApiMock,
-  updateMatchSummaryMail: summaryApiMock,
+  updateMatchSummaryMail: strongApiMock,
   updateGoodMatchReportMail: goodApiMock,
+  updatePeriodicReportMail: reportApiMock,
 }));
 
 import {
@@ -60,6 +63,7 @@ import {
   updateMatchSummaryMailAction,
   updateNotificationConsentAction,
   updateNotificationMailConsentAction,
+  updatePeriodicReportMailAction,
   updateTopMatchMailAction,
 } from "./me";
 
@@ -75,8 +79,9 @@ const ALL_APIS = [
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
-  summaryApiMock,
+  strongApiMock,
   goodApiMock,
+  reportApiMock,
 ];
 
 beforeEach(() => {
@@ -86,7 +91,7 @@ beforeEach(() => {
   }
 });
 
-// #2413 and #1665: the e-mail and Branschbevakning mail consents, each in its own copy. ADR 0164 (#2107): the Toppmatch and summary switches, whose failures
+// #2413 and #1665: the e-mail and Branschbevakning mail consents, each in its own copy. ADR 0164 (#2107): the mail switches, whose failures
 // read as the background-match copy, which names no purpose. None of them reaches another consent's or the
 // cadence's write (security V3).
 describe.each([
@@ -103,8 +108,9 @@ describe.each([
     "settings.criterionAdMailConsent",
   ],
   ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
-  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock, "settings.backgroundMatch"],
+  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, strongApiMock, "settings.backgroundMatch"],
   ["updateGoodMatchReportMailAction", updateGoodMatchReportMailAction, goodApiMock, "settings.backgroundMatch"],
+  ["updatePeriodicReportMailAction", updatePeriodicReportMailAction, reportApiMock, "settings.backgroundMatch"],
 ])("%s", (_name, action, api, copy) => {
   it.each([true, false])(
     "forwards exactly {enabled: %s} through its own write alone and revalidates the page",

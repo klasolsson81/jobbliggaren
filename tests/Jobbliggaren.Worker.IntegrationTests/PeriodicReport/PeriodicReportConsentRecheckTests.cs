@@ -42,7 +42,8 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
     public enum MatchMailStop
     {
         MailConsentWithdrawn,
-        SummaryPaused,
+        StrongMatchesOff,
+        ReportOff,
     }
 
     private readonly WorkerTestFixture _fixture = fixture;
@@ -217,11 +218,13 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
     }
 
     // ADR 0164 (#2107), #2413 (T2) — the check before the claim is the mail gate, so a withdrawal of the e-mail consent or
-    // a pause of the summary committed after the recipients are read stops that user, while the match consent stays standing.
+    // a pause of the report or of the grade committed after the recipients are read stops that user, while the match consent stays standing.
     [Theory]
     [InlineData(MatchMailStop.MailConsentWithdrawn, NotifiableMatchGrade.Strong)]
     [InlineData(MatchMailStop.MailConsentWithdrawn, NotifiableMatchGrade.Good)]
-    [InlineData(MatchMailStop.SummaryPaused, NotifiableMatchGrade.Good)]
+    [InlineData(MatchMailStop.StrongMatchesOff, NotifiableMatchGrade.Strong)]
+    [InlineData(MatchMailStop.ReportOff, NotifiableMatchGrade.Strong)]
+    [InlineData(MatchMailStop.ReportOff, NotifiableMatchGrade.Good)]
     public async Task RunAsync_Matches_WhenAStopCommitsAfterTheRecipientsAreRead_ThatUserIsNeitherClaimedNorEmailed(
         MatchMailStop stop, NotifiableMatchGrade grade)
     {
@@ -234,10 +237,13 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
 
         var pair = new FirstOfThePair(a, b, other => StopMail(other.UserId, seeker =>
         {
+            var clock = new FixedClock(Now);
             if (stop == MatchMailStop.MailConsentWithdrawn)
-                seeker.UpdateNotificationMailConsent(enabled: false, new FixedClock(Now));
+                seeker.UpdateNotificationMailConsent(enabled: false, clock);
+            else if (stop == MatchMailStop.StrongMatchesOff)
+                seeker.SetMatchSummaryMail(on: false, clock);
             else
-                seeker.SetMatchSummaryMail(on: false, new FixedClock(Now));
+                seeker.SetPeriodicReportMail(on: false, clock);
         }));
         var emailSender = Substitute.For<IEmailSender>();
         emailSender.SendPeriodicReportEmailAsync(
@@ -259,10 +265,12 @@ public sealed class PeriodicReportConsentRecheckTests(WorkerTestFixture fixture)
         (await MatchStatusAsync(other.UserId, adId, ct)).ShouldBe(NotificationStatus.Pending);
 
         var stored = await ReadSeekerIgnoringTheQueryFilterAsync(other.UserId, ct);
-        (stop == MatchMailStop.MailConsentWithdrawn
-                ? stored.Preferences.NotificationMailConsentWithdrawnAt
-                : stored.Preferences.MatchSummaryMailOffAt)
-            .ShouldBe(Now);
+        (stop switch
+        {
+            MatchMailStop.MailConsentWithdrawn => stored.Preferences.NotificationMailConsentWithdrawnAt,
+            MatchMailStop.StrongMatchesOff => stored.Preferences.MatchSummaryMailOffAt,
+            _ => stored.Preferences.PeriodicReportMailOffAt,
+        }).ShouldBe(Now);
         stored.Preferences.BackgroundMatchNotificationsEnabled.ShouldBeTrue();
         stored.Preferences.NotificationConsentWithdrawnAt.ShouldBeNull();
     }

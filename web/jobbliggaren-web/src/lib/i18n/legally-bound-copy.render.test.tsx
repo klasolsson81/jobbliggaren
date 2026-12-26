@@ -24,7 +24,8 @@ function renderEmailCard(locale: "sv" | "en", messages: typeof sv, mailConsent: 
         initialMailConsentEnabled={mailConsent}
         matchConsent
         initialTopMatchEnabled
-        initialSummaryEnabled
+        initialReportEnabled
+        initialStrongInReportEnabled
         initialGoodInReportEnabled
         initialFollowEnabled
         initialCriterionEnabled

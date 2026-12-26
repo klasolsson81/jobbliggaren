@@ -24,7 +24,7 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
 /// claim, and once more directly before the mail is handed over. A section whose gate has closed is left out and the
-/// others still go. The Good matches have a gate of their own within the match section, read the same three times. The
+/// others still go. The match section has a gate per grade, Strong and Good, each read the same three times. The
 /// mail shares an envelope and a save between the purposes, never a consent.
 /// </para>
 /// </summary>
@@ -120,9 +120,10 @@ public sealed partial class PeriodicReportJob(
             .Where(js => weeklyIsDue || js.Preferences.DigestCadence == DigestCadence.Daily)
             .Select(js => js.UserId);
 
-        var matchDue = Due(NotificationMail.MatchSummary);
+        var strongDue = Due(NotificationMail.StrongMatchReport);
+        var goodDue = Due(NotificationMail.GoodMatchReport);
         var withMatches = (await _matches.UsersWithRows(now)
-                .Where(userId => matchDue.Contains(userId))
+                .Where(userId => strongDue.Contains(userId) || goodDue.Contains(userId))
                 .Distinct()
                 .ToListAsync(ct))
             .ToHashSet();
@@ -256,7 +257,7 @@ public sealed partial class PeriodicReportJob(
     /// </summary>
     private async Task<Gates> ReadGatesAsync(Guid userId, CancellationToken ct)
     {
-        var matches = NotificationMail.MatchSummary.Apply(db.JobSeekers);
+        var strongMatches = NotificationMail.StrongMatchReport.Apply(db.JobSeekers);
         var goodMatches = NotificationMail.GoodMatchReport.Apply(db.JobSeekers);
         var followed = NotificationMail.FollowedCompany.Apply(db.JobSeekers);
         var criteria = NotificationMail.CriterionAds.Apply(db.JobSeekers);
@@ -264,7 +265,7 @@ public sealed partial class PeriodicReportJob(
             .Where(js => js.UserId == userId)
             .Select(js => new
             {
-                Matches = matches.Any(open => open.UserId == js.UserId),
+                StrongMatches = strongMatches.Any(open => open.UserId == js.UserId),
                 GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.GoodMatchReportMailAt,
                 Followed = followed.Any(open => open.UserId == js.UserId),
@@ -275,7 +276,7 @@ public sealed partial class PeriodicReportJob(
         return read is null
             ? default
             : new Gates(
-                read.Matches,
+                read.StrongMatches,
                 read.GoodMatches ? read.GoodMatchReportMailAt : null,
                 read.Followed,
                 read.Criteria ? read.CriterionAdMailConsentAt : null);
@@ -306,7 +307,7 @@ public sealed partial class PeriodicReportJob(
     /// when the open Branschbevakning consent was given. Each is null when its gate is closed.
     /// </summary>
     private readonly record struct Gates(
-        bool Matches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
+        bool StrongMatches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
 
     private sealed record Recipient(
         Guid UserId, bool HasMatches, bool HasFollowed, bool HasCriteria, DateTimeOffset? LastReportAt);
@@ -321,7 +322,7 @@ public sealed partial class PeriodicReportJob(
         public bool IsEmpty => Matches is null && Followed is null && Criteria is null;
 
         public Sections Admitted(Gates gates) => new(
-            gates.Matches ? Matches?.Admitted(gates.GoodSince) : null,
+            Matches?.Admitted(gates.StrongMatches, gates.GoodSince),
             gates.Followed ? Followed : null,
             gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
 

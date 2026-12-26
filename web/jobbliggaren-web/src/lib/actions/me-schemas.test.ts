@@ -9,6 +9,7 @@ import {
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
   makeUpdateNotificationMailConsentSchema,
+  makeUpdatePeriodicReportMailSchema,
   makeUpdateTopMatchMailSchema,
 } from "./me-schemas";
 import svValidation from "../../../messages/sv/validation.json";
@@ -97,7 +98,8 @@ describe.each([
   ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
   ["good matches in the report", makeUpdateGoodMatchReportMailSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
-  ["summary mail", makeUpdateMatchSummaryMailSchema(t)],
+  ["strong matches in the report", makeUpdateMatchSummaryMailSchema(t)],
+  ["report mail", makeUpdatePeriodicReportMailSchema(t)],
 ])("the %s schema", (_name, schema) => {
   it("accepts {enabled} both ways", () => {
     expect(schema.safeParse({ enabled: true }).success).toBe(true);

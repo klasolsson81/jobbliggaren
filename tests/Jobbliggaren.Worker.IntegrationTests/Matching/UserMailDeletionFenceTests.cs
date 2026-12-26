@@ -6,6 +6,7 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Security;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
+using Jobbliggaren.Application.JobSeekers.Commands.SetPeriodicReportMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent;
@@ -158,13 +159,14 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
 
     // security-auditor V1 (ADR 0164, #2107; #2413 T2): the fence after the claim is each mail's gate, so a withdrawal of
     // the e-mail consent, or a pause of the mail's own type, committed after the claim stops the send. The follow mail
-    // has no type switch of its own. The change is the real command's handler, in its own context.
+    // is paused by the report's switch. The change is the real command's handler, in its own context.
     [Theory]
     [InlineData(MailArm.TopDirect, MailStop.MailConsentWithdrawn)]
     [InlineData(MailArm.TopDirect, MailStop.OwnMailTypePaused)]
     [InlineData(MailArm.ReportMatches, MailStop.MailConsentWithdrawn)]
     [InlineData(MailArm.ReportMatches, MailStop.OwnMailTypePaused)]
     [InlineData(MailArm.ReportFollowed, MailStop.MailConsentWithdrawn)]
+    [InlineData(MailArm.ReportFollowed, MailStop.OwnMailTypePaused)]
     public async Task RunAsync_ShouldLeaveTheClaimQueuedAndSendOnlyToLiveControl_WhenAStopCommitsAfterTheClaim(
         MailArm arm, MailStop stop)
     {
@@ -378,7 +380,9 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
                 .Handle(new SetTopMatchMailCommand(Enabled: false), ct),
             (MailStop.OwnMailTypePaused, MailArm.ReportMatches) => await new SetMatchSummaryMailCommandHandler(db, owner, clock)
                 .Handle(new SetMatchSummaryMailCommand(Enabled: false), ct),
-            _ => throw new ArgumentOutOfRangeException(nameof(stop), "The follow mail has no type switch."),
+            (MailStop.OwnMailTypePaused, MailArm.ReportFollowed) => await new SetPeriodicReportMailCommandHandler(db, owner, clock)
+                .Handle(new SetPeriodicReportMailCommand(Enabled: false), ct),
+            _ => throw new ArgumentOutOfRangeException(nameof(stop)),
         };
         handled.IsSuccess.ShouldBeTrue();
         await db.SaveChangesAsync(ct);
@@ -386,9 +390,12 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
         var stored = await db.JobSeekers.AsNoTracking().SingleAsync(value => value.UserId == scenario.Target.UserId, ct);
         var stamp = stop == MailStop.MailConsentWithdrawn
             ? stored.Preferences.NotificationMailConsentWithdrawnAt
-            : scenario.Arm == MailArm.TopDirect
-                ? stored.Preferences.TopMatchMailOffAt
-                : stored.Preferences.MatchSummaryMailOffAt;
+            : scenario.Arm switch
+            {
+                MailArm.TopDirect => stored.Preferences.TopMatchMailOffAt,
+                MailArm.ReportMatches => stored.Preferences.MatchSummaryMailOffAt,
+                _ => stored.Preferences.PeriodicReportMailOffAt,
+            };
         var consent = scenario.Arm == MailArm.ReportFollowed
             ? NotificationConsent.FollowedCompany
             : NotificationConsent.BackgroundMatch;

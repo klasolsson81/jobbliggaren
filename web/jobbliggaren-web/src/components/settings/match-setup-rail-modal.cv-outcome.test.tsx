@@ -54,7 +54,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateNotificationConsentAction: vi.fn(),
   updateNotificationMailConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
-  updateMatchSummaryMailAction: vi.fn(),
+  updatePeriodicReportMailAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
 }));
 vi.mock("@/lib/hooks/use-draft-match-count", () => ({
@@ -171,10 +171,9 @@ function renderModal(
           matchConsent: false,
           mailConsent: false,
           topMatchMail: true,
-          summaryMail: true,
+          reportMail: true,
           cadence: "Weekly",
         },
-        otherReportMail: false,
       }}
       onLeave={vi.fn()}
       {...overrides}

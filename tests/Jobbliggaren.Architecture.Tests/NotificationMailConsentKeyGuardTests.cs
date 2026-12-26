@@ -117,7 +117,7 @@ public sealed class NotificationMailConsentKeyGuardTests
     [Fact]
     public void Only_the_two_mail_jobs_use_a_mail_gate()
     {
-        FilesMatching(@"\bNotificationMail\.(TopMatch|MatchSummary|GoodMatchReport|FollowedCompany|CriterionAds)\b").ShouldBe(
+        FilesMatching(@"\bNotificationMail\.(TopMatch|StrongMatchReport|GoodMatchReport|FollowedCompany|CriterionAds)\b").ShouldBe(
             [
                 "Jobbliggaren.Application/Matching/Jobs/BackgroundMatching/TopMatchMailDispatcher.cs",
                 "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",

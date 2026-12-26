@@ -52,6 +52,7 @@ const baseProfile: JobSeekerProfileDto = {
   goodMatchReportMailEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
+  periodicReportMailEnabled: true,
   juniorQuickLinkEnabled: true,
   createdAt: "2026-05-11T10:00:00Z",
   hasStatedDesiredOccupation: false,

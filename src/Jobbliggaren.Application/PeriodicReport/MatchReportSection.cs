@@ -9,26 +9,29 @@ using Microsoft.EntityFrameworkCore;
 namespace Jobbliggaren.Application.PeriodicReport;
 
 /// <summary>
-/// The report's match section: the recipient's Pending Strong matches, and the Good ones when they have chosen to have
-/// them listed, one list per grade, and how many matches came besides (#1665, ADR 0211 D5). Top is mailed by
+/// The report's match section: the recipient's Pending Strong and Good matches, each grade only while its own gate is
+/// open, one list per grade, and how many matches came besides (#1665, ADR 0211 D5). Top is mailed by
 /// <c>TopMatchMailDispatcher</c>, the only claimer of Top rows.
 /// </summary>
 internal sealed class MatchReportSection(IAppDbContext db)
 {
     /// <summary>
-    /// The rows a report may list, and the only place that decides it. A Good match also needs its own gate open, and it
-    /// must have been stored after the recipient turned the choice on, so a late "on" never lists what was there before.
+    /// The rows a report may list, and the only place that decides it. Each grade needs its own gate open, and neither
+    /// waits for the other. A Good match must also have been stored after the recipient turned the choice on, so a late
+    /// "on" never lists what was there before.
     /// Only an Active ad qualifies, an allow-list, because an erased ad's row survives with a blanked title (#842). An ad
     /// whose last day was yesterday is still Active at midnight, until <c>ExpireJobAdsJob</c> runs, so the date is read
     /// as well.
     /// </summary>
     private IQueryable<ListableMatch> Listable(DateTimeOffset now)
     {
+        var strongOn = NotificationMail.StrongMatchReport.Apply(db.JobSeekers);
         var goodChosen = NotificationMail.GoodMatchReport.Apply(db.JobSeekers);
         return
             from match in db.UserJobAdMatches
             join ad in db.JobAds on match.JobAdId equals ad.Id
-            where (match.Grade == NotifiableMatchGrade.Strong
+            where ((match.Grade == NotifiableMatchGrade.Strong
+                    && strongOn.Any(seeker => seeker.UserId == match.UserId))
                    || (match.Grade == NotifiableMatchGrade.Good
                        && goodChosen.Any(seeker => seeker.UserId == match.UserId
                                                    && match.CreatedAt > seeker.Preferences.GoodMatchReportMailAt)))
@@ -41,7 +44,7 @@ internal sealed class MatchReportSection(IAppDbContext db)
 
     /// <summary>
     /// Users with a row a report may list. A superset of the users <see cref="ReadAsync"/> has rows for: the ads already
-    /// mailed are left out there. The caller applies the section's gate.
+    /// mailed are left out there. The caller applies the cadence.
     /// </summary>
     public IQueryable<Guid> UsersWithRows(DateTimeOffset now) => Listable(now).Select(row => row.Match.UserId);
 
@@ -158,18 +161,18 @@ internal sealed class MatchReportRows(
     public IReadOnlySet<JobAdId> AdIds { get; } = rows.Select(row => row.Match.JobAdId).ToHashSet();
 
     /// <summary>
-    /// The rows that may still go. When the choice of Good matches is off, or has been made anew since the rows were read,
-    /// the Good ones are left out and the Strong ones stay. Null when nothing is left.
+    /// The rows that may still go, grade by grade. A grade whose gate has closed is left out, and so are the Good ones
+    /// when that choice has been made anew since the rows were read. Null when nothing is left.
     /// </summary>
-    public MatchReportRows? Admitted(DateTimeOffset? openGoodSince)
+    public MatchReportRows? Admitted(bool strongIsOpen, DateTimeOffset? openGoodSince)
     {
-        if (openGoodSince is not null && openGoodSince == goodSince)
-            return this;
-
-        var strong = rows.Where(row => row.Match.Grade == NotifiableMatchGrade.Strong).ToList();
-        return strong.Count == rows.Count ? this
-            : strong.Count == 0 ? null
-            : new MatchReportRows(strong, goodSince, onThePage, others);
+        var goodIsOpen = openGoodSince is not null && openGoodSince == goodSince;
+        var admitted = rows
+            .Where(row => row.Match.Grade == NotifiableMatchGrade.Strong ? strongIsOpen : goodIsOpen)
+            .ToList();
+        return admitted.Count == rows.Count ? this
+            : admitted.Count == 0 ? null
+            : new MatchReportRows(admitted, goodSince, onThePage, others);
     }
 
     public MatchReportContent Compose()

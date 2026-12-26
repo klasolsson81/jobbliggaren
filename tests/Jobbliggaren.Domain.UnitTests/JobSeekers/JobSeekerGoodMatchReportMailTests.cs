@@ -170,6 +170,22 @@ public class JobSeekerGoodMatchReportMailTests
         prefs.GoodMatchReportMailWithdrawnAt.ShouldBe(Later(2).UtcNow);
     }
 
+    // The actor is an account that turned the matches in the report off while one switch covered them all.
+    [Fact]
+    public void GrantCoveringGoodMatches_WhenTheMatchesWereTurnedOffAndTheChoiceNeverMade_LeavesItOff()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
+        seeker.SetMatchSummaryMail(on: false, Later(2));
+        seeker.UpdateNotificationMailConsent(enabled: false, Later(3));
+
+        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(4)).ShouldBeFalse();
+
+        seeker.Preferences.NotificationMailConsentEnabled.ShouldBeTrue();
+        seeker.Preferences.GoodMatchReportMailEnabled.ShouldBeFalse();
+        seeker.Preferences.GoodMatchReportMailAt.ShouldBeNull();
+    }
+
     // The stamp moves, so what was stored while e-mail was off is not listed afterwards.
     [Fact]
     public void GrantCoveringGoodMatches_WhenTheChoiceStoodOnWhileEmailWasOff_StampsItAnew()
@@ -198,7 +214,12 @@ public class JobSeekerGoodMatchReportMailTests
 
         var turnedOn = seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(10));
 
-        turnedOn.ShouldBe(!mailWasOn && before != Lifecycle.Withdrawn);
+        turnedOn.ShouldBe(!mailWasOn && before switch
+        {
+            Lifecycle.NeverGranted => othersOn,
+            Lifecycle.Withdrawn => false,
+            _ => true,
+        }, "the matches in the report are among the others, and off they keep a choice never made off");
         var after = seeker.Preferences;
         after.NotificationMailConsentEnabled.ShouldBeTrue();
         var expected = prefsBefore with
@@ -225,6 +246,7 @@ public class JobSeekerGoodMatchReportMailTests
         seeker.UpdateNotificationMailConsent(on, clock);
         seeker.SetTopMatchMail(on, clock);
         seeker.SetMatchSummaryMail(on, clock);
+        seeker.SetPeriodicReportMail(on, clock);
         seeker.SetDigestCadence(on ? DigestCadence.Weekly : DigestCadence.Daily, clock).IsSuccess.ShouldBeTrue();
         seeker.SetNotificationFeed(on, clock);
         seeker.SetNotificationFeedMatches(on, clock);

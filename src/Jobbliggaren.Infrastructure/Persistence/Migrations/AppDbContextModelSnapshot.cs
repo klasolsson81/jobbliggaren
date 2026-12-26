@@ -2574,6 +2574,8 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationMailConsentWithdrawnAt");
 
+                            b1.Property<DateTimeOffset?>("PeriodicReportMailOffAt");
+
                             b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
 
                             b1.HasKey("JobSeekerId");

@@ -147,12 +147,13 @@ public class GetMyProfileQueryHandlerTests
     {
         TopMatchMail,
         MatchSummaryMail,
+        PeriodicReportMail,
     }
 
-    // ADR 0164 (#2107), #2413 — the e-mail consent projects its flag; the two mail-type switches project as on/off,
+    // ADR 0164 (#2107), #2413 — the e-mail consent projects its flag; the mail switches project as on/off,
     // derived from their pause stamps.
     [Fact]
-    public async Task Handle_WhenNothingWasEverSet_ProjectsNoMailConsentAndBothMailTypesOn()
+    public async Task Handle_WhenNothingWasEverSet_ProjectsNoMailConsentAndEveryMailSwitchOn()
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
@@ -166,12 +167,14 @@ public class GetMyProfileQueryHandlerTests
         result.NotificationMailConsentEnabled.ShouldBeFalse();
         result.TopMatchMailEnabled.ShouldBeTrue();
         result.MatchSummaryMailEnabled.ShouldBeTrue();
+        result.PeriodicReportMailEnabled.ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(MailSwitch.TopMatchMail)]
     [InlineData(MailSwitch.MatchSummaryMail)]
-    public async Task Handle_AfterAMailTypeIsTurnedOff_ProjectsThatTypeOffAndTheOtherAndTheConsentOn(MailSwitch turnedOff)
+    [InlineData(MailSwitch.PeriodicReportMail)]
+    public async Task Handle_AfterAMailSwitchIsTurnedOff_ProjectsThatOneOffAndTheOthersAndTheConsentOn(MailSwitch turnedOff)
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
@@ -186,6 +189,9 @@ public class GetMyProfileQueryHandlerTests
             case MailSwitch.MatchSummaryMail:
                 seeker.SetMatchSummaryMail(on: false, clock);
                 break;
+            case MailSwitch.PeriodicReportMail:
+                seeker.SetPeriodicReportMail(on: false, clock);
+                break;
         }
 
         db.JobSeekers.Add(seeker);
@@ -197,6 +203,7 @@ public class GetMyProfileQueryHandlerTests
         result.NotificationMailConsentEnabled.ShouldBeTrue();
         result.TopMatchMailEnabled.ShouldBe(turnedOff != MailSwitch.TopMatchMail);
         result.MatchSummaryMailEnabled.ShouldBe(turnedOff != MailSwitch.MatchSummaryMail);
+        result.PeriodicReportMailEnabled.ShouldBe(turnedOff != MailSwitch.PeriodicReportMail);
     }
 
     // The e-mail consent projects its own flag through grant, withdrawal and a second grant, whatever the match

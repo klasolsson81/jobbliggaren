@@ -65,13 +65,13 @@ public sealed class NotificationFeedSwitchKeyGuardTests
     public void Neither_gate_names_the_other_ones_keys()
     {
         var bellGate = Code(Domain + "NotificationFeedGate.cs");
-        Regex.IsMatch(bellGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|NotificationMailConsent\w*)\b").ShouldBeFalse();
+        Regex.IsMatch(bellGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|PeriodicReportMailOffAt|NotificationMailConsent\w*)\b").ShouldBeFalse();
         Regex.IsMatch(bellGate, @"\bNotificationConsent\.NotificationMail\b").ShouldBeFalse();
         Regex.IsMatch(bellGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeTrue("positive control: the gate names its own keys");
 
         var mailGate = Code(Domain + "NotificationMail.cs");
         Regex.IsMatch(mailGate, @"\bNotificationFeed\w*OffAt\b").ShouldBeFalse();
-        Regex.IsMatch(mailGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt)\b").ShouldBeTrue("positive control: the gate names its own keys");
+        Regex.IsMatch(mailGate, @"\b(TopMatchMailOffAt|MatchSummaryMailOffAt|PeriodicReportMailOffAt)\b").ShouldBeTrue("positive control: the gate names its own keys");
     }
 
     private static string Code(string relativePath)

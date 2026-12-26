@@ -74,6 +74,7 @@ function profile(hasStatedDesiredOccupation: boolean): ApiResult<JobSeekerProfil
       goodMatchReportMailEnabled: false,
       topMatchMailEnabled: true,
       matchSummaryMailEnabled: true,
+      periodicReportMailEnabled: true,
       juniorQuickLinkEnabled: true,
       createdAt: "2026-05-01T08:00:00Z",
       hasStatedDesiredOccupation,

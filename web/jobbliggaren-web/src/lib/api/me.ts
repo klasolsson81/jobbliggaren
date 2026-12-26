@@ -149,6 +149,15 @@ export function updateMatchSummaryMail(input: {
   });
 }
 
+/** #1665 — the periodic report on or off, whatever it contains. A pause: no consent or choice under it is written. */
+export function updatePeriodicReportMail(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/periodic-report-mail", {
+    enabled: input.enabled,
+  });
+}
+
 /**
  * ADR 0168 (#2130) — whether new matches reach the bell. A delivery choice, never a consent: the body
  * carries only `{ enabled }`. Turning it on first marks what arrived while it was off as read in the bell,

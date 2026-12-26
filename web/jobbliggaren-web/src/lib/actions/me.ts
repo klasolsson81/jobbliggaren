@@ -27,6 +27,7 @@ import {
   updateFollowedCompanyNotificationConsent,
   updateGoodMatchReportMail,
   updateMatchSummaryMail,
+  updatePeriodicReportMail,
   updateNotificationConsent,
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
@@ -54,7 +55,9 @@ import {
   makeUpdateTopMatchMailSchema,
   type UpdateTopMatchMailInput,
   makeUpdateMatchSummaryMailSchema,
+  makeUpdatePeriodicReportMailSchema,
   type UpdateMatchSummaryMailInput,
+  type UpdatePeriodicReportMailInput,
   makeUpdateNotificationFeedMatchesSchema,
   type UpdateNotificationFeedMatchesInput,
   makeUpdateNotificationFeedFollowedAdsSchema,
@@ -268,6 +271,21 @@ export async function updateMatchSummaryMailAction(
   }
 
   const result = await updateMatchSummaryMail({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+}
+
+/** #1665 — the periodic report on or off. Carries only `{ enabled }`. */
+export async function updatePeriodicReportMailAction(
+  input: UpdatePeriodicReportMailInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdatePeriodicReportMailSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+  }
+
+  const result = await updatePeriodicReportMail({ enabled: parsed.data.enabled });
   return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 

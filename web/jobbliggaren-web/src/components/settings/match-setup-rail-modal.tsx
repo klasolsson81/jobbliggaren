@@ -66,7 +66,7 @@ import {
 } from "@/lib/actions/match-preferences";
 import {
   updateDigestCadenceAction,
-  updateMatchSummaryMailAction,
+  updatePeriodicReportMailAction,
   updateNotificationConsentAction,
   updateNotificationMailConsentAction,
   updateTopMatchMailAction,
@@ -1288,7 +1288,6 @@ export function MatchSetupRailModal({
                   {step === STEP_MATCHNING_EPOST && (
                     <WelcomeNoticesStep
                       draft={draftNotices}
-                      otherReportMail={persistedNotices.otherReportMail}
                       onChange={setNotice}
                     />
                   )}
@@ -1530,8 +1529,8 @@ function sendNoticeWrite(write: NoticeWrite, mailConsentTextVersion: string): Pr
       return updateNotificationMailConsentAction({ enabled: write.value, textVersion: mailConsentTextVersion });
     case "topMatchMail":
       return updateTopMatchMailAction({ enabled: write.value });
-    case "summaryMail":
-      return updateMatchSummaryMailAction({ enabled: write.value });
+    case "reportMail":
+      return updatePeriodicReportMailAction({ enabled: write.value });
     case "cadence":
       return updateDigestCadenceAction({ cadence: write.value });
     default:

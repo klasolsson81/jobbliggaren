@@ -64,13 +64,14 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="JobSeeker.GrantNotificationMailConsentCoveringGoodMatches"/>.
 /// </para>
 /// <para>
-/// <b>ADR 0164 (#2107) — the mail-type pauses.</b> <see cref="TopMatchMailOffAt"/> and
-/// <see cref="MatchSummaryMailOffAt"/> pause one mail type each. They are delivery choices inside the consents above,
+/// <b>ADR 0164 (#2107, #1665) — the pauses.</b> <see cref="TopMatchMailOffAt"/> pauses the Toppmatch mail,
+/// <see cref="PeriodicReportMailOffAt"/> the whole periodic report, and <see cref="MatchSummaryMailOffAt"/> the Strong
+/// matches in it. They are delivery choices inside the consents above,
 /// never a consent or a withdrawal: a pause leaves every consent, the matching and the in-app surfaces untouched. Each
 /// is a stamp whose <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the
 /// CLR default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as off on
-/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/> and
-/// <see cref="JobSeeker.SetMatchSummaryMail"/>.
+/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/>,
+/// <see cref="JobSeeker.SetPeriodicReportMail"/> and <see cref="JobSeeker.SetMatchSummaryMail"/>.
 /// </para>
 /// <para>
 /// <b>ADR 0168 (#2130), ADR 0175 D8 (#1663) — what reaches the notification bell.</b>
@@ -123,6 +124,7 @@ public sealed record Preferences(
     DateTimeOffset? FollowedCompanyNotificationConsentWithdrawnAt = null,
     DateTimeOffset? TopMatchMailOffAt = null,
     DateTimeOffset? MatchSummaryMailOffAt = null,
+    DateTimeOffset? PeriodicReportMailOffAt = null,
     DateTimeOffset? NotificationFeedMatchesOffAt = null,
     DateTimeOffset? NotificationFeedFollowedAdsOffAt = null,
     DateTimeOffset? JuniorQuickLinkOffAt = null,

@@ -10,10 +10,7 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "matchesTitle": "Matchningar",
     "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>.",
-    "followTitle": "Företag du följer",
-    "criterionTitle": "Branschbevakningar",
     "withdraw": "Stäng av"
   },
   "notificationMailConsent": {
@@ -27,19 +24,25 @@
       "tooManyAttempts": "För många försök. Vänta en stund och försök igen."
     }
   },
+  "reportMail": {
+    "toggleLabel": "Rapporten",
+    "toggleDescription": "Nya annonser samlade i ett mejl. Du väljer vad som ska vara med och hur ofta det kommer. När rapporten är av skickas den inte, men dina val sparas.",
+    "guideDescription": "Nya annonser samlade i ett mejl. Vad som ska vara med väljer du under E-postnotiser på Mina sidor.",
+    "contentLabel": "Innehåll",
+    "contentMissing": "Välj minst en sak under Innehåll, annars skickas ingen rapport."
+  },
   "backgroundMatch": {
     "toggleLabel": "Bevaka nya annonser åt mig",
     "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.",
     "topMatchLabel": "Toppmatchningar via e-post",
     "topMatchDescription": "Direkt när en ny annons kommer in.",
-    "summaryLabel": "Matchningar i rapporten",
-    "summaryDescription": "Nya starka matchningar samlade i rapporten.",
-    "goodInReportLabel": "Bra matchningar i rapporten",
+    "summaryLabel": "Starka matchningar",
+    "goodInReportLabel": "Bra matchningar",
     "goodInReportDescription": "Nya bra matchningar i rapporten, med annonsens titel och arbetsgivarens namn. Slår du på det samtycker du till att vi mejlar dem till dig, och du får bara matchningar som vi sparar därefter. Du kan stänga av det när som helst.",
     "cadenceLabel": "Hur ofta",
     "cadenceDaily": "Dagligen",
     "cadenceWeekly": "Veckovis",
-    "cadenceHint": "{matching, select, on {Gäller rapporten, inte toppmatchningar.} other {Gäller rapporten.}} Finns det något nytt kommer den varje natt eller natten till måndag.",
+    "cadenceHint": "Finns det något nytt kommer den varje natt eller natten till måndag.",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
@@ -48,9 +51,10 @@
     }
   },
   "followedCompanyNotifications": {
-    "toggleLabel": "Nya annonser via e-post",
+    "toggleLabel": "Företag du följer",
     "toggleDescription": "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
     "mailOffLine": "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan e-postnotiser är av.",
+    "reportOffLine": "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan rapporten är av.",
     "withdrawLabel": "Stäng av mejl om företag du följer",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
@@ -60,9 +64,10 @@
     }
   },
   "criterionAdMailConsent": {
-    "toggleLabel": "Branschbevakningar via e-post",
+    "toggleLabel": "Branschbevakningar",
     "toggleDescription": "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
     "mailOffLine": "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.",
+    "reportOffLine": "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan rapporten är av.",
     "withdrawLabel": "Stäng av mejl om branschbevakningar",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",

@@ -331,15 +331,15 @@ public class EmailTemplatesPeriodicReportTests
         mail.HtmlBody.ShouldNotContain($"href=\"{BaseUrl}/foretag\"");
     }
 
-    // The footer as security-auditor signed it (#1665, T6): the switches of the sections in this mail and no other.
+    // The footer as security-auditor signed it (#1665, T6): the report's switch, and those of the parts in this mail and no other.
     [Theory]
-    [InlineData(true, true, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Nya annonser via e-post” för företag du följer")]
-    [InlineData(true, false, false, "e-postnotiser, bevakning av nya annonser och ”Matchningar i rapporten”")]
-    [InlineData(false, true, false, "e-postnotiser och ”Nya annonser via e-post” för företag du följer")]
-    [InlineData(true, true, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
-    [InlineData(true, false, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Branschbevakningar via e-post”")]
-    [InlineData(false, true, true, "e-postnotiser, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
-    [InlineData(false, false, true, "e-postnotiser och ”Branschbevakningar via e-post”")]
+    [InlineData(true, true, false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar” och ”Företag du följer”")]
+    [InlineData(true, false, false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser och ”Starka matchningar”")]
+    [InlineData(false, true, false, "e-postnotiser, ”Rapporten” och ”Företag du följer”")]
+    [InlineData(true, true, true, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar”, ”Företag du följer” och ”Branschbevakningar”")]
+    [InlineData(true, false, true, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar” och ”Branschbevakningar”")]
+    [InlineData(false, true, true, "e-postnotiser, ”Rapporten”, ”Företag du följer” och ”Branschbevakningar”")]
+    [InlineData(false, false, true, "e-postnotiser, ”Rapporten” och ”Branschbevakningar”")]
     public void PeriodicReport_TheReason_NamesTheSwitchesOfTheSectionsInThisMail(
         bool matches, bool follow, bool criteria, string switches)
     {
@@ -354,14 +354,14 @@ public class EmailTemplatesPeriodicReportTests
         mail.HtmlBody.ShouldContain($"href=\"{BaseUrl}/mina-sidor/notiser\"");
     }
 
-    // #1665: the switch of the Good matches is named right after the section's own, and only when the mail lists them.
+    // #1665: each grade's switch is named only when the mail lists that grade.
     [Theory]
-    [InlineData(false, false, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Bra matchningar i rapporten”")]
-    [InlineData(true, false, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Bra matchningar i rapporten”")]
-    [InlineData(true, true, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten” och ”Nya annonser via e-post” för företag du följer")]
-    [InlineData(false, false, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten” och ”Branschbevakningar via e-post”")]
-    [InlineData(true, true, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten”, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
-    public void PeriodicReport_WithGoodMatchesListed_TheReasonNamesTheirSwitchAfterTheSections(
+    [InlineData(false, false, false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser och ”Bra matchningar”")]
+    [InlineData(true, false, false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar” och ”Bra matchningar”")]
+    [InlineData(true, true, false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar”, ”Bra matchningar” och ”Företag du följer”")]
+    [InlineData(false, false, true, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Bra matchningar” och ”Branschbevakningar”")]
+    [InlineData(true, true, true, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Starka matchningar”, ”Bra matchningar”, ”Företag du följer” och ”Branschbevakningar”")]
+    public void PeriodicReport_WithGoodMatchesListed_TheReasonNamesTheSwitchOfEachGradeListed(
         bool strong, bool follow, bool criteria, string switches)
     {
         var mail = Render(
@@ -379,7 +379,7 @@ public class EmailTemplatesPeriodicReportTests
     public void PeriodicReport_GoodMatchesOnlyCounted_DoesNotNameTheirSwitch()
     {
         foreach (var part in Parts(Render(Matches(1) with { Others = new OtherMatchCounts(4, 0, 4) }, followed: null)))
-            part.ShouldNotContain("Bra matchningar i rapporten");
+            part.ShouldNotContain("”Bra matchningar”");
     }
 
     // The subject and the inbox preview may show on a lock screen.

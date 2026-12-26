@@ -160,6 +160,17 @@ export type UpdateMatchSummaryMailInput = z.infer<
   ReturnType<typeof makeUpdateMatchSummaryMailSchema>
 >;
 
+/** #1665 — `updatePeriodicReportMailAction`: the whole report alone. */
+export function makeUpdatePeriodicReportMailSchema(_t: ValidationTranslator) {
+  return z.strictObject({
+    enabled: z.boolean(),
+  });
+}
+
+export type UpdatePeriodicReportMailInput = z.infer<
+  ReturnType<typeof makeUpdatePeriodicReportMailSchema>
+>;
+
 /**
  * ADR 0087 D2 — `updateDigestCadenceAction`: the cadence the two consents share, carrying no
  * consent value. Binds against the `DigestCadence` mirror (wire values `Daily`/`Weekly`).

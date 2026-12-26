@@ -602,6 +602,7 @@ public partial class PeriodicReportJobTests
     [InlineData("never opted in")]
     [InlineData("matching withdrawn")]
     [InlineData("report paused")]
+    [InlineData("strong matches off")]
     [InlineData("e-mail never granted")]
     [InlineData("e-mail withdrawn")]
     public async Task RunAsync_AClosedMatchGate_SendsNothingAndLeavesTheRowPending(string why)
@@ -611,7 +612,8 @@ public partial class PeriodicReportJobTests
         await ChangeSeekerAsync(userId, seeker =>
         {
             if (why == "matching withdrawn") seeker.UpdateNotificationConsent(enabled: false, _clock);
-            if (why == "report paused") seeker.SetMatchSummaryMail(on: false, _clock);
+            if (why == "report paused") seeker.SetPeriodicReportMail(on: false, _clock);
+            if (why == "strong matches off") seeker.SetMatchSummaryMail(on: false, _clock);
             if (why == "e-mail withdrawn") seeker.UpdateNotificationMailConsent(enabled: false, _clock);
         });
 
@@ -619,6 +621,59 @@ public partial class PeriodicReportJobTests
 
         _sent.ShouldBeEmpty();
         (await StatusAsync(row)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // #1665: neither grade waits for the other, and the one that is off is not claimed.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_OneGradeOff_TheOtherIsStillListed_AndTheOffOneWaits(bool strongOn)
+    {
+        var userId = await SeekerAsync(good: true);
+        await ChangeSeekerAsync(userId, seeker =>
+        {
+            seeker.SetMatchSummaryMail(strongOn, _clock);
+            seeker.UpdateGoodMatchReportMail(!strongOn, _clock);
+        });
+        var strong = await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        (matches.Strong is not null).ShouldBe(strongOn);
+        (matches.Good is not null).ShouldBe(!strongOn);
+        (await StatusAsync(strong)).ShouldBe(strongOn ? NotificationStatus.Sent : NotificationStatus.Pending);
+        (await StatusAsync(good)).ShouldBe(strongOn ? NotificationStatus.Pending : NotificationStatus.Sent);
+    }
+
+    // #1665: one switch stops every section, before the follow section reads the CV for a mail that is not sent.
+    [Fact]
+    public async Task RunAsync_TheReportIsOff_SendsNoSection_AndBuildsNoProfile_AndSendsThemWhenItIsOnAgain()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, follow: true, good: true);
+        var strong = await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        var ad = await AdAsync("Följd");
+        var hit = await HitAsync(userId, ad, await WatchAsync(userId, OnlyMatched));
+        Profile(assessable: true, ad);
+        await ChangeSeekerAsync(userId, seeker => seeker.SetPeriodicReportMail(on: false, _clock));
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
+        await _profiles.DidNotReceive().BuildFullForUserIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        (await StatusAsync(strong)).ShouldBe(NotificationStatus.Pending);
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending);
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
+
+        await ChangeSeekerAsync(userId, seeker => seeker.SetPeriodicReportMail(on: true, _clock));
+        (await RunAsync()).ShouldBe(1);
+
+        var mail = _sent.ShouldHaveSingleItem().Mail;
+        mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
+        mail.Matches.Good.ShouldNotBeNull();
+        mail.FollowedCompanies.ShouldNotBeNull();
     }
 
     // The profile is built from the CV, and an answer that holds every ad back leaves no row that says so.
@@ -716,6 +771,23 @@ public partial class PeriodicReportJobTests
         _clock.UtcNow = MondayNight.AddDays(1);
         (await RunAsync()).ShouldBe(0);
         _sent.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task RunAsync_TheReportIsTurnedOffAfterTheClaim_SendsNothing_AndTheRowsAreNeverMailed()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, follow: true, good: true);
+        var strong = await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        var hit = await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
+        AfterTheClaimOf(userId, seeker => seeker.SetPeriodicReportMail(on: false, _clock));
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
+        (await StatusAsync(strong)).ShouldBe(NotificationStatus.Queued);
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Queued);
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Queued);
     }
 
     /// <summary>The address is read between the claim and the last gate read, so a change made there is one in that gap.</summary>

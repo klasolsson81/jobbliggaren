@@ -15,6 +15,7 @@ import {
   updateDigestCadence,
   updateFollowedCompanyNotificationConsent,
   updateMatchSummaryMail,
+  updatePeriodicReportMail,
   updateNotificationConsent,
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
@@ -169,6 +170,7 @@ describe.each([
   ["updateGoodMatchReportMail", updateGoodMatchReportMail, "/api/v1/me/good-match-report-mail"],
   ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
   ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
+  ["updatePeriodicReportMail", updatePeriodicReportMail, "/api/v1/me/periodic-report-mail"],
 ])("%s (ADR 0164, #2413)", (_name, update, path) => {
   it("utan session → unauthorized utan backend-rundtur", async () => {
     getSessionIdMock.mockResolvedValue(null);

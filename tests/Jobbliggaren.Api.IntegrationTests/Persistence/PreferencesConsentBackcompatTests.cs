@@ -88,8 +88,10 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
     ];
 
     // #1665 added the three keys of the Good matches in the report, so no writer before it emitted them.
+    // The keys migration AddGoodMatchReportMail added: the choice of Good matches, and the pause of the whole report.
     private static readonly string[] GoodMatchReportMailKeys =
     [
+        nameof(Preferences.PeriodicReportMailOffAt),
         nameof(Preferences.GoodMatchReportMailEnabled),
         nameof(Preferences.GoodMatchReportMailAt),
         nameof(Preferences.GoodMatchReportMailWithdrawnAt),
@@ -403,16 +405,17 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var mine = db.JobSeekers.Where(js => js.Id == seeker.Id);
-        (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every other consent");
+        (await NotificationMail.StrongMatchReport.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every other consent");
         (await NotificationMail.FollowedCompany.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every other consent");
         (await NotificationMail.CriterionAds.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
     }
 
     // #1665 - the actor is every row written before migration AddGoodMatchReportMail: its writer's Preferences had none of
-    // the choice's keys, which the current writer emits (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). With every
-    // consent granted, such a row has not chosen Good matches, in memory and in the gate's SQL.
+    // the choice's keys nor the report's pause, which the current writer emits
+    // (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). With every consent granted, such a row has not chosen Good
+    // matches and its report is on, in memory and in the gates' SQL.
     [Fact]
-    public async Task LegacyRow_WrittenBeforeAddGoodMatchReportMail_ReadsTheGoodMatchesOff()
+    public async Task LegacyRow_WrittenBeforeAddGoodMatchReportMail_ReadsTheGoodMatchesOff_AndTheReportOn()
     {
         var ct = TestContext.Current.CancellationToken;
         var seeker = await SeedSeekerAsync(ct);
@@ -433,13 +436,16 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         reloaded.Preferences.GoodMatchReportMailEnabled.ShouldBeFalse();
         reloaded.Preferences.GoodMatchReportMailAt.ShouldBeNull();
         reloaded.Preferences.GoodMatchReportMailWithdrawnAt.ShouldBeNull();
+        reloaded.Preferences.PeriodicReportMailOffAt.ShouldBeNull();
         JobSeekerProfileDto.FromDomain(reloaded).GoodMatchReportMailEnabled.ShouldBeFalse();
+        JobSeekerProfileDto.FromDomain(reloaded).PeriodicReportMailEnabled.ShouldBeTrue();
         NotificationMail.GoodMatchReport.IsSatisfiedBy(reloaded).ShouldBeFalse();
 
         using var scope = Factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var mine = db.JobSeekers.Where(js => js.Id == seeker.Id);
-        (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
+        (await NotificationMail.StrongMatchReport.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
+        (await NotificationMail.FollowedCompany.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
         (await NotificationMail.CriterionAds.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
         (await NotificationMail.GoodMatchReport.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
     }
@@ -498,7 +504,7 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         JobSeekerProfileDto.FromDomain(reloaded).NotificationMailConsentEnabled.ShouldBeFalse();
         NotificationConsent.NotificationMail.IsSatisfiedBy(reloaded).ShouldBeFalse();
         NotificationMail.TopMatch.IsSatisfiedBy(reloaded).ShouldBeFalse();
-        NotificationMail.MatchSummary.IsSatisfiedBy(reloaded).ShouldBeFalse();
+        NotificationMail.StrongMatchReport.IsSatisfiedBy(reloaded).ShouldBeFalse();
         NotificationMail.FollowedCompany.IsSatisfiedBy(reloaded).ShouldBeFalse();
 
         using var scope = Factory.Services.CreateScope();
@@ -509,7 +515,7 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         (await mine.Where(NotificationConsent.FollowedCompany.Criteria).AnyAsync(ct)).ShouldBe(followConsent);
         (await mine.Where(NotificationConsent.NotificationMail.Criteria).AnyAsync(ct)).ShouldBeFalse();
         (await NotificationMail.TopMatch.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
-        (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
+        (await NotificationMail.StrongMatchReport.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
         (await NotificationMail.FollowedCompany.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
     }
 

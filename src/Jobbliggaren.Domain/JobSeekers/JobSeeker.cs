@@ -246,14 +246,17 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
 
     /// <summary>
     /// #1665 — a grant of the e-mail consent under a text that says Good matches come in the report. A new grant then
-    /// also turns the Good matches on and stamps them now, so what was stored while e-mail was off is not listed. Two
+    /// also turns the Good matches on and stamps them now, so what was stored while e-mail was off is not listed. Three
     /// users are left as they are: one whose e-mail consent was already on, since that consent was given under a text that
-    /// did not say it, and one who has turned the Good matches off themself. Returns whether the Good matches were turned on.
+    /// did not say it, one who has turned the Good matches off themself, and one who has never chosen them but has turned
+    /// the matches in the report off, since that switch covered every match when they did. Returns whether the Good matches
+    /// were turned on.
     /// </summary>
     public bool GrantNotificationMailConsentCoveringGoodMatches(IDateTimeProvider clock)
     {
         var turnsGoodMatchesOn = !Preferences.NotificationMailConsentEnabled
-            && (Preferences.GoodMatchReportMailEnabled || Preferences.GoodMatchReportMailWithdrawnAt is null);
+            && (Preferences.GoodMatchReportMailEnabled
+                || (Preferences.GoodMatchReportMailWithdrawnAt is null && Preferences.MatchSummaryMailOffAt is null));
 
         var now = clock.UtcNow;
         WriteNotificationMailConsent(enabled: true, now);
@@ -298,7 +301,22 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// ADR 0164 (#2107) — turns the summary mail on or off, with <see cref="SetTopMatchMail"/>'s
+    /// #1665 — turns the whole periodic report on or off, with <see cref="SetTopMatchMail"/>'s semantics, on
+    /// <see cref="Preferences.PeriodicReportMailOffAt"/> only. What the report contains keeps its values: turning it on
+    /// again is no new choice of Good matches and no new consent, so none of those stamps moves.
+    /// </summary>
+    public void SetPeriodicReportMail(bool on, IDateTimeProvider clock)
+    {
+        var now = clock.UtcNow;
+        var offAt = PauseStamp(Preferences.PeriodicReportMailOffAt, on, now);
+        if (offAt == Preferences.PeriodicReportMailOffAt)
+            return;
+        Preferences = Preferences with { PeriodicReportMailOffAt = offAt };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// ADR 0164 (#2107) — turns the Strong matches in the report on or off, with <see cref="SetTopMatchMail"/>'s
     /// semantics, on <see cref="Preferences.MatchSummaryMailOffAt"/> only.
     /// </summary>
     public void SetMatchSummaryMail(bool on, IDateTimeProvider clock)

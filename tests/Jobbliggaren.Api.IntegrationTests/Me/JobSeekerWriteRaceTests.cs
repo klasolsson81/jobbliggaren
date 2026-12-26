@@ -33,6 +33,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
     private const string MailConsentPath = "/api/v1/me/notification-mail-consent";
     private const string CriterionConsentPath = "/api/v1/me/criterion-ad-mail-consent";
     private const string GoodMatchReportMailPath = "/api/v1/me/good-match-report-mail";
+    private const string PeriodicReportMailPath = "/api/v1/me/periodic-report-mail";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string FeedMatchesPath = "/api/v1/me/notification-feed/matches";
 
@@ -281,6 +282,57 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
             .ShouldBe(
                 ["JobSeeker.CriterionAdMailConsentUpdated", "JobSeeker.NotificationMailConsentUpdated"],
                 ignoreOrder: true);
+    }
+
+    // #1665 — with the report off its consents are withdrawn beside its switch, so both writes can be under way at once. The
+    // re-run lays only the pause over the withdrawal.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_criterion_ad_mail_withdrawal_committed_inside_a_report_switch_save_stands_and_the_switch_still_lands(
+        bool turnsTheReportOn)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(CriterionConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        if (turnsTheReportOn)
+        {
+            (await _client.PutAsJsonAsync(PeriodicReportMailPath, new { enabled = false }, ct))
+                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        }
+
+        var before = (await ReadSeekerAsync(userId, ct)).Preferences;
+        before.CriterionAdMailConsentEnabled.ShouldBeTrue();
+        (before.PeriodicReportMailOffAt is null).ShouldBe(!turnsTheReportOn);
+
+        HttpStatusCode? withdrawalStatus = null;
+        Preferences? rightAfterWithdrawal = null;
+        _factory.JobSeekerSaveRace.Arm(userId, times: 1, async raceCt =>
+        {
+            withdrawalStatus = (await _competitor.PutAsJsonAsync(CriterionConsentPath, new { enabled = false }, raceCt))
+                .StatusCode;
+            rightAfterWithdrawal = (await ReadSeekerAsync(userId, raceCt)).Preferences;
+        });
+        HttpResponseMessage switchSave;
+        try
+        {
+            switchSave = await _client.PutAsJsonAsync(PeriodicReportMailPath, new { enabled = turnsTheReportOn }, ct);
+        }
+        finally
+        {
+            _factory.JobSeekerSaveRace.Disarm();
+        }
+
+        _factory.JobSeekerSaveRace.Fired.ShouldBe(1);
+        withdrawalStatus.ShouldBe(HttpStatusCode.NoContent);
+        switchSave.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        rightAfterWithdrawal.ShouldNotBeNull();
+        rightAfterWithdrawal.CriterionAdMailConsentWithdrawnAt.ShouldNotBeNull();
+
+        var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
+        (stored.PeriodicReportMailOffAt is null).ShouldBe(turnsTheReportOn);
+        stored.ShouldBe(rightAfterWithdrawal with { PeriodicReportMailOffAt = stored.PeriodicReportMailOffAt });
     }
 
     // #1665 — a grant of e-mail that would turn the Good matches on is held while another write commits. The re-run decides

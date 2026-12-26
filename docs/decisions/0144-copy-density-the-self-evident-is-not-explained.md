@@ -717,3 +717,18 @@ and are pinned in `legally-bound-copy.test.ts`.
   **The text has a version**, `settings.notificationMailConsent.textVersion`, today "2", which both the page and the welcome guide send with the consent. A new string needs a new version and a look at what the server lets it cover:
   `MailConsentTextVersionTests` turns red when the string changes without it.
 - **Row 14, the report's paragraph:** `{lista}` names "”Bra matchningar i rapporten”" directly after "”Matchningar i rapporten”", only in a mail that lists Good matches.
+
+## Amendment 2026-12-26 (b) — #1665: the report's switch, shorter labels, and row 14 after it
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (b). The strings were signed by `security-auditor` on 2026-12-26. Under the switch "Rapporten" the parts no longer say which mail they are in.
+
+- **Labels.** Row 8: sv "Företag du följer", en "Companies you follow". Row 22: sv "Branschbevakningar", en "Industry watches". Row 23: sv "Bra matchningar", en "Good matches". The Strong matches' switch, which is no consent:
+  sv "Starka matchningar", en "Strong matches". The consents' own texts are unchanged, and each still says what is mailed.
+- **The report's switch**, `settings.reportMail.toggleDescription`, is no consent: sv "Nya annonser samlade i ett mejl. Du väljer vad som ska vara med och hur ofta det kommer. När rapporten är av skickas den inte, men dina val sparas."
+- **The welcome guide's text for the same switch**, `.guideDescription`, since the contents are not chosen there: sv "Nya annonser samlade i ett mejl. Vad som ska vara med väljer du under E-postnotiser på Mina sidor."
+- **With every choice under "Innehåll" off**, `.contentMissing` stands in place of the line about when the report comes: sv "Välj minst en sak under Innehåll, annars skickas ingen rapport."
+- **Rows 8 and 22 while the report is off**, `.reportOffLine`, beside `.mailOffLine`:
+  - Row 8: sv "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan rapporten är av.", en "You have said yes to emails about new ads from companies you follow. They are not sent while the report is off."
+  - Row 22: sv "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan rapporten är av.", en "You have said yes to emails about new ads from your industry watches. They are not sent while the report is off."
+- **Row 14, the report's paragraph:** `{lista}` starts with "e-postnotiser" and "”Rapporten”", and then names, in this order and only for what the mail lists: "bevakning av nya annonser", "”Starka matchningar”", "”Bra matchningar”",
+  "”Företag du följer”", "”Branschbevakningar”".

@@ -33,7 +33,7 @@ const { calls, prefsMock, noticeMocks, countMock } = vi.hoisted(() => {
       updateNotificationConsentAction: logged("matching"),
       updateNotificationMailConsentAction: logged("mail"),
       updateTopMatchMailAction: logged("topMatch"),
-      updateMatchSummaryMailAction: logged("summary"),
+      updatePeriodicReportMailAction: logged("report"),
       updateDigestCadenceAction: logged("cadence"),
     },
     countMock: vi.fn(),
@@ -71,7 +71,7 @@ const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
 const SAVE_FAILED = "Ändringen kunde inte sparas. Försök igen.";
 const NETWORK = "Kunde inte nå servern. Kontrollera din nätverksanslutning.";
 const CADENCE_HINT =
-  "Gäller rapporten, inte toppmatchningar. Finns det något nytt kommer den varje natt eller natten till måndag.";
+  "Finns det något nytt kommer den varje natt eller natten till måndag.";
 
 type Profile = Parameters<typeof persistedNoticesFromProfile>[0];
 
@@ -83,10 +83,8 @@ const NEW_USER: Profile = {
   backgroundMatchNotificationsEnabled: false,
   notificationMailConsentEnabled: false,
   topMatchMailEnabled: true,
-  matchSummaryMailEnabled: true,
+  periodicReportMailEnabled: true,
   digestCadence: "Weekly",
-  followedCompanyNotificationsEnabled: false,
-  criterionAdMailConsentEnabled: false,
 };
 const M_ON: Partial<Profile> = { backgroundMatchNotificationsEnabled: true };
 const E_ON: Partial<Profile> = { notificationMailConsentEnabled: true };
@@ -139,7 +137,7 @@ function railItem(label: string): HTMLElement {
 const matchingSwitch = () => screen.getByRole("switch", { name: "Bevaka nya annonser åt mig" });
 const mailSwitch = () => screen.getByRole("switch", { name: "Få e-postnotiser" });
 const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar via e-post" });
-const summarySwitch = () => screen.getByRole("switch", { name: "Matchningar i rapporten" });
+const reportSwitch = () => screen.getByRole("switch", { name: "Rapporten" });
 const cadenceGroup = () => screen.queryByRole("radiogroup", { name: "Hur ofta" });
 const daily = () => within(cadenceGroup()!).getByRole("radio", { name: "Dagligen" });
 const saveButton = () => screen.getByRole("button", { name: /^(Spara dina val|Sparar…)$/ });
@@ -238,7 +236,7 @@ describe("Bevakning och e-post — the step", () => {
 
       await user.click(other());
       expect(isOn(topSwitch())).toBe(true);
-      expect(isOn(summarySwitch())).toBe(true);
+      expect(isOn(reportSwitch())).toBe(true);
       expect(cadenceGroup()).toBeInTheDocument();
 
       await user.click(pressed());
@@ -263,31 +261,32 @@ describe("Bevakning och e-post — the step", () => {
     expect(mailSwitch()).toHaveAccessibleDescription(ROW_21_SV);
   });
 
-  it("hides the cadence while the summary is off", async () => {
+  it("hides the cadence while the report is off", async () => {
     const user = userEvent.setup();
     renderModal(BOTH_ON);
-    await choose(user, summarySwitch);
+    await choose(user, reportSwitch);
     expect(cadenceGroup()).toBeNull();
-    expect(summarySwitch()).toHaveFocus();
+    expect(reportSwitch()).toHaveFocus();
   });
 
-  it("says the cadence also paces the followed companies' mail only when that mail is on", async () => {
+  it("says that the report's contents are chosen on Mina sidor, and sets its cadence in under it", async () => {
     const user = userEvent.setup();
-    renderModal({ ...M_ON, followedCompanyNotificationsEnabled: true });
+    renderModal(BOTH_ON);
+    await user.click(railItem(STEP));
+    expect(reportSwitch()).toHaveAccessibleDescription(
+      "Nya annonser samlade i ett mejl. Vad som ska vara med väljer du under E-postnotiser på Mina sidor.",
+    );
+    expect(cadenceGroup()!.closest(".jp-settings-parts")).not.toBeNull();
+  });
+
+  it("says when the report comes, while its cadence shows", async () => {
+    const user = userEvent.setup();
+    renderModal(M_ON);
     await user.click(railItem(STEP));
     expect(screen.queryByText(CADENCE_HINT)).toBeNull();
     await user.click(mailSwitch());
     expect(cadenceGroup()).toHaveAccessibleDescription(CADENCE_HINT);
-    await user.click(summarySwitch());
-    expect(screen.queryByText(CADENCE_HINT)).toBeNull();
-  });
-
-  it("shows no such hint to a user without that mail", async () => {
-    const user = userEvent.setup();
-    renderModal(BOTH_ON);
-    await user.click(railItem(STEP));
-    expect(cadenceGroup()).toBeInTheDocument();
-    expect(cadenceGroup()).not.toHaveAttribute("aria-describedby");
+    await user.click(reportSwitch());
     expect(screen.queryByText(CADENCE_HINT)).toBeNull();
   });
 });
@@ -295,7 +294,7 @@ describe("Bevakning och e-post — the step", () => {
 describe("Bevakning och e-post — the rail and Granska mirror the step", () => {
   const M = "Bevaka nya annonser åt mig";
   const E = "Få e-postnotiser";
-  const TYPES = ["Toppmatchningar via e-post", "Matchningar i rapporten"] as const;
+  const TYPES = ["Toppmatchningar via e-post", "Rapporten"] as const;
 
   it.each([
     { profile: {}, meta: "Båda av", chips: [`${M}: Av`, `${E}: Av`] },
@@ -307,7 +306,7 @@ describe("Bevakning och e-post — the rail and Granska mirror the step", () => 
       chips: [`${M}: På`, `${E}: På`, `${TYPES[0]}: På`, `${TYPES[1]}: På`, "Hur ofta: Veckovis"],
     },
     {
-      profile: { ...BOTH_ON, topMatchMailEnabled: false, matchSummaryMailEnabled: false },
+      profile: { ...BOTH_ON, topMatchMailEnabled: false, periodicReportMailEnabled: false },
       meta: "Båda på",
       chips: [`${M}: På`, `${E}: På`, `${TYPES[0]}: Av`, `${TYPES[1]}: Av`],
     },
@@ -430,8 +429,8 @@ describe("Bevakning och e-post — what a save writes", () => {
     {
       name: "only the types changed, so neither consent is written",
       profile: BOTH_ON,
-      controls: [topSwitch, summarySwitch],
-      expected: ["preferences", "topMatch false", "summary false"],
+      controls: [topSwitch, reportSwitch],
+      expected: ["preferences", "topMatch false", "report false"],
     },
   ])("$name: $expected", async ({ profile, controls, expected }) => {
     const user = userEvent.setup();
@@ -555,11 +554,11 @@ describe("Bevakning och e-post — a save that is not confirmed whole", () => {
   it("lists everything, in Granska's order, when nothing could be saved", async () => {
     const user = userEvent.setup();
     refuseOnce(prefsMock, TOO_MANY);
-    renderModal({ topMatchMailEnabled: false, matchSummaryMailEnabled: false });
-    await choose(user, matchingSwitch, mailSwitch, topSwitch, summarySwitch, daily);
+    renderModal({ topMatchMailEnabled: false, periodicReportMailEnabled: false });
+    await choose(user, matchingSwitch, mailSwitch, topSwitch, reportSwitch, daily);
     await save(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Matchningar i rapporten” och ”Hur ofta”.",
+      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Rapporten” och ”Hur ofta”.",
     );
     expect(calls).toEqual(["preferences"]);
   });

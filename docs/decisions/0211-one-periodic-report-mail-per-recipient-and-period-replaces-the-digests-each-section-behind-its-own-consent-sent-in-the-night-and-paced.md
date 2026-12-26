@@ -6,7 +6,8 @@
 §D10, conditions K1 to K18 and the texts)
 **Amends:** ADR 0087 D5 (the envelope and the save are shared between the mails) · ADR 0161 D4 (the report's own pacing rule) ·
 ADR 0175 D11 (the scans' slots) and D13 (D6 below) · ADR 0144 rows 14, 21 and 22 · by the Amendment 2026-12-26:
-ADR 0080 (the routing of Good), ADR 0144 (row 23, and rows 14 and 21 anew) and ADR 0203 (D9 (ii), and what the e-mail grant writes)
+ADR 0080 (the routing of Good), ADR 0144 (row 23, and rows 14 and 21 anew) and ADR 0203 (D9 (ii), and what the e-mail grant writes) · by the
+Amendment 2026-12-26 (b): ADR 0144 (labels, rows 8, 14 and 22), ADR 0164 (a pause for the report) and ADR 0203 (D7)
 **Related:** #1665 (ships in two PRs) · #1662 · ADR 0113 · 0120 · 0146 · 0164 · 0173 · 0203 · 0208
 
 ## Context
@@ -159,3 +160,25 @@ list therefore has a choice of its own (ADR 0203 D9 (ii)), and that choice is al
 Rejected: **marking the stored Good matches `Withheld` in a migration** and listing Good for everyone with the match section. It bounds
 the rows but not the consent: a yes given under a text that promises a number would have become a yes to a list. Rejected too: **a date in
 the code** that Good rows must be newer than, since the release day is not known when the code is written.
+
+## Amendment 2026-12-26 (b) — the report has a switch of its own, and the grades are chosen separately
+
+Klas, on the rendered settings page: the report's settings were spread over the card, and nothing said that "Hur ofta" belonged to
+the report. "borde det vara ett reglage för rapport med ? Är det av syns inte underkategorierna, är det på kan man välja
+inställningar vad som ska vara med och hur ofta". `security-auditor` ruled on the form the same day.
+
+1. **"Rapporten" is one switch**, and what it governs shows only while it is on: "Innehåll" (Starka matchningar, Bra matchningar,
+   Företag du följer, Branschbevakningar) and "Hur ofta". The Toppmatch mail is another mail and keeps its own switch above it.
+2. **It is a pause and no consent**: `Preferences.PeriodicReportMailOffAt`, where `null` is on, so every row from before it reads as
+   on. Its command (`PUT /api/v1/me/periodic-report-mail`) writes that stamp and nothing else. All four report gates hold it, read
+   the same three times as the consents; the Toppmatch gate does not. Rows wait as Pending meanwhile, and the 14-day bound decides what
+   a report that is on again takes with it.
+3. **Strong and Good are chosen separately.** The gate that was `NotificationMail.MatchSummary` is `StrongMatchReport`, and
+   `GoodMatchReport` no longer needs it. This replaces "it also needs everything the match section's gate needs" in point 1 of the
+   amendment above: Good needs the two consents, the report and its own choice. A row whose grade is off is not claimed.
+4. **A new grant of the e-mail consent (point 3 above) does not choose Good for someone who has turned the matches in the report
+   off** and never chosen Good. That switch used to stop both grades, and the user has said no under it.
+5. The two purpose consents can be withdrawn while the report is off, under a line with a button (ADR 0203, Amendment 2026-12-26 (b)).
+
+Rejected: **deriving the switch from its parts** (off when all four are off). Turning it off would then withdraw two consents, and turning
+it on would have to grant them again.

@@ -437,6 +437,12 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Kock | egen firma HT09 - VT12: | - | Lagade mat / Planerade inköp]")]
     [InlineData("a role and its employer over a client with a full stop", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testare|*Provhuset|Uppdrag, Provkommunen.|2017 - 2020",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Testare | Provhuset | 2017 - 2020 | Uppdrag, Provkommunen.]")]
+    [InlineData("a role and its scope over the employer and its team", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testare|*Heltid|Prov AB|Avdelning Nord|2017 - 2020",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Testare | Heltid | 2017 - 2020 | Prov AB / Avdelning Nord]")]
+    [InlineData("a role and its employer over a team and a sentence", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testare|*Provhuset|Avdelning Nord|Ansvarade för kassan.|2017 - 2020",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Testare | Provhuset | 2017 - 2020 | Avdelning Nord / Ansvarade för kassan.]")]
+    [InlineData("a job as items with a year alone on the fourth line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Säljare|*Provhuset|*Malmö|*Sedan maj 2019",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset | - | Malmö / Sedan maj 2019]")]
     public void ExtractAndSegment_AnItemThatIsAFieldOrASentence_ReadsAsTheLineWithoutTheList(
         string shape, string heading, string body, string expected) =>
         ShouldReadAsWithoutTheList(shape, heading, body, expected);
@@ -501,6 +507,8 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | Testade betalflöden / Byggde testmiljö / Skrev testfall / Ledde möten / Bytte system 2019]")]
     [InlineData("courses above the next education", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015|*Kurs i handel|*Kurs i juridik|Gymnasieexamen, Provgymnasiet|2009 - 2012",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | Kurs i handel / Kurs i juridik] [Gymnasieexamen | Provgymnasiet | 2009 - 2012 | -]")]
+    [InlineData("tasks of one word with a full stop, set apart", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Kassa.|*Lager.|*Inköp.",
+        "[Testledare | Exempel AB | 2020 - 2023 | Kassa. / Lager. / Inköp.]")]
     public void ExtractAndSegment_ATaskListBesideAnotherHeader_IsTheTextOfItsEntry(
         string shape, string heading, string body, string expected)
     {

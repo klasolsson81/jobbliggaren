@@ -2,7 +2,9 @@ using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.Matching;
+using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Mono.Cecil;
 using Mono.Cecil.Cil;
 using Shouldly;
@@ -10,11 +12,11 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// ADR 0161 D8 — <c>user_job_ad_matches</c> has no concurrency token, so a claim is an unconditional
-/// update, and a row is mailed once only because exactly one method claims each grade's rows: the
-/// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the periodic report for Strong and Good rows under
-/// <c>PeriodicReportWorker</c>'s (ADR 0211). <c>followed_company_ad_hits</c> and
-/// <c>company_watch_criterion_ad_hits</c> have no token either, and the report is their only claimer.
+/// ADR 0161 D8 — who may claim a match for a mail. Strong and Good rows have one claimer, the periodic report under
+/// <c>PeriodicReportWorker</c>'s lock (ADR 0211). Top rows have two under different locks, the report and the Toppmatch
+/// dispatcher under <c>BackgroundMatchingWorker</c>'s, and are mailed once because the row's status is its concurrency
+/// token (#1665): a claim updates the row only while it still has the status it was read with. <c>followed_company_ad_hits</c>
+/// and <c>company_watch_criterion_ad_hits</c> have no token, and the report is their only claimer.
 /// An IL sweep of every production assembly for calls to <see cref="UserJobAdMatch.MarkQueued"/>,
 /// with async state machines and lambdas mapped back to the method that declared them.
 /// </summary>
@@ -40,8 +42,20 @@ public sealed class UserJobAdMatchClaimerTests
                 $"{typeof(TopMatchMailDispatcher).FullName}.SendToRecipientAsync",
             ],
             ignoreOrder: true,
-            "a second claimer of Top rows must share BackgroundMatchingWorker's lock or claim with a "
-            + "conditional update (ADR 0161 D8). Claimers found: " + string.Join(", ", claimers));
+            "a new claimer must leave the rows the other two mail, and be a claimer the status token can refuse "
+            + "(ADR 0161 D8). Claimers found: " + string.Join(", ", claimers));
+    }
+
+    // Without it two claims of one Top row would both succeed, and the ad would be mailed twice.
+    [Fact]
+    public void TheStatusOfAMatch_IsItsConcurrencyToken()
+    {
+        using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=model-only").Options);
+
+        db.Model.FindEntityType(typeof(UserJobAdMatch)).ShouldNotBeNull()
+            .GetProperties().Where(property => property.IsConcurrencyToken).Select(property => property.Name)
+            .ShouldBe([nameof(UserJobAdMatch.NotificationStatus)]);
     }
 
     [Fact]
@@ -71,7 +85,7 @@ public sealed class UserJobAdMatchClaimerTests
         ReferencesTo(CriterionRows, "MarkQueued").ShouldBe([Sections]);
         ReferencesTo(typeof(PeriodicReportJob), nameof(PeriodicReportJob.RunAsync))
             .ShouldBe([$"{typeof(PeriodicReportWorker).FullName}.RunAsync"],
-                "the report claims without a concurrency token, so it runs only under its worker's lock (ADR 0211)");
+                "the hit tables have no concurrency token, so the report runs only under its worker's lock (ADR 0211)");
     }
 
     internal static List<string> ReferencesTo(Type declaringType, string methodName) =>

@@ -29,6 +29,7 @@ vi.mock("@/lib/actions/me", () => ({
   updatePeriodicReportMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
   updateGoodMatchReportMailAction: vi.fn(),
+  updateTopMatchReportMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
   updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
@@ -41,9 +42,10 @@ vi.mock("next/navigation", () => ({
 
 const MAIL = "Få e-postnotiser";
 const MATCH = "Bevaka nya annonser åt mig";
-const TOP = "Toppmatchningar via e-post";
+const TOP = "Toppmatchningar direkt";
 const REPORT = "Rapporten";
 const STRONG = "Starka matchningar";
+const TOP_IN_REPORT = "Toppmatchningar";
 const GOOD = "Bra matchningar";
 const FOLLOW = "Företag du följer";
 const CRITERION = "Branschbevakningar";
@@ -54,6 +56,7 @@ interface Saved {
   top?: boolean;
   report?: boolean;
   strong?: boolean;
+  topInReport?: boolean;
   good?: boolean;
   follow?: boolean;
   criterion?: boolean;
@@ -65,6 +68,7 @@ function profile({
   top = true,
   report = true,
   strong = true,
+  topInReport = false,
   good = false,
   follow = false,
   criterion = false,
@@ -81,6 +85,7 @@ function profile({
     matchSummaryMailEnabled: strong,
     periodicReportMailEnabled: report,
     goodMatchReportMailEnabled: good,
+    topMatchReportMailEnabled: topInReport,
     juniorQuickLinkEnabled: true,
     createdAt: "2026-05-01T08:00:00Z",
     hasStatedDesiredOccupation: false,
@@ -142,6 +147,18 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
 
     expect(screen.getByRole("switch", { name: GOOD })).toHaveAttribute("aria-checked", String(good));
     expect(screen.getByRole("switch", { name: STRONG })).toHaveAttribute("aria-checked", String(!good));
+  });
+
+  // #1665: read from its own field, never from the switch of the mails sent right away.
+  it.each([true, false])("shows the saved choice of top matches in the report (%s) on its own switch", async (topInReport) => {
+    getMyProfile.mockResolvedValue({
+      kind: "ok",
+      data: profile({ mail: true, match: true, top: !topInReport, topInReport }),
+    });
+    await renderPage();
+
+    expect(screen.getByRole("switch", { name: TOP_IN_REPORT })).toHaveAttribute("aria-checked", String(topInReport));
+    expect(screen.getByRole("switch", { name: TOP })).toHaveAttribute("aria-checked", String(!topInReport));
   });
 
   it.each([true, false])("shows the saved report switch (%s), and its parts only while it is on", async (report) => {

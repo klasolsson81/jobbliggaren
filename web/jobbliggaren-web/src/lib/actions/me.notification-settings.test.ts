@@ -16,6 +16,7 @@ const {
   strongApiMock,
   revalidatePathMock,
   goodApiMock,
+  topInReportApiMock,
   reportApiMock,
 } = vi.hoisted(() => ({
   consentApiMock: vi.fn(),
@@ -26,6 +27,7 @@ const {
   topMatchApiMock: vi.fn(),
   strongApiMock: vi.fn(),
   goodApiMock: vi.fn(),
+  topInReportApiMock: vi.fn(),
   reportApiMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }));
@@ -52,6 +54,7 @@ vi.mock("@/lib/api/me", () => ({
   updateTopMatchMail: topMatchApiMock,
   updateMatchSummaryMail: strongApiMock,
   updateGoodMatchReportMail: goodApiMock,
+  updateTopMatchReportMail: topInReportApiMock,
   updatePeriodicReportMail: reportApiMock,
 }));
 
@@ -65,6 +68,7 @@ import {
   updateNotificationMailConsentAction,
   updatePeriodicReportMailAction,
   updateTopMatchMailAction,
+  updateTopMatchReportMailAction,
 } from "./me";
 
 type ConsentInput = Parameters<typeof updateNotificationConsentAction>[0];
@@ -81,6 +85,7 @@ const ALL_APIS = [
   topMatchApiMock,
   strongApiMock,
   goodApiMock,
+  topInReportApiMock,
   reportApiMock,
 ];
 
@@ -110,6 +115,7 @@ describe.each([
   ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
   ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, strongApiMock, "settings.backgroundMatch"],
   ["updateGoodMatchReportMailAction", updateGoodMatchReportMailAction, goodApiMock, "settings.backgroundMatch"],
+  ["updateTopMatchReportMailAction", updateTopMatchReportMailAction, topInReportApiMock, "settings.backgroundMatch"],
   ["updatePeriodicReportMailAction", updatePeriodicReportMailAction, reportApiMock, "settings.backgroundMatch"],
 ])("%s", (_name, action, api, copy) => {
   it.each([true, false])(

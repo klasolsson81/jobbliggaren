@@ -44,12 +44,10 @@ public sealed class NotificationMailGate
 /// <summary>The gate of each notification mail (ADR 0164, #2413). Every gate also requires the e-mail consent.</summary>
 public static class NotificationMail
 {
-    /// <summary>The Toppmatch mail is switched on. One part, shared by the mail and the report's list of what it has sent.</summary>
-    private static Specification<JobSeeker> TopMatchMailOn { get; } =
-        new(seeker => seeker.Preferences.TopMatchMailOffAt == null);
-
     /// <summary>The Toppmatch mail: the background-match consent and the Toppmatch mail switched on.</summary>
-    public static NotificationMailGate TopMatch { get; } = new(NotificationConsent.BackgroundMatch, TopMatchMailOn);
+    public static NotificationMailGate TopMatch { get; } = new(
+        NotificationConsent.BackgroundMatch,
+        new Specification<JobSeeker>(seeker => seeker.Preferences.TopMatchMailOffAt == null));
 
     /// <summary>
     /// The periodic report is switched on (#1665). One part, held by the gate of every section and grade, so a report that
@@ -59,11 +57,16 @@ public static class NotificationMail
         new(seeker => seeker.Preferences.PeriodicReportMailOffAt == null);
 
     /// <summary>
-    /// The report's list of the Top matches a Toppmatch mail has already sent (#1665): everything that mail needs, and the
-    /// report on. It admits a repetition only: a match no mail has named is never listed under it.
+    /// The Top matches of the report (#1665): the background-match consent, the report on and the user's own choice to have
+    /// them listed, whether or not the Toppmatch mail is on. It admits the recipient, not the matches: one that the
+    /// Toppmatch mail has not sent may be listed only if it was stored after <see cref="Preferences.TopMatchReportMailAt"/>.
     /// </summary>
-    public static NotificationMailGate MailedTopMatchReport { get; } = new(
-        NotificationConsent.BackgroundMatch, ReportOn, TopMatchMailOn);
+    public static NotificationMailGate TopMatchReport { get; } = new(
+        NotificationConsent.BackgroundMatch,
+        ReportOn,
+        new Specification<JobSeeker>(seeker =>
+            seeker.Preferences.TopMatchReportMailEnabled
+            && seeker.Preferences.TopMatchReportMailWithdrawnAt == null));
 
     /// <summary>The Strong matches of the report: the background-match consent, the report on and the Strong ones on.</summary>
     public static NotificationMailGate StrongMatchReport { get; } = new(

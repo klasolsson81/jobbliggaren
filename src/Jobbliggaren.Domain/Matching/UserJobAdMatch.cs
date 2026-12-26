@@ -50,6 +50,14 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
     public DateTimeOffset? SentAt { get; private set; }
 
     /// <summary>
+    /// #1665 — <c>true</c> when the mail that sent this match was the periodic report. Two mails send Top matches, the
+    /// report and the Toppmatch mail, and each must know its own sends: the report to keep its period and never to list a
+    /// match as one the Toppmatch mail sent. Rows the report sent before the column existed read <c>false</c>. They are all
+    /// Strong, a grade only the report sends.
+    /// </summary>
+    public bool SentInReport { get; private set; }
+
+    /// <summary>
     /// #2130 (ADR 0168) — the notification bell's own per-row read state: <c>true</c> once the user opened
     /// this match in the bell (or marked it through "Markera alla som lästa"). It is a channel flag, named
     /// after its channel, and a different clock from <see cref="NotificationStatus"/> (the e-mail
@@ -173,6 +181,15 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
         NotificationStatus = NotificationStatus.Sent;
         SentAt = clock.UtcNow;
         return Result.Success();
+    }
+
+    /// <summary>#1665 — <see cref="MarkSent"/> for a match the periodic report has mailed.</summary>
+    public Result MarkSentInReport(IDateTimeProvider clock)
+    {
+        var sent = MarkSent(clock);
+        if (sent.IsSuccess)
+            SentInReport = true;
+        return sent;
     }
 
     /// <summary>

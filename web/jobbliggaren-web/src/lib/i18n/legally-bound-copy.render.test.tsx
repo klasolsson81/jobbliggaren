@@ -10,6 +10,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
   updateGoodMatchReportMailAction: vi.fn(),
+  updateTopMatchReportMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
   updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
@@ -26,6 +27,7 @@ function renderEmailCard(locale: "sv" | "en", messages: typeof sv, mailConsent: 
         initialTopMatchEnabled
         initialReportEnabled
         initialStrongInReportEnabled
+        initialTopInReportEnabled
         initialGoodInReportEnabled
         initialFollowEnabled
         initialCriterionEnabled
@@ -54,13 +56,18 @@ describe("the e-mail consent's bound text on E-postnotiser (ADR 0144 Decision 4)
     );
   });
 
-  // #1665, row 23.
-  it.each(["sv", "en"] as const)("%s: the good matches' switch carries its own bound text", (locale) => {
+  // #1665, rows 23 and 24.
+  it.each(["sv", "en"] as const)("%s: the good and the top matches' switches carry their own bound texts", (locale) => {
     const messages = { sv, en }[locale];
     renderEmailCard(locale, messages, true);
 
-    const { goodInReportLabel, goodInReportDescription } = messages.settings.backgroundMatch;
-    expect(screen.getByRole("switch", { name: goodInReportLabel })).toHaveAccessibleDescription(goodInReportDescription);
+    const bound = messages.settings.backgroundMatch;
+    expect(screen.getByRole("switch", { name: bound.goodInReportLabel })).toHaveAccessibleDescription(
+      bound.goodInReportDescription,
+    );
+    expect(screen.getByRole("switch", { name: bound.topInReportLabel })).toHaveAccessibleDescription(
+      bound.topInReportDescription,
+    );
   });
 
   it("reads the text from that key and no other", () => {

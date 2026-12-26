@@ -151,6 +151,7 @@ public class JobSeekerNotificationMailTests
         Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
         Apply(consents, seeker.UpdateCriterionAdMailConsent, fromHour: 7);
         Apply(consents, seeker.UpdateGoodMatchReportMail, fromHour: 7);
+        Apply(consents, seeker.UpdateTopMatchReportMail, fromHour: 7);
         seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
         foreach (var other in Enum.GetValues<Setter>().Where(other => other != setter))
             Set(seeker, other, on: !otherSwitchesOff, Later(11 + (int)other));

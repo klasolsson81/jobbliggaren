@@ -1071,6 +1071,7 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                         .HasColumnName("job_ad_id");
 
                     b.Property<string>("NotificationStatus")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1085,6 +1086,12 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
+
+                    b.Property<bool>("SentInReport")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("sent_in_report");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -2577,6 +2584,12 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                             b1.Property<DateTimeOffset?>("PeriodicReportMailOffAt");
 
                             b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
+
+                            b1.Property<DateTimeOffset?>("TopMatchReportMailAt");
+
+                            b1.Property<bool>("TopMatchReportMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("TopMatchReportMailWithdrawnAt");
 
                             b1.HasKey("JobSeekerId");
 

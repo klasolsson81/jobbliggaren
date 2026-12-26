@@ -192,6 +192,39 @@ public class UserJobAdMatchTests
         result.IsSuccess.ShouldBeTrue();
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         match.SentAt.ShouldBe(sentClock.UtcNow);
+        match.SentInReport.ShouldBeFalse();
+    }
+
+    // #1665: two mails send Top matches, and each must know its own.
+    [Fact]
+    public void MarkSentInReport_FromQueued_StampsTheSendAndThatTheReportMadeIt()
+    {
+        var match = CreateValid().Value;
+        match.MarkQueued();
+        var sentClock = FakeDateTimeProvider.At(Clock.UtcNow.AddMinutes(5));
+
+        match.MarkSentInReport(sentClock).IsSuccess.ShouldBeTrue();
+
+        match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        match.SentAt.ShouldBe(sentClock.UtcNow);
+        match.SentInReport.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void MarkSentInReport_WhenPendingOrSentByTheOtherMail_FailsAndSaysNothingOfTheReport(bool alreadySent)
+    {
+        var match = CreateValid().Value;
+        if (alreadySent)
+        {
+            match.MarkQueued();
+            match.MarkSent(Clock);
+        }
+
+        match.MarkSentInReport(Clock).Error.Code.ShouldBe("UserJobAdMatch.NotQueued");
+
+        match.SentInReport.ShouldBeFalse();
     }
 
     [Fact]

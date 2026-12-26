@@ -9,7 +9,7 @@ namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 /// <summary>
 /// #1665 — the choice to have Good matches listed in the report, on <see cref="JobSeeker"/>: off from the start, stamped
 /// anew by every "on" after an "off" (the stamp is the lower bound of what may be listed), and separate from every other
-/// control but one: a new e-mail consent, given under the text that names Good matches, turns it on too.
+/// control but one: a new e-mail consent, given under the text that names Good matches in the report, turns it on too.
 /// </summary>
 public class JobSeekerGoodMatchReportMailTests
 {
@@ -109,12 +109,12 @@ public class JobSeekerGoodMatchReportMailTests
 
     // The first yes to e-mail, under the text that says Good matches come in the report.
     [Fact]
-    public void GrantCoveringGoodMatches_FirstGrant_TurnsBothOnWithTheSameStamp()
+    public void GrantCoveringTheReport_FirstGrant_TurnsBothOnWithTheSameStamp()
     {
         var seeker = NewSeeker();
         var grant = Later(1);
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(grant).ShouldBeTrue();
+        seeker.GrantNotificationMailConsentCoveringTheReport(grant).Good.ShouldBeTrue();
 
         var prefs = seeker.Preferences;
         prefs.NotificationMailConsentEnabled.ShouldBeTrue();
@@ -127,25 +127,25 @@ public class JobSeekerGoodMatchReportMailTests
 
     // The account that consented to e-mail under the earlier text. Its repeated yes says nothing about Good matches.
     [Fact]
-    public void GrantCoveringGoodMatches_WhenEmailWasAlreadyOn_LeavesTheChoiceOff()
+    public void GrantCoveringTheReport_WhenEmailWasAlreadyOn_LeavesTheChoiceOff()
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
         var before = seeker.Preferences;
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(3)).ShouldBeFalse();
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(3)).Good.ShouldBeFalse();
 
         seeker.Preferences.ShouldBe(before);
     }
 
     [Fact]
-    public void GrantCoveringGoodMatches_WhenAnEarlierConsentWasWithdrawn_TurnsTheChoiceOn()
+    public void GrantCoveringTheReport_WhenAnEarlierConsentWasWithdrawn_TurnsTheChoiceOn()
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
         seeker.UpdateNotificationMailConsent(enabled: false, Later(2));
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(3)).ShouldBeTrue();
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(3)).Good.ShouldBeTrue();
 
         seeker.Preferences.GoodMatchReportMailEnabled.ShouldBeTrue();
         seeker.Preferences.GoodMatchReportMailAt.ShouldBe(Later(3).UtcNow);
@@ -154,14 +154,15 @@ public class JobSeekerGoodMatchReportMailTests
 
     // Major: who has turned the Good matches off themself is never turned on again by the e-mail switch.
     [Fact]
-    public void GrantCoveringGoodMatches_WhenTheUserTurnedTheChoiceOff_NeverTurnsItOnAgain()
+    public void GrantCoveringTheReport_WhenTheUserTurnedTheChoiceOff_NeverTurnsItOnAgain()
     {
         var seeker = NewSeeker();
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(1));
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(1));
         seeker.UpdateGoodMatchReportMail(enabled: false, Later(2));
         seeker.UpdateNotificationMailConsent(enabled: false, Later(3));
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(4)).ShouldBeFalse();
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(4))
+            .ShouldBe(new ReportMatchesTurnedOn(Top: true, Good: false), "a no to one is no answer about the other");
 
         var prefs = seeker.Preferences;
         prefs.NotificationMailConsentEnabled.ShouldBeTrue();
@@ -172,14 +173,14 @@ public class JobSeekerGoodMatchReportMailTests
 
     // The actor is an account that turned the matches in the report off while one switch covered them all.
     [Fact]
-    public void GrantCoveringGoodMatches_WhenTheMatchesWereTurnedOffAndTheChoiceNeverMade_LeavesItOff()
+    public void GrantCoveringTheReport_WhenTheMatchesWereTurnedOffAndTheChoiceNeverMade_LeavesItOff()
     {
         var seeker = NewSeeker();
         seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
         seeker.SetMatchSummaryMail(on: false, Later(2));
         seeker.UpdateNotificationMailConsent(enabled: false, Later(3));
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(4)).ShouldBeFalse();
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(4)).Good.ShouldBeFalse();
 
         seeker.Preferences.NotificationMailConsentEnabled.ShouldBeTrue();
         seeker.Preferences.GoodMatchReportMailEnabled.ShouldBeFalse();
@@ -188,14 +189,14 @@ public class JobSeekerGoodMatchReportMailTests
 
     // The stamp moves, so what was stored while e-mail was off is not listed afterwards.
     [Fact]
-    public void GrantCoveringGoodMatches_WhenTheChoiceStoodOnWhileEmailWasOff_StampsItAnew()
+    public void GrantCoveringTheReport_WhenTheChoiceStoodOnWhileEmailWasOff_StampsItAnew()
     {
         var seeker = NewSeeker();
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(1));
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(1));
         seeker.UpdateNotificationMailConsent(enabled: false, Later(2));
         seeker.Preferences.GoodMatchReportMailEnabled.ShouldBeTrue("the off direction never touches the choice");
 
-        seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(3)).ShouldBeTrue();
+        seeker.GrantNotificationMailConsentCoveringTheReport(Later(3)).Good.ShouldBeTrue();
 
         seeker.Preferences.GoodMatchReportMailEnabled.ShouldBeTrue();
         seeker.Preferences.GoodMatchReportMailAt.ShouldBe(Later(3).UtcNow);
@@ -203,7 +204,7 @@ public class JobSeekerGoodMatchReportMailTests
 
     [Theory]
     [MemberData(nameof(EveryLifecycleDirectionAndOtherState))]
-    public void GrantCoveringGoodMatches_FromEveryState_WritesTheTwoTriplesAndNothingElse(
+    public void GrantCoveringTheReport_FromEveryState_WritesTheConsentAndTheChoicesAndNothingElse(
         Lifecycle before, bool mailWasOn, bool othersOn)
     {
         var seeker = NewSeeker();
@@ -212,9 +213,10 @@ public class JobSeekerGoodMatchReportMailTests
         seeker.UpdateNotificationMailConsent(mailWasOn, Later(6));
         var prefsBefore = seeker.Preferences;
 
-        var turnedOn = seeker.GrantNotificationMailConsentCoveringGoodMatches(Later(10));
+        var turnedOn = seeker.GrantNotificationMailConsentCoveringTheReport(Later(10));
 
-        turnedOn.ShouldBe(!mailWasOn && before switch
+        turnedOn.Top.ShouldBe(!mailWasOn && othersOn);
+        turnedOn.Good.ShouldBe(!mailWasOn && before switch
         {
             Lifecycle.NeverGranted => othersOn,
             Lifecycle.Withdrawn => false,
@@ -228,14 +230,27 @@ public class JobSeekerGoodMatchReportMailTests
             NotificationMailConsentAt = after.NotificationMailConsentAt,
             NotificationMailConsentWithdrawnAt = null,
         };
-        after.ShouldBe(turnedOn
-            ? expected with
+        if (turnedOn.Top)
+        {
+            expected = expected with
+            {
+                TopMatchReportMailEnabled = true,
+                TopMatchReportMailAt = Later(10).UtcNow,
+                TopMatchReportMailWithdrawnAt = null,
+            };
+        }
+
+        if (turnedOn.Good)
+        {
+            expected = expected with
             {
                 GoodMatchReportMailEnabled = true,
                 GoodMatchReportMailAt = Later(10).UtcNow,
                 GoodMatchReportMailWithdrawnAt = null,
-            }
-            : expected);
+            };
+        }
+
+        after.ShouldBe(expected);
     }
 
     private static void SetEveryOther(JobSeeker seeker, bool on, IDateTimeProvider clock)
@@ -244,6 +259,7 @@ public class JobSeekerGoodMatchReportMailTests
         seeker.UpdateFollowedCompanyNotificationConsent(on, clock);
         seeker.UpdateCriterionAdMailConsent(on, clock);
         seeker.UpdateNotificationMailConsent(on, clock);
+        seeker.UpdateTopMatchReportMail(on, clock);
         seeker.SetTopMatchMail(on, clock);
         seeker.SetMatchSummaryMail(on, clock);
         seeker.SetPeriodicReportMail(on, clock);

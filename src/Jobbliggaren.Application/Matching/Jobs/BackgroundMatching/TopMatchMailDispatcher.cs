@@ -13,17 +13,17 @@ using Microsoft.Extensions.Logging;
 namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 
 /// <summary>
-/// The send phase of <see cref="BackgroundMatchingJob"/> (ADR 0161, #2106): the only sender of a
+/// The send phase of <see cref="BackgroundMatchingJob"/> (ADR 0161, #2106): the only sender of the
 /// Toppmatch mail. The committed Pending Top rows are its queue. Each run it mails every due recipient
 /// once, bundling that recipient's due rows, oldest recipient first, as far as the
 /// <see cref="MailPacingRule"/> it is given admits. A refused or unreached row stays Pending for the next
 /// run. Nothing here waits.
 /// <para>
-/// <b>Exactly one claimer of Top rows, under one lock.</b> <c>user_job_ad_matches</c> has no concurrency
-/// token, so the claim is an unconditional update: two claimers running at once would both read a row
-/// as Pending and both send it. This class runs only inside the job's run, under
-/// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>, and <c>PeriodicReportJob</c> claims
-/// Strong and Good rows only. A second sender of Top rows must share that lock or claim with a conditional update.
+/// <b>Two claimers of Top rows, and a row goes to one of them.</b> This class runs only inside the job's run, under
+/// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>. <c>PeriodicReportJob</c> runs under a lock of its
+/// own and takes only the Top rows this class never will (<see cref="DirectMailWindow"/>). A user who turns the Toppmatch
+/// mail on while the report runs can still put a row in both sets, so the row's status is its concurrency token: a claim
+/// updates the row only while it is still Pending, and the second one fails (#1665).
 /// </para>
 /// <para>
 /// <b>Due</b> means Top, Pending, an Active ad, and both the ad and the row younger than
@@ -40,7 +40,7 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// Queued and is never re-sent; the reaper fails it later. The first failure ends the phase, so a
 /// provider outage costs one recipient's rows per run, not every recipient's.
 /// A withdrawal of the matching consent deletes the rows (ADR 0208), claimed ones too; a save that meets a
-/// deleted row is such a failure, and the next run continues. The nightly <c>EndedAdMatchRetentionJob</c> leaves a
+/// deleted row, or one the report has claimed, is such a failure, and the next run continues. The nightly <c>EndedAdMatchRetentionJob</c> leaves a
 /// claimed row alone.
 /// </para>
 /// </summary>
@@ -110,6 +110,7 @@ public sealed partial class TopMatchMailDispatcher(
         var lastMailAt = await db.UserJobAdMatches
             .Where(match => match.Grade == NotifiableMatchGrade.Top
                             && match.SentAt != null
+                            && !match.SentInReport
                             && recipientIds.Contains(match.UserId))
             .GroupBy(match => match.UserId)
             .Select(sent => new { UserId = sent.Key, Last = sent.Max(match => match.SentAt) })
@@ -243,6 +244,6 @@ public sealed partial class TopMatchMailDispatcher(
     private static partial void LogNoEmail(ILogger logger, Guid userId);
 
     [LoggerMessage(Level = LogLevel.Warning,
-        Message = "TopMatchMailDispatcher: the send for user {UserId} failed; its rows stay Queued and the phase stops")]
+        Message = "TopMatchMailDispatcher: the mail to user {UserId} failed; a claimed row stays Queued and the phase stops")]
     private static partial void LogSendFailed(ILogger logger, Exception ex, Guid userId);
 }

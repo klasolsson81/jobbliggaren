@@ -5,6 +5,7 @@ import {
   makeUpdateCriterionAdMailConsentSchema,
   makeUpdateFollowedCompanyNotificationConsentSchema,
   makeUpdateGoodMatchReportMailSchema,
+  makeUpdateTopMatchReportMailSchema,
   makeUpdateMatchSummaryMailSchema,
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
@@ -97,6 +98,7 @@ describe.each([
   ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
   ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
   ["good matches in the report", makeUpdateGoodMatchReportMailSchema(t)],
+  ["top matches in the report", makeUpdateTopMatchReportMailSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
   ["strong matches in the report", makeUpdateMatchSummaryMailSchema(t)],
   ["report mail", makeUpdatePeriodicReportMailSchema(t)],
@@ -129,7 +131,8 @@ describe("the text version", () => {
     expect(schema.safeParse({ enabled: true, textVersion: "x".repeat(17) }).success).toBe(false);
   });
 
-  it("is refused by the good matches' own choice", () => {
+  it("is refused by the two matches' own choices", () => {
     expect(makeUpdateGoodMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
+    expect(makeUpdateTopMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
   });
 });

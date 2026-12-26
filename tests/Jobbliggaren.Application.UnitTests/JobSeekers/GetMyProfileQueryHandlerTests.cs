@@ -284,6 +284,31 @@ public class GetMyProfileQueryHandlerTests
         result.MatchSummaryMailEnabled.ShouldBe(summaryMail);
     }
 
+    // #1665 — the same for the Top matches in the report, which the mails sent right away say nothing about.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ProjectsTheTopMatchReportMailsOwnFlag(bool chosen, bool toppmatchMail)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.SetTopMatchMail(toppmatchMail, clock);
+        seeker.UpdateTopMatchReportMail(chosen, clock);
+        seeker.UpdateGoodMatchReportMail(!chosen, clock);
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.TopMatchReportMailEnabled.ShouldBe(chosen);
+        result.GoodMatchReportMailEnabled.ShouldBe(!chosen);
+        result.TopMatchMailEnabled.ShouldBe(toppmatchMail);
+    }
+
     private static GetMyProfileQueryHandler HandlerFor(IAppDbContext db, Guid userId)
     {
         var currentUser = Substitute.For<ICurrentUser>();

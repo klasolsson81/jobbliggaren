@@ -23,6 +23,7 @@ import {
   updateNotificationMailConsent,
   updateCriterionAdMailConsent,
   updateGoodMatchReportMail,
+  updateTopMatchReportMail,
   updateTopMatchMail,
 } from "./me";
 
@@ -168,6 +169,7 @@ describe.each([
   ["updateNotificationMailConsent", updateNotificationMailConsent, "/api/v1/me/notification-mail-consent"],
   ["updateCriterionAdMailConsent", updateCriterionAdMailConsent, "/api/v1/me/criterion-ad-mail-consent"],
   ["updateGoodMatchReportMail", updateGoodMatchReportMail, "/api/v1/me/good-match-report-mail"],
+  ["updateTopMatchReportMail", updateTopMatchReportMail, "/api/v1/me/top-match-report-mail"],
   ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
   ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
   ["updatePeriodicReportMail", updatePeriodicReportMail, "/api/v1/me/periodic-report-mail"],

@@ -49,6 +49,8 @@ describe("settings i18n-paritet (sv ↔ en)", () => {
       "backgroundMatch.topMatchLabel",
       "backgroundMatch.topMatchDescription",
       "backgroundMatch.summaryLabel",
+      "backgroundMatch.topInReportLabel",
+      "backgroundMatch.topInReportDescription",
       "backgroundMatch.goodInReportLabel",
       "backgroundMatch.goodInReportDescription",
       "backgroundMatch.cadenceLabel",

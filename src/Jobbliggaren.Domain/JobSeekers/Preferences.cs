@@ -40,8 +40,8 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
 /// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
 /// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else, and
-/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringGoodMatches"/>, a grant that may also turn on the Good
-/// matches in the report.
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>, a grant that may also turn on the Top and the
+/// Good matches in the report.
 /// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
 /// account's background-match consent, whose text named e-mail when it was given: only that migration writes it, and
 /// no code clears or rewrites it.
@@ -61,7 +61,15 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// the evidence of that choice and the lower bound of what may be listed, so every "on" after an "off" stamps it anew, and
 /// a match stored before it is never listed. <see cref="GoodMatchReportMailWithdrawnAt"/> is stamped when the user turns it
 /// off and cleared when it is on again. Mutated only via <see cref="JobSeeker.UpdateGoodMatchReportMail"/> and
-/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringGoodMatches"/>.
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
+/// </para>
+/// <para>
+/// <b>#1665 — Top matches in the report, a choice of its own of the same shape.</b> <see cref="TopMatchReportMailEnabled"/>
+/// defaults <c>false</c>: before the user has chosen it, the report names no Top match. <see cref="TopMatchReportMailAt"/>
+/// is the lower bound of the Top matches the report mails itself. One that the Toppmatch mail has sent may be listed
+/// again whenever it was stored. It is not <see cref="TopMatchMailOffAt"/>, which is the Toppmatch mail alone. Mutated only
+/// via <see cref="JobSeeker.UpdateTopMatchReportMail"/> and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
 /// </para>
 /// <para>
 /// <b>ADR 0164 (#2107, #1665) — the pauses.</b> <see cref="TopMatchMailOffAt"/> pauses the Toppmatch mail,
@@ -140,4 +148,7 @@ public sealed record Preferences(
     DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null,
     bool GoodMatchReportMailEnabled = false,
     DateTimeOffset? GoodMatchReportMailAt = null,
-    DateTimeOffset? GoodMatchReportMailWithdrawnAt = null);
+    DateTimeOffset? GoodMatchReportMailWithdrawnAt = null,
+    bool TopMatchReportMailEnabled = false,
+    DateTimeOffset? TopMatchReportMailAt = null,
+    DateTimeOffset? TopMatchReportMailWithdrawnAt = null);

@@ -77,6 +77,8 @@ export const jobSeekerProfileSchema = z.object({
   criterionAdMailConsentEnabled: z.boolean().default(false),
   // #1665: whether the report lists the good matches (default OFF). A missing key reads as not chosen.
   goodMatchReportMailEnabled: z.boolean().default(false),
+  // #1665: whether the report lists the top matches (default OFF). A missing key reads as not chosen.
+  topMatchReportMailEnabled: z.boolean().default(false),
   // ADR 0164 (#2107): the Toppmatch and summary pauses, `true` = on (the default for every user).
   // Not consents: each only stops mails the consents already cover. The backend always projects
   // them → required keys.

@@ -50,6 +50,7 @@ const baseProfile: JobSeekerProfileDto = {
   notificationMailConsentEnabled: true,
   criterionAdMailConsentEnabled: false,
   goodMatchReportMailEnabled: false,
+  topMatchReportMailEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
   periodicReportMailEnabled: true,

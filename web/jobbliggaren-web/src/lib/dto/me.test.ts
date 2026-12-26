@@ -56,6 +56,7 @@ describe("jobSeekerProfileSchema", () => {
     notificationMailConsentEnabled: true,
     criterionAdMailConsentEnabled: true,
     goodMatchReportMailEnabled: true,
+    topMatchReportMailEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     periodicReportMailEnabled: true,
@@ -188,6 +189,7 @@ describe("jobSeekerProfileSchema", () => {
     "notificationMailConsentEnabled",
     "criterionAdMailConsentEnabled",
     "goodMatchReportMailEnabled",
+    "topMatchReportMailEnabled",
   ] as const)("%s", (consent) => {
     it("reads as not given when it is missing", () => {
       const without: Partial<typeof valid> = { ...valid };

@@ -105,6 +105,17 @@ export type UpdateGoodMatchReportMailInput = z.infer<
   ReturnType<typeof makeUpdateGoodMatchReportMailSchema>
 >;
 
+/** #1665 — `updateTopMatchReportMailAction`: whether the report lists the top matches, alone. */
+export function makeUpdateTopMatchReportMailSchema(_t: ValidationTranslator) {
+  return z.strictObject({
+    enabled: z.boolean(),
+  });
+}
+
+export type UpdateTopMatchReportMailInput = z.infer<
+  ReturnType<typeof makeUpdateTopMatchReportMailSchema>
+>;
+
 /** ADR 0164 (#2107) — `updateTopMatchMailAction`: the Toppmatch mail alone. */
 export function makeUpdateTopMatchMailSchema(_t: ValidationTranslator) {
   return z.strictObject({

@@ -82,10 +82,15 @@ public sealed class UserJobAdMatchConfiguration : IEntityTypeConfiguration<UserJ
             .HasMaxLength(20)
             .IsRequired();
 
+        // The concurrency token (#1665): the Toppmatch mail and the periodic report claim Top rows under different locks,
+        // so every change of a row, and its deletion, also requires the status it was read with. Of two claims the second
+        // fails. The status and not xmin: the bell writes its flags on the same row at any time, and a mail that has left
+        // must still be saved as sent.
         builder.Property(m => m.NotificationStatus)
             .HasConversion<string>()
             .HasMaxLength(20)
-            .IsRequired();
+            .IsRequired()
+            .IsConcurrencyToken();
 
         // Private backing field — MatchedSkillConceptIds exposes it as IReadOnlyList<string>.
         // UsePropertyAccessMode(Field) tells EF to read/write _matchedSkillConceptIds directly
@@ -106,6 +111,13 @@ public sealed class UserJobAdMatchConfiguration : IEntityTypeConfiguration<UserJ
 
         builder.Property(m => m.CreatedAt).IsRequired();
         builder.Property(m => m.SentAt);
+
+        // #1665 — which of the two mails sent the row. NOT NULL DEFAULT false: a row written before the column existed was
+        // not sent by the report, or is Strong, a grade only the report sends. No index: read beside sent_at for one user.
+        builder.Property(m => m.SentInReport)
+            .HasColumnName("sent_in_report")
+            .HasDefaultValue(false)
+            .IsRequired();
 
         // #2130 (ADR 0168) — the notification bell's own per-row read state. NOT NULL DEFAULT false, so a
         // row written before the column existed reads as unread, which is today's meaning (a pre-existing

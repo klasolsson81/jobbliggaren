@@ -327,6 +327,12 @@ and can mail the same ads again after a new grant. Roll forward or restore.
 switch, so it mails a user who has it off, and it drops that choice and an earlier no to Good
 matches at the next preference write. Roll forward or restore.
 
+**`MIGRATE_ALLOW_SCHEMA_AHEAD` must never name an ID set that contains
+`20261226184124_AddTopMatchReportMail`** (#1665): the older code does not know the choice of Top
+matches in the report and drops it, and an earlier no to them, at the next preference write. It
+also reads a Top match the report has mailed as one the Toppmatch mail sent. Roll forward or
+restore.
+
 **Exit 4 today means an unexplained fork.** No migration squash or re-baseline has ever been
 performed in this repo, so a diverged history has no innocent explanation: stop, establish the
 cause, and write **nothing** to `__EFMigrationsHistory` until it is established. A deliberate

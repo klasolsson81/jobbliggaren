@@ -26,6 +26,7 @@ import {
   updateDigestCadence,
   updateFollowedCompanyNotificationConsent,
   updateGoodMatchReportMail,
+  updateTopMatchReportMail,
   updateMatchSummaryMail,
   updatePeriodicReportMail,
   updateNotificationConsent,
@@ -52,6 +53,8 @@ import {
   type UpdateCriterionAdMailConsentInput,
   makeUpdateGoodMatchReportMailSchema,
   type UpdateGoodMatchReportMailInput,
+  makeUpdateTopMatchReportMailSchema,
+  type UpdateTopMatchReportMailInput,
   makeUpdateTopMatchMailSchema,
   type UpdateTopMatchMailInput,
   makeUpdateMatchSummaryMailSchema,
@@ -241,6 +244,24 @@ export async function updateGoodMatchReportMailAction(
   }
 
   const result = await updateGoodMatchReportMail({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+}
+
+/**
+ * #1665 — whether the report lists the top matches, with title and employer. Switching it on is consent, switching it
+ * off withdraws it; the Domain stamps both. Its failures read as the background-match copy, which names no purpose.
+ */
+export async function updateTopMatchReportMailAction(
+  input: UpdateTopMatchReportMailInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdateTopMatchReportMailSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+  }
+
+  const result = await updateTopMatchReportMail({ enabled: parsed.data.enabled });
   return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 

@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using Mediator;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,12 +30,12 @@ public sealed class UpdateNotificationMailConsentCommandHandler(
             return Result.Failure<NotificationMailConsentOutcome>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        var goodMatchesTurnedOn = false;
-        if (command.Enabled && command.TextCoversGoodMatches)
-            goodMatchesTurnedOn = jobSeeker.GrantNotificationMailConsentCoveringGoodMatches(clock);
+        var turnedOn = default(ReportMatchesTurnedOn);
+        if (command.Enabled && command.TextCoversTheReport)
+            turnedOn = jobSeeker.GrantNotificationMailConsentCoveringTheReport(clock);
         else
             jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
 
-        return Result.Success(new NotificationMailConsentOutcome(jobSeeker.Id.Value, goodMatchesTurnedOn));
+        return Result.Success(new NotificationMailConsentOutcome(jobSeeker.Id.Value, turnedOn));
     }
 }

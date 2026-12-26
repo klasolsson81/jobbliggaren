@@ -187,6 +187,8 @@ committed before the send; and **exactly one claimer of Top rows, under one lock
 table has no concurrency token and the claim is an unconditional update. The digest claims Strong rows only, and a row's grade
 cannot change after `Create` (pinned by `DigestDispatchJobTests.RunAsync_OnlyStrongIsDigested_GoodAndTopAreIgnored`).
 
+**Since 2026-12-26 there are two claimers, and the row's status is a concurrency token** (the last amendment below).
+
 **Lapse trigger** (also in the dispatcher's docblock): a second claimer of Top rows shares the lock, or claims with a conditional
 update (`ExecuteUpdate … WHERE status = 'Pending'`), which bypasses the aggregate and is its own decision.
 
@@ -376,3 +378,10 @@ Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct
 read from the report's own rows: the newest `SentAt` of the recipient's Strong matches and follow hits. Top rows are the
 Toppmatch mail's and do not count. The digest named in D4 and D8 is this report, and it is the only claimer of Strong rows, and
 since ADR 0211's Amendment 2026-12-26 of Good rows, whose `SentAt` counts in the same way.
+
+## Amendment 2026-12-26 (#1665) — D8: a second claimer of Top rows
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). The report may claim a Top match that no mail has named, for a user who has chosen Top matches in it. D8's lapse trigger is met
+by the second of its two ways, a conditional claim, without leaving the aggregate: `NotificationStatus` is a concurrency token, so the save that claims a row fails when another job has
+claimed it since it was read. The report also leaves every match this mail may still send, so the two seldom meet. D4's last mail is read from this mail's own sends only
+(`SentInReport` is false).

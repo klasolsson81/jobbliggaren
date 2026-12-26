@@ -21,6 +21,7 @@ public class JobSeekerNotificationMailConsentTests
         FollowedCompanyConsent,
         CriterionAdMailConsent,
         GoodMatchReportMail,
+        TopMatchReportMail,
         TopMatchMail,
         MatchSummaryMail,
         DigestCadence,
@@ -177,7 +178,7 @@ public class JobSeekerNotificationMailConsentTests
 
     // T5 (#2413 D11): the e-mail consent writes its own triple and nothing else, in either direction, from every
     // lifecycle state, with every other control in either state. The one exception is the grant under the text that names
-    // Good matches (#1665), a method of its own in JobSeekerGoodMatchReportMailTests.
+    // the report's matches (#1665), a method of its own in JobSeekerGoodMatchReportMailTests and its Top twin.
     [Theory]
     [MemberData(nameof(EveryDirectionMailLifecycleAndOtherState))]
     public void UpdateNotificationMailConsent_InEitherDirection_WritesItsOwnTripleAndNothingElse(
@@ -310,6 +311,9 @@ public class JobSeekerNotificationMailConsentTests
                 break;
             case OtherControl.GoodMatchReportMail:
                 seeker.UpdateGoodMatchReportMail(on, clock);
+                break;
+            case OtherControl.TopMatchReportMail:
+                seeker.UpdateTopMatchReportMail(on, clock);
                 break;
             case OtherControl.TopMatchMail:
                 seeker.SetTopMatchMail(on, clock);

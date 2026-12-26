@@ -7,7 +7,7 @@
 **Amends:** ADR 0087 D5 (the envelope and the save are shared between the mails) · ADR 0161 D4 (the report's own pacing rule) ·
 ADR 0175 D11 (the scans' slots) and D13 (D6 below) · ADR 0144 rows 14, 21 and 22 · by the Amendment 2026-12-26:
 ADR 0080 (the routing of Good), ADR 0144 (row 23, and rows 14 and 21 anew) and ADR 0203 (D9 (ii), and what the e-mail grant writes) · by the
-Amendment 2026-12-26 (b): ADR 0144 (labels, rows 8, 14 and 22), ADR 0164 (a pause for the report) and ADR 0203 (D7) · by the Amendment 2026-12-26 (c): ADR 0144 (row 14)
+Amendment 2026-12-26 (b): ADR 0144 (labels, rows 8, 14 and 22), ADR 0164 (a pause for the report) and ADR 0203 (D7) · by the Amendment 2026-12-26 (c): ADR 0144 (row 24, and rows 14, 21 and 23 anew), ADR 0161 (D8) and ADR 0203 (what the e-mail grant writes)
 **Related:** #1665 (ships in two PRs) · #1662 · ADR 0113 · 0120 · 0146 · 0164 · 0173 · 0203 · 0208
 
 ## Context
@@ -77,7 +77,7 @@ the registrar removes both ids from Hangfire's storage at start.
 
 ### D5 — Grades and numbers
 
-**Amended 2026-12-26: Good matches are listed too for whoever has chosen it, the Top matches a Toppmatch mail has sent stand first, and the
+**Amended 2026-12-26: Good matches are listed too for whoever has chosen it, Top matches stand first for whoever has chosen them, and the
 match section's numbers follow a new rule. See the end.**
 
 Only Strong matches are listed and counted, at most ten per section, with the rest as a number and a link. Above what the linked
@@ -145,7 +145,7 @@ list therefore has a choice of its own (ADR 0203 D9 (ii)), and that choice is al
    without a new match leaves no trace. The heading names the grade; the mail's item still carries none.
 5. **New Good matches cause a report.** They are read, claimed, sent and marked exactly as the Strong ones, by the same job, so each
    is mailed once. A Good row's `SentAt` therefore counts when the recipient's last report is read.
-6. **Top is unchanged** (until amendment (c) below): mailed by the Toppmatch mail, a number here, and never the cause of a report. Without the choice, Good is the
+6. **Top is unchanged** (amendment (c) below replaces this): mailed by the Toppmatch mail, a number here, and never the cause of a report. Without the choice, Good is the
    same: a number, never claimed.
 7. **The numbers.** The mail asks which matches `/matchningar` shows (the newest fifty of every grade) and counts each grade against
    that. A number is exact when the page shows every match it counts, or when the mail lists them all itself. Otherwise the mail says
@@ -187,26 +187,43 @@ inställningar vad som ska vara med och hur ofta". `security-auditor` ruled on t
 Rejected: **deriving the switch from its parts** (off when all four are off). Turning it off would then withdraw two consents, and turning
 it on would have to grant them again.
 
-## Amendment 2026-12-26 (c) — the Top matches a Toppmatch mail has sent stand first in the report
+## Amendment 2026-12-26 (c) — Top matches stand first in the report, for whoever has chosen it
 
-Klas, on the rendered mail: Top as a bare number under the weaker grades reads wrong. The report is a summary of the day or the week
-and leaves nothing out, even when an ad then comes twice. `security-auditor` ruled the same day that the consents already given cover
-the repetition: the same purpose, data, address and provider, and the ad's title and employer were already mailed there.
+Klas, on the rendered mail: Top as a bare number under the weaker grades reads wrong. The report is a summary of the day or the week and
+leaves nothing out, even when an ad then comes twice. He also decided that Top in the report is a choice of its own, so that a user can have
+the report without the mails sent right away. `security-auditor` ruled on the form the same day: a list of Top matches needs a stored choice,
+as the Good ones do, since the consents already given name Top only in the mail sent right away.
 
-1. **What is listed:** the recipient's Top matches with `SentAt` later than their last report, or than one period back when there is none.
-   `SentAt` decides and not `CreatedAt`: a Top match that no mail has named is not covered by this. The row is at most 14 days old, the ad
-   is `Active` and its last day has not passed. The list is the first of the match section and at most ten ads long.
-2. **It is a read.** The report neither claims nor changes a Top row, so `TopMatchMailDispatcher` stays their only claimer.
-3. **Its gate is `NotificationMail.MailedTopMatchReport`:** what the Toppmatch mail needs, and the report on. It is read in the list's own
-   query, before the claim and directly before the hand-over. When it is closed the list goes, its matches are counted instead, and
-   the rest of the mail is sent.
-4. **It is never news.** It causes no report, and a Top row's `SentAt` still says nothing about when the last report was. It does stand in
-   every report that another source causes, so the match section can hold this list alone.
-5. **One ad, one mail (D4) keeps its rule for everything new.** This is the one exception: an ad mailed as a Toppmatch may stand in a
-   report as well. Within the mail an ad still stands once.
-6. **The words:** the heading says that the ads have been mailed before and never calls them new. The Top matches the list does not
-   stand for are counted in the line below, which then ends with "till". The footer names "Toppmatchningar via e-post" when the list is there.
-   Subject and inbox preview carry the count alone.
+1. **The choice** is "Toppmatchningar" under "Rapporten", three keys in `Preferences` (`TopMatchReportMailEnabled`, `…At`, `…WithdrawnAt`) on
+   the pattern of Good: off for every account that has not made it, stamped anew at every change from off to on, with its own command, its own
+   audit event and its own gate, `NotificationMail.TopMatchReport`. The gate needs the matching and e-mail consents and the report, but not the
+   Toppmatch mail. That mail's switch is now called "Toppmatchningar direkt". A new grant of the e-mail consent makes this choice too, under
+   point 3 of the first amendment and point 4 of amendment (b).
+2. **The list holds two kinds, newest first, and does not tell them apart:**
+   - **Mailed already:** what the Toppmatch mail has sent since the recipient's last report, or one period back when there is none, whether or
+     not that mail is on now. These are read and never claimed. They cause no report, and stand in every report that something else causes.
+   - **Never mailed:** Top matches stored after the choice was made. The report claims, sends and marks them as it does Good ones, and they may
+     cause a report alone.
+   For both, the row is at most 14 days old, the ad is `Active` and its last day has not passed.
+3. **The report never takes a match the Toppmatch mail may still send.** A never mailed one is the report's only when that mail's gate is closed,
+   or when the match or its ad is older than the 24 hours that mail reaches back.
+4. **Two claimers.** `TopMatchMailDispatcher` and this job may now reach for the same Top row under different locks. `NotificationStatus` is
+   therefore a concurrency token: a claim saves only if the row is still Pending in the database. Whoever comes second gets a conflict, the
+   whole claim is rolled back and nothing is sent; the next run reads again. The token is the status and not `xmin`, since the bell writes
+   other columns of the row at any time and a mail that has gone must still be saved as sent.
+5. **`user_job_ad_matches.sent_in_report`** says which mail sent a row, `false` for every row from before it. The report's own Top rows count
+   when the recipient's last report is read, are not listed again as mailed already, and do not hold back the Toppmatch mail's pacing. Without it
+   a report of Top matches alone would be sent again the same night. It is deleted with the match.
+6. **The gate is read three times**, as every other. When it has closed the list goes and its matches are counted instead. When the choice has been
+   made anew since the rows were read, only the never mailed ones go.
+7. **One ad, one mail (D4) keeps its rule for everything new.** The one exception is an ad mailed as a Toppmatch, which may stand in a report as
+   well. Within the mail an ad still stands once.
+8. **The words:** the heading is the count alone, "1 toppmatchning". The Top matches the list does not stand for are counted in the line below, which
+   then ends with "till". The footer names "Toppmatchningar" when the list is there. Without the choice Top is a number, as before.
 
 An ad can stand in two reports when the row that told when the last report was sent has been deleted, which happens when its ad ends (ADR
 0208). No text promises otherwise.
+
+Rejected: **letting the switch of the Toppmatch mail decide** whether Top is listed. It would mail a list to accounts whose consent names only the
+mail sent right away, and take the list from whoever turns those mails off. Rejected too: **one lock for both jobs**, since the report's run would then
+hold back a mail that is promised within fifteen minutes.

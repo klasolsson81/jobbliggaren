@@ -15,7 +15,7 @@
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",
-    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and strong and good matches in a report, which also shows how many good matches and top matches you have had, while the watch for new job ads is on. It also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time.",
+    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and a report with top matches, strong matches and good matches, while the watch for new job ads is on. The report can also show how many other matches you have had. The consent also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time.",
     "textVersion": "2",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
@@ -26,7 +26,7 @@
   },
   "reportMail": {
     "toggleLabel": "The report",
-    "toggleDescription": "New ads gathered in one email. You choose what it contains and how often it arrives. While the report is off it is not sent, but your choices are saved.",
+    "toggleDescription": "New ads gathered in one email.",
     "guideDescription": "New ads gathered in one email. You choose what it contains under Email notifications on My pages.",
     "contentLabel": "Contents",
     "contentMissing": "Choose at least one thing under Contents, otherwise no report is sent."
@@ -34,11 +34,13 @@
   "backgroundMatch": {
     "toggleLabel": "Watch new job ads for me",
     "toggleDescription": "Turning this on means you consent to us matching new job ads against your profile, saving the ones that fit in the list My matches and showing them under Notifications. You can turn this off at any time, and the list is then deleted right away. The number of matching job ads on the Overview is not affected.",
-    "topMatchLabel": "Top matches by email",
-    "topMatchDescription": "Right away when a new job ad arrives.",
+    "topMatchLabel": "Top matches right away",
+    "topMatchDescription": "An email when a new job ad arrives.",
+    "topInReportLabel": "Top matches",
+    "topInReportDescription": "We email you new top matches with title and employer, including those you have already received right away.",
     "summaryLabel": "Strong matches",
     "goodInReportLabel": "Good matches",
-    "goodInReportDescription": "New good matches in the report, with the ad's title and the employer's name. Turning this on means you consent to us emailing them to you, and you only get matches that we save after that. You can turn this off at any time.",
+    "goodInReportDescription": "We email you new good matches with title and employer.",
     "cadenceLabel": "How often",
     "cadenceDaily": "Daily",
     "cadenceWeekly": "Weekly",

@@ -119,6 +119,15 @@ export function updateGoodMatchReportMail(input: {
   });
 }
 
+/** #1665 — whether the report lists the current user's top matches (default OFF). Its own choice, hence its own endpoint. */
+export function updateTopMatchReportMail(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/top-match-report-mail", {
+    enabled: input.enabled,
+  });
+}
+
 /**
  * #1665 — sets the current user's consent to new ads from their Branschbevakningar in the report (GDPR Art. 6(1)(a)/7,
  * default OFF; turning it off is the Art. 7(3) withdrawal). Never the follow consent, hence its own endpoint.

@@ -64,7 +64,7 @@ import { MatchSetupRailModal } from "./match-setup-rail-modal";
 const ROW_7_SV =
   "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.";
 const ROW_21_SV =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka och bra matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
 const CHANGE_ELSEWHERE =
   "Du ändrar dina val när som helst under Matchning och E-postnotiser på Mina sidor.";
 const TOO_MANY = "För många försök. Vänta en stund och försök igen.";
@@ -136,7 +136,7 @@ function railItem(label: string): HTMLElement {
 
 const matchingSwitch = () => screen.getByRole("switch", { name: "Bevaka nya annonser åt mig" });
 const mailSwitch = () => screen.getByRole("switch", { name: "Få e-postnotiser" });
-const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar via e-post" });
+const topSwitch = () => screen.getByRole("switch", { name: "Toppmatchningar direkt" });
 const reportSwitch = () => screen.getByRole("switch", { name: "Rapporten" });
 const cadenceGroup = () => screen.queryByRole("radiogroup", { name: "Hur ofta" });
 const daily = () => within(cadenceGroup()!).getByRole("radio", { name: "Dagligen" });
@@ -294,7 +294,7 @@ describe("Bevakning och e-post — the step", () => {
 describe("Bevakning och e-post — the rail and Granska mirror the step", () => {
   const M = "Bevaka nya annonser åt mig";
   const E = "Få e-postnotiser";
-  const TYPES = ["Toppmatchningar via e-post", "Rapporten"] as const;
+  const TYPES = ["Toppmatchningar direkt", "Rapporten"] as const;
 
   it.each([
     { profile: {}, meta: "Båda av", chips: [`${M}: Av`, `${E}: Av`] },
@@ -558,7 +558,7 @@ describe("Bevakning och e-post — a save that is not confirmed whole", () => {
     await choose(user, matchingSwitch, mailSwitch, topSwitch, reportSwitch, daily);
     await save(user);
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar via e-post”, ”Rapporten” och ”Hur ofta”.",
+      "Det här är inte sparat: dina önskemål, ”Bevaka nya annonser åt mig”, ”Få e-postnotiser”, ”Toppmatchningar direkt”, ”Rapporten” och ”Hur ofta”.",
     );
     expect(calls).toEqual(["preferences"]);
   });

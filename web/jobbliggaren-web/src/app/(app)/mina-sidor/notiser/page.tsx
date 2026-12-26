@@ -37,6 +37,7 @@ export default async function MinaSidorNotiserPage() {
             initialTopMatchEnabled={profileResult.data.topMatchMailEnabled}
             initialReportEnabled={profileResult.data.periodicReportMailEnabled}
             initialStrongInReportEnabled={profileResult.data.matchSummaryMailEnabled}
+            initialTopInReportEnabled={profileResult.data.topMatchReportMailEnabled}
             initialGoodInReportEnabled={profileResult.data.goodMatchReportMailEnabled}
             initialFollowEnabled={profileResult.data.followedCompanyNotificationsEnabled}
             initialCriterionEnabled={profileResult.data.criterionAdMailConsentEnabled}

@@ -163,6 +163,24 @@ public class TopMatchMailDispatcherTests
         (await ReloadAsync(sent)).SentAt.ShouldBe(Now.AddMinutes(-9));
     }
 
+    // #1665: the report may have mailed a Top match just now. It is not mailed again, and it is not this mail's own last
+    // send, so a new match does not wait for it.
+    [Fact]
+    public async Task DispatchAsync_AfterTheReportMailedATopMatch_NeverSendsThatOne_AndANewOneGoesAtOnce()
+    {
+        var seeker = await SeedConsentingSeekerAsync();
+        var reported = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-10));
+        reported.MarkQueued();
+        reported.MarkSentInReport(new FakeDateTimeProvider(Now.AddMinutes(-1)));
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var fresh = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
+
+        (await DispatchAsync()).ShouldBe(1);
+
+        Sends.ShouldHaveSingleItem().Mail.Items.Select(item => item.JobAdId).ShouldBe([fresh.JobAdId.Value]);
+        (await ReloadAsync(reported)).SentAt.ShouldBe(Now.AddMinutes(-1));
+    }
+
     [Fact]
     public async Task DispatchAsync_RowForAnAdArchivedSinceTheMatch_IsNotMailed()
     {

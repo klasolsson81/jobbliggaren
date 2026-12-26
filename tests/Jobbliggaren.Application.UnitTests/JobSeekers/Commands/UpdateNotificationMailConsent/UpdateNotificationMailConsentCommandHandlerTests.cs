@@ -164,29 +164,31 @@ public class UpdateNotificationMailConsentCommandHandlerTests
         after.NotificationMailConsentCarriedOverAt.ShouldBeNull();
     }
 
-    private async Task<(bool TurnedOn, Preferences Stored)> SendAsync(
+    private async Task<(ReportMatchesTurnedOn TurnedOn, Preferences Stored)> SendAsync(
         AppDbContext db, IDateTimeProvider clock, bool enabled, string? textVersion)
     {
         var result = await HandlerWith(db, clock).Handle(
             new UpdateNotificationMailConsentCommand(enabled, textVersion), CancellationToken.None);
         result.IsSuccess.ShouldBeTrue();
-        return (result.Value.GoodMatchReportMailTurnedOn, StoredPreferences(db));
+        return (result.Value.TurnedOn, StoredPreferences(db));
     }
 
-    // #1665: a first yes under the text that says Good matches come in the report.
+    // #1665: a first yes under the text that says Top and Good matches come in the report.
     [Fact]
-    public async Task Handle_FirstGrantWithTheKnownTextVersion_TurnsTheGoodMatchesOnWithTheSameStamp()
+    public async Task Handle_FirstGrantWithTheKnownTextVersion_TurnsTheTopAndGoodMatchesOnWithTheSameStamp()
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringGoodMatches);
+            db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
 
-        turnedOn.ShouldBeTrue();
+        turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: true, Good: true));
         stored.NotificationMailConsentEnabled.ShouldBeTrue();
         stored.GoodMatchReportMailEnabled.ShouldBeTrue();
+        stored.TopMatchReportMailEnabled.ShouldBeTrue();
         stored.GoodMatchReportMailAt.ShouldBe(ClockT1.UtcNow);
+        stored.TopMatchReportMailAt.ShouldBe(ClockT1.UtcNow);
     }
 
     // An older page still open in a browser, and anything else a client may send.
@@ -196,49 +198,56 @@ public class UpdateNotificationMailConsentCommandHandlerTests
     [InlineData("1")]
     [InlineData("3")]
     [InlineData(" 2")]
-    public async Task Handle_GrantWithoutAKnownTextVersion_SavesTheConsentAndLeavesTheGoodMatchesOff(string? textVersion)
+    public async Task Handle_GrantWithoutAKnownTextVersion_SavesTheConsentAndLeavesTheTopAndGoodMatchesOff(string? textVersion)
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
 
         var (turnedOn, stored) = await SendAsync(db, ClockT1, enabled: true, textVersion);
 
-        turnedOn.ShouldBeFalse();
+        turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: false, Good: false));
         stored.NotificationMailConsentEnabled.ShouldBeTrue();
         stored.NotificationMailConsentAt.ShouldBe(ClockT1.UtcNow);
         stored.GoodMatchReportMailEnabled.ShouldBeFalse();
+        stored.TopMatchReportMailEnabled.ShouldBeFalse();
         stored.GoodMatchReportMailAt.ShouldBeNull();
+        stored.TopMatchReportMailAt.ShouldBeNull();
     }
 
     [Fact]
-    public async Task Handle_WithdrawalWithTheKnownTextVersion_NeverTouchesTheGoodMatches()
+    public async Task Handle_WithdrawalWithTheKnownTextVersion_NeverTouchesTheTopAndGoodMatches()
     {
         var db = TestAppDbContextFactory.Create();
         await SeedSeekerAsync(db, _userId);
-        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringGoodMatches);
+        await SendAsync(db, ClockT1, enabled: true, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
 
         var (turnedOn, stored) = await SendAsync(
-            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.TextCoveringGoodMatches);
+            db, ClockT2, enabled: false, UpdateNotificationMailConsentCommand.TextCoveringTheReport);
 
-        turnedOn.ShouldBeFalse();
+        turnedOn.ShouldBe(new ReportMatchesTurnedOn(Top: false, Good: false));
         stored.NotificationMailConsentEnabled.ShouldBeFalse();
         stored.GoodMatchReportMailEnabled.ShouldBeTrue();
+        stored.TopMatchReportMailEnabled.ShouldBeTrue();
         stored.GoodMatchReportMailAt.ShouldBe(ClockT1.UtcNow);
+        stored.TopMatchReportMailAt.ShouldBe(ClockT1.UtcNow);
         stored.GoodMatchReportMailWithdrawnAt.ShouldBeNull();
+        stored.TopMatchReportMailWithdrawnAt.ShouldBeNull();
     }
 
     // The row says what was asked, under which text, and what it turned on. What the client wrote is never stored.
     [Theory]
-    [InlineData(true, null, false, "{\"enabled\":true,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false}")]
-    [InlineData(true, "2", true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true}")]
-    [InlineData(true, "2", false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false}")]
-    [InlineData(true, "anna@example.com", false, "{\"enabled\":true,\"textVersion\":\"unknown\",\"goodMatchReportMailTurnedOn\":false}")]
-    [InlineData(false, null, false, "{\"enabled\":false,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false}")]
+    [InlineData(true, null, false, false, "{\"enabled\":true,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
+    [InlineData(true, "2", true, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":true}")]
+    [InlineData(true, "2", false, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":false}")]
+    [InlineData(true, "2", true, true, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":true,\"topMatchReportMailTurnedOn\":true}")]
+    [InlineData(true, "2", false, false, "{\"enabled\":true,\"textVersion\":\"2\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
+    [InlineData(true, "anna@example.com", false, false, "{\"enabled\":true,\"textVersion\":\"unknown\",\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
+    [InlineData(false, null, false, false, "{\"enabled\":false,\"textVersion\":null,\"goodMatchReportMailTurnedOn\":false,\"topMatchReportMailTurnedOn\":false}")]
     public void BuildAuditPayload_CarriesTheRequestTheKnownVersionAndTheOutcome(
-        bool enabled, string? textVersion, bool turnedOn, string expected)
+        bool enabled, string? textVersion, bool top, bool good, string expected)
     {
         var payload = new UpdateNotificationMailConsentCommand(enabled, textVersion).BuildAuditPayload(
-            Result.Success(new NotificationMailConsentOutcome(Guid.NewGuid(), turnedOn)),
+            Result.Success(new NotificationMailConsentOutcome(Guid.NewGuid(), new ReportMatchesTurnedOn(top, good))),
             Substitute.For<IIdentifierPseudonymizer>());
 
         payload.ShouldBe(expected);

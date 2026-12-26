@@ -245,27 +245,41 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
         WriteGoodMatchReportMail(enabled, stampAnew: enabled && !Preferences.GoodMatchReportMailEnabled, clock.UtcNow);
 
     /// <summary>
-    /// #1665 — a grant of the e-mail consent under a text that says Good matches come in the report. A new grant then
-    /// also turns the Good matches on and stamps them now, so what was stored while e-mail was off is not listed. Three
-    /// users are left as they are: one whose e-mail consent was already on, since that consent was given under a text that
-    /// did not say it, one who has turned the Good matches off themself, and one who has never chosen them but has turned
-    /// the matches in the report off, since that switch covered every match when they did. Returns whether the Good matches
-    /// were turned on.
+    /// #1665 — sets whether the report lists the user's Top matches (opt-in, off from the start), with
+    /// <see cref="UpdateGoodMatchReportMail"/>'s semantics on this choice's own three keys. The stamp bounds the Top matches
+    /// the report mails itself, not the ones the Toppmatch mail has already sent.
     /// </summary>
-    public bool GrantNotificationMailConsentCoveringGoodMatches(IDateTimeProvider clock)
+    public void UpdateTopMatchReportMail(bool enabled, IDateTimeProvider clock) =>
+        WriteTopMatchReportMail(enabled, stampAnew: enabled && !Preferences.TopMatchReportMailEnabled, clock.UtcNow);
+
+    /// <summary>
+    /// #1665 — a grant of the e-mail consent under a text that says Top and Good matches come in the report. A new grant
+    /// then also turns each of the two on and stamps it now, so what was stored while e-mail was off is not listed. A
+    /// choice is left as it is for a user whose e-mail consent was already on, since that consent was given under a text
+    /// that did not say it; for one who has turned that choice off themself; and for one who has never made it but has
+    /// turned the matches in the report off, since that switch covered every match when they did. A paused Toppmatch mail
+    /// does not hold back either. Returns which of the two were turned on.
+    /// </summary>
+    public ReportMatchesTurnedOn GrantNotificationMailConsentCoveringTheReport(IDateTimeProvider clock)
     {
-        var turnsGoodMatchesOn = !Preferences.NotificationMailConsentEnabled
-            && (Preferences.GoodMatchReportMailEnabled
-                || (Preferences.GoodMatchReportMailWithdrawnAt is null && Preferences.MatchSummaryMailOffAt is null));
+        var isNewGrant = !Preferences.NotificationMailConsentEnabled;
+        bool TurnsOn(bool enabled, DateTimeOffset? withdrawnAt) => isNewGrant
+            && (enabled || (withdrawnAt is null && Preferences.MatchSummaryMailOffAt is null));
+
+        var turnedOn = new ReportMatchesTurnedOn(
+            Top: TurnsOn(Preferences.TopMatchReportMailEnabled, Preferences.TopMatchReportMailWithdrawnAt),
+            Good: TurnsOn(Preferences.GoodMatchReportMailEnabled, Preferences.GoodMatchReportMailWithdrawnAt));
 
         var now = clock.UtcNow;
         WriteNotificationMailConsent(enabled: true, now);
-        if (turnsGoodMatchesOn)
+        if (turnedOn.Top)
+            WriteTopMatchReportMail(enabled: true, stampAnew: true, now);
+        if (turnedOn.Good)
             WriteGoodMatchReportMail(enabled: true, stampAnew: true, now);
-        return turnsGoodMatchesOn;
+        return turnedOn;
     }
 
-    // The only place that writes the three keys.
+    // The only place that writes the three keys of the Good matches.
     private void WriteGoodMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
     {
         var (chosenAt, withdrawnAt) = ConsentStamps(
@@ -280,6 +294,25 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
             GoodMatchReportMailEnabled = enabled,
             GoodMatchReportMailAt = chosenAt,
             GoodMatchReportMailWithdrawnAt = withdrawnAt,
+        };
+        UpdatedAt = now;
+    }
+
+    // The only place that writes the three keys of the Top matches.
+    private void WriteTopMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
+    {
+        var (chosenAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.TopMatchReportMailEnabled,
+            stampAnew ? null : Preferences.TopMatchReportMailAt,
+            Preferences.TopMatchReportMailWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            TopMatchReportMailEnabled = enabled,
+            TopMatchReportMailAt = chosenAt,
+            TopMatchReportMailWithdrawnAt = withdrawnAt,
         };
         UpdatedAt = now;
     }

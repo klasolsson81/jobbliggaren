@@ -19,14 +19,15 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// <b>Never twice for the same rows:</b> per recipient the rows are read, claimed (<c>Pending → Queued</c>) in one
 /// save, mailed once and marked <c>Sent</c> in one save. A row whose send did not complete stays Queued and is never
 /// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong and Good rows, of
-/// follow hits and of Branschbevakning hits, and it must run under its worker's lock: no table has a concurrency token.
+/// follow hits and of Branschbevakning hits, and it must run under its worker's lock: the hit tables have no concurrency
+/// token. Top rows have a second claimer, <c>TopMatchMailDispatcher</c>, under another lock. There the row's status is the
+/// token, and a claim that comes second fails the whole recipient, who is read again by the next run.
 /// </para>
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
 /// claim, and once more directly before the mail is handed over. A section whose gate has closed is left out and the
-/// others still go. The match section has a gate per grade, Strong and Good, and one for the Top matches it repeats from
-/// the Toppmatch mail, each read the same three times. The mail shares an envelope and a save between the purposes, never
-/// a consent.
+/// others still go. The match section has a gate per grade, Top, Strong and Good, each read the same three times. The
+/// mail shares an envelope and a save between the purposes, never a consent.
 /// </para>
 /// </summary>
 public sealed partial class PeriodicReportJob(
@@ -123,8 +124,9 @@ public sealed partial class PeriodicReportJob(
 
         var strongDue = Due(NotificationMail.StrongMatchReport);
         var goodDue = Due(NotificationMail.GoodMatchReport);
+        var topDue = Due(NotificationMail.TopMatchReport);
         var withMatches = (await _matches.UsersWithRows(now)
-                .Where(userId => strongDue.Contains(userId) || goodDue.Contains(userId))
+                .Where(userId => strongDue.Contains(userId) || goodDue.Contains(userId) || topDue.Contains(userId))
                 .Distinct()
                 .ToListAsync(ct))
             .ToHashSet();
@@ -179,7 +181,7 @@ public sealed partial class PeriodicReportJob(
         if (!sections.HasNews)
             return Outcome.Nothing;
 
-        // The Top matches already mailed stand in every report that goes, and never cause one.
+        // The Top matches the Toppmatch mail has sent stand in every report that goes, and never cause one.
         if (sections.Matches is null)
         {
             sections = sections with
@@ -267,7 +269,7 @@ public sealed partial class PeriodicReportJob(
     /// </summary>
     private async Task<Gates> ReadGatesAsync(Guid userId, CancellationToken ct)
     {
-        var mailedTop = NotificationMail.MailedTopMatchReport.Apply(db.JobSeekers);
+        var topMatches = NotificationMail.TopMatchReport.Apply(db.JobSeekers);
         var strongMatches = NotificationMail.StrongMatchReport.Apply(db.JobSeekers);
         var goodMatches = NotificationMail.GoodMatchReport.Apply(db.JobSeekers);
         var followed = NotificationMail.FollowedCompany.Apply(db.JobSeekers);
@@ -276,7 +278,8 @@ public sealed partial class PeriodicReportJob(
             .Where(js => js.UserId == userId)
             .Select(js => new
             {
-                MailedTop = mailedTop.Any(open => open.UserId == js.UserId),
+                TopMatches = topMatches.Any(open => open.UserId == js.UserId),
+                js.Preferences.TopMatchReportMailAt,
                 StrongMatches = strongMatches.Any(open => open.UserId == js.UserId),
                 GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.GoodMatchReportMailAt,
@@ -288,7 +291,7 @@ public sealed partial class PeriodicReportJob(
         return read is null
             ? default
             : new Gates(
-                read.MailedTop,
+                read.TopMatches ? read.TopMatchReportMailAt : null,
                 read.StrongMatches,
                 read.GoodMatches ? read.GoodMatchReportMailAt : null,
                 read.Followed,
@@ -316,11 +319,16 @@ public sealed partial class PeriodicReportJob(
     }
 
     /// <summary>
-    /// <paramref name="GoodSince"/> is when the open choice of Good matches was made and <paramref name="CriteriaSince"/>
-    /// when the open Branschbevakning consent was given. Each is null when its gate is closed.
+    /// <paramref name="TopSince"/> and <paramref name="GoodSince"/> are when the open choice of those matches was made, and
+    /// <paramref name="CriteriaSince"/> when the open Branschbevakning consent was given. Each is null when its gate is
+    /// closed.
     /// </summary>
     private readonly record struct Gates(
-        bool MailedTop, bool StrongMatches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
+        DateTimeOffset? TopSince,
+        bool StrongMatches,
+        DateTimeOffset? GoodSince,
+        bool Followed,
+        DateTimeOffset? CriteriaSince);
 
     private sealed record Recipient(
         Guid UserId, bool HasMatches, bool HasFollowed, bool HasCriteria, DateTimeOffset? LastReportAt);
@@ -336,7 +344,7 @@ public sealed partial class PeriodicReportJob(
         public bool HasNews => Matches is { HasNews: true } || Followed is not null || Criteria is not null;
 
         public Sections Admitted(Gates gates) => new(
-            Matches?.Admitted(gates.MailedTop, gates.StrongMatches, gates.GoodSince),
+            Matches?.Admitted(gates.TopSince, gates.StrongMatches, gates.GoodSince),
             gates.Followed ? Followed : null,
             gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
 

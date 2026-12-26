@@ -733,8 +733,17 @@ and are pinned in `legally-bound-copy.test.ts`.
 - **Row 14, the report's paragraph:** `{lista}` starts with "e-postnotiser" and "”Rapporten”", and then names, in this order and only for what the mail lists: "bevakning av nya annonser", "”Starka matchningar”", "”Bra matchningar”",
   "”Företag du följer”", "”Branschbevakningar”".
 
-## Amendment 2026-12-26 (c) — #1665: row 14 when the report lists Top matches
+## Amendment 2026-12-26 (c) — #1665: row 24, and rows 14, 21 and 23 with Top matches in the report
 
-[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). The strings were signed by `security-auditor` on 2026-12-26.
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). The Swedish strings were signed by `security-auditor` on 2026-12-26, and all are pinned in `legally-bound-copy.test.ts`. Klas's requirement for the page: a short label and at most one short sentence per switch.
 
-- **Row 14, the report's paragraph:** `{lista}` names "”Toppmatchningar via e-post”" after "bevakning av nya annonser" and before "”Starka matchningar”", only when the mail lists such matches.
+- **Row 24 (new), the Top matches in the report.** `settings.backgroundMatch.topInReportLabel`: sv "Toppmatchningar", en "Top matches".
+  `settings.backgroundMatch.topInReportDescription`: sv "Vi mejlar dig nya toppmatchningar med titel och arbetsgivare, även de du redan har fått direkt.", en "We email you new top matches with title and employer, including those you have already received right away."
+  It stands first under "Innehåll".
+- **Row 23, `settings.backgroundMatch.goodInReportDescription`:** sv "Vi mejlar dig nya bra matchningar med titel och arbetsgivare.", en "We email you new good matches with title and employer." This replaces the string of Amendment 2026-12-26. That turning it on is a consent, and what is not
+  included, is said by the policy.
+- **Row 21, `settings.notificationMailConsent.toggleDescription`:** sv "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.", en "Turning this on means you consent to us emailing you top matches right away and a report with top matches, strong matches and good matches, while the watch for new job ads is on. The report can also show how many other matches you have had. The consent also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time." This replaces the string of Amendment 2026-12-26. Its version is still "2", since no one has been shown the string it replaces.
+- **The switch of the Toppmatch mail**, which is no consent: sv "Toppmatchningar direkt", en "Top matches right away", with "Ett mejl när en ny annons kommer in."
+- **The report's switch**, `settings.reportMail.toggleDescription`: sv "Nya annonser samlade i ett mejl." This replaces the string of Amendment 2026-12-26 (b).
+- **Row 14, the Toppmatch mail's paragraph** names "”Toppmatchningar direkt”" where it named "”Toppmatchningar via e-post”".
+- **Row 14, the report's paragraph:** `{lista}` names "”Toppmatchningar”" after "bevakning av nya annonser" and before "”Starka matchningar”", only when the mail lists such matches.

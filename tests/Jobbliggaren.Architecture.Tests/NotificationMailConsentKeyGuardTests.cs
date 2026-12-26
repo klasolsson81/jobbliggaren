@@ -82,34 +82,37 @@ public sealed class NotificationMailConsentKeyGuardTests
             .ShouldBe(["Jobbliggaren.Application/PeriodicReport/AdsMailedFromWatches.cs", Domain + "NotificationMail.cs"]);
     }
 
-    // #1665: the choice of Good matches in the report. Its keys are written by JobSeeker alone, so no other command,
-    // migration, backfill or nudge can turn it on; the e-mail consent's command reaches them only through the aggregate.
-    [Fact]
-    public void Only_the_choices_own_files_name_the_good_match_report_mail()
+    // #1665: the choices of Top and Good matches in the report. Their keys are written by JobSeeker alone, so no other
+    // command, migration, backfill or nudge can turn one on; the e-mail consent's command reaches them only through the
+    // aggregate.
+    [Theory]
+    [InlineData("TopMatchReportMail")]
+    [InlineData("GoodMatchReportMail")]
+    public void Only_the_choices_own_files_name_it(string choice)
     {
-        const string GoodCommand = "Jobbliggaren.Application/JobSeekers/Commands/UpdateGoodMatchReportMail/";
+        var choiceCommand = $"Jobbliggaren.Application/JobSeekers/Commands/Update{choice}/";
 
-        FilesMatching("GoodMatchReportMail").Where(path => !path.EndsWith("_AddGoodMatchReportMail.cs", StringComparison.Ordinal))
+        FilesMatching(choice).Where(path => !path.EndsWith($"_Add{choice}.cs", StringComparison.Ordinal))
             .ShouldBe(
             [
                 "Jobbliggaren.Api/Endpoints/MeEndpoints.cs",
-                GoodCommand + "UpdateGoodMatchReportMailCommand.cs",
-                GoodCommand + "UpdateGoodMatchReportMailCommandHandler.cs",
-                Command + "UpdateNotificationMailConsentCommand.cs",
+                choiceCommand + $"Update{choice}Command.cs",
+                choiceCommand + $"Update{choice}CommandHandler.cs",
                 "Jobbliggaren.Application/JobSeekers/Queries/GetMyProfile/JobSeekerProfileDto.cs",
                 "Jobbliggaren.Application/PeriodicReport/MatchReportSection.cs",
                 "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
                 Domain + "JobSeeker.cs",
                 Domain + "NotificationMail.cs",
                 Domain + "Preferences.cs",
-            ]);
-        FilesMatching(@"\bGoodMatchReportMail(Enabled|At|WithdrawnAt)\s*=[^=>]")
+            ],
+            ignoreOrder: true);
+        FilesMatching($@"\b{choice}(Enabled|At|WithdrawnAt)\s*=[^=>]")
             .ShouldBe([Domain + "JobSeeker.cs", Domain + "Preferences.cs"]);
-        FilesMatching(@"\bUpdateGoodMatchReportMail\(")
-            .ShouldBe([GoodCommand + "UpdateGoodMatchReportMailCommandHandler.cs", Domain + "JobSeeker.cs"]);
-        FilesMatching(@"\bGrantNotificationMailConsentCoveringGoodMatches\(")
+        FilesMatching($@"\bUpdate{choice}\(")
+            .ShouldBe([choiceCommand + $"Update{choice}CommandHandler.cs", Domain + "JobSeeker.cs"]);
+        FilesMatching(@"\bGrantNotificationMailConsentCoveringTheReport\(")
             .ShouldBe([Command + "UpdateNotificationMailConsentCommandHandler.cs", Domain + "JobSeeker.cs"]);
-        Regex.Count(Code(Domain + "JobSeeker.cs"), @"\bGoodMatchReportMailAt\s*=[^=>]")
+        Regex.Count(Code(Domain + "JobSeeker.cs"), $@"\b{choice}At\s*=[^=>]")
             .ShouldBe(1, "one place in the aggregate writes the keys");
     }
 
@@ -117,7 +120,7 @@ public sealed class NotificationMailConsentKeyGuardTests
     [Fact]
     public void Only_the_two_mail_jobs_use_a_mail_gate()
     {
-        FilesMatching(@"\bNotificationMail\.(TopMatch|MailedTopMatchReport|StrongMatchReport|GoodMatchReport|FollowedCompany|CriterionAds)\b").ShouldBe(
+        FilesMatching(@"\bNotificationMail\.(TopMatch|TopMatchReport|StrongMatchReport|GoodMatchReport|FollowedCompany|CriterionAds)\b").ShouldBe(
             [
                 "Jobbliggaren.Application/Matching/Jobs/BackgroundMatching/TopMatchMailDispatcher.cs",
                 "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",

@@ -4,12 +4,13 @@ import userEvent from "@testing-library/user-event";
 import type { ActionResult } from "@/lib/actions/_action-result";
 
 // Server Actions never run in jsdom: mock every one the section imports.
-const { mailMock, consentMock, topMock, reportMock, strongMock, goodMock, followConsentMock, criterionConsentMock, cadenceMock } = vi.hoisted(() => ({
+const { mailMock, consentMock, topMock, reportMock, strongMock, topInReportMock, goodMock, followConsentMock, criterionConsentMock, cadenceMock } = vi.hoisted(() => ({
   mailMock: vi.fn(),
   consentMock: vi.fn(),
   topMock: vi.fn(),
   reportMock: vi.fn(),
   strongMock: vi.fn(),
+  topInReportMock: vi.fn(),
   goodMock: vi.fn(),
   followConsentMock: vi.fn(),
   criterionConsentMock: vi.fn(),
@@ -24,6 +25,7 @@ vi.mock("@/lib/actions/me", () => ({
   updatePeriodicReportMailAction: reportMock,
   updateMatchSummaryMailAction: strongMock,
   updateGoodMatchReportMailAction: goodMock,
+  updateTopMatchReportMailAction: topInReportMock,
   updateFollowedCompanyNotificationConsentAction: followConsentMock,
   updateCriterionAdMailConsentAction: criterionConsentMock,
   updateDigestCadenceAction: cadenceMock,
@@ -34,9 +36,10 @@ import type { DigestCadence } from "@/lib/dto/me";
 
 const MAIL = "Få e-postnotiser";
 const MATCH = "Bevaka nya annonser åt mig";
-const TOP = "Toppmatchningar via e-post";
+const TOP = "Toppmatchningar direkt";
 const REPORT = "Rapporten";
 const STRONG = "Starka matchningar";
+const TOP_IN_REPORT = "Toppmatchningar";
 const GOOD = "Bra matchningar";
 const FOLLOW = "Företag du följer";
 const CRITERION = "Branschbevakningar";
@@ -46,15 +49,17 @@ const SAVED = /^Sparat \d{2}:\d{2}$/;
 
 // The e-mail consent's bound text, as security-auditor signed it (#2413, #1665).
 const MAIL_CONSENT =
-  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka och bra matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
+  "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.";
 // Row 8's bound text (ADR 0144 Decision 4).
 const FOLLOW_CONSENT =
   "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.";
 // The version the catalogue gives that text (#1665): sent with every write of the consent.
 const TEXT_VERSION = "2";
-// Row 23's bound text (#1665).
-const GOOD_CONSENT =
-  "Nya bra matchningar i rapporten, med annonsens titel och arbetsgivarens namn. Slår du på det samtycker du till att vi mejlar dem till dig, och du får bara matchningar som vi sparar därefter. Du kan stänga av det när som helst.";
+// Row 24's bound text, and row 23's (#1665).
+const TOP_IN_REPORT_TEXT =
+  "Vi mejlar dig nya toppmatchningar med titel och arbetsgivare, även de du redan har fått direkt.";
+const GOOD_TEXT =
+  "Vi mejlar dig nya bra matchningar med titel och arbetsgivare.";
 // Row 22's bound text (#1665).
 const CRITERION_CONSENT =
   "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.";
@@ -69,9 +74,8 @@ const CRITERION_REPORT_LINE =
   "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan rapporten är av.";
 const WITHDRAW_FOLLOW = "Stäng av mejl om företag du följer";
 const WITHDRAW_CRITERION = "Stäng av mejl om branschbevakningar";
-const TOP_TEXT = "Direkt när en ny annons kommer in.";
-const REPORT_TEXT =
-  "Nya annonser samlade i ett mejl. Du väljer vad som ska vara med och hur ofta det kommer. När rapporten är av skickas den inte, men dina val sparas.";
+const TOP_TEXT = "Ett mejl när en ny annons kommer in.";
+const REPORT_TEXT = "Nya annonser samlade i ett mejl.";
 const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
 const HINT = "Finns det något nytt kommer den varje natt eller natten till måndag.";
 const NOTHING_CHOSEN = "Välj minst en sak under Innehåll, annars skickas ingen rapport.";
@@ -86,6 +90,8 @@ interface Saved {
   report?: boolean;
   /** The strong matches in it. */
   strong?: boolean;
+  /** Row 24. */
+  topInReport?: boolean;
   /** Row 23. */
   good?: boolean;
   /** Row 8. */
@@ -95,7 +101,7 @@ interface Saved {
   cadence?: DigestCadence;
 }
 
-/** Defaults to a new account: the e-mail consent, matching and rows 8, 22 and 23 off; both mail types on; weekly. */
+/** Defaults to a new account: the e-mail consent, matching and rows 8, 22, 23 and 24 off; both mail types on; weekly. */
 function renderSection(saved: Saved = {}) {
   const view = render(card(saved));
   /** The page as the server renders it again after a write (`revalidatePath`). */
@@ -108,6 +114,7 @@ function card({
   top = true,
   report = true,
   strong = true,
+  topInReport = false,
   good = false,
   follow = false,
   criterion = false,
@@ -120,6 +127,7 @@ function card({
       initialTopMatchEnabled={top}
       initialReportEnabled={report}
       initialStrongInReportEnabled={strong}
+      initialTopInReportEnabled={topInReport}
       initialGoodInReportEnabled={good}
       initialFollowEnabled={follow}
       initialCriterionEnabled={criterion}
@@ -206,7 +214,7 @@ function expectHiddenMeansUnmounted(container: HTMLElement) {
   }
 }
 
-const ALL_MOCKS = [mailMock, consentMock, topMock, reportMock, strongMock, goodMock, followConsentMock, criterionConsentMock, cadenceMock];
+const ALL_MOCKS = [mailMock, consentMock, topMock, reportMock, strongMock, topInReportMock, goodMock, followConsentMock, criterionConsentMock, cadenceMock];
 
 beforeEach(() => {
   for (const mock of ALL_MOCKS) {
@@ -252,17 +260,18 @@ describe("NotificationsSection — the e-mail consent", () => {
     renderSection({ mail: true, match: true, follow: true });
 
     expect(screen.getAllByRole("switch")).toEqual([
-      toggle(MAIL), toggle(TOP), toggle(REPORT), toggle(STRONG), toggle(GOOD), toggle(FOLLOW), toggle(CRITERION),
+      toggle(MAIL), toggle(TOP), toggle(REPORT), toggle(TOP_IN_REPORT), toggle(STRONG), toggle(GOOD), toggle(FOLLOW),
+      toggle(CRITERION),
     ]);
     expect(screen.queryAllByRole("button", { hidden: true })).toEqual([]);
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Matchning"]);
   });
 });
 
-// Every combination of the eight saved values. The e-mail consent always renders; Toppmatchningar while e-mail and matching
-// are on; Rapporten while e-mail is on; its contents and the cadence while both are, the two grades only with matching on.
+// Every combination of the nine saved values. The e-mail consent always renders; Toppmatchningar while e-mail and matching
+// are on; Rapporten while e-mail is on; its contents and the cadence while both are, the three grades only with matching on.
 // Rows 8 and 22 are a line with its button while they are on and their switches are not shown. Hidden means unmounted.
-const COMBINATIONS = Array.from({ length: 256 }, (_, n) => ({
+const COMBINATIONS = Array.from({ length: 512 }, (_, n) => ({
   mail: (n & 1) !== 0,
   match: (n & 2) !== 0,
   top: (n & 4) !== 0,
@@ -271,11 +280,12 @@ const COMBINATIONS = Array.from({ length: 256 }, (_, n) => ({
   criterion: (n & 32) !== 0,
   good: (n & 64) !== 0,
   report: (n & 128) !== 0,
+  topInReport: (n & 256) !== 0,
 }));
 
 describe("NotificationsSection — what renders at load", () => {
   it.each(COMBINATIONS)(
-    "mail $mail, match $match, top $top, report $report, strong $strong, good $good, follow $follow, criterion $criterion",
+    "mail $mail, match $match, top $top, report $report, top in it $topInReport, strong $strong, good $good, follow $follow, criterion $criterion",
     (saved) => {
       const { container } = renderSection(saved);
 
@@ -301,8 +311,9 @@ describe("NotificationsSection — what renders at load", () => {
       expect(maybeSelector() !== null).toBe(partsShown);
 
       for (const [name, value, shown, description] of [
+        [TOP_IN_REPORT, saved.topInReport, partsShown && saved.match, TOP_IN_REPORT_TEXT],
         [STRONG, saved.strong, partsShown && saved.match, ""],
-        [GOOD, saved.good, partsShown && saved.match, GOOD_CONSENT],
+        [GOOD, saved.good, partsShown && saved.match, GOOD_TEXT],
         [FOLLOW, saved.follow, partsShown, FOLLOW_CONSENT],
         [CRITERION, saved.criterion, partsShown, CRITERION_CONSENT],
       ] as const) {
@@ -356,12 +367,12 @@ describe("NotificationsSection — the states of the form", () => {
     renderSection({ mail: true, match: true });
 
     const order = [
-      toggle(MAIL), toggle(TOP), maybeWhereLine()!, toggle(REPORT), toggle(STRONG), toggle(GOOD), toggle(FOLLOW),
-      toggle(CRITERION), selector(),
+      toggle(MAIL), toggle(TOP), maybeWhereLine()!, toggle(REPORT), toggle(TOP_IN_REPORT), toggle(STRONG),
+      toggle(GOOD), toggle(FOLLOW), toggle(CRITERION), selector(),
     ];
     for (let i = 1; i < order.length; i++) expect(precedes(order[i - 1]!, order[i]!)).toBe(true);
     expect(within(contents()).getAllByRole("switch")).toEqual([
-      toggle(STRONG), toggle(GOOD), toggle(FOLLOW), toggle(CRITERION),
+      toggle(TOP_IN_REPORT), toggle(STRONG), toggle(GOOD), toggle(FOLLOW), toggle(CRITERION),
     ]);
     expect(contents()).not.toContainElement(selector());
     expect(toggle(TOP)).toHaveAttribute("aria-checked", "true");
@@ -450,9 +461,12 @@ describe("NotificationsSection — the states of the form", () => {
   });
 });
 
-// #1665: a first yes to e-mail under the text that names the good matches turns them on in the backend. The page is
+// #1665: a first yes to e-mail under the text that names the top and the good matches in the report turns them on in the backend. The page is
 // rendered again when that write is saved, and the switch follows what is stored, without a reload.
-describe("NotificationsSection — the good matches follow what is stored", () => {
+describe.each([
+  ["good", GOOD, goodMock, "good"],
+  ["top", TOP_IN_REPORT, topInReportMock, "topInReport"],
+] as const)("NotificationsSection — the %s matches in the report follow what is stored", (_grade, name, mock, key) => {
   it("shows them on once the first yes to e-mail is saved, with no write of their own", async () => {
     const save = held();
     mailMock.mockReturnValue(save.promise);
@@ -460,16 +474,16 @@ describe("NotificationsSection — the good matches follow what is stored", () =
     const { reread } = renderSection({ mail: false, match: true });
 
     await user.click(toggle(MAIL));
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "false");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "false");
     await act(async () => {
       save.settle({ success: true });
-      reread({ mail: true, match: true, good: true });
+      reread({ mail: true, match: true, [key]: true });
     });
 
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "true");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "true");
     expect(toggle(MAIL)).toHaveAttribute("aria-checked", "true");
     expect(toggle(MAIL)).toHaveFocus();
-    expect(goodMock).not.toHaveBeenCalled();
+    expect(mock).not.toHaveBeenCalled();
   });
 
   it("keeps them off when the backend does, for a user who has turned them off", async () => {
@@ -477,38 +491,38 @@ describe("NotificationsSection — the good matches follow what is stored", () =
     const { reread } = renderSection({ mail: false, match: true });
 
     await user.click(toggle(MAIL));
-    reread({ mail: true, match: true, good: false });
+    reread({ mail: true, match: true, [key]: false });
 
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "false");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "false");
   });
 
   it("goes back to what is stored when their own write is refused after the yes to e-mail turned them on", async () => {
     const save = held();
-    goodMock.mockReturnValue(save.promise);
+    mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    const { reread } = renderSection({ mail: true, match: true, good: false });
+    const { reread } = renderSection({ mail: true, match: true, [key]: false });
 
-    await user.click(toggle(GOOD));
-    reread({ mail: true, match: true, good: true });
+    await user.click(toggle(name));
+    reread({ mail: true, match: true, [key]: true });
     await act(async () => save.settle({ success: false, error: "nej" }));
 
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "true");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("alert")).toHaveTextContent("nej");
   });
 
   it("keeps a change that is being saved when the page is rendered again for another write", async () => {
     const save = held();
-    goodMock.mockReturnValue(save.promise);
+    mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    const { reread } = renderSection({ mail: true, match: true, top: true, good: false });
+    const { reread } = renderSection({ mail: true, match: true, top: true, [key]: false });
 
-    await user.click(toggle(GOOD));
+    await user.click(toggle(name));
     await user.click(toggle(TOP));
-    reread({ mail: true, match: true, top: false, good: false });
+    reread({ mail: true, match: true, top: false, [key]: false });
 
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "true");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "true");
     await act(async () => save.settle({ success: true }));
-    expect(toggle(GOOD)).toHaveAttribute("aria-checked", "true");
+    expect(toggle(name)).toHaveAttribute("aria-checked", "true");
   });
 });
 
@@ -621,7 +635,9 @@ describe("NotificationsSection — a consent that is on while its switch is not 
 
 // Klas, 2026-12-26: off, the report shows none of what it governs. It is a pause, so everything under it is kept.
 describe("NotificationsSection — the report's own switch", () => {
-  const ALL: Saved = { mail: true, match: true, strong: false, good: true, follow: true, criterion: true, cadence: "Daily" };
+  const ALL: Saved = {
+    mail: true, match: true, strong: false, topInReport: true, good: true, follow: true, criterion: true, cadence: "Daily",
+  };
 
   it("off unmounts its contents and the cadence, and leaves Toppmatchningar", async () => {
     const user = userEvent.setup();
@@ -648,7 +664,7 @@ describe("NotificationsSection — the report's own switch", () => {
     await waitFor(() => expect(reportMock).toHaveBeenLastCalledWith({ enabled: true }));
 
     expect(toggle(STRONG)).toHaveAttribute("aria-checked", "false");
-    for (const name of [GOOD, FOLLOW, CRITERION]) expect(toggle(name)).toHaveAttribute("aria-checked", "true");
+    for (const name of [TOP_IN_REPORT, GOOD, FOLLOW, CRITERION]) expect(toggle(name)).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("radio", { name: "Dagligen" })).toHaveAttribute("aria-checked", "true");
     for (const mock of ALL_MOCKS.filter((candidate) => candidate !== reportMock)) expect(mock).not.toHaveBeenCalled();
   });
@@ -689,6 +705,7 @@ const SWITCHES: ReadonlyArray<[string, Mock, Saved]> = [
   [TOP, topMock, { mail: true, match: true }],
   [REPORT, reportMock, { mail: true }],
   [STRONG, strongMock, { mail: true, match: true }],
+  [TOP_IN_REPORT, topInReportMock, { mail: true, match: true, strong: false }],
   [GOOD, goodMock, { mail: true, match: true, strong: false }],
   [FOLLOW, followConsentMock, { mail: true }],
   [CRITERION, criterionConsentMock, { mail: true }],
@@ -803,6 +820,7 @@ describe("NotificationsSection — the shared cadence", () => {
 
   it.each([
     [STRONG, { strong: true }],
+    [TOP_IN_REPORT, { topInReport: true }],
     [GOOD, { good: true }],
     [FOLLOW, { follow: true }],
     [CRITERION, { criterion: true }],
@@ -819,7 +837,7 @@ describe("NotificationsSection — the shared cadence", () => {
   });
 
   it("counts no saved match choice while matching is off", () => {
-    renderSection({ mail: true, match: false, strong: true, good: true });
+    renderSection({ mail: true, match: false, strong: true, topInReport: true, good: true });
 
     expect(selector()).toHaveAccessibleDescription(NOTHING_CHOSEN);
   });
@@ -871,6 +889,7 @@ describe("NotificationsSection — an outcome that lands while its control is hi
     [TOP, topMock],
     [REPORT, reportMock],
     [STRONG, strongMock],
+    [TOP_IN_REPORT, topInReportMock],
     [GOOD, goodMock],
     [FOLLOW, followConsentMock],
     [CRITERION, criterionConsentMock],
@@ -878,7 +897,7 @@ describe("NotificationsSection — an outcome that lands while its control is hi
     const save = held();
     mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, top: true, strong: true, good: true, follow: true, criterion: true });
+    renderSection({ mail: true, match: true, top: true, strong: true, topInReport: true, good: true, follow: true, criterion: true });
 
     await user.click(toggle(name));
     await user.click(toggle(MAIL));
@@ -896,6 +915,7 @@ describe("NotificationsSection — an outcome that lands while its control is hi
     [TOP, topMock],
     [REPORT, reportMock],
     [STRONG, strongMock],
+    [TOP_IN_REPORT, topInReportMock],
     [GOOD, goodMock],
     [FOLLOW, followConsentMock],
     [CRITERION, criterionConsentMock],
@@ -903,7 +923,7 @@ describe("NotificationsSection — an outcome that lands while its control is hi
     const save = held();
     mock.mockReturnValue(save.promise);
     const user = userEvent.setup();
-    renderSection({ mail: true, match: true, top: true, strong: true, good: true, follow: true, criterion: true });
+    renderSection({ mail: true, match: true, top: true, strong: true, topInReport: true, good: true, follow: true, criterion: true });
 
     await user.click(toggle(name));
     await user.click(toggle(MAIL));

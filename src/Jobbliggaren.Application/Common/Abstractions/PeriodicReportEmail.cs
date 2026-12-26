@@ -34,17 +34,16 @@ public sealed record PeriodicReportCount(int Total, int Limit)
 }
 
 /// <summary>
-/// The recipient's matches: the Top ones a Toppmatch mail has already sent them, the new Strong and the new Good ones, in a
-/// list each, of which at least one is there, and how many they got besides since their last report.
-/// <paramref name="MailedTop"/> is a repetition, never news, and never the cause of a report. <paramref name="Good"/> is
-/// there only when the recipient has chosen to have their Good matches listed (#1665). <paramref name="Others"/> is null
-/// when there is none to open.
+/// The recipient's matches: the Top, the Strong and the Good ones, in a list each, of which at least one is there, and how
+/// many they got besides since their last report. <paramref name="Top"/> and <paramref name="Good"/> are there only when the
+/// recipient has chosen to have those listed (#1665). The Top list may hold matches the Toppmatch mail has already sent, so
+/// nothing may call it new. <paramref name="Others"/> is null when there is none to open.
 /// </summary>
 public sealed record MatchReportContent(
-    MatchReportList? MailedTop, MatchReportList? Strong, MatchReportList? Good, OtherMatchCounts? Others = null)
+    MatchReportList? Top, MatchReportList? Strong, MatchReportList? Good, OtherMatchCounts? Others = null)
 {
-    /// <summary>How many new matches the mail stands for: the Strong and the Good ones.</summary>
-    public int Total => (Strong?.Count.Total ?? 0) + (Good?.Count.Total ?? 0);
+    /// <summary>How many matches the three lists stand for.</summary>
+    public int Total => (Top?.Count.Total ?? 0) + (Strong?.Count.Total ?? 0) + (Good?.Count.Total ?? 0);
 }
 
 /// <summary>Matches of one grade, newest first. The grade is the list's, in its heading, and never an item's.</summary>
@@ -52,7 +51,7 @@ public sealed record MatchReportList(IReadOnlyList<PeriodicReportAdItem> Items, 
 
 /// <summary>
 /// How many matches came besides the listed ones: a number only, never claimed and never the cause of a report.
-/// <paramref name="Top"/> are those no Toppmatch mail has sent, or all of them when the mail does not list the sent ones,
+/// <paramref name="Top"/> are those the Top list does not hold, or all of them when the mail has no such list,
 /// and <paramref name="Good"/> is zero when the mail lists the Good ones itself. <paramref name="Limit"/> is how many of
 /// them the matches page shows; above it the mail says "fler än" (ADR 0120).
 /// </summary>

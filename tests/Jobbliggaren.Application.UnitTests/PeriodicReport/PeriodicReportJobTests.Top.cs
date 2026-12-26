@@ -1,0 +1,440 @@
+using Jobbliggaren.Application.Common.Abstractions;
+using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.Matching.Abstractions;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Matching;
+using Microsoft.EntityFrameworkCore;
+using NSubstitute;
+using Shouldly;
+
+namespace Jobbliggaren.Application.UnitTests.PeriodicReport;
+
+/// <summary>
+/// #1665: the Top matches in the report, for whoever has chosen them. One list holds two kinds. Those the Toppmatch mail
+/// has already sent are read, never claimed, and cause no report. Those no mail has named are claimed by the report once
+/// the Toppmatch mail can no longer take them, and may cause one alone.
+/// </summary>
+public partial class PeriodicReportJobTests
+{
+    /// <summary>A Top match as <c>TopMatchMailDispatcher</c> leaves it: claimed, mailed and stamped.</summary>
+    private async Task<UserJobAdMatch> MailedTopAsync(Guid userId, JobAdId adId, TimeSpan sentAgo, TimeSpan? age = null)
+    {
+        var match = await MatchAsync(userId, adId, NotifiableMatchGrade.Top, age ?? sentAgo + TimeSpan.FromMinutes(5));
+        match.MarkQueued().IsSuccess.ShouldBeTrue();
+        match.MarkSent(new MutableClock(_clock.UtcNow - sentAgo)).IsSuccess.ShouldBeTrue();
+        await _db.SaveChangesAsync(Ct);
+        return match;
+    }
+
+    private Task SetToppmatchMailAsync(Guid userId, bool on, TimeSpan ago) =>
+        ChangeSeekerAsync(userId, seeker => seeker.SetTopMatchMail(on, new MutableClock(_clock.UtcNow - ago)));
+
+    /// <summary>A user who gets the report and has turned the mails sent right away off.</summary>
+    private async Task<Guid> SeekerWithTopInTheReportOnlyAsync(DigestCadence? cadence = null, bool good = false)
+    {
+        var userId = await SeekerAsync(cadence, good: good, top: true);
+        await SetToppmatchMailAsync(userId, on: false, TimeSpan.FromDays(19));
+        return userId;
+    }
+
+    private void ChangeTheTopChoice(JobSeeker seeker, bool turnedOnAgain)
+    {
+        seeker.UpdateTopMatchReportMail(enabled: false, _clock);
+        if (turnedOnAgain)
+            seeker.UpdateTopMatchReportMail(enabled: true, _clock);
+    }
+
+    private Task<UserJobAdMatch> StoredAsync(UserJobAdMatch row) =>
+        _db.UserJobAdMatches.AsNoTracking().SingleAsync(match => match.Id == row.Id, Ct);
+
+    // Mailed half an hour ago: a Toppmatch mail is no report, so it holds none back.
+    [Fact]
+    public async Task RunAsync_ATopMatchThatHasBeenMailed_IsListed_NotCounted_AndItsRowIsUntouched()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        var top = await MailedTopAsync(userId, await AdAsync("Topp", "Alfa AB"), TimeSpan.FromMinutes(30));
+        var before = await StoredAsync(top);
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        var listed = matches.Top.ShouldNotBeNull();
+        listed.Items.ShouldBe([new PeriodicReportAdItem("Topp", "Alfa AB")]);
+        listed.Count.ShouldBe(new PeriodicReportCount(1, PeriodicReportEmail.MaxItemsPerList));
+        Titles(matches.Good).ShouldBe(["Bra"]);
+        matches.Others.ShouldBeNull("the listed one is not counted again");
+        var after = await StoredAsync(top);
+        after.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        after.SentAt.ShouldBe(before.SentAt);
+        after.SentInReport.ShouldBeFalse();
+    }
+
+    // Neither mailed nor free to mail: a claim whose send did not complete is never mailed again, and Withheld never was.
+    [Fact]
+    public async Task RunAsync_TopMatchesThatAreQueuedFailedOrWithheld_AreNeverListed()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(2));
+        var queued = await MatchAsync(userId, await AdAsync("Köad"), NotifiableMatchGrade.Top);
+        queued.MarkQueued().IsSuccess.ShouldBeTrue();
+        var failed = await MatchAsync(userId, await AdAsync("Misslyckad"), NotifiableMatchGrade.Top);
+        failed.MarkQueued().IsSuccess.ShouldBeTrue();
+        failed.MarkFailed().IsSuccess.ShouldBeTrue();
+        _db.UserJobAdMatches.Add(UserJobAdMatch.CreateWithheld(
+            userId, await AdAsync("Undanhållen"), NotifiableMatchGrade.Top, [], NextCreatedAt(null)).Value);
+        await _db.SaveChangesAsync(Ct);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Top).ShouldBe(["Mejlad"]);
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 2, Limit: 2), "the withheld one is not read");
+    }
+
+    // The account from before the choice existed: every consent and switch is on, and the three keys are absent.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_WithTheTopChoiceOff_ListsNoTop_ClaimsNone_AndKeepsTheNumber(bool toppmatchMail)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true);
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(5));
+        await SetToppmatchMailAsync(userId, toppmatchMail, TimeSpan.FromHours(3));
+        var unmailed = await MatchAsync(userId, await AdAsync("Omejlad"), NotifiableMatchGrade.Top);
+
+        (await RunAsync()).ShouldBe(0, "neither kind causes a report");
+
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        matches.Top.ShouldBeNull();
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 2, Limit: 2));
+        (await StatusAsync(unmailed)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // Klas 2026-12-26: the report without the mails sent right away. What they sent before they were turned off is listed too.
+    [Fact]
+    public async Task RunAsync_BothKindsOfTop_AreOneListNewestFirst_AndOnlyTheNeverMailedOneIsClaimed()
+    {
+        var userId = await SeekerAsync(top: true);
+        var mailed = await MailedTopAsync(userId, await AdAsync("Mejlad direkt"), TimeSpan.FromHours(5));
+        await SetToppmatchMailAsync(userId, on: false, TimeSpan.FromHours(4));
+        var older = await MatchAsync(userId, await AdAsync("Äldst"), NotifiableMatchGrade.Top, TimeSpan.FromHours(9));
+        var newer = await MatchAsync(userId, await AdAsync("Nyast"), NotifiableMatchGrade.Top, TimeSpan.FromHours(1));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Top).ShouldBe(["Nyast", "Mejlad direkt", "Äldst"]);
+        matches.Top!.Count.Total.ShouldBe(3);
+        matches.Total.ShouldBe(3);
+        matches.Others.ShouldBeNull();
+        (await StoredAsync(mailed)).SentInReport.ShouldBeFalse();
+        foreach (var row in new[] { older, newer })
+        {
+            var stored = await StoredAsync(row);
+            stored.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+            stored.SentAt.ShouldBe(_clock.UtcNow);
+            stored.SentInReport.ShouldBeTrue();
+        }
+    }
+
+    [Fact]
+    public async Task RunAsync_ASingleNewTopMatch_IsAReport_AndIsNeverInANextOne()
+    {
+        var userId = await SeekerWithTopInTheReportOnlyAsync(DigestCadence.Daily);
+        await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top);
+
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Topp"]);
+
+        _clock.UtcNow = MondayNight.AddDays(1);
+        (await RunAsync()).ShouldBe(0);
+        await MatchAsync(userId, await AdAsync("Nästa"), NotifiableMatchGrade.Top);
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent[^1].Mail.Matches).ShouldBe(["Nästa"], "what the report sent is not something the Toppmatch mail sent");
+    }
+
+    // A Top row the report sent is the report's own time, so it holds back a second report the same night.
+    [Fact]
+    public async Task RunAsync_AReportWithOnlyTop_IsTheRecipientsLastReport()
+    {
+        var userId = await SeekerWithTopInTheReportOnlyAsync(DigestCadence.Daily, good: true);
+        await MatchAsync(userId, await AdAsync("Första"), NotifiableMatchGrade.Top);
+        (await RunAsync()).ShouldBe(1);
+
+        _clock.UtcNow += TimeSpan.FromMinutes(10);
+        var topLate = await MatchAsync(userId, await AdAsync("Andra"), NotifiableMatchGrade.Top);
+        var goodLate = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(0);
+
+        (await StatusAsync(topLate)).ShouldBe(NotificationStatus.Pending);
+        (await StatusAsync(goodLate)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // A late "on" lists nothing that was stored before it, and the bound is strict.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task RunAsync_ANeverMailedTopMatchStoredAroundTheChoice_IsListedOnlyWhenItCameAfter(int seconds, bool listed)
+    {
+        var userId = await SeekerAsync();
+        await SetToppmatchMailAsync(userId, on: false, TimeSpan.FromDays(3));
+        var chosen = _clock.UtcNow - TimeSpan.FromDays(2);
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(chosen)));
+        var row = await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top,
+            age: _clock.UtcNow - chosen.AddSeconds(seconds));
+
+        (await RunAsync()).ShouldBe(listed ? 1 : 0);
+
+        (await StatusAsync(row)).ShouldBe(listed ? NotificationStatus.Sent : NotificationStatus.Pending);
+    }
+
+    // The bound is for what no mail has named. What the Toppmatch mail sent before the choice was made is listed.
+    [Fact]
+    public async Task RunAsync_ATopMatchMailedBeforeTheChoiceWasMade_IsListed()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MailedTopAsync(userId, await AdAsync("Mejlad före valet"), TimeSpan.FromHours(6));
+        await ChangeSeekerAsync(userId, seeker =>
+            seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(_clock.UtcNow - TimeSpan.FromHours(3))));
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Mejlad före valet", "Bra"]);
+    }
+
+    // With the Toppmatch mail on, a match belongs to it while both the match and its ad are younger than 24 hours.
+    [Theory]
+    [InlineData(true, 23, 23, false)]
+    [InlineData(true, 25, 25, true)]
+    [InlineData(true, 1, 25, true)]
+    [InlineData(false, 1, 1, true)]
+    public async Task RunAsync_ANeverMailedTopMatch_IsTakenOnlyWhenTheToppmatchMailWillNotSendIt(
+        bool toppmatchMail, int matchHours, int adHours, bool taken)
+    {
+        var userId = await SeekerAsync(top: true);
+        await SetToppmatchMailAsync(userId, toppmatchMail, TimeSpan.FromDays(3));
+        var row = await MatchAsync(userId, await AdAsync("Topp", age: TimeSpan.FromHours(adHours)),
+            NotifiableMatchGrade.Top, TimeSpan.FromHours(matchHours));
+
+        (await RunAsync()).ShouldBe(taken ? 1 : 0);
+
+        (await StatusAsync(row)).ShouldBe(taken ? NotificationStatus.Sent : NotificationStatus.Pending);
+    }
+
+    // Read again after the claim and before the hand-over. Off: the whole list goes, and its ads are a number. Made anew:
+    // only what no mail has named was read under the old choice.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheTopChoiceChangesAfterTheClaim_DropsWhatItCovers_AndTheRestIsMailed(bool turnedOnAgain)
+    {
+        var userId = await SeekerWithTopInTheReportOnlyAsync(good: true);
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(1));
+        var claimed = await MatchAsync(userId, await AdAsync("Omejlad"), NotifiableMatchGrade.Top);
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        AfterTheClaimOf(userId, seeker => ChangeTheTopChoice(seeker, turnedOnAgain));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches).ShouldBe(turnedOnAgain ? ["Mejlad", "Bra"] : ["Bra"]);
+        matches.Others.ShouldBe(turnedOnAgain
+            ? new OtherMatchCounts(Good: 0, Top: 1, Limit: 1)
+            : new OtherMatchCounts(Good: 0, Top: 2, Limit: 2));
+        (await StatusAsync(claimed)).ShouldBe(NotificationStatus.Queued, "it was claimed, so it is never mailed");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheTopChoiceChangesBeforeTheClaim_TheNeverMailedOneStaysPending(bool turnedOnAgain)
+    {
+        var userId = await SeekerAsync(follow: true, top: true);
+        await SetToppmatchMailAsync(userId, on: false, TimeSpan.FromDays(19));
+        await MatchAsync(userId, await AdAsync("Stark"));
+        var top = await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top);
+        var followed = await AdAsync("Följd");
+        await HitAsync(userId, followed, await WatchAsync(userId, OnlyMatched));
+        Profile(assessable: true, followed);
+
+        // The recipient changes the choice while the job is grading, after it has read the match rows.
+        _search.When(search => search.FilterToMatchingAsync(
+                Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>()))
+            .Do(_ => ChangeSeekerAsync(userId, seeker => ChangeTheTopChoice(seeker, turnedOnAgain)).GetAwaiter().GetResult());
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Stark"]);
+        (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // The new stamp of a new yes to e-mail: what was stored while e-mail was off is not listed.
+    [Fact]
+    public async Task RunAsync_EmailTurnedOffAndOn_NeverListsTopMatchesFromTheOffPeriod()
+    {
+        var userId = await SeekerWithTopInTheReportOnlyAsync();
+        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, Ago(8)));
+        await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Top, TimeSpan.FromHours(6));
+        await ChangeSeekerAsync(
+            userId, seeker => seeker.GrantNotificationMailConsentCoveringTheReport(Ago(4)).Top.ShouldBeTrue());
+        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Top, TimeSpan.FromHours(2));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Efter"]);
+    }
+
+    [Fact]
+    public async Task RunAsync_NothingButMailedTop_SendsNothing()
+    {
+        var userId = await SeekerAsync(follow: true, good: true, top: true);
+        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(1));
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
+    }
+
+    // The news goes between the claim and the hand-over, and the Top match that is left carries no mail on its own.
+    [Fact]
+    public async Task RunAsync_TheOnlyNewSectionClosesAfterTheClaim_MailedTopIsNotSentAlone()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(1));
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        AfterTheClaimOf(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain: false));
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
+    }
+
+    // Another source causes the report, and it stands in it all the same. The ad is the followed company's too, and
+    // stands once.
+    [Fact]
+    public async Task RunAsync_AReportWithoutANewMatch_ListsTheMailedTopToo_AndEachAdOnce()
+    {
+        var userId = await SeekerAsync(follow: true, top: true);
+        var shared = await AdAsync("Topp");
+        await MailedTopAsync(userId, shared, TimeSpan.FromHours(1));
+        var watch = await WatchAsync(userId);
+        await HitAsync(userId, shared, watch);
+        await HitAsync(userId, await AdAsync("Följd"), watch);
+        await MatchAsync(userId, await AdAsync("Väntar"), NotifiableMatchGrade.Top);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var mail = _sent.ShouldHaveSingleItem().Mail;
+        Titles(mail.Matches).ShouldBe(["Topp"]);
+        mail.Matches!.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1));
+        Titles(mail.FollowedCompanies).ShouldBe(["Följd"]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_AReportWithoutANewMatch_AndTheMatchingConsentOrTheListClosed_HasNoMatchSection(bool consentGone)
+    {
+        var userId = await SeekerAsync(follow: true, top: true);
+        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(1));
+        await HitAsync(userId, await AdAsync("Följd"), await WatchAsync(userId));
+        AfterTheClaimOf(userId, seeker =>
+        {
+            if (consentGone)
+                seeker.UpdateNotificationConsent(enabled: false, _clock);
+            else
+                ChangeTheTopChoice(seeker, turnedOnAgain: false);
+        });
+
+        (await RunAsync()).ShouldBe(1);
+
+        _sent.ShouldHaveSingleItem().Mail.Matches.ShouldBeNull();
+    }
+
+    // When it was mailed decides, not when it was found: the second one was found before the first report.
+    [Fact]
+    public async Task RunAsync_TheNextReport_ListsOnlyWhatHasBeenMailedSinceTheLastOne()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true, top: true);
+        await MailedTopAsync(userId, await AdAsync("Första"), TimeSpan.FromHours(3));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent[^1].Mail.Matches.ShouldNotBeNull().Top).ShouldBe(["Första"]);
+
+        _clock.UtcNow = MondayNight.AddDays(1);
+        await MailedTopAsync(userId, await AdAsync("Andra"), sentAgo: TimeSpan.FromHours(23), age: TimeSpan.FromHours(25));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent[^1].Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Top).ShouldBe(["Andra"]);
+        matches.Others.ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(DigestCadence.Weekly, 7)]
+    [InlineData(DigestCadence.Daily, 1)]
+    public async Task RunAsync_TheFirstReport_ListsTopMailedOnePeriodBack(DigestCadence cadence, int days)
+    {
+        var userId = await SeekerAsync(cadence, good: true, top: true);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        await MailedTopAsync(userId, await AdAsync("I perioden"), TimeSpan.FromDays(days) - TimeSpan.FromMinutes(1));
+        await MailedTopAsync(userId, await AdAsync("Före den"), TimeSpan.FromDays(days) + TimeSpan.FromMinutes(1));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Top).ShouldBe(["I perioden"]);
+    }
+
+    // The last report is four weeks old, so the age bound is what decides: an hour on each side of fourteen days.
+    [Fact]
+    public async Task RunAsync_AnEndedAdOrARowOlderThanFourteenDays_IsNotListed()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+
+        _clock.UtcNow = MondayNight.AddDays(28);
+        var fourteenDays = TimeSpan.FromDays(14);
+        var anHour = TimeSpan.FromHours(1);
+        await MailedTopAsync(userId, await AdAsync("Yngre"), fourteenDays - 2 * anHour, fourteenDays - anHour);
+        await MailedTopAsync(userId, await AdAsync("Äldre"), fourteenDays - 2 * anHour, fourteenDays + anHour);
+        await MailedTopAsync(userId, await AdAsync("Sista dagen passerad", expiresAt: _clock.UtcNow.AddMinutes(-31)), anHour);
+        var archived = await AdAsync("Borttagen");
+        await MailedTopAsync(userId, archived, anHour);
+        (await _db.JobAds.SingleAsync(ad => ad.Id == archived, Ct)).Archive(_clock).IsSuccess.ShouldBeTrue();
+        await _db.SaveChangesAsync(Ct);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent[^1].Mail.Matches.ShouldNotBeNull().Top).ShouldBe(["Yngre"]);
+    }
+
+    [Fact]
+    public async Task RunAsync_MoreMailedTopThanTheCap_ListsTheNewestTen_AndTheRestAreInItsOwnCount()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerList + 2; i++)
+            await MailedTopAsync(userId, await AdAsync($"Topp {i}"), TimeSpan.FromHours(i + 1));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Top).ShouldBe(Enumerable.Range(0, PeriodicReportEmail.MaxItemsPerList).Select(i => $"Topp {i}"));
+        matches.Top!.Count.ShouldBe(new PeriodicReportCount(12, 12));
+        matches.Others.ShouldBeNull();
+    }
+}

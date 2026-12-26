@@ -154,6 +154,7 @@ public class GoodMatchReportMailEndpointTests(ApiFactory factory)
         await PutAsync("/api/v1/me/notification-mail-consent", new { enabled = true });
         await PutAsync("/api/v1/me/top-match-mail", new { enabled = false });
         await PutAsync("/api/v1/me/criterion-ad-mail-consent", new { enabled = true });
+        await PutAsync("/api/v1/me/top-match-report-mail", new { enabled = true });
         await PutAsync("/api/v1/me/digest-cadence", new { cadence = "Daily" });
         await PutAsync("/api/v1/me/notification-feed/company-watch-criterion-ads", new { enabled = false });
         var before = (await ReadSeekerAsync(userId)).Preferences;

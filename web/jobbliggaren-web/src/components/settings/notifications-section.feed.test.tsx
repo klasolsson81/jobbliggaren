@@ -8,7 +8,7 @@ import userEvent from "@testing-library/user-event";
 // the e-mail consent and the matching consent are both on. Otherwise the only words about matching on the page are
 // the e-mail consent's own bound text (security V45, design Major 6).
 
-const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, cadenceMock } = vi.hoisted(() => ({
+const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, topInReportMock, cadenceMock } = vi.hoisted(() => ({
   mailMock: vi.fn(),
   consentMock: vi.fn(),
   topMock: vi.fn(),
@@ -16,6 +16,7 @@ const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterio
   followConsentMock: vi.fn(),
   criterionConsentMock: vi.fn(),
   goodMock: vi.fn(),
+  topInReportMock: vi.fn(),
   cadenceMock: vi.fn(),
 }));
 vi.mock("@/lib/actions/me", () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateTopMatchMailAction: topMock,
   updateMatchSummaryMailAction: summaryMock,
   updateGoodMatchReportMailAction: goodMock,
+  updateTopMatchReportMailAction: topInReportMock,
   updateFollowedCompanyNotificationConsentAction: followConsentMock,
   updateCriterionAdMailConsentAction: criterionConsentMock,
   updateDigestCadenceAction: cadenceMock,
@@ -32,7 +34,7 @@ vi.mock("@/lib/actions/me", () => ({
 import { NotificationsSection } from "./notifications-section";
 
 const MAIL = "Få e-postnotiser";
-const TOP = "Toppmatchningar via e-post";
+const TOP = "Toppmatchningar direkt";
 const WHERE = "Du stänger av bevakningen av nya annonser under Matchning.";
 
 /** The line names Matchning as a link inside its sentence, so it is found by its whole text. */
@@ -56,6 +58,7 @@ function renderSection({ mail = true, match = false }: { mail?: boolean; match?:
       initialTopMatchEnabled
       initialReportEnabled
       initialStrongInReportEnabled
+      initialTopInReportEnabled={false}
       initialGoodInReportEnabled={false}
       initialFollowEnabled
       initialCriterionEnabled
@@ -65,7 +68,7 @@ function renderSection({ mail = true, match = false }: { mail?: boolean; match?:
 }
 
 beforeEach(() => {
-  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, cadenceMock]) {
+  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, topInReportMock, cadenceMock]) {
     mock.mockReset();
     mock.mockResolvedValue({ success: true });
   }
@@ -105,7 +108,7 @@ describe("NotificationsSection — what the page says about matching", () => {
     expect(line).toBeVisible();
     expect(within(line!).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: "Bra matchningar" })).toHaveAccessibleDescription(/samtyck/i);
+    expect(screen.getByRole("switch", { name: "Bra matchningar" })).toHaveAccessibleDescription(/^Vi mejlar dig/);
     expect(screen.getByRole("switch", { name: "Starka matchningar" })).not.toHaveAccessibleDescription(/samtyck/i);
   });
 

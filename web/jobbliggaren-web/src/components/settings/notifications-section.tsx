@@ -17,6 +17,7 @@ import {
   updateNotificationMailConsentAction,
   updatePeriodicReportMailAction,
   updateTopMatchMailAction,
+  updateTopMatchReportMailAction,
 } from "@/lib/actions/me";
 import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { TEXT_LINK } from "@/components/auth/mail-link";
@@ -42,8 +43,10 @@ interface NotificationsSectionProps {
   readonly initialTopMatchEnabled: boolean;
   /** Whether the report is sent at all (ADR 0164, #1665). A pause: the choices and consents under it keep their values. */
   readonly initialReportEnabled: boolean;
+  /** Whether the report lists the top matches (row 24, #1665). The first yes to e-mail turns it on (ADR 0203). */
+  readonly initialTopInReportEnabled: boolean;
   readonly initialStrongInReportEnabled: boolean;
-  /** Whether the report lists the good matches (row 23, #1665). The first yes to e-mail turns it on (ADR 0203). */
+  /** Whether the report lists the good matches (row 23, #1665), turned on in the same way. */
   readonly initialGoodInReportEnabled: boolean;
   /** The saved followed-company mail consent (row 8; default off, Art. 6(1)(a)/7). */
   readonly initialFollowEnabled: boolean;
@@ -56,19 +59,19 @@ interface NotificationsSectionProps {
  * The E-postnotiser card of /mina-sidor/notiser (#1891, #2107, #2402, #2413): what is mailed and how often, and nothing
  * else. What reaches the bell is set in the bell itself.
  *
- * There are two mails, and each has one switch: Toppmatchningar and Rapporten. What the report contains and how often it
- * comes are chosen under Rapporten and render only while it is on (#1665).
+ * There are two mails, and each has one switch: Toppmatchningar direkt and Rapporten. What the report contains, top
+ * matches among it, and how often it comes are chosen under Rapporten and render only while it is on (#1665).
  *
  * The e-mail consent comes first with its bound text (ADR 0144 Decision 4), always renders, and is locked only by its own
  * write. Every other switch renders only while it is on (ADR 0203, Amendment 2026-12-24), and the matches' switches only
  * while the matching consent is on too, with one passive line naming where matching is turned off.
  *
  * While e-mail or the report is off, a consent of row 8 or 22 that is on is one line with a button that withdraws it,
- * since a withdrawal may not take turning something on first (GDPR Art. 7(3)). The good matches need no line: nothing is
- * mailed on that choice alone.
+ * since a withdrawal may not take turning something on first (GDPR Art. 7(3)). The top and the good matches need no line:
+ * nothing is mailed on those choices alone.
  *
  * A yes to e-mail is sent with the version of the text it was given under, since that text decides whether the yes covers
- * the good matches (#1665).
+ * the top and the good matches in the report (#1665).
  *
  * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
@@ -77,6 +80,7 @@ export function NotificationsSection({
   matchConsent,
   initialTopMatchEnabled,
   initialReportEnabled,
+  initialTopInReportEnabled,
   initialStrongInReportEnabled,
   initialGoodInReportEnabled,
   initialFollowEnabled,
@@ -91,6 +95,7 @@ export function NotificationsSection({
     topError: `${id}-top-error`,
     reportError: `${id}-report-error`,
     contentLabel: `${id}-report-content`,
+    topInReportError: `${id}-top-in-report-error`,
     strongError: `${id}-strong-error`,
     goodError: `${id}-good-error`,
     followError: `${id}-follow-error`,
@@ -105,6 +110,7 @@ export function NotificationsSection({
     mail: useTransition(),
     top: useTransition(),
     report: useTransition(),
+    topInReport: useTransition(),
     strong: useTransition(),
     good: useTransition(),
     follow: useTransition(),
@@ -117,6 +123,7 @@ export function NotificationsSection({
   const mailUnit = useRef<HTMLDivElement>(null);
   const topUnit = useRef<HTMLDivElement>(null);
   const reportUnit = useRef<HTMLDivElement>(null);
+  const topInReportUnit = useRef<HTMLDivElement>(null);
   const strongUnit = useRef<HTMLDivElement>(null);
   const goodUnit = useRef<HTMLDivElement>(null);
   const followUnit = useRef<HTMLDivElement>(null);
@@ -177,6 +184,14 @@ export function NotificationsSection({
     topUnit,
     focus,
   );
+  const topInReport = useControlWrite(
+    initialTopInReportEnabled,
+    (enabled) => updateTopMatchReportMailAction({ enabled }),
+    partsShown && matchConsent,
+    saves.topInReport,
+    topInReportUnit,
+    focus,
+  );
   const strong = useControlWrite(
     initialStrongInReportEnabled,
     (enabled) => updateMatchSummaryMailAction({ enabled }),
@@ -209,7 +224,7 @@ export function NotificationsSection({
 
   // With every choice under Innehåll off, the report has nothing to send however often it is set to come.
   const reportHasContent =
-    (matchConsent && (strong.value || good.value)) || follow.value || criterion.value;
+    (matchConsent && (topInReport.value || strong.value || good.value)) || follow.value || criterion.value;
 
   // The report's own consents, one line each: under Rapporten while e-mail is on, and on their own while it is off.
   const withdrawLines = (className: string) => (
@@ -296,6 +311,13 @@ export function NotificationsSection({
                 </p>
                 {matchConsent && (
                   <>
+                    <SwitchUnit
+                      write={topInReport}
+                      unitRef={topInReportUnit}
+                      errorId={ids.topInReportError}
+                      label={t("backgroundMatch.topInReportLabel")}
+                      description={t("backgroundMatch.topInReportDescription")}
+                    />
                     <SwitchUnit
                       write={strong}
                       unitRef={strongUnit}

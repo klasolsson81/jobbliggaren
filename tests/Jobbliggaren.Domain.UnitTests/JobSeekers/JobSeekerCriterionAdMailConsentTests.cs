@@ -112,6 +112,7 @@ public class JobSeekerCriterionAdMailConsentTests
         seeker.UpdateFollowedCompanyNotificationConsent(on, clock);
         seeker.UpdateNotificationMailConsent(on, clock);
         seeker.UpdateGoodMatchReportMail(on, clock);
+        seeker.UpdateTopMatchReportMail(on, clock);
         seeker.SetTopMatchMail(on, clock);
         seeker.SetMatchSummaryMail(on, clock);
         seeker.SetPeriodicReportMail(on, clock);

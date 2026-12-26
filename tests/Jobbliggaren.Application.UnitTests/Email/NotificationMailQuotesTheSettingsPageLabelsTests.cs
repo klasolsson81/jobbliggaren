@@ -21,7 +21,7 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
         {
             "PeriodicReport",
             [
-                "reportMail.toggleLabel", "backgroundMatch.topMatchLabel",
+                "reportMail.toggleLabel", "backgroundMatch.topInReportLabel",
                 "backgroundMatch.summaryLabel", "backgroundMatch.goodInReportLabel",
                 "followedCompanyNotifications.toggleLabel",
                 "criterionAdMailConsent.toggleLabel",

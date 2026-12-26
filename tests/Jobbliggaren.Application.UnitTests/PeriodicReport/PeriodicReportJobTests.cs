@@ -62,14 +62,17 @@ public partial class PeriodicReportJobTests
     // ---------- seeding ----------
 
     private async Task<Guid> SeekerAsync(
-        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true, bool good = false)
+        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true, bool good = false,
+        bool top = false)
     {
         var userId = Guid.NewGuid();
-        // Who has chosen Good matches did so before every row a test seeds, unless it says otherwise.
-        var registered = good ? new MutableClock(_clock.UtcNow - TimeSpan.FromDays(20)) : _clock;
+        // Who has chosen Good or Top matches did so before every row a test seeds, unless it says otherwise.
+        var registered = good || top ? new MutableClock(_clock.UtcNow - TimeSpan.FromDays(20)) : _clock;
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(registered), registered).Value;
         if (good)
             seeker.UpdateGoodMatchReportMail(enabled: true, registered);
+        if (top)
+            seeker.UpdateTopMatchReportMail(enabled: true, registered);
         seeker.SetDigestCadence(cadence ?? DigestCadence.Weekly, _clock).IsSuccess.ShouldBeTrue();
         if (matching)
             seeker.UpdateNotificationConsent(enabled: true, _clock);
@@ -88,11 +91,12 @@ public partial class PeriodicReportJobTests
         await _db.SaveChangesAsync(Ct);
     }
 
-    private async Task<JobAdId> AdAsync(string title = "Roll", string company = "Bolag", DateTimeOffset? expiresAt = null)
+    private async Task<JobAdId> AdAsync(string title = "Roll", string company = "Bolag", DateTimeOffset? expiresAt = null, TimeSpan? age = null)
     {
         var ad = JobAd.Create(
             title, Company.Create(company).Value, "Beskrivning", "https://example.com/jobb", JobSource.Platsbanken,
-            _clock.UtcNow.AddDays(-1), expiresAt ?? _clock.UtcNow.AddDays(30), _clock).Value;
+            _clock.UtcNow.AddDays(-1), expiresAt ?? _clock.UtcNow.AddDays(30),
+            new MutableClock(_clock.UtcNow - (age ?? TimeSpan.Zero))).Value;
         _db.JobAds.Add(ad);
         await _db.SaveChangesAsync(Ct);
         return ad.Id;
@@ -147,9 +151,9 @@ public partial class PeriodicReportJobTests
     private async Task<FollowedCompanyAdHitStatus> StatusAsync(FollowedCompanyAdHit row) =>
         (await _db.FollowedCompanyAdHits.AsNoTracking().SingleAsync(h => h.Id == row.Id, Ct)).NotificationStatus;
 
-    /// <summary>The match section's titles in the mail's order: the mailed Top ones, the Strong list, then the Good one.</summary>
+    /// <summary>The match section's titles in the mail's order: the Top list, the Strong one, then the Good one.</summary>
     private static IEnumerable<string> Titles(MatchReportContent? section) =>
-        new[] { section.ShouldNotBeNull().MailedTop, section.Strong, section.Good }.OfType<MatchReportList>().SelectMany(Titles);
+        new[] { section.ShouldNotBeNull().Top, section.Strong, section.Good }.OfType<MatchReportList>().SelectMany(Titles);
 
     private static IEnumerable<string> Titles(MatchReportList? list) =>
         list.ShouldNotBeNull().Items.Select(item => item.JobTitle);
@@ -197,7 +201,7 @@ public partial class PeriodicReportJobTests
         matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1), "what is listed is not counted again");
         (await StatusAsync(strong)).ShouldBe(NotificationStatus.Sent);
         (await StatusAsync(good)).ShouldBe(NotificationStatus.Sent);
-        (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending, "the Toppmatch mail is the only claimer of Top rows");
+        (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending, "the user has not chosen Top matches in the report");
     }
 
     [Fact]
@@ -352,7 +356,7 @@ public partial class PeriodicReportJobTests
         await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, Ago(8)));
         await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Good, TimeSpan.FromHours(6));
         await ChangeSeekerAsync(
-            userId, seeker => seeker.GrantNotificationMailConsentCoveringGoodMatches(Ago(4)).ShouldBeTrue());
+            userId, seeker => seeker.GrantNotificationMailConsentCoveringTheReport(Ago(4)).Good.ShouldBeTrue());
         await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
 
         (await RunAsync()).ShouldBe(1);

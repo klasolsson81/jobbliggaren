@@ -84,10 +84,10 @@ public sealed class GoodMatchesAreMailedOnlyAfterTheChoiceTests(WorkerTestFixtur
         await ChangeAsync(userId, Now.AddDays(-2), (seeker, clock) => seeker.UpdateNotificationMailConsent(false, clock));
         await MatchAsync(userId, "Medan det var av", NotifiableMatchGrade.Good, Now.AddDays(-1).AddHours(-1));
         await ChangeAsync(userId, Now.AddDays(-1),
-            (seeker, clock) => seeker.GrantNotificationMailConsentCoveringGoodMatches(clock).ShouldBeTrue());
+            (seeker, clock) => seeker.GrantNotificationMailConsentCoveringTheReport(clock).Good.ShouldBeTrue());
         await MatchAsync(userId, "Ny", NotifiableMatchGrade.Good, Now.AddDays(-1).AddHours(1));
         await ChangeAsync(userId, Now.AddHours(-1),
-            (seeker, clock) => seeker.GrantNotificationMailConsentCoveringGoodMatches(clock).ShouldBeFalse());
+            (seeker, clock) => seeker.GrantNotificationMailConsentCoveringTheReport(clock).Good.ShouldBeFalse());
         var sender = Substitute.For<IEmailSender>();
 
         (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);

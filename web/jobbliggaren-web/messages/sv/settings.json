@@ -15,7 +15,7 @@
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",
-    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka och bra matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och en rapport med toppmatchningar, starka matchningar och bra matchningar, när bevakningen av nya annonser är på. Rapporten kan också visa hur många andra matchningar du har fått. Samtycket gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
     "textVersion": "2",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
@@ -26,7 +26,7 @@
   },
   "reportMail": {
     "toggleLabel": "Rapporten",
-    "toggleDescription": "Nya annonser samlade i ett mejl. Du väljer vad som ska vara med och hur ofta det kommer. När rapporten är av skickas den inte, men dina val sparas.",
+    "toggleDescription": "Nya annonser samlade i ett mejl.",
     "guideDescription": "Nya annonser samlade i ett mejl. Vad som ska vara med väljer du under E-postnotiser på Mina sidor.",
     "contentLabel": "Innehåll",
     "contentMissing": "Välj minst en sak under Innehåll, annars skickas ingen rapport."
@@ -34,11 +34,13 @@
   "backgroundMatch": {
     "toggleLabel": "Bevaka nya annonser åt mig",
     "toggleDescription": "Slår du på det samtycker du till att vi matchar nya annonser mot din profil, sparar dem som passar i listan Mina matchningar och visar dem under Notiser. Du kan stänga av det när som helst, och då raderas listan direkt. Antalet matchande annonser på Översikt påverkas inte.",
-    "topMatchLabel": "Toppmatchningar via e-post",
-    "topMatchDescription": "Direkt när en ny annons kommer in.",
+    "topMatchLabel": "Toppmatchningar direkt",
+    "topMatchDescription": "Ett mejl när en ny annons kommer in.",
+    "topInReportLabel": "Toppmatchningar",
+    "topInReportDescription": "Vi mejlar dig nya toppmatchningar med titel och arbetsgivare, även de du redan har fått direkt.",
     "summaryLabel": "Starka matchningar",
     "goodInReportLabel": "Bra matchningar",
-    "goodInReportDescription": "Nya bra matchningar i rapporten, med annonsens titel och arbetsgivarens namn. Slår du på det samtycker du till att vi mejlar dem till dig, och du får bara matchningar som vi sparar därefter. Du kan stänga av det när som helst.",
+    "goodInReportDescription": "Vi mejlar dig nya bra matchningar med titel och arbetsgivare.",
     "cadenceLabel": "Hur ofta",
     "cadenceDaily": "Dagligen",
     "cadenceWeekly": "Veckovis",

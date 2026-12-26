@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
@@ -6,7 +8,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// made one of it. An item that can be the role or the employer of the entry it stands in or above is left as
 /// it is (#2249), and so is every item where nothing shows that it is text or that another entry starts below it.
 /// </summary>
-internal static class WordListText
+internal static partial class WordListText
 {
     // An entry's role, employer, place and period.
     private const int EntryFields = 4;
@@ -62,10 +64,22 @@ internal static class WordListText
     // Items, alone or under a label or a sentence. Items over a sentence can be a role and its employer.
     private static bool IsText(List<CvLine> run, EntryVocabulary vocabulary) =>
         run.All(line => !EntryBoundaries.IsDated(line.Text)
-            && (line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !IsHeaderBeforeItsColon(line))))
+            && (line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !CanHeadAnEntry(line))))
         && (!run[0].IsListItem || run.All(line => line.IsListItem))
         && run.FindAll(line => line.IsListItem) is { Count: > 0 } items
-        && !OpensAnEntry(items, vocabulary);
+        && !OpensAnEntry(items, vocabulary)
+        && (run[0].IsListItem || run[0].InLabelScope || !NamesAnOrganisation(items[0], vocabulary));
+
+    // A header that reads as a sentence by its last mark: "Säljare - Provhuset:", "Säljare, Provhuset 2015 - 2018:" and
+    // the degree "Fil. kand.".
+    private static bool CanHeadAnEntry(CvLine line) =>
+        !line.InLabelScope
+        && (IsHeaderBeforeItsColon(line) || EducationRuns.IsAbbreviation(line.Text)
+            || HoldsAPeriod(line.Text) || EndsInAYear(line.Text));
+
+    // "Kandidatexamen i ekonomi." over "Exempeluniversitetet".
+    private static bool NamesAnOrganisation(CvLine item, EntryVocabulary vocabulary) =>
+        vocabulary.IsOrganisationLine(item.Text) || vocabulary.IsSchool(item.Text);
 
     // Marks the undated items that stand directly above a line that is no item and heads an entry, and counts
     // those the run opens with.
@@ -75,7 +89,7 @@ internal static class WordListText
         var opening = 0;
         for (var i = 0; i < run.Count; i++)
         {
-            if (i > 0 && run[i].IsListItem && CanBeAFieldUnder(run[i - 1]))
+            if (i > 0 && run[i].IsListItem && CanBeAFieldUnder(run, i - 1, vocabulary))
                 continue;
 
             var start = i;
@@ -103,11 +117,17 @@ internal static class WordListText
         return opening;
     }
 
-    // The item under a period can be the header of the entry the period opens, and the item under a role written
-    // alone can be its employer.
-    private static bool CanBeAFieldUnder(CvLine line) =>
-        DatePatterns.IsDateOnlyLine(line.Text)
-        || (!IsUndatedItem(line) && !ReadsAsHeader(line) && !EntryBoundaries.IsProseLine(line.Text));
+    // The item under a period can be the header of the entry the period opens, the item under a role written alone can
+    // be its employer, and the one under "Exempel AB, Göteborg 2020 - 2023" can be its role.
+    private static bool CanBeAFieldUnder(List<CvLine> run, int i, EntryVocabulary vocabulary) =>
+        DatePatterns.IsDateOnlyLine(run[i].Text)
+        || (!IsUndatedItem(run[i]) && !ReadsAsHeader(run[i]) && !EntryBoundaries.IsProseLine(run[i].Text))
+        || (EntryBoundaries.IsDated(run[i].Text) && IsEmployerOverItsRole(run, i, vocabulary));
+
+    // As the field reader reads the entry: the dated line with the items below it.
+    private static bool IsEmployerOverItsRole(List<CvLine> run, int i, EntryVocabulary vocabulary) =>
+        vocabulary.EmployerFirst.TryReadStacked(
+            [run[i].Text, .. run.Skip(i + 1).TakeWhile(IsUndatedItem).Select(line => line.Text)], out _, out _);
 
     // How many of the items above the line at i can belong to the entry it heads. All of them where the line
     // does not show that an entry starts on it. leaveRun: the items marked here go to the entry before the run.
@@ -115,13 +135,14 @@ internal static class WordListText
         List<CvLine> run, int i, bool periodFirst, bool leaveRun, EntryVocabulary vocabulary)
     {
         if (DatePatterns.IsDateOnlyLine(run[i].Text))
-            return periodFirst && StartsWithPeriod(run, i) ? 0 : i;
+            return periodFirst && StartsWithPeriod(run, i) && HoldsItsPeriodWhole(run, i)
+                && !StartsWithAPlace(run[i + 1], vocabulary) ? 0 : i;
 
         // One item can be the role over a team or an employer, whatever the lines below it hold.
         if (i < 2 || !IsUndatedItem(run[i - 2]) || EntryBoundaries.IsProseLine(run[i].Text))
             return i;
 
-        if (StartsWithAPlace(run[i], vocabulary))
+        if (StartsWithAPlace(run[i], vocabulary) || !HoldsItsPeriodWhole(run, i))
             return i;
 
         // A role over its employer is not found as a header below items that stay in its run, so marking them
@@ -177,6 +198,17 @@ internal static class WordListText
         EntryBoundaries.IsDated(run[i].Text)
         || (i + 1 < run.Count && !run[i + 1].IsListItem && DatePatterns.IsDateOnlyLine(run[i + 1].Text));
 
+    // An entry cut out here keeps its period and drops the rest of the period's line: "2009 - 2012 (180 hp)", or all of
+    // "2009/10 - 2011/12". Not cut out, the line stays whole in the text it stands in.
+    private static bool HoldsItsPeriodWhole(List<CvLine> run, int i)
+    {
+        var line = run.Skip(i).Take(EntryFields).FirstOrDefault(line => EntryBoundaries.IsDated(line.Text)).Text?.Trim();
+        return line is null
+            || !DatePatterns.TryStripTrailingDateRange(line, out _)
+            || (DatePatterns.DateRange().Match(line) is { Success: true } period
+                && period.Index + period.Length == line.Length);
+    }
+
     private static bool StartsWithPeriod(List<CvLine> run, int i) =>
         i + 1 < run.Count
         && DatePatterns.IsDateOnlyLine(run[i].Text)
@@ -188,15 +220,40 @@ internal static class WordListText
         run.Exists(line => EntryBoundaries.IsDated(line.Text))
         && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
 
-    // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or a year in an item that can be one of the
-    // entry's fields: "2015 - 2018, Malmö", "(2015 - 2018)" and "Sommaren 2019" are periods too.
+    // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:
+    // "2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019" and "HT09 - VT12". A year alone shows one only in an item that
+    // can be one of the entry's fields: "Bytte system 2019" further down is a task.
     private static bool OpensAnEntry(List<CvLine> items, EntryVocabulary vocabulary) =>
-        items.Take(EntryFields).Any(item => DatePatterns.Year().IsMatch(item.Text))
+        items.Exists(item => HoldsAPeriod(item.Text))
+        || items.Take(EntryFields).Any(item => DatePatterns.Year().IsMatch(item.Text))
+        || (EducationRuns.IsAbbreviation(items[0].Text) && !CvLineShapes.IsSingleWord(items[0].Text.Trim()))
         || ReadsAsEntry(items[0])
         || vocabulary.IsRoleOrgLine(items[0].Text)
         || (items.Count > 1
             && (IsRoleOverItsEmployer(items[0], items[1], vocabulary)
                 || vocabulary.EmployerFirst.TryReadStacked([items[0].Text, items[1].Text], out _, out _)));
+
+    private static bool HoldsAPeriod(string text) =>
+        DatePatterns.DateRange().IsMatch(text) || TermOrShortPeriod().IsMatch(text);
+
+    // "Säljare, Provhuset 2019:": a year before the line's last mark.
+    private static bool EndsInAYear(string text)
+    {
+        var line = text.TrimEnd(' ', '.', ':', ',', ';', ')');
+        return DatePatterns.StripTrailingDate(line).Length < line.Length;
+    }
+
+    // Periods that no date pattern reads: "HT09", "VT2012", "aug 15 - jun 18", "201506 - 201806", "Sommaren -19" and
+    // "Sommaren 2019".
+    [GeneratedRegex(
+        @"\b[HV]T[ .]?[" + DatePatterns.Hyphens + @"–'’]?(?:\d{4}|\d{2})\b"
+        + @"|\b" + CvMonthNames.Pattern + @"\.? ?[" + DatePatterns.Hyphens + @"–'’]?\d{2} ?[" + DatePatterns.Hyphens + @"–—] ?(?:"
+        + CvMonthNames.Pattern + "|(?:" + CvMonthNames.PresentKeywords + @")\b)"
+        + @"|\b(?:19|20)\d{2}(?:0[1-9]|1[0-2]) ?[" + DatePatterns.Hyphens + @"–—] ?(?:(?:19|20)\d{2}(?:0[1-9]|1[0-2])|"
+        + CvMonthNames.PresentKeywords + @")\b"
+        + @"|\b(?:sommaren|hösten|vintern|våren) ?(?:[" + DatePatterns.Hyphens + @"–'’]\d{2}|\d{4})\b",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex TermOrShortPeriod();
 
     // "Provhuset, Provstad" under a line of one field is an employer or a school and its town, also when no
     // vocabulary knows either.

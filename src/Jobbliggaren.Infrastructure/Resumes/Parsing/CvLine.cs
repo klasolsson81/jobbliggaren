@@ -14,6 +14,6 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 internal readonly record struct CvLine(
     string Text, CvLineProvenance Provenance, bool InLabelScope = false, bool IsListText = false)
 {
-    /// <summary>The line is a list item: its text opens with a list mark, or Word draws one before it.</summary>
+    /// <summary>The line is a list item: its text opens with a list mark, or its Word paragraph names a list.</summary>
     internal bool IsListItem => Provenance.IsListItem || CvLineShapes.IsMarkerLed(Text);
 }

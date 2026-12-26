@@ -7,7 +7,8 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
 /// #2465: which lines of a Word CV are list items. Word draws the bullet or the number itself, so the text holds
-/// neither. The forms are the ones Word 16 writes (measured 2026-12-25): its bullet and number buttons set
+/// neither. What counts is that the paragraph names a list: the part that says how the list's marks look is not read, and
+/// these files have none. The forms are the ones Word 16 writes (measured 2026-12-25): its bullet and number buttons set
 /// <c>w:numPr</c> on the paragraph, its list styles hold it in the styles part.
 /// </summary>
 public class DocxListItemTests
@@ -55,7 +56,7 @@ public class DocxListItemTests
 
     [Theory]
     [MemberData(nameof(Paragraphs))]
-    public void Extract_DocxParagraph_IsAListItemWhenWordDrawsAMarkBeforeIt(string form, string properties, bool isListItem)
+    public void Extract_DocxParagraph_IsAListItemWhenItNamesAList(string form, string properties, bool isListItem)
     {
         form.ShouldNotBeEmpty();
 

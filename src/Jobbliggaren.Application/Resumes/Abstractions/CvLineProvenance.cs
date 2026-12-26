@@ -11,8 +11,9 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 /// <param name="Left">Where the line starts on its page, in PDF points; null when unmeasured.</param>
 /// <param name="SpaceWidth">The line's own smallest gap between words, in PDF points; null when
 /// unmeasured or when the line holds one word.</param>
-/// <param name="IsListItem">A DOCX line in a paragraph that Word draws a bullet or a number before. The mark is not
-/// in the text. Always false for a PDF, whose text holds the mark.</param>
+/// <param name="IsListItem">A DOCX line in a paragraph that names a list. Word draws the bullet or the number itself, so
+/// the mark is not in the text. A list whose mark is set to nothing counts too, because the mark is not read. Always
+/// false for a PDF, whose text holds the mark.</param>
 public readonly record struct CvLineProvenance(
     int? FirstSegmentLength, double? Left, double? SpaceWidth, bool IsListItem = false)
 {

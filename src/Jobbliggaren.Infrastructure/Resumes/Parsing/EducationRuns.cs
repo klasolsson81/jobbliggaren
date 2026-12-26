@@ -51,7 +51,7 @@ internal static class EducationRuns
         var starts = new List<int>();
         for (var i = 0; i < run.Count; i++)
         {
-            if (IsListedHeader(run[i], excludedName) && (starts.Count == 0 || MarkOf(run[i]) == MarkOf(run[starts[0]])))
+            if (IsListedHeader(run[i], excludedName) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
                 starts.Add(i);
         }
 
@@ -154,22 +154,21 @@ internal static class EducationRuns
     private static bool DescribesTheEducationAbove(IReadOnlyList<CvLine> run) =>
         !run.Any(ReadsAsEducation) && !IsAListOnItsOwn(run);
 
-    // A list with its marks in the text is one always (#2358). Items that Word marks are one too, also over a sentence,
-    // because the first can be a degree, unless they are sentences or stand under the education's own label (#2465).
+    // A list with its marks in the text is one always (#2358). Items that Word marks are one too, because the first can
+    // be a degree, unless they are sentences or stand under the education's own label (#2465). So are items under any
+    // other line that ends in a colon: "Gymnasium:" over "Provgymnasiet" is a degree and its school.
     private static bool IsAListOnItsOwn(IReadOnlyList<CvLine> run)
     {
         if (run.All(line => CvLineShapes.IsMarkerLed(line.Text)))
             return true;
 
-        return !run[0].InLabelScope
-            && (run.All(line => line.IsListItem)
-                ? !run.All(line => !CvLineShapes.IsMarkerLed(line.Text) && EntryBoundaries.IsProseLine(line.Text))
-                : run[0].Provenance.IsListItem && !EntryBoundaries.IsProseLine(run[0].Text));
-    }
+        if (run[0].InLabelScope)
+            return false;
 
-    // The mark in the text, or none for a mark that Word draws.
-    private static char? MarkOf(CvLine line) =>
-        CvLineShapes.IsMarkerLed(line.Text) ? line.Text.TrimStart()[0] : null;
+        return run.All(line => line.IsListItem)
+            ? !run.All(line => EntryBoundaries.IsProseLine(line.Text))
+            : run[0].Text.TrimEnd().EndsWith(':') && run.Any(line => line.IsListText && !EntryBoundaries.IsProseLine(line.Text));
+    }
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a
     // label's scope ("Kurser:") is a detail whatever it holds.
@@ -196,7 +195,7 @@ internal static class EducationRuns
 
     private static bool IsListedHeader(CvLine line, string? excludedName) =>
         !line.InLabelScope
-        && line.IsListItem
+        && CvLineShapes.IsMarkerLed(line.Text)
         && EntryBoundaries.IsDatedHeader(line with { Text = CvLineShapes.WithoutLeadMarker(line.Text) }, excludedName);
 
     private static bool IsPlainSentence(CvLine line) =>
@@ -208,6 +207,6 @@ internal static class EducationRuns
         && EntryBoundaries.IsProseLine(line.Text);
 
     // "Fil. kand.", "Tekn. lic.": every word ends in a full stop, so the line is a degree and no sentence.
-    private static bool IsAbbreviation(string line) =>
+    internal static bool IsAbbreviation(string line) =>
         line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word => word.EndsWith('.'));
 }

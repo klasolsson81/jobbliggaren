@@ -186,6 +186,8 @@ export function JobbHeroSearch({
   useEffect(() => {
     latestState.current = state;
   }, [state]);
+  // How many times the text was edited: "saved" is not said under a text changed since the click on save.
+  const edits = useRef(0);
 
   // The text claims last applied: the base for the next delta. It starts from the
   // initial text, so the mirrored search is not committed again as new claims. It is
@@ -235,7 +237,7 @@ export function JobbHeroSearch({
     }
     setPrevState(state);
     setPrevParents(parents);
-  } else if (saveReceipt === "unstored" && isStorable) {
+  } else if (saveReceipt === "unstored" && isStorable && !isSaved) {
     setSaveReceipt("failed");
     setAnnouncement([...noticeAnnouncement(notice), t("heroSearch.saveFailed")].join(" "));
   }
@@ -397,6 +399,7 @@ export function JobbHeroSearch({
     setText(nextText);
     setCaret(caretIndex);
     // Any edit makes a "saved" confirmation stale, from the first keystroke.
+    edits.current += 1;
     if (saveReceipt !== "none") setSaveReceipt("none");
     // The too-short notice describes the last attempted search, so any edit makes it
     // stale. A word in progress is not a commit point, so without this the notice could
@@ -566,10 +569,12 @@ export function JobbHeroSearch({
     // part of it.
     const typed = applyClaimsDelta(state, prevClaims, parseSearchText(text, labelIndex, null), taxonomy);
     const refused = noticeFor(typed);
+    const editsAtClick = edits.current;
     if (!sameUrlState(typed.next, state)) {
       searchButtonRef.current?.focus();
       onSubmitText((searched, stored) => {
         if (searchIdentity(latestState.current) !== searchIdentity(searched)) return;
+        if (stored && edits.current !== editsAtClick) return;
         setSaveReceipt(stored ? "shown" : "unstored");
         if (stored) setAnnouncement([...noticeAnnouncement(refused), t("heroSearch.saved")].join(" "));
       });
@@ -589,6 +594,7 @@ export function JobbHeroSearch({
     searchButtonRef.current?.focus();
     const stored = await save(saving, captureRecentSearchAction);
     if (searchIdentity(latestState.current) !== searchIdentity(saving)) return;
+    if (stored && edits.current !== editsAtClick) return;
     if (stored) {
       setSaveReceipt("shown");
       setAnnouncement([...unsaid, t("heroSearch.saved")].join(" "));

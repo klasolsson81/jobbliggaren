@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent, { type UserEvent } from "@testing-library/user-event";
+import type { RecentJobSearchDto } from "@/lib/dto/recent-searches";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import { EMPTY_PARKED, type JobbUrlState } from "@/lib/job-ads/search-params";
 import type { OccupationSearchResolver } from "@/lib/occupation-search/resolve-occupation-search";
 import { nameId, ruleAnswer, UX_GROUP } from "@/test/fixtures/occupation-search";
 import { JobbPage } from "@/test/jobb-page";
 import { holdJobbNavigation, jobbRouter, resetJobbRouter } from "@/test/jobb-router";
+import { queryLabel } from "@/test/recent-search-label";
 import { JobbChipPanel } from "./jobb-chip-panel";
 import { JobbHeroFilters } from "./jobb-hero-filters";
 import { JobbHeroSearch } from "./jobb-hero-search";
@@ -73,9 +75,40 @@ const taxonomy: TaxonomyTree = {
   ],
 };
 
-function Page({ urlState, tree = taxonomy }: { urlState?: Partial<JobbUrlState>; tree?: TaxonomyTree | null }) {
+function recentSearch(q: string): RecentJobSearchDto {
+  return {
+    id: "11111111-1111-1111-1111-111111111111",
+    q,
+    occupationGroupList: [],
+    occupationNameList: [],
+    municipalityList: [],
+    regionList: [],
+    employmentTypeList: [],
+    worktimeExtentList: [],
+    employerList: [],
+    remote: false,
+    occupationGroupLabels: [],
+    occupationNameLabels: [],
+    municipalityLabels: [],
+    regionLabels: [],
+    sortBy: "PublishedAtDesc",
+    label: queryLabel(q),
+    currentCount: 0,
+    newCount: 0,
+    lastViewedAt: "2026-06-27T10:00:00Z",
+    isQuickLink: false,
+  };
+}
+
+interface PageProps {
+  urlState?: Partial<JobbUrlState>;
+  recentSearches?: ReadonlyArray<RecentJobSearchDto>;
+  tree?: TaxonomyTree | null;
+}
+
+function Page({ urlState, recentSearches, tree = taxonomy }: PageProps) {
   return (
-    <JobbPage urlState={urlState}>
+    <JobbPage urlState={urlState} recentSearches={recentSearches}>
       <JobbHeroSearch taxonomy={tree} />
       <JobbHeroFilters taxonomy={tree} hasStatedDesiredOccupation hasSeeker />
       <h2 id="results-title" tabIndex={-1}>
@@ -560,6 +593,46 @@ describe("Spara sökningen with an unfinished word says how it went", () => {
     await answerStore(true);
     expect(screen.queryByText(STORED)).toBeNull();
     expect(announced()).toBe("");
+  });
+
+  it.each([
+    ["with an unfinished word", { q: "java" }, " volvo", "Lade till volvo"],
+    ["without one", { q: "java volvo" }, "", ""],
+  ])("but does not say saved under a text changed since, %s", async (_name, urlState, typed, said) => {
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    render(<Page urlState={urlState} />);
+    if (typed) await user.type(field(), typed);
+    await clickSave(user);
+    await user.type(field(), " bil");
+    await answerStore(true);
+    expect(storedQ()).toEqual(["java volvo"]);
+    expect(screen.queryByText(STORED)).toBeNull();
+    expect(announced()).toBe(said);
+  });
+
+  it("and still says that nothing was stored under a text changed since", async () => {
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await user.type(field(), " bil");
+    await answerStore(false);
+    expect(announced()).toBe(NOT_STORED);
+    expect(save()).toBeInTheDocument();
+  });
+
+  it("but not that a search in the list already could not be saved", async () => {
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} recentSearches={[recentSearch("java volvo")]} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await answerStore(false);
+    expect(storedQ()).toEqual(["java volvo"]);
+    expect(screen.queryByText(NOT_STORED)).toBeNull();
+    expect(save()).toBeNull();
   });
 
   it("but asks for no other try of a search that may not be stored", async () => {

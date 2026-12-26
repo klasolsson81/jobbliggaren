@@ -238,6 +238,15 @@ describe("a word that is only the beginning of the name clicked counts as the cl
         next: { occupationGroup: [group("Butikssäljare, dagligvaror")] },
       },
     ]),
+    ...["ljus, ljud", "Ljus-, ljud", "ljus-, ljud- och"].map((typed): [string, Row] => [
+      `a yrkesgrupp with a hyphen before its comma: "${typed}"`,
+      {
+        typed,
+        click: yrkesgrupp("Ljus-, ljud- och scentekniker"),
+        text: "",
+        next: { occupationGroup: [group("Ljus-, ljud- och scentekniker")] },
+      },
+    ]),
     [
       "a yrkesgrupp with a comma, the first word searched at the comma, beside other words",
       {

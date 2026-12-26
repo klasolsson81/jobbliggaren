@@ -559,9 +559,12 @@ export function hasUnfinishedTyping(text: string, applied: ParsedClaims, index: 
  */
 const spaced = (said: string): string => normalizeLabel(said.replace(/,/g, " ").replace(/(\S)-/g, "$1 "));
 
-/** The same with its commas, however they are spaced, so that "butikssäljare,dag" begins "Butikssäljare, dagligvaror". */
+/**
+ * The same with its commas, however they are spaced, so that "butikssäljare,dag" begins "Butikssäljare, dagligvaror"
+ * and "ljus, ljud" begins "Ljus-, ljud- och scentekniker".
+ */
 const withCommas = (said: string): string =>
-  normalizeLabel(said.replace(/\s*,\s*/g, ", ").replace(/(\S)-/g, "$1 "));
+  normalizeLabel(said.replace(/(\S)-/g, "$1 ").replace(/\s*,\s*/g, ", "));
 
 interface TypedWord {
   readonly start: number;

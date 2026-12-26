@@ -12,9 +12,6 @@ internal static class PdfReaderLimits
     /// <summary>From the start of the reader process to its answer.</summary>
     public static readonly TimeSpan Deadline = TimeSpan.FromSeconds(20);
 
-    /// <summary>The most pages a PDF may have. The extractor refuses a longer one.</summary>
-    public const int Pages = 50;
-
     /// <summary>
     /// Reader processes at once in one host. The import takes one per user
     /// (<c>HeavyCvWorkMetadata.Import</c>), so one user cannot hold them all.

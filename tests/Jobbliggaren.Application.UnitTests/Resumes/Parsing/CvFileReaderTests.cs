@@ -124,7 +124,7 @@ public sealed class CvFileReaderTests : IDisposable
     public async Task ReadAsync_APdfOverTheHeapLimit_IsRefusedWhole(PdfReaderLimitsUnderTest what)
     {
         var pdf = what == PdfReaderLimitsUnderTest.Letters
-            ? OnePage($"BT /F1 10 Tf ({string.Concat(Enumerable.Repeat("abcd efg ", 100_000))}) Tj ET")
+            ? OnePage(OverTheHeapLimit())
             : OnePage(new string(' ', 400_000_000));
 
         // A slow machine must reach the heap limit first, not the deadline.
@@ -133,6 +133,10 @@ public sealed class CvFileReaderTests : IDisposable
 
         ShouldBeRefused(reading, CvExtractionStatus.ReaderStopped, CvLayoutMetrics.Failed(pdf.Length));
     }
+
+    // Small as a file and as text; its letters are not.
+    private static string OverTheHeapLimit() =>
+        $"BT /F1 10 Tf ({string.Concat(Enumerable.Repeat("abcd efg ", 100_000))}) Tj ET";
 
     [Fact]
     public async Task ReadAsync_AtTheDeadline_EndsTheReaderAndRefusesTheFile()
@@ -274,6 +278,31 @@ public sealed class CvFileReaderTests : IDisposable
             reading.Extraction.RawText.ShouldContain($"Sida {pages}.");
     }
 
+    // Both files are over the page limit, which is known before a page is loaded. What loading one would lead to
+    // must not take the reason's place (#2584).
+    [Fact]
+    public async Task ReadAsync_APdfOverFiftyPagesWithAPageThatCannotBeLoaded_IsRefusedForItsPages()
+    {
+        // The page names a font it does not have.
+        var pdf = OnePage("BT /F9 10 Tf (Testa Testsson) Tj ET", pages: 51);
+        PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, Ct).ShouldBe(CvLayoutMetrics.Failed(pdf.Length));
+
+        ShouldBeRefused(
+            await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
+            CvExtractionStatus.TooManyPages, CvLayoutMetrics.Failed(pdf.Length));
+    }
+
+    [Fact]
+    public async Task ReadAsync_APdfOverFiftyPagesAndOverTheHeapLimit_IsRefusedForItsPages()
+    {
+        var pdf = OnePage(OverTheHeapLimit(), pages: 51);
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline * 10);
+
+        ShouldBeRefused(
+            await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
+            CvExtractionStatus.TooManyPages, CvLayoutMetrics.Failed(pdf.Length));
+    }
+
     [Fact]
     public async Task ReadAsync_ADocxOverTheTextLimit_IsRefusedForItsText()
     {
@@ -286,43 +315,47 @@ public sealed class CvFileReaderTests : IDisposable
     }
 
     [Fact]
-    public async Task ReadAsync_AShortPdfOverTheTextLimit_IsNotSaidToHaveTooManyPages()
+    public async Task ReadAsync_AShortPdfOverTheTextLimit_IsRefusedForItsText()
     {
         var line = string.Concat(Enumerable.Repeat("abcd efg ", 3_000));
         var pdf = OnePage($"BT /F1 10 Tf ({line}) Tj ET", pages: 40);
 
-        var reading = await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
-
-        reading.Layout.PageCount.ShouldBe(40);
-        reading.Extraction.Status.ShouldBe(CvExtractionStatus.TooDemanding);
-        reading.Extraction.RawText.ShouldBeEmpty();
+        ShouldBeRefused(
+            await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
+            CvExtractionStatus.TooDemanding, CvLayoutMetrics.Failed(pdf.Length));
     }
 
-    // #2584: what the log may hold about a file that was read. Production keeps Information.
-    [Fact]
-    public async Task ReadAsync_AFileThatIsRead_LogsItsKindSizeAndTimeAndNothingElse()
+    // #2584: what the log may hold about a file the reader answered for. Production keeps Information.
+    [Theory]
+    [InlineData(1, CvExtractionStatus.Extracted)]
+    [InlineData(51, CvExtractionStatus.TooManyPages)]
+    public async Task ReadAsync_AnAnswerFromTheReader_LogsKindSizeTimeAndStatusAndNothingElse(
+        int pages, CvExtractionStatus status)
     {
         var log = new CapturingLogger<CvFileReader>();
         using var reader = new CvFileReader(log);
-        var pdf = Cv(pages: 1);
+        var pdf = Cv(pages);
 
         await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
 
-        var (level, _, message) = log.Records.ShouldHaveSingleItem();
+        var (level, eventId, message) = log.Records.ShouldHaveSingleItem();
         level.ShouldBe(LogLevel.Information);
-        message.ShouldMatch($@"^A CV file was read\. Kind: Pdf, bytes: {pdf.Length}, elapsed ms: \d+, exit code: -?\d+$");
+        eventId.ShouldBe(25840);
+        message.ShouldMatch(
+            $@"^A CV file was read\. Kind: Pdf, bytes: {pdf.Length}, elapsed ms: \d+, status: {status}, exit code: -?\d+$");
     }
 
     [Fact]
-    public async Task ReadAsync_AFileThatIsRefused_IsNotLoggedAsRead()
+    public async Task ReadAsync_AtTheDeadline_LogsARefusalAndNoRead()
     {
         var log = new CapturingLogger<CvFileReader>();
         using var reader = new CvFileReader(log, TimeSpan.Zero);
 
         await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct);
 
-        var (level, _, message) = log.Records.ShouldHaveSingleItem();
+        var (level, eventId, message) = log.Records.ShouldHaveSingleItem();
         level.ShouldBe(LogLevel.Warning);
+        eventId.ShouldBe(25380);
         message.ShouldContain("deadline reached: True");
     }
 

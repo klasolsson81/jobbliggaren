@@ -1,0 +1,123 @@
+using System.Globalization;
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Shouldly;
+
+namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+
+/// <summary>
+/// #2556: a Word file with a part the reader did not read says so, and one it read all of does not. The sizes are
+/// those Word 16 wrote for the same pictures (2026-12-26). Every text is invented.
+/// </summary>
+public class DocxUnreadContentTests
+{
+    private const string Text = "<w:p><w:r><w:t>Anna Andersson</w:t></w:r></w:p>";
+    private const string A4 = "<w:pgSz w:w=\"11906\" w:h=\"16838\"/>"
+        + "<w:pgMar w:top=\"1417\" w:right=\"1417\" w:bottom=\"1417\" w:left=\"1417\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/>";
+    private const string Blip = "<a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill></pic:pic></a:graphicData></a:graphic>";
+
+    private static UnreadParts Unread(string bodyXml, params (string Story, string PartXml)[] parts)
+    {
+        var result = PdfPigOpenXmlCvTextExtractor.Extract(
+            DocxStoryFixture.Build(bodyXml, parts), CvFileKind.Docx, CancellationToken.None);
+        result.Status.ShouldBe(CvExtractionStatus.Extracted);
+        result.RawText.ShouldStartWith("Anna Andersson");
+        result.Unread.Pages.ShouldBeEmpty("a Word file has no pages to count");
+        return result.Unread;
+    }
+
+    private static string Centimetres(double length) => ((long)(length * 360_000)).ToString(CultureInfo.InvariantCulture);
+
+    private static string Inline(double width, double height, string content = Blip) =>
+        $"<w:p><w:r><w:drawing><wp:inline><wp:extent cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/>{content}</wp:inline></w:drawing></w:r></w:p>";
+
+    private static string Floating(double width, double height, string behindText) =>
+        $"<w:p><w:r><w:drawing><wp:anchor behindDoc=\"{behindText}\"><wp:extent cx=\"{Centimetres(width)}\" cy=\"{Centimetres(height)}\"/>{Blip}</wp:anchor></w:drawing></w:r></w:p>";
+
+    // A template's group: a text box and a picture, sized in the group's own units.
+    private static string Group(double pictureWidth, double pictureHeight, double unitsPerCentimetre = 1) =>
+        Inline(16, 24, "<a:graphic><a:graphicData><wpg:wgp><wpg:grpSpPr><a:xfrm>"
+            + $"<a:ext cx=\"{Centimetres(16)}\" cy=\"{Centimetres(24)}\"/>"
+            + $"<a:chExt cx=\"{Centimetres(16 * unitsPerCentimetre)}\" cy=\"{Centimetres(24 * unitsPerCentimetre)}\"/></a:xfrm></wpg:grpSpPr>"
+            + $"<wps:wsp><wps:spPr><a:xfrm><a:ext cx=\"{Centimetres(16 * unitsPerCentimetre)}\" cy=\"{Centimetres(24 * unitsPerCentimetre)}\"/></a:xfrm></wps:spPr>"
+            + "<wps:txbx><w:txbxContent>" + Text + "</w:txbxContent></wps:txbx></wps:wsp>"
+            + "<pic:pic><pic:blipFill><a:blip r:embed=\"rId9\"/></pic:blipFill><pic:spPr><a:xfrm>"
+            + $"<a:ext cx=\"{Centimetres(pictureWidth * unitsPerCentimetre)}\" cy=\"{Centimetres(pictureHeight * unitsPerCentimetre)}\"/>"
+            + "</a:xfrm></pic:spPr></pic:pic></wpg:wgp></a:graphicData></a:graphic>");
+
+    private static string Section(string properties) =>
+        $"<w:p><w:pPr><w:sectPr>{properties}</w:sectPr></w:pPr></w:p>";
+
+    public static TheoryData<string, string> UnreadBodies() => new()
+    {
+        { "a scan at the width of the text", Inline(16, 22.6) },
+        { "a scan over the whole page, in front of the text", Floating(21, 29.7, "0") },
+        { "a scan in a section of its own", Section(A4) + Inline(16, 22.6) + Section(A4) },
+        { "a scan as Word wrote it before DrawingML",
+            "<w:p><w:r><w:pict><v:shape style=\"width:453.6pt;height:640pt\"><v:imagedata r:id=\"rId9\"/></v:shape></w:pict></w:r></w:p>" },
+        { "a scan in a text box", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Inline(15, 23) + "</w:txbxContent></wps:txbx>") },
+        { "a scan in a group of shapes", Group(16, 22.6) },
+        { "a scan in a group with units of its own", Group(16, 22.6, unitsPerCentimetre: 0.1) },
+        { "another document", "<w:altChunk r:id=\"rId9\"/>" },
+        { "an embedded object",
+            "<w:p><w:r><w:object><v:shape style=\"width:76pt;height:49pt\"><v:imagedata r:id=\"rId8\"/></v:shape>"
+            + "<o:OLEObject Type=\"Embed\" ProgID=\"Package\" r:id=\"rId9\"/></w:object></w:r></w:p>" },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadBodies))]
+    public void Extract_DocxWithSomethingNoReadingReaches_SaysSo(string what, string body) =>
+        Unread(Text + body).HasOtherPart.ShouldBeTrue(what);
+
+    public static TheoryData<string, string> ReadBodies() => new()
+    {
+        { "text only", "" },
+        { "a portrait photo", Inline(3.5, 4.5) },
+        { "a banner over the whole width", Inline(16, 5) },
+        { "a background behind the text", Floating(21, 29.7, "1") },
+        { "a background behind the text, as Word wrote it before DrawingML",
+            "<w:p><w:r><w:pict><v:shape style=\"position:absolute;width:595pt;height:842pt;z-index:-251658240\"><v:imagedata r:id=\"rId9\"/></v:shape></w:pict></w:r></w:p>" },
+        { "a large text box without a picture", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Text + "</w:txbxContent></wps:txbx>") },
+        { "a photo in a large group of shapes", Group(3.5, 4.5) },
+        { "a photo in a large group with units of its own", Group(3.5, 4.5, unitsPerCentimetre: 10) },
+        { "a photo in a large text box", Inline(16, 24, "<wps:txbx><w:txbxContent>" + Inline(3.5, 4.5) + "</w:txbxContent></wps:txbx>") },
+    };
+
+    [Theory]
+    [MemberData(nameof(ReadBodies))]
+    public void Extract_DocxWithAnOrdinaryPicture_IsRead(string what, string body) =>
+        Unread(Text + body).Any.ShouldBeFalse(what);
+
+    // The same picture is a page in a small section and a third of a page in a large one. A tracked change keeps the
+    // section it replaced, and that one does not count.
+    [Theory]
+    [InlineData("<w:pgSz w:w=\"8391\" w:h=\"11906\"/><w:pgMar w:top=\"720\" w:right=\"720\" w:bottom=\"720\" w:left=\"720\"/>", true)]
+    [InlineData("<w:pgSz w:w=\"16838\" w:h=\"23811\"/><w:pgMar w:top=\"720\" w:right=\"720\" w:bottom=\"720\" w:left=\"720\"/>", false)]
+    [InlineData("<w:pgSz w:w=\"16838\" w:h=\"23811\"/><w:sectPrChange><w:sectPr><w:pgSz w:w=\"8391\" w:h=\"11906\"/></w:sectPr></w:sectPrChange>", false)]
+    public void Extract_DocxPicture_IsMeasuredAgainstItsOwnSection(string section, bool unread) =>
+        Unread(Text + Inline(12, 16) + Section(section)).HasOtherPart.ShouldBe(unread);
+
+    [Fact]
+    public void Extract_DocxPictureInAHeader_IsRead_AndAnEmbeddedObjectThereIsNot()
+    {
+        Unread(Text, DocxStoryFixture.Part("header", Inline(21, 29.7))).Any.ShouldBeFalse();
+        Unread(Text, DocxStoryFixture.Part("header", "<w:p><w:r><w:object><o:OLEObject r:id=\"rId9\"/></w:object></w:r></w:p>"))
+            .HasOtherPart.ShouldBeTrue();
+    }
+
+    [Fact]
+    public void Extract_DocxStories_AreUnreadWhenOneIsRejectedOrStandsPastTheLimit()
+    {
+        Unread(Text, [.. DocxStoryFixture.Stories().Select(story => DocxStoryFixture.Paragraph(story.Data, "Kontakt"))])
+            .Any.ShouldBeFalse();
+
+        Unread(Text, ("header", "<!DOCTYPE w:hdr [<!ENTITY x \"y\">]>" + DocxStoryFixture.Xml("header", Text)))
+            .HasOtherPart.ShouldBeTrue();
+
+        static (string, string)[] Headers(int count) =>
+            [.. Enumerable.Range(1, count).Select(number => DocxStoryFixture.Paragraph("header", "Rubrik " + number))];
+        Unread(Text, Headers(64)).Any.ShouldBeFalse();
+        Unread(Text, Headers(65)).HasOtherPart.ShouldBeTrue();
+    }
+}

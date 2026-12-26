@@ -1,4 +1,6 @@
+using Jobbliggaren.Application.Resumes.Commands.ImportResume;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Application.Resumes.Queries;
 
@@ -54,7 +56,7 @@ internal static class ResumeMappingExtensions
         o.PhotoShape.Name,
         o.EffectiveAtsSafe);
 
-    public static ResumeDetailDto ToDetailDto(this Resume r) => new(
+    public static ResumeDetailDto ToDetailDto(this Resume r, UnreadParts unread) => new(
         r.Id.Value,
         r.Name,
         r.CreatedAt,
@@ -64,5 +66,6 @@ internal static class ResumeMappingExtensions
             .Select(v => v.ToDto())
             .ToList(),
         r.TemplateOptions.ToDto(),
-        r.Language.Name);
+        r.Language.Name,
+        UnreadPartsDto.From(unread));
 }

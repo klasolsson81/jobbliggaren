@@ -1272,6 +1272,20 @@ public class CvReviewEngineTests
         Verdict(result, "D1").Verdict.ShouldBe(CriterionVerdict.Fail);
     }
 
+    [Theory]
+    [InlineData(new[] { 2 }, "Sida 2 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa den.")]
+    [InlineData(new[] { 2, 3 }, "Sidorna 2 och 3 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.")]
+    public async Task ReviewAsync_ShouldWarnD1AndNameThePages_WhenAPageWasNotRead(int[] pages, string observation)
+    {
+        var partlyRead = ConfidentConfidence() with { Unread = new UnreadParts(pages, HasOtherPart: false) };
+
+        var d1 = Verdict(await ReviewAsync(Resume(confidence: partlyRead), RenderProfile.Ats), "D1");
+
+        d1.Verdict.ShouldBe(CriterionVerdict.Warn);
+        d1.Evidence.OfType<StructuralEvidence>().ShouldHaveSingleItem().Observation
+            .ShouldBe(observation);
+    }
+
     // ===============================================================
     // 10. D6 Standardrubriker — heading lexicon; ATS-only, present in ATS
     // ===============================================================

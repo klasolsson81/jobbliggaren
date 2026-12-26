@@ -181,12 +181,12 @@ public static class ResumesEndpoints
                     new ImportOutcomeResponse(
                         import.ParsedResumeId, import.Personnummer,
                         nameof(AutoPromoteOutcome.Promoted), promoted.ResumeId, BlockReason: null,
-                        import.CanStoreOriginal)),
+                        import.CanStoreOriginal, import.Confidence.Unread)),
                 AutoPromoteOutcome.LeftPending pending => Results.Ok(
                     new ImportOutcomeResponse(
                         import.ParsedResumeId, import.Personnummer,
                         nameof(AutoPromoteOutcome.LeftPending), ResumeId: null,
-                        pending.Reason.ToString(), import.CanStoreOriginal)),
+                        pending.Reason.ToString(), import.CanStoreOriginal, import.Confidence.Unread)),
                 _ => throw new InvalidOperationException(
                     $"Ohanterat AutoPromoteOutcome '{autoPromoteResult.Value.GetType().Name}'."),
             };
@@ -568,13 +568,14 @@ public static class ResumesEndpoints
     // the auto-promote disposition. Outcome is the TYPE discriminator ("Promoted"/"LeftPending")
     // the FE routes on together with the status code; BlockReason is copy/telemetry only
     // (CLAUDE.md §5 — never routed on). ResumeId is set iff Promoted (201); BlockReason iff
-    // LeftPending (200). CanStoreOriginal is false for a file the reader got no main text from: it is
-    // never stored, so the web does not ask whether to store it.
+    // LeftPending (200). CanStoreOriginal is false for a file the reader did not read all of: it is
+    // never stored, so the web does not ask whether to store it. Unread names its unread pages, by number only.
     private sealed record ImportOutcomeResponse(
         Guid ParsedResumeId,
         PersonnummerScanDto Personnummer,
         string Outcome,
         Guid? ResumeId,
         string? BlockReason,
-        bool CanStoreOriginal);
+        bool CanStoreOriginal,
+        UnreadPartsDto Unread);
 }

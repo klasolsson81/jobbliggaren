@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Shouldly;
 
@@ -11,6 +12,8 @@ namespace Jobbliggaren.Domain.UnitTests.Resumes.Parsing;
 // NoSectionsDetected; extraction failure is modelled separately via Failed.
 public class ParseConfidenceTests
 {
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+
     private static SectionConfidence Section(
         ParsedSectionKind kind, SectionConfidenceLevel level) =>
         new(kind, level, []);
@@ -135,6 +138,30 @@ public class ParseConfidenceTests
         confident.RequiresManualReview.ShouldBeFalse();
         degraded.RequiresManualReview.ShouldBeTrue();
         failed.RequiresManualReview.ShouldBeTrue();
+    }
+
+    // The column is jsonb. A row written before #2556 has no "unread" at all.
+    [Fact]
+    public void Unread_IsNone_WhenTheStoredJsonDoesNotHoldIt()
+    {
+        var stored = JsonSerializer.Deserialize<ParseConfidence>(
+            """{"overall":0,"sections":[],"fallback":0,"requiresManualReview":false}""", Web)!;
+
+        stored.Unread.Any.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Unread_SurvivesTheStoredJson()
+    {
+        var confidence = ParseConfidence.FromSections([]) with { Unread = new UnreadParts([2, 4], HasOtherPart: false) };
+
+        var stored = JsonSerializer.Deserialize<ParseConfidence>(
+            JsonSerializer.Serialize(confidence, Web), Web)!;
+
+        stored.Unread.Pages.ShouldBe([2, 4]);
+        stored.Unread.HasOtherPart.ShouldBeFalse();
+        stored.Unread.Any.ShouldBeTrue();
+        new UnreadParts([], HasOtherPart: true).Any.ShouldBeTrue();
     }
 
     [Fact]

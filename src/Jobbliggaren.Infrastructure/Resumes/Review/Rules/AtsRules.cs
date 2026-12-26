@@ -51,6 +51,9 @@ internal sealed class D1FileFormatRule : ICriterionRule
                     ReviewText.Cite(ReviewText.Structural(
                         $"Osäker textextraktion ({ReviewEvidenceLabels.Fallback(fallback)})."))),
 
+            _ when context.Unread.Any => CvCriterionVerdict.Assessed("D1", category, CriterionVerdict.Warn,
+                ReviewText.Cite(ReviewText.Structural(ReviewEvidenceLabels.UnreadByAnAts(context.Unread)))),
+
             _ => CvCriterionVerdict.Assessed("D1", category, CriterionVerdict.Pass,
                 ReviewText.Cite(ReviewText.Structural(
                     $"Textbaserad fil ({context.SourceContentType}): texten kan extraheras."))),

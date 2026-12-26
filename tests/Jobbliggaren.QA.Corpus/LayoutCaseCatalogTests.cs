@@ -1,3 +1,5 @@
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.QA.Corpus.Layout;
 using Shouldly;
 
@@ -23,5 +25,24 @@ public sealed class LayoutCaseCatalogTests
 
         offenders.ShouldBeEmpty(
             "these arms declare a project heading their own model does not carry: " + string.Join(", ", offenders));
+    }
+
+    // #2556: every arm is text a reader reaches, photo and drawn columns included, so none may lose its stored original.
+    [Fact]
+    public void LayoutCaseCatalog_EveryArm_IsReadWhole()
+    {
+        var partlyRead = LayoutCaseCatalog.All
+            .Where(arm =>
+            {
+                var result = PdfPigOpenXmlCvTextExtractor.Extract(
+                    arm.Render(arm.Model),
+                    arm.ContentType == "application/pdf" ? CvFileKind.Pdf : CvFileKind.Docx,
+                    TestContext.Current.CancellationToken);
+                return result.Status != CvExtractionStatus.Extracted || result.Unread.Any;
+            })
+            .Select(arm => arm.Id)
+            .ToList();
+
+        partlyRead.ShouldBeEmpty(string.Join(", ", partlyRead));
     }
 }

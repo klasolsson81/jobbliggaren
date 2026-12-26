@@ -267,6 +267,11 @@ internal sealed class B4PersonnummerRule : ICriterionRule
                 ReviewText.Cite(ReviewText.Structural(note)));
         }
 
+        // Nothing found is a clean text only when the text was read. Something beside the main text may still
+        // have been scanned (a Word file's header), so the reason names the main text.
+        var mainTextWasRead = context.ParseFallback
+            is not (ParseFallbackReason.ScannedImageNoText or ParseFallbackReason.ExtractionFailed);
+
         // #426 (defense-in-depth): the body is clean but the FILENAME carries a personnummer.
         // A Warn, not a Fail — a filename personnummer never reaches the canonical Resume, so it
         // must not block promotion (ParsedResume.EnsureReadyForPromotion reads the body signal
@@ -274,8 +279,15 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         if (outcome.FoundInFileName)
         {
             return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Warn,
-                ReviewText.Cite(ReviewText.Structural(
-                    "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). Inget personnummer hittat i själva CV-texten.")));
+                ReviewText.Cite(ReviewText.Structural(mainTextWasRead
+                    ? "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). Inget personnummer hittat i själva CV-texten."
+                    : "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.")));
+        }
+
+        if (!mainTextWasRead)
+        {
+            return CvCriterionVerdict.NotAssessed("B4", category, NotAssessedKind.InsufficientData,
+                "CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
         }
 
         return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Pass,

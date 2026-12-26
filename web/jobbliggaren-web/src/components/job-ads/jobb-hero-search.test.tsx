@@ -15,7 +15,7 @@ import type { TaxonomyTree } from "@/lib/dto/taxonomy";
 import type { ConceptParents } from "@/lib/job-ads/chip-models";
 import { DEFAULT_SORT_BY, EMPTY_PARKED, type JobbUrlState } from "@/lib/job-ads/search-params";
 
-const { replace: replaceMock } = jobbRouter;
+const { push: pushMock, replace: replaceMock } = jobbRouter;
 vi.mock("next/navigation", async () => {
   const { jobbRouter: router } = await import("@/test/jobb-router");
   return { useRouter: () => router };
@@ -960,7 +960,7 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
     expect(screen.getByRole("button", { name: "Spara sökningen" })).toBeInTheDocument();
   });
 
-  it("a lens click that moves only Distans leaves the text as typed", async () => {
+  describe("a lens click that moves only Distans", () => {
     const parkedOf = (remote: boolean) => ({
       region: [],
       municipality: ["zHxw_uJZ_NNh"],
@@ -969,35 +969,45 @@ describe("JobbHeroSearch — 'Spara sökningen'-länk (#419 pt6)", () => {
       employmentType: [],
       remote,
     });
-    const props = {
-      taxonomy,
-      q: "utvecklare",
-      occupationGroup: [],
-      occupationName: [],
-      region: [],
-      municipality: ["PVZL_BQT_XtL"],
-      remote: true,
-      junior: false,
-      employmentType: [],
-      worktimeExtent: [],
-      matchGrades: [],
-      employer: [],
-      matchningOff: false,
-      includeRelated: false,
-      hideApplied: false,
-      onlyMatched: false,
-      sortBy: "PublishedAtDesc" as const,
-      parked: parkedOf(false),
-    };
-    const user = userEvent.setup();
-    const { rerender } = render(<Hero {...props} />);
-    const input = screen.getByRole("combobox");
-    await user.type(input, " jav");
-    const typed = (input as HTMLInputElement).value;
-    rerender(<Hero {...props} remote={false} parked={parkedOf(true)} />);
-    expect(input).toHaveValue(typed);
-    rerender(<Hero {...props} />);
-    expect(input).toHaveValue(typed);
+    function setupLens(remote: boolean, municipality: string[] = []) {
+      render(
+        <JobbPage urlState={{ municipality, remote, parked: parkedOf(!remote) }}>
+          <JobbHeroSearch taxonomy={taxonomy} />
+          <Change to={{ remote: !remote, parked: parkedOf(remote) }} />
+        </JobbPage>,
+      );
+      return { user: userEvent.setup(), field: screen.getByRole("combobox") };
+    }
+
+    // The text differs from the one the search would be written as: in the order, and in the space at its end.
+    it("leaves the text as typed when it is set aside", async () => {
+      const { user, field } = setupLens(true);
+      await user.type(field, "utvecklare göteborg ");
+      await user.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(pushMock).toHaveBeenCalledTimes(1);
+      expect(field).toHaveValue("utvecklare göteborg ");
+    });
+
+    it("leaves the text as typed when it is shown again", async () => {
+      const { user, field } = setupLens(false, ["PVZL_BQT_XtL"]);
+      await user.type(field, " utvecklare ");
+      await user.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(pushMock).toHaveBeenCalledTimes(1);
+      expect(String(pushMock.mock.calls[0]?.[0])).toContain("distans=on");
+      expect(field).toHaveValue("Göteborg utvecklare ");
+    });
+
+    it("searches a word still being typed, and leaves the text as typed (#2579)", async () => {
+      const { user, field } = setupLens(true);
+      await user.type(field, "utvecklare göteborg jav");
+      await user.click(screen.getByRole("button", { name: "Ändra" }));
+      expect(pushMock).toHaveBeenCalledTimes(1);
+      const url = new URL(String(pushMock.mock.calls[0]?.[0]), "http://localhost");
+      expect(url.searchParams.get("q")).toBe("utvecklare jav");
+      expect(url.searchParams.get("municipality")).toBe("PVZL_BQT_XtL");
+      expect(url.searchParams.has("distans")).toBe(false);
+      expect(field).toHaveValue("utvecklare göteborg jav");
+    });
   });
 
   it("offers no save when the backend's verdict for the search is no", () => {
@@ -1699,29 +1709,23 @@ describe("JobbHeroSearch — minus-ord (#2143)", () => {
     expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
-  it("efter vägran: tas en uteslutning bort i filterraden, läggs det vägrade ordet in vid nästa sökning", async () => {
+  it("efter vägran: tas en uteslutning bort i filterraden, läggs det vägrade ordet in i samma sökning (#2579)", async () => {
     const user = userEvent.setup();
-    const { rerender } = setup();
+    render(
+      <JobbPage>
+        <JobbHeroSearch taxonomy={taxonomy} />
+        <Change to={{ q: "-bb -cc -dd -ee" }} />
+      </JobbPage>,
+    );
     const input = screen.getByRole("combobox");
     await user.type(input, "-aa -bb -cc -dd -ee -ff ");
     expect(noticeLine()).toMatch(/Du kan utesluta högst 5 ord/);
 
-    const at = (q: string) => (
-      <Hero
-        taxonomy={taxonomy}
-        q={q}
-      />
-    );
-    // The own commit lands, then the toolbar's × removes "-aa" (an external change).
-    rerender(at("-aa -bb -cc -dd -ee"));
-    rerender(at("-bb -cc -dd -ee"));
+    // The toolbar's × removes "-aa".
+    await user.click(screen.getByRole("button", { name: "Ändra" }));
+    expect(pushMock).toHaveBeenCalledExactlyOnceWith("/jobb?q=-bb+-cc+-dd+-ee+-ff", { scroll: false });
     expect(input).toHaveValue("-bb -cc -dd -ee -ff");
-
-    await user.keyboard("{Enter}");
-    expect(replaceMock).toHaveBeenLastCalledWith(
-      "/jobb?q=-bb+-cc+-dd+-ee+-ff",
-      { scroll: false },
-    );
+    expect(noticeLine()).toBe("");
   });
 
   it("ett uteslutet ord annonseras med sitt rena ord", async () => {

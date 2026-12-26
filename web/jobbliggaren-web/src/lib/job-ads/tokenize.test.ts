@@ -499,6 +499,7 @@ describe("updateTextForStateChange (C′ regel 2/3)", () => {
         "volvo göteborg lastbil",
         prev,
         next,
+        taxonomy,
         resolve,
         index,
       ),
@@ -509,7 +510,7 @@ describe("updateTextForStateChange (C′ regel 2/3)", () => {
     const prev: JobbUrlState = { ...empty, q: "volvo lastbil" };
     const next: JobbUrlState = { ...empty, q: "lastbil" };
     expect(
-      updateTextForStateChange("volvo lastbil", prev, next, resolve, index),
+      updateTextForStateChange("volvo lastbil", prev, next, taxonomy, resolve, index),
     ).toBe("lastbil");
   });
 
@@ -521,7 +522,7 @@ describe("updateTextForStateChange (C′ regel 2/3)", () => {
       q: "sjuksköterska",
     };
     expect(
-      updateTextForStateChange("gammal text", prev, next, resolve, index),
+      updateTextForStateChange("gammal text", prev, next, taxonomy, resolve, index),
     ).toBe("Stockholms län sjuksköterska");
   });
 
@@ -532,7 +533,7 @@ describe("updateTextForStateChange (C′ regel 2/3)", () => {
       q: "volvo",
     };
     expect(
-      updateTextForStateChange("göteborg volvo", prev, empty, resolve, index),
+      updateTextForStateChange("göteborg volvo", prev, empty, taxonomy, resolve, index),
     ).toBe("");
   });
 });
@@ -587,6 +588,7 @@ describe("the occupation-name axis in the text mirror (#2199)", () => {
         "sjuksköterska",
         { ...empty, region: ["CifL_Rzy_Mku"], q: "sjuksköterska" },
         next,
+        taxonomy,
         resolve,
         index,
       ),
@@ -830,7 +832,7 @@ describe("Klass 2-ord som filtertaggar (#2148)", () => {
     expect(claims.qWords).toEqual(["volvo"]);
 
     const next: JobbUrlState = { ...state, employmentType: ["kpPX_CNN_gDU"] };
-    expect(updateTextForStateChange(text, state, next, mres, midx)).toBe(
+    expect(updateTextForStateChange(text, state, next, multi, mres, midx)).toBe(
       "Tillsvidareanställning (inkl. eventuell provanställning) volvo",
     );
   });
@@ -838,6 +840,6 @@ describe("Klass 2-ord som filtertaggar (#2148)", () => {
   it("toolbar-× på Heltid tar bort ordet ur texten (I1)", () => {
     const prev: JobbUrlState = { ...empty, worktimeExtent: ["6YE1_gAC_R2G"], q: "volvo" };
     const next: JobbUrlState = { ...empty, q: "volvo" };
-    expect(updateTextForStateChange("volvo heltid", prev, next, res, idx)).toBe("volvo");
+    expect(updateTextForStateChange("volvo heltid", prev, next, klass2, res, idx)).toBe("volvo");
   });
 });

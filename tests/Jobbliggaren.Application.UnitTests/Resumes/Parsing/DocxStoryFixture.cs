@@ -20,6 +20,7 @@ internal static class DocxStoryFixture
         "xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" " +
         "xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" " +
         "xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" " +
+        "xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" " +
         "xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"";
 
     private static readonly string[] ReferenceTypes = ["default", "first", "even"];

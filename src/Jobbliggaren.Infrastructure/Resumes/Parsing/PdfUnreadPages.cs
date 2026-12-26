@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Security.Cryptography;
 using UglyToad.PdfPig.Content;
 
@@ -9,56 +10,81 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// does not tell.
 /// <para>A page is unread when either holds:</para>
 /// <list type="bullet">
-/// <item>pictures cover at least <see cref="PictureShare"/> of it and it has fewer than
-/// <see cref="FewCharacters"/> characters: a scanner's stamp or a page number is not the page's text. A page
-/// whose largest picture also lies under a page with text is a background, and is read;</item>
+/// <item>it has fewer than <see cref="FewCharacters"/> characters and pictures cover at least
+/// <see cref="PictureShare"/> of it, or <see cref="PictureShareOfABarePage"/> when it has no more text than a
+/// heading. A scanner's stamp or a page number is not the page's text, and a landscape certificate set at the width
+/// of the text covers about 0.3;</item>
 /// <item>it has no character at all and at least <see cref="ManyDrawings"/> drawn shapes.</item>
 /// </list>
-/// A blank page is read. So is a page with both text and a large picture: a scan with a text layer
-/// looks the same as a CV on a picture background, and what the picture shows is not known.
+/// A picture that also stands on a page with text is a part of the design and is not counted, and neither are shapes
+/// in the same number as on such a page.
+/// <para>A blank page is read. So is a page with both text and a large picture: a scan with a text layer
+/// looks the same as a CV on a picture background, and what the picture shows is not known. A picture is measured
+/// whole, also where the page shows only a part of it.</para>
 /// </summary>
 internal static class PdfUnreadPages
 {
     internal const double PictureShare = 0.5;
+    internal const double PictureShareOfABarePage = 0.22;
     internal const int FewCharacters = 200;
+    internal const int HeadingCharacters = 40;
     internal const int ManyDrawings = 200;
 
     // The page is measured on a grid, so pictures that lie over each other or in strips are counted once.
     private const int Columns = 60;
     private const int Rows = 84;
 
-    /// <summary>What one page holds. <paramref name="PictureCover"/> is the share of the page under
-    /// pictures, and <paramref name="LargestPicture"/> tells the same picture on two pages.</summary>
-    internal sealed record PageParts(
-        int Number, int Characters, double PictureCover, string? LargestPicture, int Drawings);
+    // The largest pictures of a page are compared with those of other pages, so a page of many costs no more than this.
+    private const int MaxCompared = 50;
+    private const int MaxComparedBytes = 20_000_000;
 
-    /// <summary>
-    /// <paramref name="pageText"/> is the page's own text. A page whose pictures cannot be measured counts as
-    /// covered, so with little text it is unread.
-    /// </summary>
+    /// <summary>What one page holds. <paramref name="Pictures"/> is null when they could not be measured.</summary>
+    internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings);
+
+    /// <summary>A picture on a page. <paramref name="Id"/> tells the same picture on another page, and is null for
+    /// the pictures that are not compared.</summary>
+    internal sealed record PagePicture(string? Id, BitArray Cells);
+
+    /// <summary><paramref name="pageText"/> is the page's own text.</summary>
     internal static PageParts Measure(Page page, string? pageText)
     {
         var characters = pageText?.Count(character => !char.IsWhiteSpace(character)) ?? 0;
+        // A frame that only cuts what is shown is no shape.
+        var drawings = page.Paths.Count(path => !path.IsClipping && (path.IsFilled || path.IsStroked));
         try
         {
-            var (cover, largest) = Pictures(page);
-            return new PageParts(page.Number, characters, cover, largest, page.Paths.Count);
+            return new PageParts(page.Number, characters, PicturesOn(page), drawings);
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
-            return new PageParts(page.Number, characters, PictureCover: 1, LargestPicture: null, Drawings: 0);
+            return new PageParts(page.Number, characters, Pictures: null, drawings);
         }
     }
 
     /// <summary>The numbers of the unread pages, in the order of <paramref name="pages"/>.</summary>
     internal static IReadOnlyList<int> Of(IReadOnlyList<PageParts> pages)
     {
-        var backgrounds = pages
-            .Where(page => page.Characters >= FewCharacters && page.LargestPicture is not null)
-            .Select(page => page.LargestPicture)
+        var withText = pages.Where(page => page.Characters >= FewCharacters).ToList();
+        var designPictures = withText.SelectMany(page => page.Pictures ?? []).Select(picture => picture.Id).OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
+        var designDrawings = withText.Select(page => page.Drawings).ToHashSet();
 
-        return [.. pages.Where(page => IsUnread(page, backgrounds)).Select(page => page.Number)];
+        return [.. pages.Where(IsUnread).Select(page => page.Number)];
+
+        bool IsUnread(PageParts page)
+        {
+            if (page.Characters >= FewCharacters)
+                return false;
+
+            if (page.Characters == 0 && page.Drawings >= ManyDrawings && !designDrawings.Contains(page.Drawings))
+                return true;
+
+            var hasLittleMoreThanAHeading = page.Characters < HeadingCharacters;
+            return page.Pictures is null
+                ? hasLittleMoreThanAHeading
+                : Cover(page.Pictures.Where(picture => picture.Id is null || !designPictures.Contains(picture.Id)))
+                    >= (hasLittleMoreThanAHeading ? PictureShareOfABarePage : PictureShare);
+        }
     }
 
     /// <summary>Some page is unread and every other page is blank, so the file has no text of its own.</summary>
@@ -67,47 +93,75 @@ internal static class PdfUnreadPages
         var unread = Of(pages);
         return unread.Count > 0
             && pages.All(page => unread.Contains(page.Number)
-                || page is { Characters: 0, PictureCover: 0, Drawings: 0 });
+                || page is { Characters: 0, Pictures.Count: 0, Drawings: < ManyDrawings });
     }
 
-    private static bool IsUnread(PageParts page, HashSet<string?> backgrounds) =>
-        page.PictureCover >= PictureShare
-            ? page.Characters < FewCharacters
-                && (page.LargestPicture is null || !backgrounds.Contains(page.LargestPicture))
-            : page.Characters == 0 && page.Drawings >= ManyDrawings;
-
-    private static (double Cover, string? Largest) Pictures(Page page)
+    private static double Cover(IEnumerable<PagePicture> pictures)
     {
-        var covered = new bool[Columns * Rows];
-        IPdfImage? largest = null;
-        var largestArea = 0d;
+        var covered = new BitArray(Columns * Rows);
+        foreach (var picture in pictures)
+            covered.Or(picture.Cells);
 
-        foreach (var picture in page.GetImages())
+        return covered.Cast<bool>().Count(cell => cell) / (double)covered.Length;
+    }
+
+    private static List<PagePicture> PicturesOn(Page page)
+    {
+        var byId = new Dictionary<string, BitArray>(StringComparer.Ordinal);
+        var others = new BitArray(Columns * Rows);
+        var hasOthers = false;
+        var compared = 0;
+        var comparedBytes = 0;
+
+        foreach (var (picture, box) in page.GetImages().Select(picture => (picture, Box: On(page, picture)))
+            .OrderByDescending(shown => shown.Box.Area))
         {
-            var box = picture.BoundingBox;
-            var left = Math.Clamp(Math.Min(box.Left, box.Right) / page.Width, 0, 1);
-            var right = Math.Clamp(Math.Max(box.Left, box.Right) / page.Width, 0, 1);
-            var bottom = Math.Clamp(Math.Min(box.Bottom, box.Top) / page.Height, 0, 1);
-            var top = Math.Clamp(Math.Max(box.Bottom, box.Top) / page.Height, 0, 1);
-
-            var area = (right - left) * (top - bottom);
-            if (area > largestArea)
-                (largest, largestArea) = (picture, area);
-
-            // A cell is covered when its middle is.
-            for (var row = (int)Math.Ceiling(bottom * Rows - 0.5); row < Rows && row + 0.5 <= top * Rows; row++)
+            if (++compared > MaxCompared || (comparedBytes += picture.RawBytes.Length) > MaxComparedBytes)
             {
-                for (var column = (int)Math.Ceiling(left * Columns - 0.5);
-                    column < Columns && column + 0.5 <= right * Columns; column++)
-                {
-                    covered[row * Columns + column] = true;
-                }
+                // No later picture is compared either.
+                compared = MaxCompared;
+                hasOthers = true;
+                Fill(others, box);
+                continue;
             }
+
+            var id = Convert.ToHexString(SHA256.HashData(picture.RawBytes));
+            if (!byId.TryGetValue(id, out var cells))
+                byId.Add(id, cells = new BitArray(Columns * Rows));
+            Fill(cells, box);
         }
 
-        // One picture a page, so a page that draws one picture many times costs one hash.
-        return (
-            covered.Count(cell => cell) / (double)covered.Length,
-            largest is null ? null : Convert.ToHexString(SHA256.HashData(largest.RawBytes)));
+        List<PagePicture> pictures = [.. byId.Select(entry => new PagePicture(entry.Key, entry.Value))];
+        if (hasOthers)
+            pictures.Add(new PagePicture(null, others));
+        return pictures;
+    }
+
+    private readonly record struct Share(double Left, double Right, double Bottom, double Top)
+    {
+        public double Area => (Right - Left) * (Top - Bottom);
+    }
+
+    private static Share On(Page page, IPdfImage picture)
+    {
+        var box = picture.BoundingBox;
+        return new Share(
+            Math.Clamp(Math.Min(box.Left, box.Right) / page.Width, 0, 1),
+            Math.Clamp(Math.Max(box.Left, box.Right) / page.Width, 0, 1),
+            Math.Clamp(Math.Min(box.Bottom, box.Top) / page.Height, 0, 1),
+            Math.Clamp(Math.Max(box.Bottom, box.Top) / page.Height, 0, 1));
+    }
+
+    // A cell is covered when its middle is.
+    private static void Fill(BitArray cells, Share box)
+    {
+        for (var row = (int)Math.Ceiling(box.Bottom * Rows - 0.5); row < Rows && row + 0.5 <= box.Top * Rows; row++)
+        {
+            for (var column = (int)Math.Ceiling(box.Left * Columns - 0.5);
+                column < Columns && column + 0.5 <= box.Right * Columns; column++)
+            {
+                cells[row * Columns + column] = true;
+            }
+        }
     }
 }

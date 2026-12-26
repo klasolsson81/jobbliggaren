@@ -388,7 +388,7 @@ Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · "
 
 1. It holds exactly one middle dot, and no dash that splits it. The dash is read first, so "Montör - Exempel AB · Heltid" keeps its reading.
 2. A period stands beside it: at its end, on the line above or on the line below.
-3. Either the vocabularies decide both sides, one an organisation or a school and the other a role, or nothing speaks against it: neither side is a known place or a date, the line does not open in lower case, and the first side does not split by itself. "Montör, Exempel AB · Heltid" and "Montör på Exempel AB · Heltid" therefore read as before.
+3. Either the vocabularies decide both sides, one an organisation or a school and the other a role, or nothing speaks against it: neither side is a known place or a date, the line does not open in lower case, holds no colon ("Verktyg: Excel · SAP") and does not end like a sentence, the first side does not split by itself, and the line does not stand between a period and a header the vocabularies decide ("2020 – 2023" / "Heltid · Distans" / "Montör - Exempel AB"). "Montör, Exempel AB · Heltid" and "Montör på Exempel AB · Heltid" therefore read as before.
 
 The order of the two fields is then read as for every other separator (`EmployerFirstHeader`).
 

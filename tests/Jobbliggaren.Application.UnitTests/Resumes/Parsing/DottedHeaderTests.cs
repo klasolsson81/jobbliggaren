@@ -155,11 +155,28 @@ public class DottedHeaderTests
     public void Segment_ATextWithACommaOrAPrepositionUnderThePeriod_IsTheJobsText(string text) =>
         Jobs("Montör · Exempel Cars", "2020 – 2023", text).ShouldBe([("Montör", "Exempel Cars", "2020 – 2023", text)]);
 
-    // A place, a date, more than one dot, or no period beside the line: the dot is no header separator.
+    // The period stands first and a dotted detail line stands above the header.
+    [Theory]
+    [InlineData("Montör - Exempel AB")]
+    [InlineData("Montör, Exempel AB")]
+    [InlineData("Montör · Exempel AB")]
+    public void Segment_ADottedLineBetweenThePeriodAndItsHeader_IsNoHeader(string header) =>
+        Jobs("2020 – 2023", "Heltid · Distans", header, "Skötte kassan.")
+            .ShouldAllBe(j => j.Title == null || j.Title == "Heltid · Distans");
+
+    // An organisation form may end in a full stop, so a line the vocabularies decide is read.
+    [Fact]
+    public void Segment_AnEmployerWhoseFormEndsInAFullStop_IsRead() =>
+        Jobs("Montör · Exempel Inc.", "2020 – 2023", "Skötte kassan.")
+            .ShouldBe([("Montör", "Exempel Inc.", "2020 – 2023", "Skötte kassan.")]);
+
+    // A label, a sentence, a place, a date, more than one dot, or no period beside the line: the dot is no header separator.
     [Theory]
     [InlineData("Göteborg · Malmö", "2020 – 2023")]
     [InlineData("Montör · Göteborg", "2020 – 2023")]
     [InlineData("excel · sap", "2020 – 2023")]
+    [InlineData("Verktyg: Excel · SAP", "2020 – 2023")]
+    [InlineData("Arbetade i Excel · SAP varje dag.", "2020 – 2023")]
     [InlineData("Montör · Exempel AB · Göteborg", "2020 – 2023")]
     [InlineData("Montör · Exempel AB", "Skötte kassan.")]
     public void Segment_ADottedLineWithoutTheEvidence_IsNotSplit(string line, string below) =>

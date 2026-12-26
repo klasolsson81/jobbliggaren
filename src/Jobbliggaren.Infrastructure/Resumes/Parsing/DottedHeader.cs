@@ -30,6 +30,7 @@ internal readonly struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexic
         first = second = string.Empty;
         return PeriodStandsBeside(lines, headerLine)
             && !IsHeaderUnderThePeriod(lines, headerLine)
+            && !IsHeaderUnderTheLine(lines, headerLine)
             && TryRead(lines[headerLine], out first, out second);
     }
 
@@ -61,6 +62,21 @@ internal readonly struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexic
                 || char.IsUpper(second[0]));
     }
 
+    // "2020 – 2023" / "Heltid · Distans" / "Montör - Exempel AB": the period stands first, and the
+    // vocabularies decide the line below the dotted one and not the dotted one.
+    private bool IsHeaderUnderTheLine(IReadOnlyList<string> lines, int headerLine)
+    {
+        if (headerLine == 0 || headerLine + 1 >= lines.Count || !DatePatterns.IsDateOnlyLine(lines[headerLine - 1]))
+            return false;
+
+        var below = lines[headerLine + 1];
+        return !EntryBoundaries.IsProseLine(below)
+            && !IsDecided(lines[headerLine])
+            && (IsDecided(below)
+                || (CvLineShapes.TryReadHeaderFields(below, out var first, out var second, out _)
+                    && AreRoleAndEmployer(first, second)));
+    }
+
     private bool IsDecided(string line) =>
         CvLineShapes.TryReadDottedFields(line, out var first, out var second) && AreRoleAndEmployer(first, second);
 
@@ -75,10 +91,14 @@ internal readonly struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexic
             && !HoldsRoleAndWorkplace(first)
             && (lexicon.IsOrganisation(second) || lexicon.IsSchool(second)));
 
-    // The vocabularies do not decide. A line that opens in lower case is a list, a place or a date is no
-    // field, and a first side that splits by itself ("Montör, Nordprov · Heltid") holds both fields already.
+    // The vocabularies do not decide. A line that opens in lower case is a list, one with a colon is a
+    // labelled list and one that ends in a clause mark is a sentence. A place or a date is no field, and
+    // a first side that splits by itself ("Montör, Nordprov · Heltid") holds both fields already.
     private bool CouldBeRoleAndEmployer(string first, string second) =>
         !char.IsLower(first[0])
+        && !first.Contains(':', StringComparison.Ordinal)
+        && !second.Contains(':', StringComparison.Ordinal)
+        && !CvLineShapes.EndsInClauseMark(second)
         && !CvLineShapes.TryReadHeaderFields(first, out _, out _, out _)
         && IsNoPlaceOrDate(first)
         && IsNoPlaceOrDate(second);

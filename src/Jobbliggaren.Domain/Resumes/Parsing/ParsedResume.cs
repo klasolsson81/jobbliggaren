@@ -244,6 +244,14 @@ public sealed class ParsedResume : AggregateRoot<ParsedResumeId>
     }
 
     /// <summary>
+    /// The profile links that may be shown or rendered from this import (#2356): none while a
+    /// personnummer is flagged, the rule the preamble has, because the same text stood there before
+    /// links had a field. The redactor is the second barrier, for a day when the two scans disagree.
+    /// </summary>
+    public IReadOnlyList<string> LinksToShow() =>
+        Personnummer.Found ? [] : [.. Content.Contact.Links.Select(PersonnummerRedactor.Redact)];
+
+    /// <summary>
     /// Promotes this staging artifact to a canonical <c>Resume</c> (Fas 4 STEG A). The
     /// promotion gate (<see cref="EnsureReadyForPromotion"/>) runs INSIDE the aggregate
     /// (F4-8 design intent — never in a handler): only a <see cref="ParsedResumeStatus.PendingReview"/>

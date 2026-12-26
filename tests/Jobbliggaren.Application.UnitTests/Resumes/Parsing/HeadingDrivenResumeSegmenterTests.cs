@@ -125,6 +125,8 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("https://www.linkedin.com/in/testa-0701740605/ | 070-000 00 00", "070-000 00 00")]
     [InlineData("linkedin.com/in/testa-0701740605\n08-465 004 05", "08-465 004 05")]
     [InlineData("example.se/?id=0701740605", null)]
+    [InlineData("LinkedIn: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Mobil: testa-0701740605", "0701740605")]
     [InlineData("testa-0701740605@example.se", null)]
     [InlineData("www.example.se/070-0000000", "070-0000000")]
     [InlineData("linkedin.com/in/testa/070-000 00 00", "070-000 00 00")]

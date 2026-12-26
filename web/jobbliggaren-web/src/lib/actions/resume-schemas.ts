@@ -32,6 +32,8 @@ const makeOptionalNullableString = (max: number, message: string) =>
     .nullish()
     .transform((v) => (v && v.length > 0 ? v : null));
 
+// No form shows the profile links, so none sends them: the API reads a missing `links` as
+// "unchanged" and keeps the CV's own (#2356). A form that shows them adds the key here.
 const makePersonalInfoSchema = (t: ValidationTranslator) =>
   z.object({
     fullName: z

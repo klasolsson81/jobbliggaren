@@ -540,7 +540,7 @@ internal static class PreambleResidue
     /// segmenter calls a phone — pattern and guard travel together, or the recogniser is forked
     /// inside the very act of sharing it.
     /// </summary>
-    private static (string Remainder, bool Consumed) StripContactSpans(string fragment, bool keepsPhoneNumbers = false)
+    internal static (string Remainder, bool Consumed) StripContactSpans(string fragment, bool keepsPhoneNumbers = false)
     {
         var consumed = false;
 

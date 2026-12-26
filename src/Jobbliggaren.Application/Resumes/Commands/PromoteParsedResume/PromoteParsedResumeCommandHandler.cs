@@ -95,7 +95,17 @@ public sealed class PromoteParsedResumeCommandHandler(
         // detail. Substituting after the guard would hand `CreateFromParsed`
         // a preamble nothing on this path had scanned. Both arms now share one ordering:
         // derive → guard → ToDomain → CreateFromParsed.
-        var submitted = command.Content with { Preamble = parsed.Content.Preamble };
+        //
+        // #2356: links the client did not state are the parse's, for the same reason and before the
+        // guard too. An empty list is the user's own answer and is kept.
+        var submitted = command.Content with
+        {
+            Preamble = parsed.Content.Preamble,
+            PersonalInfo = command.Content.PersonalInfo with
+            {
+                Links = command.Content.PersonalInfo.Links ?? parsed.Content.Contact.Links,
+            },
+        };
 
         // DQ6 (highest-severity PII): re-run the personnummer guard on the user-submitted
         // content (the parse gate only covered the ORIGINAL parse). Shared with

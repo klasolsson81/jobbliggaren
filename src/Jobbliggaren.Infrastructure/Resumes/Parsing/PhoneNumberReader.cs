@@ -10,6 +10,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// a line break or holds digits that are part of something else:
 /// <list type="bullet">
 /// <item>what follows the host in a web address ("linkedin.com/in/testa-0701740605") and an e-mail address;</item>
+/// <item>a user name after a service's label ("LinkedIn: testa-0701740605");</item>
 /// <item>a personnummer, in every form the redactor knows;</item>
 /// <item>the dates of a period ("2021-05 - 2024-08") and a full date.</item>
 /// </list>
@@ -82,6 +83,12 @@ internal static partial class PhoneNumberReader
                 Hide(covered, part.Index, part.Length);
         }
 
+        foreach (Match name in UserName().Matches(line))
+        {
+            if (EndsInAServiceLabel(line.AsSpan(0, name.Index).TrimEnd()))
+                Hide(covered, name.Groups["name"].Index, name.Groups["name"].Length);
+        }
+
         foreach (Match email in ContactPatterns.Email().Matches(line))
         {
             // A phone number can stand right in front of the address, without a space.
@@ -96,6 +103,20 @@ internal static partial class PhoneNumberReader
             Hide(covered, dates.Index, dates.Length);
 
         return covered.ToString();
+    }
+
+    private static bool EndsInAServiceLabel(ReadOnlySpan<char> text)
+    {
+        foreach (var label in ProfileLinkVocabulary.Shipped.ServiceLabels)
+        {
+            if (text.EndsWith(label, StringComparison.OrdinalIgnoreCase)
+                && (text.Length == label.Length || !char.IsLetterOrDigit(text[^(label.Length + 1)])))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static void Hide(StringBuilder line, int start, int length)
@@ -120,4 +141,8 @@ internal static partial class PhoneNumberReader
     [GeneratedRegex(
         @"(?<!\p{L})(?:\p{L}[\p{L}\d\-]{0,62}\.){1,8}\p{L}{2,}(?:[/?#](?<part>[^\s/:,;|\u2022\u00B7]*))+", RegexOptions.CultureInvariant)]
     private static partial Regex WebAddress();
+
+    [GeneratedRegex(
+        @":\s{0,3}(?<name>[A-Za-z][A-Za-z\d\-_]*)", RegexOptions.CultureInvariant)]
+    private static partial Regex UserName();
 }

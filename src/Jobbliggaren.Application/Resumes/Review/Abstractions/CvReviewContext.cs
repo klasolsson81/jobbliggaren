@@ -154,7 +154,7 @@ public sealed record CvReviewContext(
                 // reason only, no quote.
                 content.Preamble),
             linearized.Text,
-            MapSectionKinds(linearized.Sections),
+            MapSectionKinds(linearized.Sections, content.PersonalInfo.HasContactField()),
             language,
             PersonnummerScanOutcome.None,
             SourceFileName: null,
@@ -167,10 +167,13 @@ public sealed record CvReviewContext(
 
     // Standard linear sections map onto the parse-section vocabulary D6 verdicts on;
     // Custom sections have no standard-heading claim to make and are deliberately
-    // excluded (their headings are the user's own).
-    private static List<ParsedSectionKind> MapSectionKinds(IReadOnlyList<LinearSection> sections) =>
+    // excluded (their headings are the user's own). A contact block of profile links
+    // alone is no contact section: B1 asks for a way to reach the person (#2356).
+    private static List<ParsedSectionKind> MapSectionKinds(
+        IReadOnlyList<LinearSection> sections, bool hasContactField) =>
         sections
-            .Where(s => s.Kind != LinearSectionKind.Custom)
+            .Where(s => s.Kind != LinearSectionKind.Custom
+                && (s.Kind != LinearSectionKind.Contact || hasContactField))
             .Select(s => s.Kind switch
             {
                 LinearSectionKind.Contact => ParsedSectionKind.Contact,

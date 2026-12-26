@@ -28,6 +28,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
+  updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -41,6 +42,7 @@ const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Matchningar i rapporten";
 const FOLLOW = "Nya annonser via e-post";
+const CRITERION = "Branschbevakningar via e-post";
 
 interface Saved {
   mail?: boolean;
@@ -48,9 +50,17 @@ interface Saved {
   top?: boolean;
   summary?: boolean;
   follow?: boolean;
+  criterion?: boolean;
 }
 
-function profile({ mail = false, match = false, top = true, summary = true, follow = false }: Saved = {}): JobSeekerProfileDto {
+function profile({
+  mail = false,
+  match = false,
+  top = true,
+  summary = true,
+  follow = false,
+  criterion = false,
+}: Saved = {}): JobSeekerProfileDto {
   return {
     id: "profile-1",
     language: "sv",
@@ -58,6 +68,7 @@ function profile({ mail = false, match = false, top = true, summary = true, foll
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: follow,
     notificationMailConsentEnabled: mail,
+    criterionAdMailConsentEnabled: criterion,
     topMatchMailEnabled: top,
     matchSummaryMailEnabled: summary,
     juniorQuickLinkEnabled: true,
@@ -112,6 +123,17 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     await renderPage();
 
     expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", String(follow));
+  });
+
+  // #1665: read from its own field, never from the followed-company consent beside it.
+  it.each([true, false])("shows the saved Branschbevakning consent (%s) on its own switch, with its bound text", async (criterion) => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, follow: !criterion, criterion }) });
+    await renderPage();
+
+    expect(screen.getByRole("switch", { name: CRITERION })).toHaveAttribute("aria-checked", String(criterion));
+    expect(screen.getByRole("switch", { name: CRITERION })).toHaveAccessibleDescription(
+      svSettings.criterionAdMailConsent.toggleDescription,
+    );
   });
 
   it.each([true, false])("never renders the match consent's switch (match %s)", async (match) => {
@@ -175,17 +197,15 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
   });
 
-  it("shows the e-mail consent off: the mail switches hidden, row 8 on shows", async () => {
+  it("shows the e-mail consent off: every other switch hidden", async () => {
     getMyProfile.mockResolvedValue({
       kind: "ok",
       data: profile({ mail: false, match: true, follow: true }),
     });
     await renderPage();
 
+    expect(screen.getAllByRole("switch")).toEqual([screen.getByRole("switch", { name: MAIL })]);
     expect(screen.getByRole("switch", { name: MAIL })).toHaveAttribute("aria-checked", "false");
-    expect(screen.queryByRole("switch", { name: TOP })).not.toBeInTheDocument();
-    expect(screen.queryByRole("switch", { name: SUMMARY })).not.toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", "true");
   });
 
   it.each([

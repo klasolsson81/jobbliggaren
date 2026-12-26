@@ -948,15 +948,22 @@ public class ImportResumeCommandHandlerTests
             Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>());
     }
 
-    // #2538: a refused file leaves nothing behind, and the user is told why in the words of that kind of file.
+    // #2538: a refused file leaves nothing behind, and the user is told why. #2584: a file the reader ran out of
+    // time on is not told that it is too long.
     [Theory]
-    [InlineData(CvFileKind.Pdf, "Resume.PdfTooDemanding")]
-    [InlineData(CvFileKind.Docx, "Resume.DocxTooDemanding")]
-    public async Task Handle_FileTheReaderRefuses_FailsWithItsOwnCode_AndStoresNothing(CvFileKind kind, string code)
+    [InlineData(CvFileKind.Pdf, CvExtractionStatus.TooManyPages, "Resume.TooManyPages")]
+    [InlineData(CvFileKind.Pdf, CvExtractionStatus.TooDemanding, "Resume.TooMuchText")]
+    [InlineData(CvFileKind.Docx, CvExtractionStatus.TooDemanding, "Resume.TooMuchText")]
+    [InlineData(CvFileKind.Pdf, CvExtractionStatus.TimedOut, "Resume.ReadTimedOut")]
+    [InlineData(CvFileKind.Docx, CvExtractionStatus.TimedOut, "Resume.ReadTimedOut")]
+    [InlineData(CvFileKind.Pdf, CvExtractionStatus.ReaderStopped, "Resume.ReaderStopped")]
+    [InlineData(CvFileKind.Docx, CvExtractionStatus.ReaderStopped, "Resume.ReaderStopped")]
+    public async Task Handle_FileTheReaderRefuses_FailsWithTheCodeOfItsReason_AndStoresNothing(
+        CvFileKind kind, CvExtractionStatus reason, string code)
     {
         var db = TestAppDbContextFactory.Create();
         await SeedJobSeekerAsync(db);
-        StubExtractor(string.Empty, CvExtractionStatus.TooDemanding);
+        StubExtractor(string.Empty, reason);
 
         var command = kind == CvFileKind.Pdf ? PdfCommand() : DocxCommand([0x50, 0x4B, 0x03, 0x04]);
         var result = await CreateSut(db).Handle(command, CancellationToken.None);

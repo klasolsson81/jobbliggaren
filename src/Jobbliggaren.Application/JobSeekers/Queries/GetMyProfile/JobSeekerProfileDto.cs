@@ -24,6 +24,8 @@ public sealed record JobSeekerProfileDto(
     // #2413 — the e-mail consent flag (opt-in, default off), projected so the E-postnotiser switch pre-fills. Its
     // stamps, the carried-over mark included, are not projected (data-minimal, parity the two flags above).
     bool NotificationMailConsentEnabled,
+    // #1665 — the Branschbevakning mail consent flag (opt-in, default off), without its stamps.
+    bool CriterionAdMailConsentEnabled,
     // ADR 0164 (#2107) — the mail-type pauses as on/off, never their stamps (data-minimal, parity the
     // consent flags).
     bool TopMatchMailEnabled,
@@ -51,6 +53,7 @@ public sealed record JobSeekerProfileDto(
         js.Preferences.DigestCadence,
         js.Preferences.FollowedCompanyNotificationsEnabled,
         js.Preferences.NotificationMailConsentEnabled,
+        js.Preferences.CriterionAdMailConsentEnabled,
         js.Preferences.TopMatchMailOffAt is null,
         js.Preferences.MatchSummaryMailOffAt is null,
         js.Preferences.JuniorQuickLinkOffAt is null,

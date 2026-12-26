@@ -63,7 +63,8 @@ public class ConsoleEmailSenderReservedRecipientTests
                 new PeriodicReportEmail(
                     new MatchReportContent(
                         [new PeriodicReportAdItem(BodyProbe, "Acme AB")], new PeriodicReportCount(1, 50)),
-                    FollowedCompanies: null),
+                    FollowedCompanies: null,
+                    CriterionAds: null),
                 CancellationToken.None),
             CarriesProbe: true),
 

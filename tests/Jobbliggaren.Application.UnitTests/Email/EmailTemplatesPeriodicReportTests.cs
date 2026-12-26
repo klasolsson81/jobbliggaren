@@ -24,9 +24,15 @@ public class EmailTemplatesPeriodicReportTests
     private static FollowedCompanyReportContent Followed(int count, FollowedCompanyFilterSummary? filters = null) =>
         new(Items("Följd", count), new PeriodicReportCount(count, 100), filters);
 
+    private static CriterionReportContent Criteria(int count) =>
+        new(Items("Bransch", count), new PeriodicReportCount(count, 100));
+
     private static EmailTemplates.EmailContent Render(
-        MatchReportContent? matches, FollowedCompanyReportContent? followed, string baseUrl = BaseUrl) =>
-        EmailTemplates.PeriodicReport(baseUrl, new PeriodicReportEmail(matches, followed));
+        MatchReportContent? matches,
+        FollowedCompanyReportContent? followed,
+        string baseUrl = BaseUrl,
+        CriterionReportContent? criteria = null) =>
+        EmailTemplates.PeriodicReport(baseUrl, new PeriodicReportEmail(matches, followed, criteria));
 
     private static string[] Parts(EmailTemplates.EmailContent mail) =>
         [MailText.Unwrapped(mail.PlainTextBody), MailText.Unwrapped(mail.HtmlBody)];
@@ -79,6 +85,92 @@ public class EmailTemplatesPeriodicReportTests
             part.ShouldNotContain("Matchningar");
             part.ShouldNotContain("bevakning av nya annonser");
         }
+    }
+
+    // #1665, K9, K11, K12: the section, its link without an id, and SCB's source last in it.
+    [Fact]
+    public void PeriodicReport_EverySection_PutsTheBranschbevakningarLast_WithTheirSourceAtTheEnd()
+    {
+        var mail = Render(Matches(1), Followed(1), criteria: Criteria(12));
+
+        foreach (var part in Parts(mail))
+        {
+            string[] inOrder =
+            [
+                "Öppna nya annonser", "12 nya annonser från dina branschbevakningar", "Bransch 1, Branschbolag 1",
+                "Och 2 till.", "Öppna dina branschbevakningar", "Källa: SCB, egen bearbetning.", "Du får rapporten",
+            ];
+            var positions = inOrder.Select(text => part.LastIndexOf(text, StringComparison.Ordinal)).ToList();
+            positions.ShouldAllBe(position => position >= 0);
+            positions.ShouldBe(positions.Order());
+            Regex.Count(part, "Källa: SCB").ShouldBe(1);
+        }
+
+        mail.HtmlBody.ShouldContain($"href=\"{BaseUrl}/foretag/branschbevakningar\"");
+        MailText.PlainParagraphs(mail.PlainTextBody)
+            .ShouldContain($"Öppna dina branschbevakningar: {BaseUrl}/foretag/branschbevakningar");
+        mail.PlainTextBody.Replace("\r\n", "\n", StringComparison.Ordinal).ShouldNotContain("\n\n\n");
+    }
+
+    [Fact]
+    public void PeriodicReport_BranschbevakningarOnly_LeavesNoTraceOfTheOtherSections()
+    {
+        foreach (var part in Parts(Render(matches: null, followed: null, criteria: Criteria(2))))
+        {
+            part.ShouldContain("2 nya annonser från dina branschbevakningar");
+            part.ShouldNotContain("atchning");
+            part.ShouldNotContain("följer");
+            part.ShouldNotContain("bevakning av nya annonser");
+        }
+    }
+
+    [Fact]
+    public void PeriodicReport_WithoutBranschbevakningar_LeavesNoTraceOfThem()
+    {
+        foreach (var part in Parts(Render(Matches(2), Followed(2, BothFilters))))
+        {
+            part.ShouldNotContain("ransch");
+            part.ShouldNotContain("SCB");
+        }
+    }
+
+    [Theory]
+    [InlineData(1, "1 ny annons från dina branschbevakningar")]
+    [InlineData(100, "100 nya annonser från dina branschbevakningar")]
+    [InlineData(101, "Fler än 100 nya annonser från dina branschbevakningar")]
+    public void PeriodicReport_BranschbevakningCount_IsExactUpToWhatThePageShows(int count, string heading)
+    {
+        var mail = Render(matches: null, followed: null, criteria: Criteria(count));
+
+        MailText.PlainParagraphs(mail.PlainTextBody)[0].ShouldStartWith(heading + " ");
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
+    }
+
+    // #1665 (ADR 0211 D5): Good and Top are numbers beside the Strong matches, never a list.
+    [Theory]
+    [InlineData(12, 2, 50, "Du har också fått 12 bra matchningar och 2 toppmatchningar.")]
+    [InlineData(1, 1, 50, "Du har också fått 1 bra matchning och 1 toppmatchning.")]
+    [InlineData(3, 0, 50, "Du har också fått 3 bra matchningar.")]
+    [InlineData(0, 3, 50, "Du har också fått 3 toppmatchningar.")]
+    [InlineData(48, 2, 50, "Du har också fått 48 bra matchningar och 2 toppmatchningar.")]
+    [InlineData(49, 2, 50, "Du har också fått fler än 50 bra matchningar och toppmatchningar.")]
+    public void PeriodicReport_TheOtherMatches_AreOneSentenceBeforeTheLink(int good, int top, int limit, string sentence)
+    {
+        var mail = Render(Matches(12) with { Others = new OtherMatchCounts(good, top, limit) }, followed: null);
+
+        foreach (var part in Parts(mail))
+        {
+            var at = part.IndexOf(sentence, StringComparison.Ordinal);
+            at.ShouldBeGreaterThan(part.IndexOf("Och 2 till.", StringComparison.Ordinal));
+            at.ShouldBeLessThan(part.LastIndexOf("Öppna dina matchningar", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void PeriodicReport_WithoutOtherMatches_SaysNothingAboutThem()
+    {
+        foreach (var part in Parts(Render(Matches(2), followed: null)))
+            part.ShouldNotContain("också fått");
     }
 
     [Theory]
@@ -162,12 +254,18 @@ public class EmailTemplatesPeriodicReportTests
 
     // The footer as security-auditor signed it (#1665, T6): the switches of the sections in this mail and no other.
     [Theory]
-    [InlineData(true, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Nya annonser via e-post” för företag du följer")]
-    [InlineData(true, false, "e-postnotiser, bevakning av nya annonser och ”Matchningar i rapporten”")]
-    [InlineData(false, true, "e-postnotiser och ”Nya annonser via e-post” för företag du följer")]
-    public void PeriodicReport_TheReason_NamesTheSwitchesOfTheSectionsInThisMail(bool matches, bool follow, string switches)
+    [InlineData(true, true, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Nya annonser via e-post” för företag du följer")]
+    [InlineData(true, false, false, "e-postnotiser, bevakning av nya annonser och ”Matchningar i rapporten”")]
+    [InlineData(false, true, false, "e-postnotiser och ”Nya annonser via e-post” för företag du följer")]
+    [InlineData(true, true, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
+    [InlineData(true, false, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Branschbevakningar via e-post”")]
+    [InlineData(false, true, true, "e-postnotiser, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
+    [InlineData(false, false, true, "e-postnotiser och ”Branschbevakningar via e-post”")]
+    public void PeriodicReport_TheReason_NamesTheSwitchesOfTheSectionsInThisMail(
+        bool matches, bool follow, bool criteria, string switches)
     {
-        var mail = Render(matches ? Matches(1) : null, follow ? Followed(1) : null);
+        var mail = Render(
+            matches ? Matches(1) : null, follow ? Followed(1) : null, criteria: criteria ? Criteria(1) : null);
         var reason = $"Du får rapporten för att det här är på hos dig: {switches}. "
             + "Du kan ändra hur ofta den kommer, eller stänga av den helt eller delvis";
 
@@ -181,11 +279,11 @@ public class EmailTemplatesPeriodicReportTests
     [Fact]
     public void PeriodicReport_SubjectAndPreview_CarryCountsAndNoAd()
     {
-        var mail = Render(Matches(3), Followed(2, BothFilters));
+        var mail = Render(Matches(3), Followed(2, BothFilters), criteria: Criteria(4));
 
         MailSubject.ShouldCarryNoCodeLinkOrToken(mail);
         mail.HtmlBody.ShouldContain(
-            $">3 nya starka matchningar, 2 nya annonser från företag du följer{EmailHtml.PreheaderFiller}</div>");
+            $">3 nya starka matchningar, 2 nya annonser från företag du följer, 4 nya annonser från dina branschbevakningar{EmailHtml.PreheaderFiller}</div>");
         mail.Subject.ShouldNotContain("Match 1");
     }
 

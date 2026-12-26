@@ -19,13 +19,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { deriveDisplayLabel } from "@/lib/company-criteria/display-label";
 import { deleteCriterionAction } from "@/lib/actions/company-criteria";
+import type { ApiResult } from "@/lib/dto/_helpers";
 import type {
   CompanyWatchCriterion,
+  CriterionNewAdCounts,
   CriterionReference,
 } from "@/lib/dto/company-criteria";
 import { CriterionAdLines } from "./criterion-ad-lines";
 import { CriterionBreadth } from "./criterion-breadth";
 import { CriterionDialog } from "./criterion-dialog";
+import { CriterionNewAdsPill } from "./criterion-new-ads-pill";
 
 // The middle-dot separator is a layout glyph (parity with the audit-log ` · ` cells), not copy — it
 // joins the derived-label axes.
@@ -40,6 +43,7 @@ interface CriterionRowProps {
    * component's own prop docblock and is deliberately not restated here.
    */
   readonly adviceStatedByCaller: boolean;
+  readonly newAdCounts: ApiResult<CriterionNewAdCounts>;
 }
 
 /**
@@ -57,7 +61,7 @@ interface CriterionRowProps {
  * page and `CriteriaCard` are the other two — because a copy of seven honesty branches is how
  * three surfaces come to disagree about one watch (ADR 0139, "Båda ytorna läser samma källa").</p>
  */
-export function CriterionRow({ item, reference, adviceStatedByCaller }: CriterionRowProps) {
+export function CriterionRow({ item, reference, adviceStatedByCaller, newAdCounts }: CriterionRowProps) {
   const t = useTranslations("pages.foretag.criteria");
   const [editOpen, setEditOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -90,7 +94,10 @@ export function CriterionRow({ item, reference, adviceStatedByCaller }: Criterio
         className="jp-job jp-job--static"
       >
         <div className="jp-job__body">
-          <h2 className="jp-job__title">{heading}</h2>
+          <div className="jp-ov-criteria__nameline">
+            <h2 className="jp-job__title">{heading}</h2>
+            <CriterionNewAdsPill criterionId={item.id} name={heading} counts={newAdCounts} />
+          </div>
           <div className="jp-job__meta">
             {/* The line this row already carried, now READ from the shared component rather than
                 built here: three more surfaces need the same sentence, and four inline copies is

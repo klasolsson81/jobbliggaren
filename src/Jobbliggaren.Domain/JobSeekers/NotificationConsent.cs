@@ -3,8 +3,8 @@ using Jobbliggaren.Domain.Common;
 namespace Jobbliggaren.Domain.JobSeekers;
 
 /// <summary>
-/// The notification consents, one definition each: the two purpose consents (ADR 0080, ADR 0087 D5) and the e-mail
-/// consent (#2413). Each holds when its flag is on and no withdrawal is recorded. Every due set, every check before a
+/// The notification consents, one definition each: the three purpose consents (ADR 0080, ADR 0087 D5, #1665) and the
+/// e-mail consent (#2413). Each holds when its flag is on and no withdrawal is recorded. Every due set, every check before a
 /// claim and the scan's per-attempt check decide consent through these, so no two of them can drift apart (GDPR
 /// Art. 5(1)(d)).
 /// <para>
@@ -21,6 +21,14 @@ public static class NotificationConsent
     public static Specification<JobSeeker> FollowedCompany { get; } = new(seeker =>
         seeker.Preferences.FollowedCompanyNotificationsEnabled
         && seeker.Preferences.FollowedCompanyNotificationConsentWithdrawnAt == null);
+
+    /// <summary>
+    /// The Branschbevakning mail consent (#1665): whether new ads from the user's Branschbevakningar may be mailed. It
+    /// never stands in for the follow consent, nor that one for it.
+    /// </summary>
+    public static Specification<JobSeeker> CriterionAdMail { get; } = new(seeker =>
+        seeker.Preferences.CriterionAdMailConsentEnabled
+        && seeker.Preferences.CriterionAdMailConsentWithdrawnAt == null);
 
     /// <summary>
     /// The e-mail consent: whether any notification mail may be sent. It reads its own two keys only, never a purpose

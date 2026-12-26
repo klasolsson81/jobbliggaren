@@ -145,6 +145,8 @@ internal sealed record FollowedCompanyReportRow(FollowedCompanyAdHit Hit, string
 internal sealed class FollowedCompanyReportRows(
     IReadOnlyList<FollowedCompanyReportRow> rows, bool pageIsCrowded, FollowedCompanyFilterSummary? filterSummary)
 {
+    public IReadOnlySet<JobAdId> AdIds { get; } = rows.Select(row => row.Hit.JobAdId).ToHashSet();
+
     /// <summary>The section without the ads the mail already lists above it, or null when none is left.</summary>
     public FollowedCompanyReportContent? Compose(IReadOnlySet<JobAdId> alreadyShown)
     {

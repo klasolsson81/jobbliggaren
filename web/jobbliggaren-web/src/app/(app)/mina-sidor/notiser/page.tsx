@@ -14,9 +14,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 /**
  * `/mina-sidor/notiser`, E-postnotiser (#1891, #2107, #2402, #2413): the e-mail consent, the mail switches, the
- * followed-company mail consent (row 8) and the cadence they share. The notification mails' settings link lands here
- * (`EmailTemplates.cs`), and `NotificationMailLinksLandOnServedRoutesTests` reads this file's path to prove it. It is
- * the e-mail consent's and row 8's Art. 7(3) withdrawal; row 7, the matching consent, is withdrawn on Matchning.
+ * followed-company and Branschbevakning mail consents (rows 8 and 22) and the cadence they share. The notification
+ * mails' settings link lands here (`EmailTemplates.cs`), and `NotificationMailLinksLandOnServedRoutesTests` reads this
+ * file's path to prove it. It is where the e-mail consent and rows 8 and 22 are withdrawn (Art. 7(3)); row 7, the
+ * matching consent, is withdrawn on Matchning.
  */
 export default async function MinaSidorNotiserPage() {
   const user = await getServerSession();
@@ -36,6 +37,7 @@ export default async function MinaSidorNotiserPage() {
             initialTopMatchEnabled={profileResult.data.topMatchMailEnabled}
             initialSummaryEnabled={profileResult.data.matchSummaryMailEnabled}
             initialFollowEnabled={profileResult.data.followedCompanyNotificationsEnabled}
+            initialCriterionEnabled={profileResult.data.criterionAdMailConsentEnabled}
             initialCadence={profileResult.data.digestCadence}
           />
         ) : (

@@ -7,6 +7,7 @@ using Jobbliggaren.Application.JobSeekers.Commands.SetDigestCadence;
 using Jobbliggaren.Application.JobSeekers.Commands.SetJuniorQuickLink;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateCriterionAdMailConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNotificationConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMyProfile;
@@ -62,7 +63,7 @@ public static class MeEndpoints
         // (first opt-in immutable Art. 7(1); opt-out records the Art. 7(3) withdrawal). The digest
         // cadence is not part of this contract (PUT /digest-cadence). The current state is READ via
         // GET /profile (the JobSeekerProfileDto projection) — no dedicated read endpoint.
-        // ConsentWritePolicy: the three consents share one bucket that no other write uses (#2413).
+        // ConsentWritePolicy: the four consents share one bucket that no other write uses (#2413).
         group.MapPut("/background-match-notification-consent", async (
             UpdateNotificationConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -110,6 +111,19 @@ public static class MeEndpoints
         // GET /profile. ConsentWritePolicy.
         group.MapPut("/notification-mail-consent", async (
             UpdateNotificationMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
+
+        // #1665 — the consent to get new ads from the user's Branschbevakningar by e-mail. PUT = idempotent set of
+        // {enabled}; the aggregate stamps every new grant anew and writes this consent's own keys only. READ via
+        // GET /profile. ConsentWritePolicy.
+        group.MapPut("/criterion-ad-mail-consent", async (
+            UpdateCriterionAdMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(command, ct);
             return result.IsSuccess

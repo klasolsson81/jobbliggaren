@@ -54,9 +54,17 @@ async function refusalCode(response: Response): Promise<unknown> {
  */
 function refusalCopyKey(
   code: unknown
-): "pdfTooDemanding" | "docxTooDemanding" | "tooLong" | "unreadable" {
-  if (code === "Resume.PdfTooDemanding") return "pdfTooDemanding";
-  if (code === "Resume.DocxTooDemanding") return "docxTooDemanding";
+):
+  | "tooManyPages"
+  | "tooMuchText"
+  | "readTimedOut"
+  | "readerStopped"
+  | "tooLong"
+  | "unreadable" {
+  if (code === "Resume.TooManyPages") return "tooManyPages";
+  if (code === "Resume.TooMuchText") return "tooMuchText";
+  if (code === "Resume.ReadTimedOut") return "readTimedOut";
+  if (code === "Resume.ReaderStopped") return "readerStopped";
   if (code === "Resume.TooLong") return "tooLong";
   return "unreadable";
 }

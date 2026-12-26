@@ -13,7 +13,8 @@ namespace Jobbliggaren.Architecture.Tests;
 /// ADR 0161 D8 — <c>user_job_ad_matches</c> has no concurrency token, so a claim is an unconditional
 /// update, and a row is mailed once only because exactly one method claims each grade's rows: the
 /// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the periodic report for Strong rows under
-/// <c>PeriodicReportWorker</c>'s (ADR 0211). <c>followed_company_ad_hits</c> has no token either, and the report is its only claimer.
+/// <c>PeriodicReportWorker</c>'s (ADR 0211). <c>followed_company_ad_hits</c> and
+/// <c>company_watch_criterion_ad_hits</c> have no token either, and the report is their only claimer.
 /// An IL sweep of every production assembly for calls to <see cref="UserJobAdMatch.MarkQueued"/>,
 /// with async state machines and lambdas mapped back to the method that declared them.
 /// </summary>
@@ -22,6 +23,7 @@ public sealed class UserJobAdMatchClaimerTests
     // Internal to Application, so they are named as text; a rename empties the sweep and fails the test.
     private const string MatchRows = "Jobbliggaren.Application.PeriodicReport.MatchReportRows";
     private const string FollowedRows = "Jobbliggaren.Application.PeriodicReport.FollowedCompanyReportRows";
+    private const string CriterionRows = "Jobbliggaren.Application.PeriodicReport.CriterionReportRows";
 
     [Fact]
     public void MarkQueued_IsCalledOnlyByTheToppmatchDispatcherAndTheReportsMatchSection()
@@ -62,8 +64,11 @@ public sealed class UserJobAdMatchClaimerTests
         const string Sections = "Jobbliggaren.Application.PeriodicReport.PeriodicReportJob/Sections.MarkQueued";
         ReferencesTo(typeof(FollowedCompanyAdHit), nameof(FollowedCompanyAdHit.MarkQueued))
             .ShouldBe([$"{FollowedRows}.MarkQueued"]);
+        ReferencesTo(typeof(CompanyWatchCriterionAdHit), nameof(CompanyWatchCriterionAdHit.MarkQueued))
+            .ShouldBe([$"{CriterionRows}.MarkQueued"]);
         ReferencesTo(MatchRows, "MarkQueued").ShouldBe([Sections]);
         ReferencesTo(FollowedRows, "MarkQueued").ShouldBe([Sections]);
+        ReferencesTo(CriterionRows, "MarkQueued").ShouldBe([Sections]);
         ReferencesTo(typeof(PeriodicReportJob), nameof(PeriodicReportJob.RunAsync))
             .ShouldBe([$"{typeof(PeriodicReportWorker).FullName}.RunAsync"],
                 "the report claims without a concurrency token, so it runs only under its worker's lock (ADR 0211)");

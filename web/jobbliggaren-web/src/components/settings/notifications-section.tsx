@@ -4,11 +4,12 @@
 // own transition, reverts a refused one, shows each outcome under the control that saved, and moves
 // focus when a change removes the focused control. None of that runs in a Server Component.
 
-import { useId, useRef, useState, useTransition } from "react";
+import { useId, useRef, useTransition } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { DigestCadence } from "@/lib/dto/me";
 import {
+  updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
   updateMatchSummaryMailAction,
@@ -19,7 +20,14 @@ import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 import { Segment, type SegmentOption } from "@/components/ui/segment";
 import { Outcome } from "./write-outcome";
-import { SwitchUnit, joinIds, useControlWrite, useFocusKeeper } from "./settings-control";
+import {
+  type ControlWrite,
+  SwitchUnit,
+  WithdrawUnit,
+  joinIds,
+  useControlWrite,
+  useFocusKeeper,
+} from "./settings-control";
 
 interface NotificationsSectionProps {
   /** The saved e-mail consent (#2413; default off, Art. 6(1)(a)/7), the channel every notification mail passes through. */
@@ -33,6 +41,8 @@ interface NotificationsSectionProps {
   readonly initialSummaryEnabled: boolean;
   /** The saved followed-company mail consent (row 8; default off, Art. 6(1)(a)/7). */
   readonly initialFollowEnabled: boolean;
+  /** The saved Branschbevakning mail consent (row 22, #1665; default off, Art. 6(1)(a)/7). */
+  readonly initialCriterionEnabled: boolean;
   readonly initialCadence: DigestCadence;
 }
 
@@ -41,13 +51,13 @@ interface NotificationsSectionProps {
  * else. What reaches the bell is set in the bell itself.
  *
  * The e-mail consent comes first with its bound text (ADR 0144 Decision 4), always renders, and is locked only by its own
- * write. Under it: the match mails, while the e-mail consent and the matching consent are both on, with one passive line
- * naming where matching is turned off; the followed-company mail consent (row 8); and the cadence the summary and the
- * follow mail share (ADR 0087 D2), while a mail it paces can be sent.
+ * write. Every other switch renders only while it is on (ADR 0203, Amendment 2026-12-24): the match mails, while the
+ * matching consent is on too, with one passive line naming where matching is turned off; the followed-company and the
+ * Branschbevakning mail consents (rows 8 and 22); and the cadence the report's sections share (ADR 0087 D2), while a
+ * section it paces can be sent.
  *
- * Row 8 renders while the e-mail consent is on, while row 8 is on, and while it is pinned. Row 8's own change never
- * clears the pin, so the switch is never unmounted by its own change. With the e-mail consent off it carries a line saying
- * it is not sent.
+ * While the e-mail consent is off, a consent of row 8 or 22 that is on is one line with a button that withdraws it, since
+ * a withdrawal may not take granting another consent first (GDPR Art. 7(3)).
  *
  * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
@@ -57,6 +67,7 @@ export function NotificationsSection({
   initialTopMatchEnabled,
   initialSummaryEnabled,
   initialFollowEnabled,
+  initialCriterionEnabled,
   initialCadence,
 }: NotificationsSectionProps) {
   const t = useTranslations("settings");
@@ -69,7 +80,10 @@ export function NotificationsSection({
     summaryError: `${id}-summary-error`,
     followTitle: `${id}-follow`,
     followError: `${id}-follow-error`,
-    paused: `${id}-paused`,
+    followLine: `${id}-follow-line`,
+    criterionTitle: `${id}-criterion`,
+    criterionError: `${id}-criterion-error`,
+    criterionLine: `${id}-criterion-line`,
     cadenceHint: `${id}-cadence-hint`,
     cadenceError: `${id}-cadence-error`,
   };
@@ -79,6 +93,7 @@ export function NotificationsSection({
     top: useTransition(),
     summary: useTransition(),
     follow: useTransition(),
+    criterion: useTransition(),
     cadence: useTransition(),
   };
   const focus = useFocusKeeper(Object.values(saves).some(([saving]) => saving));
@@ -88,6 +103,7 @@ export function NotificationsSection({
   const topUnit = useRef<HTMLDivElement>(null);
   const summaryUnit = useRef<HTMLDivElement>(null);
   const followUnit = useRef<HTMLDivElement>(null);
+  const criterionUnit = useRef<HTMLDivElement>(null);
   const cadenceUnit = useRef<HTMLDivElement>(null);
 
   const mail = useControlWrite(
@@ -99,20 +115,28 @@ export function NotificationsSection({
     focus,
   );
 
-  // Row 8's pin.
-  const [pin, setPin] = useState({ mail: initialMailConsentEnabled, follow: initialFollowEnabled });
-  const pinned = pin.mail === mail.value && pin.follow;
   const follow = useControlWrite(
     initialFollowEnabled,
     (enabled) => updateFollowedCompanyNotificationConsentAction({ enabled }),
-    (on) => mail.value || on || pinned,
+    mail.value,
     saves.follow,
     followUnit,
     focus,
   );
-  if (pin.mail !== mail.value) setPin({ mail: mail.value, follow: follow.value });
-  else if (follow.value && !pin.follow) setPin({ mail: pin.mail, follow: true });
-  const followShown = mail.value || follow.value || pinned;
+  const criterion = useControlWrite(
+    initialCriterionEnabled,
+    (enabled) => updateCriterionAdMailConsentAction({ enabled }),
+    mail.value,
+    saves.criterion,
+    criterionUnit,
+    focus,
+  );
+
+  // The line goes with its consent, so focus goes to the e-mail switch.
+  function withdraw(consent: ControlWrite<boolean>) {
+    consent.change(false);
+    focus.started(mailUnit);
+  }
 
   const matchMailsShown = mail.value && matchConsent;
   const top = useControlWrite(
@@ -131,7 +155,7 @@ export function NotificationsSection({
     summaryUnit,
     focus,
   );
-  const cadenceShown = mail.value && ((matchConsent && summary.value) || follow.value);
+  const cadenceShown = mail.value && ((matchConsent && summary.value) || follow.value || criterion.value);
   const cadence = useControlWrite(
     initialCadence,
     (next) => updateDigestCadenceAction({ cadence: next }),
@@ -190,7 +214,7 @@ export function NotificationsSection({
         </section>
       )}
 
-      {followShown && (
+      {mail.value && (
         <section className="jp-settings-group" aria-labelledby={ids.followTitle}>
           <h3 id={ids.followTitle} className="jp-settings-group__title">
             {t("notices.followTitle")}
@@ -201,9 +225,49 @@ export function NotificationsSection({
             errorId={ids.followError}
             label={t("followedCompanyNotifications.toggleLabel")}
             description={t("followedCompanyNotifications.toggleDescription")}
-            status={mail.value ? undefined : { id: ids.paused, text: t("notices.mailPaused") }}
           />
         </section>
+      )}
+
+      {mail.value && (
+        <section className="jp-settings-group" aria-labelledby={ids.criterionTitle}>
+          <h3 id={ids.criterionTitle} className="jp-settings-group__title">
+            {t("notices.criterionTitle")}
+          </h3>
+          <SwitchUnit
+            write={criterion}
+            unitRef={criterionUnit}
+            errorId={ids.criterionError}
+            label={t("criterionAdMailConsent.toggleLabel")}
+            description={t("criterionAdMailConsent.toggleDescription")}
+          />
+        </section>
+      )}
+
+      {!mail.value && (follow.value || follow.saving) && (
+        <WithdrawUnit
+          write={follow}
+          unitRef={followUnit}
+          textId={ids.followLine}
+          errorId={ids.followError}
+          text={t("followedCompanyNotifications.mailOffLine")}
+          action={t("notices.withdraw")}
+          actionLabel={t("followedCompanyNotifications.withdrawLabel")}
+          onWithdraw={() => withdraw(follow)}
+        />
+      )}
+
+      {!mail.value && (criterion.value || criterion.saving) && (
+        <WithdrawUnit
+          write={criterion}
+          unitRef={criterionUnit}
+          textId={ids.criterionLine}
+          errorId={ids.criterionError}
+          text={t("criterionAdMailConsent.mailOffLine")}
+          action={t("notices.withdraw")}
+          actionLabel={t("criterionAdMailConsent.withdrawLabel")}
+          onWithdraw={() => withdraw(criterion)}
+        />
       )}
 
       {cadenceShown && (

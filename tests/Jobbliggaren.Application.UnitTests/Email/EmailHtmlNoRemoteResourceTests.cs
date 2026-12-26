@@ -97,18 +97,23 @@ public class EmailHtmlNoRemoteResourceTests
                 new PeriodicReportEmail(
                     Matches: null,
                     new FollowedCompanyReportContent(
-                        [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 100))))),
+                        [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 100)),
+                    CriterionAds: null))),
 
         ("PeriodicReport/filtered",
             EmailTemplates.PeriodicReport(
                 BaseUrl,
                 new PeriodicReportEmail(
                     new MatchReportContent(
-                        FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 3, 50)),
+                        FullSection(),
+                        new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 3, 50),
+                        new OtherMatchCounts(Good: 12, Top: 2, Limit: 14)),
                     new FollowedCompanyReportContent(
                         FullSection(),
                         new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 2, 100),
-                        new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true))))),
+                        new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)),
+                    new CriterionReportContent(
+                        FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 1, 100))))),
 
         ("EmailChangedNotification", EmailTemplates.EmailChangedNotification()),
 

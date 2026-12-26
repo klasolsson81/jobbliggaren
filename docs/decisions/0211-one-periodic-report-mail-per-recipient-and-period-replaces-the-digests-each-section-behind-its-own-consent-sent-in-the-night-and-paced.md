@@ -5,7 +5,7 @@
 **Deciders:** Klas Olsson (the doctrine of epic #1662) · `architect` (the shape) · `security-auditor` (DPIA Part D addendum
 §D10, conditions K1 to K18 and the texts)
 **Amends:** ADR 0087 D5 (the envelope and the save are shared between the mails) · ADR 0161 D4 (the report's own pacing rule) ·
-ADR 0175 D11 (the scans' slots) · ADR 0144 row 14 (the report's paragraph). PR 2 also amends ADR 0175 D13 (D6 below).
+ADR 0175 D11 (the scans' slots) and D13 (D6 below) · ADR 0144 rows 14, 21 and 22
 **Related:** #1665 (ships in two PRs) · #1662 · ADR 0113 · 0120 · 0146 · 0164 · 0173 · 0203 · 0208
 
 ## Context
@@ -30,7 +30,7 @@ save.
   ends at the first failed send, so a provider outage costs one recipient a run.
 - A row whose ad has ended is not claimed. The digest drained such rows (#864); the 14-day floor replaces that, since nothing
   is read for ever.
-- Neither table has a concurrency token, so the job is the only claimer of Strong rows and of follow hits, and runs only under
+- No table has a concurrency token, so the job is the only claimer of Strong rows, follow hits and Branschbevakning hits, and runs only under
   its worker's lock (`UserJobAdMatchClaimerTests`).
 
 ### D2 — The night window and the pace
@@ -65,8 +65,11 @@ the registrar removes both ids from Hangfire's storage at start.
   two saves are shared.
 - A section without consent or without new ads leaves no trace in the mail: no heading, no zero, no hint. The mail never invites
   the reader to switch anything on. The footer names the switches of the sections that are there, and no other.
-- An ad stands once: under matches before followed companies (ADR 0173's order). An ad already mailed as a match, in a
-  Toppmatch mail or an earlier report, is left out of the followed companies' section.
+- An ad stands once: under matches before followed companies before Branschbevakningar (ADR 0173's order). An ad already mailed as
+  a match, in a Toppmatch mail or an earlier report, is left out of the later sections, and one already mailed as a followed
+  company's ad is left out of the Branschbevakning section.
+- Another source's rows are read for that only while that source's own consent stands. After a withdrawal the same ad may be mailed
+  once more, under the section whose consent does stand.
 - The follow section reads `NewFollowedCompanyAdSet`, the set of the page it links to, without what the user has opened (#453).
 
 ### D5 — Grades and numbers
@@ -77,16 +80,20 @@ first, and the followed companies' page shows the oldest unread hits first, so o
 stops at the ten ads the mail lists, and above that it says "fler än 10". So no number promises rows the reader cannot open. A Basic match is never stored and never mentioned. The page may show an ad the mail left out because its last day has
 passed or the reader has opened it: the mail's number is then the lower one, never the higher.
 
-### D6 — Delivered in PR 2, decided here
+### D6 — The Branschbevakning section and the counts
 
-- The third section, new ads from the user's Branschbevakningar, behind **its own consent**, off from the start, with an additive
-  migration that gives the hits a mail state in which every existing row starts as not mailable.
+- The third section, new ads from the user's Branschbevakningar, behind **its own consent**, off from the start. An additive
+  migration gives the hits a mail state in which every existing row starts as not mailable (`Withheld`).
 - **Every change from off to on stamps the consent anew**, and only hits found after that stamp are mailed. This departs from ADR
-  0175 D13 ("stamped once"): with one stamp, a second opt-in would mail what was found while the consent was withdrawn.
+  0175 D13 ("stamped once"): with one stamp, a second opt-in would mail what was found while the consent was withdrawn. A section
+  whose rows were read under one consent is left out if the gate, read again, shows another.
+- The section reads `NewCriterionAdSet`, the set behind the app's own numbers. An ad two Branschbevakningar found is one ad. Above 100, the
+  most a Branschbevakning's page shows, the mail says "fler än 100", and "fler än 10" when one of them holds more new hits than its page shows.
 - That section is ungraded, reads no profile, names no watch, carries "Källa: SCB, egen bearbetning." and links to
   `/foretag/branschbevakningar` without an id.
-- The counts of Bra and Toppmatch in the match section. They need a changed consent text and a sentence in the privacy policy,
-  which is why they wait. A period with only those gives no mail.
+- The match section says how many Bra and Toppmatch the user got since the last report, whichever sections it had, and never
+  further back than 14 days. The first report counts a day or a week back, by the chosen rhythm. They are never listed, and a period with only those gives no mail. When not all of
+  them fit among the fifty the matches page shows, the mail says "fler än" the number that does.
 
 ## Consequences
 

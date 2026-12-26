@@ -8,8 +8,9 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 ///
 /// <para>It never throws on a malformed, encrypted or scanned file: the extraction status says what
 /// came of it, and the caller routes to manual entry (OQ5). A file that costs more to read than the
-/// reader allows is <see cref="CvExtractionStatus.TooDemanding"/> and carries no text, so a part of a
-/// CV is never taken for the whole (#2538). The same bytes give the same reading. A cancellation
+/// reader allows is <see cref="CvExtractionStatus.TooManyPages"/>, <see cref="CvExtractionStatus.TooDemanding"/>,
+/// <see cref="CvExtractionStatus.TimedOut"/> or <see cref="CvExtractionStatus.ReaderStopped"/> and carries no text, so a part of a CV is never taken for
+/// the whole (#2538). The same bytes give the same reading, unless the time ran out. A cancellation
 /// surfaces as <see cref="OperationCanceledException"/> (#272).</para>
 /// </summary>
 public interface ICvFileReader

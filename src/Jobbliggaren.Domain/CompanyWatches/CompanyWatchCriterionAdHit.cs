@@ -16,9 +16,15 @@ namespace Jobbliggaren.Domain.CompanyWatches;
 ///
 /// <para>
 /// <b>The row is an ungraded fact under Art. 6(1)(b)</b> (ADR 0175 D4). It carries no organisation number, no
-/// grade, no score, no mail state and no <c>SeenAt</c>; whether an ad matches the user is computed at read
+/// grade, no score and no <c>SeenAt</c>; whether an ad matches the user is computed at read
 /// time. <see cref="JobAdId"/> is held by identity (no FK); the criterion is a real FK with
 /// <c>ON DELETE CASCADE</c>, modelled in EF so the Art. 17 delete orders the hits before their criterion.
+/// </para>
+///
+/// <para>
+/// <b>The mail state</b> (#1665). <see cref="NotificationStatus"/> and <see cref="SentAt"/> say whether the periodic report
+/// has carried the hit, so an ad is never mailed twice. They are not a consent: the user's Branschbevakning mail consent
+/// decides whether a <see cref="CompanyWatchCriterionAdHitStatus.Pending"/> hit may be mailed at all.
 /// </para>
 ///
 /// <para>
@@ -36,6 +42,8 @@ public sealed class CompanyWatchCriterionAdHit : AggregateRoot<CompanyWatchCrite
     public JobAdId JobAdId { get; private set; }
     public CompanyWatchCriterionId CompanyWatchCriterionId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public CompanyWatchCriterionAdHitStatus NotificationStatus { get; private set; }
+    public DateTimeOffset? SentAt { get; private set; }
 
     /// <summary>The bell's read flag (ADR 0168 parity). Written only by the bell source's statements (see the class).</summary>
     public bool ReadInNotificationFeed { get; private set; }
@@ -57,6 +65,7 @@ public sealed class CompanyWatchCriterionAdHit : AggregateRoot<CompanyWatchCrite
         JobAdId = jobAdId;
         CompanyWatchCriterionId = criterionId;
         CreatedAt = createdAt;
+        NotificationStatus = CompanyWatchCriterionAdHitStatus.Pending;
     }
 
     /// <summary>
@@ -82,5 +91,45 @@ public sealed class CompanyWatchCriterionAdHit : AggregateRoot<CompanyWatchCrite
         var hit = new CompanyWatchCriterionAdHit(
             CompanyWatchCriterionAdHitId.New(), criterion.UserId, jobAdId, criterion.Id, clock.UtcNow);
         return Result.Success(hit);
+    }
+
+    /// <summary>Pending → Queued: the report claimed this hit. Only a Pending hit can be claimed, so none is mailed twice.</summary>
+    public Result MarkQueued()
+    {
+        if (NotificationStatus != CompanyWatchCriterionAdHitStatus.Pending)
+            return Result.Failure(DomainError.Validation(
+                "CompanyWatchCriterionAdHit.NotPending",
+                "Endast en väntande branschträff kan köas för notifiering."));
+
+        NotificationStatus = CompanyWatchCriterionAdHitStatus.Queued;
+        return Result.Success();
+    }
+
+    /// <summary>Queued → Sent: the report was delivered. <see cref="SentAt"/> is stamped once.</summary>
+    public Result MarkSent(IDateTimeProvider clock)
+    {
+        if (NotificationStatus != CompanyWatchCriterionAdHitStatus.Queued)
+            return Result.Failure(DomainError.Validation(
+                "CompanyWatchCriterionAdHit.NotQueued",
+                "Endast en köad branschträff kan markeras som skickad."));
+
+        NotificationStatus = CompanyWatchCriterionAdHitStatus.Sent;
+        SentAt = clock.UtcNow;
+        return Result.Success();
+    }
+
+    /// <summary>
+    /// Queued → Failed, terminal: <c>StrandedMatchReaperJob</c> calls this on a hit whose send never completed. It is
+    /// never sent again and gets no stamp (parity <see cref="FollowedCompanyAdHit.MarkFailed"/>).
+    /// </summary>
+    public Result MarkFailed()
+    {
+        if (NotificationStatus != CompanyWatchCriterionAdHitStatus.Queued)
+            return Result.Failure(DomainError.Validation(
+                "CompanyWatchCriterionAdHit.NotQueued",
+                "Endast en köad branschträff kan markeras som misslyckad."));
+
+        NotificationStatus = CompanyWatchCriterionAdHitStatus.Failed;
+        return Result.Success();
     }
 }

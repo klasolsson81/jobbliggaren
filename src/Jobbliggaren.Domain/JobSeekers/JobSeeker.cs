@@ -207,6 +207,33 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
+    /// #1665 — sets the consent to get new ads from the user's Branschbevakningar by e-mail (opt-in, GDPR
+    /// Art. 6(1)(a)/7). Every grant from an "off" stamps <see cref="Preferences.CriterionAdMailConsentAt"/> anew, because
+    /// that stamp is also the lower bound of what may be mailed: a stamp kept from an earlier grant would let the report
+    /// mail what was found while the consent was withdrawn. A repeated "on" moves nothing. It writes the consent's own
+    /// three keys and nothing else.
+    /// </summary>
+    public void UpdateCriterionAdMailConsent(bool enabled, IDateTimeProvider clock)
+    {
+        var now = clock.UtcNow;
+        var wasEnabled = Preferences.CriterionAdMailConsentEnabled;
+        var (consentAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            wasEnabled,
+            enabled && !wasEnabled ? null : Preferences.CriterionAdMailConsentAt,
+            Preferences.CriterionAdMailConsentWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            CriterionAdMailConsentEnabled = enabled,
+            CriterionAdMailConsentAt = consentAt,
+            CriterionAdMailConsentWithdrawnAt = withdrawnAt,
+        };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
     /// ADR 0164 (#2107) — turns the Toppmatch mail on or off. Off is a pause: it stamps
     /// <see cref="Preferences.TopMatchMailOffAt"/> once and keeps the first stamp while it stays off; on clears it. It
     /// never writes a consent, the other mail type or the cadence (GDPR Art. 7(3): a pause is not a withdrawal), and it
@@ -336,8 +363,9 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     private static DateTimeOffset? PauseStamp(DateTimeOffset? offAt, bool on, DateTimeOffset now) =>
         on ? null : offAt ?? now;
 
-    // The Art. 7 stamps of one consent. A grant keeps the first-ever grant's stamp (Art. 7(1) evidence) and clears the
-    // withdrawal; a withdrawal is stamped only from a granted state (Art. 7(3)), so a repeated "off" keeps the first.
+    // The Art. 7 stamps of one consent. A grant keeps the stamp it is given (Art. 7(1) evidence; a caller whose new grant
+    // is stamped anew passes null) and clears the withdrawal; a withdrawal is stamped only from a granted state
+    // (Art. 7(3)), so a repeated "off" keeps the first.
     private static (DateTimeOffset? ConsentAt, DateTimeOffset? WithdrawnAt) ConsentStamps(
         bool enabled, bool wasEnabled, DateTimeOffset? consentAt, DateTimeOffset? withdrawnAt, DateTimeOffset now) =>
         enabled

@@ -232,4 +232,29 @@ describe("the occupation-name axis on the wire (#2199)", () => {
     );
     expect(off.has("junior")).toBe(false);
   });
+
+  // #2565 — the same names and forms as the list query, so the two ask the backend for the same ads.
+  it("#2565: the facet-count query sends the view choices exactly as the list query does, and nothing when off", async () => {
+    const view = { matchGrades: ["Good", "Strong"], includeRelated: true, onlyMatched: true, hideApplied: true };
+    const keys = ["matchGrades", "includeRelated", "onlyMatched", "hideApplied"];
+    const facets = await sentParams(() => getFacetCounts("Municipality", view), {});
+    const list = await sentParams(
+      () => getJobAds({ page: 1, pageSize: 20, sortBy: "PublishedAtDesc", ...view }),
+      { items: [], totalCount: 0, page: 1, pageSize: 20 },
+    );
+    expect(keys.map((key) => facets.getAll(key))).toEqual([["Good", "Strong"], ["true"], ["true"], ["true"]]);
+    expect(keys.map((key) => list.getAll(key))).toEqual(keys.map((key) => facets.getAll(key)));
+
+    const off = await sentParams(
+      () =>
+        getFacetCounts("Municipality", {
+          matchGrades: [],
+          includeRelated: false,
+          onlyMatched: false,
+          hideApplied: false,
+        }),
+      {},
+    );
+    for (const key of keys) expect(off.has(key)).toBe(false);
+  });
 });

@@ -1,5 +1,4 @@
 using Jobbliggaren.Application.Common;
-using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Grading;
 using Jobbliggaren.Application.RecentJobSearches.Common;
 using Jobbliggaren.Domain.JobAds;
@@ -105,7 +104,7 @@ public sealed record ListJobAdsQuery(
     // ?occupationName=. A committed search carrying it is captured with it (#2199 PR 2).
     IReadOnlyList<string>? OccupationName = null,
     bool JuniorIt = false)
-    : IQuery<JobAdListPage>, IRecentSearchCandidate
+    : IQuery<JobAdListPage>, IRecentSearchCandidate, IJobAdViewChoices
 {
     // IRecentSearchCandidate + default/fallback-väg ser ALLTID ett rent
     // Domain-värde (MatchDesc → PublishedAtDesc). Match-sorten persisteras aldrig
@@ -117,15 +116,4 @@ public sealed record ListJobAdsQuery(
     // "ordna på match-rank"; det gatar INTE längre per-användar-vägen ensamt
     // (ADR 0079 STEG 5 re-bind — grad-filter + valfri sort frikopplades).
     public bool SortByMatch => Sort == ListJobAdsSort.MatchDesc;
-
-    // ADR 0079 STEG 5 — "Matchning"-kontext aktiv ⇔ minst en grad vald (Klas-val:
-    // av = noll grader). Detta — INTE sort-värdet — är toggle-signalen som driver
-    // per-användar-vägen (där grad-WHERE + den valda sorten appliceras). MatchDesc
-    // utan grader (case 3) faller fortfarande in på per-användar-vägen via
-    // SortByMatch (match-rank-ordning utan grad-filter, otaggade sist).
-    public bool MatchContextActive => MatchGrades is { Count: > 0 };
-
-    // #383 — den per-användar-status-predikaten samlad. Aktiv ⇔ minst en facett vald;
-    // driver handlerns seeker-resolution + status-gren (frikopplad från match-gaten).
-    public JobAdStatusFilter Status => new(SavedOnly, AppliedOnly, HideApplied);
 }

@@ -359,6 +359,8 @@ public static class JobAdLifecycleReadRegistry
                 One(Active("db.JobAds → ApplyFilter (j.Status == Active SPOT) then ApplyStatusFilter (per-user saved/applied); the base set is Active.")),
             ["Jobbliggaren.Infrastructure.JobAds.PerUserJobAdSearchQuery.CountPerUserAsync"] =
                 One(Active("db.JobAds → ApplyFilter (j.Status == Active SPOT); the per-user list total-count over the Active set.")),
+            ["Jobbliggaren.Infrastructure.JobAds.PerUserJobAdSearchQuery.FacetCountsPerUserAsync"] =
+                One(Active("db.JobAds → ApplyFilter (j.Status == Active SPOT) then ApplyStatusFilter; per-option facet counts over the ads the user's view shows (#2565).")),
             ["Jobbliggaren.Infrastructure.JobAds.PerUserJobAdSearchQuery.SearchByStatusAsync"] =
                 One(Active("db.JobAds → ApplyFilter (j.Status == Active SPOT) then ApplyStatusFilter; the base set is Active.")),
             ["Jobbliggaren.Infrastructure.JobAds.PerUserJobAdSearchQuery.CountPerUserByEmployerAsync"] =

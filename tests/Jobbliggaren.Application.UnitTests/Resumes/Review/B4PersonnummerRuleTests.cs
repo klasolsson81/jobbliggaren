@@ -2,6 +2,7 @@ using Jobbliggaren.Application.KnowledgeBank.Abstractions;
 using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -108,11 +109,28 @@ public class B4PersonnummerRuleTests
         Observation(b4).ShouldEndWith("Inget personnummer hittat i själva CV-texten.");
     }
 
-    // A file the reader got no main text from.
+    // A file the reader got no main text from, as the import writes it (CvImportAnalysis).
     private static ParsedResume Unread(ParseFallbackReason reason, PersonnummerScanOutcome? personnummer = null) =>
-        Resume(
-            experience: [], rawText: string.Empty,
-            confidence: ParseConfidence.Failed(reason), personnummer: personnummer);
+        WithoutSections(string.Empty, ParseConfidence.Failed(reason), personnummer);
+
+    private static ParsedResume WithoutSections(
+        string rawText, ParseConfidence confidence, PersonnummerScanOutcome? personnummer = null) =>
+        ParsedResume.Create(
+            JobSeekerId.New(), "CV_Anna_Andersson.pdf", "application/pdf", ResumeLanguage.Sv,
+            ParsedResumeContent.Empty, rawText, confidence,
+            personnummer ?? PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
+
+    // Text without a heading was read, so B4 judges it.
+    [Fact]
+    public async Task Staging_Passes_WhenTheTextWasReadButHasNoHeadings()
+    {
+        var parsed = WithoutSections("En rad text utan rubriker.", ParseConfidence.FromSections([]));
+        parsed.Confidence.Fallback.ShouldBe(ParseFallbackReason.NoSectionsDetected);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(parsed));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Pass);
+    }
 
     [Theory]
     [InlineData(ParseFallbackReason.ScannedImageNoText)]

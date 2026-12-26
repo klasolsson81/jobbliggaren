@@ -312,6 +312,7 @@ public class ImportResumeCommandHandlerTests
         var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue(); // the parse artifact itself still persists (flagged)
+        result.Value.CanStoreOriginal.ShouldBeTrue("the file may be stored, once the user has said yes");
         db.ParsedResumes.Local.ShouldHaveSingleItem();
         db.ResumeFiles.Local.ShouldBeEmpty();
         db.AuditLogEntries.Local.ShouldBeEmpty();
@@ -963,7 +964,7 @@ public class ImportResumeCommandHandlerTests
         db.AuditLogEntries.Local.ShouldBeEmpty();
     }
 
-    // A status added later has to be decided on: the handler throws for one it does not know.
+    // A status added later enters this loop and meets the handler's throw, so it has to be decided on.
     [Fact]
     public async Task Handle_EveryStatusTheReaderCanGive_StoresAnOriginalOnlyForAFileThatWasRead()
     {

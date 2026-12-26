@@ -237,10 +237,12 @@ public class GetParsedResumeQueryHandlerTests
     {
         var db = CreateHydratedDb(CleanContent());
         var withFile = await SeedHydratedAsync(db, CleanContent());
+        // The user said no to storing a file with a personnummer in it.
         var withoutFile = ParsedResume.Create(
             withFile.JobSeekerId, "CV_Anna.pdf", "application/pdf", ResumeLanguage.Sv,
-            ParsedResumeContent.Empty, string.Empty, ParseConfidence.Failed(ParseFallbackReason.ScannedImageNoText),
-            PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
+            CleanContent(), "raw text 811218-9876", withFile.Confidence,
+            PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876")), [],
+            FakeDateTimeProvider.Default).Value;
         db.ParsedResumes.Add(withoutFile);
         db.ResumeFiles.Add(ResumeFile.CaptureOriginal(
             withFile.JobSeekerId, withFile.Id, [1, 2, 3], "application/pdf", "CV_Anna.pdf", byteSize: 3,

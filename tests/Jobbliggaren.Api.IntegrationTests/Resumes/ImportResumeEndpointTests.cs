@@ -143,6 +143,27 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         (await ReviewSaysItHasAnOriginalAsync(id!, ct)).ShouldBeFalse();
     }
 
+    [Fact]
+    public async Task POST_import_scanned_pdf_is_left_for_review_as_a_scan_and_is_not_stored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(CvPdfFixtures.ScannedPage(), "cv.pdf", CvPdfFixtures.ContentType);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("blockReason").GetString().ShouldBe("ParseNotConfident");
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+        var parsed = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct);
+        parsed.GetProperty("confidence").GetProperty("fallback").GetString().ShouldBe("ScannedImageNoText");
+        parsed.GetProperty("hasOriginal").GetBoolean().ShouldBeFalse();
+    }
+
     private async Task<bool> ReviewSaysItHasAnOriginalAsync(string parsedResumeId, CancellationToken ct) =>
         (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedResumeId}", ct))
             .GetProperty("hasOriginal").GetBoolean();
@@ -213,6 +234,9 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         // Fail-closed: no acknowledge → the flagged original is NOT captured (5b Gate D).
         var parsedId = json.GetProperty("parsedResumeId").GetString()!;
         (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+
+        // It may be stored, which is another thing than that it was: the web asks for consent on this answer.
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -262,6 +286,7 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         (await OriginalFileCapturedAsync(json.GetProperty("parsedResumeId").GetString()!, ct)).ShouldBeTrue();
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
 
         var saved = await _client.GetStringAsync($"/api/v1/resumes/{json.GetProperty("resumeId").GetString()}", ct);
         saved.ShouldContain("Exempeluniversitetet");

@@ -149,18 +149,26 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
     },
   );
 
-  it("gives no reading problem as the reason for a file that was read", async () => {
-    cvPreviewProps.mockClear();
-    getParsedResume.mockResolvedValue({
-      kind: "ok",
-      data: { ...detail("PersonnummerPresent"), hasOriginal: false },
-    });
+  it.each(["None", "NoSectionsDetected"])(
+    "gives no reading problem as the reason for a file that was read (%s)",
+    async (fallback) => {
+      cvPreviewProps.mockClear();
+      const base = detail("PersonnummerPresent");
+      getParsedResume.mockResolvedValue({
+        kind: "ok",
+        data: {
+          ...base,
+          hasOriginal: false,
+          confidence: { ...base.confidence, fallback },
+        },
+      });
 
-    render(await invoke());
+      render(await invoke());
 
-    expect(screen.getByText("Filen du laddade upp är inte sparad.")).toBeInTheDocument();
-    expect(cvPreviewProps).not.toHaveBeenCalled();
-  });
+      expect(screen.getByText("Filen du laddade upp är inte sparad.")).toBeInTheDocument();
+      expect(cvPreviewProps).not.toHaveBeenCalled();
+    },
+  );
 
   it("lets the stored file decide, not the parse", async () => {
     cvPreviewProps.mockClear();

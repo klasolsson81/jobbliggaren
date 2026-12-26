@@ -169,6 +169,10 @@ public static class CvPdfFixtures
             });
         });
 
+    /// <summary>One page that holds a picture and no text layer, as a scanner writes it.</summary>
+    public static byte[] ScannedPage() =>
+        Render(layers => layers.PrimaryLayer().Image(Placeholders.Image(400, 560)));
+
     private static void Slot(ColumnDescriptor col, string line, bool isHeading)
     {
         var text = col.Item().Height(SlotHeightPoints).Text(line);

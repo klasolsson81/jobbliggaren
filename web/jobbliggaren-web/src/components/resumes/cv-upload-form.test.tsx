@@ -157,7 +157,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
     const user = userEvent.setup();
     global.fetch = vi
       .fn()
-      .mockResolvedValue(pendingResponse("ParseNotConfident"));
+      .mockResolvedValue(pendingResponse("ParseNotConfident", 0, false));
 
     render(<CvUploadForm />);
     await selectFile(fileInput());
@@ -308,7 +308,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
     const onUploaded = vi.fn();
     global.fetch = vi
       .fn()
-      .mockResolvedValue(pendingResponse("ParseNotConfident"));
+      .mockResolvedValue(pendingResponse("ParseNotConfident", 0, false));
 
     render(<CvUploadForm onUploaded={onUploaded} autoUpload showHelp={false} />);
     expect(

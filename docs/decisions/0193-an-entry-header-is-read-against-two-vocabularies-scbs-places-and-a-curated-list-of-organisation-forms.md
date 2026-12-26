@@ -69,6 +69,8 @@ An organisation form and a known place prove which side of "X, Y" is the organis
 
 ### D6 — No profile-link recogniser (D10)
 
+> **Superseded 2026-12-25 by ADR 0215** (#2356): a CV has a field for profile links, and a reader for them.
+
 `PersonalInfo` has no field for a link, so a recogniser would claim text nobody harvests: the silent loss `PreambleResidue` and `ContactLocationExtractor` exist to refuse. After D1 a link that sits before the contact rail's recognised place falls under the existing counted contact-block drop, and a link after the last recognised fragment stays in the carrier; both are pinned as accepted and known. A home for profile links (a contact-model, paused-builder and export question, so another area) is filed as its own issue, a directive exception named in the PR body; its number is there and not repeated here.
 
 ### D7 — The corpus

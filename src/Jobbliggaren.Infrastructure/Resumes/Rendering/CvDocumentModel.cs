@@ -30,6 +30,7 @@ internal sealed record CvDocumentModel(
     string? Email,
     string? Phone,
     string? Location,
+    IReadOnlyList<string> Links,
     string? Profile,
     IReadOnlyList<CvDocumentModel.ExperienceLine> Experiences,
     IReadOnlyList<CvDocumentModel.EducationLine> Educations,
@@ -67,12 +68,16 @@ internal sealed record CvDocumentModel(
     /// staging shape carries no grouped skills, no proficiency and no dynamic sections, so those
     /// project empty/null (an honest partial — the composer omits an empty surface, §5).
     /// </summary>
-    public static CvDocumentModel From(ParsedResumeContent content) =>
+    /// <param name="content">The parsed content.</param>
+    /// <param name="links"><see cref="ParsedResume.LinksToShow"/>, never the content's own list: an
+    /// import with a personnummer shows no links (#2356).</param>
+    public static CvDocumentModel From(ParsedResumeContent content, IReadOnlyList<string> links) =>
         new(
             content.Contact.FullName,
             content.Contact.Email,
             content.Contact.Phone,
             content.Contact.Location,
+            links,
             content.Profile,
             content.Experience
                 .Select(e => new ExperienceLine(e.Title, e.Organization, e.Period, e.RawText))
@@ -110,6 +115,7 @@ internal sealed record CvDocumentModel(
             content.PersonalInfo.Email,
             content.PersonalInfo.Phone,
             content.PersonalInfo.Location,
+            content.PersonalInfo.Links,
             content.Summary,
             content.Experiences
                 .Select(e => new ExperienceLine(

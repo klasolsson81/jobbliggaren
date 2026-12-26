@@ -947,6 +947,38 @@ public static class LayoutCaseCatalog
             OneVariableStepFrom: "pdf-education-details",
             ProjectHeadingRendered: UnknownProjectHeading),
 
+        // #2356: profile links in the contact part, one on each side of the place.
+        new("pdf-profile-links",
+            "single-column chronological with the contact details on one row, a profile link in it and one below it",
+            "(b) single-column chronological — #2356: profile links in the contact part",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumn, CvModel.SwedishWithProfileLinks,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                foreach (var line in CvModel.SwedishWithProfileLinks.ContactLines)
+                    p.RequireLine(line);
+            },
+            "one column with uniform leading; the contact row and the second link each stand on a line of their own",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        new("docx-profile-links",
+            "the promote-level Word control with the same contact part",
+            "(c) table-based Word template — #2356: profile links in the contact part",
+            "docx", "cv.docx", Docx, OpenXmlCvRenderer.RoleFirstWithBlanks, CvModel.SwedishWithProfileLinks,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                foreach (var line in CvModel.SwedishWithProfileLinks.ContactLines)
+                    p.Require(xml.Contains($">{line}<", StringComparison.Ordinal), $"no paragraph holds '{line}'");
+            },
+            "the contact row and the second link are one paragraph each",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
         // #2465: each employment's text as a Word list item after a blank paragraph. Two things move from
         // docx-description-paragraph-with-blanks, the list and the full stop, so no one-variable step is declared.
         new("docx-word-list-with-blanks",

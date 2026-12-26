@@ -41,6 +41,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // #2353: what an entry header is read against, built once from the two vocabularies above.
     private readonly EntryVocabulary _vocabulary = new(lexicon, places);
 
+    /// <summary>False gives the parse as it was before #2356. The tests compare with it: reading a link may
+    /// change nothing else.</summary>
+    internal bool ReadsProfileLinks { get; init; } = true;
+
     /// <summary>Segments text that carries no extractor provenance.</summary>
     public ResumeSegmentationResult Segment(string rawText) => Segment(rawText, CvTextProvenance.None);
 
@@ -60,6 +64,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
+
+        // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
+        // other field and no line changes because a link was read.
+        var links = !ReadsProfileLinks ? ProfileLinkReader.Reading.None(preamble.Count) : ProfileLinkReader.Read(
+            preamble,
+            [.. segments.Where(s => s.Kind == ParsedSectionKind.Contact).Select(s => s.BodyLines.Select(l => l.Text).ToList())],
+            headings.Count > 0, email, _lexicon, _places);
         var phone = FirstPhone(rawText);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
@@ -85,7 +96,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // so both read the same stacked name off it (#2347).
         var location = ContactLocationExtractor.Extract(rawText, preamble, ContactBlockLines(blocks), _lexicon, _places);
 
-        var contact = new ParsedContact(fullName, email, phone, location);
+        var contact = new ParsedContact(fullName, email, phone, location, links.Links);
 
         // #844: the carrier. Text the CV wrote above its first heading that no contact extractor
         // claimed — verbatim and UNCLASSIFIED. The engine does not call it a profile: shape cannot
@@ -98,7 +109,15 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // subtraction cannot empty the residue — and the first design papered over that by deleting the
         // line DetectName GUESSED was the name. That guess deleted a job title on one common layout and
         // the first line of the user's summary on another. Position can do what identity cannot.
-        var preambleText = PreambleResidue.ToText(residue, out var droppedLineCount);
+        //
+        // #2356: an item that is nothing but a stored link leaves the carrier here, after the end of the
+        // contact block is settled.
+        var carried = residue.Select((line, i) => line with
+        {
+            Before = ProfileLinkReader.WithoutStoredLinks(line.Before, links.ByLine[i]),
+            After = ProfileLinkReader.WithoutStoredLinks(line.After, links.ByLine[i]),
+        }).ToList();
+        var preambleText = PreambleResidue.ToText(carried, out var droppedLineCount);
 
         var profileText = SectionText(blocks, ParsedSectionKind.Profile);
         var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary);

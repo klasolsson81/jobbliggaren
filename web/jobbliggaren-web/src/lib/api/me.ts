@@ -107,6 +107,18 @@ export function updateNotificationMailConsent(input: {
   });
 }
 
+/**
+ * #1665 — sets the current user's consent to new ads from their Branschbevakningar in the report (GDPR Art. 6(1)(a)/7,
+ * default OFF; turning it off is the Art. 7(3) withdrawal). Never the follow consent, hence its own endpoint.
+ */
+export function updateCriterionAdMailConsent(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/criterion-ad-mail-consent", {
+    enabled: input.enabled,
+  });
+}
+
 /** ADR 0164 (#2107) — the Toppmatch mail on or off, inside the background-match consent. */
 export function updateTopMatchMail(input: {
   enabled: boolean;

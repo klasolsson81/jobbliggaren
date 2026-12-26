@@ -444,6 +444,51 @@ describe("JobbHeroFilters — facet-counts + Visa N annonser (E2c)", () => {
     }
   });
 
+  // #2565 — every number is the ads the list shows, so the view choices reach every fetch and a changed one asks again.
+  // The name counts are the Yrke popover's own fetch, pinned in jobb-yrke-popover.test.tsx.
+  it.each([
+    [/^Ort/, ["Municipality", "Region"]],
+    [/^Yrke/, ["OccupationGroup"]],
+    [/^Filter/, ["EmploymentType", "WorktimeExtent"]],
+  ])("#2565: the view choices reach every facet-count fetch of %s", async (pill, dimensions) => {
+    const user = userEvent.setup();
+    const seen: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = new URL(String(input), "http://localhost");
+        if (url.pathname === "/api/jobb/facet-counts") {
+          const view = ["matchGrades", "includeRelated", "onlyMatched", "hideApplied"].flatMap((key) =>
+            url.searchParams.getAll(key).map((value) => `${key}=${value}`),
+          );
+          seen.push([url.searchParams.get("dimension"), ...view].join("&"));
+        }
+        return new Response(JSON.stringify({}), { status: 200 });
+      }),
+    );
+    const view = { matchGrades: ["Good", "Strong"], includeRelated: true, onlyMatched: true, hideApplied: true };
+    const signedIn = { hasSeeker: true, hasStatedDesiredOccupation: true };
+    const expectFetches = async (suffix: string) => {
+      await waitFor(() => expect([...seen].sort()).toEqual(dimensions.map((d) => `${d}${suffix}`)));
+      seen.length = 0;
+    };
+
+    try {
+      const { rerender } = setup({ ...view, ...signedIn });
+      await user.click(screen.getByRole("button", { name: pill }));
+      await expectFetches("&matchGrades=Good&matchGrades=Strong&includeRelated=true&onlyMatched=true&hideApplied=true");
+
+      // Matching off: the list drops the matching choices and still hides the applied ads.
+      rerender(filters({ ...view, ...signedIn, matchningOff: true }));
+      await expectFetches("&hideApplied=true");
+
+      rerender(filters(signedIn));
+      await expectFetches("");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("visar inga counts vid degradering (fetch saknas) — popovern användbar", async () => {
     const user = userEvent.setup();
     setup();

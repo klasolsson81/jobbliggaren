@@ -129,8 +129,10 @@ public class ErasureCascadeRegistryTests
             + "text is classified under job_ads.",
         // ADR 0175 D10 (#1663).
         ["company_watch_criterion_ad_hits"] = "A LINK ROW: (user_id, job_ad_id, "
-            + "company_watch_criterion_id), created_at and the bell's two booleans. No text-bearing "
-            + "column at all: the ad is an opaque id, its own text is classified under job_ads, and the "
+            + "company_watch_criterion_id), created_at, sent_at and the bell's two booleans. One "
+            + "text-bearing column: notification_status, an enum persisted BY NAME through "
+            + "HasConversion<string> into varchar(20) and written only by the scan, the report and the "
+            + "reaper. The ad is an opaque id, its own text is classified under job_ads, and the "
             + "nightly scan purges the row once the ad leaves Active.",
 
         // #1979 — the feedback bookkeeping around the one searched column, feedback_submissions.comment.

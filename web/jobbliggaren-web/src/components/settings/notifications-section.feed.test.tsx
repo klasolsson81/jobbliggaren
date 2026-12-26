@@ -3,17 +3,18 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // #2402: what reaches the notification bell is set in the bell itself. The e-mail page carries none of it: no bell
-// switch, no Branschbevakningar group, no read of the bell's feed (it renders outside the shell's feed provider).
+// switch, no read of the bell's feed (it renders outside the shell's feed provider).
 // #2413: the match mails' group, with its one passive line naming where matching is turned off, renders only while
 // the e-mail consent and the matching consent are both on. Otherwise the only words about matching on the page are
 // the e-mail consent's own bound text (security V45, design Major 6).
 
-const { mailMock, consentMock, topMock, summaryMock, followConsentMock, cadenceMock } = vi.hoisted(() => ({
+const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, cadenceMock } = vi.hoisted(() => ({
   mailMock: vi.fn(),
   consentMock: vi.fn(),
   topMock: vi.fn(),
   summaryMock: vi.fn(),
   followConsentMock: vi.fn(),
+  criterionConsentMock: vi.fn(),
   cadenceMock: vi.fn(),
 }));
 vi.mock("@/lib/actions/me", () => ({
@@ -22,6 +23,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateTopMatchMailAction: topMock,
   updateMatchSummaryMailAction: summaryMock,
   updateFollowedCompanyNotificationConsentAction: followConsentMock,
+  updateCriterionAdMailConsentAction: criterionConsentMock,
   updateDigestCadenceAction: cadenceMock,
 }));
 
@@ -51,13 +53,14 @@ function renderSection({ mail = true, match = false }: { mail?: boolean; match?:
       initialTopMatchEnabled
       initialSummaryEnabled
       initialFollowEnabled
+      initialCriterionEnabled
       initialCadence="Weekly"
     />,
   );
 }
 
 beforeEach(() => {
-  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, cadenceMock]) {
+  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, cadenceMock]) {
     mock.mockReset();
     mock.mockResolvedValue({ success: true });
   }
@@ -69,12 +72,10 @@ describe("NotificationsSection — nothing of the bell's (#2402)", () => {
     [true, false],
     [false, true],
     [false, false],
-  ])("renders outside the feed provider with no bell switch and no Branschbevakningar (mail %s, match %s)", (mail, match) => {
+  ])("renders outside the feed provider with no bell switch (mail %s, match %s)", (mail, match) => {
     renderSection({ mail, match });
 
     expect(screen.queryByRole("switch", { name: /notis i appen/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Branschbevakningar" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Branschbevakningar")).not.toBeInTheDocument();
   });
 });
 

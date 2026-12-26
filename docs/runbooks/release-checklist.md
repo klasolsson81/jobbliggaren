@@ -1580,12 +1580,12 @@ residualen står här, i den trackade filen, och åtgärdas lokalt före flippen
       skrevs. Två trackade hemvister med olika mängd för samma faktum, och den felaktiga styrde
       skopet: exakt det ETT HEM PER TAL finns för.)* **Rad 87 flippades INTE då** (den flippades 2026-10-11, #2106 PR A), och de återstående planerat-meningarna — SCB-vägen — är fortfarande sanna; en vidare läsning skulle göra sanna påståenden
       falska, vilket är den dyra riktningen.
-      **The measurement covers both notification tables:** check whether any row has left `Pending`
-      in `user_job_ad_matches` or `followed_company_ad_hits` — de två
-      tabellerna som ÄR notis-armen. A third notification table, `company_watch_criterion_ad_hits`
-      (ADR 0175, #1663 PR 2), carries no mail state at all — no `Pending`, no `sent_at` — so this
-      measurement has nothing to read there. It joins the measurement when #1664 or #1665 give it a
-      mail status, and existing rows must then start in a status that cannot be mailed (ADR 0175 D5). ⚠ **Formen är `Pending`, aldrig `sent_at IS NULL`:** i
+      **The measurement covers all three notification tables:** check whether any row is `Queued`,
+      `Sent` or `Failed` in `user_job_ad_matches`, `followed_company_ad_hits` or
+      `company_watch_criterion_ad_hits` — de tre tabellerna som ÄR notis-armen. The third has carried
+      a mail status since #1665 (ADR 0175 D5, ADR 0211 D6). A row that is not `Pending` does not by
+      itself show a mail: `Withheld` means never mailed. Every criterion hit written before #1665 has
+      that status, and so has a match held back under ADR 0208. ⚠ **Formen är `notification_status`, aldrig `sent_at IS NULL`:** i
       claim-then-send-spinen sätts `MarkQueued` **före** utskicket, så en `Queued`-rad kan ha
       genererat ett utskick vars commit föll — det är vad `StrandedMatchReaperJob` finns för. Att
       läsa `sent_at` ensamt mäter alltså i den farliga riktningen.

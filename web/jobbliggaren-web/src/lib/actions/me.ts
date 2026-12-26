@@ -22,6 +22,7 @@ import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { parseResponse, type ApiResult } from "@/lib/dto/_helpers";
 import { boundChallengeSchema, reissuedSessionSchema } from "@/lib/dto/reauth";
 import {
+  updateCriterionAdMailConsent,
   updateDigestCadence,
   updateFollowedCompanyNotificationConsent,
   updateMatchSummaryMail,
@@ -45,6 +46,8 @@ import {
   type UpdateDigestCadenceInput,
   makeUpdateNotificationMailConsentSchema,
   type UpdateNotificationMailConsentInput,
+  makeUpdateCriterionAdMailConsentSchema,
+  type UpdateCriterionAdMailConsentInput,
   makeUpdateTopMatchMailSchema,
   type UpdateTopMatchMailInput,
   makeUpdateMatchSummaryMailSchema,
@@ -197,6 +200,25 @@ export async function updateNotificationMailConsentAction(
   return notificationSettingOutcome(result, ts, "notificationMailConsent", [MINA_SIDOR_HREF.notiser]);
 }
 
+/**
+ * #1665 — saves the consent to new ads from the user's Branschbevakningar in the report. Switching it on is consent
+ * (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the consent stamping. Carries only
+ * `{ enabled }`.
+ */
+export async function updateCriterionAdMailConsentAction(
+  input: UpdateCriterionAdMailConsentInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdateCriterionAdMailConsentSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("criterionAdMailConsent.errors.invalidInput") };
+  }
+
+  const result = await updateCriterionAdMailConsent({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "criterionAdMailConsent", [MINA_SIDOR_HREF.notiser]);
+}
+
 /** ADR 0164 (#2107) — the Toppmatch mail on or off. Carries only `{ enabled }`. */
 export async function updateTopMatchMailAction(
   input: UpdateTopMatchMailInput
@@ -286,7 +308,7 @@ export async function updateNotificationFeedCriterionAdsAction(
 function notificationSettingOutcome(
   result: ApiResult<void>,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
-  copy: "backgroundMatch" | "followedCompanyNotifications" | "notificationMailConsent",
+  copy: "backgroundMatch" | "followedCompanyNotifications" | "criterionAdMailConsent" | "notificationMailConsent",
   revalidate: ReadonlyArray<string>
 ): ActionResult {
   switch (result.kind) {

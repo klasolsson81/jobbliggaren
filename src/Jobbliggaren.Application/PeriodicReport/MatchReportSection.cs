@@ -2,14 +2,16 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Matching.Queries.GetMyMatches;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
 using Microsoft.EntityFrameworkCore;
 
 namespace Jobbliggaren.Application.PeriodicReport;
 
 /// <summary>
-/// The report's match section: the recipient's Pending Strong matches (#1665, ADR 0211 D5). Good is shown in the app
-/// only, and Top is mailed by <c>TopMatchMailDispatcher</c>, the only claimer of Top rows.
+/// The report's match section: the recipient's Pending Strong matches (#1665, ADR 0211 D5), and how many Good and Top
+/// ones came besides. Good is listed in the app only, and Top is mailed by <c>TopMatchMailDispatcher</c>, the only
+/// claimer of Top rows.
 /// </summary>
 internal sealed class MatchReportSection(IAppDbContext db)
 {
@@ -31,7 +33,8 @@ internal sealed class MatchReportSection(IAppDbContext db)
     /// ad's row survives with a blanked title (#842). An ad whose last day was yesterday is still Active at midnight,
     /// until <c>ExpireJobAdsJob</c> runs, so the date is read as well.
     /// </summary>
-    public async Task<MatchReportRows?> ReadAsync(Guid userId, DateTimeOffset now, CancellationToken ct)
+    public async Task<MatchReportRows?> ReadAsync(
+        Guid userId, DateTimeOffset now, DateTimeOffset? lastReportAt, CancellationToken ct)
     {
         var rows = await (
                 from match in db.UserJobAdMatches
@@ -46,7 +49,47 @@ internal sealed class MatchReportSection(IAppDbContext db)
                 select new MatchReportRow(match, ad.Title, ad.Company.Name))
             .ToListAsync(ct);
 
-        return rows.Count == 0 ? null : new MatchReportRows(rows, await PageIsCrowdedAsync(userId, rows, ct));
+        return rows.Count == 0
+            ? null
+            : new MatchReportRows(
+                rows, await PageIsCrowdedAsync(userId, rows, ct), await CountOthersAsync(userId, now, lastReportAt, ct));
+    }
+
+    /// <summary>
+    /// The Good and Top matches the recipient got since their last report, or since one period back when there is none,
+    /// and never further back than a row may be mailed. A withheld row was never news to the reader and is not counted.
+    /// Read in the matches page's order, so the limit is how many of them that page shows. Null when it shows none.
+    /// </summary>
+    private async Task<OtherMatchCounts?> CountOthersAsync(
+        Guid userId, DateTimeOffset now, DateTimeOffset? lastReportAt, CancellationToken ct)
+    {
+        var since = lastReportAt
+            ?? now.AddDays(await db.JobSeekers.AnyAsync(
+                seeker => seeker.UserId == userId && seeker.Preferences.DigestCadence == DigestCadence.Daily, ct) ? -1 : -7);
+        if (since < now - PeriodicReportJob.MaxRowAge)
+            since = now - PeriodicReportJob.MaxRowAge;
+
+        var onThePage = await (
+                from match in db.UserJobAdMatches.AsNoTracking()
+                join ad in db.JobAds on match.JobAdId equals ad.Id
+                where match.UserId == userId && match.CreatedAt > since && ad.Status == JobAdStatus.Active
+                orderby match.CreatedAt descending, match.Id
+                select new
+                {
+                    match.Grade,
+                    Counts = match.Grade != NotifiableMatchGrade.Strong
+                             && match.NotificationStatus != NotificationStatus.Withheld
+                             && (ad.ExpiresAt == null || ad.ExpiresAt >= now),
+                })
+            .ToListAsync(ct);
+
+        var limit = onThePage.Take(GetMyMatchesQueryHandler.MaxItems).Count(row => row.Counts);
+        return limit == 0
+            ? null
+            : new OtherMatchCounts(
+                onThePage.Count(row => row.Counts && row.Grade == NotifiableMatchGrade.Good),
+                onThePage.Count(row => row.Counts && row.Grade == NotifiableMatchGrade.Top),
+                limit);
     }
 
     /// <summary>
@@ -82,13 +125,14 @@ internal sealed class MatchReportSection(IAppDbContext db)
 internal sealed record MatchReportRow(UserJobAdMatch Match, string Title, string Company);
 
 /// <summary>One recipient's rows for the match section. At least one row.</summary>
-internal sealed class MatchReportRows(IReadOnlyList<MatchReportRow> rows, bool pageIsCrowded)
+internal sealed class MatchReportRows(IReadOnlyList<MatchReportRow> rows, bool pageIsCrowded, OtherMatchCounts? others)
 {
     public IReadOnlySet<JobAdId> AdIds { get; } = rows.Select(row => row.Match.JobAdId).ToHashSet();
 
     public MatchReportContent Compose() => new(
         [.. rows.Take(PeriodicReportEmail.MaxItemsPerSection).Select(row => new PeriodicReportAdItem(row.Title, row.Company))],
-        PeriodicReportCount.Of(rows.Count, GetMyMatchesQueryHandler.MaxItems, pageIsCrowded));
+        PeriodicReportCount.Of(rows.Count, GetMyMatchesQueryHandler.MaxItems, pageIsCrowded),
+        others);
 
     /// <summary>Claims every row, shown or only counted, so the remainder never comes back in a later report.</summary>
     public void MarkQueued()

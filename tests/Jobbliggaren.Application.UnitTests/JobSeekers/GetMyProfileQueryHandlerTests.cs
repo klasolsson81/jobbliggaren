@@ -230,6 +230,30 @@ public class GetMyProfileQueryHandlerTests
         result.BackgroundMatchNotificationsEnabled.ShouldBe(matchConsent);
     }
 
+    // #1665 — the Branschbevakning mail consent projects its own flag, whatever the e-mail consent is.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ProjectsTheCriterionAdMailConsentsOwnFlag(bool granted, bool mailConsent)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.UpdateNotificationMailConsent(mailConsent, clock);
+        seeker.UpdateCriterionAdMailConsent(granted, clock);
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.CriterionAdMailConsentEnabled.ShouldBe(granted);
+        result.NotificationMailConsentEnabled.ShouldBe(mailConsent);
+        result.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
+    }
+
     private static GetMyProfileQueryHandler HandlerFor(IAppDbContext db, Guid userId)
     {
         var currentUser = Substitute.For<ICurrentUser>();

@@ -10,14 +10,15 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "mailPaused": "Skickas inte medan e-postnotiser är av.",
     "matchesTitle": "Matchningar",
     "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>.",
-    "followTitle": "Företag du följer"
+    "followTitle": "Företag du följer",
+    "criterionTitle": "Branschbevakningar",
+    "withdraw": "Stäng av"
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",
-    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en sammanfattning när bevakningen av nya annonser är på, och nya annonser från företag du följer om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
@@ -46,6 +47,20 @@
   "followedCompanyNotifications": {
     "toggleLabel": "Nya annonser via e-post",
     "toggleDescription": "Nya annonser från företag du följer visas alltid i appen. Slår du på det samtycker du till att vi också mejlar dem till dig. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
+    "mailOffLine": "Du har sagt ja till mejl om nya annonser från företag du följer. De skickas inte medan e-postnotiser är av.",
+    "withdrawLabel": "Stäng av mejl om företag du följer",
+    "errors": {
+      "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
+      "invalidInput": "Ogiltiga uppgifter.",
+      "saveFailed": "Ändringen kunde inte sparas. Försök igen.",
+      "tooManyAttempts": "För många försök. Vänta en stund och försök igen."
+    }
+  },
+  "criterionAdMailConsent": {
+    "toggleLabel": "Branschbevakningar via e-post",
+    "toggleDescription": "Nya annonser från dina branschbevakningar visas i appen. Slår du på det samtycker du till att vi också mejlar dem till dig i rapporten, med annonsens titel och arbetsgivarens namn. Du får bara annonser som vi hittar efter att du har slagit på det. Du kan dra tillbaka samtycket när som helst genom att stänga av det här.",
+    "mailOffLine": "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.",
+    "withdrawLabel": "Stäng av mejl om branschbevakningar",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",

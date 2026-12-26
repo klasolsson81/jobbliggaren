@@ -19,6 +19,12 @@ internal static partial class EmailTemplates
     private const string FilterDisclosureAction = "Ändra filtren under Företag";
 
     /// <summary>
+    /// SCB's data chose the ads of the Branschbevakning section, so its source stands last in that section and in no
+    /// other (ADR 0175 D13).
+    /// </summary>
+    private const string CriterionSource = "Källa: SCB, egen bearbetning.";
+
+    /// <summary>
     /// The periodic report (#1665, ADR 0211). Each section leads with its count as the heading, then lists its ads and
     /// links to the page that shows them all. A null section leaves no trace in either part, and nothing here invites
     /// the reader to switch anything on. Subject and inbox preview carry counts at most, never a title or an employer:
@@ -39,7 +45,8 @@ internal static partial class EmailTemplates
                 matches.Count, "1 ny stark matchning", "nya starka matchningar");
             headings.Add(heading);
             AppendSection(
-                heading, matches.Items, matches.Count, disclosureLink: null,
+                heading, matches.Items, matches.Count,
+                matches.Others is { } others ? OtherMatches(others) : null, disclosureLink: null,
                 $"{trimmed}/matchningar", "Öppna dina matchningar");
         }
 
@@ -49,11 +56,23 @@ internal static partial class EmailTemplates
                 followed.Count, "1 ny annons från företag du följer", "nya annonser från företag du följer");
             headings.Add(heading);
             AppendSection(
-                heading, followed.Items, followed.Count,
+                heading, followed.Items, followed.Count, note: null,
                 followed.FilterSummary is { OnlyMatchedActive: true } or { LocationFilterActive: true }
                     ? $"{trimmed}/foretag"
                     : null,
                 $"{trimmed}/foretag/bevakade/nya", "Öppna nya annonser");
+        }
+
+        if (content.CriterionAds is { } criteria)
+        {
+            var heading = CountHeading(
+                criteria.Count, "1 ny annons från dina branschbevakningar", "nya annonser från dina branschbevakningar");
+            headings.Add(heading);
+            AppendSection(
+                heading, criteria.Items, criteria.Count, note: null, disclosureLink: null,
+                $"{trimmed}/foretag/branschbevakningar", "Öppna dina branschbevakningar");
+            plain.AppendLine(CriterionSource).AppendLine();
+            html += EmailHtml.P(CriterionSource);
         }
 
         // Row 14 of ADR 0144 Decision 4, as security-auditor signed it for the report (#1665, T6).
@@ -83,6 +102,7 @@ internal static partial class EmailTemplates
             string heading,
             IReadOnlyList<PeriodicReportAdItem> items,
             PeriodicReportCount count,
+            string? note,
             string? disclosureLink,
             string actionLink,
             string actionLabel)
@@ -104,6 +124,12 @@ internal static partial class EmailTemplates
                 html += EmailHtml.P(more);
             }
 
+            if (note is not null)
+            {
+                plain.AppendLine().AppendLine(note);
+                html += EmailHtml.P(note);
+            }
+
             if (disclosureLink is not null)
             {
                 plain.AppendLine().AppendLine(FilterDisclosureSentence)
@@ -122,6 +148,25 @@ internal static partial class EmailTemplates
         : $"{count.Total} {many}";
 
     /// <summary>
+    /// How many Good and Top matches came besides the Strong ones above: numbers only, and one of them left out when it
+    /// is zero. Above what the matches page can show, the two are one number without a split.
+    /// </summary>
+    private static string OtherMatches(OtherMatchCounts others)
+    {
+        if (others.IsAboveLimit)
+            return $"Du har också fått fler än {others.Limit} bra matchningar och toppmatchningar.";
+
+        var good = others.Good == 1 ? "1 bra matchning" : $"{others.Good} bra matchningar";
+        var top = others.Top == 1 ? "1 toppmatchning" : $"{others.Top} toppmatchningar";
+        return others switch
+        {
+            { Top: 0 } => $"Du har också fått {good}.",
+            { Good: 0 } => $"Du har också fått {top}.",
+            _ => $"Du har också fått {good} och {top}.",
+        };
+    }
+
+    /// <summary>
     /// The e-mail consent and the switch of each section in this mail, and no other, so the reader knows which one to
     /// turn off. A name in quotation marks is a switch label on the settings page.
     /// </summary>
@@ -136,6 +181,9 @@ internal static partial class EmailTemplates
 
         if (content.FollowedCompanies is not null)
             switches.Add("”Nya annonser via e-post” för företag du följer");
+
+        if (content.CriterionAds is not null)
+            switches.Add("”Branschbevakningar via e-post”");
 
         return $"{string.Join(", ", switches.SkipLast(1))} och {switches[^1]}";
     }

@@ -1682,3 +1682,12 @@ so that nothing is promised that is not shown.
 
 Comparing a role or a title again is a product decision, not a refactor. It needs a measurement that shows a verdict mix worth a row, and it has
 to change the two architecture tests above and this ADR.
+
+## Amendment 2026-12-25 — #2565: the filter counts follow the match choices, on the per-user port
+
+**Status:** Accepted. Decision 5 stands: `IJobAdSearchQuery` stays per-user-clean and anonymously cacheable.
+
+The number beside a choice in Ort, Yrke and Filter counted without the match grades, related occupations, "Visa bara matchade" and "Dölj
+ansökta", so it could promise ads that the list then left out. When one of them narrows the list, the counts now come from
+`IPerUserJobAdSearchQuery.FacetCountsPerUserAsync`, with the same grade expression and the same status filter as the list. The answer is one
+user's and stays `private, no-store`. What a number counts, and the measured cost, are in ADR 0067 Amendment 2026-12-25 (b).

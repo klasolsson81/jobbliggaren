@@ -1,4 +1,5 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Application.Matching.Grading;
 using Mediator;
 
 namespace Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
@@ -10,6 +11,10 @@ namespace Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
 /// facett-exkluderade kriteriet vore semantiskt fel (SUM ≠ list-totalCount);
 /// "Visa N annonser"-talet ägs av <c>PagedResult.TotalCount</c> (SPOT,
 /// E2c-architect §1).
+/// <para>
+/// #2565 — a count is the number of ads the list shows this user if the option is picked, so the query carries the list's
+/// view choices too (<see cref="IJobAdViewChoices"/>). A sort narrows nothing and has no place here.
+/// </para>
 /// </summary>
 public sealed record GetFacetCountsQuery(
     FacetDimension Dimension,
@@ -32,4 +37,10 @@ public sealed record GetFacetCountsQuery(
     bool JuniorIt = false,
     // #2073 — the active employer filter as context, so a count for another dimension counts the list's WHERE.
     // Employer itself is never a FacetDimension: its keys would be organisation numbers (ADR 0087 D6).
-    IReadOnlyList<string>? Employer = null) : IQuery<IReadOnlyDictionary<string, int>>;
+    IReadOnlyList<string>? Employer = null,
+    IReadOnlyList<MatchGrade>? MatchGrades = null,
+    bool IncludeRelated = false,
+    bool SavedOnly = false,
+    bool AppliedOnly = false,
+    bool HideApplied = false,
+    bool OnlyMatched = false) : IQuery<IReadOnlyDictionary<string, int>>, IJobAdViewChoices;

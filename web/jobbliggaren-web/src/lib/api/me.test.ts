@@ -20,6 +20,7 @@ import {
   updateNotificationFeedFollowedAds,
   updateNotificationFeedMatches,
   updateNotificationMailConsent,
+  updateCriterionAdMailConsent,
   updateTopMatchMail,
 } from "./me";
 
@@ -152,6 +153,7 @@ describe("updateNotificationConsent (ADR 0080 Vag 4 PR-6)", () => {
 // #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each has its own route.
 describe.each([
   ["updateNotificationMailConsent", updateNotificationMailConsent, "/api/v1/me/notification-mail-consent"],
+  ["updateCriterionAdMailConsent", updateCriterionAdMailConsent, "/api/v1/me/criterion-ad-mail-consent"],
   ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
   ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
 ])("%s (ADR 0164, #2413)", (_name, update, path) => {

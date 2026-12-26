@@ -265,6 +265,45 @@ internal sealed class PerUserJobAdSearchQuery(
             db, resolved.Text, gradedQuery.CountAsync, cancellationToken);
     }
 
+    public async ValueTask<IReadOnlyDictionary<string, int>> FacetCountsPerUserAsync(
+        JobAdFilterCriteria filter,
+        FacetDimension dimension,
+        FullCandidateMatchProfile? profile,
+        IReadOnlyList<MatchGrade> grades,
+        JobAdStatusFilter status,
+        JobSeekerId seekerId,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        ArgumentNullException.ThrowIfNull(grades);
+
+        // The list's own set, built the way SearchPerUserAsync builds it, minus the counted dimension's filter.
+        var resolved = await textResolver.ResolveAsync(
+            JobAdSearchComposition.ExcludeDimension(filter, dimension), cancellationToken);
+        var ads = ApplyStatusFilter(
+            JobAdSearchComposition.ApplyFilter(db.JobAds.AsNoTracking(), resolved), status, seekerId);
+
+        if (grades.Count > 0)
+        {
+            // Fail-fast: without a profile no ad has a grade, and leaving the filter out would count too many.
+            var fast = profile?.Fast ?? throw new ArgumentNullException(
+                nameof(profile), "A grade filter needs the profile the grades are computed from.");
+            var rankExpr = GradeRankExpression(
+                fast.SsykGroupConceptIds,
+                fast.RelatedSsykGroupConceptIds,
+                fast.PreferredRegionConceptIds,
+                fast.PreferredMunicipalityConceptIds,
+                fast.ContainmentRegionConceptIds,
+                fast.PreferredEmploymentTypeConceptIds,
+                fast.PreferredRemote);
+            var selectedRanks = grades.Select(GradeToRank).Distinct().ToArray();
+            ads = ads.Where(RankInSet(rankExpr, selectedRanks));
+        }
+
+        return await JobAdFacetGrouping.CountAsync(
+            db, textResolver, ads, resolved.Text, dimension, cancellationToken);
+    }
+
     public async ValueTask<IReadOnlyDictionary<string, int>> CountPerUserByEmployerAsync(
         IReadOnlyList<string> organizationNumbers,
         FullCandidateMatchProfile profile,

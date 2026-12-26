@@ -6,8 +6,8 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// The three consent specifications over the states the aggregate's own methods produce (ADR 0080,
-/// ADR 0087 D5, #2413): each follows its own consent through grant, withdrawal and a second grant, and
+/// The four consent specifications over the states the aggregate's own methods produce (ADR 0080,
+/// ADR 0087 D5, #2413, #1665): each follows its own consent through grant, withdrawal and a second grant, and
 /// none is satisfied by another consent.
 /// </summary>
 public class NotificationConsentTests
@@ -63,6 +63,35 @@ public class NotificationConsentTests
         NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBe(granted);
         NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeFalse();
         NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(Lifecycle.NeverGranted, false)]
+    [InlineData(Lifecycle.Granted, true)]
+    [InlineData(Lifecycle.Withdrawn, false)]
+    [InlineData(Lifecycle.GrantedAgain, true)]
+    public void CriterionAdMail_OverTheConsentLifecycle_IsSatisfiedOnlyWhileThatConsentIsGranted(
+        Lifecycle lifecycle, bool granted)
+    {
+        var seeker = NewSeeker();
+        Apply(lifecycle, seeker.UpdateCriterionAdMailConsent, fromHour: 1);
+
+        NotificationConsent.CriterionAdMail.IsSatisfiedBy(seeker).ShouldBe(granted);
+        NotificationConsent.BackgroundMatch.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.FollowedCompany.IsSatisfiedBy(seeker).ShouldBeFalse();
+        NotificationConsent.NotificationMail.IsSatisfiedBy(seeker).ShouldBeFalse();
+    }
+
+    // #1665 (K1): granting every other consent leaves the Branschbevakning mail consent off.
+    [Fact]
+    public void CriterionAdMail_WithEveryOtherConsentGranted_IsNotSatisfied()
+    {
+        var seeker = NewSeeker();
+        seeker.UpdateNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, Later(1));
+        seeker.UpdateNotificationMailConsent(enabled: true, Later(1));
+
+        NotificationConsent.CriterionAdMail.IsSatisfiedBy(seeker).ShouldBeFalse();
     }
 
     // #2413: the e-mail consent is its own, so granting both purposes grants no e-mail, and withdrawing it

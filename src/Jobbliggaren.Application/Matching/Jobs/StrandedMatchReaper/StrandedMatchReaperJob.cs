@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper;
 
 /// <summary>
-/// TD-114 (ADR 0080 Vag 4) — scheduled reaper for stranded notification rows on BOTH rails: skill
+/// TD-114 (ADR 0080 Vag 4) — scheduled reaper for stranded notification rows: skill
 /// <see cref="UserJobAdMatch"/> rows AND (#453 audit #26) company-follow
 /// <see cref="Domain.CompanyWatches.FollowedCompanyAdHit"/> rows. The Top-direct
 /// (<c>TopMatchMailDispatcher</c>), match-digest and follow-digest (<c>DigestDispatchJob</c>) dispatch
@@ -23,6 +23,10 @@ namespace Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper;
 /// parallel job): the threshold, the <c>Queued → Failed</c> transition, the single atomic save, and the
 /// 04:45 schedule are one shared mechanism across two aggregates that carry different data (a follow hit
 /// has no grade).
+/// </para>
+/// <para>
+/// <b>The third arm (#1665)</b> does the same for a <see cref="Domain.CompanyWatches.CompanyWatchCriterionAdHit"/> that the
+/// periodic report claimed and never sent.
 /// </para>
 /// <para>
 /// <b>Strategy (senior-cto-advisor): MarkFailed, never re-send.</b> A row Queued past the
@@ -93,15 +97,16 @@ public sealed partial class StrandedMatchReaperJob(
     {
         var cutoff = clock.UtcNow.AddHours(-StrandedThresholdHours);
 
-        // Two arms, mutated on the SAME tracked context, committed by ONE atomic SaveChanges below
-        // (#453 audit #26 — the follow rail joins the match rail; see the class doc).
+        // Three arms, mutated on the SAME tracked context, committed by ONE atomic SaveChanges below
+        // (see the class doc).
         var reapedMatches = await ReapStrandedMatchesAsync(cutoff, cancellationToken);
         var reapedFollowHits = await ReapStrandedFollowHitsAsync(cutoff, cancellationToken);
+        var reapedCriterionHits = await ReapStrandedCriterionHitsAsync(cutoff, cancellationToken);
 
-        if (reapedMatches == 0 && reapedFollowHits == 0)
+        if (reapedMatches == 0 && reapedFollowHits == 0 && reapedCriterionHits == 0)
             return;
 
-        // One atomic SaveChanges across BOTH rails — in-memory guard-safe transitions, so the only
+        // One atomic SaveChanges across every arm — in-memory guard-safe transitions, so the only
         // failure is a transient batch-level DB error, fully rolled back and retried next run (every
         // row still Queued).
         await db.SaveChangesAsync(cancellationToken);
@@ -112,6 +117,8 @@ public sealed partial class StrandedMatchReaperJob(
             LogComplete(logger, reapedMatches);
         if (reapedFollowHits > 0)
             LogFollowComplete(logger, reapedFollowHits);
+        if (reapedCriterionHits > 0)
+            LogCriterionComplete(logger, reapedCriterionHits);
     }
 
     // Skill-match rail (the original TD-114 concern). Marks (does not save) stranded rows.
@@ -183,6 +190,31 @@ public sealed partial class StrandedMatchReaperJob(
         return reaped;
     }
 
+    // #1665 — Branschbevakning rail. Nothing about the watch is read or logged: the hit's id and age only.
+    private async Task<int> ReapStrandedCriterionHitsAsync(DateTimeOffset cutoff, CancellationToken ct)
+    {
+        var stranded = await db.CompanyWatchCriterionAdHits
+            .Where(h => h.NotificationStatus == CompanyWatchCriterionAdHitStatus.Queued && h.CreatedAt < cutoff)
+            .ToListAsync(ct);
+
+        LogCriterionStrandedFound(logger, stranded.Count, cutoff);
+        if (stranded.Count == 0)
+            return 0;
+
+        var reaped = 0;
+        foreach (var hit in stranded)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (hit.MarkFailed().IsFailure)
+                continue;
+
+            reaped++;
+            LogCriterionReaped(logger, hit.Id.Value, hit.CreatedAt);
+        }
+
+        return reaped;
+    }
+
     [LoggerMessage(Level = LogLevel.Information,
         Message = "StrandedMatchReaperJob: hittade {Count} matchningar köade längre än tröskeln (cutoff {Cutoff:yyyy-MM-ddTHH:mm:ssZ})")]
     private static partial void LogStrandedFound(ILogger logger, int count, DateTimeOffset cutoff);
@@ -206,4 +238,16 @@ public sealed partial class StrandedMatchReaperJob(
     [LoggerMessage(Level = LogLevel.Information,
         Message = "StrandedMatchReaperJob: klart — {Count} strandade företagsträffar markerade Failed")]
     private static partial void LogFollowComplete(ILogger logger, int count);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "StrandedMatchReaperJob: hittade {Count} branschträffar köade längre än tröskeln (cutoff {Cutoff:yyyy-MM-ddTHH:mm:ssZ})")]
+    private static partial void LogCriterionStrandedFound(ILogger logger, int count, DateTimeOffset cutoff);
+
+    [LoggerMessage(EventId = 2603, Level = LogLevel.Warning,
+        Message = "StrandedMatchReaperJob: markerar strandad branschträff {HitId} (skapad {CreatedAt:yyyy-MM-ddTHH:mm:ssZ}) som Failed")]
+    private static partial void LogCriterionReaped(ILogger logger, Guid hitId, DateTimeOffset createdAt);
+
+    [LoggerMessage(Level = LogLevel.Information,
+        Message = "StrandedMatchReaperJob: klart — {Count} strandade branschträffar markerade Failed")]
+    private static partial void LogCriterionComplete(ILogger logger, int count);
 }

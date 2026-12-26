@@ -46,12 +46,12 @@ export const CADENCE_LABEL_KEY = {
 } as const satisfies Record<DigestCadence, string>;
 
 /**
- * The saved settings the guide opens with. `followMailConsent` (row 8) decides only whether the
+ * The saved settings the guide opens with. `otherReportMail` (row 8 or row 22) decides only whether the
  * cadence hint shows, and it sits outside `NoticeSettings` so that no plan can write it.
  */
 export interface PersistedNotices {
   readonly settings: NoticeSettings;
-  readonly followMailConsent: boolean;
+  readonly otherReportMail: boolean;
 }
 
 export function persistedNoticesFromProfile(
@@ -63,6 +63,7 @@ export function persistedNoticesFromProfile(
     | "matchSummaryMailEnabled"
     | "digestCadence"
     | "followedCompanyNotificationsEnabled"
+    | "criterionAdMailConsentEnabled"
   >,
 ): PersistedNotices {
   return {
@@ -73,7 +74,7 @@ export function persistedNoticesFromProfile(
       summaryMail: profile.matchSummaryMailEnabled,
       cadence: profile.digestCadence,
     },
-    followMailConsent: profile.followedCompanyNotificationsEnabled,
+    otherReportMail: profile.followedCompanyNotificationsEnabled || profile.criterionAdMailConsentEnabled,
   };
 }
 

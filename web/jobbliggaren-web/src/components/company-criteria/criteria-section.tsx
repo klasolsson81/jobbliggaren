@@ -8,8 +8,10 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { ApiResult } from "@/lib/dto/_helpers";
 import type {
   CompanyWatchCriterion,
+  CriterionNewAdCounts,
   CriterionReference,
 } from "@/lib/dto/company-criteria";
 import { CriterionRow } from "./criterion-row";
@@ -22,6 +24,8 @@ const MAX_PER_USER = 20;
 interface CriteriaSectionProps {
   readonly items: ReadonlyArray<CompanyWatchCriterion>;
   readonly reference: CriterionReference;
+  /** "N nya" per watch (ADR 0175 D7), a read of its own beside the list. A failed read shows no pill, never a 0. */
+  readonly newAdCounts: ApiResult<CriterionNewAdCounts>;
 }
 
 /**
@@ -32,7 +36,7 @@ interface CriteriaSectionProps {
  * <p>#1703 — this level owns the two facts a single row cannot know: how many rows there are, and
  * whether any of them is refused. Both feed the advice beneath the list.</p>
  */
-export function CriteriaSection({ items, reference }: CriteriaSectionProps) {
+export function CriteriaSection({ items, reference, newAdCounts }: CriteriaSectionProps) {
   const t = useTranslations("pages.foretag.criteria");
   const [createOpen, setCreateOpen] = useState(false);
 
@@ -88,6 +92,7 @@ export function CriteriaSection({ items, reference }: CriteriaSectionProps) {
                 item={item}
                 reference={reference}
                 adviceStatedByCaller={adviceStatedByCaller}
+                newAdCounts={newAdCounts}
               />
             ))}
           </ul>

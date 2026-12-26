@@ -77,6 +77,7 @@ function read(consents: { matching: boolean; mail: boolean }): MatchSetupData {
       matchSummaryMailEnabled: true,
       digestCadence: "Weekly",
       followedCompanyNotificationsEnabled: false,
+      criterionAdMailConsentEnabled: false,
     }),
     resumeStep: 0,
   };

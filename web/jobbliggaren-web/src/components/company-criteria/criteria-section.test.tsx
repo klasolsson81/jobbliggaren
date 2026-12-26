@@ -1,11 +1,25 @@
 import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { CriteriaSection } from "./criteria-section";
+import { CriteriaSection as Section } from "./criteria-section";
 import svPages from "../../../messages/sv/pages.json";
+import type { ApiResult } from "@/lib/dto/_helpers";
 import type {
   CompanyWatchCriterion,
+  CriterionNewAdCounts,
   CriterionReference,
 } from "@/lib/dto/company-criteria";
+
+/** The section with the new-ad counts unread, unless a test states them. */
+function CriteriaSection({
+  newAdCounts = { kind: "error" },
+  ...props
+}: {
+  items: ReadonlyArray<CompanyWatchCriterion>;
+  reference: CriterionReference;
+  newAdCounts?: ApiResult<CriterionNewAdCounts>;
+}) {
+  return <Section {...props} newAdCounts={newAdCounts} />;
+}
 
 // #1703 — the catalogue's FIRST tests. Before this delta nothing pinned `/foretag/branschbevakningar`
 // at all (`senior-cto-advisor` M-3, 2026-09-08): no `criteria-section.test.tsx`, no
@@ -316,5 +330,29 @@ describe("CriteriaSection", () => {
     const nodes = [...(body?.querySelectorAll(".jp-criterion-breadth, .jp-matchline") ?? [])];
     expect(nodes.length).toBeGreaterThan(1);
     expect(nodes[0]?.className).toContain("jp-criterion-breadth");
+  });
+
+  // #1665: the periodic report links here without an id, so the row says which watch holds the new ads.
+  it("raden visar antalet nya annonser och länkar till dem", () => {
+    const newAdCounts: ApiResult<CriterionNewAdCounts> = {
+      kind: "ok",
+      data: { items: [{ criterionId: criterion().id, newAds: 3 }] },
+    };
+    render(<CriteriaSection items={[criterion()]} reference={REFERENCE} newAdCounts={newAdCounts} />);
+
+    const pill = screen.getByRole("link", { name: "3 nya annonser i branschbevakningen Utveckling i Göteborg" });
+    expect(pill).toHaveTextContent("3 nya");
+    expect(pill).toHaveAttribute("href", `/foretag/branschbevakningar/${criterion().id}/nya`);
+  });
+
+  it.each<[string, ApiResult<CriterionNewAdCounts>]>([
+    ["noll nya", { kind: "ok", data: { items: [{ criterionId: criterion().id, newAds: 0 }] } }],
+    ["ett antal som inte går att räkna", { kind: "ok", data: { items: [{ criterionId: criterion().id, newAds: null }] } }],
+    ["en misslyckad läsning", { kind: "error" }],
+  ])("raden visar ingen siffra för %s", (_state, newAdCounts) => {
+    render(<CriteriaSection items={[criterion()]} reference={REFERENCE} newAdCounts={newAdCounts} />);
+
+    expect(screen.getByRole("heading", { level: 2 })).toBeInTheDocument();
+    expect(document.querySelector(".jp-ov-card__pill")).toBeNull();
   });
 });

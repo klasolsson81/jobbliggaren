@@ -515,3 +515,6 @@ Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct
 - **"Nothing signed changes … The texts of rows 7 and 8 … do not change (V47)."** Row 7's text is **narrowed to matching only** and names no mail; row 8's text is unchanged; the e-mail consent has a text of its own (ADR 0203 D8, ADR 0144 rows 7, 14 and 21). Row 7 still renders on Matchning as D12 says, whatever any other control says.
 - **"No policy text … no `CurrentPrivacyPolicyVersion` bump (V48)."** That held for #2402. #2413 changes the policy's §6 and §10, and the version and the displayed date become the merge date (ADR 0203 D8).
 - **The mails** still link to `/mina-sidor/notiser`, and the bell's switches are still not on this page.
+
+**2026-12-24 (#1665):** the third bullet above, on row 8, is replaced by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md)'s Amendment 2026-12-24. While the e-mail consent is off, row 8 is no switch and has no
+status line: if it is on, it is one line with its own button "Stäng av".

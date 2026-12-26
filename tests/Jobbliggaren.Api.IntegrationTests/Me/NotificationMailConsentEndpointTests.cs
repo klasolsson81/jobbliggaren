@@ -31,6 +31,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     private const string ConsentPath = "/api/v1/me/notification-mail-consent";
     private const string MatchConsentPath = "/api/v1/me/background-match-notification-consent";
     private const string FollowConsentPath = "/api/v1/me/followed-company-notification-consent";
+    private const string CriterionConsentPath = "/api/v1/me/criterion-ad-mail-consent";
     private const string TopMatchMailPath = "/api/v1/me/top-match-mail";
     private const string SummaryMailPath = "/api/v1/me/match-summary-mail";
     private const string CadencePath = "/api/v1/me/digest-cadence";
@@ -227,6 +228,7 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
     [Theory]
     [InlineData(MatchConsentPath)]
     [InlineData(FollowConsentPath)]
+    [InlineData(CriterionConsentPath)]
     [InlineData(TopMatchMailPath)]
     [InlineData(SummaryMailPath)]
     public async Task PUT_on_another_control_in_either_direction_leaves_the_consent_triple_alone(string path)
@@ -267,10 +269,10 @@ public class NotificationMailConsentEndpointTests(ApiFactory factory)
 
     // ── T8: the consent bucket's wiring ─────────────────────────────────────────────────────────
 
-    private static readonly string[] ConsentRoutes = [MatchConsentPath, FollowConsentPath, ConsentPath];
+    private static readonly string[] ConsentRoutes = [MatchConsentPath, FollowConsentPath, ConsentPath, CriterionConsentPath];
 
     [Fact]
-    public void Exactly_the_three_consent_routes_carry_the_consent_bucket()
+    public void Exactly_the_four_consent_routes_carry_the_consent_bucket()
     {
         var onConsentWrite = Endpoints()
             .Where(endpoint => endpoint.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName

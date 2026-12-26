@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
@@ -501,7 +502,7 @@ internal static class PreambleResidue
         if (ContactPatterns.TryLabelledValue(candidate, lexicon.LocationLabels, out _))
             return true;
 
-        var (remainder, spanConsumed) = StripContactSpans(candidate, keepsPhoneNumbers);
+        var (remainder, spanConsumed) = StripContactSpans(candidate, keepsDates: true, keepsPhoneNumbers);
 
         // No contact span in this fragment ⇒ it is not contact material, whatever it is. KEEP it
         // (the bound bias: dropping is the bug, keeping is at worst a question the user answers).
@@ -535,12 +536,15 @@ internal static class PreambleResidue
 
     /// <summary>
     /// Removes the contact SHAPES (e-mail, phone-shaped run, postal code + city) from a fragment,
-    /// reporting whether any actually matched. The phone arm re-applies
-    /// <see cref="ContactPatterns.IsPhoneShaped"/> so the residue subtracts exactly what the
-    /// segmenter calls a phone — pattern and guard travel together, or the recogniser is forked
-    /// inside the very act of sharing it.
+    /// reporting whether any actually matched.
+    ///
+    /// <para>The phone arm takes every phone-shaped run (<see cref="ContactPatterns.IsPhoneShaped"/>). That is more than
+    /// <see cref="PhoneNumberReader"/> reads as the phone number (#2556): a personnummer and the end of an address go
+    /// here too. Two kinds of run can stay in the text: dates, and, when the CV got no phone number, a run that could have
+    /// been one. A date of birth still counts as a contact detail for everyone who asks what kind of line it is.</para>
     /// </summary>
-    internal static (string Remainder, bool Consumed) StripContactSpans(string fragment, bool keepsPhoneNumbers = false)
+    internal static (string Remainder, bool Consumed) StripContactSpans(
+        string fragment, bool keepsDates = false, bool keepsPhoneNumbers = false)
     {
         var consumed = false;
 
@@ -553,19 +557,26 @@ internal static class PreambleResidue
         // An item is kept or taken out whole, so a personnummer in it goes before a number that could stay.
         var withoutEmail = remainder;
         var keepsNumber = keepsPhoneNumbers && PersonnummerScanner.ScanWithGaps(withoutEmail).Count == 0;
+        MatchCollection? dates = null;
+        var next = 0;
         remainder = ContactPatterns.Phone().Replace(withoutEmail, match =>
         {
             if (!ContactPatterns.IsPhoneShaped(match.Value))
                 return match.Value;
 
-            var areDates = PhoneNumberReader.AreDates(withoutEmail, match.Index, match.Length);
-            if (keepsNumber && !areDates && PhoneNumberReader.FirstOnALine(match.Value) is not null)
+            // Both lists are in order, so the dates of the line are looked for once and walked beside the numbers.
+            dates ??= PhoneNumberReader.DatesIn(withoutEmail);
+            while (next < dates.Count && dates[next].Index + dates[next].Length <= match.Index)
+                next++;
+
+            var areDates = next < dates.Count && dates[next].Index < match.Index + match.Length;
+            if (keepsNumber && !areDates && PhoneNumberReader.IsNumber(match.Value))
                 return match.Value;
 
-            // The line still counts as contact material, but a period is not the phone number (#2556), so
-            // its digits stand in no other field and are kept here.
+            // The line still counts as contact material, but the dates in it are not the phone number (#2556), so
+            // they are kept here.
             consumed = true;
-            return areDates ? match.Value : " ";
+            return areDates && keepsDates ? match.Value : " ";
         });
 
         remainder = ContactPatterns.PostalCodeCity().Replace(remainder, _ =>

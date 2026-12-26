@@ -216,7 +216,7 @@ internal static partial class ProfileLinkReader
 
         var endsInACaption = above.IsCaption
             || (above.Items[^1] is { Links.Count: 0, Words: [[.., ':'] caption] } && IsCaption(caption));
-        return MayGoOn().IsMatch(above.Text) || (!endsInACaption && !IsWhole(above.Items[first..]));
+        return MayGoOn(above.Text, 0, above.Text.Length) || (!endsInACaption && !IsWhole(above.Items[first..]));
     }
 
     private static bool EndsInAWholeLink(Line line) =>
@@ -245,7 +245,7 @@ internal static partial class ProfileLinkReader
         if (InlineSeparators.GlueGlyphs.Contains(text[0]))
             return text.Length > 1 && !char.IsWhiteSpace(text[1]);
 
-        // After a slash any word may be the next part of the path, but not after a person's page.
+        // After a slash any word may be the next part of the path, but not after a LinkedIn page of a person.
         var link = lines[index].Items[^1].Links[^1];
         return !char.IsUpper(text[0]) || (link.Text.EndsWith('/') && !IsUnderAPathForPeople(link.Address));
     }
@@ -359,8 +359,8 @@ internal static partial class ProfileLinkReader
     /// <param name="Text">The link word for word, its label included.</param>
     /// <param name="Address">What it points at, for the comparison with the links already read.</param>
     /// <param name="Start">Where it starts in the item.</param>
-    /// <param name="SaysWhereItBegins">It has a label (a word for a site only with a colon), or it is a person's page
-    /// under a path of its own ("linkedin.com/in/testa"), so it is not the second half of something.</param>
+    /// <param name="SaysWhereItBegins">It has a label (a word for a site only with a colon), or it is a LinkedIn page of
+    /// a person ("linkedin.com/in/testa"), so it is not the second half of something.</param>
     private readonly record struct Link(string Text, string Address, int Start, bool SaysWhereItBegins);
 
     private static List<Item> Items(string line)
@@ -388,8 +388,8 @@ internal static partial class ProfileLinkReader
         for (var i = 0; i < words.Count; i++)
         {
             if (!TryLink(text, words, ref i, out var link)
-                || MayGoOn().IsMatch(text[from..link.Start])
-                || (EndsInDigits().IsMatch(link.Text) && BeginsInDigits().IsMatch(text[(link.Start + link.Text.Length)..])))
+                || MayGoOn(text, from, link.Start)
+                || (EndsInDigits().IsMatch(link.Text) && GoesOnInDigits(text, link.Start + link.Text.Length)))
             {
                 continue;
             }
@@ -401,6 +401,25 @@ internal static partial class ProfileLinkReader
 
         others.Add(text[from..]);
         return new Item(text, glue, links, [.. others.Where(HoldsText).Select(InlineSeparators.TrimGlue)]);
+    }
+
+    // Whether what stands between the two places ends in "web-" or "blogg.".
+    private static bool MayGoOn(string text, int from, int end)
+    {
+        while (end > from && char.IsWhiteSpace(text[end - 1]))
+            end--;
+
+        return end - from >= 2 && text[end - 1] is '-' or '_' or '=' or '.' && char.IsLetterOrDigit(text[end - 2]);
+    }
+
+    // "www.example.se/070 000 00 00": a space, and then a digit.
+    private static bool GoesOnInDigits(string text, int start)
+    {
+        var next = start;
+        while (next < text.Length && char.IsWhiteSpace(text[next]))
+            next++;
+
+        return next > start && next < text.Length && char.IsDigit(text[next]);
     }
 
     // The items that stay, with the separators that stood between them. Where an item went, the separator
@@ -485,7 +504,7 @@ internal static partial class ProfileLinkReader
         var start = words[first].Index;
         return TryMake(
             item[start..(words[end].Index + words[end].Length)], isAddress ? target : $"{label}:{target}", start,
-            saysWhereItBegins: isService || colon >= 0, out link);
+            saysWhereItBegins: isService || colon >= 0 || (isAddress && IsUnderAPathForPeople(target)), out link);
     }
 
     private static bool TryMake(string text, string address, int start, bool saysWhereItBegins, out Link link)
@@ -577,13 +596,6 @@ internal static partial class ProfileLinkReader
     // "www.example.se/070 000 00 00": a phone number written with spaces after an address and a slash.
     [GeneratedRegex(@"/[+0]\d*$", RegexOptions.CultureInvariant)]
     private static partial Regex EndsInDigits();
-
-    [GeneratedRegex(@"^\s+\d", RegexOptions.CultureInvariant)]
-    private static partial Regex BeginsInDigits();
-
-    // A text that ends in "web-" or "blogg.".
-    [GeneratedRegex(@"[\p{L}\p{Nd}][\-_=.]\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex MayGoOn();
 
     // "Testa.Testsson@" and "Testatestsson.Wordpre" are written like a name or a place, and are neither.
     [GeneratedRegex(@"@|\.[\p{L}\p{Nd}]", RegexOptions.CultureInvariant)]

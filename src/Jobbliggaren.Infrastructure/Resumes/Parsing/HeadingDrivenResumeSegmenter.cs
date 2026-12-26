@@ -66,7 +66,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var email = FirstEmail(rawText);
         var phone = PhoneNumberReader.First(
             string.Join('\n', lines),
-            headings.Count > 0 ? preamble.Concat(ContactBlockLines(blocks)) : FirstLinesAndThoseAround(lines, email));
+            headings.Count > 0 ? [.. preamble, "", .. ContactBlockLines(blocks)] : FirstLinesAndThoseAround(lines, email));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -310,26 +310,65 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     }
 
     // In a CV without a known heading the preamble is the whole document. Its contact part is then the first lines
-    // that stand together, and those that stand together with the first e-mail address.
-    private static IEnumerable<string> FirstLinesAndThoseAround(string[] lines, string? email)
+    // that stand together, those that stand together with the first e-mail address, and the groups of lines next to
+    // these that hold contact details and nothing else.
+    private IEnumerable<string> FirstLinesAndThoseAround(string[] lines, string? email)
     {
-        var first = LinesTogether(lines, Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line)));
-        return email is null
-            ? first
-            : first.Concat(LinesTogether(
-                lines, Array.FindIndex(lines, line => line.Contains(email, StringComparison.Ordinal))));
-    }
+        var residue = PreambleResidue.Subtract(lines, _lexicon, _places);
+        var isContact = residue
+            .Select(line => line.Consumed && string.IsNullOrWhiteSpace(line.Before) && string.IsNullOrWhiteSpace(line.After)).ToArray();
 
-    private static IEnumerable<string> LinesTogether(string[] lines, int index)
-    {
-        if (index < 0)
-            return [];
+        foreach (var line in LinesAround(Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line))))
+            yield return line;
 
-        var start = index;
-        while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]))
-            start--;
+        // The end of one group and the start of another are not two lines below each other.
+        yield return string.Empty;
 
-        return lines.Skip(start).TakeWhile(line => !string.IsNullOrWhiteSpace(line));
+        if (email is null)
+            yield break;
+
+        foreach (var line in LinesAround(Array.FindIndex(lines, line => line.Contains(email, StringComparison.Ordinal))))
+            yield return line;
+
+        string[] LinesAround(int index)
+        {
+            if (index < 0)
+                return [];
+
+            var (start, end) = (EndOfGroup(index, -1), EndOfGroup(index, 1));
+            while (NextGroup(start, -1) is { } above)
+                start = above;
+            while (NextGroup(end, 1) is { } below)
+                end = below;
+
+            return lines[start..(end + 1)];
+        }
+
+        int EndOfGroup(int index, int step)
+        {
+            while (IsText(index + step))
+                index += step;
+
+            return index;
+        }
+
+        // The far end of the next group of lines, when all of them are contact details.
+        int? NextGroup(int index, int step)
+        {
+            do
+            {
+                index += step;
+            }
+            while (index >= 0 && index < lines.Length && !IsText(index));
+
+            if (!IsText(index))
+                return null;
+
+            var end = EndOfGroup(index, step);
+            return isContact[Math.Min(index, end)..(Math.Max(index, end) + 1)].All(isIt => isIt) ? end : null;
+        }
+
+        bool IsText(int index) => index >= 0 && index < lines.Length && !string.IsNullOrWhiteSpace(lines[index]);
     }
 
     // ── Field extraction ────────────────────────────────────────────────

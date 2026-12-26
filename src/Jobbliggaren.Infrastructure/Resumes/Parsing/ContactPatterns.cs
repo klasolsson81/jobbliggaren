@@ -12,7 +12,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// #844's preamble residue needs to SUBTRACT exactly what those two RECOGNISE. A third copy would be
 /// a forked form rule — the 8b.4b Blocker B1 defect class (a recognition rule with two homes that
 /// disagree), reproduced one layer down. Sharing makes divergence impossible: the residue's precision
-/// is, by construction, identical to the extractors' precision — including their blind spots.</para>
+/// is, by construction, identical to the extractors' precision — including their blind spots.
+/// The phone number is the exception (#2556): <see cref="PhoneNumberReader"/> refuses some of what <see cref="Phone"/>
+/// finds, and <see cref="PreambleResidue"/> says what it does with that.</para>
 ///
 /// <para><b>A pattern travels with its guard.</b> <see cref="IsPhoneShaped"/> and the length cap in
 /// <see cref="TryLabelledValue"/> are part of the RECOGNISER, not decoration around it. Sharing only

@@ -50,20 +50,22 @@ And within these:
   of their own ("linkedin.com/company/…"), is no link.
 - Never a link: anything with "@", any scheme but http and https, a character that cannot be seen, and a value with a
   personnummer (section 5).
-- Never an address glued to a phone number, to an address with "http" or "www", or to a page at a listed service:
-  "www.example.se/070-0000000", "070-000 00 00-www.example.se", "www.example.se/https://example.org". Any other word glued on
-  with a slash cannot be told from a part of the address (Consequences).
+- Never an address glued to an address with "http" or "www", or, with a slash or a hyphen between them, to a page at a listed
+  service: "www.example.se/https://example.org". Never one glued to a phone number that stands alone between two slashes, or
+  that is written with spaces after its first group: "www.example.se/070-0000000", "www.example.se/070 000 00 00". Any other
+  word glued on with a slash cannot be told from a part of the address (Consequences).
 - **Never half an address, and never the end of a sentence.** A cut can leave any letters, so no list of marks finds it. The
   question is whether the line next to the address is whole in itself:
   - An address that opens its line is read only when the line above is empty or only a caption, or ends in a caption with a
     colon, a name, whole contact details or a whole link. Items that a comma holds together are judged as one, so a line that
-    ends in "Undersköterska, Göteborg" does not end in a place. Contact details are whole when a bar, a dot or a comma sets them
-    apart, with at most one label each. An e-mail address is whole when nothing follows it and its ending is listed.
+    ends in "Undersköterska, Göteborg" does not end in a place. Contact details are whole when nothing but separators, spaces and
+    at most one label is left beside them. An e-mail address is whole when nothing follows it and its ending is listed.
   - "linkedin.com/in/…", a link with a label and a colon, and a service's name in front of an address say themselves where they
     begin. They are read below any line.
-  - An address that ends its line is left when the line below opens with a small letter, a digit that is no contact detail, or a
-    mark with no space after it. After a slash it is left above any other word too, unless it is a person's page
-    ("linkedin.com/in/testa-testsson/"), which is whole as it stands.
+  - An address that ends its line is left when the line below opens with a small letter, a digit, or a mark, unless that line
+    opens with a contact detail, a caption with a colon or a link, or with a list mark and a space ("- "). After a
+    slash it is left above any other word too, unless it is a LinkedIn page of a person ("linkedin.com/in/testa-testsson/"),
+    which is whole as it stands.
   - When it cannot be told, the link is left.
 
 The words, the services and the top domains are a versioned data file, `profile-links.v1.json`.
@@ -145,7 +147,9 @@ place, so a link alone does not pass it.
     a title or any other text that is not whole contact details. The user's own contact row can be such a text: two details with
     a label each and only spaces between them, a slash between them, an icon in front, or the name beside the e-mail address.
   - A link with a line of small letters or a number below it, which may be its second half, and an address that ends in a slash
-    above any word that is no contact detail ("Telefon" without a colon). A person's page is read there.
+    above any word that is no contact detail ("Telefon" without a colon). A LinkedIn page of a person is read there.
+  - The links on a row that ends in a caption with a colon ("… | GitHub:"): the row counts as prose. And a link after a contact
+    detail with a hyphen glued to it ("testa@example.se- linkedin.com/in/testa").
   - An address with an ending that is not listed, such as a short link ("https://lnkd.in/…"), or, without "http" and "www", one
     of the longer list ("Portfolio: testatestsson.vercel.app").
   - An address with a bracket or a full stop right after it. A note in brackets of its own is read past when it is
@@ -158,6 +162,9 @@ place, so a link alone does not pass it.
   - "GitHub: open-source", which is written as a user name is.
   - Any page at a service that keeps a person's page right under its host: "github.com/orgs/exempelbolaget".
   - A word or a bare address written right after an address and a slash becomes part of the address: "www.example.se/Göteborg".
+    So does the first part of some phone numbers ("www.example.se/+46-70 000 00 00", "www.example.se/070 - 012 34 56"), and a
+    page at a listed service that is glued on in another way ("github.com/testa/se.linkedin.com/in/…", or two addresses with
+    nothing between them).
   - Half an address, when the cut happens to leave a listed ending or stands right below something whole: "testa.me" over
     "dicin.se" for "testa.medicin.se". The same goes for a user name cut right before a capital letter ("github.com/Testa" over
     "Testsson"), and for an address cut after its slash when the next line is a word the import knows as a heading ("projekt").

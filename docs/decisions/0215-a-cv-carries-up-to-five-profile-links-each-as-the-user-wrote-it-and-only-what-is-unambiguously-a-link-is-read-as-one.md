@@ -44,13 +44,22 @@ And within these:
 
 - A **user name** has only the letters a to z, digits, hyphens and underscores, starts with a letter, and holds a digit, an
   underscore, or a hyphen between small letters. "LinkedIn: bifogad" and "GitHub: CI-server" are words.
-- An address without "http" or "www" has to end in one of eight listed top domains.
+- An address has to end in a listed top domain: one of eight, or, with "http" or "www" in front of it, one of a longer list.
+  A listed service is exempt ("behance.net/testa").
 - An address that stops before the name ("linkedin.com/in/"), and another page of a service that keeps its people under a path
   of their own ("linkedin.com/company/…"), is no link.
 - Never a link: anything with "@", any scheme but http and https, a character that cannot be seen, and a value with a
   personnummer (section 5).
-- **Never half an address.** The line above says whether the first word of a line is the second half of something, and the line
-  below whether the last word goes on there. When it cannot be told, the link is left as text.
+- Never two things glued together: "www.example.se/https://example.org", "070-000 00 00-www.example.se",
+  "www.example.se/070-0000000".
+- **Never half an address, and never the end of a sentence.** A cut can leave any letters, so no list of marks finds it. The
+  question is whether the line next to the address is whole in itself:
+  - An address that opens its line is read only when the line above is empty or ends in a caption, a name, whole contact details
+    or a whole link. An e-mail address is whole when nothing follows it and its ending is listed. A link with a label, and
+    "linkedin.com/in/…", say themselves where they begin and are read below any line.
+  - An address that ends its line is left when the line below opens with a small letter, a digit that is no contact detail, or a
+    mark, and, after a slash, with any other word too.
+  - When it cannot be told, the link is left.
 
 The words, the services and the top domains are a versioned data file, `profile-links.v1.json`.
 
@@ -76,8 +85,9 @@ The first version took the link out of the line first and read the rest afterwar
 then got another answer: the end of the contact block moved, so prose above it was dropped; a town next to the link reached no
 field; two numbers with a link between them became one. The order is now the opposite:
 
-- The name, the place, the end of the contact block and the dropped text are decided on the lines as they were written, exactly
-  as without the reader. The one exception is a phone number that is the digits of a link: the next number is taken.
+- The name, the phone number, the place, the end of the contact block and the dropped text are decided on the lines as they were
+  written, exactly as without the reader. A phone number that is wrong without the reader is wrong with it: in
+  "linkedin.com/in/testa-0701740605 | testa@example.com" the import takes the digits of the link, as it did before.
 - Afterwards an item that is nothing but a stored link leaves the unsorted text. An item with other words in it stays whole, so
   such a link stands both among the links and in the text.
 - No link is read on a line with an item written as prose, and items set apart by a comma are read only when every one of them
@@ -85,8 +95,9 @@ field; two numbers with a link between them became one. The order is now the opp
 - The sixth link stays in the text, and so does a second spelling of an address that is already stored.
 - A line longer than 2,000 characters is left alone. It is no contact line, and reading it would cost the square of its length.
 
-This is measured, not only argued: `ProfileLinkChangesNothingElseTests` builds contact parts in every order, with every
-separator, and compares each parse with the same parse without the reader. No word may be lost and no field may change.
+This is measured, not only argued: `ProfileLinkChangesNothingElseTests` builds contact parts of two, three and five items, in many
+orders and with fifteen separators, and compares each parse with the same parse without the reader. No word may be lost and no
+other field may change.
 
 The price is what the cut could have gained. "412 58 Göteborg linkedin.com/in/testa" gives no place, as before. The town is in the
 unsorted text.
@@ -96,7 +107,7 @@ unsorted text.
 - The reader and the guard on every write ask the same question, `ProfileLinkScan`, so they cannot disagree. It reads the link as
   written and decoded until nothing changes, and takes the groups of digits with anything but a letter between them: a date
   written with hyphens, underscores, slashes, full stops or spaces, with or without another number beside it.
-- The check is wide on purpose. In the reader a refusal loses nothing: the link stays as text, as it did before. The scan of
+- The check is wide on purpose. In the reader a refusal loses nothing: the import treats the link as it did before. The scan of
   running text is narrower, because dates and phone numbers there have the same shape, so a form that only this check knows is
   then kept and shown as text, as it was before there was a field.
 - The number and the length of the links are settled by the commands' validators, before the guard reads them.
@@ -122,14 +133,26 @@ place, so a link alone does not pass it.
   detail, dropped and counted.
 - **Known and accepted, left unread:**
   - An address behind a word (a hyperlink on "LinkedIn"). Only text that is seen is read.
-  - A user name that can be a word: no digit, hyphen or underscore, or a hyphen and a capital letter.
-  - A link with other text between it and the own line, such as a title or a summary, and a link in the same item as a name.
+  - A user name that can be a word: no digit, hyphen or underscore, or a hyphen and a capital letter. A user name without a
+    colon ("LinkedIn testa-testsson"), or below a line that only says "LinkedIn".
+  - A link with other text between it and the own line, such as a title, a summary, "Göteborg, Sverige" or a second e-mail
+    address of the user's own, and a link in the same item as a name.
+  - An address without a label right below a title or any other text that is no contact detail.
   - A link with a line of small letters or a number below it, which may be its second half.
+  - An address with an ending that is not listed, such as a short link ("https://lnkd.in/…"), or, without "http" and "www", one
+    of the longer list ("Portfolio: testatestsson.vercel.app").
+  - An address with a bracket or a full stop right after it. A note in brackets of its own is read past: LinkedIn's PDF writes
+    "www.linkedin.com/in/testa (LinkedIn)".
 - **Known and accepted, read although it may not be the user's link:**
   - An employer's site beside the contact details.
+  - The addresses right under a line that only says "PORTFOLIO", "LÄNKAR", "WEBB" or "GITHUB". Such a line names a contact
+    detail as often as it opens a list of works, so a web designer's client sites are read as links.
   - A product written like an address on the own line or alone on a line joined to it: "Socket.io", "Monday.com".
   - "GitHub: open-source", which is written as a user name is.
   - Any page at a service that keeps a person's page right under its host: "github.com/orgs/exempelbolaget".
+  - A word written right after an address and a slash becomes part of the address: "www.example.se/Göteborg".
+  - Half an address, when the cut happens to leave a listed ending or stands right below something whole: "testa.me" over
+    "dicin.se" for "testa.medicin.se".
   - A referee's link, when the referee's e-mail address is the only one in the CV and stands under a contact heading. The import
     takes that address as the CV's own, as it did before, and the link follows it.
 

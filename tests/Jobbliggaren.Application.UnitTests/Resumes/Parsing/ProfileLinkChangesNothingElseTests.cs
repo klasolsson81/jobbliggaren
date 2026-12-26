@@ -30,8 +30,8 @@ public partial class ProfileLinkChangesNothingElseTests
         faults.GroupBy(result => result.Fault)
             .Select(kind => $"{kind.Count()} × {kind.Key}: {string.Join(" ¦ ", kind.Take(3).Select(result => result.Cv.ReplaceLineEndings("⏎")))}")
             .ShouldBeEmpty();
-        results.Count.ShouldBeGreaterThan(200_000);
-        results.Sum(result => result.Links).ShouldBeGreaterThan(100_000); // the check is not empty
+        results.Count.ShouldBeGreaterThan(299_000);
+        results.Sum(result => result.Links).ShouldBeGreaterThan(133_000); // just under the count, so a layout that stops being read shows
     }
 
     private static string? Fault(ParsedResumeContent before, ParsedResumeContent after)
@@ -41,26 +41,13 @@ public partial class ProfileLinkChangesNothingElseTests
             return "no link";
 
         if (after.Contact.FullName != before.Contact.FullName || after.Contact.Email != before.Contact.Email
-            || after.Contact.Location != before.Contact.Location)
+            || after.Contact.Phone != before.Contact.Phone || after.Contact.Location != before.Contact.Location)
         {
-            return "name, e-mail or place";
+            return "name, e-mail, phone or place";
         }
 
-        // The one change: a phone number that was a copy of the digits in a link. The digits stand in the link.
-        var phone = before.Contact.Phone;
-        if (after.Contact.Phone != phone)
-        {
-            if (phone is null || !links.Any(link => link.Contains(phone, StringComparison.Ordinal))
-                || after.Contact.Phone is not (null or "070-000 00 00"))
-            {
-                return "phone";
-            }
-
-            phone = null;
-        }
-
-        var words = Words([after.Preamble, after.Contact.Phone, .. links]);
-        foreach (var (word, count) in Words([before.Preamble, phone]))
+        var words = Words([after.Preamble, .. links]);
+        foreach (var (word, count) in Words([before.Preamble]))
         {
             if (words.GetValueOrDefault(word) < count)
                 return "a word is lost";

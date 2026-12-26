@@ -4,13 +4,12 @@ using Jobbliggaren.Domain.Privacy;
 namespace Jobbliggaren.Domain.Resumes;
 
 /// <summary>
-/// The one check for a personnummer in a profile link (#2356, ADR 0215). The reader that takes a link
-/// out of a CV and the guard on every write both ask here, so neither can let through what the other
-/// refuses.
+/// The one check for a personnummer in a profile link (#2356, ADR 0215). The import's reader and the
+/// guard on every write both ask here, so neither can let through what the other refuses.
 ///
 /// <para>It is wider than the scan of running text on purpose. An address writes a date with any mark
 /// between the parts, sets other numbers beside it, and hides a mark behind an escape, or an escape of an
-/// escape. Refusing a link that held no personnummer costs little: the import leaves it as text.</para>
+/// escape. Refusing a link that held no personnummer costs little: the import treats it as text.</para>
 /// </summary>
 public static class ProfileLinkScan
 {
@@ -20,7 +19,7 @@ public static class ProfileLinkScan
     /// <summary>
     /// The link as written, and percent-decoded again and again until nothing changes. Each round makes it
     /// shorter, so a link within <see cref="PersonalInfo.MaxLinkLength"/> always comes to its end. A longer
-    /// one is never saved, and is decoded once: its length is the sender's choice.
+    /// one is refused before anyone asks; should one come here anyway, it is decoded once.
     /// </summary>
     public static IEnumerable<string> Readings(string link)
     {

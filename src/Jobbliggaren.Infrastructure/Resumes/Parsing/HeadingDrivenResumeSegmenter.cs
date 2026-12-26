@@ -66,19 +66,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var email = FirstEmail(rawText);
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
-        // field and no line changes because a link was read. The one exception is a phone number that is
-        // the digits of a link: the next one is taken, with a separator where the link stood.
+        // other field and no line changes because a link was read.
         var links = !ReadsProfileLinks ? ProfileLinkReader.Reading.None(preamble.Count) : ProfileLinkReader.Read(
             preamble,
             [.. segments.Where(s => s.Kind == ParsedSectionKind.Contact).Select(s => s.BodyLines.Select(l => l.Text).ToList())],
             headings.Count > 0, email, _lexicon, _places);
         var phone = FirstPhone(rawText);
-        if (phone is not null && links.Links.Any(link => link.Contains(phone, StringComparison.Ordinal)))
-        {
-            // Line by line: the pattern runs over a line break, into a postal code below.
-            phone = links.Links.Aggregate(rawText, (text, link) => text.Replace(link, "|", StringComparison.Ordinal))
-                .Split('\n').Select(FirstPhone).FirstOrDefault(found => found is not null);
-        }
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //

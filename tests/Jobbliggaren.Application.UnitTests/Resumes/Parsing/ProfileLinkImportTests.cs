@@ -109,13 +109,29 @@ public class ProfileLinkImportTests
         content.Contact.Location.ShouldBe("Göteborg");
     }
 
-    [Fact]
-    public void TheDigitsOfAnAddress_AreNoPhoneNumber()
+    // The phone number is read as if there were no links, also when it is wrong: here it is the digits of the link.
+    [Theory]
+    [InlineData("08-465 004 05")]
+    [InlineData("Personnummer: 010101-0101")]
+    public void TheDigitsOfALink_AreStillThePhoneNumber(string below)
     {
-        var content = Parse("linkedin.com/in/testa-0701740605 | testa@example.com\n08-465 004 05");
+        var content = Parse($"linkedin.com/in/testa-0701740605 | testa@example.com\n{below}");
 
         content.Contact.Links.ShouldBe(["linkedin.com/in/testa-0701740605"]);
-        content.Contact.Phone.ShouldBe("08-465 004 05");
+        content.Contact.Phone.ShouldBe("0701740605");
+    }
+
+    // A number written right after an address and a slash is the user's number, and the two are no link.
+    [Theory]
+    [InlineData("testa@example.se\nwww.example.se/070-0000000", "070-0000000")]
+    [InlineData("testa@example.se | linkedin.com/in/testa-testsson/0700000000", "0700000000")]
+    [InlineData("testa@example.se\n070-0000000-www.example.se", "070-0000000")]
+    public void ANumberGluedToAnAddress_IsThePhoneNumber_AndNoLinkIsRead(string top, string phone)
+    {
+        var contact = Parse(top).Contact;
+
+        contact.Phone.ShouldBe(phone);
+        contact.Links.ShouldBeEmpty();
     }
 
     [Fact]
@@ -156,14 +172,23 @@ public class ProfileLinkImportTests
     [InlineData("Kontakt\ntesta@example.se\n070-000 00 00\n\nVERKTYG\nNode.js\nSocket.io\nMonday.com\nDraw.io")]
     // The second half of an address that was broken over two lines.
     [InlineData("Kontakt\ntesta.testsson@exempel-\nbolaget.se\n070-000 00 00")]
-    [InlineData("Kontakt\ntesta.testsson@\ngmail.com\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta.testsson@\nexample.com\n070-000 00 00")]
     [InlineData("Testa Testsson\ntesta.testsson@exem\npel.se\n070-000 00 00")]
     [InlineData("Testa Testsson\nwww.testatests\nson.se\n070-000 00 00")]
     [InlineData("Kontakt\ntesta@example.se\n070-000 00 00\nhttps://testa-\ntestsson.se")]
+    [InlineData("Kontakt\ntesta.testsson@student.exempel-\nskolan.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta.testsson@student.exempelsko\nlan.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta.testsson@student.exempel- skolan.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta@example.se\nhttps://testatestsson.wordpre\nss.com\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta@example.se\nhttps://www.testatestssonfot\nografi.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntestatestssonfoto.wordpre\nss.com\ntesta@example.se\n070-000 00 00")]
+    // An address at the end of a sentence, above the contact row.
+    [InlineData("Testa Testsson\nJag bygger webbplatser åt föreningar, till exempel\nwww.exempelforeningen.se\ntesta@example.se | 070-000 00 00")]
     // The first half.
     [InlineData("Kontakt\ntesta@example.se\nlinkedin.com/in/testa\n-testsson-12345")]
     [InlineData("testa@example.se | 070-000 00 00 | www.example.se/\narbeten/bokning | Provstad")]
     [InlineData("testa@example.se | www.example.se/\nPortfolio/Testa")]
+    [InlineData("Kontakt\ntesta@example.se\nhttps://testatestsson.wixsite.com/\nportfolio\n070-000 00 00")]
     [InlineData("testa@example.se | linkedin.com/in/testa-test\nsson-12345 | Provstad")]
     [InlineData("testa@example.se | https://example.se/811218\n-9876")]
     public void NothingIsRead_AndNothingMoves(string top)
@@ -222,6 +247,8 @@ public class ProfileLinkImportTests
     [InlineData("testa@example.se\nMonday.com", "Monday.com")]
     [InlineData("testa@example.se\ngithub.com/orgs/exempelbolaget", "github.com/orgs/exempelbolaget")]
     [InlineData("testa@example.se | www.exempelbolaget.se", "www.exempelbolaget.se")]
+    [InlineData("testa@example.se\n\nPORTFOLIO\nwww.exempelbutiken.se", "www.exempelbutiken.se")]
+    [InlineData("testa@example.se | www.example.se/Göteborg", "www.example.se/Göteborg")]
     public void WhatIsReadAlthoughItMayNotBeTheUsersLink(string top, string link) =>
         Parse(top).Contact.Links.ShouldBe([link]);
 
@@ -240,5 +267,9 @@ public class ProfileLinkImportTests
     [Theory]
     [InlineData("Testa Testsson\ngithub.com/testa\nLegitimerad undersköterska\ntesta@example.se")]
     [InlineData("Testa Testsson github.com/testa\ntesta@example.se")]
+    [InlineData("testa@example.se\nGöteborg, Sverige\ngithub.com/testa")]
+    [InlineData("testa@example.se\ntesta@example.org\ngithub.com/testa")]
+    [InlineData("testa@example.se | LinkedIn testa-testsson")]
+    [InlineData("testa@example.se | Portfolio: testatestsson.vercel.app")]
     public void WhatIsLeftAlthoughItIsTheUsersLink(string top) => Parse(top).Contact.Links.ShouldBeEmpty();
 }

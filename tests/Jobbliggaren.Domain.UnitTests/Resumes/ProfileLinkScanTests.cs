@@ -4,7 +4,7 @@ using Shouldly;
 
 namespace Jobbliggaren.Domain.UnitTests.Resumes;
 
-/// <summary>#2356: the one check for a personnummer in a link. The numbers are invented.</summary>
+/// <summary>#2356: the one check for a personnummer in a link. The personnummer is the published test number.</summary>
 public class ProfileLinkScanTests
 {
     [Fact]
@@ -38,7 +38,7 @@ public class ProfileLinkScanTests
         ProfileLinkScan.FindPersonnummer(link).Count.ShouldBe(1);
     }
 
-    // The write guard sees a link before anything has checked its length.
+    // A safety net. The reader and the validators refuse a longer link before they ask.
     [Fact]
     public void ALinkOverTheLimit_IsDecodedOnce()
     {

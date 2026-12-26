@@ -2,7 +2,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
 /// #2356: contact parts built from every pair and three of what a contact part holds, in every order and
-/// with every separator, in five places: on one row, on two, with a row of prose above, under a contact
+/// with each separator below, in five places: on one row, on two, with a row of prose above, under a contact
 /// heading, and in a CV without a heading. Every value is invented.
 /// </summary>
 internal static class ProfileLinkLayouts
@@ -19,7 +19,8 @@ internal static class ProfileLinkLayouts
         "412 58 Göteborg", "Åkersberga", "1990", "E-post:", "Exempelgatan 1",
     ];
 
-    private static readonly string[] Separators = [" | ", " · ", ", ", " - ", " – ", " — ", "/", " / ", " ", "\t", "\n", "\n\n"];
+    private static readonly string[] Separators =
+        [" | ", "|", " · ", " • ", ", ", "; ", " - ", " – ", " — ", "/", " / ", " ", "\t", "\n", "\n\n"];
 
     private const string Job = "Undersköterska, Exempel AB\n2021 - 2024";
 
@@ -44,8 +45,13 @@ internal static class ProfileLinkLayouts
     private static IEnumerable<string[]> Rows()
     {
         string[] all = [.. Links, .. Others];
+        string[] full = ["Testa Testsson", "070-000 00 00", "testa@example.se", "Åkersberga"];
         foreach (var link in Links)
         {
+            // A full contact row, with the link in each place.
+            for (var place = 0; place <= full.Length; place++)
+                yield return [.. full[..place], link, .. full[place..]];
+
             foreach (var other in all.Where(item => item != link))
             {
                 yield return [link, other];

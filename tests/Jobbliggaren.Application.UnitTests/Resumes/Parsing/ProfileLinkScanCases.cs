@@ -1,6 +1,6 @@
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
-/// <summary>#2356: links with one invented personnummer, for the reader and the write guard alike.</summary>
+/// <summary>#2356: links with the published test number 811218-9876, for the reader and the write guard alike.</summary>
 public static class ProfileLinkScanCases
 {
     public static TheoryData<string> WithAPersonnummer() =>
@@ -26,5 +26,6 @@ public static class ProfileLinkScanCases
         "https://example.com/8112%31%38-9876",
         "https://example.com/811218%E2%80%8B-9876",
         "https://example.com/811278-9873",
+        "https://example.com/\uFF18\uFF11\uFF11\uFF12\uFF11\uFF18-\uFF19\uFF18\uFF17\uFF16", // full-width digits
     ];
 }

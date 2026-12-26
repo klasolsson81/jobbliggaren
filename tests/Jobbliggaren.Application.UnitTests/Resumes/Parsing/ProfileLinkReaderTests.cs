@@ -42,6 +42,10 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com · www.example.se · 070-174 06 05", "www.example.se",
         "testa@example.com · 070-174 06 05")]
     [InlineData("testa@example.com | example.se", "example.se", "testa@example.com")]
+    [InlineData("testa@example.com | https://testatestsson.vercel.app", "https://testatestsson.vercel.app", "testa@example.com")]
+    // What LinkedIn's own PDF writes. The note keeps the item in the text.
+    [InlineData("testa@example.com | www.linkedin.com/in/testatestsson (LinkedIn)", "www.linkedin.com/in/testatestsson",
+        "testa@example.com | www.linkedin.com/in/testatestsson (LinkedIn)")]
     [InlineData("testa@example.com | LinkedIn profil: linkedin.com/in/testa", "LinkedIn profil: linkedin.com/in/testa",
         "testa@example.com")]
     [InlineData("testa@example.com | GitHub profile: testa-t", "GitHub profile: testa-t", "testa@example.com")]
@@ -88,6 +92,8 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com | Webb: HTML")]
     [InlineData("testa@example.com | Portfolio: bifogad")]
     [InlineData("testa@example.com | Portfolio: test-arbeten")]
+    [InlineData("testa@example.com | GitHub test-driven")]
+    [InlineData("testa@example.com | Webb: asp.net")]
     [InlineData("testa@example.com | LinkedIn: bifogad")]
     [InlineData("testa@example.com | LinkedIn: Testa Testsson")]
     [InlineData("testa@example.com | GitHub: 2021-2024")]
@@ -104,6 +110,7 @@ public class ProfileLinkReaderTests
     [InlineData("Mejla testa@example.com, se www.example.se, eller ring 070-174 06 05")]
     [InlineData("Portfolio: se testa@example.com för exempel på mitt arbete.")]
     [InlineData("Läs mer på github.com/testa")]
+    [InlineData("testa@example.com | Se mina projekt; www.example.se; för fler exempel")]
     [InlineData("Testare med vana av webb. | testa@example.com | github.com/testa")]
     [InlineData("testa@example.com | Exempel Konsult www.example.se")]
     // An e-mail address, a technology, another page of a service, another scheme.
@@ -125,6 +132,20 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com | linkedin.com/in/testa/https://github.com/testa")]
     [InlineData("testa@example.com | linkedin.com/in/testa/www.example.se")]
     [InlineData("testa@example.com | www.example.se/linkedin.com/in/testa")]
+    // Something else is glued on, in front or behind.
+    [InlineData("testa@example.com | 070-000 00 00-www.example.se")]
+    [InlineData("testa@example.com | 070-0000000-www.example.se")]
+    [InlineData("testa@example.com | 070-000 00 00-linkedin.com/in/testa-testsson")]
+    [InlineData("testa@example.com | 070-000 00 00-example.se")]
+    [InlineData("testa@example.com | www.example.se/070-0000000")]
+    [InlineData("testa@example.com | linkedin.com/in/testa-testsson/0700000000")]
+    [InlineData("testa@example.com | www.example.se/+46700000000/")]
+    // An address cut in its host, or an e-mail address, with its second half beside it.
+    [InlineData("testa@example.com | https://testatestsson.wordpre ss.com")]
+    [InlineData("testa@example.com | https://www.testatestssonfot ografi.se")]
+    [InlineData("testa@example.com | testatestssonfoto.wordpre ss.com")]
+    [InlineData("testa@example.com | testa.testsson@student.exempel- skolan.se")]
+    [InlineData("testa@example.com | testa.testsson@student.exempelsko lan.se")]
     // No line of the CV's own beside it.
     [InlineData("www.example.se")]
     [InlineData("linkedin.com/in/testa-testsson")]
@@ -164,14 +185,14 @@ public class ProfileLinkReaderTests
         var reading = Read(
         [
             "example.net/a", "Testare i ett team", "LinkedIn: testa-testsson", "Testa Testsson", "www.example.se", "", Mail,
-            "Åkersberga | github.com/testa", "Telefon", "070-174 06 05", "example.org", "Testare", "example.com",
+            "Ort: Åkersberga", "Åkersberga | github.com/testa", "Telefon", "070-174 06 05", "example.org", "Testare", "example.com",
         ]);
 
         reading.Links.ShouldBe(["LinkedIn: testa-testsson", "www.example.se", "github.com/testa", "example.org"]);
         reading.Rest.ShouldBe(
         [
             "example.net/a", "Testare i ett team", "", "Testa Testsson", "", "", Mail,
-            "Åkersberga", "Telefon", "070-174 06 05", "", "Testare", "example.com",
+            "Ort: Åkersberga", "Åkersberga", "Telefon", "070-174 06 05", "", "Testare", "example.com",
         ]);
     }
 
@@ -231,6 +252,10 @@ public class ProfileLinkReaderTests
     [InlineData("070-174 06 05", true)]
     [InlineData(Mail, true)]
     [InlineData("tel: 070-174 06 05", true)]
+    [InlineData("telefon:", true)]
+    [InlineData("telefon", false)]
+    [InlineData("Telefon", true)]
+    [InlineData("(LinkedIn)", true)]
     [InlineData("github.com/testa", true)]
     [InlineData("- Truckkort", true)]
     [InlineData("• truckkort", true)]
@@ -247,6 +272,9 @@ public class ProfileLinkReaderTests
     [Theory]
     [InlineData("Portfolio/Testa", false)]
     [InlineData("Bokning", false)]
+    [InlineData("portfolio", false)]
+    [InlineData("Portfolio", false)]
+    [InlineData("Telefon:", true)]
     [InlineData("070-174 06 05", true)]
     [InlineData("Åkersberga", true)]
     [InlineData("github.com/testa", true)]
@@ -254,20 +282,74 @@ public class ProfileLinkReaderTests
     public void ALinkThatEndsItsLineInASlash_IsRead_OnlyAboveContactText(string below, bool isRead) =>
         Read([$"{Mail} | www.example.se/", below]).Links.Contains("www.example.se/").ShouldBe(isRead);
 
-    // The line above says whether the first word is the second half of something.
+    // An address that opens its line may be the second half of something, or the end of a sentence. It is read only
+    // below a line that is whole in itself.
     [Theory]
     [InlineData("testa.testsson@", false)]
     [InlineData("testa.testsson@  ", false)]
     [InlineData("testa.testsson@exem", false)]
+    [InlineData("testa.testsson@student.exempel-", false)]
+    [InlineData("testa.testsson@student.exempel.", false)]
+    [InlineData("testa.testsson@student.exempelsko", false)]
     [InlineData("https://testa-", false)]
+    [InlineData("https://testatestsson.wordpre", false)]
+    [InlineData("https://www.testatestssonfot", false)]
+    [InlineData("testatestssonfoto", false)]
+    [InlineData("E-post Testa.Testsson@", false)]
+    [InlineData("E-post Testa.Testsson@Student.Exempel-", false)]
+    [InlineData("Hemsida Testatestsson.Wordpre", false)]
+    [InlineData("Hemsida Testatestssonfoto", false)]
+    [InlineData("web-", false)]
+    [InlineData("blogg.", false)]
+    [InlineData("Ort: www.testa.exempel", false)]
+    [InlineData("testatestssonfoto.wordpre", false)]
+    [InlineData("exempel-", false)]
+    [InlineData("exempel_", false)]
+    [InlineData("testa.exempel.", false)]
     [InlineData("Webb: www.testa", false)]
     [InlineData("linkedin.com/in/", false)]
     [InlineData("www.testa.", false)]
+    [InlineData("Jag bygger webbplatser åt föreningar, till exempel", false)]
+    [InlineData("Undersköterska", false)]
+    [InlineData("", true)]
+    [InlineData("Testa Testsson", true)]
     [InlineData("https://www.linkedin.com/in/testa/", true)]
     [InlineData("LinkedIn:", true)]
     [InlineData("testa@example.org", true)]
-    public void ALinkThatMayHaveBegunOnTheLineAbove_IsLeft(string above, bool isRead) =>
-        Read([above, "example.se | " + Mail]).Links.Contains("example.se").ShouldBe(isRead);
+    [InlineData("testa@example.pl", true)]
+    [InlineData("E-post: TESTA@EXAMPLE.SE", true)]
+    [InlineData("070-174 06 05 | Åkersberga", true)]
+    public void AnAddressThatOpensItsLine_IsRead_OnlyBelowAWholeLine(string above, bool isRead)
+    {
+        foreach (var address in new[] { "example.se", "www.example.se", "https://example.se", "github.com/testa" })
+            Read([above, $"{address} | {Mail}"]).Links.Contains(address).ShouldBe(isRead, address);
+    }
+
+    // Only the link beside the doubtful line is left.
+    [Fact]
+    public void TheOtherLinksOnTheLine_AreRead()
+    {
+        var reading = Read(["Undersköterska", $"example.se | github.com/testa | {Mail} | example.org | www.example.se/", "arbeten"]);
+
+        reading.Links.ShouldBe(["github.com/testa", "example.org"]);
+        reading.Rest[1].ShouldBe($"example.se | {Mail} | www.example.se/");
+    }
+
+    // The cut left a listed ending, so the two halves are two whole addresses as far as anyone can tell.
+    [Fact]
+    public void ACutThatLeavesAListedEnding_IsNotSeen() =>
+        Read([Mail, "https://testa.me", "dicin.se"]).Links.ShouldBe(["https://testa.me", "dicin.se"]);
+
+    // A label, and LinkedIn's address to a person, say themselves where they begin.
+    [Theory]
+    [InlineData("Undersköterska")]
+    [InlineData("https://testatestsson.wordpre")]
+    [InlineData("Jag bygger webbplatser åt föreningar, till exempel")]
+    public void ALinkThatSaysWhereItBegins_IsRead_BelowAnyLine(string above)
+    {
+        foreach (var link in new[] { "Webb: example.se", "GitHub: testa-t", "GitHub github.com/testa", "www.linkedin.com/in/testa" })
+            Read([above, $"{link} | {Mail}"]).Links.ShouldBe([link], link);
+    }
 
     // ── Five, and each once ─────────────────────────────────────────────────────────────────────────
 
@@ -344,9 +426,10 @@ public class ProfileLinkReaderTests
         words.Version.ShouldBe(1);
         words.ServiceLabels.Overlaps(words.SiteLabels).ShouldBeFalse();
         words.Captions.Overlaps(words.SiteLabels.Union(words.ServiceLabels)).ShouldBeFalse();
-        string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.Captions,
+        string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.TopDomainsAfterWww, .. words.Captions,
             .. words.Addresses.Select(a => a.Host + a.Path)];
         all.ShouldAllBe(word => word.Trim() == word && !word.Any(char.IsUpper) && !word.Contains(':'));
         words.TopDomains.ShouldNotContain("net"); // ASP.NET
+        words.TopDomains.Overlaps(words.TopDomainsAfterWww).ShouldBeFalse();
     }
 }

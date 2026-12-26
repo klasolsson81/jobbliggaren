@@ -1427,15 +1427,15 @@ public class PreambleResidueTests
         profile.Evidence.ShouldContain("text dropped from 1 line(s) as contact-block material");
     }
 
-    // #2353 (senior-cto-advisor D10). Accepted and known: no field holds a profile link, so nothing
-    // recognises one. Since the tätort is a recognised place, a link written before it on the contact
-    // rail sits inside the contact block and is dropped with the counted drop, never silently.
+    // #2356: a link the reader does not take ("testatestsson" can be a word) stays where the import puts any
+    // other text. Before the rail's place that is inside the contact block, so it is dropped with the count.
     [Fact]
-    public void Segment_ProfileLinkBeforeTheRailsPlace_IsDroppedAndCounted()
+    public void Segment_AnUnreadProfileLinkBeforeTheRailsPlace_IsDroppedAndCounted()
     {
         const string cv =
             """
-            Testa Testsson | 070-000 00 00 | testa@example.com | LinkedIn: testa-testsson | Åkersberga
+            Testa Testsson
+            070-000 00 00 | testa@example.com | LinkedIn: testatestsson | Åkersberga
 
             Experience
             QA Engineer — Exempelbolaget AB
@@ -1445,29 +1445,31 @@ public class PreambleResidueTests
         var result = _sut.Segment(cv);
         var profile = result.Confidence.Sections.First(s => s.Kind == ParsedSectionKind.Profile);
 
+        result.Content.Contact.Links.ShouldBeEmpty();
         result.Content.Contact.Location.ShouldBe("Åkersberga");
-        (result.Content.Preamble ?? string.Empty).ShouldNotContain("LinkedIn");
-        profile.Evidence.ShouldContain("text dropped from 1 line(s) as contact-block material");
+        result.Content.Preamble.ShouldBeNull();
+        profile.Evidence.ShouldContain("text dropped from 2 line(s) as contact-block material");
     }
 
-    // A link written after the rail's last recognised fragment has left the contact block, so it is
-    // carried verbatim for the user to see.
+    // A link that is read is stored, so it is no dropped text.
     [Fact]
-    public void Segment_ProfileLinkAfterTheRailsLastRecognisedFragment_StaysInTheCarrier()
+    public void Segment_AReadProfileLinkBeforeTheRailsPlace_IsNotCountedAsDropped()
     {
         const string cv =
             """
-            Testa Testsson | 070-000 00 00 | testa@example.com | Åkersberga | LinkedIn: testa-testsson
+            Testa Testsson
+            070-000 00 00 | testa@example.com | LinkedIn: testa-testsson | Åkersberga
 
             Experience
             QA Engineer — Exempelbolaget AB
             2021 – 2024
             """;
 
-        var content = _sut.Segment(cv).Content;
+        var result = _sut.Segment(cv);
+        var profile = result.Confidence.Sections.First(s => s.Kind == ParsedSectionKind.Profile);
 
-        content.Contact.Location.ShouldBe("Åkersberga");
-        content.Preamble.ShouldBe("LinkedIn: testa-testsson");
+        result.Content.Contact.Links.ShouldBe(["LinkedIn: testa-testsson"]);
+        profile.Evidence.ShouldContain("text dropped from 1 line(s) as contact-block material");
     }
 
     // ── #2347 (senior-cto-advisor 2026-11-29, R2 and C-3): the case rule and the stacked name ────────

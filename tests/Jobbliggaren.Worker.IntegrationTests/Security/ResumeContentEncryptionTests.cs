@@ -134,7 +134,7 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
     private static ResumeContent RichContent(string fullNameMarker) =>
         new(
             new PersonalInfo(
-                fullNameMarker, "anna@example.com", "070-1234567", "Stockholm"),
+                fullNameMarker, "anna@example.com", "070-1234567", "Stockholm", [LinkAtRestMarker]),
             experiences:
             [
                 new Experience(
@@ -269,7 +269,8 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
     /// </summary>
     private static void ShouldDeepEqual(ResumeContent actual, ResumeContent expected)
     {
-        actual.PersonalInfo.ShouldBe(expected.PersonalInfo); // record value-equality (inga collections)
+        actual.PersonalInfo.Links.ShouldBe(expected.PersonalInfo.Links);
+        (actual.PersonalInfo with { Links = [] }).ShouldBe(expected.PersonalInfo with { Links = [] });
         actual.Summary.ShouldBe(expected.Summary);
 
         actual.Experiences.Count.ShouldBe(expected.Experiences.Count);
@@ -414,6 +415,7 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
             readDb, $"SELECT resume_versions::text FROM resume_versions WHERE id = '{versionId.Value}'", ct);
         versionRow.ShouldNotBeNull();
         versionRow.ShouldNotContain(PreambleAtRestMarker, Case.Sensitive);
+        versionRow.ShouldNotContain(LinkAtRestMarker, Case.Sensitive);
 
         // The sentinel is the control that content_enc really is ciphertext rather than an
         // empty column the sweep would pass over.
@@ -432,11 +434,15 @@ public class ResumeContentEncryptionTests(WorkerTestFixture fixture)
             readDb, $"SELECT resumes::text FROM resumes WHERE id = '{resumeId.Value}'", ct);
         rootRow.ShouldNotBeNull();
         rootRow.ShouldNotContain(PreambleAtRestMarker, Case.Sensitive);
+        rootRow.ShouldNotContain(LinkAtRestMarker, Case.Sensitive);
     }
 
     /// <summary>A marker inside the preamble that appears nowhere else in the fixture, so its
     /// presence in any raw column is unambiguous evidence of a plaintext copy.</summary>
     private const string PreambleAtRestMarker = "PREAMBEL-KLARTEXT-4471";
+
+    // #2356: the same for the profile link.
+    private const string LinkAtRestMarker = "LinkedIn: lank-klartext-5582";
 
     // ── 1b. Round-trip deep equality — Fas 4b AppCopy superset (#651, ADR 0095) ──────────
     // The superset fields (languages incl. Native + NotStated, a skill group, a dynamic section)

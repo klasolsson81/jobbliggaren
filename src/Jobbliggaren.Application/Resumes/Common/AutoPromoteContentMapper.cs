@@ -94,7 +94,7 @@ internal static class AutoPromoteContentMapper
         // SkillGroups: the parse has no grouping concept — an empty overlay, never an
         // invented one.
         return new ResumeContentDto(
-            new PersonalInfoDto(FullName: null, contact.Email, contact.Phone, contact.Location),
+            new PersonalInfoDto(FullName: null, contact.Email, contact.Phone, contact.Location, contact.Links),
             experiences,
             educations,
             skills,

@@ -210,9 +210,8 @@ internal static class OpenXmlCvRenderer
             }
 
             Line(m.PersonName);
-            Line(m.Email);
-            Line(m.Phone);
-            Line(m.City);
+            foreach (var line in m.ContactLines)
+                Line(line);
             Blank();
 
             Line(m.Headings.Profile);

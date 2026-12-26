@@ -7,7 +7,8 @@ namespace Jobbliggaren.Application.Common.Abstractions;
 /// </summary>
 public sealed record PeriodicReportEmail(
     MatchReportContent? Matches,
-    FollowedCompanyReportContent? FollowedCompanies)
+    FollowedCompanyReportContent? FollowedCompanies,
+    CriterionReportContent? CriterionAds)
 {
     /// <summary>The most ads one section lists. The rest are a number and a link.</summary>
     public const int MaxItemsPerSection = 10;
@@ -32,14 +33,31 @@ public sealed record PeriodicReportCount(int Total, int Limit)
         new(total, pageIsCrowded ? PeriodicReportEmail.MaxItemsPerSection : pageLimit);
 }
 
-/// <summary>The recipient's new Strong matches, newest first.</summary>
-public sealed record MatchReportContent(IReadOnlyList<PeriodicReportAdItem> Items, PeriodicReportCount Count);
+/// <summary>The recipient's new Strong matches, newest first, and how many Good and Top ones they got besides.</summary>
+public sealed record MatchReportContent(
+    IReadOnlyList<PeriodicReportAdItem> Items, PeriodicReportCount Count, OtherMatchCounts? Others = null);
+
+/// <summary>
+/// How many Good and Top matches the recipient got since their last report. Numbers only: neither is ever listed here,
+/// and neither causes a report. At least one of them is above zero. <paramref name="Limit"/> is how many of them the
+/// matches page can show; above it the mail says "fler än" the limit for the two together.
+/// </summary>
+public sealed record OtherMatchCounts(int Good, int Top, int Limit)
+{
+    public bool IsAboveLimit => Good + Top > Limit;
+}
 
 /// <summary>New ads from the companies the recipient follows, newest first.</summary>
 public sealed record FollowedCompanyReportContent(
     IReadOnlyList<PeriodicReportAdItem> Items,
     PeriodicReportCount Count,
     FollowedCompanyFilterSummary? FilterSummary = null);
+
+/// <summary>
+/// New ads from the recipient's Branschbevakningar, newest first (ADR 0211 D6). An allow-list: title, employer name and
+/// count. Never a grade, an organisation number, or a watch's name, id or codes.
+/// </summary>
+public sealed record CriterionReportContent(IReadOnlyList<PeriodicReportAdItem> Items, PeriodicReportCount Count);
 
 /// <summary>
 /// That the followed companies' section may be narrowed by the recipient's own filters, so the mail can say so.

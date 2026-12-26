@@ -174,7 +174,7 @@ function renderModal(
           summaryMail: true,
           cadence: "Weekly",
         },
-        followMailConsent: false,
+        otherReportMail: false,
       }}
       onLeave={vi.fn()}
       {...overrides}

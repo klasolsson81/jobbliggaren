@@ -18,9 +18,21 @@ public enum CvExtractionStatus
     /// <c>ParseFallbackReason.ExtractionFailed</c>.</summary>
     Empty,
 
-    /// <summary>The file costs more to read, or holds more text (#2465), than the reader allows, so none of it is returned (#2538).
+    /// <summary>The file holds more text (#2465) than the reader allows, so none of it is returned (#2538).
     /// The import refuses the file.</summary>
     TooDemanding,
+
+    /// <summary>The reader reached its deadline (#2584). It says little about the file: the same one may be read
+    /// at the next try. The import refuses it.</summary>
+    TimedOut,
+
+    /// <summary>The reader ended while it read, before the deadline and without an answer: most often its heap
+    /// limit. The import refuses the file.</summary>
+    ReaderStopped,
+
+    /// <summary>A PDF with more pages than the reader allows, so none of it is returned (#2538). The import refuses
+    /// the file.</summary>
+    TooManyPages,
 }
 
 /// <summary>

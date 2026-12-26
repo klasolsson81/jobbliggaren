@@ -12,6 +12,7 @@ import {
 } from "@/components/occupation-search/occupation-search-results";
 import { useFacetCounts, type FacetCountsFilterState } from "@/lib/hooks/use-facet-counts";
 import { useOccupationSearch } from "@/lib/hooks/use-occupation-search";
+import type { Choice } from "@/lib/job-ads/tokenize";
 import { JobbFilterPopover, toggle, type PopoverGroup } from "./jobb-filter-popover";
 
 interface JobbYrkePopoverProps {
@@ -19,18 +20,23 @@ interface JobbYrkePopoverProps {
   readonly groups: ReadonlyArray<PopoverGroup>;
   /** The selected occupation-group ids: the URL's `occupationGroup` axis. */
   readonly selected: ReadonlyArray<string>;
-  /** Live commit of the next group-id list, as the browse rows make it. */
-  readonly onChange: (next: string[]) => void;
+  /** Live commit of the next group-id list, as the browse rows make it, and what was clicked (#2579). */
+  readonly onChange: (next: string[], choice?: Choice) => void;
   /** Facet counts by group id, for the browse items and the search's Group rows. */
   readonly counts: Record<string, number> | null;
   /** The selected occupation-name ids: the URL's `occupationName` axis (#2199). */
   readonly selectedNames: ReadonlyArray<string>;
-  /** Live commit of the next occupation-name list. */
-  readonly onNamesChange: (next: string[]) => void;
+  /** Live commit of the next occupation-name list, and the name clicked. */
+  readonly onNamesChange: (next: string[], choice?: string) => void;
   /** Clears groups and names in one commit. */
   readonly onClearAll: () => void;
   /** The other dimensions' state, which the occupation-name counts are taken under. */
   readonly facetFilter: FacetCountsFilterState;
+  /**
+   * #2579 — false while a word from the search field is counted. It can be the beginning of an occupation name, which its
+   * tick would then take instead, and those names are not known before the search in here answers.
+   */
+  readonly countNames: boolean;
   readonly footer: React.ReactNode;
   readonly onClose: () => void;
   readonly triggerRef: React.RefObject<HTMLButtonElement | null>;
@@ -57,6 +63,7 @@ export function JobbYrkePopover({
   onNamesChange,
   onClearAll,
   facetFilter,
+  countNames,
   footer,
   onClose,
   triggerRef,
@@ -73,6 +80,7 @@ export function JobbYrkePopover({
     "OccupationName",
     { ...facetFilter, occupationGroup: [], occupationName: [] },
     open && sawNames,
+    countNames,
   );
 
   return (
@@ -113,12 +121,14 @@ export function JobbYrkePopover({
               <OccupationSearchResults
                 result={box.kind === "rows" ? box.result : null}
                 selected={selected}
-                onToggle={(groupConceptId) => toggle(selected, groupConceptId, onChange)}
+                onToggle={(groupConceptId, label) =>
+                  toggle(selected, groupConceptId, (next) => onChange(next, label))
+                }
                 counts={counts}
                 nameSelection={{
                   selected: selectedNames,
-                  onToggle: (occupationNameConceptId) =>
-                    toggle(selectedNames, occupationNameConceptId, onNamesChange),
+                  onToggle: (occupationNameConceptId, label) =>
+                    toggle(selectedNames, occupationNameConceptId, (next) => onNamesChange(next, label)),
                   counts: nameCounts,
                   wordHint: t("heroFilters.yrkeNameHint"),
                   groupHint: t("heroFilters.yrkeGroupNameHint"),

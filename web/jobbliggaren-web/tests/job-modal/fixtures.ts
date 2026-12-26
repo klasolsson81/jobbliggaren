@@ -70,6 +70,7 @@ export function profile(occupationStated: boolean) {
     digestCadence: "Weekly",
     followedCompanyNotificationsEnabled: false,
     notificationMailConsentEnabled: true,
+    criterionAdMailConsentEnabled: false,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,

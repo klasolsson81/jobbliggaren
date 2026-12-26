@@ -1,12 +1,20 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ChevronDown } from "lucide-react";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import type { TaxonomyTree } from "@/lib/dto/taxonomy";
-import { normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
-import { NO_PARENTS, pruneCoveredParked, withTaxonomyParents, type ConceptParents } from "@/lib/job-ads/chip-models";
+import { jobbViewChoices, normalizeParked, type JobbUrlState } from "@/lib/job-ads/search-params";
+import {
+  NO_PARENTS,
+  pruneCoveredParked,
+  taxonomyNames,
+  withTaxonomyParents,
+  type ConceptParents,
+} from "@/lib/job-ads/chip-models";
+import { sameUrlState, type Choice } from "@/lib/job-ads/tokenize";
+import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
 import { JobbKlass2Panel } from "./jobb-klass2-panel";
 import {
   applyMunicipalityChange,
@@ -15,6 +23,7 @@ import {
   clearRegionColumn,
   type OrtSelection,
 } from "@/lib/job-ads/ort-selection";
+import { PORTALED_LAYER_SELECTOR } from "@/lib/hooks/use-dismissable";
 import { useFacetCounts } from "@/lib/hooks/use-facet-counts";
 import { useTotalCount } from "@/lib/job-ads/total-count-store";
 import {
@@ -68,9 +77,10 @@ export function JobbHeroFilters({
   parents: readParents = NO_PARENTS,
 }: JobbHeroFiltersProps) {
   const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
-  const { state: selection, navigate } = useJobbNavigation();
+  const { state: selection, navigate, withTyping } = useJobbNavigation();
   const t = useTranslations("jobads.ui");
   const tDimension = useTranslations("jobads.dimensions");
+  const tEnum = useTranslations("jobads.enums");
   // Separate namespaces, since next-intl types `t()` against each namespace's keys.
   const tGrade = useTranslations("jobads.ui.gradeFilter");
   const tStatus = useTranslations("jobads.ui.statusFilter");
@@ -88,6 +98,23 @@ export function JobbHeroFilters({
   const yrkeBtnRef = useRef<HTMLButtonElement>(null);
   const filterBtnRef = useRef<HTMLButtonElement>(null);
   const matchBtnRef = useRef<HTMLButtonElement>(null);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  // An open menu closes when the focus goes anywhere outside this row and what the row has opened. A menu without a field
+  // of its own leaves the focus on its pill, and Shift+Tab goes from there back to the search field, whose text the numbers
+  // in the menu were counted with (#2579). An element around the row does not count: a press on plain text in the menu
+  // gives the focus to the page's <main>.
+  useEffect(() => {
+    if (openPop === null) return;
+    const onFocusIn = ({ target }: FocusEvent) => {
+      const row = rowRef.current;
+      if (!row || !(target instanceof Element) || row.contains(target) || target.contains(row)) return;
+      if (target.closest(PORTALED_LAYER_SELECTOR)) return;
+      setOpenPop(null);
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, [openPop]);
 
   // The taxonomy in popover form: regions with their municipalities, and occupation
   // fields with their SSYK level-4 occupation groups.
@@ -126,9 +153,39 @@ export function JobbHeroFilters({
       );
     return map;
   }, [taxonomy]);
+  const names = useMemo(() => taxonomyNames(taxonomy), [taxonomy]);
+
+  // #2579 — what the numbers in the open menu count: the search with what is unfinished in the search field, which the
+  // next choice searches too. Read once, as the menu opens. `exact` is false when the word is the beginning of a name in
+  // the menu ("göte"): no one count is then right for every row, and the numbers are left out.
+  const [typing, setTyping] = useState<{ from: JobbUrlState; search: JobbUrlState; exact: boolean } | null>(null);
+  // Another search since then is counted as it is. The reading is dropped, so that Forward does not bring the word back.
+  const reading = typing !== null && sameUrlState(typing.from, selection) ? typing : null;
+  if (reading !== typing) setTyping(reading);
+  const counting = reading ?? { search: selection, exact: true };
+  const counted = counting.search;
+
+  function togglePop(pop: NonNullable<OpenPop>) {
+    if (openPop === pop) {
+      setOpenPop(null);
+      return;
+    }
+    const countedRows = {
+      ort: regionGroups.flatMap((g) => [g.label, ...g.items.map((i) => i.label)]),
+      yrke: occupationFieldGroups.flatMap((g) => g.items.map((i) => i.label)),
+      filter: [...(taxonomy?.employmentTypes ?? []), ...(taxonomy?.worktimeExtents ?? [])].map((o) =>
+        codedTaxonomyName(tEnum, o.conceptId, o.label),
+      ),
+      match: [],
+    }[pop];
+    setTyping({ from: selection, ...withTyping(selection, countedRows) });
+    setOpenPop(pop);
+  }
 
   // A filter change is never saved as a recent search (ADR 0060).
-  function commit(proposed: JobbUrlState) {
+  function commit(proposed: JobbUrlState, choice?: Choice) {
+    // Otherwise a tick and an untick would bring the word back into the counts.
+    setTyping(null);
     // #2366 — set-aside values as the URL writer will write them, so the next click carries the
     // same ones. A set-aside value an active wider value covers is dropped, as every writer does.
     navigate(
@@ -141,39 +198,44 @@ export function JobbHeroFilters({
         ),
       },
       "push",
+      undefined,
+      choice,
     );
   }
 
-  function changeOccupationGroup(next: string[]) {
-    commit({ ...selection, occupationGroup: next });
+  function changeOccupationGroup(next: string[], choice?: Choice) {
+    commit({ ...selection, occupationGroup: next }, choice);
   }
-  function changeOccupationName(next: string[]) {
-    commit({ ...selection, occupationName: next });
+  function changeOccupationName(next: string[], choice?: string) {
+    commit({ ...selection, occupationName: next }, choice);
   }
   // One commit for both lists: a second one in the same event would still read the old `selection`.
   function clearYrke() {
     commit({ ...selection, occupationGroup: [], occupationName: [] });
   }
-  function commitOrt(next: OrtSelection) {
-    commit({
-      ...selection,
-      region: [...next.region],
-      municipality: [...next.municipality],
-    });
+  function commitOrt(next: OrtSelection, choice?: string) {
+    commit(
+      {
+        ...selection,
+        region: [...next.region],
+        municipality: [...next.municipality],
+      },
+      choice,
+    );
   }
   // Remote work has no region-to-municipality hierarchy to normalise, so it bypasses
   // ort-selection.ts.
   function toggleRemote() {
-    commit({ ...selection, remote: !selection.remote });
+    commit({ ...selection, remote: !selection.remote }, tDimension("distans"));
   }
   function toggleJunior() {
-    commit({ ...selection, junior: !selection.junior });
+    commit({ ...selection, junior: !selection.junior }, t("klass2.junior"));
   }
-  function changeEmploymentType(next: string[]) {
-    commit({ ...selection, employmentType: next });
+  function changeEmploymentType(next: string[], choice?: string) {
+    commit({ ...selection, employmentType: next }, choice);
   }
-  function changeWorktimeExtent(next: string[]) {
-    commit({ ...selection, worktimeExtent: next });
+  function changeWorktimeExtent(next: string[], choice?: Choice) {
+    commit({ ...selection, worktimeExtent: next }, choice);
   }
   // Required by the popover's onChange contract. With two axes, item clicks go
   // through toggleMunicipality below, so this path is not reached today.
@@ -196,6 +258,7 @@ export function JobbHeroFilters({
         regionConceptId,
         municipalityIdsOfRegion.get(regionConceptId) ?? [],
       ),
+      names.get(municipalityConceptId),
     );
   }
   function toggleRegion(regionConceptId: string) {
@@ -205,6 +268,7 @@ export function JobbHeroFilters({
         regionConceptId,
         municipalityIdsOfRegion.get(regionConceptId) ?? [],
       ),
+      names.get(regionConceptId),
     );
   }
   function clearOrtColumn(regionConceptId: string) {
@@ -279,38 +343,44 @@ export function JobbHeroFilters({
   // (for place, the whole place dimension).
   // Remote work matters for the occupation and panel counts: without it, a search
   // with only remote work selected would count the whole corpus.
+  // The view choices matter for every count: the list leaves those ads out (#2565).
   const facetFilter = {
-    occupationGroup,
-    occupationName: selection.occupationName,
-    municipality: ort.municipality,
-    region: ort.region,
-    employmentType: selection.employmentType,
-    worktimeExtent: selection.worktimeExtent,
-    remote: selection.remote,
-    junior: selection.junior,
-    employer: selection.employer ?? [],
-    q: selection.q,
+    occupationGroup: counted.occupationGroup,
+    occupationName: counted.occupationName,
+    municipality: counted.municipality,
+    region: counted.region,
+    employmentType: counted.employmentType,
+    worktimeExtent: counted.worktimeExtent,
+    remote: counted.remote,
+    junior: counted.junior,
+    employer: counted.employer ?? [],
+    q: counted.q,
+    ...jobbViewChoices(selection, matchActive),
   };
   const municipalityCounts = useFacetCounts(
     "Municipality",
     facetFilter,
     openPop === "ort",
+    counting.exact,
   );
-  const regionCounts = useFacetCounts("Region", facetFilter, openPop === "ort");
+  const regionCounts = useFacetCounts("Region", facetFilter, openPop === "ort", counting.exact);
   const occupationGroupCounts = useFacetCounts(
     "OccupationGroup",
     facetFilter,
     openPop === "yrke",
+    counting.exact,
   );
   const employmentTypeCounts = useFacetCounts(
     "EmploymentType",
     facetFilter,
     openPop === "filter",
+    counting.exact,
   );
   const worktimeExtentCounts = useFacetCounts(
     "WorktimeExtent",
     facetFilter,
     openPop === "filter",
+    counting.exact,
   );
 
   // The close button's N is the list's own total, which the toolbar publishes: no
@@ -343,7 +413,7 @@ export function JobbHeroFilters({
   );
 
   return (
-    <div className="jp-hero__pills">
+    <div className="jp-hero__pills" ref={rowRef}>
       <button
         ref={ortBtnRef}
         type="button"
@@ -351,7 +421,7 @@ export function JobbHeroFilters({
         data-active={openPop === "ort" || ortCount > 0}
         aria-haspopup="dialog"
         aria-expanded={openPop === "ort"}
-        onClick={() => setOpenPop(openPop === "ort" ? null : "ort")}
+        onClick={() => togglePop("ort")}
       >
         {ortCount > 0 && (
           <span className="jp-hero-pill__dot" aria-hidden="true" />
@@ -370,7 +440,7 @@ export function JobbHeroFilters({
         data-active={openPop === "yrke" || yrkeCount > 0}
         aria-haspopup="dialog"
         aria-expanded={openPop === "yrke"}
-        onClick={() => setOpenPop(openPop === "yrke" ? null : "yrke")}
+        onClick={() => togglePop("yrke")}
       >
         {yrkeCount > 0 && (
           <span className="jp-hero-pill__dot" aria-hidden="true" />
@@ -391,7 +461,7 @@ export function JobbHeroFilters({
         data-active={openPop === "filter" || filterCount > 0}
         aria-haspopup="dialog"
         aria-expanded={openPop === "filter"}
-        onClick={() => setOpenPop(openPop === "filter" ? null : "filter")}
+        onClick={() => togglePop("filter")}
       >
         {filterCount > 0 && (
           <span className="jp-hero-pill__dot" aria-hidden="true" />
@@ -414,7 +484,7 @@ export function JobbHeroFilters({
           data-active={openPop === "match" || matchActive}
           aria-haspopup="dialog"
           aria-expanded={openPop === "match"}
-          onClick={() => setOpenPop(openPop === "match" ? null : "match")}
+          onClick={() => togglePop("match")}
         >
           {matchActive && (
             <span className="jp-hero-pill__dot" aria-hidden="true" />
@@ -485,6 +555,7 @@ export function JobbHeroFilters({
         onNamesChange={changeOccupationName}
         onClearAll={clearYrke}
         facetFilter={facetFilter}
+        countNames={counted.q === selection.q}
         footer={showResultsFooter}
         onClose={() => setOpenPop(null)}
         triggerRef={yrkeBtnRef}

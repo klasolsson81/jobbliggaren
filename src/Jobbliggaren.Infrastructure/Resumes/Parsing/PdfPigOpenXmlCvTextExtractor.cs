@@ -91,7 +91,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             // #2538: a CV over a bound is refused whole. Reading the first part of it would show the user
             // half a CV as if it were all of it.
             if (document.NumberOfPages > MaxPages)
-                return TooDemanding();
+                return TooManyPages();
 
             // #2353 D4: the physical lines of every appended page, in the order of its text. Wraps
             // are joined only when every appended page was measured whole.
@@ -156,6 +156,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
             return new CvExtractionResult(string.Empty, CvExtractionStatus.Empty, string.Empty, string.Empty);
         }
     }
+
+    private static CvExtractionResult TooManyPages() =>
+        new(string.Empty, CvExtractionStatus.TooManyPages, string.Empty, string.Empty);
 
     private static CvExtractionResult TooDemanding() =>
         new(string.Empty, CvExtractionStatus.TooDemanding, string.Empty, string.Empty);

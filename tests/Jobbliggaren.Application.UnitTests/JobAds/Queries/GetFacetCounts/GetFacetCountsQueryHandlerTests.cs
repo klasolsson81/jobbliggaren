@@ -1,5 +1,11 @@
+using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
+using Jobbliggaren.Application.Matching.Abstractions;
+using Jobbliggaren.Application.Matching.Grading;
+using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using NSubstitute;
 using Shouldly;
 
@@ -10,9 +16,28 @@ namespace Jobbliggaren.Application.UnitTests.JobAds.Queries.GetFacetCounts;
 // delegerar till IJobAdSearchQuery.FacetCountsAsync med rå Q — porten parsar den för
 // varje konsument (#2143, residual-konsistens med list-vägen — E2c-architect §2).
 // GROUP BY-kompositionen testas mot riktig Postgres i JobAdFacetCountsTests.
+// #2565 — which port answers under the view choices is pinned here; that the numbers equal the list's is
+// FacetCountsFollowTheViewTests, against real Postgres.
 public class GetFacetCountsQueryHandlerTests
 {
     private readonly IJobAdSearchQuery _search = Substitute.For<IJobAdSearchQuery>();
+
+    private readonly IPerUserJobAdSearchQuery _perUserSearch = Substitute.For<IPerUserJobAdSearchQuery>();
+    private readonly IMatchProfileBuilder _profileBuilder = Substitute.For<IMatchProfileBuilder>();
+    private readonly IAppDbContext _db = Substitute.For<IAppDbContext>();
+    private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
+
+    private GetFacetCountsQueryHandler NewHandler(IAppDbContext? db = null) =>
+        new(_search, _perUserSearch, _profileBuilder, db ?? _db, _currentUser);
+
+    private static FullCandidateMatchProfile Profile(params string[] occupationGroups) =>
+        new(
+            new CandidateMatchProfile(
+                SsykGroupConceptIds: occupationGroups,
+                PreferredRegionConceptIds: [],
+                PreferredEmploymentTypeConceptIds: [],
+                PreferredMunicipalityConceptIds: []),
+            CvSkillConceptIds: []);
 
     private static Dictionary<string, int> EmptyCounts() => [];
 
@@ -25,7 +50,7 @@ public class GetFacetCountsQueryHandlerTests
                 Arg.Any<FacetDimension>(),
                 Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(FacetDimension.Municipality),
@@ -48,7 +73,7 @@ public class GetFacetCountsQueryHandlerTests
                 Arg.Do<FacetDimension>(d => capturedDim = d),
                 Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(
@@ -76,7 +101,7 @@ public class GetFacetCountsQueryHandlerTests
                 Arg.Any<FacetDimension>(),
                 Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(FacetDimension.OccupationGroup, Remote: true),
@@ -96,7 +121,7 @@ public class GetFacetCountsQueryHandlerTests
                 Arg.Any<FacetDimension>(),
                 Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(
@@ -114,7 +139,7 @@ public class GetFacetCountsQueryHandlerTests
         var captured = new List<JobAdFilterCriteria>();
         _search.FacetCountsAsync(Arg.Do<JobAdFilterCriteria>(captured.Add), Arg.Any<FacetDimension>(), Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(FacetDimension.OccupationName, OccupationName: ["z5AM_ayf_WcL"]),
@@ -133,7 +158,7 @@ public class GetFacetCountsQueryHandlerTests
                 Arg.Any<FacetDimension>(),
                 Arg.Any<CancellationToken>())
             .Returns(counts);
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         var result = await handler.Handle(
             new GetFacetCountsQuery(FacetDimension.OccupationGroup),
@@ -150,7 +175,7 @@ public class GetFacetCountsQueryHandlerTests
         var captured = new List<JobAdFilterCriteria>();
         _search.FacetCountsAsync(Arg.Do<JobAdFilterCriteria>(captured.Add), Arg.Any<FacetDimension>(), Arg.Any<CancellationToken>())
             .Returns(EmptyCounts());
-        var handler = new GetFacetCountsQueryHandler(_search);
+        var handler = NewHandler();
 
         await handler.Handle(
             new GetFacetCountsQuery(FacetDimension.Municipality, Employer: ["5566010101", "8112189876"]),
@@ -158,5 +183,129 @@ public class GetFacetCountsQueryHandlerTests
         await handler.Handle(new GetFacetCountsQuery(FacetDimension.Municipality), TestContext.Current.CancellationToken);
 
         captured.Select(c => c.Employer).ShouldBe([["5566010101", "8112189876"], []]);
+    }
+
+    // #2565 — the view choices. The anonymous port must never see match or status data (ADR 0076 Decision 5), so a
+    // choice that narrows the ads moves the whole read to the per-user port.
+
+    [Fact]
+    public async Task Handle_WithoutAViewChoice_UsesTheAnonymousPort_AndLooksNobodyUp()
+    {
+        _search.FacetCountsAsync(Arg.Any<JobAdFilterCriteria>(), Arg.Any<FacetDimension>(), Arg.Any<CancellationToken>())
+            .Returns(EmptyCounts());
+
+        // Related occupations alone broaden a profile nothing asks for, in the list too.
+        await NewHandler().Handle(
+            new GetFacetCountsQuery(FacetDimension.Region, IncludeRelated: true), TestContext.Current.CancellationToken);
+
+        await _search.Received(1).FacetCountsAsync(
+            Arg.Any<JobAdFilterCriteria>(), FacetDimension.Region, Arg.Any<CancellationToken>());
+        _perUserSearch.ReceivedCalls().ShouldBeEmpty();
+        _profileBuilder.ReceivedCalls().ShouldBeEmpty();
+        _db.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_MatchGrades_CountThroughThePerUserPort_WithTheProfileAndTheChosenGrades()
+    {
+        var profile = Profile("grp-stated");
+        _profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>(), includeRelated: true).Returns(profile);
+        var counts = new Dictionary<string, int> { ["grpA"] = 2 };
+        JobAdFilterCriteria? filter = null;
+        _perUserSearch.FacetCountsPerUserAsync(
+                Arg.Do<JobAdFilterCriteria>(f => filter = f), FacetDimension.Municipality, profile,
+                Arg.Is<IReadOnlyList<MatchGrade>>(g => g.SequenceEqual(new[] { MatchGrade.Good, MatchGrade.Strong })),
+                JobAdStatusFilter.None, default, Arg.Any<CancellationToken>())
+            .Returns(counts);
+
+        var result = await NewHandler().Handle(
+            new GetFacetCountsQuery(
+                FacetDimension.Municipality,
+                OccupationGroup: ["grp-filter"],
+                Q: "lärare",
+                MatchGrades: [MatchGrade.Good, MatchGrade.Strong],
+                IncludeRelated: true,
+                OnlyMatched: true),
+            TestContext.Current.CancellationToken);
+
+        result.ShouldBeSameAs(counts);
+        filter!.OccupationGroup.ShouldBe(["grp-filter"]);
+        filter.Q.ShouldBe("lärare");
+        _search.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_OnlyMatchedWithoutGrades_CountsTheWholeFilterableBand()
+    {
+        _profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(Profile("grp-stated"));
+        IReadOnlyList<MatchGrade>? grades = null;
+        _perUserSearch.FacetCountsPerUserAsync(
+                Arg.Any<JobAdFilterCriteria>(), Arg.Any<FacetDimension>(), Arg.Any<FullCandidateMatchProfile?>(),
+                Arg.Do<IReadOnlyList<MatchGrade>>(g => grades = g),
+                Arg.Any<JobAdStatusFilter>(), Arg.Any<JobSeekerId>(), Arg.Any<CancellationToken>())
+            .Returns(EmptyCounts());
+
+        await NewHandler().Handle(
+            new GetFacetCountsQuery(FacetDimension.Municipality, OnlyMatched: true), TestContext.Current.CancellationToken);
+
+        grades.ShouldBe([MatchGrade.Basic, MatchGrade.Related, MatchGrade.Good, MatchGrade.Strong]);
+    }
+
+    [Fact]
+    public async Task Handle_MatchChoicesWithoutAStatedOccupation_AreInert_SoTheAnonymousPortAnswers()
+    {
+        _profileBuilder.BuildFullForSortAsync(Arg.Any<CancellationToken>(), Arg.Any<bool>()).Returns(Profile());
+        var counts = new Dictionary<string, int> { ["grpA"] = 12 };
+        _search.FacetCountsAsync(Arg.Any<JobAdFilterCriteria>(), Arg.Any<FacetDimension>(), Arg.Any<CancellationToken>())
+            .Returns(counts);
+
+        var result = await NewHandler().Handle(
+            new GetFacetCountsQuery(FacetDimension.Municipality, MatchGrades: [MatchGrade.Strong], OnlyMatched: true),
+            TestContext.Current.CancellationToken);
+
+        result.ShouldBeSameAs(counts);
+        _perUserSearch.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_StatusChoice_CountsForTheSignedInUsersJobSeeker_WithoutAProfile()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var clock = Substitute.For<IDateTimeProvider>();
+        clock.UtcNow.Returns(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero));
+        var userId = Guid.NewGuid();
+        var mine = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        var somebodyElse = JobSeeker.Register(Guid.NewGuid(), TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        using var db = TestAppDbContextFactory.Create();
+        db.JobSeekers.AddRange(somebodyElse, mine);
+        await db.SaveChangesAsync(ct);
+        _currentUser.UserId.Returns(userId);
+        var counts = new Dictionary<string, int> { ["grpA"] = 9 };
+        _perUserSearch.FacetCountsPerUserAsync(
+                Arg.Any<JobAdFilterCriteria>(), FacetDimension.Municipality, null,
+                Arg.Is<IReadOnlyList<MatchGrade>>(g => g.Count == 0),
+                new JobAdStatusFilter(SavedOnly: true, AppliedOnly: false, HideApplied: true), mine.Id,
+                Arg.Any<CancellationToken>())
+            .Returns(counts);
+
+        var result = await NewHandler(db).Handle(
+            new GetFacetCountsQuery(FacetDimension.Municipality, SavedOnly: true, HideApplied: true), ct);
+
+        result.ShouldBeSameAs(counts);
+        _profileBuilder.ReceivedCalls().ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task Handle_StatusChoiceWithoutAJobSeeker_CountsNothing_LikeTheListsEmptyPage()
+    {
+        using var db = TestAppDbContextFactory.Create();
+        _currentUser.UserId.Returns(Guid.NewGuid());
+
+        var result = await NewHandler(db).Handle(
+            new GetFacetCountsQuery(FacetDimension.Municipality, HideApplied: true), TestContext.Current.CancellationToken);
+
+        result.ShouldBeEmpty();
+        _search.ReceivedCalls().ShouldBeEmpty();
+        _perUserSearch.ReceivedCalls().ShouldBeEmpty();
     }
 }

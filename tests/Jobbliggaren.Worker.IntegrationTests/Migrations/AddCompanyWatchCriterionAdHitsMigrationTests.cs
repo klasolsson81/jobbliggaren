@@ -22,7 +22,9 @@ namespace Jobbliggaren.Worker.IntegrationTests.Migrations;
 /// <para>
 /// The criteria that exist before Up are inserted with SQL at the previous schema: they stand for the rows the
 /// code before this migration wrote (<c>CompanyWatchCriterion.Create</c>), which the current model can no longer
-/// write there because it maps the new columns. Every row after Up is written by the production factories.
+/// write there because it maps the new columns. The hits after Up are SQL for the same reason: the current model maps the
+/// mail state that <c>AddCriterionAdMailStateAndConsent</c> adds later (#1665). Each has the shape the scan of this
+/// migration's own release wrote, under a criterion from the production factory.
 /// </para>
 /// </summary>
 public sealed class AddCompanyWatchCriterionAdHitsMigrationTests : IAsyncLifetime
@@ -72,12 +74,10 @@ public sealed class AddCompanyWatchCriterionAdHitsMigrationTests : IAsyncLifetim
         (await CriterionInstantAsync(older, "updated_at")).ShouldBe(Now.AddDays(-40));
         (await CriterionInstantAsync(newer, "updated_at")).ShouldBe(Now.AddDays(-2));
 
-        // The production factories write a criterion and its hit; the database holds the key, the CHECK and the
-        // cascade.
+        // A criterion and its hit; the database holds the key, the CHECK and the cascade.
         var (criterionId, jobAdId) = await WriteCriterionWithHitAsync();
-        var duplicate = await Should.ThrowAsync<DbUpdateException>(() => WriteHitAsync(criterionId, jobAdId));
-        duplicate.InnerException.ShouldBeOfType<PostgresException>().SqlState
-            .ShouldBe(PostgresErrorCodes.UniqueViolation);
+        var duplicate = await Should.ThrowAsync<PostgresException>(() => WriteHitAsync(criterionId, jobAdId));
+        duplicate.SqlState.ShouldBe(PostgresErrorCodes.UniqueViolation);
         var check = await Should.ThrowAsync<PostgresException>(() => ExecuteAsync(
             $"UPDATE {HitTable} SET dismissed_from_notification_feed = true WHERE company_watch_criterion_id = @id",
             criterionId));
@@ -156,18 +156,26 @@ public sealed class AddCompanyWatchCriterionAdHitsMigrationTests : IAsyncLifetim
         var jobAdId = JobAdId.New();
         await using var writer = NewAppContext();
         writer.CompanyWatchCriteria.Add(criterion);
-        writer.CompanyWatchCriterionAdHits.Add(CompanyWatchCriterionAdHit.Create(criterion, jobAdId, clock).Value);
         await writer.SaveChangesAsync(Ct);
+        await WriteHitAsync(criterion.Id, jobAdId);
         return (criterion.Id, jobAdId);
     }
 
     private async Task WriteHitAsync(CompanyWatchCriterionId criterionId, JobAdId jobAdId)
     {
-        await using var writer = NewAppContext();
-        var criterion = await writer.CompanyWatchCriteria.SingleAsync(c => c.Id == criterionId, Ct);
-        writer.CompanyWatchCriterionAdHits.Add(
-            CompanyWatchCriterionAdHit.Create(criterion, jobAdId, new FixedClock(Now)).Value);
-        await writer.SaveChangesAsync(Ct);
+        await using var connection = new NpgsqlConnection(_appConnectionString);
+        await connection.OpenAsync(Ct);
+        await using var command = new NpgsqlCommand(
+            $"""
+            INSERT INTO {HitTable} (id, user_id, job_ad_id, company_watch_criterion_id, created_at,
+                                    read_in_notification_feed, dismissed_from_notification_feed)
+            SELECT gen_random_uuid(), c.user_id, @ad, c.id, @created, false, false
+            FROM company_watch_criteria c WHERE c.id = @criterion
+            """, connection);
+        command.Parameters.AddWithValue("ad", jobAdId.Value);
+        command.Parameters.AddWithValue("created", Now);
+        command.Parameters.AddWithValue("criterion", criterionId.Value);
+        (await command.ExecuteNonQueryAsync(Ct)).ShouldBe(1);
     }
 
     private async Task ExecuteAsync(string sql, CompanyWatchCriterionId criterionId)

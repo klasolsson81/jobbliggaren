@@ -2,7 +2,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { getFacetCounts } from "@/lib/api/job-ads";
 import { facetDimensionSchema } from "@/lib/dto/job-ads";
 
-// The URL carries the employers a user has chosen (#2073), so no cache may keep an answer.
+// The URL carries the employers a user has chosen (#2073) and the answer can depend on what the user has applied to
+// (#2565), so no cache may keep an answer.
 const HEADERS = { "Cache-Control": "private, no-store" } as const;
 
 /**
@@ -60,6 +61,11 @@ export async function GET(request: NextRequest) {
     // #2073 — the backend checks the ten-digit form.
     employer: params.getAll("employer"),
     q: params.get("q") ?? undefined,
+    // #2565 — the view choices the list applies. The backend checks the grades; only "true" is on.
+    matchGrades: params.getAll("matchGrades"),
+    includeRelated: params.get("includeRelated") === "true",
+    onlyMatched: params.get("onlyMatched") === "true",
+    hideApplied: params.get("hideApplied") === "true",
   });
 
   switch (result.kind) {

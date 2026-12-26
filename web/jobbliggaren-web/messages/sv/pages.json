@@ -222,8 +222,10 @@
       "serverError": "Något gick fel hos oss, så inget sparades. Det beror inte på din fil. Försök igen om en stund.",
       "serverBusy": "Servern är upptagen just nu. Det beror inte på din fil. Försök igen om en liten stund.",
       "unreadable": "Filen kunde inte läsas. Kontrollera att det är en PDF eller Word-fil (DOCX) under 10 MB.",
-      "pdfTooDemanding": "Vi kunde inte läsa hela PDF-filen, så inget sparades. En PDF får ha högst 50 sidor. Spara om CV:t som en enklare PDF eller ladda upp det som Word-fil (DOCX).",
-      "docxTooDemanding": "Vi kunde inte läsa hela Word-filen, så inget sparades. Spara om CV:t som en enklare Word-fil (DOCX) och ladda upp det igen.",
+      "tooManyPages": "PDF-filen har för många sidor, så inget sparades. En PDF får ha högst 50 sidor. Korta ner CV:t och ladda upp det igen.",
+      "tooMuchText": "Filen innehåller för mycket text, så inget sparades. Korta ner CV:t och ladda upp det igen.",
+      "readTimedOut": "Det tog för lång tid att läsa filen, så inget sparades. Försök igen om en stund. Händer det igen, spara om CV:t som en enklare PDF eller Word-fil (DOCX).",
+      "readerStopped": "Vi kunde inte läsa hela filen, så inget sparades. Spara om CV:t som en enklare PDF eller Word-fil (DOCX) och ladda upp det igen.",
       "tooLong": "CV:t är för långt, så inget sparades. Det får ha högst 200 000 tecken och 10 000 rader. Korta ner det och ladda upp det igen."
     },
     "meta": {
@@ -369,7 +371,7 @@
     },
     "criteria": {
       "heading": "Branschbevakningar",
-      "lede": "Sparade sökningar vars nya annonser räknas på Översikt.",
+      "lede": "Sparade sökningar på bransch och kommun.",
       "newButton": "Ny branschbevakning",
       "listLabel": "Dina branschbevakningar",
       "emptyTitle": "Du har inga branschbevakningar.",

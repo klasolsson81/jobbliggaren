@@ -1,6 +1,7 @@
 using System.Globalization;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.JobAds.Queries.GetFacetCounts;
+using Jobbliggaren.Application.Matching.Grading;
 using Jobbliggaren.Domain.SavedSearches;
 using Shouldly;
 
@@ -223,5 +224,40 @@ public class GetFacetCountsQueryValidatorTests
             .Validate(new GetFacetCountsQuery(
                 FacetDimension.Municipality,
                 Employer: [.. Enumerable.Range(0, count).Select(i => (5_566_000_000 + i).ToString(CultureInfo.InvariantCulture))]))
+            .IsValid.ShouldBe(valid);
+
+    // #2565 — the list's view choices, by the list's rules.
+    [Fact]
+    public void Validate_MatchGrades_AcceptsExactlyTheBandTheListAccepts()
+    {
+        MatchGrade[] accepted = [MatchGrade.Basic, MatchGrade.Related, MatchGrade.Good, MatchGrade.Strong];
+
+        foreach (var grade in Enum.GetValues<MatchGrade>())
+        {
+            _validator
+                .Validate(new GetFacetCountsQuery(FacetDimension.Municipality, MatchGrades: [grade]))
+                .IsValid.ShouldBe(accepted.Contains(grade), grade.ToString());
+        }
+
+        _validator
+            .Validate(new GetFacetCountsQuery(FacetDimension.Municipality, MatchGrades: accepted))
+            .IsValid.ShouldBeTrue();
+        _validator
+            .Validate(new GetFacetCountsQuery(FacetDimension.Municipality, MatchGrades: [.. accepted, MatchGrade.Good]))
+            .IsValid.ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(true, false, false, true)]
+    [InlineData(false, true, false, true)]
+    [InlineData(false, false, true, true)]
+    [InlineData(true, true, false, true)]
+    [InlineData(true, false, true, true)]
+    [InlineData(false, true, true, false)]
+    public void Validate_StatusChoices_RefuseOnlyAppliedTogetherWithHidden(
+        bool savedOnly, bool appliedOnly, bool hideApplied, bool valid) =>
+        _validator
+            .Validate(new GetFacetCountsQuery(
+                FacetDimension.Municipality, SavedOnly: savedOnly, AppliedOnly: appliedOnly, HideApplied: hideApplied))
             .IsValid.ShouldBe(valid);
 }

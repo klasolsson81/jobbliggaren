@@ -7,6 +7,7 @@ import {
   type FacetCounts,
   type FacetDimension,
 } from "@/lib/dto/job-ads";
+import type { JobbViewChoices } from "@/lib/job-ads/search-params";
 
 /**
  * ADR 0067 Beslut 4 (Fas E2c) — debouncad klient-hämtning av per-option
@@ -20,8 +21,12 @@ import {
  * konsumenten visar då inga counts; popovern förblir användbar
  * (counts är en hint, aldrig en förutsättning). `enabled=false` (stängd
  * popover) avbryter in-flight och behåller `null` — ingen bakgrunds-poll.
+ *
+ * `exact=false` (#2579): no one number is right for every row. Nothing is asked for or shown, and the last
+ * answer is forgotten, since it was for another search and must not come back when the numbers do.
  */
-export interface FacetCountsFilterState {
+export interface FacetCountsFilterState extends JobbViewChoices {
+  // #2565 — the inherited view choices come from `jobbViewChoices`, as the list's do: a count is the ads the list shows.
   occupationGroup: ReadonlyArray<string>;
   // #2199 — the Yrke dimension's finer granularity, so the other dimensions'
   // counts reflect a name pick the way they reflect a group pick.
@@ -45,8 +50,10 @@ export function useFacetCounts(
   dimension: FacetDimension,
   filter: FacetCountsFilterState,
   enabled: boolean,
+  exact = true,
 ): FacetCounts | null {
   const [counts, setCounts] = useState<FacetCounts | null>(null);
+  if (!exact && counts !== null) setCounts(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Stabil dependency-nyckel — listorna är nya referenser per render.
@@ -63,6 +70,10 @@ export function useFacetCounts(
     filter.junior,
     filter.employer,
     filter.q,
+    filter.matchGrades,
+    filter.includeRelated,
+    filter.onlyMatched,
+    filter.hideApplied,
   ]);
   const filterRef = useRef(filter);
   // Ref-spegeln uppdateras i en effect (react-hooks/refs förbjuder skrivning
@@ -73,7 +84,7 @@ export function useFacetCounts(
   });
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !exact) {
       abortRef.current?.abort();
       // Behåll senaste counts under stängning (ingen flimmer-nollning);
       // nästa öppning re-fetchar via enabled-flippen.
@@ -101,6 +112,10 @@ export function useFacetCounts(
       for (const v of current.worktimeExtent)
         params.append("worktimeExtent", v);
       for (const v of current.employer) params.append("employer", v);
+      for (const v of current.matchGrades) params.append("matchGrades", v);
+      if (current.includeRelated) params.append("includeRelated", "true");
+      if (current.onlyMatched) params.append("onlyMatched", "true");
+      if (current.hideApplied) params.append("hideApplied", "true");
       const trimmedQ = current.q.trim();
       if (trimmedQ.length >= 2) params.set("q", trimmedQ);
 
@@ -128,7 +143,7 @@ export function useFacetCounts(
       clearTimeout(timer);
       abortRef.current?.abort();
     };
-  }, [dimension, filterKey, enabled]);
+  }, [dimension, filterKey, enabled, exact]);
 
   return counts;
 }

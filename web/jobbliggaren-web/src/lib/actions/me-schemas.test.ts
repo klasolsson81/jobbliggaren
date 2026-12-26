@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createTranslator } from "next-intl";
 import {
   makeUpdateDigestCadenceSchema,
+  makeUpdateCriterionAdMailConsentSchema,
   makeUpdateFollowedCompanyNotificationConsentSchema,
   makeUpdateMatchSummaryMailSchema,
   makeUpdateMyProfileSchema,
@@ -92,6 +93,7 @@ describe("the notification-settings schemas", () => {
 // alone, and a body that also carries a consent, another switch or the cadence is refused whole.
 describe.each([
   ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
+  ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
   ["summary mail", makeUpdateMatchSummaryMailSchema(t)],
 ])("the %s schema", (_name, schema) => {

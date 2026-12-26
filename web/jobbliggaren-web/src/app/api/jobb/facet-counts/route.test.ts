@@ -78,6 +78,36 @@ describe("GET /api/jobb/facet-counts — the employer filter (#2073)", () => {
   });
 });
 
+describe("GET /api/jobb/facet-counts — the view choices (#2565)", () => {
+  it("forwards every one of them", async () => {
+    await GET(
+      request(
+        "dimension=Municipality&matchGrades=Good&matchGrades=Strong&includeRelated=true&onlyMatched=true&hideApplied=true",
+      ),
+    );
+    expect(getFacetCounts).toHaveBeenCalledWith(
+      "Municipality",
+      expect.objectContaining({
+        matchGrades: ["Good", "Strong"],
+        includeRelated: true,
+        onlyMatched: true,
+        hideApplied: true,
+      }),
+    );
+  });
+
+  it.each(["", "includeRelated=on&onlyMatched=1&hideApplied=false"])(
+    "treats anything but 'true' as off (%s)",
+    async (query) => {
+      await GET(request(`dimension=Municipality&${query}`));
+      expect(getFacetCounts).toHaveBeenCalledWith(
+        "Municipality",
+        expect.objectContaining({ matchGrades: [], includeRelated: false, onlyMatched: false, hideApplied: false }),
+      );
+    },
+  );
+});
+
 // #2073 put the chosen employers in this URL, so no cache may keep an answer.
 describe("GET /api/jobb/facet-counts — never stored by a cache", () => {
   it.each([

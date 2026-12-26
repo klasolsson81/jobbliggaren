@@ -13,7 +13,8 @@ public class ConsoleAndNullEmailSenderPeriodicReportTests
     private static PeriodicReportEmail SampleContent() => new(
         Matches: null,
         new FollowedCompanyReportContent(
-            [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 100)));
+            [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 100)),
+        CriterionAds: null);
 
     [Fact]
     public async Task NullEmailSender_SuppressesThePeriodicReport_WithoutThrowing()

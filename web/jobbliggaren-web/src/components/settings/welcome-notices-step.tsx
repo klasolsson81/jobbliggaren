@@ -15,8 +15,8 @@ import {
 
 interface WelcomeNoticesStepProps {
   readonly draft: NoticeSettings;
-  /** Row 8, read only: with it on, the cadence also paces mails this step does not show. */
-  readonly followMailConsent: boolean;
+  /** Row 8 or row 22, read only: with either on, the cadence also paces mails this step does not show. */
+  readonly otherReportMail: boolean;
   readonly onChange: <K extends keyof NoticeSettings>(control: K, value: NoticeSettings[K]) => void;
 }
 
@@ -28,7 +28,7 @@ interface WelcomeNoticesStepProps {
  *
  * A fragment, because the hairline between the two groups needs them as siblings.
  */
-export function WelcomeNoticesStep({ draft, followMailConsent, onChange }: WelcomeNoticesStepProps) {
+export function WelcomeNoticesStep({ draft, otherReportMail, onChange }: WelcomeNoticesStepProps) {
   const t = useTranslations("settings");
   const cadenceLabelId = useId();
   const cadenceHintId = useId();
@@ -82,7 +82,7 @@ export function WelcomeNoticesStep({ draft, followMailConsent, onChange }: Welco
             </span>
             <Segment
               aria-labelledby={cadenceLabelId}
-              aria-describedby={followMailConsent ? cadenceHintId : undefined}
+              aria-describedby={otherReportMail ? cadenceHintId : undefined}
               value={draft.cadence}
               onChange={(next) => onChange("cadence", next)}
               options={[
@@ -90,7 +90,7 @@ export function WelcomeNoticesStep({ draft, followMailConsent, onChange }: Welco
                 { value: "Weekly", label: t(CADENCE_LABEL_KEY.Weekly) },
               ]}
             />
-            {followMailConsent && (
+            {otherReportMail && (
               <p id={cadenceHintId} className="jp-settings-field__hint">
                 {t("backgroundMatch.cadenceHint", { matching: "on" })}
               </p>

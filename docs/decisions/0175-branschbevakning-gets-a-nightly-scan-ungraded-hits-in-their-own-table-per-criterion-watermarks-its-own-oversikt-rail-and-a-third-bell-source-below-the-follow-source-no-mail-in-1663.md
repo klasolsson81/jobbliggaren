@@ -696,4 +696,8 @@ Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the
 
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D2. The scan runs at 22:55 Swedish time, 30 minutes after the follow scan at 22:25, so that both are done when the periodic
 report's window opens at midnight. D11's order and its distance of one lock wait are kept; "03:55 UTC or later" and "before the
-05:30 materialisation" are replaced. D13's "stamped once" is replaced by [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6 when that PR lands.
+05:30 materialisation" are replaced. D13's "stamped once" is replaced by [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D6, and the consent, policy, register entry and copy it asks for landed with #1665's second PR.
+
+**D5's "no mail columns" is replaced as well.** #1665's second PR gives `company_watch_criterion_ad_hits` a `notification_status` and a
+`sent_at` (ADR 0211 D6). As D5 asked, every row written before that starts in a status that is never mailed, `Withheld`. The release
+checklist's measurement reads all three notification tables.

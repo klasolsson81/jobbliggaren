@@ -9,6 +9,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const {
   consentApiMock,
   followConsentApiMock,
+  criterionConsentApiMock,
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
@@ -17,6 +18,7 @@ const {
 } = vi.hoisted(() => ({
   consentApiMock: vi.fn(),
   followConsentApiMock: vi.fn(),
+  criterionConsentApiMock: vi.fn(),
   cadenceApiMock: vi.fn(),
   mailApiMock: vi.fn(),
   topMatchApiMock: vi.fn(),
@@ -40,6 +42,7 @@ vi.mock("@/lib/http/authed-fetch", () => ({ authedFetch: vi.fn() }));
 vi.mock("@/lib/api/me", () => ({
   updateNotificationConsent: consentApiMock,
   updateFollowedCompanyNotificationConsent: followConsentApiMock,
+  updateCriterionAdMailConsent: criterionConsentApiMock,
   updateDigestCadence: cadenceApiMock,
   updateNotificationMailConsent: mailApiMock,
   updateTopMatchMail: topMatchApiMock,
@@ -47,6 +50,7 @@ vi.mock("@/lib/api/me", () => ({
 }));
 
 import {
+  updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
   updateMatchSummaryMailAction,
@@ -63,6 +67,7 @@ type MailSwitchInput = Parameters<typeof updateTopMatchMailAction>[0];
 const ALL_APIS = [
   consentApiMock,
   followConsentApiMock,
+  criterionConsentApiMock,
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
@@ -76,7 +81,7 @@ beforeEach(() => {
   }
 });
 
-// #2413: the e-mail consent, in its own copy. ADR 0164 (#2107): the Toppmatch and summary switches, whose failures
+// #2413 and #1665: the e-mail and Branschbevakning mail consents, each in its own copy. ADR 0164 (#2107): the Toppmatch and summary switches, whose failures
 // read as the background-match copy, which names no purpose. None of them reaches another consent's or the
 // cadence's write (security V3).
 describe.each([
@@ -85,6 +90,12 @@ describe.each([
     updateNotificationMailConsentAction,
     mailApiMock,
     "settings.notificationMailConsent",
+  ],
+  [
+    "updateCriterionAdMailConsentAction",
+    updateCriterionAdMailConsentAction,
+    criterionConsentApiMock,
+    "settings.criterionAdMailConsent",
   ],
   ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
   ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock, "settings.backgroundMatch"],

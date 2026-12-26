@@ -56,7 +56,7 @@ export function answerHoldsNames(result: OccupationSearchResult): boolean {
 export interface OccupationNameSelection {
   /** Selected occupation-name ids: the URL's `occupationName` axis. */
   readonly selected: ReadonlyArray<string>;
-  readonly onToggle: (occupationNameConceptId: string) => void;
+  readonly onToggle: (occupationNameConceptId: string, label: string) => void;
   /** Counts by occupation-name id (`FacetDimension.OccupationName`); `null` shows no numbers. */
   readonly counts: Readonly<Record<string, number>> | null;
   /** The right column's hint under an open Word row. */
@@ -71,7 +71,7 @@ export interface OccupationSearchResultsProps {
   /** Selected group ids. */
   readonly selected: ReadonlyArray<string>;
   /** Toggles one group id: the same call a group row in the browse view makes. */
-  readonly onToggle: (groupConceptId: string) => void;
+  readonly onToggle: (groupConceptId: string, label: string) => void;
   /** Facet counts by group id, shown as "(n)" on Group rows only; a missing key is 0. `null` or
    *  omitted shows no numbers. */
   readonly counts?: Readonly<Record<string, number>> | null;
@@ -142,7 +142,7 @@ function Answer({
 }: {
   readonly result: OccupationSearchResult;
   readonly selected: ReadonlyArray<string>;
-  readonly onToggle: (groupConceptId: string) => void;
+  readonly onToggle: (groupConceptId: string, label: string) => void;
   readonly counts: Readonly<Record<string, number>> | null | undefined;
   readonly names: OccupationNameSelection | undefined;
 }) {
@@ -214,7 +214,7 @@ function Answer({
               secondary={groupEvidence(t, row)}
               count={counts ? (counts[row.groupConceptId] ?? 0) : undefined}
               checked={selected.includes(row.groupConceptId)}
-              onToggle={() => onToggle(row.groupConceptId)}
+              onToggle={() => onToggle(row.groupConceptId, row.groupLabel)}
               breakAfterSlash={names !== undefined}
             />
           );
@@ -315,7 +315,7 @@ function GroupModeColumn({
   readonly t: Translate;
   readonly openRow: OccupationSearchWordRow | undefined;
   readonly selected: ReadonlyArray<string>;
-  readonly onToggle: (groupConceptId: string) => void;
+  readonly onToggle: (groupConceptId: string, label: string) => void;
   readonly rightId: string;
   readonly rightHeadingId: string;
   readonly rightColumnRef: React.RefObject<HTMLDivElement | null>;
@@ -362,7 +362,7 @@ function GroupModeColumn({
           label={variant.nameLabel}
           secondary={t("variantGroup", { group: variant.groupLabel })}
           checked={selected.includes(variant.groupConceptId)}
-          onToggle={() => onToggle(variant.groupConceptId)}
+          onToggle={() => onToggle(variant.groupConceptId, variant.groupLabel)}
         />
       ))}
     </div>
@@ -385,7 +385,7 @@ function NameRow({
   readonly names: OccupationNameSelection;
 }) {
   const count = names.counts ? (names.counts[name.id] ?? 0) : undefined;
-  const toggle = () => names.onToggle(name.id);
+  const toggle = () => names.onToggle(name.id, name.label);
   if (included) {
     return (
       <CheckItem

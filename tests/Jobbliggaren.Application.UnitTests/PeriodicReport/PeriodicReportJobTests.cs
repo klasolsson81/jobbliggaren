@@ -25,7 +25,7 @@ namespace Jobbliggaren.Application.UnitTests.PeriodicReport;
 /// behaviour; that the queries translate, and what the locks and saves do, is proven against Postgres in the Worker suite.
 /// Every seeded row gets its own CreatedAt, because InMemory cannot order by a strongly typed id on a tie.
 /// </summary>
-public class PeriodicReportJobTests
+public partial class PeriodicReportJobTests
 {
     // Monday 1 June 2026, 00:30 in Sweden: due for both cadences.
     private static readonly DateTimeOffset MondayNight = new(2026, 5, 31, 22, 30, 0, TimeSpan.Zero);

@@ -160,6 +160,41 @@ public class StrandedMatchReaperJobIntegrationTests(WorkerTestFixture fixture)
         reloadedHit.NotificationStatus.ShouldBe(FollowedCompanyAdHitStatus.Failed);
     }
 
+    // #1665 - the Branschbevakning rail: a hit the report claimed and never sent is failed past the threshold, a fresh one
+    // is left, and the transition round-trips by name.
+    [Fact]
+    public async Task RunAsync_FailsALongStrandedCriterionHit_AndLeavesAFreshOne_AgainstRealPostgres()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var stranded = await SeedQueuedCriterionHitAsync(LongAgo, ct);
+        var fresh = await SeedQueuedCriterionHitAsync(DateTimeOffset.UtcNow, ct);
+
+        using (var scope = _fixture.Services.CreateScope())
+            await scope.ServiceProvider.GetRequiredService<StrandedMatchReaperWorker>().RunAsync(ct);
+
+        using var readScope = _fixture.Services.CreateScope();
+        var db = readScope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.CompanyWatchCriterionAdHits.AsNoTracking().SingleAsync(h => h.Id == stranded, ct))
+            .NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Failed);
+        (await db.CompanyWatchCriterionAdHits.AsNoTracking().SingleAsync(h => h.Id == fresh, ct))
+            .NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Queued);
+    }
+
+    private async Task<CompanyWatchCriterionAdHitId> SeedQueuedCriterionHitAsync(DateTimeOffset createdAt, CancellationToken ct)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var clock = new FixedClock(createdAt);
+        var criterion = CompanyWatchCriterion.Create(
+            Guid.NewGuid(), CompanyWatchCriteriaSpec.Create(["62010"], ["0180"]).Value, null, clock).Value;
+        var hit = CompanyWatchCriterionAdHit.Create(criterion, JobAdId.New(), clock).Value;
+        hit.MarkQueued().IsSuccess.ShouldBeTrue();
+        db.CompanyWatchCriteria.Add(criterion);
+        db.CompanyWatchCriterionAdHits.Add(hit);
+        await db.SaveChangesAsync(ct);
+        return hit.Id;
+    }
+
     // Seeds a Queued FollowedCompanyAdHit created at <paramref name="createdAt"/> for a fresh user.
     // No FK on job_ad_id / company_watch_id (ADR 0058/0059), so fresh ids suffice - no ad/watch seeding.
     private async Task<(Guid UserId, JobAdId JobAdId, CompanyWatchId WatchId)> SeedQueuedFollowHitAsync(

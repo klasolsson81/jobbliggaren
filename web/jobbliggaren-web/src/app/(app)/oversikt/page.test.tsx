@@ -70,6 +70,7 @@ function profile(hasStatedDesiredOccupation: boolean): ApiResult<JobSeekerProfil
       digestCadence: "Weekly",
       followedCompanyNotificationsEnabled: false,
       notificationMailConsentEnabled: true,
+      criterionAdMailConsentEnabled: false,
       topMatchMailEnabled: true,
       matchSummaryMailEnabled: true,
       juniorQuickLinkEnabled: true,

@@ -358,42 +358,62 @@ Word draws a list item's bullet or number itself, so the text the reader gives h
 
 ### D19 — How the segmenter reads it (extends ADR 0193 D3 as amended 2026-11-29)
 
-1. **Between blank lines.** In a typed section, a run of undated list items continues the entry above it (rule 5). The run may also hold the label or the sentences the items stand under. The entry above has to be dated: under an undated entry a list can be the next undated entry.
-2. **Above a later header in the same run.** Two or more undated list items directly above a line that is no list item, and that starts a dated entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above.
-3. **An item that can be the role or the employer of the entry it stands in or above is left as it is**, which is #2249's rule: where a boundary has two readings, it is not cut. The run is then read as before.
-   - A list opens an entry when its first item holds two header fields, the second with a capital letter ("Testare, Prov AB"), when its second item is an organisation, a school or "X, known place", or when either ends in a year.
-   - The item directly above "Prov AB, Göteborg" can be its role. The items further up cannot.
+1. **Between blank lines.** In a typed section, a run of undated list items continues the entry above it (rule 5). The run may open with the label or the sentences the items stand under. A run that opens with an item and also holds a line that is no item is left as it is: the items can be a role and its employer over a sentence. The entry above has to be dated: under an undated entry a list can be the next undated entry.
+2. **Above a later header in the same run.** Two or more undated list items directly above a line that is no list item, and that starts a dated entry, are text. When a run opens with them they belong to the entry before, under the same condition on that entry. ADR 0193 D3's rule 3 gives such lines to the entry below them; a list item is evidence that they are the text of the one above. Items further down in a run are text only where a line above them holds a date: without one the entry they stand in is not known, and a line below them ("Testledning, Provkunden 2021 - 2022") could be an assignment inside it.
+3. **An item that can be the role or the employer of the entry it stands in or above is left as it is**, which is #2249's rule: where a boundary has two readings, it is not cut. The same holds where nothing shows that a drawn item is text, or that another entry starts below it. The run is then read as before.
+   - A list opens an entry when its first item holds two header fields, the second with a capital letter ("Testare, Prov AB") or an organisation; when its first two items are a role over an employer or a degree over a school, or the other way round, as the vocabularies read them; when its second item holds two such fields under an item of one field (`• Säljare` / `• Provhuset, Provstad`), whatever the vocabularies know; or when one of its first four items holds a year ("2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019"), because an entry has four fields. Two fields before a colon ("Teknik: Java, Azure") are a label and its text.
+   - A line below the items heads an entry when it is dated or stands over its period, holds two fields of which the second is written as a name or an organisation, and has no colon. A known place as the second field ("Kista, Stockholm") shows a header only beside an organisation.
+   - The item directly above "Prov AB, Göteborg" or "Prov AB - Göteborg" can be its role, unless the item has a mark in its text. The items further up cannot. Above "Prov AB, Säljare" no item can.
+   - Two fields before a colon, the second a name ("Säljare - Provhuset:"), are a header over a list and no label.
+   - A line that is a known place, or opens with one ("Göteborg, Sverige"), tells where the entry above it was and is no header, so the items above it are left.
+   - Items above a role over its employer, on two lines, are text only where they can go to the entry before. Marked inside their own run they would only lose the fields of the entry they may be.
    - One item alone above a header can be the role over a team or an employer (`• Utvecklare` / `Team Väst` / `Prov AB`), whatever the vocabularies know of the lines below it.
    - The item directly under a period can be the header of the entry the period opens, and the item directly under a role written alone can be its employer.
    - A single line with a period at its end or below it does not show whether it is a role or an employer, so the items above it are left. A period starts an entry only in a section whose first entry is written with its period above its header.
 4. **As a header's line.** An item read as text by 1 or 2 is not taken as a header's role, employer or upper line.
-5. **In an education.** ADR 0194's reading of an education asks whether a line is a list item. A mark that Word draws answers that question as a mark in the text does, with two exceptions, where the line reads as it did before Word lists were known: the school directly under its degree, and the items between a degree and its period. A list item that is only a period, or a school with its period directly under a degree written alone, holds the education's own period. A line with the mark in its text reads as before.
+5. **In an education.** Which lines of an education are its header, its period and its details, and where the next one starts inside a run, is read as before: only a mark in the text answers those questions. A mark that Word draws has a say in two places. Listed educations under a sentence are found by it, as they are by a mark in the text. And below an education, after a blank line, a list is not that education's text when it opens with an item that is no sentence, also when a sentence follows, because the item can be a degree. It is kept under the user's own heading. A list under the education's own label ("Kurser:") is its text, as before.
+
+   Letting the drawn mark answer the questions inside an education as well was built and measured, and refused: it cut the education's own period, its school or a detail ("Examen 2015", "Praktik på Exempel AB") into an entry of its own.
+
+The promise that a mark in the text reads as before holds per section: one Word list item turns these rules on for its whole section, also for the lines in it that have the mark in their text.
 
 A dated list item is a header, as before. Headings are read before entries, so a heading written as a list item is not touched.
 
 ### Known limits
 
-- `Testledare, Exempel AB` / `2020 - 2023` / blank / `• Testare` / `• Provhuset`: the undated job written as two list items, with an employer that no vocabulary knows, becomes text in the job above, where it was an entry of its own. So does an undated role written as one item (`• Volontär i Röda Korset`), which was kept under the user's own heading. They have the same form as duties. In an education, `• Gymnasieexamen` / `• Provgymnasiet` is kept under the user's own heading.
-- A list of sentences set apart by a blank line below an education is kept under the user's own heading, where it was the education's description. That is how the same list reads when the marks are in the text (ADR 0194).
-- Where rule 3 leaves a list as it is, it reads as before, so a false job can remain: a list under an undated job, one item directly above the next header, and a list whose first item reads as a job ("Testade betalflöden, Swish").
-- Not changed: text written without a list below a header that is a list item; free sections, where a blank line is the only boundary.
+Each reads worse than before Word lists were known, except where it says otherwise, and has a test row in `DocxListSegmentationTests`. `•` is a list item, `/` a line end, and "below" means below a dated entry and a blank line.
+
+**An undated entry as list items has the form of duties.** Nothing on the page tells them apart, and the text is kept.
+
+- `• Testare` / `• Provhuset` below a job, with an employer no vocabulary knows, becomes text in that job. So does the employer first (`• Provhuset` / `• Säljare`), a role alone (`• Volontär i Röda Korset`, `• Testare` / blank / its employer), a second field with a small letter or a digit (`• Kock - egen firma`, `• Butiksbiträde, 24-Provbutiken`), the same below a leave (`Föräldraledig 2019 - 2020`), and a plain header that ends in a comma over its list (`Säljare, Provhuset,`), which reads as a sentence. In an education, `• Gymnasieexamen` / `• Provgymnasiet` is kept under the user's own heading.
+- **A CV can be held back by this.** Where that undated entry was the only one with all the fields an automatic save asks for, nothing is left to save, and the user reviews the import instead. The same happens to `Frilansfotograf` / `2018 - 2023` with a list of tasks below it: the job saved before was two of the tasks, and there never was a whole one.
+
+**Items above another entry's header.**
+
+- `• Testare` / `• Heltid` over `Team Väst, Prov AB`, and the same with the team first or on a line of its own: the items become text in the job above. They were text in the job below, so the role was no title before either.
+- `• Testare` / `• Provhuset` below an entry, over a town abroad or over two plain lines, and then the period (`Oslo, Norge`; `Avdelning Nord` / `Heltid`): the plain line is read as the header, and the two items become text in the entry above. A Swedish town is known and does not do this.
+- An assignment with a period of its own, on a plain line inside a job whose tasks are a list (`Uppdrag hos Provmyndigheten 2021 - 2022`), is read as a job. With the marks in the text it is one already.
+- `• Byggde testmiljö, labb` over a header is read as a job with and without this rule. A list below it is now text in that false job, where it was a second one.
+
+**What the rule leaves as it was.** Where rule 3 leaves a list, a false job can remain: a list under an undated job, one item directly above the next header, items over a sentence, and a list whose first item reads as a job ("Testade betalflöden, Swish"). Text without a list below a header that is a list item, and the free sections, where a blank line is the only boundary, are not changed.
 
 ### Evidence
 
-Measured 2026-12-25 on invented CVs, every layout weighted equally, so these are not shares of real CVs.
+Measured 2026-12-26 on invented CVs, every layout weighted equally, so these are not shares of real CVs. "A right field is lost" means that a role, employer, school, period or line of text that was saved in the right entry before no longer is.
 
 | What | Reading |
 |---|---|
-| Forms of a header, 111 528 layouts (23 forms of a job's header and eleven of an education's, every choice of which header lines are list items, nine lists of duties, known and unknown employers, blank lines or none) | 38 867 better, 516 worse, all of them the first limit; whole CVs right 13 651 to 20 092, descriptions right 46 975 to 74 123, entries that are not in the CV 77 310 to 21 946 |
-| The same forms with known and unknown employers in one CV, single years and months, and other lists, 105 000 layouts | 19 230 better, 248 worse, all of them the first limit |
-| Forms of a list, 3 360 layouts (four header forms, ten list forms, six forms of the other sections, blank lines in up to four places) | 2 018 better; false jobs 2 904 to 960, lost jobs 1 500 to 936, false educations 952 to 136, lost educations 560 to 280. In 24 a line that was a false job of its own is now text in a job that was misread before too |
-| Education text in the education's own description, the same layouts | 2 720 lines to 2 736; 136 layouts hold fewer, the second limit |
-| The 111 528 layouts with the marks in the text, four marks | 0 of 446 112 read differently |
-| Hand-written difficult CVs | those under the first limit read worse, no other |
+| Jobs, 527 460 layouts (31 forms of a header, every choice of which header lines are list items, lists of duties, known and unknown employers, blank lines or none) | 151 443 better. A right field is lost in 2 496, all of them an undated job as list items below a dated one. Lines standing in the wrong entry 1 311 066 to 1 154 373, entries that are not in the CV 381 342 to 164 486, whole CVs right 72 006 to 105 365 |
+| Educations, 158 820 layouts of the same kind (19 forms) | 22 670 better. A right field is lost in 608, all of them the same limit. Entries that are not in the CV 88 344 to 60 858 |
+| Mixed CVs, 40 000 drawn at random (two to four entries, 15 forms of a period, town, unit and scope lines, labels, sentences, assignments, a list above the first entry) | Jobs: 1 344 better, a right field lost in 54. Educations: 613 better, lost in 60 |
+| A CV held back where one was saved before | 2 160 of the job layouts and 248 of the educations. In 1 836 and 200 of them the only entry saved before was a false or a partial one |
+| CVs with the marks in the text, 899 072 | 0 read differently |
+| CVs without a list, 40 000 | 0 read differently |
 | The flag against an oracle, 200 000 generated documents | 211 948 lines judged, 0 wrong |
 | The text and the scan against the reader without the flag, the same documents | identical |
 
 ### Alternatives considered
 
+- **Leave a drawn list alone when its first item holds two fields with a small second letter** ("Kassa, lager"). Refused: such an item is most often a duty. Nothing in the form tells it from "Kock - egen firma".
 - **Write "• " into the text.** Refused: `RawText` is the user's text, a numbered list would get a mark it does not have, and a heading written as a list item is no longer found. Written before every item it made 220 of 336 layouts with headings in a list worse.
 - **Leave out the blank line above a list, in the reader.** Refused: 274 of 3 360 layouts worse. An education has no description, so the list text under one reached no saved field. It also puts the question of which entry a line belongs to in the extractor.

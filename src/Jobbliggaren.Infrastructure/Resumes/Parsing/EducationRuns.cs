@@ -96,18 +96,15 @@ internal static class EducationRuns
 
         var header = HeaderEnd(texts, vocabulary);
 
-        // A dated item below the header is the entry's own date only when Word draws its mark and it is a period
-        // and no more.
+        // A dated list item below the header is never the entry's own date.
         var date = Array.FindIndex(texts, CarriesDate);
-        if (date > header && entry[date].IsListItem && !IsOwnDate(texts, header, date))
+        if (date > header && CvLineShapes.IsMarkerLed(texts[date]))
             date = -1;
 
         var fieldsEnd = Math.Max(header, date);
         for (var i = header + 1; i < entry.Count; i++)
         {
-            var isCandidate = date >= 0
-                ? i > fieldsEnd || CvLineShapes.IsMarkerLed(texts[i])
-                : entry[i].IsListItem;
+            var isCandidate = CvLineShapes.IsMarkerLed(texts[i]) || (date >= 0 && i > fieldsEnd);
             if (!isCandidate || !ReadsAsEducation(entry[i]))
                 continue;
 
@@ -155,18 +152,24 @@ internal static class EducationRuns
     // A run below an education, after a blank line, describes it unless a line in it reads as an education
     // or the run is a list on its own: "Truckkort A och B" set apart gives no evidence of what it belongs to.
     private static bool DescribesTheEducationAbove(IReadOnlyList<CvLine> run) =>
-        !run.Any(ReadsAsEducation) && !run.All(line => line.IsListItem);
+        !run.Any(ReadsAsEducation) && !IsAListOnItsOwn(run);
+
+    // A list with its marks in the text is one always (#2358). Items that Word marks are one too, also over a sentence,
+    // because the first can be a degree, unless they are sentences or stand under the education's own label (#2465).
+    private static bool IsAListOnItsOwn(IReadOnlyList<CvLine> run)
+    {
+        if (run.All(line => CvLineShapes.IsMarkerLed(line.Text)))
+            return true;
+
+        return !run[0].InLabelScope
+            && (run.All(line => line.IsListItem)
+                ? !run.All(line => !CvLineShapes.IsMarkerLed(line.Text) && EntryBoundaries.IsProseLine(line.Text))
+                : run[0].Provenance.IsListItem && !EntryBoundaries.IsProseLine(run[0].Text));
+    }
 
     // The mark in the text, or none for a mark that Word draws.
     private static char? MarkOf(CvLine line) =>
         CvLineShapes.IsMarkerLed(line.Text) ? line.Text.TrimStart()[0] : null;
-
-    // "2015 – 2018" as an item of its own, or "Exempelskolan 2015 – 2018" directly under a degree written alone
-    // (#2465). With the mark in its text the line is read as a detail.
-    private static bool IsOwnDate(string[] texts, int header, int date) =>
-        !CvLineShapes.IsMarkerLed(texts[date])
-        && (DatePatterns.IsDateOnlyLine(texts[date])
-            || (date == header + 1 && !CvLineShapes.TryReadEntryFields(texts[header], out _, out _, out _)));
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a
     // label's scope ("Kurser:") is a detail whatever it holds.
@@ -198,7 +201,7 @@ internal static class EducationRuns
 
     private static bool IsPlainSentence(CvLine line) =>
         !line.InLabelScope
-        && !line.IsListItem
+        && !CvLineShapes.IsMarkerLed(line.Text)
         && !CarriesDate(line.Text)
         && CvLineShapes.EndsInSentenceMark(line.Text.Trim())
         && !IsAbbreviation(line.Text)

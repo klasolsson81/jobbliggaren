@@ -80,6 +80,12 @@ function readOutcome(body: unknown): UploadOutcome | null {
   return null;
 }
 
+/** Whether the server may store this file as an original. Only an explicit `false` turns the
+ * question off. */
+function canStoreOriginal(body: unknown): boolean {
+  return !isRecord(body) || body.canStoreOriginal !== false;
+}
+
 function readRetryAfter(body: unknown): number | null {
   if (
     isRecord(body) &&
@@ -317,11 +323,20 @@ export function CvUploadForm({
     // en juridiskt bärande samtyckesdialog som säger "Vi hittade 0 personnummer i filen"
     // vore ett felrapporterat verdikt (§5) och ett samtycke inhämtat på fel premiss
     // (GDPR art. 7(2)) — dessutom skulle ja-svaret skapa en andra, överflödig parse.
+    //
+    // Not asked about a file the server does not store. The review page names the personnummer and
+    // says that the file is not saved. A host never opens that page, and the file has no proposals
+    // for it, so there the form says what was found and stays.
     if (
       outcome.kind === "pending" &&
       outcome.blockReason === "PersonnummerPresent" &&
       outcome.personnummerCount > 0
     ) {
+      if (!canStoreOriginal(result.body)) {
+        if (onUploaded) setError(t("errorUnreadWithPersonnummer"));
+        else resolveOutcome(outcome, file.name);
+        return;
+      }
       setConsent({
         file,
         parsedResumeId: outcome.parsedResumeId,

@@ -167,7 +167,8 @@ public sealed class ImportResumeCommandHandler(
         var parsed = created.Value;
 
         // 6. Original-file capture (Fas 4b PR-9a, ADR 0093 §D5/ADR 0100 — P1 "filen är helig",
-        //    DPIA M-F1/M-F5). A body-scan-clean upload is always captured; a personnummer-flagged
+        //    DPIA M-F1/M-F5). Only a file whose main text the reader handed over is captured. Of
+        //    those, a body-scan-clean upload is always captured; a personnummer-flagged
         //    upload is captured ONLY with the user's acknowledge (CV-pivot 5b, DPIA §7
         //    Beslut 2(c) — the FE consent dialog re-POSTs the file with the flag). Flagged
         //    without acknowledge stays fail-closed exactly as PR-9a: no capture, no sealer call.
@@ -185,7 +186,8 @@ public sealed class ImportResumeCommandHandler(
         //    sealer/seal exception, which precedes everything) can never leave a parsed row
         //    persisted without its captured original.
         ResumeFile? capturedFile = null;
-        if (!personnummer.Found || command.PersonnummerAcknowledged)
+        var canStoreOriginal = extraction.Status == CvExtractionStatus.Extracted;
+        if (canStoreOriginal && (!personnummer.Found || command.PersonnummerAcknowledged))
         {
             var sealedContent = sealer.Seal(command.FileBytes);
             var canonicalContentType = kind switch
@@ -242,11 +244,11 @@ public sealed class ImportResumeCommandHandler(
                 userAgent: requestContextProvider.UserAgent));
         }
 
-        return Result.Success(MapResponse(parsed, candidates));
+        return Result.Success(MapResponse(parsed, candidates, canStoreOriginal));
     }
 
     private static ImportResumeResponse MapResponse(
-        ParsedResume parsed, IReadOnlyList<OccupationCandidate> candidates)
+        ParsedResume parsed, IReadOnlyList<OccupationCandidate> candidates, bool canStoreOriginal)
     {
         var sections = parsed.Confidence.Sections
             .Select(s => new SectionConfidenceDto(
@@ -269,7 +271,8 @@ public sealed class ImportResumeCommandHandler(
             parsed.DetectedLanguage.Name,
             confidence,
             personnummer,
-            candidates);
+            candidates,
+            canStoreOriginal);
     }
 
     private static DomainError? RefusalOf(CvExtractionStatus status) => status switch
@@ -286,6 +289,7 @@ public sealed class ImportResumeCommandHandler(
         CvExtractionStatus.ReaderStopped => DomainError.Validation(
             ReaderStoppedCode,
             "Vi kunde inte läsa hela filen, så inget sparades. Spara om CV:t som en enklare PDF eller Word-fil (DOCX) och ladda upp det igen."),
-        _ => null,
+        CvExtractionStatus.Extracted or CvExtractionStatus.NoTextLayer or CvExtractionStatus.Empty => null,
+        _ => throw new InvalidOperationException($"Unhandled {nameof(CvExtractionStatus)} '{status}': decide whether the import refuses it."),
     };
 }

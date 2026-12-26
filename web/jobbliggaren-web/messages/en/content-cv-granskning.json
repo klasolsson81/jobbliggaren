@@ -4,7 +4,7 @@
     "description": "How Jobbliggaren's CV review works: fully rule-based, no AI. Four verdicts with cited evidence, no hidden score, and improvement suggestions you work in yourself."
   },
   "title": "How we review your CV",
-  "updated": "Last updated: 2026-11-29",
+  "updated": "Last updated: 2026-12-26",
   "intro": "Jobbliggaren reviews your CV with fixed rules, without AI, and shows exactly where in the text each verdict comes from. Here we explain how the review works and how the improvement suggestions are given.",
   "deterministic": {
     "heading": "Fully rule-based, no AI",
@@ -97,7 +97,7 @@
   "personnummer": {
     "heading": "Personal identity numbers and privacy",
     "paragraphs": [
-      "If your CV contains a personal identity number or coordination number, we flag it and ask you to remove it before you continue. We never ask you to add it. The number itself is never shown, neither in the interface nor in logs.",
+      "If we find a personal identity number or coordination number in your CV, we flag it and ask you to remove it before you continue. We never ask you to add it. The number itself is never shown, neither in the interface nor in logs.",
       "Your CV content is encrypted, read only on our server and never sent to any AI. You can delete your CV and your account whenever you want."
     ],
     "exampleLabel": "Example",
@@ -124,7 +124,7 @@
       "Every verdict has evidence from your CV.",
       "We never invent qualifications you have not written.",
       "We never rewrite your CV silently.",
-      "Personal identity numbers are always flagged and never shown.",
+      "A personal identity number we find in the CV text is always flagged and never shown.",
       "No hidden score, only verdicts you can follow.",
       "The rules are versioned and traceable."
     ]

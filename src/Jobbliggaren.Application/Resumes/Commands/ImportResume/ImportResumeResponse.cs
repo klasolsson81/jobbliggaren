@@ -9,12 +9,15 @@ namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 /// the unconfirmed SSYK proposals. No CV-PII (no parsed content, no raw text) crosses
 /// this boundary.
 /// </summary>
+/// <param name="CanStoreOriginal">Whether this file may be stored as an original at all: the reader handed over
+/// its main text.</param>
 public sealed record ImportResumeResponse(
     Guid ParsedResumeId,
     string DetectedLanguage,
     ParseConfidenceDto Confidence,
     PersonnummerScanDto Personnummer,
-    IReadOnlyList<OccupationCandidate> OccupationProposal);
+    IReadOnlyList<OccupationCandidate> OccupationProposal,
+    bool CanStoreOriginal);
 
 /// <summary>Document + per-section parse confidence (OQ5), explainable not opaque.</summary>
 public sealed record ParseConfidenceDto(

@@ -18,7 +18,12 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 // layout analyser return in this one.
 public sealed class CvFileReaderTests : IDisposable
 {
-    private readonly CvFileReader _reader = new(NullLogger<CvFileReader>.Instance);
+    // For every test that is not about time, so that a machine slow to start a process does not fail it. It covers the
+    // start only: once started, a reader ends itself after the production deadline and five seconds, whatever the
+    // host was given.
+    private static readonly TimeSpan TimeForASlowStart = PdfReaderLimits.Deadline * 10;
+
+    private readonly CvFileReader _reader = new(NullLogger<CvFileReader>.Instance, TimeForASlowStart);
 
     static CvFileReaderTests() => QuestPDF.Settings.License = LicenseType.Community;
 
@@ -127,9 +132,7 @@ public sealed class CvFileReaderTests : IDisposable
             ? OnePage(OverTheHeapLimit())
             : OnePage(new string(' ', 400_000_000));
 
-        // A slow machine must reach the heap limit first, not the deadline.
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline * 10);
-        var reading = await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
+        var reading = await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
 
         ShouldBeRefused(reading, CvExtractionStatus.ReaderStopped, CvLayoutMetrics.Failed(pdf.Length));
     }
@@ -153,7 +156,7 @@ public sealed class CvFileReaderTests : IDisposable
     public async Task ReadAsync_WhenTheReaderCannotStart_IsAFaultAndNotARefusedFile()
     {
         var missing = Path.Combine(AppContext.BaseDirectory, "no-such-reader.dll");
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, missing);
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeForASlowStart, missing);
 
         await Should.ThrowAsync<InvalidOperationException>(
             async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
@@ -170,7 +173,7 @@ public sealed class CvFileReaderTests : IDisposable
         {
             // A path of its own, so the test finds its own reader among those of other tests.
             var path = Path.Combine(folder, CvFileReader.ReaderAssembly);
-            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, path);
+            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeForASlowStart, path);
             var reading = reader.ReadAsync(Cv(pages: 50), CvFileKind.Pdf, Ct).AsTask();
 
             using var process = Process.GetProcesses().Single(candidate => CommandLineOf(candidate).Contains(path, StringComparison.Ordinal));
@@ -296,10 +299,9 @@ public sealed class CvFileReaderTests : IDisposable
     public async Task ReadAsync_APdfOverFiftyPagesAndOverTheHeapLimit_IsRefusedForItsPages()
     {
         var pdf = OnePage(OverTheHeapLimit(), pages: 51);
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline * 10);
 
         ShouldBeRefused(
-            await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
+            await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
             CvExtractionStatus.TooManyPages, CvLayoutMetrics.Failed(pdf.Length));
     }
 
@@ -333,7 +335,7 @@ public sealed class CvFileReaderTests : IDisposable
         int pages, CvExtractionStatus status)
     {
         var log = new CapturingLogger<CvFileReader>();
-        using var reader = new CvFileReader(log);
+        using var reader = new CvFileReader(log, TimeForASlowStart);
         var pdf = Cv(pages);
 
         await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);

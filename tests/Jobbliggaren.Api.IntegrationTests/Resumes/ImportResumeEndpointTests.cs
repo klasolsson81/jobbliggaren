@@ -136,6 +136,58 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         json.GetProperty("personnummer").GetProperty("found").GetBoolean().ShouldBeFalse();
         json.TryGetProperty("rawText", out _).ShouldBeFalse();
         json.TryGetProperty("content", out _).ShouldBeFalse();
+
+        // The reader got no text from it, so the file is not stored, and the review page can say so.
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        (await OriginalFileCapturedAsync(id!, ct)).ShouldBeFalse();
+        (await ReviewSaysItHasAnOriginalAsync(id!, ct)).ShouldBeFalse();
+    }
+
+    [Fact]
+    public async Task POST_import_scanned_pdf_is_left_for_review_as_a_scan_and_is_not_stored()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(CvPdfFixtures.ScannedPage(), "cv.pdf", CvPdfFixtures.ContentType);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("blockReason").GetString().ShouldBe("ParseNotConfident");
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+        var parsed = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct);
+        parsed.GetProperty("confidence").GetProperty("fallback").GetString().ShouldBe("ScannedImageNoText");
+        parsed.GetProperty("hasOriginal").GetBoolean().ShouldBeFalse();
+    }
+
+    private async Task<bool> ReviewSaysItHasAnOriginalAsync(string parsedResumeId, CancellationToken ct) =>
+        (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedResumeId}", ct))
+            .GetProperty("hasOriginal").GetBoolean();
+
+    // The header is scanned although the main text is empty, and an acknowledge stores nothing.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task POST_import_docx_with_an_empty_main_text_and_a_pnr_in_its_header_is_never_stored(bool acknowledged)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        var docx = CvDocxFixtures.BuildDocxWithOnlyAHeader($"Personnummer: {ValidPersonnummer}");
+        using var form = FileForm(docx, "cv.docx", DocxContentType, acknowledged, name: null);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("personnummer").GetProperty("found").GetBoolean().ShouldBeTrue();
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+        (await ReviewSaysItHasAnOriginalAsync(parsedId, ct)).ShouldBeFalse();
     }
 
     [Fact]
@@ -182,6 +234,9 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         // Fail-closed: no acknowledge → the flagged original is NOT captured (5b Gate D).
         var parsedId = json.GetProperty("parsedResumeId").GetString()!;
         (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+
+        // It may be stored, which is another thing than that it was: the web asks for consent on this answer.
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
     }
 
     [Fact]
@@ -208,6 +263,8 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         // handler + Testcontainers tests; here we prove the form field reaches the command).
         var parsedId = json.GetProperty("parsedResumeId").GetString()!;
         (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeTrue();
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
+        (await ReviewSaysItHasAnOriginalAsync(parsedId, ct)).ShouldBeTrue();
     }
 
     // #2358 — a line too long for any field is left out of the saved CV (ADR 0194, known limits). The CV is
@@ -229,6 +286,7 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.Created);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         (await OriginalFileCapturedAsync(json.GetProperty("parsedResumeId").GetString()!, ct)).ShouldBeTrue();
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
 
         var saved = await _client.GetStringAsync($"/api/v1/resumes/{json.GetProperty("resumeId").GetString()}", ct);
         saved.ShouldContain("Exempeluniversitetet");

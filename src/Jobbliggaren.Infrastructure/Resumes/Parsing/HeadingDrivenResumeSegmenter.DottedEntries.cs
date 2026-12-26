@@ -4,15 +4,24 @@ using Jobbliggaren.Domain.Resumes.Parsing;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 // The second reading of a section (#2574, ADR 0193 amendment 2026-12-26). The first reading knows no
-// middle dot, and an entry it can build is never read again. Only where an entry cannot be built, and
-// its run holds a line DottedHeader knows both sides of beside a date, is the section read once more
-// with that dot written as the dash. So a dotted header reads as " - " does and never in a way of its
-// own, and the second reading is kept for a run only when every entry in it holds.
+// middle dot, and an entry it can build is never read again. A block of lines where no entry can be built
+// is read once more with the dot written as the dash, and only when every line in it is understood: each
+// line with a dot or a date is a header whose two names are known, or that header's date. The reading is
+// kept only when it gives exactly those headers, their dates and every word of the block.
 internal sealed partial class HeadingDrivenResumeSegmenter
 {
     // One occurrence of a typed heading, read: its entries, and the lines set aside beside them.
     private readonly record struct Occurrence(
-        IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSectionEntry> Routed);
+        IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSectionEntry> Routed, bool ReadsADot = false);
+
+    // A header of a block: the row its entry begins on, its own row, and what it says.
+    private readonly record struct BlockHeader(int Opens, int Row, string Role, string Employer, string Date);
+
+    // The lines between two blank lines, by row, end excluded.
+    private readonly record struct Block(int Start, int End, IReadOnlyList<BlockHeader> Headers)
+    {
+        public bool Holds(OccurrenceEntry entry) => FirstRow(entry) >= Start && FirstRow(entry) < End;
+    }
 
     private static Occurrence ReadWithDots(
         IReadOnlyList<CvLine> body, ParsedSectionKind kind, EntryVocabulary vocabulary,
@@ -23,161 +32,210 @@ internal sealed partial class HeadingDrivenResumeSegmenter
 
         CvLine[] lines = [.. body.Select((line, row) => line with { Row = row })];
         var written = read(lines);
-        var runs = RunOfEachRow(lines);
-        var dotted = DottedRows(lines, runs, written, kind, vocabulary);
-        if (dotted.Count == 0)
+        var blocks = DottedBlocks(lines, written, kind, vocabulary);
+        if (blocks.Count == 0)
             return written;
 
-        var reread = read(WithDashes(lines, dotted));
-        var refused = RefusedRuns();
-        if (refused.Count > 0)
-        {
-            dotted.RemoveWhere(row => refused.Contains(runs[row]));
-            if (dotted.Count == 0)
-                return written;
+        var reread = read(WithDashes(lines, blocks));
+        var kept = blocks.Where(block => IsReadInFull(block, reread, lines, kind, vocabulary)).ToList();
+        if (kept.Count == 0)
+            return written;
 
-            // A run that does not hold keeps its first reading. Runs are read apart from each other, so the
-            // others hold as before. Asked again all the same: the answer decides what is saved.
-            reread = read(WithDashes(lines, dotted));
-            if (RefusedRuns().Count > 0)
+        // The refused blocks go back to their first reading. Blocks are read apart from each other, so the
+        // others read as before. Asked again all the same: the answer decides what is saved.
+        if (kept.Count < blocks.Count)
+        {
+            reread = read(WithDashes(lines, kept));
+            if (!kept.All(block => IsReadInFull(block, reread, lines, kind, vocabulary)))
                 return written;
         }
 
-        // A paragraph between two runs belongs to an entry beside it, also when that entry is in another run.
-        if (!StandsUnmoved(Built(written.Entries, kind), reread.Entries))
+        if (!NothingElseMoved(written, reread, kept))
             return written;
 
-        return reread with { Entries = [.. reread.Entries.Select(entry => AsWritten(entry, lines))] };
-
-        HashSet<int> RefusedRuns()
-        {
-            var before = ByRun(written);
-            var after = ByRun(reread);
-            return [.. dotted.GroupBy(row => runs[row])
-                .Where(run => !SecondReadingHolds(
-                    before[run.Key], after[run.Key], [.. run], lines, kind, vocabulary))
-                .Select(run => run.Key)];
-        }
-
-        ILookup<int, OccurrenceEntry> ByRun(Occurrence occurrence) =>
-            occurrence.Entries.Where(entry => entry.Entry.Source.Count > 0).ToLookup(entry => runs[FirstRow(entry)]);
+        return new Occurrence([.. reread.Entries.Select(entry => AsWritten(entry, lines))], reread.Routed, ReadsADot: true);
     }
 
-    private static int FirstRow(OccurrenceEntry entry) => entry.Entry.Source[0].Row;
-
-    // The number of the blank-line run each row stands in.
-    private static int[] RunOfEachRow(CvLine[] lines)
+    // The blocks to read again. A block below an employer's own block that could not be built is left: its
+    // lines may be roles at that employer ("Distriktschef · Region Dalarna").
+    private static List<Block> DottedBlocks(
+        CvLine[] lines, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
-        var runs = new int[lines.Length];
-        var run = 0;
-        for (var i = 0; i < lines.Length; i++)
+        var blocks = new List<Block>();
+        var entries = written.Entries.Where(entry => entry.Entry.Source.Count > 0).ToLookup(FirstRow);
+        for (var start = 0; start < lines.Length; start++)
         {
-            if (lines[i].Text.AsSpan().Trim().Length == 0)
-                run++;
-            runs[i] = run;
-        }
+            if (IsBlank(lines[start]))
+                continue;
 
-        return runs;
-    }
+            var end = start + 1;
+            while (end < lines.Length && !IsBlank(lines[end]))
+                end++;
 
-    // The lines to read again: both sides known, beside a date, in a run with an entry that cannot be
-    // built, and in no entry that can.
-    private static HashSet<int> DottedRows(
-        CvLine[] lines, int[] runs, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
-    {
-        var open = new HashSet<int>();
-        var settled = new HashSet<int>();
-        foreach (var entry in written.Entries)
-        {
-            if (Builds(entry, kind))
-                settled.UnionWith(entry.Entry.Source.Select(line => line.Row));
-            else if (entry.Entry.Source.Count > 0)
-                open.Add(runs[FirstRow(entry)]);
-        }
+            var own = Enumerable.Range(start, end - start).SelectMany(row => entries[row]).ToList();
+            if (own.Any(entry => IsAnEmployerAlone(entry, kind, vocabulary)))
+                break;
 
-        var rows = new HashSet<int>();
-        if (open.Count == 0)
-            return rows;
-
-        for (var i = 0; i < lines.Length; i++)
-        {
-            if (open.Contains(runs[i]) && !settled.Contains(i) && !lines[i].InLabelScope
-                && vocabulary.Dotted.TryRead(lines[i].Text, kind, out _, out _)
-                && DateStandsBeside(lines, i))
+            if (own.Count > 0 && !own.Any(entry => Builds(entry, kind))
+                && ReadHeaders(lines, start, end, kind, vocabulary) is { Count: > 0 } headers)
             {
-                rows.Add(i);
+                blocks.Add(new Block(start, end, headers));
+            }
+
+            start = end;
+        }
+
+        return blocks;
+    }
+
+    private static bool IsAnEmployerAlone(OccurrenceEntry entry, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
+        entry.Fields is { Title: null, Organization: { } organization }
+        && !Builds(entry, kind)
+        && !DottedHeader.HoldsADot(organization)
+        && (vocabulary.IsOrganisation(organization) || vocabulary.IsSchool(organization));
+
+    // The headers of a block, or null when a line in it is not understood. The date stands at the same place
+    // for every header: at its end, on the line below, or on the line above.
+    private static List<BlockHeader>? ReadHeaders(
+        CvLine[] lines, int start, int end, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var headers = new List<BlockHeader>();
+        int? place = null;
+        for (var row = start; row < end; row++)
+        {
+            var text = lines[row].Text.Trim();
+            var opens = row;
+            string? date = null;
+            if (IsDateRow(row))
+            {
+                date = text;
+                row++;
+                if (row == end || !DottedHeader.HoldsADot(lines[row].Text))
+                    return null;
+            }
+            else if (!DottedHeader.HoldsADot(text))
+            {
+                if (MayBeAHeader(text, vocabulary))
+                    return null;
+                continue;
+            }
+
+            if (lines[row].InLabelScope
+                || !vocabulary.Dotted.TryRead(lines[row].Text, kind, out var role, out var employer, out var ownDate))
+            {
+                return null;
+            }
+
+            var header = row;
+            if (ownDate is not null)
+            {
+                if (date is not null)
+                    return null;
+                date = ownDate;
+            }
+            else if (date is null)
+            {
+                row++;
+                if (row == end || !IsDateRow(row))
+                    return null;
+                date = lines[row].Text.Trim();
+            }
+
+            // Where the date stands: -1 above the header, 0 on it, 1 below it.
+            var at = opens < header ? -1 : row - header;
+            if ((headers.Count == 0 && opens != start) || (place ?? at) != at)
+                return null;
+
+            place = at;
+            headers.Add(new BlockHeader(opens, header, role, employer, date));
+        }
+
+        return headers;
+
+        bool IsDateRow(int row) => DatePatterns.IsDateOnlyLine(lines[row].Text.Trim());
+    }
+
+    // A line that is no header the vocabularies know, and may be one all the same.
+    private static bool MayBeAHeader(string line, EntryVocabulary vocabulary) =>
+        DottedHeader.HoldsADot(line) || DottedHeader.HoldsADate(line) || vocabulary.Dotted.NamesAnEmployer(line);
+
+    private static CvLine[] WithDashes(CvLine[] lines, IReadOnlyList<Block> blocks)
+    {
+        CvLine[] dashed = [.. lines];
+        foreach (var header in blocks.SelectMany(block => block.Headers))
+            dashed[header.Row] = lines[header.Row] with { Text = DottedHeader.WithDash(lines[header.Row].Text) };
+
+        return dashed;
+    }
+
+    // One entry for each header, beginning where the header does, with its two names and exactly the date it
+    // is written with ("2020 –" is no "2020"), and every word of the block in a field of one of them. A
+    // paragraph below the block is attached to its last entry, and must be no job that could not be read.
+    private static bool IsReadInFull(
+        Block block, Occurrence reread, CvLine[] lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var entries = reread.Entries.Where(entry => entry.Entry.Source.Count > 0 && block.Holds(entry)).ToList();
+        if (entries.Count != block.Headers.Count)
+            return false;
+
+        for (var i = 0; i < entries.Count; i++)
+        {
+            var (opens, _, role, employer, date) = block.Headers[i];
+            if (FirstRow(entries[i]) != opens
+                || entries[i].Fields != new EntryReading(role, employer, date)
+                || !Builds(entries[i], kind)
+                || entries[i].Entry.Below.Any(paragraph => paragraph.Any(line => MayBeAHeader(line.Text, vocabulary))))
+            {
+                return false;
             }
         }
 
-        return rows;
+        var kept = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var word in entries.SelectMany(entry => Words(
+            entry.Fields.Title, entry.Fields.Organization, entry.Fields.Period, DescriptionOf(entry))))
+        {
+            kept[word] = kept.GetValueOrDefault(word) + 1;
+        }
+
+        return Words([.. lines[block.Start..block.End].Select(line => line.Text)])
+            .All(word => (kept[word] = kept.GetValueOrDefault(word) - 1) >= 0);
     }
 
-    private static bool DateStandsBeside(CvLine[] lines, int row)
+    // The words of the texts, without the punctuation between them.
+    private static IEnumerable<string> Words(params string?[] texts)
     {
-        var text = lines[row].Text.Trim();
-        return DatePatterns.StripTrailingDate(text).Length < text.Length
-            || (row > 0 && IsDateRow(lines[row - 1]))
-            || (row + 1 < lines.Length && IsDateRow(lines[row + 1]));
-
-        static bool IsDateRow(CvLine line) => line.Text.Trim() is { Length: > 0 } text && DatePatterns.IsDateOnlyLine(text);
+        foreach (var text in texts)
+        {
+            var start = -1;
+            for (var i = 0; i <= (text?.Length ?? 0); i++)
+            {
+                if (i < text?.Length && char.IsLetterOrDigit(text[i]))
+                {
+                    if (start < 0)
+                        start = i;
+                }
+                else if (start >= 0)
+                {
+                    yield return text![start..i];
+                    start = -1;
+                }
+            }
+        }
     }
 
-    private static CvLine[] WithDashes(CvLine[] lines, HashSet<int> rows) =>
-        [.. lines.Select(line => rows.Contains(line.Row) ? line with { Text = DottedHeader.WithDash(line.Text) } : line)];
-
-    // The run's second reading stands when nothing the first one built has moved, every line read again
-    // is in an entry, and every new entry can be built, has one period and that period is read. An entry
-    // with two periods has taken in the one below it, and a date that no field holds would leave the CV.
-    private static bool SecondReadingHolds(
-        IEnumerable<OccurrenceEntry> written, IEnumerable<OccurrenceEntry> reread, HashSet<int> dotted, CvLine[] lines,
-        ParsedSectionKind kind, EntryVocabulary vocabulary)
+    // Every entry outside the blocks read again is the one the first reading gave, with the same lines, the
+    // same fields and the same paragraphs attached to it.
+    private static bool NothingElseMoved(Occurrence written, Occurrence reread, IReadOnlyList<Block> blocks)
     {
-        var built = Built(written, kind);
-        if (!StandsUnmoved(built, reread))
-            return false;
+        return Others(written).SequenceEqual(Others(reread));
 
-        var added = reread.Where(entry => !built[FirstRow(entry)].Any(before => IsSame(before, entry))).ToList();
-        return dotted.IsSubsetOf(added.SelectMany(entry => entry.Entry.Source.Select(line => line.Row)))
-            && added.All(entry => Builds(entry, kind)
-                && entry.Fields.Period is not null
-                && entry.Periods <= 1
-                && HoldsTheSidesOfItsDot(entry, dotted, lines, kind, vocabulary));
+        IEnumerable<(EntryReading, string, string)> Others(Occurrence occurrence) =>
+            occurrence.Entries
+                .Where(entry => entry.Entry.Source.Count == 0 || !blocks.Any(block => block.Holds(entry)))
+                .Select(entry => (entry.Fields, string.Join(',', entry.Entry.Source.Select(line => line.Row)), entry.Entry.RawText));
     }
 
-    // The entries that can be built, by their first row. No line is in two entries, so the row names the entry.
-    private static ILookup<int, OccurrenceEntry> Built(IEnumerable<OccurrenceEntry> entries, ParsedSectionKind kind) =>
-        entries.Where(entry => Builds(entry, kind)).ToLookup(FirstRow);
-
-    private static bool StandsUnmoved(ILookup<int, OccurrenceEntry> built, IEnumerable<OccurrenceEntry> reread)
-    {
-        var after = reread.Where(entry => entry.Entry.Source.Count > 0).ToLookup(FirstRow);
-        return built.All(entries => entries.All(entry => after[entries.Key].Any(again => IsSame(entry, again))));
-    }
-
-    // The same lines, the same fields and the same paragraphs attached to it.
-    private static bool IsSame(OccurrenceEntry one, OccurrenceEntry other) =>
-        one.Fields == other.Fields
-        && one.Entry.Source.Select(line => line.Row).SequenceEqual(other.Entry.Source.Select(line => line.Row))
-        && string.Equals(one.Entry.RawText, other.Entry.RawText, StringComparison.Ordinal);
-
-    // An entry holds at most one line read again: its header, whose two sides are its fields. A second one
-    // is the header of an entry it has taken in.
-    private static bool HoldsTheSidesOfItsDot(
-        OccurrenceEntry entry, HashSet<int> dotted, CvLine[] lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
-    {
-        var source = entry.Entry.Source;
-        var read = source.Count(line => dotted.Contains(line.Row));
-        if (read == 0)
-            return true;
-
-        var header = source[EntryHeader.LineIndex(entry.Entry.Lines)].Row;
-        return read == 1 && dotted.Contains(header)
-            && vocabulary.Dotted.TryRead(lines[header].Text, kind, out var role, out var employer)
-            && string.Equals(entry.Fields.Title, role, StringComparison.Ordinal)
-            && string.Equals(entry.Fields.Organization, employer, StringComparison.Ordinal);
-    }
-
-    // The entry with its own lines as the user wrote them. Its fields and its period are already read.
+    // The entry with its own lines as the user wrote them. Its fields are already read.
     private static OccurrenceEntry AsWritten(OccurrenceEntry entry, CvLine[] lines) => entry with
     {
         Entry = ToEntry(
@@ -185,6 +243,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             entry.Entry.Above,
             entry.Entry.Below),
     };
+
+    // An entry that can be built with a middle dot left in a name was split at another separator ("Montör ·
+    // Nordprov" at "Göteborg"). The first reading holds such a CV back wherever it holds anything else back,
+    // so a dot read elsewhere must not be what saves it.
+    private static bool LeavesADotInAName(IReadOnlyList<OccurrenceEntry> entries, ParsedSectionKind kind) =>
+        entries.Any(entry => (DottedHeader.HoldsADot(entry.Fields.Title) || DottedHeader.HoldsADot(entry.Fields.Organization))
+            && Builds(entry, kind));
+
+    private static int FirstRow(OccurrenceEntry entry) => entry.Entry.Source[0].Row;
+
+    private static bool IsBlank(CvLine line) => string.IsNullOrWhiteSpace(line.Text);
 
     private static bool Builds(OccurrenceEntry entry, ParsedSectionKind kind)
     {

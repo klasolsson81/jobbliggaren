@@ -1,3 +1,6 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Text;
+using System.Text.RegularExpressions;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
 
@@ -6,74 +9,106 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <summary>
 /// Which lines that glue two texts with a middle dot name a role and its employer, or a degree and its
 /// school (#2574): "Montör · Exempel AB". The same dot glues the items of a list ("Excel · SAP") and a
-/// role to its terms ("Montör · Heltid"), so both sides need evidence of their own: one is an
-/// organisation or a school by its form, and the other is an occupation name, or in an education a
-/// degree. That nothing speaks against a side is no evidence. The segmenter asks only where an entry
-/// cannot be built without the dot.
+/// role to its terms ("Montör · Heltid"), so each side must be a name the vocabularies know, and nothing
+/// more: "Region Skåne sommaren" and "Kandidatexamen VT" hold the rest of a date and are no names. That
+/// nothing speaks against a side is no evidence. The segmenter asks only where an entry cannot be built
+/// without the dot.
 /// </summary>
-internal readonly struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexicon places)
+internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPlaceLexicon places)
 {
     private const char MiddleDot = '·';
     private const string Separator = " · ";
     private const string Dash = " - ";
 
+    // Two fields and a period at their longest (ResumeEntryBuildability). A Word paragraph is one line and
+    // has no limit of its own, so a longer line is refused before any vocabulary reads it.
+    private const int MaxLineLength = 500;
+
     private EmployerFirstHeader EmployerFirst => new(lexicon, places);
 
-    internal static bool HoldsADot(string line) => line.Contains(Separator, StringComparison.Ordinal);
+    internal static bool HoldsADot([NotNullWhen(true)] string? text) =>
+        text is not null && text.Contains(Separator, StringComparison.Ordinal);
 
     /// <summary>The line with its middle dot written as the dash every header reader splits on.</summary>
     internal static string WithDash(string line) => line.Replace(Separator, Dash, StringComparison.Ordinal);
 
-    /// <summary>The two fields of a line both of whose sides are known, in either order. A date at the
-    /// line's end belongs to neither.</summary>
-    internal bool TryRead(string line, ParsedSectionKind kind, out string role, out string employer)
+    /// <summary>
+    /// The two names of a line, in either order, and the date written after them, null when there is none.
+    /// </summary>
+    internal bool TryRead(string line, ParsedSectionKind kind, out string role, out string employer, out string? date)
     {
         role = employer = string.Empty;
-        if (!HoldsADot(line) || line.LastIndexOf(MiddleDot) != line.IndexOf(MiddleDot) || line.Contains(':', StringComparison.Ordinal))
+        date = null;
+        if (!HoldsADot(line)
+            || line.Length > MaxLineLength
+            || line.LastIndexOf(MiddleDot) != line.IndexOf(MiddleDot)
+            || line.Contains(':', StringComparison.Ordinal)
+            || !CanBeNormalized(line))
+        {
             return false;
+        }
 
-        var text = DatePatterns.StripTrailingDate(CvLineShapes.WithoutLeadMarker(line.Trim()));
+        var whole = CvLineShapes.WithoutLeadMarker(line.Trim());
+        var text = DatePatterns.StripTrailingDate(whole);
         var at = text.IndexOf(Separator, StringComparison.Ordinal);
         if (at <= 0)
             return false;
 
+        if (text.Length < whole.Length)
+            date = whole[text.Length..].TrimStart(' ', '\t', ',', ';', '|', '-', '\u2010', '\u2011', '–', '—');
+
         var first = text[..at].Trim();
         var second = text[(at + Separator.Length)..].Trim();
-        if (SplitsByItself(first) || SplitsByItself(second))
-            return false;
-
-        if (EmployerFirst.NamesOneOrganisation(second) && IsRole(first, kind))
+        if (IsEmployer(second) && IsRole(first, second, kind, besideAYear: false))
             (role, employer) = (first, second);
-        else if (EmployerFirst.NamesOneOrganisation(first) && IsRole(second, kind))
+        else if (IsEmployer(first) && IsRole(second, first, kind, besideAYear: date is { Length: 4 }))
             (role, employer) = (second, first);
 
         return role.Length > 0;
     }
 
-    // "Team Lead, Exempel AB" holds two fields of its own, so the dot beside it is not the one that
-    // separates the role from the employer.
-    private static bool SplitsByItself(string side) => CvLineShapes.TryReadHeaderFields(side, out _, out _, out _);
+    /// <summary>
+    /// Does this line hold a date of any kind, anywhere in it? Wider than the period grammar on purpose: a
+    /// line that is dated in a way the grammar does not read may still open a job of its own.
+    /// </summary>
+    internal static bool HoldsADate(string line) =>
+        DatePatterns.Year().IsMatch(line) || ShortDate().IsMatch(line) || DatePatterns.IsDateOnlyLine(line.Trim());
 
-    private bool IsRole(string side, ParsedSectionKind kind) =>
-        OccupationTitles.Contains(side) || (kind == ParsedSectionKind.Education && IsDegree(side));
+    /// <summary>The line is an employer's name, alone or with its place.</summary>
+    internal bool NamesAnEmployer(string line) =>
+        line.Length <= MaxLineLength && EmployerFirst.IsEmployerAlone(line.Trim());
 
-    // A bare year at the end of the line is taken out as its date, so "Kandidatexamen juni 2018" leaves the
-    // month behind, and lexicon.IsDegree refuses it.
-    private bool IsDegree(string side) =>
-        lexicon.IsDegree(side)
-        && !lexicon.IsOrganisation(side)
-        && !EndsInAPlace(side);
+    private bool IsEmployer(string side) =>
+        EmployerFirst.NamesOneOrganisation(side) && (lexicon.IsOrganisationName(side) || IsSchoolName(side));
 
-    // "Kandidatexamen Upplands Väsby": the town may be more than one word, and may stand in parentheses.
-    private bool EndsInAPlace(string side)
+    private bool IsSchoolName(string side) => lexicon.IsSchoolName(side, EmployerFirst.IsPlace);
+
+    // An occupation name is a degree only beside a school ("Civilingenjör"). Beside a company under
+    // Utbildning it is as easily a placement.
+    private bool IsRole(string side, string employer, ParsedSectionKind kind, bool besideAYear) =>
+        kind == ParsedSectionKind.Education
+            ? (OccupationTitles.Contains(side) && IsSchoolName(employer))
+                || (lexicon.IsDegreeName(side, EmployerFirst.IsPlace, besideAYear) && !lexicon.IsOrganisation(side))
+            : OccupationTitles.Contains(side);
+
+    // Text out of a PDF can hold half a surrogate pair or a noncharacter, and every key made of it throws:
+    // the occupation names here, and the occupation deriver once the text is a title.
+    private static bool CanBeNormalized(string line)
     {
-        var words = CvParsingLexiconData.BareWords(side);
-        for (var from = 0; from < words.Length; from++)
+        try
         {
-            if (EmployerFirst.IsPlace(string.Join(' ', words[from..])))
-                return true;
+            _ = line.Normalize(NormalizationForm.FormC);
+            return true;
         }
-
-        return false;
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
+
+    // "06/18", "vt-18", "juni 18", "'18".
+    [GeneratedRegex(
+        @"\b\d{1,2}[/.\-–]\d{2,4}\b|\b(?:[vh]t|" + CvMonthNames.Pattern + @")\W{0,3}\d{2,4}\b|['’]\d{2}\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ShortDate();
 }

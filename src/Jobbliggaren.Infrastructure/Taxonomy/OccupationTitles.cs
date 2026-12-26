@@ -17,25 +17,8 @@ internal static class OccupationTitles
 {
     private static readonly Lazy<FrozenSet<string>> Names = new(Load);
 
-    internal static bool Contains(string text) =>
-        IsValidText(text) && Names.Value.Contains(OccupationWords.KeyOf(text));
-
-    // Text out of a PDF can hold half a surrogate pair, and the key's normalization throws on it.
-    private static bool IsValidText(string text)
-    {
-        for (var i = 0; i < text.Length; i++)
-        {
-            if (!char.IsSurrogate(text[i]))
-                continue;
-
-            if (!char.IsSurrogatePair(text, i))
-                return false;
-
-            i++;
-        }
-
-        return true;
-    }
+    /// <summary>The text must be one that string.Normalize takes (<c>DottedHeader</c> asks first).</summary>
+    internal static bool Contains(string text) => Names.Value.Contains(OccupationWords.KeyOf(text));
 
     /// <summary>Loads the names now. The number of names, so that a caller can see there are any.</summary>
     internal static int EnsureLoaded() => Names.Value.Count;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
@@ -22,6 +23,13 @@ public class DottedHeaderTests
     private static string Show(string? title, string? organization, string? period, string? description) =>
         string.Join(" | ", new[] { title, organization, period, description }
             .Select(field => field?.Replace("\n", " / ", StringComparison.Ordinal) ?? "-"));
+
+    private readonly HeadingDrivenResumeSegmenter _withoutDots =
+        new(CvParsingLexiconFixture.Load(), CvPlaceLexiconLoader.Load()) { ReadsDottedHeaders = false };
+
+    // The whole CV is read as it is without the dot: every field, every line and every section.
+    private void ShouldReadWithoutTheDot(string text) =>
+        JsonSerializer.Serialize(Read(text)).ShouldBe(JsonSerializer.Serialize(_withoutDots.Segment(text).Content));
 
     private string Jobs(string body) => string.Join(" ## ", Read(Text("Arbetslivserfarenhet", body)).Experience
         .Select(j => Show(j.Title, j.Organization, j.Period, j.Description)));
@@ -59,7 +67,6 @@ public class DottedHeaderTests
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist · Beta AB / 2016 – 2020 / Testade system.")]
     [InlineData("Montör · Exempel AB 2020 – 2023 / Skötte driften. / Receptionist · Beta AB 2016 – 2020 / Testade system.")]
     [InlineData("2020 – 2023 / Montör · Exempel AB / Skötte driften. / 2016 – 2020 / Receptionist · Beta AB / Testade system.")]
-    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Elektriker - Beta AB / 2016 – 2020 / Testade system.")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 // Skötte driften. // Receptionist · Beta AB / 2016 – 2020")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften / Receptionist · Beta AB / 2016 – 2020 / Bokade möten")]
     public void Segment_DottedJobs_ReadAsTheirTwinWithADash(string body)
@@ -73,12 +80,12 @@ public class DottedHeaderTests
     [Fact]
     public void Segment_ADottedJob_KeepsItsLinesAsWritten()
     {
-        var job = Read(Text("Arbetslivserfarenhet", "Montör · Exempel AB / 2020 – 2023 / Drift · Underhåll")).Experience.ShouldHaveSingleItem();
+        var job = Read(Text("Arbetslivserfarenhet", "Montör · Exempel AB / 2020 – 2023 / Drift och underhåll")).Experience.ShouldHaveSingleItem();
 
         job.Title.ShouldBe("Montör");
         job.Organization.ShouldBe("Exempel AB");
-        job.RawText.ShouldBe("Montör · Exempel AB\n2020 – 2023\nDrift · Underhåll");
-        job.Description.ShouldBe("Drift · Underhåll");
+        job.RawText.ShouldBe("Montör · Exempel AB\n2020 – 2023\nDrift och underhåll");
+        job.Description.ShouldBe("Drift och underhåll");
     }
 
     // An entry that can be built without the dot is never read again (the independent read of PR 2591).
@@ -100,7 +107,7 @@ public class DottedHeaderTests
     // A two-line header whose lower line is dotted.
     [InlineData("Montör / Exempel AB · Heltid / 2020 – 2023", "Montör | Exempel AB · Heltid | 2020 – 2023 | -")]
     [InlineData("Exempel AB / Montör · Heltid / 2020 – 2023", "Montör · Heltid | Exempel AB | 2020 – 2023 | -")]
-    // Assignments under a job are its text, also where both sides of the dot are known.
+    // Assignments in the job's own block are its text, also where both sides of the dot are known.
     [InlineData("Konsult, Exempel Konsult AB 2018 – 2023 / Arbetade hos flera kunder. / Testledare · Nordprov AB 2021 – 2023",
         "Konsult | Exempel Konsult AB | 2018 – 2023 | Arbetade hos flera kunder. / Testledare · Nordprov AB 2021 – 2023")]
     public void Segment_AJobThatReadsWithoutTheDot_IsLeftAsItIs(string body, string expected) => Jobs(body).ShouldBe(expected);
@@ -212,11 +219,10 @@ public class DottedHeaderTests
         Jobs("Testledare, Exempel AB / 2020 – 2023 // Ledde testarbetet. // Montör · Beta AB / 2016 – 2020 // Skötte driften.").ShouldBe(
             "Testledare | Exempel AB | 2020 – 2023 | Ledde testarbetet. ## Montör | Beta AB | 2016 – 2020 | Skötte driften.");
 
-    // A long section is read at most three times, and each run is judged once.
     [Fact]
     public void Segment_ALongSectionOfDottedJobs_IsReadInFull() =>
         Read(Text("Arbetslivserfarenhet", string.Join(" // ", Enumerable.Repeat("Montör · Exempel AB / 2020 – 2023", 40))))
-            .Experience.ShouldAllBe(j => j.Title == "Montör" && j.Organization == "Exempel AB");
+            .Experience.Count(j => j.Title == "Montör" && j.Organization == "Exempel AB").ShouldBe(40);
 
     // Accepted: the line above gives the entry its two fields without the dot, wrong ones, so it stands.
     [Fact]
@@ -235,17 +241,120 @@ public class DottedHeaderTests
         content.Sections.ShouldHaveSingleItem().Heading.ShouldStartWith("Förtroendeuppdrag");
     }
 
-    // Half a surrogate pair, as an icon font in a PDF can give. Built here, because an attribute cannot hold it.
+    // A block is read only when every line of it with a date or a dot is a header or its date, and the names,
+    // the date and every word reach a field (the second read of PR 2591). The number is the finding's.
+    [Theory]
+    // R1: a list of jobs where one employer is known.
+    [InlineData("• Montör · Exempel AB 2020 – 2023 / • Receptionist · Nordprov 2016 – 2020 / • Lagerarbetare · Provgruppen 2012 – 2016")]
+    [InlineData("• Montör · Exempel AB 2020 / • Receptionist · Nordprov 2017")]
+    // R2: the next job is dated with a month or a year.
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist · Beta AB / juni 2018 / Bokade möten.")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Receptionist · Nordprov 2019 / Lagerarbetare · Provgruppen 2018")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov / ht-18")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov 06/18")]
+    // R3 and E5: a range in the description.
+    [InlineData("Projektledare · Exempel AB 2018 / Ledde arbetet med budgeten för 2019 – 2021 och följde upp den.")]
+    [InlineData("Projektledare · Exempel AB / 2018 / Ledde arbetet med budgeten för 2019 – 2021 och följde upp den.")]
+    [InlineData("Montör, Nordprov AB / 2010 – 2015 // Projektledare · Exempel AB 2019 / Tog fram planen för 2020 – 2023 med ledningen.")]
+    [InlineData("Projektledare · Exempel AB 2019 / • Ledde ombyggnaden 2020 – 2021")]
+    // R6 and X4: a word behind the period.
+    [InlineData("Testledare, Beta AB / 2021 – 2023 // Montör · Exempel AB / 2018 – 2020 (vikariat) / Skötte driften.")]
+    [InlineData("Testledare, Beta AB / 2021 – 2023 // Montör · Exempel AB 2018 – 2020 (vikariat) / Skötte driften.")]
+    // S1: a job above the dotted one in the same block.
+    [InlineData("Testledare, Beta AB / 2021 – 2023 // Receptionist · Nordprov 2019 / Skötte kassan. / Montör · Exempel AB 2016 – 2018 / Skötte driften.")]
+    [InlineData("Testledare, Beta AB / 2021 – 2023 // Skötte kassan. / Montör · Exempel AB 2016 – 2018 / Skötte driften.")]
+    // E1: the rest of a date behind the employer.
+    [InlineData("Vårdbiträde, Exempel Omsorg AB / 2020 – 2023 // Undersköterska · Region Skåne sommaren 2019")]
+    [InlineData("Undersköterska · Region Skåne aug 2019 –")]
+    [InlineData("Undersköterska · Region Skåne juni–augusti 2019")]
+    [InlineData("Undersköterska · Region Skåne 15 aug 2019 – nu")]
+    // E3: a detail line with a comma and a range of its own.
+    [InlineData("Montör · Exempel AB 2018 – 2023 / Skötte driften av två linjer. / Arbetsledare under ombyggnaden, Göteborg 2020 – 2021 / Testledare · Nordprov AB 2015 – 2018 / Ledde testarbetet.")]
+    // E4: roles under an employer's own block, and an employer below the period.
+    [InlineData("Exempel AB, Göteborg / 2015 – 2023 // Distriktschef · Region Dalarna / 2019 – 2023 // Säljare · Region Dalarna / 2015 – 2019 // Montör, Nordprov AB / 2010 – 2015")]
+    [InlineData("Säljare · Region Dalarna / 2020 – 2023 / Exempel AB")]
+    // X2 and X3: an open end.
+    [InlineData("Montör · Exempel AB 2020 – / Skötte driften. / Testledare · Nordprov 2016 – 2019 / Ledde testarbetet.")]
+    [InlineData("Montör · Exempel AB 2020 – / Skötte driften. // Testledare, Nordprov AB / 2016 – 2020")]
+    [InlineData("Montör · Exempel AB / 2020 – / Skötte driften.")]
+    // T2: the date does not stand beside the header, and a dot leads the line.
+    [InlineData("Montör · Exempel AB / Skötte driften. / 2020 – 2023")]
+    [InlineData("· Montör · Exempel AB / 2020 – 2023")]
+    // The date stands at two places, or once below and once at the end.
+    [InlineData("Montör · Exempel AB 2020 – 2023 / 2016 – 2020 / Skötte driften.")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Testledare · Beta AB 2016 – 2020")]
+    // A paragraph below the job, which may be a job dated in a way that is not read.
+    [InlineData("• Montör · Exempel AB 2016 – 2020 / Skötte driften. // • Receptionist · Exempels kommun ht-15 / Bokade möten.")]
+    // A dotted line in the description.
+    [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Excel · SAP")]
+    public void Segment_ABlockThatIsNotUnderstoodInFull_IsReadWithoutTheDot(string body) =>
+        ShouldReadWithoutTheDot(Text("Arbetslivserfarenhet", body));
+
+    [Theory]
+    // R5 and E6: an occupation beside a company is no degree.
+    [InlineData("Gymnasieexamen · Exempelgymnasiet 2012 – 2015 / Vård och omsorg. // Undersköterska · Exempel Vård AB 2019 / Praktik på äldreboende.")]
+    [InlineData("Systemutvecklare, Exempelskolan / 2019 – 2021 // Webbutvecklare · Exempel AB / 2020 – 2021")]
+    // S2, E1 and E2: the rest of a date or a note, on either side.
+    [InlineData("Kandidatexamen · Exempeluniversitetet juni 2018")]
+    [InlineData("Kandidatexamen · Exempeluniversitetet 06/2018")]
+    [InlineData("Kandidatexamen · Exempeluniversitetet VT 2018")]
+    [InlineData("Kandidatexamen · Exempeluniversitetet 180 hp 2015 – 2018")]
+    [InlineData("Kandidatexamen · Exempeluniversitetet (Heltid) / 2015 – 2018")]
+    [InlineData("Exempeluniversitetet · Kandidatexamen VT 2018")]
+    [InlineData("Exempeluniversitetet · Kandidatexamen HT 2015 – 2018")]
+    [InlineData("Exempeluniversitetet · Kandidatexamen maj/juni 2018")]
+    [InlineData("Exempeluniversitetet · Kandidatexamen hösttermin 2018")]
+    [InlineData("Exempeluniversitetet · Kandidatexamen klar 2018")]
+    [InlineData("Exempeluniversitetet · Examen i höst 2018")]
+    // T1: a second known education that the first one would set aside.
+    [InlineData("Kandidatexamen · Exempeluniversitetet 2020 / Skrev en uppsats. / Civilingenjör · Exempels universitet 2017")]
+    // T2: a school's own company is an organisation and no degree.
+    [InlineData("Exempel Utbildning AB · Exempeluniversitetet / 2015 – 2018")]
+    public void Segment_AnEducationBlockThatIsNotUnderstoodInFull_IsReadWithoutTheDot(string body) =>
+        ShouldReadWithoutTheDot(Text("Utbildning", body));
+
+    // The studies name themselves, so a company beside them can be who gave them.
     [Fact]
-    public void Segment_HalfASurrogatePairBesideADot_DoesNotThrow()
+    public void Segment_ACourseAtACompany_IsRead() =>
+        Educations("Svetsarutbildning · Exempel Certifiering AB 2019").ShouldBe("Svetsarutbildning | Exempel Certifiering AB | 2019 | -");
+
+    // D1 and X1 of the corpus reader: a dot read elsewhere never saves an entry that has one left in a name.
+    [Theory]
+    [InlineData("Montör · Nordprov, Göteborg / 2020 – 2023 / Skötte driften.", "Kandidatexamen · Exempeluniversitetet / 2015 – 2018")]
+    [InlineData("Montör · Exempel AB, Göteborg 2020 – 2023", "Kandidatexamen · Exempeluniversitetet / 2015 – 2018")]
+    [InlineData("Montör · Exempel AB / 2020 – 2023", "Civilingenjör, datateknik · Exempels tekniska högskola / 2012 – 2017")]
+    public void Segment_ADotLeftInANameOfAnEntryThatBuilds_KeepsTheWholeCvAsItWas(string jobs, string educations) =>
+        ShouldReadWithoutTheDot(Text("Arbetslivserfarenhet", jobs) + "\n\n" + Text("Utbildning", educations));
+
+    // Accepted and known: nothing in the text tells an assignment in a block of its own from a job.
+    [Fact]
+    public void Segment_AnAssignmentInABlockOfItsOwn_IsAJobAtTheClient_AcceptedAndKnown() =>
+        Jobs("Konsult, Exempel Konsult AB / 2018 – 2023 / Arbetade hos flera kunder. // Testledare · Nordprov AB / 2021 – 2023 / Ledde testarbetet.").ShouldBe(
+            "Konsult | Exempel Konsult AB | 2018 – 2023 | Arbetade hos flera kunder. ## Testledare | Nordprov AB | 2021 – 2023 | Ledde testarbetet.");
+
+    // Half a surrogate pair or a noncharacter, as an icon font in a PDF can give, by its code unit because an
+    // attribute cannot hold it. The line is not read, so no name goes on to what normalizes it.
+    [Theory]
+    [InlineData(0xFFFE)]
+    [InlineData(0xD83D)]
+    [InlineData(0xDE00)]
+    public void Segment_TextThatCannotBeNormalizedBesideADot_IsReadWithoutTheDot(int unit)
     {
-        foreach (var half in new[] { '\uD83D', '\uDE00' })
-        {
-            Should.NotThrow(() => Jobs($"{half} Montör · Exempel AB / 2020 – 2023"));
-            Should.NotThrow(() => Educations($"Exempeluniversitetet · Kandidatexamen {half} / 2020 – 2023"));
-            Should.NotThrow(() => Jobs($"Exempel AB · Montör{half} / 2020 – 2023"));
-        }
+        var bad = (char)unit;
+        ShouldReadWithoutTheDot(Text(
+            "Arbetslivserfarenhet",
+            $"2020 – 2023 / Testledare, Exempel AB / Ledde testarbetet. // 2016 – 2020 / Montör{bad} · Nordprov AB / Skötte driften."));
+        ShouldReadWithoutTheDot(Text("Arbetslivserfarenhet", $"{bad} Montör · Exempel AB / 2020 – 2023"));
+        ShouldReadWithoutTheDot(Text("Utbildning", $"2015 – 2018 / {bad} Kandidatexamen · Exempeluniversitetet"));
     }
+
+    // Beside a header that is read, such a character in the text is kept as it stands.
+    [Theory]
+    [InlineData(0xFFFE)]
+    [InlineData(0xD83D)]
+    public void Segment_TextThatCannotBeNormalizedInTheDescription_IsKept(int unit) =>
+        Jobs($"Montör · Exempel AB / 2020 – 2023 / {(char)unit} Skötte driften.")
+            .ShouldBe($"Montör | Exempel AB | 2020 – 2023 | {(char)unit} Skötte driften.");
 
     // A comma whose second field is a no-break space, or a dot with nothing beside it, is no reason to throw.
     [Theory]

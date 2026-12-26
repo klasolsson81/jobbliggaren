@@ -384,26 +384,32 @@ Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · "
 
 **Why it is not one more row in the separator table.** The product's own export writes "Montör · Exempel AB", and so do many CVs. The same glyph also glues a list ("Excel · SAP") and a name to its terms or its town ("Montör · Heltid", "Exempel AB · Göteborg"). Read as a plain separator, or on the ground that nothing speaks against it, it invents jobs out of lists and replaces employers that are read right without it.
 
-**Which lines** (`DottedHeader`). A line with exactly one middle dot and no colon, where both sides are known:
+**What counts as right.** The measure of a saved CV is the CV itself, not what " - " gives for the same lines: the dash is misread in several layouts, and a CV that is saved cannot be edited. So the dot is read only where the whole block of lines around it is understood.
 
-1. One side is an organisation or a school by the forms of this ADR.
-2. The other is the name of an occupation (`OccupationTitles`: the whole text equals an occupation-name of the taxonomy snapshot, a head of one, or an occupation word). In an education it may instead be a degree or a programme: a word in it names studies, and it holds no digit, month, season, form of employment or study (`schoolForms.termWords`, lexicon version 12) and ends in no place.
-3. Neither side splits by itself on another separator.
+**Which lines** (`DottedHeader`). A line of at most 500 characters with exactly one middle dot and no colon, whose two sides are each a name and nothing more once the date at its end is off:
 
-**When** (`ReadWithDots` in the segmenter). The section is read without the dot. An entry that can be built stays as it is, its lines and fields alike. Only where an entry cannot be built, and its run of lines holds such a line beside a date, is the section read once more with that dot written as " - ". There is therefore no reading that " - " does not have. The new reading is kept for a run only when all of this holds; otherwise the first one stands:
+1. One side is, whole, an organisation or a school by the forms of this ADR. "Region Skåne sommaren", "Exempeluniversitetet juni" and "Exempeluniversitetet (Heltid)" are not. After a school only a place may follow ("Högskolan i Borås").
+2. The other is, whole, the name of an occupation (`OccupationTitles`): a head of an occupation-name in the taxonomy snapshot, or an occupation word. In an education it is a degree or a programme: its last word names studies, or that word is followed by a subject of one word ("Kandidatexamen i historia"). An occupation name is a degree only beside a school ("Civilingenjör"), never beside a company, where it may be a placement.
+3. The text can be normalized. Half a surrogate pair or U+FFFE makes the key of a name throw, here and in the occupation deriver after the import.
 
-- every entry that could be built before is still there, with the same lines and fields,
-- every new entry can be built and has one period, which is read,
-- a line read again is the header of its entry, its two sides are that entry's two fields, and no entry holds two of them.
+**When** (`ReadWithDots` in the segmenter). The section is read without the dot. A block, the lines between two blank lines, where any entry can be built stays as it is. A block where none can is read once more with the dots written as " - ", when every line in it is understood:
 
-What is stored as text is the line as the user wrote it. No boundary rule knows the dot, and nothing here runs in a CV where every entry can be built or where no line holds such a dot.
+- each line that holds a dot or a date of any kind is such a header, or that header's date,
+- the first of them opens the block, and the date stands at the same place for every header: at its end, on the line below or on the line above,
+- no other line in the block is an employer's name, and no employer's own block that could not be built stands above it ("Exempel AB, Göteborg" above "Distriktschef · Region Dalarna").
 
-**What is saved.** A CV that was saved keeps every job and education it had, and may gain those that could not be built before. A CV that was held back, because none of its jobs or none of its educations could be built, is saved when a dotted one can. The entries that still cannot be built are then kept word for word in a free section, as ADR 0196 says for every CV. A CV can therefore be saved with one job read and the others as text.
+The new reading is kept for a block only when it gives one entry for each header, beginning where the header does, with its two names and exactly the date written ("2020 –" is not "2020"), and when every word of the block is in a field of those entries. A paragraph below the block that is attached to its last entry may hold no dot, no date and no employer's name either: it may be a job that could not be read ("Receptionist, Nordprov ht-15"). Nothing outside the block may move. Otherwise the first reading stands.
 
-**Not read, as before.**
+If an entry that can be built still has a middle dot in its title or employer, the whole CV keeps its first reading. "Montör · Nordprov, Göteborg" is split at its comma, and a dot read elsewhere must not be what saves it with the town as the employer.
 
-- An employer or a school no vocabulary knows ("Montör · Exempel Cars", "Kandidatexamen · Exempelgymnasiet"), and a title the taxonomy does not hold. In a CV with no blank line between its jobs, one such header leaves the whole section as it was.
-- An employer with its town or unit behind a comma ("Montör · Exempel AB, Göteborg"). The comma splits the line, as before.
-- A line with two dots, and a dotted line with no date beside it.
-- A header with a bare year on the line below it. The year would be in no field.
-- A dotted header below a sentence with no blank line between them. The sentence is read as the title, as before.
+What is stored as text is the line as the user wrote it. No boundary rule knows the dot, and nothing here runs in a section with no " · ".
+
+**What is saved.** A CV that was saved keeps every entry and every word it had, and may gain entries that could not be built before. A CV that was held back, because none of its jobs or none of its educations could be built, is saved when a dotted one can. The entries that still cannot be built are then kept word for word in a free section, as ADR 0196 says for every CV. A CV can therefore be saved with one job read and the others as text. `DottedHeaderChangesNothingElseTests` holds this over a generated set of CVs, with exact counts.
+
+**Known limits.**
+
+- An assignment in a block of its own under a consultant's job ("Testledare · Nordprov AB" / "2021 – 2023") is read as a job, with the client as the employer. Nothing in the text tells the two apart. In the job's own block it stays that job's text.
+- Not read: an employer, a school or a title no vocabulary knows; an employer with its town or unit behind a comma; a line with two dots; a subject of more than one word; a school with more than a place behind its name.
+- Not read: a block with a year, a dot or an employer's name in a description line, with an open end ("2020 –"), with a note behind the period ("(vikariat)"), or with a bare year on a line of its own. The date or the word would be in no field, or another job may begin there.
+- Not read: a dotted header below a sentence in the same block, or in the same block as an entry that can be built.
+- A job with no date and no dot, in the same block below a dotted one, is that job's text, as it is without the dot.

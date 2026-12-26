@@ -35,7 +35,7 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> SchoolSuffixes,
     FrozenSet<string> SchoolEndings,
     FrozenSet<string> StudyEndings,
-    FrozenSet<string> TermWords)
+    FrozenSet<string> SubjectPrepositions)
 {
     /// <summary>
     /// Is this line a CV-title BANNER ("Curriculum Vitae", "Meritförteckning", "- CV")? (#428, #898.)
@@ -146,23 +146,53 @@ internal sealed record CvParsingLexiconData(
     }
 
     /// <summary>
-    /// Does this field name a degree or a programme (#2574)? It does when a word in it names studies
-    /// ("Kandidatexamen i historia", "Naturvetenskapligt program"). A field with a digit in it ("Programmering
-    /// 180 hp"), a month, a season or a form of study ("Kandidatexamen juni") holds more than the degree.
+    /// Is this field, whole, an organisation's name (#2574)? <see cref="IsOrganisation"/> also answers for a
+    /// field that goes on after a region's name or a prefix form ("Region Skåne sommaren").
     /// </summary>
-    internal bool IsDegree(string field)
+    internal bool IsOrganisationName(string field)
     {
-        var words = BareWords(field);
-        return words.Any(word => EndsInAny(word, StudyEndings))
-            && !field.Any(char.IsDigit)
-            && !words.Any(word => TermWords.Contains(word.ToLowerInvariant()) || CvMonthNames.TryGetOrdinal(word, out _));
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return OrganisationNames.Contains(string.Join(' ', words))
+            || (words.Length == 2 && OrganisationPrefixes.Contains(words[0]))
+            || Enumerable.Range(1, Math.Max(0, Math.Min(words.Length - 1, LongestOrganisationSuffix)))
+                .Any(count => OrganisationSuffixes.Contains(string.Join(' ', words[^count..])));
     }
 
-    /// <summary>The words of a field without the punctuation around them: "(heltid)" is "heltid".</summary>
-    internal static string[] BareWords(string field) =>
-        [.. field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => word.Trim('(', ')', '[', ']', '.', ',', ';', '/', '"'))
-            .Where(word => word.Length > 0)];
+    /// <summary>
+    /// Is this field, whole, a school's name (#2574)? <see cref="IsSchool"/> also answers for a field that goes
+    /// on after the school ("Exempeluniversitetet juni"). Here only a place may follow ("Högskolan i Borås").
+    /// </summary>
+    internal bool IsSchoolName(string field, Func<string, bool> isPlace)
+    {
+        if (!IsSchool(field) || field.Any(char.IsDigit))
+            return false;
+
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return words.Length == 1
+            || SchoolSuffixes.Contains(words[^1].ToLowerInvariant())
+            || isPlace(string.Join(' ', words[(SubjectPrepositions.Contains(words[1]) ? 2 : 1)..]));
+    }
+
+    /// <summary>
+    /// Is this field, whole, the name of a degree or a programme (#2574)? It is when its last word names
+    /// studies ("Filosofie kandidatexamen"), or that word is followed by a subject of one word ("Kandidatexamen
+    /// i historia"). A subject beside a bare year may be a part of the date ("Examen i höst 2018") and does not count.
+    /// </summary>
+    internal bool IsDegreeName(string field, Func<string, bool> isPlace, bool besideAYear)
+    {
+        var words = field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || field.Any(char.IsDigit))
+            return false;
+
+        return EndsInAny(words[^1], StudyEndings)
+            || (!besideAYear
+                && words.Length >= 3
+                && EndsInAny(words[^3], StudyEndings)
+                && SubjectPrepositions.Contains(words[^2])
+                && words[^1].All(c => char.IsLetter(c) || c == '-')
+                && !CvMonthNames.TryGetOrdinal(words[^1], out _)
+                && !isPlace(words[^1]));
+    }
 
     private static bool EndsInAny(string word, FrozenSet<string> endings) =>
         endings.Any(ending => word.EndsWith(ending, StringComparison.OrdinalIgnoreCase));
@@ -349,7 +379,7 @@ internal static partial class CvParsingLexiconLoader
             LoadFieldWords(file, "schoolForms.suffixes", file.SchoolForms?.Suffixes, IsLowerCase),
             LoadFieldWords(file, "schoolForms.endings", file.SchoolForms?.Endings, IsLowerCase),
             LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase),
-            LoadFieldWords(file, "schoolForms.termWords", file.SchoolForms?.TermWords, IsLowerCase));
+            LoadFieldWords(file, "schoolForms.subjectPrepositions", file.SchoolForms?.SubjectPrepositions, IsLowerCase));
     }
 
     /// <summary>
@@ -671,5 +701,5 @@ internal static partial class CvParsingLexiconLoader
         string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings);
 
     private sealed record SchoolFormsFile(
-        string[]? Suffixes, string[]? Endings, string[]? StudyEndings, string[]? TermWords);
+        string[]? Suffixes, string[]? Endings, string[]? StudyEndings, string[]? SubjectPrepositions);
 }

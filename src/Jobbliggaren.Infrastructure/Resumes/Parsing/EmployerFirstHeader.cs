@@ -2,8 +2,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// Which entry headers write the employer before the role (#2420): "Exempel AB - Montör" on one line, or
-/// "Exempel AB" above "Montör". Only the field reader asks. It decides which text fills which field and
-/// never where an entry begins (<see cref="EntryBoundaries"/>).
+/// "Exempel AB" above "Montör". It decides which text fills which field and never where an entry begins
+/// (<see cref="EntryBoundaries"/>). The field reader and the reading of an education's lines ask, and
+/// <see cref="DottedHeader"/> asks what names an employer (#2574).
 ///
 /// <para>The order is read only where the vocabularies decide both sides. The first side must be an
 /// organisation or a school and nothing else, because <see cref="CvParsingLexiconData.IsOrganisation"/> is also true
@@ -54,7 +55,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
         || (top.Length < lines[0].Trim().Length && lines.Skip(2).All(EntryBoundaries.IsProseLine));
 
     // "Exempel AB" or "Exempel AB, Göteborg".
-    private bool IsEmployerAlone(string field) =>
+    internal bool IsEmployerAlone(string field) =>
         NamesOneOrganisation(field)
         || (TrySplitOnComma(field, out var organisation, out var rest)
             && NamesOneOrganisation(organisation)

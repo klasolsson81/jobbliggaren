@@ -89,10 +89,11 @@ internal static class OpenXmlCvRenderer
         Build(m, new GridCoordinate(
             UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash));
 
-    /// <summary>The COST arm for #1060 β-1, and the only one of the table arms that authors its
-    /// field-bearing line COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
+    /// <summary>The COST arm for #1060 β-1, which authors its field-bearing line
+    /// COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
     /// one-variable step from <see cref="TableLabelFirstWithBlanks"/>: same container, same blank
-    /// separators, same period-first cell order — only the within-line order inverted.
+    /// separators, same period-first cell order — only the within-line order inverted. The middle-dot
+    /// table arm of #2574 is company-first as well.
     ///
     /// <para>It exists because β-1 moved a population from an honest block to a promote whose two
     /// slots are SWAPPED, and that cost was published nowhere: every other arm writes

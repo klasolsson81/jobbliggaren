@@ -286,10 +286,6 @@ internal static class EntryBoundaries
         return trimmed.Length > 0 && (DatePatterns.IsDateOnlyLine(trimmed) || EndsInRange(trimmed));
     }
 
-    /// <summary>The line states a period of its own: a date on a line of its own, or a line that ends in a
-    /// range. A list item never does, because under a job an item is a detail.</summary>
-    internal static bool CarriesItsOwnPeriod(string line) => !IsBulletLine(line) && IsDated(line);
-
     /// <summary>"Role — Employer 2020 – 2023": a complete header that ends in its own date range.</summary>
     internal static bool IsDatedHeader(CvLine line, string? excludedName)
     {

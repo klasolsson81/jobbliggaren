@@ -137,9 +137,9 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
     }
 
     // The recipient withdraws the matching consent when the rows are read and not yet claimed, and their matches are deleted
-    // with it. The claim fails whole, and the next run mails what is left.
+    // with it. The gate read before the claim leaves them out.
     [Fact]
-    public async Task WhenTheMatchesAreWithdrawnBeforeTheClaim_NothingIsSent_AndTheNextReportHasNoMatches()
+    public async Task WhenTheMatchesAreWithdrawnBeforeTheClaim_NoReportHasThem()
     {
         var (userId, email) = await SeekerAsync(cadence: DigestCadence.Daily);
         await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-6));
@@ -155,6 +155,30 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         await PeriodicReportRig.RunAsync(fixture, sender, Now.AddMinutes(1), Ct);
 
         PeriodicReportRig.ReportsTo(sender, email).ShouldAllBe(mail => mail.Matches == null);
+        (await RowsAsync(userId)).ShouldBeEmpty();
+    }
+
+    // Withdrawn while the mail is handed over: the rows of both kinds are gone when the send is saved.
+    [Fact]
+    public async Task WhenTheMatchesAreWithdrawnDuringTheHandOver_TheReportHasGone_AndTheRunEndsWell()
+    {
+        var (userId, email) = await SeekerAsync(cadence: DigestCadence.Daily);
+        await MatchAsync(userId, "För gammal för direktmejl", NotifiableMatchGrade.Top, Now.AddDays(-2));
+        await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-6));
+        await DispatchAsync(Now.AddHours(-5));
+        var sender = Substitute.For<IEmailSender>();
+        sender.SendPeriodicReportEmailAsync(email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(async Task (_) =>
+            {
+                await ChangeAsync(userId, Now, (seeker, clock) => seeker.UpdateNotificationConsent(enabled: false, clock));
+                await SaveAsync(db => db.UserJobAdMatches.Where(match => match.UserId == userId).ExecuteDeleteAsync(Ct));
+            });
+
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddMinutes(1), Ct)).ShouldBe(0);
+
+        Titles(PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches!.Top)
+            .ShouldBe(["Mejlad direkt", "För gammal för direktmejl"]);
         (await RowsAsync(userId)).ShouldBeEmpty();
     }
 

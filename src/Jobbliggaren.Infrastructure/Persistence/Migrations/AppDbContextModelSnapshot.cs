@@ -1071,6 +1071,7 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                         .HasColumnName("job_ad_id");
 
                     b.Property<string>("NotificationStatus")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -1081,6 +1082,10 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false)
                         .HasColumnName("read_in_notification_feed");
+
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
 
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
@@ -2537,6 +2542,12 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<bool>("FollowedCompanyNotificationsEnabled");
 
+                            b1.Property<DateTimeOffset?>("GoodMatchReportMailAt");
+
+                            b1.Property<bool>("GoodMatchReportMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("GoodMatchReportMailWithdrawnAt");
+
                             b1.Property<DateTimeOffset?>("JuniorQuickLinkOffAt");
 
                             b1.Property<string>("Language")
@@ -2568,7 +2579,15 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<DateTimeOffset?>("NotificationMailConsentWithdrawnAt");
 
+                            b1.Property<DateTimeOffset?>("PeriodicReportMailOffAt");
+
                             b1.Property<DateTimeOffset?>("TopMatchMailOffAt");
+
+                            b1.Property<DateTimeOffset?>("TopMatchReportMailAt");
+
+                            b1.Property<bool>("TopMatchReportMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("TopMatchReportMailWithdrawnAt");
 
                             b1.HasKey("JobSeekerId");
 

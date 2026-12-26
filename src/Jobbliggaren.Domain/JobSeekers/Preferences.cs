@@ -39,7 +39,9 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// grants it, whatever the two purpose consents above say. It carries its own evidence pair,
 /// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
 /// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
-/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else.
+/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else, and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>, a grant that may also turn on the Top and the
+/// Good matches in the report.
 /// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
 /// account's background-match consent, whose text named e-mail when it was given: only that migration writes it, and
 /// no code clears or rewrites it.
@@ -54,13 +56,30 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, which writes these three and nothing else.
 /// </para>
 /// <para>
-/// <b>ADR 0164 (#2107) — the mail-type pauses.</b> <see cref="TopMatchMailOffAt"/> and
-/// <see cref="MatchSummaryMailOffAt"/> pause one mail type each. They are delivery choices inside the consents above,
+/// <b>#1665 — Good matches in the report, a choice of its own.</b> <see cref="GoodMatchReportMailEnabled"/> defaults
+/// <c>false</c>: the report lists no Good match before the user has chosen it. <see cref="GoodMatchReportMailAt"/> is both
+/// the evidence of that choice and the lower bound of what may be listed, so every "on" after an "off" stamps it anew, and
+/// a match stored before it is never listed. <see cref="GoodMatchReportMailWithdrawnAt"/> is stamped when the user turns it
+/// off and cleared when it is on again. Mutated only via <see cref="JobSeeker.UpdateGoodMatchReportMail"/> and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
+/// </para>
+/// <para>
+/// <b>#1665 — Top matches in the report, a choice of its own of the same shape.</b> <see cref="TopMatchReportMailEnabled"/>
+/// defaults <c>false</c>: before the user has chosen it, the report names no Top match. <see cref="TopMatchReportMailAt"/>
+/// is the lower bound of the Top matches the report mails itself. One that the Toppmatch mail has sent may be listed
+/// again whenever it was stored. It is not <see cref="TopMatchMailOffAt"/>, which is the Toppmatch mail alone. Mutated only
+/// via <see cref="JobSeeker.UpdateTopMatchReportMail"/> and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringTheReport"/>.
+/// </para>
+/// <para>
+/// <b>ADR 0164 (#2107, #1665) — the pauses.</b> <see cref="TopMatchMailOffAt"/> pauses the Toppmatch mail,
+/// <see cref="PeriodicReportMailOffAt"/> the whole periodic report, and <see cref="MatchSummaryMailOffAt"/> the Strong
+/// matches in it. They are delivery choices inside the consents above,
 /// never a consent or a withdrawal: a pause leaves every consent, the matching and the in-app surfaces untouched. Each
 /// is a stamp whose <c>null</c> means "not paused", because <c>null</c> is the one value that a missing jsonb key, the
 /// CLR default, this record's default and SQL all read alike — a <c>bool</c> defaulting to on would read as off on
-/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/> and
-/// <see cref="JobSeeker.SetMatchSummaryMail"/>.
+/// every row written before these keys existed. Mutated only via <see cref="JobSeeker.SetTopMatchMail"/>,
+/// <see cref="JobSeeker.SetPeriodicReportMail"/> and <see cref="JobSeeker.SetMatchSummaryMail"/>.
 /// </para>
 /// <para>
 /// <b>ADR 0168 (#2130), ADR 0175 D8 (#1663) — what reaches the notification bell.</b>
@@ -113,6 +132,7 @@ public sealed record Preferences(
     DateTimeOffset? FollowedCompanyNotificationConsentWithdrawnAt = null,
     DateTimeOffset? TopMatchMailOffAt = null,
     DateTimeOffset? MatchSummaryMailOffAt = null,
+    DateTimeOffset? PeriodicReportMailOffAt = null,
     DateTimeOffset? NotificationFeedMatchesOffAt = null,
     DateTimeOffset? NotificationFeedFollowedAdsOffAt = null,
     DateTimeOffset? JuniorQuickLinkOffAt = null,
@@ -125,4 +145,10 @@ public sealed record Preferences(
     DateTimeOffset? NotificationMailConsentCarriedOverAt = null,
     bool CriterionAdMailConsentEnabled = false,
     DateTimeOffset? CriterionAdMailConsentAt = null,
-    DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null);
+    DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null,
+    bool GoodMatchReportMailEnabled = false,
+    DateTimeOffset? GoodMatchReportMailAt = null,
+    DateTimeOffset? GoodMatchReportMailWithdrawnAt = null,
+    bool TopMatchReportMailEnabled = false,
+    DateTimeOffset? TopMatchReportMailAt = null,
+    DateTimeOffset? TopMatchReportMailWithdrawnAt = null);

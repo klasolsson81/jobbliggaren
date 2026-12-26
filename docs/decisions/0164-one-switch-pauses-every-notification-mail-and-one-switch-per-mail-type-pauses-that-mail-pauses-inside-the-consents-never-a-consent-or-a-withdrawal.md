@@ -16,6 +16,7 @@ one question the round left him, D7, "Ja, i #2107 (Rek.)".
 **Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D6's page form changes: the section is "E-postnotiser" with the master labelled "Få e-postnotiser", row 7 moves to Matchning, the match group renders only while the consent is on, and the Branschbevakningar group is gone.
 **Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (2026-12-15, #2413):** e-mail becomes a consent of its own and the master pause is retired; D1 is superseded for mail, D3, D5 and D10 and the Negative section are amended, D6 and D8's texts are superseded. The part-by-part table is in "Amendment 2026-12-15 (#2413)" at the end.
 **Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md)'s Amendment 2026-12-24 (#1665):** V2 for row 8, and the same rule for row 22. See the section at the end.
+**Amended by its own Amendment 2026-12-26 (#1665):** a pause for the whole periodic report. Since the same day the switch "Toppmatchningar via e-post" is labelled "Toppmatchningar direkt" (ADR 0144, Amendment 2026-12-26 (c)).
 **Related:** [#2107](https://github.com/klasolsson81/jobbliggaren/issues/2107) (the issue this ADR ships under) ·
 [#2118](https://github.com/klasolsson81/jobbliggaren/issues/2118) (the digest's two reads; fixed in the same PR, D9) ·
 [#1662](https://github.com/klasolsson81/jobbliggaren/issues/1662) (the notification epic) · #1664 and #1665 (the senders still to come,
@@ -437,3 +438,8 @@ By [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-ever
 > (row 8). While both the e-mail consent and this consent are off, nothing about it needs to be shown.
 
 Row 7 is not affected: its switch always renders, on Matchning (ADR 0199 D12).
+
+## Amendment 2026-12-26 (#1665) — a pause for the whole report
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (b). `PeriodicReportMailOffAt` is a pause of the same kind as D2's type pauses: a nullable stamp, `null` when on, written by its own command on `me-write`, and it writes no consent and no
+withdrawal. It covers a mail with four parts, so it stands in the gate of each part. `MatchSummaryMailOffAt` keeps its name and now pauses the Strong matches in the report alone.

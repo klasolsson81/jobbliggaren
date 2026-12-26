@@ -10,15 +10,15 @@ public sealed record PeriodicReportEmail(
     FollowedCompanyReportContent? FollowedCompanies,
     CriterionReportContent? CriterionAds)
 {
-    /// <summary>The most ads one section lists. The rest are a number and a link.</summary>
-    public const int MaxItemsPerSection = 10;
+    /// <summary>The most ads one list holds. The rest are a number and a link.</summary>
+    public const int MaxItemsPerList = 10;
 }
 
 /// <summary>One ad in the report: its public title and employer name. No grade, score, id or organisation number.</summary>
 public sealed record PeriodicReportAdItem(string JobTitle, string CompanyName);
 
 /// <summary>
-/// How many ads a section stands for, and the highest number the mail may state exactly. Above it the exact number would
+/// How many ads a list stands for, and the highest number the mail may state exactly. Above it the exact number would
 /// promise rows the reader cannot open (ADR 0120), so the mail says "fler än" the limit instead.
 /// </summary>
 public sealed record PeriodicReportCount(int Total, int Limit)
@@ -30,17 +30,30 @@ public sealed record PeriodicReportCount(int Total, int Limit)
     /// (<paramref name="pageIsCrowded"/>), it is what the mail itself lists.
     /// </summary>
     public static PeriodicReportCount Of(int total, int pageLimit, bool pageIsCrowded) =>
-        new(total, pageIsCrowded ? PeriodicReportEmail.MaxItemsPerSection : pageLimit);
+        new(total, pageIsCrowded ? PeriodicReportEmail.MaxItemsPerList : pageLimit);
 }
 
-/// <summary>The recipient's new Strong matches, newest first, and how many Good and Top ones they got besides.</summary>
+/// <summary>
+/// The recipient's matches: the Top, the Strong and the Good ones, in a list each, of which at least one is there, and how
+/// many they got besides since their last report. <paramref name="Top"/> and <paramref name="Good"/> are there only when the
+/// recipient has chosen to have those listed (#1665). The Top list may hold matches the Toppmatch mail has already sent, so
+/// nothing may call it new, and its number also covers Top matches that may only be counted. <paramref name="Others"/> is
+/// null when there is none to open.
+/// </summary>
 public sealed record MatchReportContent(
-    IReadOnlyList<PeriodicReportAdItem> Items, PeriodicReportCount Count, OtherMatchCounts? Others = null);
+    MatchReportList? Top, MatchReportList? Strong, MatchReportList? Good, OtherMatchCounts? Others = null)
+{
+    /// <summary>How many matches the three lists stand for.</summary>
+    public int Total => (Top?.Count.Total ?? 0) + (Strong?.Count.Total ?? 0) + (Good?.Count.Total ?? 0);
+}
+
+/// <summary>Matches of one grade, newest first. The grade is the list's, in its heading, and never an item's.</summary>
+public sealed record MatchReportList(IReadOnlyList<PeriodicReportAdItem> Items, PeriodicReportCount Count);
 
 /// <summary>
-/// How many Good and Top matches the recipient got since their last report. Numbers only: neither is ever listed here,
-/// and neither causes a report. At least one of them is above zero. <paramref name="Limit"/> is how many of them the
-/// matches page can show; above it the mail says "fler än" the limit for the two together.
+/// How many matches came besides the listed ones: a number only, never claimed and never the cause of a report.
+/// <paramref name="Top"/> and <paramref name="Good"/> are each zero when the mail has a list of that grade.
+/// <paramref name="Limit"/> is how many of them the matches page shows; above it the mail says "fler än" (ADR 0120).
 /// </summary>
 public sealed record OtherMatchCounts(int Good, int Top, int Limit)
 {

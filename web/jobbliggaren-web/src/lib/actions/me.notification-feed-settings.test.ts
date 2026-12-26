@@ -47,6 +47,7 @@ vi.mock("@/lib/api/me", () => ({
   updateDigestCadence: vi.fn(),
   updateTopMatchMail: vi.fn(),
   updateMatchSummaryMail: vi.fn(),
+  updatePeriodicReportMail: vi.fn(),
 }));
 
 import {

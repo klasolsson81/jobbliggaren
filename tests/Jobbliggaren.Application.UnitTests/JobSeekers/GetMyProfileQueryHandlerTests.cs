@@ -147,12 +147,13 @@ public class GetMyProfileQueryHandlerTests
     {
         TopMatchMail,
         MatchSummaryMail,
+        PeriodicReportMail,
     }
 
-    // ADR 0164 (#2107), #2413 — the e-mail consent projects its flag; the two mail-type switches project as on/off,
+    // ADR 0164 (#2107), #2413 — the e-mail consent projects its flag; the mail switches project as on/off,
     // derived from their pause stamps.
     [Fact]
-    public async Task Handle_WhenNothingWasEverSet_ProjectsNoMailConsentAndBothMailTypesOn()
+    public async Task Handle_WhenNothingWasEverSet_ProjectsNoMailConsentAndEveryMailSwitchOn()
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
@@ -166,12 +167,14 @@ public class GetMyProfileQueryHandlerTests
         result.NotificationMailConsentEnabled.ShouldBeFalse();
         result.TopMatchMailEnabled.ShouldBeTrue();
         result.MatchSummaryMailEnabled.ShouldBeTrue();
+        result.PeriodicReportMailEnabled.ShouldBeTrue();
     }
 
     [Theory]
     [InlineData(MailSwitch.TopMatchMail)]
     [InlineData(MailSwitch.MatchSummaryMail)]
-    public async Task Handle_AfterAMailTypeIsTurnedOff_ProjectsThatTypeOffAndTheOtherAndTheConsentOn(MailSwitch turnedOff)
+    [InlineData(MailSwitch.PeriodicReportMail)]
+    public async Task Handle_AfterAMailSwitchIsTurnedOff_ProjectsThatOneOffAndTheOthersAndTheConsentOn(MailSwitch turnedOff)
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
@@ -186,6 +189,9 @@ public class GetMyProfileQueryHandlerTests
             case MailSwitch.MatchSummaryMail:
                 seeker.SetMatchSummaryMail(on: false, clock);
                 break;
+            case MailSwitch.PeriodicReportMail:
+                seeker.SetPeriodicReportMail(on: false, clock);
+                break;
         }
 
         db.JobSeekers.Add(seeker);
@@ -197,6 +203,7 @@ public class GetMyProfileQueryHandlerTests
         result.NotificationMailConsentEnabled.ShouldBeTrue();
         result.TopMatchMailEnabled.ShouldBe(turnedOff != MailSwitch.TopMatchMail);
         result.MatchSummaryMailEnabled.ShouldBe(turnedOff != MailSwitch.MatchSummaryMail);
+        result.PeriodicReportMailEnabled.ShouldBe(turnedOff != MailSwitch.PeriodicReportMail);
     }
 
     // The e-mail consent projects its own flag through grant, withdrawal and a second grant, whatever the match
@@ -252,6 +259,54 @@ public class GetMyProfileQueryHandlerTests
         result.CriterionAdMailConsentEnabled.ShouldBe(granted);
         result.NotificationMailConsentEnabled.ShouldBe(mailConsent);
         result.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
+    }
+
+    // #1665 — the choice of Good matches projects its own flag, whatever the switches around it say.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ProjectsTheGoodMatchReportMailsOwnFlag(bool chosen, bool summaryMail)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.SetMatchSummaryMail(summaryMail, clock);
+        seeker.UpdateGoodMatchReportMail(chosen, clock);
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.GoodMatchReportMailEnabled.ShouldBe(chosen);
+        result.MatchSummaryMailEnabled.ShouldBe(summaryMail);
+    }
+
+    // #1665 — the same for the Top matches in the report, which the mails sent right away say nothing about.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ProjectsTheTopMatchReportMailsOwnFlag(bool chosen, bool toppmatchMail)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.SetTopMatchMail(toppmatchMail, clock);
+        seeker.UpdateTopMatchReportMail(chosen, clock);
+        seeker.UpdateGoodMatchReportMail(!chosen, clock);
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.TopMatchReportMailEnabled.ShouldBe(chosen);
+        result.GoodMatchReportMailEnabled.ShouldBe(!chosen);
+        result.TopMatchMailEnabled.ShouldBe(toppmatchMail);
     }
 
     private static GetMyProfileQueryHandler HandlerFor(IAppDbContext db, Guid userId)

@@ -2,6 +2,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.CompanyWatches.Queries.ListNewFollowedCompanyAds;
+using Jobbliggaren.Application.Matching.Jobs.EndedAdMatchRetention;
+using Jobbliggaren.Application.Matching.Jobs.StrandedMatchReaper;
 using Jobbliggaren.Application.Matching.Queries.GetMyMatches;
 using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.Common;
@@ -17,6 +19,7 @@ using Jobbliggaren.Worker.IntegrationTests.Common;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 
@@ -64,7 +67,7 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
         (await PeriodicReportRig.RunAsync(_fixture, sender, Now, ct)).ShouldBe(1);
 
         var report = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
-        report.Matches.ShouldNotBeNull().Items.ShouldBe([new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")]);
+        report.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull().Items.ShouldBe([new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")]);
         report.FollowedCompanies.ShouldNotBeNull().Items.ShouldBe([new PeriodicReportAdItem("Testledare", "Följd AB")]);
         (await GetMatchAsync(userId, matched, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         (await GetHitAsync(userId, followed, ct)).NotificationStatus.ShouldBe(FollowedCompanyAdHitStatus.Sent);
@@ -85,7 +88,7 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
         await PeriodicReportRig.RunAsync(_fixture, sender, PeriodicReportRig.MondayNightAfter(Now), ct);
 
         var report = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
-        report.Matches.ShouldNotBeNull().Count.Total.ShouldBe(1);
+        report.Matches.ShouldNotBeNull().Total.ShouldBe(1);
         report.FollowedCompanies.ShouldBeNull();
         (await GetHitAsync(userId, ad, ct)).NotificationStatus.ShouldBe(FollowedCompanyAdHitStatus.Sent);
     }
@@ -110,7 +113,8 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
 
         await PeriodicReportRig.RunAsync(_fixture, sender, Now, ct);
 
-        var matches = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
+        var matches = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem()
+            .Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
         matches.Items.Select(item => item.JobTitle).ShouldBe(["Aktiv roll"]);
         matches.Count.Total.ShouldBe(1);
         (await GetMatchAsync(userId, live, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Sent);
@@ -156,20 +160,20 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
         (await GetMatchAsync(userId, late, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Pending);
 
         (await PeriodicReportRig.RunAsync(_fixture, sender, PeriodicReportRig.MondayNightAfter(Now), ct)).ShouldBe(1);
-        PeriodicReportRig.ReportsTo(sender, email)[1].Matches.ShouldNotBeNull().Items
+        PeriodicReportRig.ReportsTo(sender, email)[1].Matches.ShouldNotBeNull().Strong.ShouldNotBeNull().Items
             .Select(item => item.JobTitle).ShouldBe(["Andra"]);
     }
 
     // The matches page shows the newest matches of every grade, so Good ones can push a Strong one off it. An exact
     // number would then promise rows the reader cannot open (ADR 0120).
     [Theory]
-    [InlineData(0, GetMyMatchesQueryHandler.MaxItems)]
-    [InlineData(GetMyMatchesQueryHandler.MaxItems, PeriodicReportEmail.MaxItemsPerSection)]
-    public async Task RunAsync_TheMatchNumber_IsExactOnlyWhileTheMatchesPageHoldsThemAll(int newerGood, int limit)
+    [InlineData(0, true)]
+    [InlineData(GetMyMatchesQueryHandler.MaxItems + 5, false)]
+    public async Task RunAsync_TheMatchNumbers_AreExactOnlyWhileTheMatchesPageHoldsThemAll(int newerGood, bool exact)
     {
         var ct = TestContext.Current.CancellationToken;
-        const int strong = PeriodicReportEmail.MaxItemsPerSection + 2;
-        var (userId, email) = await SeedConsentingWeeklyUserAsync(ct);
+        const int strong = PeriodicReportEmail.MaxItemsPerList + 2;
+        var (userId, email) = await SeedConsentingWeeklyUserAsync(ct, goodMatches: true);
         for (var i = 0; i < strong; i++)
             await SeedStrongPendingMatchAsync(userId, await SeedActiveAdAsync($"Stark {i}", "Acme AB", ct), ct, Now.AddHours(-2));
         for (var i = 0; i < newerGood; i++)
@@ -182,19 +186,59 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
 
         await PeriodicReportRig.RunAsync(_fixture, sender, Now, ct);
 
-        PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem()
-            .Matches.ShouldNotBeNull().Count.ShouldBe(new PeriodicReportCount(strong, limit));
+        var matches = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
+        matches.Strong.ShouldNotBeNull().Count.Total.ShouldBe(strong);
+        matches.Strong.Count.IsAboveLimit.ShouldBe(!exact);
+        if (exact)
+        {
+            matches.Good.ShouldBeNull();
+            return;
+        }
+
+        matches.Strong.Count.Limit.ShouldBe(PeriodicReportEmail.MaxItemsPerList, "the page shows none of them, the mail ten");
+        matches.Good.ShouldNotBeNull().Count.ShouldBe(new PeriodicReportCount(newerGood, GetMyMatchesQueryHandler.MaxItems));
+    }
+
+    // #1665 (ADR 0211, Amendment 2026-12-26). A failed send leaves a Good row Queued. It is never mailed again, the
+    // retention job leaves it alone while it is Queued, the reaper fails it, and then it goes with its ad.
+    [Fact]
+    public async Task RunAsync_AFailedSend_LeavesTheGoodRowQueued_ForTheReaperAndThenTheRetentionJob()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var (userId, email) = await SeedConsentingWeeklyUserAsync(ct, goodMatches: true);
+        var ad = await SeedActiveAdAsync("Bra roll", "Acme AB", ct);
+        await SeedPendingMatchAsync(userId, ad, NotifiableMatchGrade.Good, Now.AddHours(-1), ct);
+        var sender = Substitute.For<IEmailSender>();
+        sender.SendPeriodicReportEmailAsync(email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("provider down")), Task.CompletedTask);
+
+        (await PeriodicReportRig.RunAsync(_fixture, sender, Now, ct)).ShouldBe(0);
+        (await GetMatchAsync(userId, ad, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Queued);
+        var nextMonday = PeriodicReportRig.MondayNightAfter(Now);
+        (await PeriodicReportRig.RunAsync(_fixture, sender, nextMonday, ct)).ShouldBe(0);
+        PeriodicReportRig.ReportsTo(sender, email).Count.ShouldBe(1, "the failed send was the only one");
+
+        await ArchiveAdAsync(ad, ct);
+        await InScopeAsync(db => new EndedAdMatchRetentionJob(db, NullLogger<EndedAdMatchRetentionJob>.Instance).RunAsync(ct));
+        (await GetMatchAsync(userId, ad, ct)).ShouldNotBeNull();
+
+        await InScopeAsync(db => new StrandedMatchReaperJob(
+            db, new FixedClock(nextMonday), NullLogger<StrandedMatchReaperJob>.Instance).RunAsync(ct));
+        (await GetMatchAsync(userId, ad, ct))!.NotificationStatus.ShouldBe(NotificationStatus.Failed);
+
+        await InScopeAsync(db => new EndedAdMatchRetentionJob(db, NullLogger<EndedAdMatchRetentionJob>.Instance).RunAsync(ct));
+        (await GetMatchAsync(userId, ad, ct)).ShouldBeNull();
     }
 
     // The page shows the oldest unread hits first, and a hit stays unread after its mail. Earlier reports can therefore
     // fill the page with ads this mail does not count.
     [Theory]
     [InlineData(0, ListNewFollowedCompanyAdsQueryHandler.MaxRows)]
-    [InlineData(ListNewFollowedCompanyAdsQueryHandler.MaxRows, PeriodicReportEmail.MaxItemsPerSection)]
+    [InlineData(ListNewFollowedCompanyAdsQueryHandler.MaxRows, PeriodicReportEmail.MaxItemsPerList)]
     public async Task RunAsync_TheFollowNumber_IsExactOnlyWhileThePageHoldsThemAll(int mailedBefore, int limit)
     {
         var ct = TestContext.Current.CancellationToken;
-        const int fresh = PeriodicReportEmail.MaxItemsPerSection + 2;
+        const int fresh = PeriodicReportEmail.MaxItemsPerList + 2;
         var (userId, email) = await SeedConsentingWeeklyUserAsync(ct);
         var sender = Substitute.For<IEmailSender>();
         var earlier = Now.AddDays(-7);
@@ -212,8 +256,14 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
 
     // ─────────────────────────── Seeding helpers 
 
+    private async Task InScopeAsync(Func<IAppDbContext, Task> run)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        await run(scope.ServiceProvider.GetRequiredService<IAppDbContext>());
+    }
+
     private async Task<(Guid UserId, string Email)> SeedConsentingWeeklyUserAsync(
-        CancellationToken ct)
+        CancellationToken ct, bool goodMatches = false)
     {
         using var scope = _fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
@@ -230,6 +280,9 @@ public sealed class PeriodicReportJobIntegrationTests(WorkerTestFixture fixture)
         jobSeeker.UpdateNotificationConsent(enabled: true, clock);
         jobSeeker.UpdateFollowedCompanyNotificationConsent(enabled: true, clock);
         jobSeeker.UpdateNotificationMailConsent(enabled: true, clock);
+        // Before every row the tests seed: only a match stored after the choice is listed.
+        if (goodMatches)
+            jobSeeker.UpdateGoodMatchReportMail(enabled: true, new FixedClock(Now.AddDays(-14)));
         db.JobSeekers.Add(jobSeeker);
         await db.SaveChangesAsync(ct);
         return (user.Id, email);

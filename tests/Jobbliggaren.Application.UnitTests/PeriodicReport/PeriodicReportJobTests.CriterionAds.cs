@@ -380,7 +380,7 @@ public partial class PeriodicReportJobTests
         await RunAsync();
 
         var section = _sent.ShouldHaveSingleItem().Mail.CriterionAds.ShouldNotBeNull();
-        section.Count.ShouldBe(new PeriodicReportCount(11, PeriodicReportEmail.MaxItemsPerSection));
+        section.Count.ShouldBe(new PeriodicReportCount(11, PeriodicReportEmail.MaxItemsPerList));
     }
 
     // ---------- what the section never does ----------
@@ -460,7 +460,7 @@ public partial class PeriodicReportJobTests
         (await RunAsync()).ShouldBe(0, "one report per recipient and night, whichever section it held");
     }
 
-    // ---------- the numbers of Good and Top matches ----------
+    // ---------- the numbers of the match section ----------
 
     private async Task<OtherMatchCounts?> OthersAsync()
     {
@@ -469,7 +469,22 @@ public partial class PeriodicReportJobTests
     }
 
     [Fact]
-    public async Task RunAsync_GoodAndTopBesideAStrongMatch_AreCountedAndLeftAlone()
+    public async Task RunAsync_TopBesideAGoodMatch_IsCountedAndLeftAlone()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        var top = await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top);
+        await MatchAsync(userId, await AdAsync("Topp två"), NotifiableMatchGrade.Top);
+
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 2, 2));
+
+        Titles(_sent[0].Mail.Matches).ShouldBe(["Bra"], "a Top match no mail has sent is never listed");
+        (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // Without the choice of Good matches the mail says how many there are, and they stay unclaimed.
+    [Fact]
+    public async Task RunAsync_WithTheGoodChoiceOff_GoodAndTopBesideAStrongMatch_AreCountedAndLeftAlone()
     {
         var userId = await SeekerAsync();
         await MatchAsync(userId, await AdAsync("Stark"));
@@ -479,72 +494,13 @@ public partial class PeriodicReportJobTests
 
         (await OthersAsync()).ShouldBe(new OtherMatchCounts(Good: 2, Top: 1, Limit: 3));
 
-        Titles(_sent[0].Mail.Matches).ShouldBe(["Stark"], "neither is ever listed");
+        Titles(_sent[0].Mail.Matches).ShouldBe(["Stark"], "neither is listed");
         (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending);
-    }
-
-    [Fact]
-    public async Task RunAsync_OnlyStrongMatches_CountsNoOthers()
-    {
-        await MatchAsync(await SeekerAsync(), await AdAsync());
-
-        (await OthersAsync()).ShouldBeNull();
-    }
-
-    // The period is the recipient's own: a week or a day before the first report, then since the last one.
-    [Theory]
-    [InlineData(DigestCadence.Weekly, 7)]
-    [InlineData(DigestCadence.Daily, 1)]
-    public async Task RunAsync_TheFirstReport_CountsOnePeriodBack(DigestCadence cadence, int days)
-    {
-        var userId = await SeekerAsync(cadence);
-        await MatchAsync(userId, await AdAsync());
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good, TimeSpan.FromDays(days) - TimeSpan.FromMinutes(1));
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good, TimeSpan.FromDays(days) + TimeSpan.FromMinutes(1));
-
-        (await OthersAsync()).ShouldBe(new OtherMatchCounts(1, 0, 1));
-    }
-
-    [Fact]
-    public async Task RunAsync_TheNextReport_CountsSinceTheLastOne_AndNeverFurtherBackThanFourteenDays()
-    {
-        var userId = await SeekerAsync();
-        await MatchAsync(userId, await AdAsync());
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
-        (await OthersAsync()).ShouldBe(new OtherMatchCounts(1, 0, 1));
-
-        _clock.UtcNow = MondayNight.AddDays(7);
-        await MatchAsync(userId, await AdAsync());
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(6));
-        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1), "the first report's Good match is not counted twice");
-
-        _clock.UtcNow = MondayNight.AddDays(28);
-        await MatchAsync(userId, await AdAsync());
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good, TimeSpan.FromDays(15));
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good, TimeSpan.FromDays(13));
-        (await OthersAsync()).ShouldBe(new OtherMatchCounts(1, 0, 1));
-    }
-
-    [Fact]
-    public async Task RunAsync_WithheldAndEndedMatches_AreNotCounted()
-    {
-        var userId = await SeekerAsync();
-        await MatchAsync(userId, await AdAsync());
-        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
-        var archived = await AdAsync();
-        await MatchAsync(userId, archived, NotifiableMatchGrade.Good);
-        (await _db.JobAds.SingleAsync(a => a.Id == archived, Ct)).Archive(_clock).IsSuccess.ShouldBeTrue();
-        await MatchAsync(userId, await AdAsync(expiresAt: _clock.UtcNow.AddMinutes(-31)), NotifiableMatchGrade.Good);
-        var withheld = UserJobAdMatch.CreateWithheld(userId, await AdAsync(), NotifiableMatchGrade.Good, [], NextCreatedAt(null)).Value;
-        _db.UserJobAdMatches.Add(withheld);
-        await _db.SaveChangesAsync(Ct);
-
-        (await OthersAsync()).ShouldBe(new OtherMatchCounts(1, 0, 1));
     }
 
     // The page shows the newest fifty of every grade, so the number stops at the Good and Top ones among them.
     [Fact]
-    public async Task RunAsync_MoreThanTheMatchesPageShows_StopsAtWhatItShows()
+    public async Task RunAsync_WithTheGoodChoiceOff_MoreGoodThanTheMatchesPageShows_StopsAtWhatItShows()
     {
         var userId = await SeekerAsync();
         await MatchAsync(userId, await AdAsync());
@@ -558,7 +514,110 @@ public partial class PeriodicReportJobTests
     }
 
     [Fact]
-    public async Task RunAsync_TheMatchSectionIsPaused_CountsNothing()
+    public async Task RunAsync_NoTopMatches_CountsNone()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync());
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+
+        (await OthersAsync()).ShouldBeNull();
+    }
+
+    // The period is the recipient's own: a week or a day before the first report, then since the last one.
+    [Theory]
+    [InlineData(DigestCadence.Weekly, 7)]
+    [InlineData(DigestCadence.Daily, 1)]
+    public async Task RunAsync_TheFirstReport_CountsTopOnePeriodBack(DigestCadence cadence, int days)
+    {
+        var userId = await SeekerAsync(cadence, good: true);
+        await MatchAsync(userId, await AdAsync());
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(days) - TimeSpan.FromMinutes(1));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(days) + TimeSpan.FromMinutes(1));
+
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1));
+    }
+
+    // The reports in between carried Good matches alone, so a Good row's SentAt is what "the last report" is read from.
+    [Fact]
+    public async Task RunAsync_TheNextReport_CountsTopSinceTheLastOne_AndNeverFurtherBackThanFourteenDays()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top);
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1));
+
+        _clock.UtcNow = MondayNight.AddDays(3);
+        await ChangeSeekerAsync(userId, seeker => seeker.SetDigestCadence(DigestCadence.Daily, _clock));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(2));
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1), "the first report's Top match is not counted twice");
+
+        _clock.UtcNow = MondayNight.AddDays(28);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(15));
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top, TimeSpan.FromDays(13));
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1));
+    }
+
+    [Fact]
+    public async Task RunAsync_WithheldAndEndedTopMatches_AreNotCounted()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync());
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top);
+        var archived = await AdAsync();
+        await MatchAsync(userId, archived, NotifiableMatchGrade.Top);
+        (await _db.JobAds.SingleAsync(a => a.Id == archived, Ct)).Archive(_clock).IsSuccess.ShouldBeTrue();
+        await MatchAsync(userId, await AdAsync(expiresAt: _clock.UtcNow.AddMinutes(-31)), NotifiableMatchGrade.Top);
+        var withheld = UserJobAdMatch.CreateWithheld(userId, await AdAsync(), NotifiableMatchGrade.Top, [], NextCreatedAt(null)).Value;
+        _db.UserJobAdMatches.Add(withheld);
+        await _db.SaveChangesAsync(Ct);
+
+        (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 1, 1));
+    }
+
+    // The page shows the newest fifty of every grade. Seeded newest first: 5 Strong, 60 Good, 12 Strong, 3 Top. So the
+    // page holds the 5 newest Strong and 45 Good, and none of the Top ones.
+    [Fact]
+    public async Task RunAsync_MoreThanTheMatchesPageShows_NoNumberCountsPastWhatTheReaderCanSee()
+    {
+        var userId = await SeekerAsync(good: true);
+        foreach (var (grade, count) in new[]
+                 {
+                     (NotifiableMatchGrade.Strong, 5), (NotifiableMatchGrade.Good, 60), (NotifiableMatchGrade.Strong, 12),
+                     (NotifiableMatchGrade.Top, 3),
+                 })
+        {
+            for (var i = 0; i < count; i++)
+                await MatchAsync(userId, await AdAsync(), grade);
+        }
+
+        (await OthersAsync()).ShouldBeNull("the page shows none of them, so the mail does not promise any");
+
+        var matches = _sent[0].Mail.Matches.ShouldNotBeNull();
+        matches.Strong.ShouldNotBeNull().Count.ShouldBe(
+            new PeriodicReportCount(17, PeriodicReportEmail.MaxItemsPerList), "the mail lists ten itself, the page five");
+        matches.Good.ShouldNotBeNull().Count.ShouldBe(new PeriodicReportCount(60, 45));
+        matches.Strong.Count.IsAboveLimit.ShouldBeTrue();
+        matches.Good.Count.IsAboveLimit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RunAsync_MoreTopThanTheMatchesPageShows_StopsAtWhatItShows()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
+        for (var i = 0; i < GetMyMatchesQueryHandler.MaxItems + 3; i++)
+            await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top);
+
+        var top = await OthersAsync();
+
+        top.ShouldBe(new OtherMatchCounts(0, 53, 49));
+        top!.IsAboveLimit.ShouldBeTrue();
+    }
+
+    [Fact]
+    public async Task RunAsync_TheMatchSectionIsPaused_ListsAndCountsNothing()
     {
         var userId = await CriterionSeekerAsync(matching: true);
         await ChangeSeekerAsync(userId, seeker => seeker.SetMatchSummaryMail(on: false, _clock));

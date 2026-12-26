@@ -55,8 +55,11 @@ describe("jobSeekerProfileSchema", () => {
     // #2413 — the e-mail consent; ADR 0164 (#2107) — the Toppmatch and summary pauses, `true` = on.
     notificationMailConsentEnabled: true,
     criterionAdMailConsentEnabled: true,
+    goodMatchReportMailEnabled: true,
+    topMatchReportMailEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
+    periodicReportMailEnabled: true,
     juniorQuickLinkEnabled: true,
     createdAt: "2026-05-11T10:00:00Z",
     // F4-12 PR-B (ADR 0076) — matchnings-önskemål + härlett nudge-flagg.
@@ -172,8 +175,22 @@ describe("jobSeekerProfileSchema", () => {
     }
   );
 
+  // #1665: during a release the page can meet a backend that has no report switch, and whose report is therefore on.
+  it("reads the report as on when its switch is missing, and keeps it as sent", () => {
+    const without: Partial<typeof valid> = { ...valid };
+    delete without.periodicReportMailEnabled;
+    expect(jobSeekerProfileSchema.parse(without).periodicReportMailEnabled).toBe(true);
+    expect(jobSeekerProfileSchema.parse({ ...valid, periodicReportMailEnabled: false }).periodicReportMailEnabled).toBe(false);
+    expect(jobSeekerProfileSchema.safeParse({ ...valid, periodicReportMailEnabled: null }).success).toBe(false);
+  });
+
   // #2413, #1665: a consent the response does not carry is not given.
-  describe.each(["notificationMailConsentEnabled", "criterionAdMailConsentEnabled"] as const)("%s", (consent) => {
+  describe.each([
+    "notificationMailConsentEnabled",
+    "criterionAdMailConsentEnabled",
+    "goodMatchReportMailEnabled",
+    "topMatchReportMailEnabled",
+  ] as const)("%s", (consent) => {
     it("reads as not given when it is missing", () => {
       const without: Partial<typeof valid> = { ...valid };
       delete without[consent];

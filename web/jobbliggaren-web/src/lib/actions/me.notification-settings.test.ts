@@ -13,8 +13,11 @@ const {
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
-  summaryApiMock,
+  strongApiMock,
   revalidatePathMock,
+  goodApiMock,
+  topInReportApiMock,
+  reportApiMock,
 } = vi.hoisted(() => ({
   consentApiMock: vi.fn(),
   followConsentApiMock: vi.fn(),
@@ -22,7 +25,10 @@ const {
   cadenceApiMock: vi.fn(),
   mailApiMock: vi.fn(),
   topMatchApiMock: vi.fn(),
-  summaryApiMock: vi.fn(),
+  strongApiMock: vi.fn(),
+  goodApiMock: vi.fn(),
+  topInReportApiMock: vi.fn(),
+  reportApiMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }));
 
@@ -46,17 +52,23 @@ vi.mock("@/lib/api/me", () => ({
   updateDigestCadence: cadenceApiMock,
   updateNotificationMailConsent: mailApiMock,
   updateTopMatchMail: topMatchApiMock,
-  updateMatchSummaryMail: summaryApiMock,
+  updateMatchSummaryMail: strongApiMock,
+  updateGoodMatchReportMail: goodApiMock,
+  updateTopMatchReportMail: topInReportApiMock,
+  updatePeriodicReportMail: reportApiMock,
 }));
 
 import {
   updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
+  updateGoodMatchReportMailAction,
   updateMatchSummaryMailAction,
   updateNotificationConsentAction,
   updateNotificationMailConsentAction,
+  updatePeriodicReportMailAction,
   updateTopMatchMailAction,
+  updateTopMatchReportMailAction,
 } from "./me";
 
 type ConsentInput = Parameters<typeof updateNotificationConsentAction>[0];
@@ -71,7 +83,10 @@ const ALL_APIS = [
   cadenceApiMock,
   mailApiMock,
   topMatchApiMock,
-  summaryApiMock,
+  strongApiMock,
+  goodApiMock,
+  topInReportApiMock,
+  reportApiMock,
 ];
 
 beforeEach(() => {
@@ -81,7 +96,7 @@ beforeEach(() => {
   }
 });
 
-// #2413 and #1665: the e-mail and Branschbevakning mail consents, each in its own copy. ADR 0164 (#2107): the Toppmatch and summary switches, whose failures
+// #2413 and #1665: the e-mail and Branschbevakning mail consents, each in its own copy. ADR 0164 (#2107): the mail switches, whose failures
 // read as the background-match copy, which names no purpose. None of them reaches another consent's or the
 // cadence's write (security V3).
 describe.each([
@@ -98,7 +113,10 @@ describe.each([
     "settings.criterionAdMailConsent",
   ],
   ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
-  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock, "settings.backgroundMatch"],
+  ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, strongApiMock, "settings.backgroundMatch"],
+  ["updateGoodMatchReportMailAction", updateGoodMatchReportMailAction, goodApiMock, "settings.backgroundMatch"],
+  ["updateTopMatchReportMailAction", updateTopMatchReportMailAction, topInReportApiMock, "settings.backgroundMatch"],
+  ["updatePeriodicReportMailAction", updatePeriodicReportMailAction, reportApiMock, "settings.backgroundMatch"],
 ])("%s", (_name, action, api, copy) => {
   it.each([true, false])(
     "forwards exactly {enabled: %s} through its own write alone and revalidates the page",
@@ -136,6 +154,22 @@ describe.each([
 
     expect(await action({ enabled: false })).toEqual({ success: false, error: `${copy}.errors.${key}` });
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+});
+
+// #1665: the backend decides from the version whether a yes covers the good matches, so the action sends what the page
+// showed and never fills one in.
+describe("updateNotificationMailConsentAction — the text's version", () => {
+  it("forwards the version the caller showed", async () => {
+    expect(await updateNotificationMailConsentAction({ enabled: true, textVersion: "2" })).toEqual({ success: true });
+
+    expect(mailApiMock.mock.calls).toStrictEqual([[{ enabled: true, textVersion: "2" }]]);
+  });
+
+  it("adds none when the caller sent none, as a page from before the text does", async () => {
+    await updateNotificationMailConsentAction({ enabled: true });
+
+    expect(mailApiMock.mock.calls).toStrictEqual([[{ enabled: true }]]);
   });
 });
 

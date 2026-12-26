@@ -4,10 +4,13 @@ import {
   makeUpdateDigestCadenceSchema,
   makeUpdateCriterionAdMailConsentSchema,
   makeUpdateFollowedCompanyNotificationConsentSchema,
+  makeUpdateGoodMatchReportMailSchema,
+  makeUpdateTopMatchReportMailSchema,
   makeUpdateMatchSummaryMailSchema,
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
   makeUpdateNotificationMailConsentSchema,
+  makeUpdatePeriodicReportMailSchema,
   makeUpdateTopMatchMailSchema,
 } from "./me-schemas";
 import svValidation from "../../../messages/sv/validation.json";
@@ -94,8 +97,11 @@ describe("the notification-settings schemas", () => {
 describe.each([
   ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
   ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
+  ["good matches in the report", makeUpdateGoodMatchReportMailSchema(t)],
+  ["top matches in the report", makeUpdateTopMatchReportMailSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
-  ["summary mail", makeUpdateMatchSummaryMailSchema(t)],
+  ["strong matches in the report", makeUpdateMatchSummaryMailSchema(t)],
+  ["report mail", makeUpdatePeriodicReportMailSchema(t)],
 ])("the %s schema", (_name, schema) => {
   it("accepts {enabled} both ways", () => {
     expect(schema.safeParse({ enabled: true }).success).toBe(true);
@@ -113,5 +119,20 @@ describe.each([
   it("refuses an empty body and a wrong type", () => {
     expect(schema.safeParse({}).success).toBe(false);
     expect(schema.safeParse({ enabled: "false" }).success).toBe(false);
+  });
+});
+
+// #1665: the e-mail consent alone may carry the version of the text it was given under.
+describe("the text version", () => {
+  it("is carried by the e-mail consent, and refused when it is not a short text", () => {
+    const schema = makeUpdateNotificationMailConsentSchema(t);
+    expect(schema.parse({ enabled: true, textVersion: "2" })).toEqual({ enabled: true, textVersion: "2" });
+    expect(schema.safeParse({ enabled: true, textVersion: 2 }).success).toBe(false);
+    expect(schema.safeParse({ enabled: true, textVersion: "x".repeat(17) }).success).toBe(false);
+  });
+
+  it("is refused by the two matches' own choices", () => {
+    expect(makeUpdateGoodMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
+    expect(makeUpdateTopMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
   });
 });

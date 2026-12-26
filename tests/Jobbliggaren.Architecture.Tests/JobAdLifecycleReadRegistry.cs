@@ -322,14 +322,14 @@ public static class JobAdLifecycleReadRegistry
             ["Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences.UpdateMatchPreferencesCommandHandler.Handle"] =
                 One(Any("join JobAds on the user's stored matches — the ones a removed religious occupation gave are deleted (#2512).",
                     reason: "an ended or erased ad keeps its occupation group, so its match still says what the choice said; nothing is presented")),
-            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.UsersWithRows"] =
-                One(Active("join JobAds where j.Status == Active and its last day has not passed — who has a Strong match to report (ADR 0211).")),
-            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadAsync"] =
-                One(Active("join JobAds where j.Status == Active and its last day has not passed — the report's match rows, claimed and listed from one read (#2118, ADR 0211). An ended ad's row is left for EndedAdMatchRetentionJob.")),
-            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.PageIsCrowdedAsync"] =
-                One(Active("join JobAds where ad.Status == Active — how many rows the /matchningar list holds down to the report's oldest, by that list's own predicate (ADR 0120, ADR 0211).")),
-            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.CountOthersAsync"] =
-                One(Active("join JobAds where ad.Status == Active and its last day has not passed — the numbers of Good and Top matches beside the report's Strong ones (ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.Listable"] =
+                One(Active("join JobAds where ad.Status == Active and its last day has not passed — the one filter behind both who has a match to report and the rows it claims and lists (#2118, ADR 0211). An ended ad's row is left for EndedAdMatchRetentionJob.")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadMatchesPageAsync"] =
+                One(Active("join JobAds where ad.Status == Active — the rows the /matchningar list shows, by that list's own predicate, order and cap (ADR 0120, ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.MailedTop"] =
+                One(Active("join JobAds where ad.Status == Active and its last day has not passed — the Top matches the Toppmatch mail has sent, listed again by the report (#1665, ADR 0211).")),
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadOthersAsync"] =
+                One(Active("join JobAds where ad.Status == Active and its last day has not passed — the Good and Top matches the report counts and does not list (ADR 0211).")),
             ["Jobbliggaren.Application.PeriodicReport.CriterionReportSection.UsersWithRows"] =
                 One(Active("join JobAds where ad.Status == Active and its last day has not passed — who has a Branschbevakning's ad to report (#1665, ADR 0211).")),
             ["Jobbliggaren.Application.PeriodicReport.CriterionReportSection.ReadAsync"] =

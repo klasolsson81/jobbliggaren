@@ -105,15 +105,19 @@ public class EmailHtmlNoRemoteResourceTests
                 BaseUrl,
                 new PeriodicReportEmail(
                     new MatchReportContent(
-                        FullSection(),
-                        new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 3, 50),
-                        new OtherMatchCounts(Good: 12, Top: 2, Limit: 14)),
+                        new MatchReportList(
+                            FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 5, 50)),
+                        new MatchReportList(
+                            FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 3, 50)),
+                        new MatchReportList(
+                            FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 4, 50)),
+                        new OtherMatchCounts(0, 2, 2)),
                     new FollowedCompanyReportContent(
                         FullSection(),
-                        new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 2, 100),
+                        new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 2, 100),
                         new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)),
                     new CriterionReportContent(
-                        FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerSection + 1, 100))))),
+                        FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 1, 100))))),
 
         ("EmailChangedNotification", EmailTemplates.EmailChangedNotification()),
 
@@ -165,7 +169,7 @@ public class EmailHtmlNoRemoteResourceTests
 
     /// <summary>A section filled to the cap, which is the only state in which a remainder can exist.</summary>
     private static List<PeriodicReportAdItem> FullSection() =>
-        [.. Enumerable.Range(1, PeriodicReportEmail.MaxItemsPerSection)
+        [.. Enumerable.Range(1, PeriodicReportEmail.MaxItemsPerList)
             .Select(i => new PeriodicReportAdItem($"Utvecklare {i}", "Acme AB"))];
 
     public static TheoryData<string> AllTemplateNames()

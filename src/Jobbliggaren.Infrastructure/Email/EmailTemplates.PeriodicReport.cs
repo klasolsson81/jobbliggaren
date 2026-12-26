@@ -26,9 +26,10 @@ internal static partial class EmailTemplates
 
     /// <summary>
     /// The periodic report (#1665, ADR 0211). Each section leads with its count as the heading, then lists its ads and
-    /// links to the page that shows them all. A null section leaves no trace in either part, and nothing here invites
-    /// the reader to switch anything on. Subject and inbox preview carry counts at most, never a title or an employer:
-    /// the mail may show on a lock screen.
+    /// links to the page that shows them all. The match section has one such list per grade, Top before Strong before Good,
+    /// and one link. The Top list may hold matches the Toppmatch mail has sent, so its heading never says "ny". A null
+    /// section leaves no trace in either part, and nothing here invites the reader to switch anything on.
+    /// Subject and inbox preview carry counts at most, never a title or an employer: the mail may show on a lock screen.
     /// </summary>
     public static EmailContent PeriodicReport(string baseUrl, PeriodicReportEmail content)
     {
@@ -38,39 +39,45 @@ internal static partial class EmailTemplates
         var headings = new List<string>();
         var plain = new StringBuilder();
         var html = Markup.Empty;
+        var followsAList = false;
 
         if (content.Matches is { } matches)
         {
-            var heading = CountHeading(
-                matches.Count, "1 ny stark matchning", "nya starka matchningar");
-            headings.Add(heading);
-            AppendSection(
-                heading, matches.Items, matches.Count,
-                matches.Others is { } others ? OtherMatches(others) : null, disclosureLink: null,
-                $"{trimmed}/matchningar", "Öppna dina matchningar");
+            if (matches.Top is { } top)
+                AppendList(CountHeading(top.Count, "1 toppmatchning", "toppmatchningar"), top.Items, top.Count);
+            if (matches.Strong is { } strong)
+                AppendList(CountHeading(strong.Count, "1 ny stark matchning", "nya starka matchningar"), strong.Items, strong.Count);
+            if (matches.Good is { } good)
+                AppendList(CountHeading(good.Count, "1 ny bra matchning", "nya bra matchningar"), good.Items, good.Count);
+            if (matches.Others is { } others)
+                AppendParagraph(OtherMatches(others));
+            AppendAction($"{trimmed}/matchningar", "Öppna dina matchningar");
         }
 
         if (content.FollowedCompanies is { } followed)
         {
-            var heading = CountHeading(
-                followed.Count, "1 ny annons från företag du följer", "nya annonser från företag du följer");
-            headings.Add(heading);
-            AppendSection(
-                heading, followed.Items, followed.Count, note: null,
-                followed.FilterSummary is { OnlyMatchedActive: true } or { LocationFilterActive: true }
-                    ? $"{trimmed}/foretag"
-                    : null,
-                $"{trimmed}/foretag/bevakade/nya", "Öppna nya annonser");
+            AppendList(
+                CountHeading(
+                    followed.Count, "1 ny annons från företag du följer", "nya annonser från företag du följer"),
+                followed.Items, followed.Count);
+            if (followed.FilterSummary is { OnlyMatchedActive: true } or { LocationFilterActive: true })
+            {
+                var filtersLink = $"{trimmed}/foretag";
+                plain.AppendLine().AppendLine(FilterDisclosureSentence)
+                    .Append(FilterDisclosureAction).AppendLine(":").AppendLine(filtersLink);
+                html += EmailHtml.LinkParagraph(FilterDisclosureSentence, filtersLink, FilterDisclosureAction);
+            }
+
+            AppendAction($"{trimmed}/foretag/bevakade/nya", "Öppna nya annonser");
         }
 
         if (content.CriterionAds is { } criteria)
         {
-            var heading = CountHeading(
-                criteria.Count, "1 ny annons från dina branschbevakningar", "nya annonser från dina branschbevakningar");
-            headings.Add(heading);
-            AppendSection(
-                heading, criteria.Items, criteria.Count, note: null, disclosureLink: null,
-                $"{trimmed}/foretag/branschbevakningar", "Öppna dina branschbevakningar");
+            AppendList(
+                CountHeading(
+                    criteria.Count, "1 ny annons från dina branschbevakningar", "nya annonser från dina branschbevakningar"),
+                criteria.Items, criteria.Count);
+            AppendAction($"{trimmed}/foretag/branschbevakningar", "Öppna dina branschbevakningar");
             plain.AppendLine(CriterionSource).AppendLine();
             html += EmailHtml.P(CriterionSource);
         }
@@ -97,18 +104,14 @@ internal static partial class EmailTemplates
                     + EmailHtml.LinkParagraph($"{reason}:", settingsLink, "Ändra dina inställningar")
                     + EmailHtml.SignOff()));
 
-        // Both parts of a section are written together, so they cannot come to say different things.
-        void AppendSection(
-            string heading,
-            IReadOnlyList<PeriodicReportAdItem> items,
-            PeriodicReportCount count,
-            string? note,
-            string? disclosureLink,
-            string actionLink,
-            string actionLabel)
+        // Both parts of the mail are written together, so they cannot come to say different things.
+        void AppendList(string heading, IReadOnlyList<PeriodicReportAdItem> items, PeriodicReportCount count)
         {
+            headings.Add(heading);
             var lines = items.Select(item => $"{item.JobTitle}, {item.CompanyName}").ToList();
             var isFirst = plain.Length == 0;
+            if (followsAList)
+                plain.AppendLine();
             plain.AppendLine(heading);
             foreach (var line in lines)
                 plain.Append("- ").AppendLine(line);
@@ -118,27 +121,21 @@ internal static partial class EmailTemplates
             // cannot show.
             var remaining = count.Total - items.Count;
             if (remaining > 0 && !count.IsAboveLimit)
-            {
-                var more = $"Och {remaining} till.";
-                plain.AppendLine().AppendLine(more);
-                html += EmailHtml.P(more);
-            }
+                AppendParagraph($"Och {remaining} till.");
+            followsAList = true;
+        }
 
-            if (note is not null)
-            {
-                plain.AppendLine().AppendLine(note);
-                html += EmailHtml.P(note);
-            }
+        void AppendParagraph(string text)
+        {
+            plain.AppendLine().AppendLine(text);
+            html += EmailHtml.P(text);
+        }
 
-            if (disclosureLink is not null)
-            {
-                plain.AppendLine().AppendLine(FilterDisclosureSentence)
-                    .Append(FilterDisclosureAction).AppendLine(":").AppendLine(disclosureLink);
-                html += EmailHtml.LinkParagraph(FilterDisclosureSentence, disclosureLink, FilterDisclosureAction);
-            }
-
-            plain.AppendLine().Append(actionLabel).AppendLine(":").AppendLine(actionLink).AppendLine();
-            html += EmailHtml.Button(actionLink, actionLabel);
+        void AppendAction(string link, string label)
+        {
+            plain.AppendLine().Append(label).AppendLine(":").AppendLine(link).AppendLine();
+            html += EmailHtml.Button(link, label);
+            followsAList = false;
         }
     }
 
@@ -148,13 +145,21 @@ internal static partial class EmailTemplates
         : $"{count.Total} {many}";
 
     /// <summary>
-    /// How many Good and Top matches came besides the Strong ones above: numbers only, and one of them left out when it
-    /// is zero. Above what the matches page can show, the two are one number without a split.
+    /// How many matches came of the grades the mail does not list, as numbers only. Each grade is named only when it is
+    /// counted here.
     /// </summary>
     private static string OtherMatches(OtherMatchCounts others)
     {
         if (others.IsAboveLimit)
-            return $"Du har också fått fler än {others.Limit} bra matchningar och toppmatchningar.";
+        {
+            var grades = others switch
+            {
+                { Top: 0 } => others.Limit == 1 ? "bra matchning" : "bra matchningar",
+                { Good: 0 } => others.Limit == 1 ? "toppmatchning" : "toppmatchningar",
+                _ => "bra matchningar och toppmatchningar",
+            };
+            return $"Du har också fått fler än {others.Limit} {grades}.";
+        }
 
         var good = others.Good == 1 ? "1 bra matchning" : $"{others.Good} bra matchningar";
         var top = others.Top == 1 ? "1 toppmatchning" : $"{others.Top} toppmatchningar";
@@ -167,23 +172,28 @@ internal static partial class EmailTemplates
     }
 
     /// <summary>
-    /// The e-mail consent and the switch of each section in this mail, and no other, so the reader knows which one to
+    /// The e-mail consent, the report and the switch of each part of this mail, and no other, so the reader knows which one to
     /// turn off. A name in quotation marks is a switch label on the settings page.
     /// </summary>
     private static string SwitchesThatAreOn(PeriodicReportEmail content)
     {
-        var switches = new List<string> { "e-postnotiser" };
+        var switches = new List<string> { "e-postnotiser", "”Rapporten”" };
         if (content.Matches is not null)
         {
             switches.Add("bevakning av nya annonser");
-            switches.Add("”Matchningar i rapporten”");
+            if (content.Matches.Top is not null)
+                switches.Add("”Toppmatchningar”");
+            if (content.Matches.Strong is not null)
+                switches.Add("”Starka matchningar”");
+            if (content.Matches.Good is not null)
+                switches.Add("”Bra matchningar”");
         }
 
         if (content.FollowedCompanies is not null)
-            switches.Add("”Nya annonser via e-post” för företag du följer");
+            switches.Add("”Företag du följer”");
 
         if (content.CriterionAds is not null)
-            switches.Add("”Branschbevakningar via e-post”");
+            switches.Add("”Branschbevakningar”");
 
         return $"{string.Join(", ", switches.SkipLast(1))} och {switches[^1]}";
     }

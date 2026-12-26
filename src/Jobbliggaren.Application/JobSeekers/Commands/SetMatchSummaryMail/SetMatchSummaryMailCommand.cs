@@ -10,7 +10,7 @@ using Mediator;
 namespace Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
 
 /// <summary>
-/// ADR 0164 (#2107) — turns the current user's summary mail on or off. A pause inside the consents, never a consent or a withdrawal:
+/// ADR 0164 (#2107) — turns the Strong matches in the current user's report on or off. A pause inside the consents, never a consent or a withdrawal:
 /// <see cref="JobSeeker.SetMatchSummaryMail"/> writes only its own stamp. Owner-scoped; one control, one write, so a
 /// replay after a concurrency conflict re-applies only this value (ADR 0146).
 /// <para>

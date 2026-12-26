@@ -7,7 +7,7 @@ using static Jobbliggaren.Domain.UnitTests.JobSeekers.ConsentLifecycleDriver;
 namespace Jobbliggaren.Domain.UnitTests.JobSeekers;
 
 /// <summary>
-/// ADR 0164 (#2107) — the two mail-type switches on <see cref="JobSeeker"/>. Off is a pause stamped once and
+/// ADR 0164 (#2107, #1665) — the Toppmatch mail, the whole report and the Strong matches in it, as switches on <see cref="JobSeeker"/>. Off is a pause stamped once and
 /// kept while it stays off, on clears it, and the same state is a no-op. Each switch writes its own stamp
 /// and nothing else: never a consent, a withdrawal, the cadence or another switch (security V3). The pause
 /// of every notification mail was retired with #2413; the e-mail consent is in
@@ -19,6 +19,7 @@ public class JobSeekerNotificationMailTests
     {
         SetTopMatchMail,
         SetMatchSummaryMail,
+        SetPeriodicReportMail,
     }
 
     public enum Consent
@@ -43,11 +44,13 @@ public class JobSeekerNotificationMailTests
 
         prefs.TopMatchMailOffAt.ShouldBeNull();
         prefs.MatchSummaryMailOffAt.ShouldBeNull();
+        prefs.PeriodicReportMailOffAt.ShouldBeNull();
     }
 
     [Theory]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
+    [InlineData(Setter.SetPeriodicReportMail)]
     public void EachMailSetter_OffFromOn_StampsTheClocksNowAndBumpsUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -62,6 +65,7 @@ public class JobSeekerNotificationMailTests
     [Theory]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
+    [InlineData(Setter.SetPeriodicReportMail)]
     public void EachMailSetter_OffWhileOff_KeepsTheFirstStampAndDoesNotBumpUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -79,6 +83,7 @@ public class JobSeekerNotificationMailTests
     [Theory]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
+    [InlineData(Setter.SetPeriodicReportMail)]
     public void EachMailSetter_OnFromOff_ClearsTheStampAndBumpsUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -94,6 +99,7 @@ public class JobSeekerNotificationMailTests
     [Theory]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
+    [InlineData(Setter.SetPeriodicReportMail)]
     public void EachMailSetter_OnWhileOn_IsNoOpAndDoesNotBumpUpdatedAt(Setter setter)
     {
         var seeker = NewSeeker();
@@ -110,6 +116,7 @@ public class JobSeekerNotificationMailTests
     [Theory]
     [InlineData(Setter.SetTopMatchMail)]
     [InlineData(Setter.SetMatchSummaryMail)]
+    [InlineData(Setter.SetPeriodicReportMail)]
     public void EachMailSetter_OffAgainAfterSwitchingBackOn_TakesANewStamp(Setter setter)
     {
         var seeker = NewSeeker();
@@ -142,6 +149,9 @@ public class JobSeekerNotificationMailTests
         Apply(consents, seeker.UpdateNotificationConsent, fromHour: 1);
         Apply(consents, seeker.UpdateFollowedCompanyNotificationConsent, fromHour: 4);
         Apply(consents, seeker.UpdateNotificationMailConsent, fromHour: 7);
+        Apply(consents, seeker.UpdateCriterionAdMailConsent, fromHour: 7);
+        Apply(consents, seeker.UpdateGoodMatchReportMail, fromHour: 7);
+        Apply(consents, seeker.UpdateTopMatchReportMail, fromHour: 7);
         seeker.SetDigestCadence(DigestCadence.Daily, Later(10)).IsSuccess.ShouldBeTrue();
         foreach (var other in Enum.GetValues<Setter>().Where(other => other != setter))
             Set(seeker, other, on: !otherSwitchesOff, Later(11 + (int)other));
@@ -196,6 +206,7 @@ public class JobSeekerNotificationMailTests
         {
             Setter.SetTopMatchMail => seeker.SetTopMatchMail,
             Setter.SetMatchSummaryMail => seeker.SetMatchSummaryMail,
+            Setter.SetPeriodicReportMail => seeker.SetPeriodicReportMail,
             _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
         };
         set(on, clock);
@@ -205,6 +216,7 @@ public class JobSeekerNotificationMailTests
     {
         Setter.SetTopMatchMail => preferences.TopMatchMailOffAt,
         Setter.SetMatchSummaryMail => preferences.MatchSummaryMailOffAt,
+        Setter.SetPeriodicReportMail => preferences.PeriodicReportMailOffAt,
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
     };
 
@@ -212,6 +224,7 @@ public class JobSeekerNotificationMailTests
     {
         Setter.SetTopMatchMail => preferences with { TopMatchMailOffAt = stamp },
         Setter.SetMatchSummaryMail => preferences with { MatchSummaryMailOffAt = stamp },
+        Setter.SetPeriodicReportMail => preferences with { PeriodicReportMailOffAt = stamp },
         _ => throw new ArgumentOutOfRangeException(nameof(setter), setter, null),
     };
 }

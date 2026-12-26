@@ -62,11 +62,11 @@ public class EmailTemplatesMatchNotificationTests
 
     private const string DirectReasonPlain =
         "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
-        + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen i dina inställningar:";
+        + "”Toppmatchningar direkt” är på. Du kan stänga av mejlen i dina inställningar:";
 
     private const string DirectReasonHtml =
         "Du får detta för att du har slagit på bevakningen av nya annonser och för att både e-postnotiser och "
-        + "”Toppmatchningar via e-post” är på. Du kan stänga av mejlen:";
+        + "”Toppmatchningar direkt” är på. Du kan stänga av mejlen:";
 
     private const string SettingsLinkText = "Ändra dina inställningar";
 
@@ -109,7 +109,7 @@ public class EmailTemplatesMatchNotificationTests
         };
         foreach (var reason in reasons)
         {
-            reason.ShouldContain("\u201DToppmatchningar via e-post\u201D");
+            reason.ShouldContain("\u201DToppmatchningar direkt\u201D");
             string.Concat(reason.Where(IsQuotationMark)).ShouldBe("\u201D\u201D");
         }
     }

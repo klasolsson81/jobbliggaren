@@ -25,7 +25,7 @@ const { calls, refuse, noticeMocks } = vi.hoisted(() => {
       updateNotificationConsentAction: logged("matching"),
       updateNotificationMailConsentAction: logged("mail"),
       updateTopMatchMailAction: vi.fn(),
-      updateMatchSummaryMailAction: vi.fn(),
+      updatePeriodicReportMailAction: vi.fn(),
       updateDigestCadenceAction: vi.fn(),
     },
   };
@@ -74,10 +74,8 @@ function read(consents: { matching: boolean; mail: boolean }): MatchSetupData {
       backgroundMatchNotificationsEnabled: consents.matching,
       notificationMailConsentEnabled: consents.mail,
       topMatchMailEnabled: true,
-      matchSummaryMailEnabled: true,
+      periodicReportMailEnabled: true,
       digestCadence: "Weekly",
-      followedCompanyNotificationsEnabled: false,
-      criterionAdMailConsentEnabled: false,
     }),
     resumeStep: 0,
   };

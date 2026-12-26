@@ -156,6 +156,26 @@ public class FacetCountsFollowTheViewTests(ApiFactory factory)
         }
     }
 
+    // Permanent and the occupation are stated as in the other tests. With the whole county, every permanent ad in it is Strong,
+    // and so is the remote one. With only Distans no place is met or contradicted, so every permanent ad is Good.
+    [Theory]
+    [InlineData(StockholmRegion, false, "matchGrades=Strong", 5)]
+    [InlineData(null, true, "matchGrades=Good", 6)]
+    public async Task WithACountyOrOnlyDistansStated_TheCountsAreGradedAsTheList(
+        string? county, bool distans, string view, int adsInTheList)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var client = await SignInAsync(ct);
+        await StateOccupationAsync(client, new(county is null ? [] : [county], [], PreferredRemote: distans), ct);
+        var run = NewRun();
+        await SeedAsync(client, run, ct);
+        var employer = $"employer={run.Employer}";
+
+        (await ListTotalAsync(client, $"{employer}&{view}", ct)).ShouldBe(adsInTheList);
+        foreach (var dimension in Options.Keys)
+            await AssertCountsMatchTheListAsync(client, dimension, employer, view, ct);
+    }
+
     [Fact]
     public async Task ASortByMatch_NarrowsNothing_SoTheCountsWithoutAViewStillMatchTheList()
     {
@@ -212,14 +232,16 @@ public class FacetCountsFollowTheViewTests(ApiFactory factory)
         var run = NewRun();
         await SeedAsync(client, run, ct);
         var employer = $"employer={run.Employer}";
+        // A status choice still narrows, on its own.
+        var withStatus = $"{view}&hideApplied=true";
+        (await ListTotalAsync(client, $"{employer}&{withStatus}", ct)).ShouldBe(8);
 
         foreach (var dimension in Options.Keys)
         {
             (await CountsAsync(client, dimension, $"{employer}&{view}", ct))
                 .ShouldBe(await CountsAsync(client, dimension, employer, ct), ignoreOrder: true);
             await AssertCountsMatchTheListAsync(client, dimension, employer, view, ct);
-            // A status choice still narrows, on its own.
-            await AssertCountsMatchTheListAsync(client, dimension, employer, $"{view}&hideApplied=true", ct);
+            await AssertCountsMatchTheListAsync(client, dimension, employer, withStatus, ct);
         }
     }
 
@@ -280,13 +302,16 @@ public class FacetCountsFollowTheViewTests(ApiFactory factory)
         return client;
     }
 
-    private static async Task StateOccupationAsync(HttpClient client, CancellationToken ct)
+    private static Task StateOccupationAsync(HttpClient client, CancellationToken ct) =>
+        StateOccupationAsync(client, new([], [Stockholm], PreferredRemote: false), ct);
+
+    private static async Task StateOccupationAsync(HttpClient client, LocationsPartInput locations, CancellationToken ct)
     {
         var response = await client.PatchAsJsonAsync(
             "/api/v1/me/match-preferences",
             new UpdateMatchPreferencesCommand(
                 Occupations: new([ExactGroup]),
-                Locations: new([], [Stockholm], PreferredRemote: false),
+                Locations: locations,
                 EmploymentTypes: new([Permanent])),
             ct);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);

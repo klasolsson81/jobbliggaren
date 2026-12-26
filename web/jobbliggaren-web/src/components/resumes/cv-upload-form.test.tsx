@@ -29,6 +29,7 @@ function pendingResponse(
   blockReason: string,
   count = 0,
   canStoreOriginal = true,
+  unread: { pages: number[]; hasOtherPart: boolean } | undefined = undefined,
 ) {
   return new Response(
     JSON.stringify({
@@ -38,6 +39,7 @@ function pendingResponse(
       blockReason,
       personnummer: { found: count > 0, count, kinds: count > 0 ? ["Full"] : [] },
       canStoreOriginal,
+      unread,
     }),
     { status: 200, headers: { "content-type": "application/json" } }
   );
@@ -375,6 +377,21 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
     );
     expect(onUploaded).not.toHaveBeenCalled();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [{ pages: [2], hasOtherPart: false }, "kunde inte läsa sida 2. Ta bort personnumret, se till att texten i filen går att markera"],
+    [{ pages: [2, 3, 5], hasOtherPart: false }, "kunde inte läsa sidorna 2, 3 och 5. Ta bort"],
+    [{ pages: [], hasOtherPart: true }, "kunde inte läsa hela filen. Ta bort personnumret, se till att all text står direkt i dokumentet"],
+  ])("names what it could not read of the file to a host (%o)", async (unread, expected) => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, false, unread));
+
+    render(<CvUploadForm onUploaded={vi.fn()} autoUpload showHelp={false} />);
+    await selectFile(fileInput());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(expected);
   });
 
   it("asks nothing about a file that is never stored, and goes to the review", async () => {

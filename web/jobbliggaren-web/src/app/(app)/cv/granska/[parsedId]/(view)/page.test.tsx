@@ -87,6 +87,7 @@ function detail(
       overall: "Degraded",
       fallback: "None",
       sections: [],
+      unread: { pages: [], hasOtherPart: false },
     },
     personnummer: { found: false, count: 0, kinds: [] },
     content: {
@@ -169,6 +170,24 @@ describe("/cv/granska/[parsedId] — a file that is not saved", () => {
       expect(cvPreviewProps).not.toHaveBeenCalled();
     },
   );
+
+  it.each([
+    [{ pages: [2], hasOtherPart: false }, "inte kunde läsa sida 2 i den. Granskningen gäller bara det vi kunde läsa."],
+    [{ pages: [2, 3], hasOtherPart: false }, "inte kunde läsa sidorna 2 och 3 i den."],
+    [{ pages: [], hasOtherPart: true }, "inte kunde läsa hela filen."],
+  ])("names what could not be read (%o)", async (unread, expected) => {
+    cvPreviewProps.mockClear();
+    const base = detail("IncompleteContent");
+    getParsedResume.mockResolvedValue({
+      kind: "ok",
+      data: { ...base, hasOriginal: false, confidence: { ...base.confidence, unread } },
+    });
+
+    render(await invoke());
+
+    expect(screen.getByText(/^Filen du laddade upp är inte sparad/)).toHaveTextContent(expected);
+    expect(cvPreviewProps).not.toHaveBeenCalled();
+  });
 
   it("lets the stored file decide, not the parse", async () => {
     cvPreviewProps.mockClear();

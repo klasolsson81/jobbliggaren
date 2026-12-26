@@ -51,11 +51,24 @@ export const sectionConfidenceDtoSchema = z.object({
 });
 export type SectionConfidenceDto = z.infer<typeof sectionConfidenceDtoSchema>;
 
+/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, or that
+ * some part of a Word file was skipped. An answer from before the field lacks the key, and then every
+ * part counts as read. */
+export const unreadPartsDtoSchema = z
+  .object({
+    pages: z.array(z.number().int().positive()),
+    hasOtherPart: z.boolean(),
+  })
+  .nullish()
+  .transform((v) => v ?? { pages: [], hasOtherPart: false });
+export type UnreadPartsDto = z.infer<typeof unreadPartsDtoSchema>;
+
 export const parseConfidenceDtoSchema = z.object({
   overall: overallConfidenceLevelSchema,
   /** Fallback-orsak (`None`/`ExtractionFailed`/`NoSectionsDetected`/… ). Öppen sträng. */
   fallback: z.string(),
   sections: z.array(sectionConfidenceDtoSchema),
+  unread: unreadPartsDtoSchema,
 });
 export type ParseConfidenceDto = z.infer<typeof parseConfidenceDtoSchema>;
 
@@ -102,7 +115,8 @@ export const importOutcomeResponseSchema = z.object({
   outcome: z.enum(["Promoted", "LeftPending"]),
   resumeId: z.string().nullable(),
   blockReason: autoPromoteBlockReasonSchema.nullable(),
-  /** False for a file the reader got no main text from: it is never stored, so the web does not ask
+  unread: unreadPartsDtoSchema,
+  /** False for a file the reader did not read all of: it is never stored, so the web does not ask
    * whether to store it. True when an older backend leaves the key out. */
   canStoreOriginal: z.boolean().nullish().transform((v) => v ?? true),
 });

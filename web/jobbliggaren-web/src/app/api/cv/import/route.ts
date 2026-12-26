@@ -190,6 +190,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         blockReason: data.blockReason,
         personnummer: data.personnummer,
         canStoreOriginal: data.canStoreOriginal,
+        unread: data.unread,
       },
       { status: backendRes.status }
     );

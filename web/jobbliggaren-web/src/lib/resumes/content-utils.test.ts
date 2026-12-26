@@ -45,6 +45,7 @@ describe("findMasterVersion", () => {
       versions: [makeVersion("Tailored", "t1"), makeVersion("Master", "m1")],
       templateOptions,
       language: "Sv",
+      unread: { pages: [], hasOtherPart: false },
     };
     expect(findMasterVersion(resume)?.id).toBe("m1");
   });
@@ -58,6 +59,7 @@ describe("findMasterVersion", () => {
       versions: [],
       templateOptions,
       language: "Sv",
+      unread: { pages: [], hasOtherPart: false },
     };
     expect(findMasterVersion(resume)).toBeNull();
   });

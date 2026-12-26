@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { pagedResult } from "./_helpers";
+import { unreadPartsDtoSchema } from "./parsed-resume";
 
 export const resumeVersionKindSchema = z.enum(["Master", "Tailored"]);
 export type ResumeVersionKind = z.infer<typeof resumeVersionKindSchema>;
@@ -191,6 +192,8 @@ export const resumeDetailDtoSchema = z.object({
   // The CV's saved language (#2353, ADR 0191). The backend always emits it (`ToDetailDto` maps
   // `r.Language.Name`), so it is required: the review page's language choice shows it.
   language: resumeLanguageSchema,
+  // From the import the CV was saved from, until that is purged 30 days later (#2556).
+  unread: unreadPartsDtoSchema,
 });
 export type ResumeDetailDto = z.infer<typeof resumeDetailDtoSchema>;
 

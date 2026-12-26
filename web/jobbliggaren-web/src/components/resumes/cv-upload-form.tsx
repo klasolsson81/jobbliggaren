@@ -8,10 +8,12 @@
 
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { FileText, Upload } from "lucide-react";
 import { BrandSpinner } from "@/components/brand/brand-spinner";
 import { PersonnummerConsentDialog } from "@/components/resumes/personnummer-consent-dialog";
+import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
+import { listPages } from "@/lib/resumes/unread-parts";
 
 /** Paritet med BFF:ens + backendens golv (10 MiB). */
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -84,6 +86,17 @@ function readOutcome(body: unknown): UploadOutcome | null {
  * question off. */
 function canStoreOriginal(body: unknown): boolean {
   return !isRecord(body) || body.canStoreOriginal !== false;
+}
+
+/** What the server could not read of the file (#2556). Anything unexpected counts as read. */
+function readUnread(body: unknown): UnreadPartsDto {
+  const unread = isRecord(body) && isRecord(body.unread) ? body.unread : {};
+  return {
+    pages: Array.isArray(unread.pages)
+      ? unread.pages.filter((page): page is number => typeof page === "number")
+      : [],
+    hasOtherPart: unread.hasOtherPart === true,
+  };
 }
 
 function readRetryAfter(body: unknown): number | null {
@@ -163,6 +176,7 @@ export function CvUploadForm({
   showHelp = true,
 }: CvUploadFormProps = {}) {
   const t = useTranslations("resumes.upload");
+  const locale = useLocale();
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -206,6 +220,21 @@ export function CvUploadForm({
   const describedBy = [helpId, error ? errorId : null]
     .filter(Boolean)
     .join(" ");
+
+  /** Why a file with a personnummer is not stored, for a host that never opens the review. */
+  function unreadWithPersonnummer(unread: UnreadPartsDto): string {
+    if (unread.pages.length > 0) {
+      return t("errorUnreadPagesWithPersonnummer", {
+        count: unread.pages.length,
+        pages: listPages(unread.pages, locale),
+      });
+    }
+    return t(
+      unread.hasOtherPart
+        ? "errorUnreadPartWithPersonnummer"
+        : "errorUnreadWithPersonnummer",
+    );
+  }
 
   // Slutligt utfall: värden styr (callback) eller vi navigerar (default-flödet).
   function resolveOutcome(outcome: UploadOutcome, fileName?: string) {
@@ -333,7 +362,7 @@ export function CvUploadForm({
       outcome.personnummerCount > 0
     ) {
       if (!canStoreOriginal(result.body)) {
-        if (onUploaded) setError(t("errorUnreadWithPersonnummer"));
+        if (onUploaded) setError(unreadWithPersonnummer(readUnread(result.body)));
         else resolveOutcome(outcome, file.name);
         return;
       }

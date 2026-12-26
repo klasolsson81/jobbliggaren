@@ -79,6 +79,7 @@ const RESUME = {
     },
   ],
   language: "En",
+  unread: { pages: [], hasOtherPart: false },
 } as unknown as ResumeDetailDto;
 
 const REVIEW = { rubricVersion: "2.3.0", verdicts: [] } as unknown as CvReviewDto;
@@ -120,6 +121,24 @@ describe("/cv/[id]/granska — what the page hands the ledger", () => {
     const notice = props.notice as React.ReactElement<{ preamble: string | null }>;
     expect(notice.type).toBe(CvPreamble);
     expect(notice.props.preamble).toBe("Text ovanför rubriken");
+  });
+
+  it("says that the uploaded file is not saved when a page of it could not be read, and nothing otherwise", async () => {
+    const { unmount } = render(await invoke());
+    expect(screen.queryByText(/är inte sparad/)).not.toBeInTheDocument();
+    unmount();
+
+    getResumeById.mockResolvedValue({
+      kind: "ok",
+      data: { ...RESUME, unread: { pages: [2], hasOtherPart: false } },
+    });
+    render(await invoke());
+
+    expect(
+      screen.getByText(
+        "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa sida 2 i den. Granskningen gäller bara det vi kunde läsa.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("reads the profile from the query and falls back to ATS for an unknown one", async () => {

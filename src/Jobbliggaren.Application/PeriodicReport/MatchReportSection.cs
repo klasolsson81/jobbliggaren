@@ -39,7 +39,10 @@ internal sealed class MatchReportSection(IAppDbContext db)
             select new ListableMatch { Match = match, Ad = ad };
     }
 
-    /// <summary>Users with a row <see cref="ReadAsync"/> would return. The caller applies the section's gate.</summary>
+    /// <summary>
+    /// Users with a row a report may list. A superset of the users <see cref="ReadAsync"/> has rows for: the ads already
+    /// mailed are left out there. The caller applies the section's gate.
+    /// </summary>
     public IQueryable<Guid> UsersWithRows(DateTimeOffset now) => Listable(now).Select(row => row.Match.UserId);
 
     /// <summary>
@@ -62,6 +65,12 @@ internal sealed class MatchReportSection(IAppDbContext db)
             .OrderByDescending(row => row.Match.CreatedAt).ThenBy(row => row.Match.Id)
             .Select(row => new MatchReportRow(row.Match, row.Ad.Title, row.Ad.Company.Name))
             .ToListAsync(ct);
+        if (rows.Count == 0)
+            return null;
+
+        // Left Pending: the ad has been mailed, this match of it has not.
+        var alreadyMailed = await AdsMailedFromWatches.ReadAsync(db, userId, ct);
+        rows.RemoveAll(row => alreadyMailed.Contains(row.Match.JobAdId));
         if (rows.Count == 0)
             return null;
 

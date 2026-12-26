@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Common.Notifications;
 using Jobbliggaren.Application.Matching.Notifications;
+using Jobbliggaren.Application.PeriodicReport;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
@@ -28,7 +29,8 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// <b>Due</b> means Top, Pending, an Active ad, and both the ad and the row younger than
 /// <see cref="DirectMailWindow"/>. Measuring from the ad's own <c>CreatedAt</c> keeps a fresh row for an
 /// old ad from being mailed as new (security-auditor V2). Measuring the row as well keeps this set
-/// disjoint from the stranded-match reaper's, which only touches rows older than 48 hours.
+/// disjoint from the stranded-match reaper's, which only touches rows older than 48 hours. An ad the periodic report has
+/// already mailed the recipient as a followed company's or a Branschbevakning's is left out (ADR 0211 D4).
 /// </para>
 /// <para>
 /// <b>Per recipient:</b> claim the rows and commit, check the mail gate again on the live row (a
@@ -101,7 +103,7 @@ public sealed partial class TopMatchMailDispatcher(
         // Oldest waiting recipient first, so the per-run cap never starves the same recipient twice.
         var recipients = due
             .GroupBy(row => row.Match.UserId)
-            .Select(rows => rows.Take(MaxItemsPerMail).ToList())
+            .Select(rows => rows.ToList())
             .ToList();
 
         var recipientIds = recipients.Select(rows => rows[0].Match.UserId).ToList();
@@ -115,7 +117,7 @@ public sealed partial class TopMatchMailDispatcher(
 
         var pacing = new MailPacingRun(rule);
         var mailed = 0;
-        foreach (var rows in recipients)
+        foreach (var dueToRecipient in recipients)
         {
             ct.ThrowIfCancellationRequested();
             if (clock.UtcNow - started >= SendBudget)
@@ -124,7 +126,16 @@ public sealed partial class TopMatchMailDispatcher(
                 break;
             }
 
-            var userId = rows[0].Match.UserId;
+            // One ad, one mail: what the report has mailed from a watch stays Pending and is shown in the app only.
+            var userId = dueToRecipient[0].Match.UserId;
+            var alreadyMailed = await AdsMailedFromWatches.ReadAsync(db, userId, ct);
+            var rows = dueToRecipient
+                .Where(row => !alreadyMailed.Contains(row.Match.JobAdId))
+                .Take(MaxItemsPerMail)
+                .ToList();
+            if (rows.Count == 0)
+                continue;
+
             var decision = pacing.Decide(lastMailAt.GetValueOrDefault(userId), clock.UtcNow);
             if (decision == MailPacingDecision.RunFull)
             {

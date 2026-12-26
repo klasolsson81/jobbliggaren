@@ -77,7 +77,9 @@ public sealed class NotificationMailConsentKeyGuardTests
             ]);
         FilesMatching(@"\bCriterionAdMailConsent(Enabled|At|WithdrawnAt)\s*=[^=>]")
             .ShouldBe([Domain + "JobSeeker.cs", Domain + "Preferences.cs"]);
-        FilesMatching(@"\bNotificationConsent\.CriterionAdMail\b").ShouldBe([Domain + "NotificationMail.cs"]);
+        // The second reads the section's sent rows, so that an ad it mailed is not mailed again as a match.
+        FilesMatching(@"\bNotificationConsent\.CriterionAdMail\b")
+            .ShouldBe(["Jobbliggaren.Application/PeriodicReport/AdsMailedFromWatches.cs", Domain + "NotificationMail.cs"]);
     }
 
     // #1665: the choice of Good matches in the report. Its keys are written by JobSeeker alone, so no other command,

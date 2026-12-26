@@ -68,7 +68,8 @@ the registrar removes both ids from Hangfire's storage at start.
   the reader to switch anything on. The footer names the switches of the sections that are there, and no other.
 - An ad stands once: under matches before followed companies before Branschbevakningar (ADR 0173's order). An ad already mailed as
   a match, in a Toppmatch mail or an earlier report, is left out of the later sections, and one already mailed as a followed
-  company's ad is left out of the Branschbevakning section.
+  company's ad is left out of the Branschbevakning section. **Since 2026-12-26 it holds the other way too:** an ad mailed from a
+  watch is not mailed again as a match (see the end, point 8).
 - Another source's rows are read for that only while that source's own consent stands. After a withdrawal the same ad may be mailed
   once more, under the section whose consent does stand.
 - The follow section reads `NewFollowedCompanyAdSet`, the set of the page it links to, without what the user has opened (#453).
@@ -149,6 +150,11 @@ list therefore has a choice of its own (ADR 0203 D9 (ii)), and that choice is al
    "fler än" the number of them that the page shows, or "fler än 10" when that is fewer than the ten the mail lists. A number of
    matches that are not listed is left out when the page shows none of them. This replaces D5's rule for the match section, which
    stopped at ten as soon as any other row filled the page. With Good in the mail that would have been the ordinary case.
+8. **An ad mailed from a watch is not mailed again as a match.** A first consent to matching reads seven days back, so a match can be
+   stored after the report has mailed its ad as a followed company's or a Branschbevakning's. The later sections already left out what
+   had been mailed as a match, but not the reverse, and the policy promises that the same ad is not mailed again. The match section
+   and the Toppmatch mail now leave such an ad out (`AdsMailedFromWatches`), under D4's rule: a source's rows are read only while its
+   own consent stands. The match stays Pending and is shown in the app.
 
 Rejected: **marking the stored Good matches `Withheld` in a migration** and listing Good for everyone with the match section. It bounds
 the rows but not the consent: a yes given under a text that promises a number would have become a yes to a list. Rejected too: **a date in

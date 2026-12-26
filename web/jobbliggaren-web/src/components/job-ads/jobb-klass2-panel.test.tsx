@@ -81,14 +81,26 @@ describe("JobbKlass2Panel — Omfattning (radio single-select)", () => {
     expect(onWorktimeExtentChange).toHaveBeenCalledWith(["6YE1_gAC_R2G"], "Heltid");
   });
 
-  // #2579 — the name goes along, so a beginning of it still in the search field counts as this choice.
-  it("an arrow key chooses the next option, by name, and moves the focus to it", async () => {
+  // #2579 — a radio group is walked option by option, so an arrow key names the options it may be on its way to.
+  it("an arrow key chooses the next option, with the names of all, and moves the focus to it", async () => {
     const user = userEvent.setup();
     const { onWorktimeExtentChange } = setup();
     screen.getByRole("radio", { name: "Alla" }).focus();
     await user.keyboard("{ArrowDown}");
-    expect(onWorktimeExtentChange).toHaveBeenCalledWith(["947z_JGS_Uk2"], "Deltid");
+    expect(onWorktimeExtentChange).toHaveBeenCalledWith(["947z_JGS_Uk2"], ["Deltid", "Heltid"]);
     expect(screen.getByRole("radio", { name: "Deltid" })).toHaveFocus();
+  });
+
+  it.each([["click"], [" "], ["{Enter}"]])("%s chooses one option, by its own name", async (how) => {
+    const user = userEvent.setup();
+    const { onWorktimeExtentChange } = setup();
+    const deltid = screen.getByRole("radio", { name: "Deltid" });
+    if (how === "click") await user.click(deltid);
+    else {
+      deltid.focus();
+      await user.keyboard(how);
+    }
+    expect(onWorktimeExtentChange.mock.calls).toEqual([[["947z_JGS_Uk2"], "Deltid"]]);
   });
 
   // #2579 — a choice that changes nothing must not search a word half typed in the search field.

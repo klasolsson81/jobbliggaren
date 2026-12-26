@@ -332,6 +332,30 @@ for (const act of ["nothing", "a mark as applied"] as const)
     await expect(sort(page)).toHaveValue("ExpiresAtAsc");
   });
 
+// #2579 — the click searches the unfinished word, and the search is stored once the page has landed.
+for (const [name, stored, storable, line] of [
+  ["it is saved", true, true, "Sökningen är sparad i Senaste sökningar"],
+  ["it is not saved", false, true, "Sökningen kunde inte sparas. Försök igen."],
+  ["nothing, when the search may not be saved", false, false, null],
+] as const)
+  test(`Spara sökningen with an unfinished word says ${name}`, async ({ page }) => {
+    harness.listStorable = true;
+    harness.captureStored = stored;
+    await open(page, "/jobb?q=utvecklare");
+    const start = page.url();
+    await typeVolvo(page, "");
+    harness.listStorable = storable;
+    await page.getByRole("button", { name: "Spara sökningen" }).click();
+    await settled(page, start);
+
+    expect(param(page, "q")).toBe("utvecklare volvo");
+    expect(harness.captures.map(({ body }) => body?.q)).toEqual(["utvecklare volvo"]);
+    const announced = page.locator("form.jp-hero__searchblock > p[role=status]");
+    await expect(announced).toHaveText(line ?? "Lade till volvo");
+    await expect(page.locator(".jp-hero__searchsaveslot > p")).toHaveText(line === null ? [] : [line]);
+    await expect(page.getByRole("button", { name: "Spara sökningen" })).toHaveCount(!stored && storable ? 1 : 0);
+  });
+
 test("Spara sökningen follows what is stored, not how the search got on screen", async ({ page }) => {
   harness.listStorable = true;
   harness.recentSearches = [recentSearch(1, "utvecklare", false)];

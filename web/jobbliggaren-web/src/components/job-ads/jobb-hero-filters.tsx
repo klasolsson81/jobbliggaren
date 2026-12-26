@@ -234,7 +234,7 @@ export function JobbHeroFilters({
   function changeEmploymentType(next: string[], choice?: string) {
     commit({ ...selection, employmentType: next }, choice);
   }
-  function changeWorktimeExtent(next: string[], choice?: string) {
+  function changeWorktimeExtent(next: string[], choice?: Choice) {
     commit({ ...selection, worktimeExtent: next }, choice);
   }
   // Required by the popover's onChange contract. With two axes, item clicks go

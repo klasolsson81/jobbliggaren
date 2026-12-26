@@ -27,7 +27,10 @@ const captureMock = vi.fn<(search: JobbUrlState) => Promise<{ stored: boolean }>
 vi.mock("@/lib/actions/recent-searches", () => ({
   captureRecentSearchAction: (search: JobbUrlState) => captureMock(search),
 }));
-vi.mock("./search-storability", () => ({ useIsSearchStorable: () => true }));
+const isStorableMock = vi.fn<(search: JobbUrlState) => boolean>(() => true);
+vi.mock("./search-storability", () => ({
+  useIsSearchStorable: (search: JobbUrlState) => isStorableMock(search),
+}));
 const { resolveSearchMock } = vi.hoisted(() => ({ resolveSearchMock: vi.fn<OccupationSearchResolver>() }));
 vi.mock("@/lib/occupation-search/resolve-occupation-search", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/occupation-search/resolve-occupation-search")>()),
@@ -39,12 +42,13 @@ const GOTEBORG = "PVZL_BQT_XtL";
 const MOLNDAL = "mc45_ki9_Bv3";
 const PARTILLE = "CCiR_sXa_BVW";
 const HELTID = "6YE1_gAC_R2G";
+const DELTID = "947z_JGS_Uk2";
 const VIKARIAT = "gro4_cWF_6D7";
 const taxonomy: TaxonomyTree = {
   employmentTypes: [{ conceptId: VIKARIAT, label: "Vikariat" }],
   worktimeExtents: [
     { conceptId: HELTID, label: "Heltid" },
-    { conceptId: "947z_JGS_Uk2", label: "Deltid" },
+    { conceptId: DELTID, label: "Deltid" },
   ],
   regions: [
     {
@@ -114,7 +118,7 @@ const THE_CHOICE_ALONE = "(70)";
 const WITH_VOLVO = "(40)";
 const WITH_A_HALF_TYPED_WORD = "(91)";
 const numberFor = (q: string | null) => (q === null ? 70 : q === "volvo" ? 40 : 91);
-const COUNTED_IDS = [VG, GOTEBORG, MOLNDAL, PARTILLE, "MVqp_eS8_kDZ", "Q5DF_juj_8do", HELTID, "947z_JGS_Uk2", VIKARIAT];
+const COUNTED_IDS = [VG, GOTEBORG, MOLNDAL, PARTILLE, "MVqp_eS8_kDZ", "Q5DF_juj_8do", HELTID, DELTID, VIKARIAT];
 
 /** Collects what the open menu says after every change on the page, so that a number shown for a moment is seen. */
 function watchMenu(): ReadonlySet<string> {
@@ -134,7 +138,8 @@ const countedQ = (dimension: string) =>
 
 beforeEach(() => {
   resetJobbRouter();
-  captureMock.mockClear();
+  captureMock.mockReset();
+  isStorableMock.mockReset();
   resolveSearchMock.mockReset();
   resolveSearchMock.mockResolvedValue({ kind: "ok", result: ruleAnswer.ux });
   countRequests = [];
@@ -461,6 +466,198 @@ it("Spara sökningen searches and stores the text on screen, and focus moves to 
   expect(pushMock).not.toHaveBeenCalled();
   await waitFor(() => expect(storedQ()).toEqual(["java volvo"]));
   expect(screen.getByRole("button", { name: "Sök" })).toHaveFocus();
+});
+
+describe("Spara sökningen with an unfinished word says how it went", () => {
+  const STORED = "Sökningen är sparad i Senaste sökningar";
+  const NOT_STORED = "Sökningen kunde inte sparas. Försök igen.";
+  const save = () => screen.queryByRole("button", { name: "Spara sökningen" });
+  const clickSave = (user: UserEvent) => user.click(screen.getByRole("button", { name: "Spara sökningen" }));
+  /** The store holds its answer until the test gives it. */
+  function holdStore() {
+    let answer: (stored: boolean) => void = () => {};
+    captureMock.mockImplementationOnce(() => new Promise((done) => (answer = (stored) => done({ stored }))));
+    return (stored: boolean) => act(async () => answer(stored));
+  }
+
+  it.each([
+    [true, STORED],
+    [false, NOT_STORED],
+  ])("once the store has answered (stored: %s)", async (stored, answer) => {
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    expect(announced()).toBe("Lade till volvo");
+    expect(screen.queryByText(answer)).toBeNull();
+
+    await answerStore(stored);
+    expect(announced()).toBe(answer);
+    expect(screen.getAllByText(answer), "seen and announced").toHaveLength(2);
+    expect(save() === null).toBe(stored);
+    expect(storedQ()).toEqual(["java volvo"]);
+    expect(replaceMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("a call that fails stored nothing", async () => {
+    captureMock.mockRejectedValueOnce(new Error("network"));
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await waitFor(() => expect(announced()).toBe(NOT_STORED));
+  });
+
+  it("and so does the next try, with or without another word", async () => {
+    captureMock.mockResolvedValueOnce({ stored: false }).mockResolvedValueOnce({ stored: false });
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await waitFor(() => expect(announced()).toBe(NOT_STORED));
+
+    const answerStore = holdStore();
+    captureMock.mockResolvedValueOnce({ stored: true });
+    await user.type(field(), " bil");
+    expect(screen.queryAllByText(NOT_STORED), "an edit takes the line away").toHaveLength(1);
+    await clickSave(user);
+    await waitFor(() => expect(announced()).toBe(NOT_STORED));
+    await clickSave(user);
+    expect(announced()).toBe("");
+    await answerStore(true);
+    expect(announced()).toBe(STORED);
+    expect(storedQ()).toEqual(["java volvo", "java volvo bil", "java volvo bil"]);
+  });
+
+  it.each([
+    [true, STORED],
+    [false, NOT_STORED],
+  ])("and that a word is not part of it (stored: %s)", async (stored, answer) => {
+    const answerStore = holdStore();
+    const full = `${"a".repeat(48)} ${"b".repeat(48)}`;
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: full }} />);
+    // Pasted, since a space typed after "x" would search it.
+    await user.click(field());
+    await user.paste(" x göteborgsposten");
+    await clickSave(user);
+    const notice = "Söktexten är full (max 100 tecken). Ta bort en tagg för att lägga till fler ord.";
+    expect(announced()).toBe(`Lade till x. ${notice}`);
+    await answerStore(stored);
+    expect(announced()).toBe(`${notice} ${answer}`);
+    expect(screen.getByText(notice)).toBeInTheDocument();
+    expect(storedQ()).toEqual([`${full} x`]);
+  });
+
+  it("but not about a search the user has left", async () => {
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await user.click((await openOrt(user)).getByText("Göteborg"));
+    await answerStore(true);
+    expect(screen.queryByText(STORED)).toBeNull();
+    expect(announced()).toBe("");
+  });
+
+  it("but asks for no other try of a search that may not be stored", async () => {
+    isStorableMock.mockImplementation(({ q }) => q === "java");
+    captureMock.mockResolvedValueOnce({ stored: false });
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    await user.type(field(), " imam");
+    await clickSave(user);
+    await waitFor(() => expect(storedQ()).toEqual(["java imam"]));
+    await act(async () => {});
+    expect(screen.queryByText(NOT_STORED)).toBeNull();
+    expect(announced()).toBe("Lade till imam");
+    expect(save()).toBeNull();
+  });
+
+  it("and holds no line for it when every word was erased", async () => {
+    isStorableMock.mockImplementation(({ q }) => q === "java");
+    const answerStore = holdStore();
+    const user = userEvent.setup();
+    const { container } = render(<Page urlState={{ q: "java" }} />);
+    await user.clear(field());
+    await clickSave(user);
+    await answerStore(false);
+    expect(announced()).toBe("Tog bort java");
+    expect(container.querySelector(".jp-hero__searchsaveslot")).toBeNull();
+  });
+
+  it("also when the page says later than the store that the search may be stored", async () => {
+    isStorableMock.mockImplementation(({ q }) => q === "java");
+    captureMock.mockResolvedValueOnce({ stored: false });
+    const user = userEvent.setup();
+    const urlState = { q: "java" };
+    const { rerender } = render(<Page urlState={urlState} />);
+    await user.type(field(), " volvo");
+    await clickSave(user);
+    await waitFor(() => expect(storedQ()).toEqual(["java volvo"]));
+    await act(async () => {});
+    expect(announced()).toBe("Lade till volvo");
+
+    isStorableMock.mockReturnValue(true);
+    rerender(<Page urlState={urlState} />);
+    expect(announced()).toBe(NOT_STORED);
+    expect(save()).toBeInTheDocument();
+  });
+
+  it.each<[string, (user: UserEvent) => Promise<void>]>([
+    ["Sök", (user) => user.click(screen.getByRole("button", { name: "Sök" }))],
+    ["Enter", (user) => user.type(field(), "{Enter}")],
+    ["the clear button", (user) => user.click(screen.getByRole("button", { name: "Rensa sökfältet" }))],
+  ])("while %s says nothing about the store", async (_name, search) => {
+    const user = userEvent.setup();
+    render(<Page urlState={{ q: "java" }} />);
+    for (const [word, stored] of [["volvo", true], ["bil", false]] as const) {
+      const answerStore = holdStore();
+      await user.type(field(), ` ${word}`);
+      await search(user);
+      await answerStore(stored);
+      expect(screen.queryByText(stored ? STORED : NOT_STORED)).toBeNull();
+    }
+    expect(captureMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the arrow keys in Omfattning, which choose every option on the way", () => {
+  async function walk(user: UserEvent, keys: string) {
+    await openFilter(user);
+    focus(menu().getByRole("radio", { checked: true }));
+    await user.keyboard(keys);
+  }
+
+  it('"hel", then two steps to Heltid: only Heltid', async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.type(field(), "hel");
+    await walk(user, "{ArrowDown}{ArrowDown}");
+    expect(pushed()).toEqual([`/jobb?worktimeExtent=${DELTID}`, `/jobb?worktimeExtent=${HELTID}`]);
+    expect(field()).toHaveValue("Heltid");
+    expect(menu().getByRole("radio", { name: /^Heltid/ })).toHaveFocus();
+  });
+
+  it('"hel", then up past Alla to Heltid: only Heltid', async () => {
+    const user = userEvent.setup();
+    render(<Page urlState={{ worktimeExtent: [DELTID] }} />);
+    await user.type(field(), " hel");
+    await walk(user, "{ArrowUp}{ArrowUp}");
+    expect(pushed()).toEqual(["/jobb", `/jobb?worktimeExtent=${HELTID}`]);
+    expect(field()).toHaveValue("Heltid");
+  });
+
+  it("another word is still searched, with the first step", async () => {
+    const user = userEvent.setup();
+    render(<Page />);
+    await user.type(field(), "volvo");
+    await walk(user, "{ArrowDown}");
+    expect(pushed()).toEqual([`/jobb?worktimeExtent=${DELTID}&q=volvo`]);
+    expect(field()).toHaveValue("Deltid volvo");
+  });
 });
 
 /** The word changes nothing, so there is no search to submit, and the save itself has to answer (#2285). */

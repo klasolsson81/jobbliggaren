@@ -25,6 +25,8 @@ import { publishTotalCount } from "@/lib/job-ads/total-count-store";
 
 /** The Server Action that stores a search; the caller passes it, so who may store stays in sight there. */
 export type StoreSearch = (search: JobbUrlState) => Promise<{ stored: boolean }>;
+/** Hears the answer for the search that was handed to the store. */
+export type StoreAnswered = (search: JobbUrlState, stored: boolean) => void;
 
 /** #2579 — the search field's part in another control's choice. */
 export interface FieldTyping {
@@ -52,7 +54,12 @@ interface JobbNavigationValue {
    */
   navigate: (next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch, choice?: Choice) => void;
   /** Goes to `next` as it is: for the field's own searches, and for a control that clears the search words. */
-  navigateExactly: (next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) => void;
+  navigateExactly: (
+    next: JobbUrlState,
+    mode: "push" | "replace",
+    store?: StoreSearch,
+    answered?: StoreAnswered,
+  ) => void;
   /**
    * The search `navigate` would go to, for counting it. `exact` is false when the choice of one of `names` would search
    * other words. Changes nothing. Call it from an event, not while rendering.
@@ -155,13 +162,18 @@ export function JobbNavigation({
     return { search: next, exact: field?.beginsOneOf(names, next.q) !== true };
   }
 
-  function navigateExactly(asked: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) {
+  function navigateExactly(
+    asked: JobbUrlState,
+    mode: "push" | "replace",
+    store?: StoreSearch,
+    answered?: StoreAnswered,
+  ) {
     // The control that took the last word away knows nothing of the sort by relevance to it.
     const next = { ...asked, sortBy: sortFor(asked.q, asked.sortBy) };
     const push = mode === "push" || current.push;
     if (store) {
       setLatestStore({ identity: searchIdentity(next), stored: false });
-      waitingStores.current.push(() => void save(next, store));
+      waitingStores.current.push(() => void save(next, store).then((stored) => answered?.(next, stored)));
     }
     startTransition(() => {
       setCurrent({ state: next, push });

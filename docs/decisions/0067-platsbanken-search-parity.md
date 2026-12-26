@@ -731,7 +731,8 @@ order and their value grammar stay as point 1 sets them.
    field and opening or closing a menu search nothing.
 2. **The choice wins over the text.** What the click took away does not come back because the text still says it.
 3. **The beginning of the name clicked counts as the click.** "göte" and then Göteborg is Göteborg, without the word göte. A click that
-   chooses several values ("Välj alla yrkesgrupper", "Alla 2" in the chips) has all their names.
+   chooses several values ("Välj alla yrkesgrupper", "Alla 2" in the chips) has all their names. An arrow key in Omfattning has the names of
+   all its options, since it chooses each one on the way.
 4. **The field shows what is searched afterwards.** A word that is too short or that a limit refused stays, with its notice.
 5. **A search from elsewhere replaces the text**, the unfinished word included: a link, Back, "Rensa sökord och filter".
 6. **The numbers in a menu count the unfinished word**, since the next choice searches it. When it begins a name in that menu no one number

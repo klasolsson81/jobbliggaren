@@ -229,6 +229,29 @@ describe("a word that is only the beginning of the name clicked counts as the cl
         next: { occupationGroup: [group("Butikssäljare, dagligvaror")] },
       },
     ],
+    ...["Butikssäljare, dagligvaror", "Butikssäljare, dag", "butikssäljare ,dag"].map((typed): [string, Row] => [
+      `a yrkesgrupp written with its comma: "${typed}"`,
+      {
+        typed,
+        click: yrkesgrupp("Butikssäljare, dagligvaror"),
+        text: "",
+        next: { occupationGroup: [group("Butikssäljare, dagligvaror")] },
+      },
+    ]),
+    [
+      "a yrkesgrupp with a comma, the first word searched at the comma, beside other words",
+      {
+        searched: { q: "volvo butikssäljare" },
+        typed: "volvo butikssäljare, dag, göteborg",
+        click: yrkesgrupp("Butikssäljare, dagligvaror"),
+        text: "Göteborg volvo",
+        next: {
+          occupationGroup: [group("Butikssäljare, dagligvaror")],
+          municipality: [municipality("Göteborg")],
+          q: "volvo",
+        },
+      },
+    ],
     [
       "an occupation name with a comma",
       {
@@ -307,6 +330,25 @@ describe("any other word is searched too", () => {
         click: kommun("Malmö"),
         text: "Malmö Göteb",
         next: { municipality: [municipality("Malmö")], q: "Göteb" },
+      },
+    ],
+    [
+      "a word after a comma that the clicked name does not have",
+      {
+        typed: "upplands, br",
+        click: kommun("Upplands-Bro"),
+        text: "Upplands-Bro br",
+        next: { municipality: [municipality("Upplands-Bro")], q: "br" },
+      },
+    ],
+    [
+      "a kommun, before a comma and the beginning of the name clicked",
+      {
+        searched: { municipality: [municipality("Göteborg")] },
+        typed: "göteborg, mö",
+        click: kommun("Mölndal"),
+        text: "Göteborg Mölndal",
+        next: { municipality: [municipality("Göteborg"), municipality("Mölndal")] },
       },
     ],
     [
@@ -511,6 +553,15 @@ describe("the choice wins over the text", () => {
     expect(finish({}, "övriga jur", valjAlla(name))?.next).toEqual(search({ occupationGroup: all }));
   });
 
+  it.each(["Administration, ekonomi, juridik", "administration, ekonomi, jur"])(
+    'a yrkesområde with commas counts as "Välj alla" in it: "%s"',
+    (typed) => {
+      const name = "Administration, ekonomi, juridik";
+      const all = field(name).occupationGroups.map((g) => g.conceptId);
+      expect(finish({}, typed, valjAlla(name))?.next).toEqual(search({ occupationGroup: all }));
+    },
+  );
+
   it("a yrkesområde erased from the text is still in Alla, which names its yrkesgrupper", () => {
     const { occupationGroups } = field("Data/IT");
     const other = "Butikssäljare, dagligvaror";
@@ -666,6 +717,14 @@ describe("beginsOneOf", () => {
     ["a whole län that begins with the name of its kommun", {}, "kalmar län", false],
   ])("%s", (_name, searched, typed, expected) => {
     expect(begins(searched, typed)).toBe(expected);
+  });
+
+  it("the rest of a name with a comma, its first word searched already", () => {
+    const applied = parseSearchText("butikssäljare", index, null);
+    const names = ["Butikssäljare, dagligvaror", "Butikssäljare, fackhandel"];
+    const begins = (name: string, typed: string) =>
+      beginsOneOf([name], "butikssäljare dag", `butikssäljare, ${typed}`, applied, index);
+    expect(names.map((name) => begins(name, "dag"))).toEqual([true, false]);
   });
 
   it("a word after the names of a whole yrkesområde", () => {

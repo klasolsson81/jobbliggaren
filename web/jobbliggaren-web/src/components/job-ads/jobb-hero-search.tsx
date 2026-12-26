@@ -74,7 +74,7 @@ import {
   withoutDisplacedWorktimeWords,
 } from "@/lib/job-ads/tokenize";
 import { JobAdTypeahead } from "./job-ad-typeahead";
-import { useJobbNavigation, type FieldTyping } from "./jobb-navigation";
+import { useJobbNavigation, type FieldTyping, type StoreAnswered } from "./jobb-navigation";
 import { useIsSearchStorable } from "./search-storability";
 
 /**
@@ -174,9 +174,10 @@ export function JobbHeroSearch({
   const [announcement, setAnnouncement] = useState("");
 
   // The short inline answer after the user clicks save; the next edit clears it. `failed` is the line
-  // that says a save did not go through (#2285). Whether the button shows at all is `isSaved`.
+  // that says a save did not go through (#2285). Whether the button shows at all is `isSaved`. `unstored` shows nothing:
+  // the search the click submitted was not stored, and the backend has not said that it may be.
   const [saveReceipt, setSaveReceipt] = useState<
-    "none" | "awaiting" | "retrying" | "shown" | "failed"
+    "none" | "awaiting" | "retrying" | "shown" | "failed" | "unstored"
   >("none");
   const searchButtonRef = useRef<HTMLButtonElement>(null);
   // The search on screen, read when a save answers: an answer for a search the user has since left
@@ -199,6 +200,10 @@ export function JobbHeroSearch({
   const [mirrored, setMirrored] = useState<JobbUrlState>(state);
   const [prevState, setPrevState] = useState(state);
   const [prevParents, setPrevParents] = useState(parents);
+  // #2199 PR 2b — offered only when the backend says this very search would be stored: a
+  // personnummer or a religious occupation comes back `false`, and so does a search whose
+  // results have not answered yet. No verdict, no action, and no copy explaining it.
+  const isStorable = useIsSearchStorable(state);
   if (state !== prevState) {
     if (!sameUrlState(state, mirrored)) {
       // An external change (the chip panel, a filter, "clear all", a recent search, Back): sync the
@@ -230,6 +235,9 @@ export function JobbHeroSearch({
     }
     setPrevState(state);
     setPrevParents(parents);
+  } else if (saveReceipt === "unstored" && isStorable) {
+    setSaveReceipt("failed");
+    setAnnouncement([...noticeAnnouncement(notice), t("heroSearch.saveFailed")].join(" "));
   }
 
   // #2579 — how another control's choice takes the unfinished text along. Without a dependency list, so that a click
@@ -278,15 +286,15 @@ export function JobbHeroSearch({
 
   // `markCommit` marks a deliberate commit (Enter, the search button, a suggestion,
   // clearing), which stores the search; a live delta does not (#2285, ADR 0060). A search the
-  // backend did not store offers "Spara sökningen" again.
-  function commit(proposed: JobbUrlState, announce: string, markCommit = false) {
+  // backend did not store offers "Spara sökningen" again. `answered` hears whether it was stored.
+  function commit(proposed: JobbUrlState, announce: string, markCommit = false, answered?: StoreAnswered) {
     const next = withPrunedParked(proposed);
     setMirrored(next);
     if (saveReceipt !== "none") {
       setSaveReceipt("none");
       if (!announce) setAnnouncement("");
     }
-    navigateExactly(next, "replace", markCommit ? captureRecentSearchAction : undefined);
+    navigateExactly(next, "replace", markCommit ? captureRecentSearchAction : undefined, answered);
     if (announce) setAnnouncement(announce);
   }
 
@@ -477,14 +485,14 @@ export function JobbHeroSearch({
   // the word in progress. It always commits with intent, even when the
   // filters are unchanged, because searching again should move the search to the top of
   // the recent list.
-  function onSubmitText() {
+  function onSubmitText(answered?: StoreAnswered) {
     const { nextText: submitted } = dropDisplacedWords(text, null);
     const claims = parseSearchText(submitted, labelIndex, null);
     const result = applyClaimsDelta(state, prevClaims, claims, taxonomy);
     setPrevClaims(result.appliedClaims);
     const submitNotice = noticeFor(result);
     setNotice(submitNotice);
-    commit(result.next, deltaAnnouncement(result, submitNotice), true);
+    commit(result.next, deltaAnnouncement(result, submitNotice), true, answered);
   }
 
   // The clear button removes the text and the filters the text claimed, but not filters
@@ -553,15 +561,20 @@ export function JobbHeroSearch({
   // (#2285), and hides the button.
   async function onSaveSearch() {
     // #2579 — the search the user reads in the field is the one to store, so text that changes the search is
-    // submitted, which stores it. This button unmounts then too, so focus moves first. A word that a limit refuses
-    // changes nothing: the save below says how it went, and that the word is not part of it.
+    // submitted, which stores it, and the answer is told here too. This button unmounts then too, so focus moves
+    // first. A word that a limit refuses changes nothing: the save below says how it went, and that the word is not
+    // part of it.
     const typed = applyClaimsDelta(state, prevClaims, parseSearchText(text, labelIndex, null), taxonomy);
+    const refused = noticeFor(typed);
     if (!sameUrlState(typed.next, state)) {
       searchButtonRef.current?.focus();
-      onSubmitText();
+      onSubmitText((searched, stored) => {
+        if (searchIdentity(latestState.current) !== searchIdentity(searched)) return;
+        setSaveReceipt(stored ? "shown" : "unstored");
+        if (stored) setAnnouncement([...noticeAnnouncement(refused), t("heroSearch.saved")].join(" "));
+      });
       return;
     }
-    const refused = noticeFor(typed);
     const unsaid = noticeText(refused) === noticeText(notice) ? [] : noticeAnnouncement(refused);
     setNotice(refused);
     // The confirmation is announced through the persistent live region below. A live
@@ -584,10 +597,6 @@ export function JobbHeroSearch({
       setAnnouncement([...unsaid, t("heroSearch.saveFailed")].join(" "));
     }
   }
-  // #2199 PR 2b — offered only when the backend says this very search would be stored: a
-  // personnummer or a religious occupation comes back `false`, and so does a search whose
-  // results have not answered yet. No verdict, no action, and no copy explaining it.
-  const isStorable = useIsSearchStorable(state);
   const showSaveAction =
     hydrated && hasSavableSearch && !isSaved && isStorable;
 
@@ -660,7 +669,7 @@ export function JobbHeroSearch({
           sit in a slot of fixed height that exists whenever the search is savable, so the
           action arriving with the results, or never arriving, moves nothing below it
           (design-reviewer, 2b plan read). */}
-      {(hasSavableSearch || saveReceipt !== "none") && (
+      {(hasSavableSearch || (saveReceipt !== "none" && saveReceipt !== "unstored")) && (
         <div
           className={
             saveReceipt === "retrying"

@@ -559,6 +559,10 @@ export function hasUnfinishedTyping(text: string, applied: ParsedClaims, index: 
  */
 const spaced = (said: string): string => normalizeLabel(said.replace(/,/g, " ").replace(/(\S)-/g, "$1 "));
 
+/** The same with its commas, however they are spaced, so that "butikssäljare,dag" begins "Butikssäljare, dagligvaror". */
+const withCommas = (said: string): string =>
+  normalizeLabel(said.replace(/\s*,\s*/g, ", ").replace(/(\S)-/g, "$1 "));
+
 interface TypedWord {
   readonly start: number;
   readonly end: number;
@@ -602,12 +606,13 @@ function withoutStartOf(
     const { start } = words[first]!;
     const { end } = words[last]!;
     const run = text.slice(start, end);
-    if (run.includes(",")) return false;
     const said = words
       .slice(first, last + 1)
       .flatMap((w) => w.said || [])
       .join(" ");
     if (!begun.some((name) => name.startsWith(said))) return false;
+    // A comma ends a run, except where the name has one too.
+    if (run.includes(",") && !clicked.some((name) => withCommas(name).startsWith(withCommas(run)))) return false;
     // A part of a whole name belongs to that name: "Upplands" in "Upplands Väsby" is no beginning of Upplands-Bro.
     if (names.some((n) => n.start < end && n.end > start && (n.start < start || n.end > end))) return false;
     const claims = parseSearchText(run, index, null);

@@ -4,6 +4,7 @@ import { useId } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { Check } from "lucide-react";
 import type { TaxonomyOption } from "@/lib/dto/taxonomy";
+import type { Choice } from "@/lib/job-ads/tokenize";
 import { formatNumber } from "@/lib/i18n/format";
 import { codedTaxonomyOptions } from "@/lib/i18n/coded-taxonomy";
 import { PopoverShell } from "@/components/popover/popover-shell";
@@ -61,8 +62,8 @@ interface JobbKlass2PanelProps {
   worktimeExtentCounts?: Record<string, number> | null;
   /** Live-commit: hela nästa anställningsform-listan. `choice` is the name clicked; "Rensa" gives none (#2579). */
   onEmploymentTypeChange: (next: string[], choice?: string) => void;
-  /** Live-commit: 0 eller 1 omfattning-conceptId (radio). `choice` as above; "Alla" gives none. */
-  onWorktimeExtentChange: (next: string[], choice?: string) => void;
+  /** Live-commit: 0 eller 1 omfattning-conceptId (radio). `choice` as above; "Alla" gives none, an arrow key all. */
+  onWorktimeExtentChange: (next: string[], choice?: Choice) => void;
   /** `?junior=on` (#2261): the junior IT filter. */
   junior: boolean;
   onJuniorToggle: () => void;
@@ -127,6 +128,12 @@ export function JobbKlass2Panel({
     if (opt.value === activeWorktime) return;
     if (opt.value === WORKTIME_ALL) onWorktimeExtentChange([]);
     else onWorktimeExtentChange([opt.value], opt.label);
+  }
+  // An arrow key chooses every option on the way to the one wanted, so a word half typed may begin any of the names.
+  function stepToWorktime(opt: { value: string }) {
+    if (opt.value === activeWorktime) return;
+    const names = worktimeRadioOptions.filter((o) => o.value !== WORKTIME_ALL).map((o) => o.label);
+    onWorktimeExtentChange(opt.value === WORKTIME_ALL ? [] : [opt.value], names);
   }
   function toggleEmployment({ conceptId, label }: { conceptId: string; label: string }) {
     onEmploymentTypeChange(
@@ -234,7 +241,7 @@ export function JobbKlass2Panel({
                             worktimeRadioOptions.length;
                           const next = worktimeRadioOptions[nextIndex];
                           if (!next) return;
-                          chooseWorktime(next);
+                          stepToWorktime(next);
                           const parent = e.currentTarget.parentElement;
                           const target = parent?.children[nextIndex];
                           if (target instanceof HTMLElement) target.focus();

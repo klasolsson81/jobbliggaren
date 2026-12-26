@@ -1212,10 +1212,9 @@ background job stands still while the Worker is down.
 
 ### The first run
 
-It starts by itself at the next Saturday 06:00 UTC. Klas can start it from `/admin` instead, but
-never so that it is in flight between 01:45 and 04:45 UTC (§1). A run in dev took 10.9 minutes
-(2026-12-15). A recreate or a release that lands during a run stops it, so nothing is merged or
-recreated around it.
+It starts by itself at the next Saturday 06:00 UTC, and `/admin` has no button that starts it. The
+first run on the box took 12.7 minutes (2026-12-26). A recreate or a release that lands during a run
+stops it, so nothing is merged or recreated around it.
 
 While it runs, with `<start>` as the time it began, written as `2026-12-26T06:00:00Z`:
 
@@ -1226,7 +1225,7 @@ sudo docker logs --since '<start>' jobbliggaren-worker 2>&1 | grep -c '\[5722\]'
 ```
 
 The first grows by whole batches. The second is read against the Worker's memory limit in the
-compose file, since a run has not been measured under that limit. The third is 0 as long as SCB
+compose file, since the peak of a run has not been measured. The third is 0 as long as SCB
 has refused neither the key nor the rate.
 
 When it is over, its outcome is read as sums over the one audit row, never the row:
@@ -1242,13 +1241,11 @@ q "SELECT count(*), max(occurred_at),
    FROM audit_log WHERE event_type = 'System.CompanyRegisterSynced' AND occurred_at >= '<start>'"
 ```
 
-**A complete run** reads: 1, its time, 1, 0, about as many upserted rows as dev's latest complete run
-(ADR 0198, Amendment 2026-12-15 (2), point 9), the deregistered rows, and then six zeros. Queries 1
+**A complete run** reads: 1, its time, 1, 0, about as many upserted rows as the box's first run
+(ADR 0198, Amendment 2026-12-22, point 6), the deregistered rows, and then six zeros. Queries 1
 and 2 of §5 follow, and the personnummer check is 0. The card shows "Senaste körning" with the time
-and nothing after it. The counts are entered in ADR 0198, Amendment 2026-12-22, point 6.
+and nothing after it.
 
-- The box has no earlier run to compare with, so the relative floor of §5 does not apply to the first
-  one. The absolute floor, the completeness checks and the filter gate do.
 - **No audit row an hour after the start:** the run did not complete. It threw, and is then among the
   failed jobs on `/admin`, or it was stopped. The rows it reached are kept and it deregistered
   nothing.

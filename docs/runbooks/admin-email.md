@@ -153,8 +153,9 @@ chat, one step per message):
 5. In `/opt/jobbliggaren/deploy/.env`, set `DMARC_MAILBOX_PASSWORD_FILE=/run/worker-secrets/Dmarc__Mailbox__Password`.
 6. Run the script's `--check`; it must pass.
 7. Recreate the worker under the reconcile lock in the form `deploy/.env.example` gives (`--status`, then
-   `up -d --pull never worker`). Never `docker restart`: a restart does not re-read `.env`.
-8. Wait for the next :23 run, or Klas triggers `dmarc-report-ingestion` from `/admin`. CC cannot sign in (§9.2 (d)).
+   `up -d --pull never --force-recreate worker`). Never `docker restart`: a restart does not re-read `.env`. Never without
+   `--force-recreate`: when only the password file has changed, the worker otherwise keeps running with the old password.
+8. Wait for the next :23 run.
 9. CC takes the (a) readings above. Klas checks in webmail that no message was marked read or moved.
 
 **Rotating it** on any trigger in `master-key-ops.md` (R1–R3): set a new password in STRATO, remove the old file
@@ -259,7 +260,8 @@ container mounts. The worker never sees it. The value passes only through your o
 2. In `/opt/jobbliggaren/deploy/.env`, set `EMAIL_SCALEWAY_READ_SECRET_KEY_FILE=/run/api-secrets/Email__ScalewayRead__SecretKey`.
 3. Run the script's `--check`; it must pass.
 4. Recreate the api under the reconcile lock, in the form `deploy/.env.example` and `vps-deploy-stack.md` §3d give
-   (`up -d --pull never api`). Never `docker restart`: a restart does not re-read `.env`.
+   (`up -d --pull never --force-recreate api`). Never `docker restart`: a restart does not re-read `.env`. Never without
+   `--force-recreate`: when only the key file has changed, the api otherwise keeps running with the old key.
 5. Read `/admin/e-post`: the allowance and Leverans show figures, not "Läsnyckeln är inte installerad".
 
 **The first time only (G5):** in the same sitting:

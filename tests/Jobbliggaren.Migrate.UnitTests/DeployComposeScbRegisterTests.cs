@@ -44,6 +44,11 @@ public class DeployComposeScbRegisterTests
         RegisterLines(new ComposeFile(ComposePath).ServiceBlock("worker")).ShouldBe(WorkerLines);
 
     [Fact]
+    public void TheWorker_RunsWithoutADiagnosticsPipe() =>
+        new ComposeFile(ComposePath).ServiceBlock("worker").Select(l => l.Trim())
+            .ShouldContain("DOTNET_EnableDiagnostics: \"0\"");
+
+    [Fact]
     public void TheApi_GetsTheSwitchAndTheExpiryDate_AndNoScbRegisterKey() =>
         RegisterLines(new ComposeFile(ComposePath).ServiceBlock("api")).ShouldBe(ApiLines);
 

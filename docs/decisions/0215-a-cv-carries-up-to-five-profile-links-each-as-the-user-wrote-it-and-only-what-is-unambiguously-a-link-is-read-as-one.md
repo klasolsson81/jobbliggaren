@@ -49,7 +49,7 @@ A wrong link cannot be corrected while editing is paused. `ProfileLinkReader` th
 - An address without "http" or "www" has to end in one of eight listed top domains.
 - Another page of a known service, and an address that stops before the name ("linkedin.com/in/"), is no link.
 - Never a link: anything with "@", any scheme but http and https, a character that cannot be seen, and a value with a
-  personnummer in any form a reader of the address can read it.
+  personnummer in any form a reader of the address can read it, also with the date written with hyphens.
 - A link that ends its line, with a lone lower-case word below it, may be cut in half. It is left where it stood.
 
 The words, the services and the top domains are a versioned data file, `profile-links.v1.json`.

@@ -782,9 +782,8 @@ internal static class QuestPdfCvRenderer
     private static void Identity(ColumnDescriptor col, CvModel m)
     {
         col.Item().Text(m.PersonName);
-        col.Item().Text(m.Email);
-        col.Item().Text(m.Phone);
-        col.Item().Text(m.City);
+        foreach (var line in m.ContactLines)
+            col.Item().Text(line);
     }
 
     private static void Section(ColumnDescriptor col, string heading, IReadOnlyList<string> lines)

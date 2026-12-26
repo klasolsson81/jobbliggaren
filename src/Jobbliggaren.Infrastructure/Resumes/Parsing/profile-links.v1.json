@@ -1,8 +1,8 @@
 {
   "version": 1,
-  "note": "#2356, ADR 0215. What ProfileLinkReader knows a profile link by. serviceLabels: a service, so the word after the colon may be a user name. siteLabels: a site of one's own, so an address has to follow; 'webb' and 'web' are left out because they head a list of skills ('Webb: HTML, CSS'). addresses: where a service keeps a person's page, host and start of path; another page of the same host is no profile link. topDomains: the endings an address without http or www may have; 'net' is left out because of 'ASP.NET'. Labels are matched whole, in lower case, with the colon removed. Own-authored; no third-party data.",
+  "note": "#2356, ADR 0215. What ProfileLinkReader knows a profile link by. serviceLabels: a service, so the word after the colon may be a user name. siteLabels: a site of one's own, so an address has to follow: 'Webb: HTML, CSS' is no link. addresses: where a service keeps a person's page, host and start of path; another page of the same host is no profile link. topDomains: the endings an address without http or www may have; 'net' is left out because of 'ASP.NET'. Labels are matched whole, in lower case, with the colon removed. Own-authored; no third-party data.",
   "serviceLabels": ["linkedin", "linkedin-profil", "linkedin profil", "linkedin profile", "github", "github-profil", "github profil", "github profile", "gitlab"],
-  "siteLabels": ["portfolio", "portfölj", "hemsida", "min hemsida", "personlig hemsida", "webbplats", "min webbplats", "personlig webbplats", "webbsida", "website", "personal website", "homepage", "blogg", "blog"],
+  "siteLabels": ["webb", "web", "portfolio", "portfölj", "hemsida", "min hemsida", "personlig hemsida", "webbplats", "min webbplats", "personlig webbplats", "webbsida", "website", "personal website", "homepage", "blogg", "blog"],
   "addresses": ["linkedin.com/in/", "linkedin.com/pub/", "github.com/", "gitlab.com/", "bitbucket.org/", "behance.net/", "dribbble.com/"],
   "topDomains": ["se", "nu", "com", "org", "eu", "io", "dev", "me"]
 }

@@ -241,6 +241,20 @@ public sealed class BlockFateTracerTests
     }
 
     [Fact]
+    public void Fate_OfAProfileLink_IsItsOwnFieldOnlyWhenTheContactHoldsItWordForWord()
+    {
+        const string Link = "LinkedIn: anna-andersson";
+        var model = Model with { Links = [Link] };
+
+        BlockFate Fate(Resume promoted) => BlockFateTracer.Trace(model, RawText + "\n" + Link, promoted)
+            .Single(f => f.Block.Key == Link).Fate;
+
+        Fate(Promote(links: [Link])).ShouldBe(BlockFate.OwnField);
+        Fate(Promote(links: ["anna-andersson"])).ShouldBe(BlockFate.NotInPromotedCv);
+        Fate(Promote(preamble: Link)).ShouldBe(BlockFate.InPreamble);
+    }
+
+    [Fact]
     public void Fate_OnARowThatDidNotPromote_IsNotAssessed()
     {
         BlockFateTracer.Trace(Model, RawText, promoted: null)
@@ -268,10 +282,11 @@ public sealed class BlockFateTracerTests
         IReadOnlyList<Education>? educations = null,
         IReadOnlyList<ResumeSection>? sections = null,
         string? summary = null,
-        string? preamble = null)
+        string? preamble = null,
+        IReadOnlyList<string>? links = null)
     {
         var content = new ResumeContent(
-            new PersonalInfo("Anna Andersson", null, null, null),
+            new PersonalInfo("Anna Andersson", null, null, null, links),
             experiences: experiences,
             educations: educations,
             summary: summary,

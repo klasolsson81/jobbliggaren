@@ -32,6 +32,8 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com · www.example.se · 070-174 06 05", "www.example.se",
         "testa@example.com · 070-174 06 05")]
     [InlineData("testa@example.com | example.se", "example.se", "testa@example.com")]
+    [InlineData("testa@example.com | Webb: www.example.se | Åkersberga", "Webb: www.example.se",
+        "testa@example.com | Åkersberga")]
     [InlineData("Testa Testsson, Åkersberga, testa@example.com, github.com/testa", "github.com/testa",
         "Testa Testsson, Åkersberga, testa@example.com")]
     [InlineData("Testa Testsson, github.com/testa | testa@example.com", "github.com/testa",
@@ -98,6 +100,10 @@ public class ProfileLinkReaderTests
     // A personnummer, plain or behind an escape.
     [InlineData("testa@example.com | LinkedIn: testa-811218-9876")]
     [InlineData("testa@example.com | https://example.com/811218%2D9876")]
+    [InlineData("testa@example.com | https://example.com/811218%252D9876")]
+    [InlineData("testa@example.com | LinkedIn: testa-1981-12-18-9876")]
+    // A page of a service with no name in its path.
+    [InlineData("testa@example.com | github.com/?tab=repositories")]
     public void AnythingElse_StaysAsItStood(string line)
     {
         var reading = Read([line]);
@@ -171,6 +177,25 @@ public class ProfileLinkReaderTests
         reading.Links.ShouldBe(
             ["https://www.github.com/testa/", "github.com/testa2", "github.com/testa3", "github.com/testa4", "github.com/testa5"]);
         reading.Preamble.ShouldBe(["", "", "", "", "", "", "github.com/testa6"]);
+    }
+
+    [Fact]
+    public void AddressesThatDifferInTheCaseOfThePath_AreTwoLinks_AndTheCaseOfTheHostIsNoDifference()
+    {
+        var reading = Read(["testa@example.com | example.se/A1 | example.se/a1 | EXAMPLE.se/A1"]);
+
+        reading.Links.ShouldBe(["example.se/A1", "example.se/a1"]);
+        reading.Preamble.ShouldBe(["testa@example.com"]);
+    }
+
+    // The same user name at two services is two links. Taken for one, the second would be cut and lost.
+    [Fact]
+    public void TheSameUserNameAtTwoServices_IsTwoLinks()
+    {
+        var reading = Read(["testa@example.com | LinkedIn: testa-testsson | GitHub: testa-testsson"]);
+
+        reading.Links.ShouldBe(["LinkedIn: testa-testsson", "GitHub: testa-testsson"]);
+        reading.Preamble.ShouldBe(["testa@example.com"]);
     }
 
     [Theory]
@@ -253,6 +278,5 @@ public class ProfileLinkReaderTests
         string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.Addresses.Select(a => a.Host + a.Path)];
         all.ShouldAllBe(word => word.Trim() == word && !word.Any(char.IsUpper) && !word.Contains(':'));
         words.TopDomains.ShouldNotContain("net"); // ASP.NET
-        words.SiteLabels.ShouldNotContain("webb"); // "Webb: HTML, CSS"
     }
 }

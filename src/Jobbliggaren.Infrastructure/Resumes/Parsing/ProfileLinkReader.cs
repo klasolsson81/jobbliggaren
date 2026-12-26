@@ -321,10 +321,14 @@ internal static partial class ProfileLinkReader
                     return false;
 
                 var target = glued ? value[(colon + 1)..] : words[last + 1].Value;
-                var isLink = IsAddress(target, isLabelled: true, onContactLine)
+                var isAddress = IsAddress(target, isLabelled: true, onContactLine);
+                var isLink = isAddress
                     || (isService && colon >= 0 && onContactLine && UserName().IsMatch(target));
                 var end = glued ? words[last] : words[last + 1];
-                if (!isLink || !TryMake(fragment[start..(end.Index + end.Length)], target, start, out link))
+
+                // A user name says where it leads only together with its service.
+                var address = isAddress ? target : $"{label}:{target}";
+                if (!isLink || !TryMake(fragment[start..(end.Index + end.Length)], address, start, out link))
                     return false;
 
                 word = glued ? last : last + 1;
@@ -335,8 +339,8 @@ internal static partial class ProfileLinkReader
                 break;
         }
 
-        var address = words[word].Value;
-        return IsAddress(address, isLabelled: false, onContactLine) && TryMake(address, address, start, out link);
+        var bare = words[word].Value;
+        return IsAddress(bare, isLabelled: false, onContactLine) && TryMake(bare, bare, start, out link);
     }
 
     private static bool TryMake(string text, string address, int start, out Link link)
@@ -345,9 +349,10 @@ internal static partial class ProfileLinkReader
         return text.Length <= PersonalInfo.MaxLinkLength
             && !text.Any(c => char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
                 or UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate)
-            && ApplicationUrl.Readings(text).All(reading =>
+            && ApplicationUrl.Readings(text).SelectMany(ApplicationUrl.Readings).All(reading =>
                 !reading.Contains('@', StringComparison.Ordinal)
-                && PersonnummerScanner.ScanWithGaps(reading).Count == 0);
+                && PersonnummerScanner.ScanWithGaps(reading).Count == 0
+                && PersonnummerScanner.ScanWithGaps(HyphenBetweenDigits().Replace(reading, string.Empty)).Count == 0);
     }
 
     private static bool IsAddress(string word, bool isLabelled, bool onContactLine)
@@ -381,8 +386,17 @@ internal static partial class ProfileLinkReader
 
     private static bool HoldsText(string text) => text.Any(char.IsLetterOrDigit);
 
-    private static string Normalised(string address) =>
-        Written().Replace(address, string.Empty).TrimEnd('/').ToLowerInvariant();
+    // Upper and lower case are the same in a host, and not always in what follows it.
+    private static string Normalised(string address)
+    {
+        var bare = Written().Replace(address, string.Empty).TrimEnd('/');
+        var end = bare.IndexOfAny(['/', '?', '#']);
+        return end < 0 ? bare.ToLowerInvariant() : bare[..end].ToLowerInvariant() + bare[end..];
+    }
+
+    // An address writes a date with hyphens (1981-12-18), so a number is also looked for without them.
+    [GeneratedRegex(@"(?<=\d)-(?=\d)", RegexOptions.CultureInvariant)]
+    private static partial Regex HyphenBetweenDigits();
 
     // An icon in front of an address is no part of it.
     [GeneratedRegex(@"[^\s\p{Co}\p{So}]+", RegexOptions.CultureInvariant)]
@@ -391,7 +405,7 @@ internal static partial class ProfileLinkReader
     // http:// or www. in front, or nothing; a host; and a path, a query or nothing. It ends in a letter,
     // a digit or a slash, so a full stop or a bracket after it, or a hyphen where it was cut, refuses it.
     [GeneratedRegex(
-        @"^(?<written>https?://(?:www\.)?|www\.)?(?<host>(?:[\p{L}\p{Nd}][\p{L}\p{Nd}\-]*\.)+(?<top>\p{L}{2,}))(?::\d{1,5})?(?<path>/\S*)?(?:[?#]\S*)?(?<=[\p{L}\p{Nd}/])$",
+        @"^(?<written>https?://(?:www\.)?|www\.)?(?<host>(?:[\p{L}\p{Nd}][\p{L}\p{Nd}\-]*\.)+(?<top>\p{L}{2,}))(?::\d{1,5})?(?<path>/[^\s?#]*)?(?:[?#]\S*)?(?<=[\p{L}\p{Nd}/])$",
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Address();
 

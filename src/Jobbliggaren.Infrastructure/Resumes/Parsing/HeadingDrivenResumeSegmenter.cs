@@ -56,11 +56,22 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var headings = reading.Headings;
         var (blocks, segments, freeSections) =
             BuildSectionBlocks(lines, lineProvenance, headings, LabelScope(lines.Length, reading.Labels), _vocabulary);
-        var preamble = PreambleLines(lines, headings);
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
-        var phone = FirstPhone(rawText);
+
+        // #2356 (ADR 0215): the profile links go first, and everything below reads the preamble without
+        // them. A link is then neither contact text that ends the contact block nor unsorted text.
+        var links = ProfileLinkReader.Read(
+            PreambleLines(lines, headings), ContactBlockLines(blocks), headings.Count > 0, email, _lexicon, _places);
+        var preamble = links.Preamble;
+
+        // The phone number and the place are searched in the text without the links too: the digits of an
+        // address are no phone number, and "412 58 Göteborg linkedin.com/in/…" still ends with its town. A separator
+        // stands where the link stood, so the digits on each side of it never become one number.
+        var textWithoutLinks = links.Links.Aggregate(
+            rawText, (text, link) => text.Replace(link, "|", StringComparison.Ordinal));
+        var phone = FirstPhone(textWithoutLinks);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -83,9 +94,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // place (it is one of its consumption terms), so feeding it here would leave the city
         // claimed by the subtraction and harvested by nobody. It is the same list the residue read,
         // so both read the same stacked name off it (#2347).
-        var location = ContactLocationExtractor.Extract(rawText, preamble, ContactBlockLines(blocks), _lexicon, _places);
+        var location = ContactLocationExtractor.Extract(
+            textWithoutLinks, preamble, ContactBlockLines(blocks), _lexicon, _places);
 
-        var contact = new ParsedContact(fullName, email, phone, location);
+        var contact = new ParsedContact(fullName, email, phone, location, links.Links);
 
         // #844: the carrier. Text the CV wrote above its first heading that no contact extractor
         // claimed — verbatim and UNCLASSIFIED. The engine does not call it a profile: shape cannot

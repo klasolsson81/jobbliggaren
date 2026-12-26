@@ -17,7 +17,8 @@ public enum BlockFate
     /// <summary>The key IS the field it names on a promoted entry of its side: an employer or
     /// institution marker is a <c>Company</c> or <c>Institution</c> value, a role key is a
     /// <c>Role</c> value. Exact ordinal equality, the marker trace's structural contract. A detail line
-    /// is in the description of the education it was written under (#2358).</summary>
+    /// is in the description of the education it was written under (#2358), and a profile link is one of the
+    /// contact's links (#2356).</summary>
     OwnField,
 
     /// <summary>Not its field, but inside its side's structured section: fused into another value,
@@ -138,6 +139,7 @@ internal static class BlockFateTracer
         AuthoredBlockKind.EducationDetail =>
             content.Educations.Any(e => e.Description?.Contains(block.Key, StringComparison.Ordinal) == true
                 && model.Educations.Any(authored => authored.Detail == block.Key && authored.Marker == e.Institution)),
+        AuthoredBlockKind.ProfileLink => content.PersonalInfo.Links.Contains(block.Key, StringComparer.Ordinal),
         _ => throw new ArgumentOutOfRangeException(nameof(block), block.Kind, "unknown block kind"),
     };
 

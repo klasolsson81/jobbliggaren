@@ -119,7 +119,8 @@ internal static partial class PhoneNumberReader
     private static string Tail(string line)
     {
         var start = line.Length;
-        while (start > 0 && (char.IsAsciiDigit(line[start - 1]) || char.IsWhiteSpace(line[start - 1]) || line[start - 1] is '+' or '(' or ')' or '-' or (>= '\u2010' and <= '\u2015')))
+        while (start > 0 && (char.IsWhiteSpace(line[start - 1])
+            || line[start - 1] is (>= '0' and <= '9') or '+' or '(' or ')' or '-' or (>= '\u2010' and <= '\u2015')))
             start--;
 
         return NumberStart().Match(line, start) is { Success: true } first ? line[first.Index..] : string.Empty;

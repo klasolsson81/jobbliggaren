@@ -238,6 +238,11 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Testa Testsson\nSäljare\nErfarenheter\nExempel AB, växel 08-465 004 05\n2019 - 2023\nUtbildning\nExempelgymnasiet\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     // The number that was read before is the user's own, so it stays.
     [InlineData("Testa Testsson\ntesta@example.se\n08-000 00 00\n08-111 11 11\nMobil: 070-000 00 00\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // On the line with the address the contact details end at an item that is something else.
+    [InlineData("Testa Testsson\ntesta@example.se | Referens | 08-465 004 05\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson, testa@example.se, linkedin.com/in/testa-01234567, säljare hos Exempel, 08-465 004 05\n412 58 Göteborg", null)]
+    [InlineData("Testa Testsson | Undersköterska | testa@example.se | 070-000 00 00\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    [InlineData("Testa Testsson\nTelefon | 070-000 00 00 | E-post | testa@example.se\nlinkedin.com/in/testa-01234567\n412 58 Göteborg", "070-000 00 00")]
     // The referee shares a name with the user.
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nReferens hos Exempel\ntesta.chefsson@example.se\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nTestare Testsson\ntestsson@example.se\n08-465 004 05", null)]
@@ -350,7 +355,7 @@ public class HeadingDrivenResumeSegmenterTests
     [Fact]
     public void Segment_ALongAddress_IsNotSearchedForInEveryLine()
     {
-        const int half = 333_000;
+        const int half = 2_500_000;
         var cv = $"{new string('a', half)}{new string('e', half)}\n{new string('a', half)}@example.se";
         var clock = System.Diagnostics.Stopwatch.StartNew();
 

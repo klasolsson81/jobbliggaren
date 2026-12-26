@@ -150,11 +150,33 @@ internal static partial class ProfileLinkReader
 
                 var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
                 if ((holdsTheAddress && !isBelowAnother && IsMadeOf(ownEmail!, name)) || IsRightBelow(lines, first, last, name, holdsTheAddress && isTop))
-                    yield return new OwnPart(block, first, last);
+                    yield return new OwnPart([.. block.Take(own), OwnItems(lines[own], ownEmail), .. block.Skip(own + 1)], first, last);
             }
 
             isTop = false;
         }
+    }
+
+    // The own line with "x" for every item beyond the contact details around the address: "testa@example.se | Referens |
+    // 08-465 004 05" ends at "Referens", as the lines end at one that holds something else.
+    private static string OwnItems(Line line, string? ownEmail)
+    {
+        var own = line.Items.FindIndex(item => ownEmail is not null && item.Text.Contains(ownEmail, StringComparison.Ordinal));
+        if (own < 0)
+            own = line.Items.FindIndex(item => Array.Exists(item.Words, PreambleResidue.CarriesContactSpan));
+
+        var first = own;
+        while (first > 0 && IsMadeOfDetails(line.Items[first - 1]))
+            first--;
+
+        var last = own;
+        while (last < line.Items.Count - 1 && IsMadeOfDetails(line.Items[last + 1]))
+            last++;
+
+        return string.Concat(line.Items.Select((item, i) => item.GlueBefore + (i < first || i > last ? "x" : item.Text)));
+
+        static bool IsMadeOfDetails(Item item) =>
+            item.IsEmpty || item.IsContactText || item.IsName || (item.Words is [var word] && IsDetailCaption(word));
     }
 
     // The name stands on one of the lines, or on the line above them. A title may stand between it and an e-mail address.
@@ -210,7 +232,8 @@ internal static partial class ProfileLinkReader
 
     // "Åsa" is written "asa" in an address.
     private static string Plain(string text) => string.Concat(
-        string.Concat(text.Select(c => char.IsLetter(c) ? c : ' ')).ToLowerInvariant().Normalize(NormalizationForm.FormD).Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
+        string.Concat(text.Select(c => char.IsLetter(c) ? c : ' ')).ToLowerInvariant().Normalize(NormalizationForm.FormD)
+            .Where(c => char.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark));
 
     /// <summary>
     /// The text without the items that are nothing but links in <paramref name="links"/>. An item that also

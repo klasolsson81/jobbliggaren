@@ -152,7 +152,7 @@ public class ProfileLinkFieldTests
             : PersonnummerScanOutcome.None;
         var parsed = Parsed(new JobSeekerId(Guid.NewGuid()), outcome);
 
-        parsed.ToDetailDto(blockReason: null).Content.Contact.Links
+        parsed.ToDetailDto(blockReason: null, hasOriginal: false).Content.Contact.Links
             .ShouldBe(flagged ? [] : [Labelled, Address]);
 
         var pdf = await new CvRenderer().RenderAsync(

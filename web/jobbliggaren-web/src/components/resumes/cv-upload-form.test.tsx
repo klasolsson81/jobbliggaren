@@ -25,7 +25,11 @@ function promotedResponse() {
   );
 }
 
-function pendingResponse(blockReason: string, count = 0) {
+function pendingResponse(
+  blockReason: string,
+  count = 0,
+  canStoreOriginal = true,
+) {
   return new Response(
     JSON.stringify({
       parsedResumeId: PARSED_ID,
@@ -33,6 +37,7 @@ function pendingResponse(blockReason: string, count = 0) {
       resumeId: null,
       blockReason,
       personnummer: { found: count > 0, count, kinds: count > 0 ? ["Full"] : [] },
+      canStoreOriginal,
     }),
     { status: 200, headers: { "content-type": "application/json" } }
   );
@@ -152,7 +157,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
     const user = userEvent.setup();
     global.fetch = vi
       .fn()
-      .mockResolvedValue(pendingResponse("ParseNotConfident"));
+      .mockResolvedValue(pendingResponse("ParseNotConfident", 0, false));
 
     render(<CvUploadForm />);
     await selectFile(fileInput());
@@ -303,7 +308,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
     const onUploaded = vi.fn();
     global.fetch = vi
       .fn()
-      .mockResolvedValue(pendingResponse("ParseNotConfident"));
+      .mockResolvedValue(pendingResponse("ParseNotConfident", 0, false));
 
     render(<CvUploadForm onUploaded={onUploaded} autoUpload showHelp={false} />);
     expect(
@@ -354,6 +359,42 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
       })
     ).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("tells the user in the form when a host takes the outcome, because a host never opens the review", async () => {
+    const onUploaded = vi.fn();
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, false));
+
+    render(<CvUploadForm onUploaded={onUploaded} autoUpload showHelp={false} />);
+    await selectFile(fileInput());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Vi hittade ett personnummer i filen och kunde inte läsa CV-texten i den.",
+    );
+    expect(onUploaded).not.toHaveBeenCalled();
+    expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("asks nothing about a file that is never stored, and goes to the review", async () => {
+    const user = userEvent.setup();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, false));
+    global.fetch = fetchMock;
+
+    render(<CvUploadForm />);
+    await selectFile(fileInput());
+    await submit(user);
+
+    await waitFor(() =>
+      expect(pushMock).toHaveBeenCalledWith(`/cv/granska/${PARSED_ID}`),
+    );
+    expect(
+      screen.queryByRole("heading", { name: "Filen innehåller ett personnummer" }),
+    ).not.toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("samtycke JA re-POST:ar samma fil med personnummerAcknowledged=true och rutar sedan", async () => {

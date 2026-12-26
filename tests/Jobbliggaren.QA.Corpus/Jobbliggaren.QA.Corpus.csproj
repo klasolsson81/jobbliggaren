@@ -56,6 +56,7 @@
          seam through which the domain code behind IncompleteContent can be observed. Linked,
          never copied (CTO constraint 2). -->
     <Compile Include="..\Shared\RecordingLogger.cs" Link="Shared\RecordingLogger.cs" />
+    <Compile Include="..\Shared\InProcessCvFileReader.cs" Link="Shared\InProcessCvFileReader.cs" />
   </ItemGroup>
 
   <ItemGroup>

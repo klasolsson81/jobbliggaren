@@ -152,7 +152,18 @@ internal static class EducationRuns
     // A run below an education, after a blank line, describes it unless a line in it reads as an education
     // or the run is a list on its own: "Truckkort A och B" set apart gives no evidence of what it belongs to.
     private static bool DescribesTheEducationAbove(IReadOnlyList<CvLine> run) =>
-        !run.Any(ReadsAsEducation) && !run.All(line => CvLineShapes.IsMarkerLed(line.Text));
+        !run.Any(ReadsAsEducation) && !IsAListOnItsOwn(run);
+
+    // A list with its marks in the text is one always (#2358). Items that Word marks are one too, because the first can
+    // be a degree, unless they are sentences or stand under the education's own label (#2465).
+    private static bool IsAListOnItsOwn(IReadOnlyList<CvLine> run)
+    {
+        if (run.All(line => CvLineShapes.IsMarkerLed(line.Text)))
+            return true;
+
+        return run.All(line => line.IsListItem)
+            && !run.All(line => line.InLabelScope || EntryBoundaries.IsProseLine(line.Text));
+    }
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a
     // label's scope ("Kurser:") is a detail whatever it holds.
@@ -191,6 +202,6 @@ internal static class EducationRuns
         && EntryBoundaries.IsProseLine(line.Text);
 
     // "Fil. kand.", "Tekn. lic.": every word ends in a full stop, so the line is a degree and no sentence.
-    private static bool IsAbbreviation(string line) =>
+    internal static bool IsAbbreviation(string line) =>
         line.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(word => word.EndsWith('.'));
 }

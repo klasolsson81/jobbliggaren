@@ -114,8 +114,11 @@ internal static class EntryBoundaries
     internal static bool IsProseRun(IReadOnlyList<CvLine> run)
     {
         ArgumentNullException.ThrowIfNull(run);
-        return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line.Text)));
+        return run.All(line => !IsDated(line.Text) && (line.InLabelScope || IsProseLine(line)));
     }
+
+    /// <summary>The line is prose by its text, or a Word list item read as an entry's text (#2465).</summary>
+    internal static bool IsProseLine(CvLine line) => line.IsListText || IsProseLine(line.Text);
 
     // The first anchor, refused when a dated line stands above it: a range there is a dated entry the
     // rule could not read (#2249 D3's fallback).
@@ -280,7 +283,7 @@ internal static class EntryBoundaries
         return trimmed.Length > 0 && DatePatterns.TryStripTrailingDateRange(trimmed, out _);
     }
 
-    private static bool IsDated(string line)
+    internal static bool IsDated(string line)
     {
         var trimmed = line.Trim();
         return trimmed.Length > 0 && (DatePatterns.IsDateOnlyLine(trimmed) || EndsInRange(trimmed));
@@ -303,7 +306,7 @@ internal static class EntryBoundaries
         line.Provenance.FirstSegmentLength is { } length && length < text.Length ? text[..length] : text;
 
     private static bool IsHeaderShaped(CvLine line, string? excludedName) =>
-        IsHeaderShaped(ShapeText(line, line.Text.Trim()), excludedName);
+        !line.IsListText && IsHeaderShaped(ShapeText(line, line.Text.Trim()), excludedName);
 
     private static bool IsHeaderShaped(string line, string? excludedName)
     {
@@ -597,6 +600,9 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
         CvLineShapes.TryReadHeaderFields(line, out _, out var second, out var separator)
         && CvLineShapes.IsCommaSeparator(separator)
         && ContactPatterns.IsBarePlace(second, CvLineShapes.CaseOf(line), places);
+
+    /// <summary>The whole line is a known place.</summary>
+    internal bool IsPlace(string line) => ContactPatterns.IsBarePlace(line, CvLineShapes.CaseOf(line), places);
 
     /// <summary>A line the vocabularies read as an organisation: one that names an organisation
     /// ("Exempel AB", "Exempel AB, Göteborg"), or "X, known place".</summary>

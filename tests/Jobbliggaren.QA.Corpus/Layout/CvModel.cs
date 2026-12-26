@@ -282,6 +282,13 @@ public sealed record CvModel(
         Links = ["LinkedIn: testa-testsson", "Portfolio: https://example.com/testa"],
     };
 
+    /// <summary>The Swedish model with no full stop after a job's text, as a list item is often written
+    /// (#2465). A <c>with</c>-derived variant, so it reaches only the arm that names it.</summary>
+    public static CvModel SwedishWithoutFullStops { get; } = Swedish with
+    {
+        Employments = [.. Swedish.Employments.Select(e => e with { Bullet = e.Bullet.TrimEnd('.') })],
+    };
+
     /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two
     /// words and its description is one sentence with no separator, organisation form or comma.</summary>
     public static CvModel SwedishWithUndatedRoleOnlyExperience { get; } = Swedish with

@@ -70,6 +70,7 @@ internal static class DocxStoryFixture
         "endnote" => "<w:endnotes " + Namespaces + "><w:endnote w:id=\"1\">" + content + "</w:endnote></w:endnotes>",
         "comment" => "<w:comments " + Namespaces + "><w:comment w:id=\"0\" w:author=\"Granskare\">" + content +
             "</w:comment></w:comments>",
+        "styles" => "<w:styles " + Namespaces + ">" + content + "</w:styles>",
         _ => throw new ArgumentOutOfRangeException(nameof(story), story, null),
     };
 
@@ -80,6 +81,7 @@ internal static class DocxStoryFixture
         "footnote" => main.AddNewPart<FootnotesPart>(),
         "endnote" => main.AddNewPart<EndnotesPart>(),
         "comment" => main.AddNewPart<WordprocessingCommentsPart>(),
+        "styles" => main.AddNewPart<StyleDefinitionsPart>(),
         _ => throw new ArgumentOutOfRangeException(nameof(story), story, null),
     };
 

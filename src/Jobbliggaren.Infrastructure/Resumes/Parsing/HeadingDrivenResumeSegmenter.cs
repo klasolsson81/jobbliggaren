@@ -689,7 +689,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static TypedSplit SplitTypedEntries(
         IReadOnlyList<CvLine> lines, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
-        var runs = BlankLineRuns(lines);
+        var runs = WordListText.Read(BlankLineRuns(lines), kind, vocabulary);
         var lead = new List<IReadOnlyList<string>>();
         var entries = new List<EntryBuilder>();
 
@@ -808,16 +808,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         if (entry.Lines.Count == 0)
             return (null, null);
 
+        // #2465: a Word list item read as the entry's text is no field of its header.
+        var secondIsText = entry.Source.Count > 1 && entry.Source[1].IsListText;
+
         // #2420: an employer line above its role line. Read before the split, which would take the
         // employer's own place ("Exempel AB, Göteborg") for the second field, and before the reading below, to
         // which a school is no organisation.
-        if (vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
+        if (!secondIsText
+            && vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
             return (NullIfEmpty(stackedRole), NullIfEmpty(stackedEmployer));
 
         // #2353 (senior-cto-advisor D8): a role line above an organisation line above the period. The
         // vocabularies read the second line as the organisation, so each line is one field, read whole
         // ("Test Analyst, QA" is one role). A first line that names an organisation itself is read below.
         if (entry.Lines.Count >= 3
+            && !secondIsText
             && !DatePatterns.IsDateOnlyLine(entry.Lines[0])
             && !vocabulary.IsOrganisation(entry.Lines[0])
             && IsOrganisationLineByVocabulary(entry.Lines[1], vocabulary)
@@ -998,7 +1003,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // uppdragsgivare..."), so relocating would do exactly that on the fixture that motivated
         // the change. A third line that has to be searched for is guessing, not relocating. The
         // 2026-06-23 slot-order bind is untouched — nothing here decides WHICH side is the role.
-        var orgCandidate = entry.Lines.Count >= 2 ? entry.Lines[1].Trim() : null;
+        var orgCandidate = entry.Lines.Count >= 2 && !secondIsText ? entry.Lines[1].Trim() : null;
         // Ask the shared PREDICATE, not the reduction: the reduced value is discarded here, so
         // spelling this as `StripTrailingDate(x).Length > 0` would give the question a second
         // spelling in production while the answer has one home. Behaviour-identical by definition

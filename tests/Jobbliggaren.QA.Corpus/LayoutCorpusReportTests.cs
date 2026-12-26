@@ -103,8 +103,10 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>c361605e</c> on 2026-12-26 (#2356), in the same commit as the regeneration that
     /// adds the two profile-link arms.</para>
+    /// <para>Bumped to <c>541e38b3</c> on 2026-12-26 (#2465), in the same commit as the regeneration that adds
+    /// the Word list arm.</para>
     /// </summary>
-    private const string BaseCommit = "c361605e";
+    private const string BaseCommit = "541e38b3";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

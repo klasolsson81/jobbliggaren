@@ -113,7 +113,6 @@ public class EmployerFirstHeaderTests
     [InlineData("Konsult, Exempel AB - Team Väst", "Konsult, Exempel AB", "Team Väst")]
     [InlineData("Exempel AB, Systemutvecklare - Betalningar", "Exempel AB, Systemutvecklare", "Betalningar")]
     [InlineData("Exempel AB, Systemutvecklare - heltid", "Exempel AB, Systemutvecklare", "heltid")]
-    [InlineData("Systemutvecklare · Acme AB, Torslanda", "Systemutvecklare · Acme AB", "Torslanda")]
     [InlineData("Exempel Frisör & Skönhet AB · Receptionist - heltid", "Exempel Frisör & Skönhet AB · Receptionist", "heltid")]
     [InlineData("Area Manager SE, Exempel Cars", "Area Manager SE", "Exempel Cars")]
     [InlineData("Handläggare Exempels kommun, Socialförvaltningen", "Handläggare Exempels kommun", "Socialförvaltningen")]

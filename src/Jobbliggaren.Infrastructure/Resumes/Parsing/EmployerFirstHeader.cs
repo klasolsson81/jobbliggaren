@@ -14,7 +14,10 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 {
     /// <summary>"Exempel AB - Montör": the two fields of a split header line, employer first.</summary>
     internal bool IsEmployerThenRole(string first, string second, string separator) =>
-        !CvLineShapes.NamesWorkplace(separator) && IsEmployerAlone(first) && ReadsAsRole(second);
+        !CvLineShapes.NamesWorkplace(separator) && IsEmployerThenRole(first, second);
+
+    /// <summary>The first text is an employer and nothing else, and the second reads as a role.</summary>
+    internal bool IsEmployerThenRole(string first, string second) => IsEmployerAlone(first) && ReadsAsRole(second);
 
     /// <summary>
     /// "Exempel AB" / "Montör", with the period on a line of its own below them or at the end of either.
@@ -77,7 +80,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 
     // The first item is asked for a place, so "Göteborg, Receptionist" is no role and "Receptionist,
     // Göteborg" is one.
-    private bool ReadsAsRole(string text) =>
+    internal bool ReadsAsRole(string text) =>
         text.Length > 0
         && !DatePatterns.IsDateOnlyLine(text)
         && !lexicon.IsOrganisation(text)
@@ -87,7 +90,7 @@ internal readonly struct EmployerFirstHeader(CvParsingLexiconData lexicon, CvPla
 
     // A place in any casing. A place here only keeps text out of the title or completes an employer, so the
     // case rule that guards the contact block and the entry boundaries (#2347) is not needed.
-    private bool IsPlace(string text) =>
+    internal bool IsPlace(string text) =>
         ContactPatterns.IsBarePlace(text.ToUpperInvariant(), LetterCase.Capitals, places);
 
     private static bool TrySplitOnComma(string text, out string first, out string rest) =>

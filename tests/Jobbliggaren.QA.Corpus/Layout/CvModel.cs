@@ -262,6 +262,18 @@ public sealed record CvModel(
         ],
     };
 
+    /// <summary>The Swedish model with two tools glued by a middle dot as each employment's text (#2574).
+    /// A <c>with</c>-derived variant, so it reaches only the arm that names it.</summary>
+    public static CvModel SwedishWithDottedToolLines { get; } = Swedish with
+    {
+        Employments =
+        [
+            .. Swedish.Employments.Zip(
+                ["Kafka · Grafana", "Python · RabbitMQ", "Oracle · Mirth", "Magento · Redis", "Delphi · Jenkins"],
+                (employment, tools) => employment with { Bullet = tools }),
+        ],
+    };
+
     /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two
     /// words and its description is one sentence with no separator, organisation form or comma.</summary>
     public static CvModel SwedishWithUndatedRoleOnlyExperience { get; } = Swedish with

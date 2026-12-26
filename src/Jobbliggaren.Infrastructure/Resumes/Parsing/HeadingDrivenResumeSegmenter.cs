@@ -855,6 +855,15 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var splitIndex = EntryHeader.LineIndex(entry.Lines);
         var splitLine = entry.Lines[splitIndex];
 
+        // #2574: a header that glues its two fields with a middle dot, read only beside a period. Read before the
+        // employer line below, which "Montör · Exempel AB, Göteborg" also looks like.
+        if (vocabulary.Dotted.TryReadFields(entry.Lines, splitIndex, out var left, out var right))
+        {
+            return vocabulary.EmployerFirst.IsEmployerThenRole(left, right)
+                ? (NullIfEmpty(right), NullIfEmpty(left))
+                : (NullIfEmpty(left), NullIfEmpty(right));
+        }
+
         // #2353 (senior-cto-advisor D8, point 4 (ii)): an employer line beside its period
         // ("Exempel AB, Göteborg" / "2020 – 2023", in either order) names the organisation and no
         // role. Its organisation form and its place say which side is which, so the company is never

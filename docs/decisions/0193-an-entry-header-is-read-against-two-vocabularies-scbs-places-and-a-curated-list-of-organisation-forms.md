@@ -370,10 +370,34 @@ It holds for education in the same way, and a university or a högskola is read 
 - **A dated employer line with its place, above lines with no end mark,** reads as before when there are several. A single such line is read as the role, also when it is a description ("Exempel AB, Göteborg 2016 – 2020" / "Byggde tjänster").
 - **A lone dated employer above description lines with no end mark** ("Exempel AB 2020 – 2023" / "Byggde tjänster" / "Testade system") gives the first of them as the title. It was read as the organisation before.
 - **A period above an employer line above a role line** has no title, as before: a third line would have to be searched for.
-- **" · " is no header separator,** so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
+- **" · " is no header separator** (replaced by the amendment of 2026-12-26), so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
 
 **The corpus.** `docx-company-first-header` is the only arm that moves: three of its eight markers (Klarna AB, Västra Götalandsregionen, Consid AB) move to their own field with v10, and two more (Chalmers tekniska högskola, Göteborgs universitet) with v11. Volvo Cars, Sigma IT and Hvitfeldtska gymnasiet stay swapped. No other arm, gate verdict or entry count moves.
 
 ## Amendment 2026-12-25 (#2358) — an education's attached lines
 
 D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.
+
+## Amendment 2026-12-26 (#2574) — a middle dot is a header separator where a period stands beside the line
+
+Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · " is no header separator.** Every example is invented.
+
+**Why it is not one more row in the separator table.** The product's own export writes "Montör · Exempel AB", and so do many CVs. The same glyph also glues a list ("Excel · SAP") and a workplace to its town or its terms ("Exempel AB · Göteborg", "Exempel AB · Heltid"). Read as a plain separator it invented jobs out of lists and fused jobs whose employer line holds a dot, in CVs that are saved right today.
+
+**What is read** (`DottedHeader`). A line is split on its middle dot when all of this holds:
+
+1. It holds exactly one middle dot, and no dash that splits it. The dash is read first, so "Montör - Exempel AB · Heltid" keeps its reading.
+2. A period stands beside it: at its end, on the line above or on the line below.
+3. Either the vocabularies decide both sides, one an organisation or a school and the other a role, or nothing speaks against it: neither side is a known place or a date, the line does not open in lower case, and the first side does not split by itself. "Montör, Exempel AB · Heltid" and "Montör på Exempel AB · Heltid" therefore read as before.
+
+The order of the two fields is then read as for every other separator (`EmployerFirstHeader`).
+
+**This moves entry boundaries, which #2420 did not.** Klas approved it on 2026-12-25. `EntryBoundaries` reads a dotted line as a complete header, with one exception: a dotted line below a line that can be its role is the lower line of a two-line header ("Montör" / "Exempel AB · Heltid" / period, or "Montör" / "Butik Nord · Exempel AB" / period). In a run that opened with a one-line header, "Montör · Exempel AB" is a header whatever stands above it. The field reader refuses a dotted line whose period has another header directly below it, because the dotted line is then the end of the entry above. A sentence there, or a line whose comma or preposition is followed by a lower-case word, is the entry's text and no header. Of two dotted lines the lower one is the header, unless the vocabularies decide the upper one and not the lower.
+
+**What still reads wrong, and is known.** The first three read the same way with " - ".
+
+- **"Montör · Heltid" above a period gives "Heltid" as the employer.** No vocabulary holds the forms of employment.
+- **An employer no vocabulary knows, written first** ("Exempel Cars · Montör"), gives the two names swapped.
+- **A role with a spaced dash in it** ("Säljare - butik · Exempel AB") is split at the dash.
+- **Two items of a list directly above a period**, set off by a blank line ("C# · SQL" / "2020 – 2023"), read as a job.
+- **Not read, as before:** a line with two dots ("Montör · Exempel AB · Göteborg"), a dotted line with no period beside it, "Montör · Göteborg", a role with a comma beside an employer no vocabulary knows ("Test Analyst, QA · Exempel Cars"), and an education written as a dated list item with a dot.

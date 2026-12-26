@@ -153,6 +153,55 @@ public class HeadingDrivenResumeSegmenterTests
         result.Content.Contact.Phone.ShouldBe(expected);
     }
 
+    // #2556: when the first run is something else, the next number counts only in the contact part. Further down
+    // it is a job's or a referee's, and somebody else's number is worse than none.
+    [Theory]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nErfarenhet\nTestare, Exempel AB\n2020-01 \u2013 2022-06", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n2021-05 - 2024-08\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n010101-9818\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nLgh 0903\n412 58 Göteborg\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    // A number and a postal code under a heading for referees: as one value on main, and no part of it now.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nReferenser\nChef Chefsson\n08-465 004 05\n412 58 Göteborg", null)]
+    // Under a contact heading below the refused run.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nReferenser\nChef Chefsson, 08-465 004 05\n\nKontakt\n070-000 00 00", "070-000 00 00")]
+    // Without a known heading: the lines that stand together with the CV's own address.
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n070-000 00 00\n\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\n070-000 00 00\n412 58 Göteborg\n\ntesta@example.se\n\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05\n\ntesta@example.se", null)]
+    // Every kind of line break ends a number.
+    [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\f412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\u2028412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // A first run that is no part of anything else is taken wherever it stands, as before.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    // A run too long to be a number was passed by before, and the search still goes on.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    public void Segment_AfterADigitRunThatIsNoPhoneNumber_OnlyTheContactPartIsRead(string cv, string? expected) =>
+        _sut.Segment(cv).Content.Contact.Phone.ShouldBe(expected);
+
+    // #2556: without a known heading the unsorted text is made of the whole CV. A number that is not read stays there.
+    [Fact]
+    public void Segment_ANumberOutsideTheContactPart_StaysInTheUnsortedText()
+    {
+        var result = _sut.Segment(
+            "Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05");
+
+        result.Content.Contact.Phone.ShouldBeNull();
+        result.Content.Preamble.ShouldNotBeNull().ShouldContain("Chef Chefsson, 08-465 004 05");
+    }
+
+    // A number that stays does not take a personnummer with it: the item goes, as it did before.
+    [Fact]
+    public void Subtract_AnItemWithANumberAndAPersonnummer_DoesNotStay()
+    {
+        var residue = PreambleResidue.Subtract(
+            ["010101-9818", "Tel: 08-465 004 05", "010101-9818 tel: 08-465 004 05"],
+            CvParsingLexiconFixture.Load(), CvParsingLexiconFixture.Places(), keepsPhoneNumbers: true);
+
+        residue.Select(line => line.Consumed).ShouldBe([true, false, true]);
+    }
+
     // #2556: the period is no phone number, so it must stand in the unsorted text and not disappear.
     [Theory]
     [InlineData("01 2020 - 02 2021")]

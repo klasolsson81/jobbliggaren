@@ -60,7 +60,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
-        var phone = PhoneNumberReader.First(rawText);
+        var phone = PhoneNumberReader.First(
+            string.Join('\n', lines),
+            headings.Count > 0 ? preamble.Concat(ContactBlockLines(blocks)) : FirstLinesAndThoseAround(lines, email));
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -71,7 +73,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // After subtraction the surviving fragment is just "Anna Andersson", and the name is found.
         // The ordering is therefore not a preference: reading the RAW preamble here would also leak
         // the name into the carrier, which is the thing the carrier must not contain.
-        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places);
+        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places, keepsPhoneNumbers: phone is null);
         var fullName = DetectName(PreambleResidue.NameCandidates(residue), blocks);
 
         // #815: Location was `null` here, hardcoded — city extraction did not exist, so every CV
@@ -286,6 +288,29 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     {
         var firstHeading = headings.Count > 0 ? headings[0].Line : lines.Length;
         return lines.Take(firstHeading).ToList();
+    }
+
+    // In a CV without a known heading the preamble is the whole document. Its contact part is then the first lines
+    // that stand together, and those that stand together with the first e-mail address.
+    private static IEnumerable<string> FirstLinesAndThoseAround(string[] lines, string? email)
+    {
+        var first = LinesTogether(lines, Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line)));
+        return email is null
+            ? first
+            : first.Concat(LinesTogether(
+                lines, Array.FindIndex(lines, line => line.Contains(email, StringComparison.Ordinal))));
+    }
+
+    private static IEnumerable<string> LinesTogether(string[] lines, int index)
+    {
+        if (index < 0)
+            return [];
+
+        var start = index;
+        while (start > 0 && !string.IsNullOrWhiteSpace(lines[start - 1]))
+            start--;
+
+        return lines.Skip(start).TakeWhile(line => !string.IsNullOrWhiteSpace(line));
     }
 
     // ── Field extraction ────────────────────────────────────────────────

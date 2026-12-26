@@ -105,8 +105,11 @@ internal static class PreambleResidue
     /// consumed as a place, because <see cref="ContactLocationExtractor"/> asks the same function of
     /// the same list and never harvests them (#2347).</para>
     /// </summary>
+    /// <param name="keepsPhoneNumbers">The import read no phone number, so one that stands here has no other
+    /// field and stays (#2556).</param>
     internal static List<PreambleLine> Subtract(
-        IReadOnlyList<string> preambleLines, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+        IReadOnlyList<string> preambleLines, CvParsingLexiconData lexicon, CvPlaceLexicon places,
+        bool keepsPhoneNumbers = false)
     {
         ArgumentNullException.ThrowIfNull(preambleLines);
         ArgumentNullException.ThrowIfNull(lexicon);
@@ -115,7 +118,7 @@ internal static class PreambleResidue
         var stackedName = ContactPatterns.FindStackedName(preambleLines, lexicon);
         var residue = new List<PreambleLine>(preambleLines.Count);
         for (var i = 0; i < preambleLines.Count; i++)
-            residue.Add(SubtractLine(preambleLines[i], lexicon, places, readsPlace: !stackedName.Covers(i)));
+            residue.Add(SubtractLine(preambleLines[i], lexicon, places, readsPlace: !stackedName.Covers(i), keepsPhoneNumbers));
 
         return residue;
     }
@@ -343,7 +346,7 @@ internal static class PreambleResidue
     /// them cut out — so what survives is still the user's own text, never a rewrite.
     /// </summary>
     private static PreambleLine SubtractLine(
-        string line, CvParsingLexiconData lexicon, CvPlaceLexicon places, bool readsPlace)
+        string line, CvParsingLexiconData lexicon, CvPlaceLexicon places, bool readsPlace, bool keepsPhoneNumbers)
     {
         var empty = new PreambleLine(string.Empty, string.Empty, Consumed: false);
 
@@ -395,7 +398,7 @@ internal static class PreambleResidue
                 continue;
 
             sawRealFragment = true;
-            consumed[i] = IsConsumed(text, lexicon, places, readsPlace, lineCase, isRail, lineIsBarePlace);
+            consumed[i] = IsConsumed(text, lexicon, places, readsPlace, lineCase, isRail, lineIsBarePlace, keepsPhoneNumbers);
             if (consumed[i])
                 lastConsumed = i;
         }
@@ -462,7 +465,8 @@ internal static class PreambleResidue
         bool readsPlace,
         LetterCase lineCase,
         bool lineIsContactRail,
-        bool lineIsBarePlace)
+        bool lineIsBarePlace,
+        bool keepsPhoneNumbers)
     {
         var candidate = InlineSeparators.TrimGlue(fragment);
 
@@ -497,7 +501,7 @@ internal static class PreambleResidue
         if (ContactPatterns.TryLabelledValue(candidate, lexicon.LocationLabels, out _))
             return true;
 
-        var (remainder, spanConsumed) = StripContactSpans(candidate);
+        var (remainder, spanConsumed) = StripContactSpans(candidate, keepsPhoneNumbers);
 
         // No contact span in this fragment ⇒ it is not contact material, whatever it is. KEEP it
         // (the bound bias: dropping is the bug, keeping is at worst a question the user answers).
@@ -536,7 +540,7 @@ internal static class PreambleResidue
     /// segmenter calls a phone — pattern and guard travel together, or the recogniser is forked
     /// inside the very act of sharing it.
     /// </summary>
-    private static (string Remainder, bool Consumed) StripContactSpans(string fragment)
+    private static (string Remainder, bool Consumed) StripContactSpans(string fragment, bool keepsPhoneNumbers = false)
     {
         var consumed = false;
 
@@ -546,16 +550,22 @@ internal static class PreambleResidue
             return " ";
         });
 
+        // An item is kept or taken out whole, so a personnummer in it goes before a number that could stay.
         var withoutEmail = remainder;
+        var keepsNumber = keepsPhoneNumbers && PersonnummerScanner.ScanWithGaps(withoutEmail).Count == 0;
         remainder = ContactPatterns.Phone().Replace(withoutEmail, match =>
         {
             if (!ContactPatterns.IsPhoneShaped(match.Value))
                 return match.Value;
 
+            var areDates = PhoneNumberReader.AreDates(withoutEmail, match.Index, match.Length);
+            if (keepsNumber && !areDates && PhoneNumberReader.FirstOnALine(match.Value) is not null)
+                return match.Value;
+
             // The line still counts as contact material, but a period is not the phone number (#2556), so
             // its digits stand in no other field and are kept here.
             consumed = true;
-            return PhoneNumberReader.AreDates(withoutEmail, match.Index, match.Length) ? match.Value : " ";
+            return areDates ? match.Value : " ";
         });
 
         remainder = ContactPatterns.PostalCodeCity().Replace(remainder, _ =>

@@ -33,11 +33,15 @@ internal static partial class ContactPatterns
     // The dash class covers the Unicode dash family, written as escapes so no literal glyph enters
     // the source.
     //
-    // #2556: read inside one line. The segmenter runs it over the whole text, and with every kind of white
-    // space allowed it took a postal code or a year from the line below into the number.
+    // #2556: read inside one line. With every kind of white space allowed it took a postal code or a year from the
+    // line below into the number.
     [GeneratedRegex(
         @"(?:\+|\b0)[\d\s()\-\u2010-\u2015-[\n\v\f\r\u0085\u2028\u2029]]{5,}\d", RegexOptions.CultureInvariant)]
     internal static partial Regex Phone();
+
+    // The same over line breaks: PhoneNumberReader asks it whether the first run of digits goes on in the next line.
+    [GeneratedRegex(@"(?:\+|\b0)[\d\s()\-\u2010-\u2015]{5,}\d", RegexOptions.CultureInvariant)]
+    internal static partial Regex PhoneOverLines();
 
     // Swedish postnummer: five digits, conventionally written "412 58", city on the same line.
     // NOTE the "$" anchor + Multiline: this matches a line (or, under fragment-wise evaluation, a

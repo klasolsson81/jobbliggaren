@@ -68,10 +68,14 @@ export type UpdateFollowedCompanyNotificationConsentInput = z.infer<
   ReturnType<typeof makeUpdateFollowedCompanyNotificationConsentSchema>
 >;
 
-/** #2413 — `updateNotificationMailConsentAction`: the e-mail consent alone. */
+/**
+ * #2413, #1665 — `updateNotificationMailConsentAction`: the e-mail consent, and the version of the text it was given
+ * under. A tab on a build before #1665 sends no version.
+ */
 export function makeUpdateNotificationMailConsentSchema(_t: ValidationTranslator) {
   return z.strictObject({
     enabled: z.boolean(),
+    textVersion: z.string().max(16).optional(),
   });
 }
 
@@ -88,6 +92,17 @@ export function makeUpdateCriterionAdMailConsentSchema(_t: ValidationTranslator)
 
 export type UpdateCriterionAdMailConsentInput = z.infer<
   ReturnType<typeof makeUpdateCriterionAdMailConsentSchema>
+>;
+
+/** #1665 — `updateGoodMatchReportMailAction`: whether the report lists the good matches, alone. */
+export function makeUpdateGoodMatchReportMailSchema(_t: ValidationTranslator) {
+  return z.strictObject({
+    enabled: z.boolean(),
+  });
+}
+
+export type UpdateGoodMatchReportMailInput = z.infer<
+  ReturnType<typeof makeUpdateGoodMatchReportMailSchema>
 >;
 
 /** ADR 0164 (#2107) — `updateTopMatchMailAction`: the Toppmatch mail alone. */

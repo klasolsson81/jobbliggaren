@@ -1939,7 +1939,7 @@ inom 30 s består oavsett plattform.
 | `parsed-resume-retention` | 05:15 daglig | GDPR-svep av mognad ParsedResume-staging (TD-111, ADR 0074) |
 | `company-watch-scan` | 22:25 svensk tid | Per-user följnings-scan: annonser från följda företag → `FollowedCompanyAdHit` (ADR 0087 D5, ADR 0211) |
 | `scan-company-watch-criteria` | 22:55 svensk tid | Branschbevakning → `CompanyWatchCriterionAdHit`, config `CompanyWatchCriterionScan:CadenceCron` (ADR 0175, ADR 0211) |
-| `periodic-report` | 00:00–01:59 svensk tid, varje minut | Ett rapportmejl per mottagare och period: starka matchningar, nya annonser från följda företag och nya annonser från branschbevakningar. Varje natt eller natten till måndag, högst 5 mejl per körning (#1665, ADR 0211) |
+| `periodic-report` | 00:00–01:59 svensk tid, varje minut | Ett rapportmejl per mottagare och period: nya starka matchningar, nya bra matchningar för den som har valt det, nya annonser från följda företag och nya annonser från branschbevakningar. Varje natt eller natten till måndag, högst 5 mejl per körning (#1665, ADR 0211) |
 | `refresh-landing-stats` | `*/5 * * * *` | Publik landing-stats pre-compute (ADR 0064) |
 | `dispatch-feedback-notifications` | `* * * * *` | Operatörsavisering per sparad feedback; aldrig omsändning vid okänt utfall; högst 20 till e-posttjänsten per 24 timmar över alla konton, resten väntar köade (#1979, ADR 0156) |
 | `feedback-retention` | 04:50 daglig | Delete feedback screenshots first, then notices and submissions after 90 days from submission (#1979, ADR 0156) |

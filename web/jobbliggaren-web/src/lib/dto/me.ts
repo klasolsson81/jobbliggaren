@@ -75,6 +75,8 @@ export const jobSeekerProfileSchema = z.object({
   notificationMailConsentEnabled: z.boolean().default(false),
   // #1665: the Branschbevakning mail consent (Art. 6(1)(a)/7, default OFF). A missing key reads as no consent.
   criterionAdMailConsentEnabled: z.boolean().default(false),
+  // #1665: whether the report lists the good matches (default OFF). A missing key reads as not chosen.
+  goodMatchReportMailEnabled: z.boolean().default(false),
   // ADR 0164 (#2107): the Toppmatch and summary pauses, `true` = on (the default for every user).
   // Not consents: each only stops mails the consents already cover. The backend always projects
   // them → required keys.

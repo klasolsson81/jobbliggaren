@@ -62,10 +62,14 @@ public partial class PeriodicReportJobTests
     // ---------- seeding ----------
 
     private async Task<Guid> SeekerAsync(
-        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true)
+        DigestCadence? cadence = null, bool matching = true, bool follow = false, bool mail = true, bool good = false)
     {
         var userId = Guid.NewGuid();
-        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(_clock), _clock).Value;
+        // Who has chosen Good matches did so before every row a test seeds, unless it says otherwise.
+        var registered = good ? new MutableClock(_clock.UtcNow - TimeSpan.FromDays(20)) : _clock;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(registered), registered).Value;
+        if (good)
+            seeker.UpdateGoodMatchReportMail(enabled: true, registered);
         seeker.SetDigestCadence(cadence ?? DigestCadence.Weekly, _clock).IsSuccess.ShouldBeTrue();
         if (matching)
             seeker.UpdateNotificationConsent(enabled: true, _clock);
@@ -143,8 +147,12 @@ public partial class PeriodicReportJobTests
     private async Task<FollowedCompanyAdHitStatus> StatusAsync(FollowedCompanyAdHit row) =>
         (await _db.FollowedCompanyAdHits.AsNoTracking().SingleAsync(h => h.Id == row.Id, Ct)).NotificationStatus;
 
+    /// <summary>The match section's titles in the mail's order: the Strong list, then the Good one.</summary>
     private static IEnumerable<string> Titles(MatchReportContent? section) =>
-        section.ShouldNotBeNull().Items.Select(item => item.JobTitle);
+        new[] { section.ShouldNotBeNull().Strong, section.Good }.OfType<MatchReportList>().SelectMany(Titles);
+
+    private static IEnumerable<string> Titles(MatchReportList? list) =>
+        list.ShouldNotBeNull().Items.Select(item => item.JobTitle);
 
     private static IEnumerable<string> Titles(FollowedCompanyReportContent? section) =>
         section.ShouldNotBeNull().Items.Select(item => item.JobTitle);
@@ -162,8 +170,10 @@ public partial class PeriodicReportJobTests
 
         var (to, mail) = _sent.ShouldHaveSingleItem();
         to.ShouldBe(ToEmail);
-        mail.Matches.ShouldNotBeNull().Items.ShouldBe([new PeriodicReportAdItem("Systemutvecklare", "Acme AB")]);
-        mail.Matches.Count.ShouldBe(new PeriodicReportCount(1, GetMyMatchesQueryHandler.MaxItems));
+        var strong = mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
+        strong.Items.ShouldBe([new PeriodicReportAdItem("Systemutvecklare", "Acme AB")]);
+        strong.Count.ShouldBe(new PeriodicReportCount(1, PeriodicReportEmail.MaxItemsPerList));
+        mail.Matches.Good.ShouldBeNull("a grade without a new match leaves no trace");
         mail.FollowedCompanies.ShouldNotBeNull().Items.ShouldBe([new PeriodicReportAdItem("Snickare", "Beta AB")]);
         mail.FollowedCompanies.Count.ShouldBe(new PeriodicReportCount(1, ListNewFollowedCompanyAdsQueryHandler.MaxRows));
         (await StatusAsync(match)).ShouldBe(NotificationStatus.Sent);
@@ -171,50 +181,277 @@ public partial class PeriodicReportJobTests
     }
 
     [Fact]
-    public async Task RunAsync_OnlyStrongIsReported_GoodAndTopAreLeftAlone()
+    public async Task RunAsync_WithTheGoodChoiceOn_StrongAndGoodAreListedApart_AndClaimed_TopIsLeftAlone()
     {
-        var userId = await SeekerAsync();
+        var userId = await SeekerAsync(good: true);
         var strong = await MatchAsync(userId, await AdAsync("Stark"));
         var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
         var top = await MatchAsync(userId, await AdAsync("Topp"), NotifiableMatchGrade.Top);
 
         await RunAsync();
 
-        _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Count.Total.ShouldBe(1);
-        Titles(_sent[0].Mail.Matches).ShouldBe(["Stark"]);
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Strong).ShouldBe(["Stark"]);
+        Titles(matches.Good).ShouldBe(["Bra"]);
+        matches.Total.ShouldBe(2);
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1), "what is listed is not counted again");
         (await StatusAsync(strong)).ShouldBe(NotificationStatus.Sent);
-        (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending);
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Sent);
         (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending, "the Toppmatch mail is the only claimer of Top rows");
     }
 
-    [Theory]
-    [InlineData(nameof(NotifiableMatchGrade.Good))]
-    [InlineData(nameof(NotifiableMatchGrade.Top))]
-    public async Task RunAsync_NothingButGoodOrTop_SendsNothing(string grade)
+    [Fact]
+    public async Task RunAsync_NothingButTop_SendsNothing()
     {
-        var userId = await SeekerAsync(follow: true);
-        await MatchAsync(userId, await AdAsync(), Enum.Parse<NotifiableMatchGrade>(grade));
+        var userId = await SeekerAsync(follow: true, good: true);
+        await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Top);
 
         (await RunAsync()).ShouldBe(0);
 
         _sent.ShouldBeEmpty();
     }
 
+    // Klas 2026-12-26: a user whose matches reach Good at most gets the report too, once they have chosen it.
     [Fact]
-    public async Task RunAsync_MoreThanTheCap_ListsTheNewestTen_CountsAll_AndClaimsAll()
+    public async Task RunAsync_NothingButGood_SendsAReport_AndNeverTheSameRowAgain()
     {
-        var userId = await SeekerAsync();
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true);
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Good).ShouldBe(["Bra"]);
+        matches.Strong.ShouldBeNull("a grade without a new match leaves no trace");
+        matches.Others.ShouldBeNull();
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Sent);
+
+        _clock.UtcNow = MondayNight.AddDays(1);
+        (await RunAsync()).ShouldBe(0);
+    }
+
+    // A Good row's time is the report's own, so it holds the recipient back from a second report the same night.
+    [Fact]
+    public async Task RunAsync_AGoodMatchMailedTonight_IsTheRecipientsLastReport()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true);
+        await MatchAsync(userId, await AdAsync("Första"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+
+        _clock.UtcNow += TimeSpan.FromMinutes(10);
+        var late = await MatchAsync(userId, await AdAsync("Andra"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(0);
+        (await StatusAsync(late)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // Withheld is what the scan gives an ad from before a withdrawal of the matching consent (ADR 0208).
+    [Fact]
+    public async Task RunAsync_AWithheldGoodMatch_IsNeitherAReportNorPartOfOne()
+    {
+        var userId = await SeekerAsync(good: true);
+        var withheld = UserJobAdMatch.CreateWithheld(
+            userId, await AdAsync("Sparad"), NotifiableMatchGrade.Good, [], NextCreatedAt(null)).Value;
+        _db.UserJobAdMatches.Add(withheld);
+        await _db.SaveChangesAsync(Ct);
+
+        (await RunAsync()).ShouldBe(0);
+
+        await MatchAsync(userId, await AdAsync("Ny"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+        var good = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Good.ShouldNotBeNull();
+        Titles(good).ShouldBe(["Ny"]);
+        good.Count.Total.ShouldBe(1);
+        (await StatusAsync(withheld)).ShouldBe(NotificationStatus.Withheld);
+    }
+
+    [Theory]
+    [InlineData(nameof(NotifiableMatchGrade.Strong))]
+    [InlineData(nameof(NotifiableMatchGrade.Good))]
+    public async Task RunAsync_MoreThanTheCap_ListsTheNewestTen_CountsAll_AndClaimsAll(string grade)
+    {
+        var userId = await SeekerAsync(good: true);
         var rows = new List<UserJobAdMatch>();
-        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerSection + 2; i++)
-            rows.Add(await MatchAsync(userId, await AdAsync($"Roll {i}")));
+        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerList + 2; i++)
+            rows.Add(await MatchAsync(userId, await AdAsync($"Roll {i}"), Enum.Parse<NotifiableMatchGrade>(grade)));
 
         await RunAsync();
 
         var section = _sent.ShouldHaveSingleItem().Mail.Matches;
-        Titles(section).ShouldBe(Enumerable.Range(0, PeriodicReportEmail.MaxItemsPerSection).Select(i => $"Roll {i}"));
-        section!.Count.Total.ShouldBe(rows.Count);
+        Titles(section).ShouldBe(Enumerable.Range(0, PeriodicReportEmail.MaxItemsPerList).Select(i => $"Roll {i}"));
+        section!.Total.ShouldBe(rows.Count);
         foreach (var row in rows)
             (await StatusAsync(row)).ShouldBe(NotificationStatus.Sent, "a row that was only counted never comes back");
+    }
+
+    // ---------- the choice of Good matches (#1665) ----------
+
+    // Every consent and switch is on but the choice of its own.
+    [Fact]
+    public async Task RunAsync_WithTheGoodChoiceOff_GoodIsNeitherAReportNorListed_OnlyANumberBesideAStrongMatch()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, follow: true);
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateCriterionAdMailConsent(enabled: true, _clock));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+
+        (await RunAsync()).ShouldBe(0);
+        _sent.ShouldBeEmpty();
+
+        await MatchAsync(userId, await AdAsync("Stark"));
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches).ShouldBe(["Stark"]);
+        matches.Good.ShouldBeNull();
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 1, Top: 0, Limit: 1));
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending, "a match that is only counted is never claimed");
+    }
+
+    // A late "on" lists nothing that was stored before it, and the bound is strict.
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public async Task RunAsync_AGoodMatchStoredAroundTheChoice_IsListedOnlyWhenItCameAfter(int seconds, bool listed)
+    {
+        var userId = await SeekerAsync();
+        var chosen = _clock.UtcNow - TimeSpan.FromDays(2);
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: true, new MutableClock(chosen)));
+        var row = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good,
+            age: _clock.UtcNow - chosen.AddSeconds(seconds));
+
+        (await RunAsync()).ShouldBe(listed ? 1 : 0);
+
+        (await StatusAsync(row)).ShouldBe(listed ? NotificationStatus.Sent : NotificationStatus.Pending);
+    }
+
+    [Fact]
+    public async Task RunAsync_TheChoiceTurnedOffAndOn_NeverListsWhatCameWhileItWasOff()
+    {
+        var userId = await SeekerAsync(good: true);
+        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
+        await MatchAsync(userId, await AdAsync("Före"), NotifiableMatchGrade.Good, TimeSpan.FromHours(9));
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: false, Ago(8)));
+        var offPeriod = await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Good, TimeSpan.FromHours(6));
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateGoodMatchReportMail(enabled: true, Ago(4)));
+        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var good = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Good.ShouldNotBeNull();
+        Titles(good).ShouldBe(["Efter"]);
+        good.Count.Total.ShouldBe(1);
+        (await StatusAsync(offPeriod)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // The same for the e-mail consent: a new yes to e-mail stamps the choice anew.
+    [Fact]
+    public async Task RunAsync_EmailTurnedOffAndOn_NeverListsGoodMatchesFromTheOffPeriod()
+    {
+        var userId = await SeekerAsync(good: true);
+        MutableClock Ago(int hours) => new(_clock.UtcNow - TimeSpan.FromHours(hours));
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationMailConsent(enabled: false, Ago(8)));
+        await MatchAsync(userId, await AdAsync("Under tiden"), NotifiableMatchGrade.Good, TimeSpan.FromHours(6));
+        await ChangeSeekerAsync(
+            userId, seeker => seeker.GrantNotificationMailConsentCoveringGoodMatches(Ago(4)).ShouldBeTrue());
+        await MatchAsync(userId, await AdAsync("Efter"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Efter"]);
+    }
+
+    // Off, and off and on again: a new stamp means the rows were read under a choice that no longer stands.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheChoiceChangesAfterTheClaim_GoodIsLeftOut_AndStrongStillGoes(bool turnedOnAgain)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, good: true);
+        var strong = await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        AfterTheClaimOf(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches).ShouldBe(["Stark"]);
+        matches.Good.ShouldBeNull();
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 1, Top: 0, Limit: 1));
+        (await StatusAsync(strong)).ShouldBe(NotificationStatus.Sent);
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Queued, "it was claimed, so it is never mailed");
+    }
+
+    [Fact]
+    public async Task RunAsync_NothingButGood_AndTheChoiceIsTurnedOffAfterTheClaim_SendsNothing()
+    {
+        var userId = await SeekerAsync(good: true);
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        AfterTheClaimOf(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain: false));
+
+        (await RunAsync()).ShouldBe(0);
+
+        _sent.ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheChoiceChangesBeforeTheClaim_GoodStaysPending_AndStrongStillGoes(bool turnedOnAgain)
+    {
+        var userId = await SeekerAsync(follow: true, good: true);
+        await MatchAsync(userId, await AdAsync("Stark"));
+        var good = await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        var followed = await AdAsync("Följd");
+        await HitAsync(userId, followed, await WatchAsync(userId, OnlyMatched));
+        Profile(assessable: true, followed);
+
+        // The recipient changes the choice while the job is grading, after it has read the match rows.
+        _search.When(search => search.FilterToMatchingAsync(
+                Arg.Any<FullCandidateMatchProfile>(), Arg.Any<IReadOnlyCollection<JobAdId>>(), Arg.Any<CancellationToken>()))
+            .Do(_ => ChangeSeekerAsync(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain)).GetAwaiter().GetResult());
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Stark"]);
+        (await StatusAsync(good)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // One ad, one place: beside a listed Good match the followed company's section leaves the ad out, and it takes the ad
+    // over when the Good match goes.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_AGoodMatchThatIsAlsoAFollowedCompanysAd_IsShownOnce(bool choiceTurnedOffAfterTheClaim)
+    {
+        var userId = await SeekerAsync(follow: true, good: true);
+        var shared = await AdAsync("I båda");
+        await MatchAsync(userId, shared, NotifiableMatchGrade.Good);
+        var hit = await HitAsync(userId, shared, await WatchAsync(userId));
+        if (choiceTurnedOffAfterTheClaim)
+            AfterTheClaimOf(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain: false));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var mail = _sent.ShouldHaveSingleItem().Mail;
+        if (choiceTurnedOffAfterTheClaim)
+        {
+            mail.Matches.ShouldBeNull();
+            Titles(mail.FollowedCompanies).ShouldBe(["I båda"]);
+        }
+        else
+        {
+            Titles(mail.Matches).ShouldBe(["I båda"]);
+            mail.FollowedCompanies.ShouldBeNull();
+        }
+
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
+    }
+
+    private void ChangeTheChoice(JobSeeker seeker, bool turnedOnAgain)
+    {
+        seeker.UpdateGoodMatchReportMail(enabled: false, _clock);
+        if (turnedOnAgain)
+            seeker.UpdateGoodMatchReportMail(enabled: true, _clock);
     }
 
     // ---------- when a report is due ----------
@@ -584,7 +821,7 @@ public partial class PeriodicReportJobTests
 
         var mail = _sent.ShouldHaveSingleItem().Mail;
         Titles(mail.Matches).ShouldBe(["Kvar match"]);
-        mail.Matches!.Count.Total.ShouldBe(1);
+        mail.Matches!.Total.ShouldBe(1);
         Titles(mail.FollowedCompanies).ShouldBe(["Kvar följd"]);
         mail.FollowedCompanies!.Count.Total.ShouldBe(1);
         (await StatusAsync(endedMatch)).ShouldBe(NotificationStatus.Pending);
@@ -628,6 +865,7 @@ public partial class PeriodicReportJobTests
     }
 
     [Theory]
+    [InlineData(nameof(NotifiableMatchGrade.Good))]
     [InlineData(nameof(NotifiableMatchGrade.Strong))]
     [InlineData(nameof(NotifiableMatchGrade.Top))]
     public async Task RunAsync_AnAdAlreadyMailedAsAMatch_IsNotMailedAgainAsAFollowedCompanysAd(string grade)

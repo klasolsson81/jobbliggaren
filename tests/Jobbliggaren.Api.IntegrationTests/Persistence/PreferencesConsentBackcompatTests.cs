@@ -87,16 +87,26 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         nameof(Preferences.CriterionAdMailConsentWithdrawnAt),
     ];
 
+    // #1665 added the three keys of the Good matches in the report, so no writer before it emitted them.
+    private static readonly string[] GoodMatchReportMailKeys =
+    [
+        nameof(Preferences.GoodMatchReportMailEnabled),
+        nameof(Preferences.GoodMatchReportMailAt),
+        nameof(Preferences.GoodMatchReportMailWithdrawnAt),
+    ];
+
     private const string RetiredMailPauseKey = "NotificationMailOffAt";
 
     private static readonly string[] RetiredKeys = ["EmailNotifications", "WeeklySummary", RetiredMailPauseKey];
 
     // The keys a writer from before #2413 emitted: the current writer's, less the e-mail consent's, less the kept
-    // withdrawal (#2138), less the Branschbevakning mail consent's (#1665) and less those added after that writer, plus the retired pause key.
+    // withdrawal (#2138), less the Branschbevakning mail consent's and
+    // the Good matches' (#1665) and less those added after that writer, plus the retired pause key.
     private static IEnumerable<string> KeysOfAWriterBefore2413(params string[] addedSince) =>
         typeof(Preferences).GetConstructors().Single().GetParameters()
             .Select(parameter => parameter.Name!)
             .Where(name => !MailConsentKeys.Contains(name) && !CriterionAdMailConsentKeys.Contains(name)
+                && !GoodMatchReportMailKeys.Contains(name)
                 && !addedSince.Contains(name)
                 && name != nameof(Preferences.NotificationConsentLastWithdrawnAt))
             .Append(RetiredMailPauseKey);
@@ -379,7 +389,7 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
             typeof(Preferences).GetConstructors().Single().GetParameters()
                 .Select(parameter => parameter.Name!)
-                .Except(CriterionAdMailConsentKeys),
+                .Except(CriterionAdMailConsentKeys).Except(GoodMatchReportMailKeys),
             ignoreOrder: true);
         await SetRawPreferencesAsync(seeker.Id.Value, beforeTheConsentJson, ct);
 
@@ -396,6 +406,42 @@ public sealed class PreferencesConsentBackcompatTests(ApiFactory factory)
         (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every other consent");
         (await NotificationMail.FollowedCompany.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every other consent");
         (await NotificationMail.CriterionAds.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
+    }
+
+    // #1665 - the actor is every row written before migration AddGoodMatchReportMail: its writer's Preferences had none of
+    // the choice's keys, which the current writer emits (CurrentWriter_EmitsEveryPreferencesParameterAsAKey). With every
+    // consent granted, such a row has not chosen Good matches, in memory and in the gate's SQL.
+    [Fact]
+    public async Task LegacyRow_WrittenBeforeAddGoodMatchReportMail_ReadsTheGoodMatchesOff()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var seeker = await SeedSeekerAsync(ct);
+        GoodMatchReportMailKeys.ShouldBeSubsetOf(await StoredKeysAsync(seeker.Id.Value, ct));
+
+        var beforeTheChoiceJson = """
+            {"Language":"sv","BackgroundMatchNotificationsEnabled":true,"DigestCadence":1,"NotificationConsentAt":"2026-12-16T08:00:00+00:00","NotificationConsentWithdrawnAt":null,"NotificationConsentLastWithdrawnAt":null,"FollowedCompanyNotificationsEnabled":true,"FollowedCompanyNotificationConsentAt":"2026-12-16T08:00:00+00:00","FollowedCompanyNotificationConsentWithdrawnAt":null,"TopMatchMailOffAt":null,"MatchSummaryMailOffAt":null,"NotificationFeedMatchesOffAt":null,"NotificationFeedFollowedAdsOffAt":null,"JuniorQuickLinkOffAt":null,"NotificationFeedCriterionAdsOffAt":null,"NotificationFeedOffAt":null,"NotificationFeedNonTopMatchesOffAt":null,"NotificationMailConsentEnabled":true,"NotificationMailConsentAt":"2026-12-16T08:00:00+00:00","NotificationMailConsentWithdrawnAt":null,"NotificationMailConsentCarriedOverAt":null,"CriterionAdMailConsentEnabled":true,"CriterionAdMailConsentAt":"2026-12-26T09:00:00+00:00","CriterionAdMailConsentWithdrawnAt":null}
+            """;
+        using var written = JsonDocument.Parse(beforeTheChoiceJson);
+        written.RootElement.EnumerateObject().Select(p => p.Name).ShouldBe(
+            typeof(Preferences).GetConstructors().Single().GetParameters()
+                .Select(parameter => parameter.Name!)
+                .Except(GoodMatchReportMailKeys),
+            ignoreOrder: true);
+        await SetRawPreferencesAsync(seeker.Id.Value, beforeTheChoiceJson, ct);
+
+        var reloaded = await ReloadSeekerAsync(seeker.Id, ct);
+        reloaded.Preferences.GoodMatchReportMailEnabled.ShouldBeFalse();
+        reloaded.Preferences.GoodMatchReportMailAt.ShouldBeNull();
+        reloaded.Preferences.GoodMatchReportMailWithdrawnAt.ShouldBeNull();
+        JobSeekerProfileDto.FromDomain(reloaded).GoodMatchReportMailEnabled.ShouldBeFalse();
+        NotificationMail.GoodMatchReport.IsSatisfiedBy(reloaded).ShouldBeFalse();
+
+        using var scope = Factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var mine = db.JobSeekers.Where(js => js.Id == seeker.Id);
+        (await NotificationMail.MatchSummary.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
+        (await NotificationMail.CriterionAds.Apply(mine).AnyAsync(ct)).ShouldBeTrue("the row holds every consent");
+        (await NotificationMail.GoodMatchReport.Apply(mine).AnyAsync(ct)).ShouldBeFalse();
     }
 
     // The gate's own SQL over the jsonb: a grant is admitted, and a withdrawal and a missing e-mail consent are not.

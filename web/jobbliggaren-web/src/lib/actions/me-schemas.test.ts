@@ -4,6 +4,7 @@ import {
   makeUpdateDigestCadenceSchema,
   makeUpdateCriterionAdMailConsentSchema,
   makeUpdateFollowedCompanyNotificationConsentSchema,
+  makeUpdateGoodMatchReportMailSchema,
   makeUpdateMatchSummaryMailSchema,
   makeUpdateMyProfileSchema,
   makeUpdateNotificationConsentSchema,
@@ -94,6 +95,7 @@ describe("the notification-settings schemas", () => {
 describe.each([
   ["e-mail consent", makeUpdateNotificationMailConsentSchema(t)],
   ["Branschbevakning mail consent", makeUpdateCriterionAdMailConsentSchema(t)],
+  ["good matches in the report", makeUpdateGoodMatchReportMailSchema(t)],
   ["Toppmatch mail", makeUpdateTopMatchMailSchema(t)],
   ["summary mail", makeUpdateMatchSummaryMailSchema(t)],
 ])("the %s schema", (_name, schema) => {
@@ -113,5 +115,19 @@ describe.each([
   it("refuses an empty body and a wrong type", () => {
     expect(schema.safeParse({}).success).toBe(false);
     expect(schema.safeParse({ enabled: "false" }).success).toBe(false);
+  });
+});
+
+// #1665: the e-mail consent alone may carry the version of the text it was given under.
+describe("the text version", () => {
+  it("is carried by the e-mail consent, and refused when it is not a short text", () => {
+    const schema = makeUpdateNotificationMailConsentSchema(t);
+    expect(schema.parse({ enabled: true, textVersion: "2" })).toEqual({ enabled: true, textVersion: "2" });
+    expect(schema.safeParse({ enabled: true, textVersion: 2 }).success).toBe(false);
+    expect(schema.safeParse({ enabled: true, textVersion: "x".repeat(17) }).success).toBe(false);
+  });
+
+  it("is refused by the good matches' own choice", () => {
+    expect(makeUpdateGoodMatchReportMailSchema(t).safeParse({ enabled: true, textVersion: "2" }).success).toBe(false);
   });
 });

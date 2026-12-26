@@ -778,18 +778,18 @@ public sealed class RateLimitingOptions
 
     /// <summary>
     /// PUT /api/v1/me/background-match-notification-consent, /followed-company-notification-consent,
-    /// /notification-mail-consent and /criterion-ad-mail-consent — the four consent writes (#2413, #1665), one bucket for
-    /// the four and for nothing else,
+    /// /notification-mail-consent, /criterion-ad-mail-consent and /good-match-report-mail — the five consent writes
+    /// (#2413, #1665), one bucket for the five and for nothing else,
     /// partitioned per UserId (claim "sub"), anonymous → NoLimiter (RequireAuthorization answers 401 first). Its own
     /// bucket, never <see cref="MeWrite"/>: that bucket also carries the list page's automatic seen mark
     /// (<c>POST /api/v1/me/jobs/seen</c>), so a withdrawal of a consent could meet a 429 that browsing caused (GDPR
     /// Art. 7(3): withdrawing is as easy as granting). Here a withdrawal competes only with the user's own consent
     /// writes (bulkhead, Nygard; least common mechanism).
     /// <para>
-    /// <b>The burst, from the demand</b> (senior-cto-advisor, 2026-12-15; recomputed for the fourth route, #1665): a
-    /// sweep through the four controls and back is <b>8</b> writes, and two sweeps are 16. The burst is <b>20</b>, rounded up for the welcome guide's chain of
-    /// consent writes, because the two errors do not cost the same: a 429 on a withdrawal fails Art. 7(3), while a
-    /// surplus token costs one keyed UPDATE and one audit INSERT.
+    /// <b>The burst, from the demand</b> (senior-cto-advisor, 2026-12-15; recomputed for the fifth route, #1665): a
+    /// sweep through the five controls and back is <b>10</b> writes, and two sweeps are 20, which is the burst. The welcome
+    /// guide's chain of consent writes is shorter than one sweep. It is not set lower, because the two errors do not cost
+    /// the same: a 429 on a withdrawal fails Art. 7(3), while a surplus token costs one keyed UPDATE and one audit INSERT.
     /// </para>
     /// <para>
     /// <b>The sustained rate:</b> <b>20 a minute</b>. Derived, not measured. Each write is one <c>job_seekers</c> row
@@ -800,7 +800,7 @@ public sealed class RateLimitingOptions
     /// a spent bucket takes a withdrawal again after 3 s and never after a whole window.
     /// </para>
     /// <para>
-    /// <b>Recompute trigger.</b> A fifth consent route; a consent write that writes more than its own row and its
+    /// <b>Recompute trigger.</b> A sixth consent route; a consent write that writes more than its own row and its
     /// audit row; a chain of consent writes in the welcome guide longer than the burst; or a client that sends a
     /// consent write on anything but a deliberate act. security-auditor verifies the numbers (BLOCKING).
     /// </para>

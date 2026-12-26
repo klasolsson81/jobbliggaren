@@ -55,6 +55,7 @@ describe("jobSeekerProfileSchema", () => {
     // #2413 — the e-mail consent; ADR 0164 (#2107) — the Toppmatch and summary pauses, `true` = on.
     notificationMailConsentEnabled: true,
     criterionAdMailConsentEnabled: true,
+    goodMatchReportMailEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,
@@ -173,7 +174,11 @@ describe("jobSeekerProfileSchema", () => {
   );
 
   // #2413, #1665: a consent the response does not carry is not given.
-  describe.each(["notificationMailConsentEnabled", "criterionAdMailConsentEnabled"] as const)("%s", (consent) => {
+  describe.each([
+    "notificationMailConsentEnabled",
+    "criterionAdMailConsentEnabled",
+    "goodMatchReportMailEnabled",
+  ] as const)("%s", (consent) => {
     it("reads as not given when it is missing", () => {
       const without: Partial<typeof valid> = { ...valid };
       delete without[consent];

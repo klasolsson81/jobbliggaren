@@ -22,7 +22,7 @@ namespace Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 /// token, so the claim is an unconditional update: two claimers running at once would both read a row
 /// as Pending and both send it. This class runs only inside the job's run, under
 /// <c>BackgroundMatchingWorker</c>'s <c>DisableConcurrentExecution</c>, and <c>PeriodicReportJob</c> claims
-/// Strong rows only. A second sender of Top rows must share that lock or claim with a conditional update.
+/// Strong and Good rows only. A second sender of Top rows must share that lock or claim with a conditional update.
 /// </para>
 /// <para>
 /// <b>Due</b> means Top, Pending, an Active ad, and both the ad and the row younger than

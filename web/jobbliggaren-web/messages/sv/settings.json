@@ -18,7 +18,8 @@
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",
-    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "toggleDescription": "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka och bra matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.",
+    "textVersion": "2",
     "errors": {
       "notLoggedIn": "Du är inte inloggad längre. Logga in och försök igen.",
       "invalidInput": "Ogiltiga uppgifter.",
@@ -33,6 +34,8 @@
     "topMatchDescription": "Direkt när en ny annons kommer in.",
     "summaryLabel": "Matchningar i rapporten",
     "summaryDescription": "Nya starka matchningar samlade i rapporten.",
+    "goodInReportLabel": "Bra matchningar i rapporten",
+    "goodInReportDescription": "Nya bra matchningar i rapporten, med annonsens titel och arbetsgivarens namn. Slår du på det samtycker du till att vi mejlar dem till dig, och du får bara matchningar som vi sparar därefter. Du kan stänga av det när som helst.",
     "cadenceLabel": "Hur ofta",
     "cadenceDaily": "Dagligen",
     "cadenceWeekly": "Veckovis",

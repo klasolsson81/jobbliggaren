@@ -187,9 +187,11 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// purpose consent, no mail-type pause, no cadence and no bell switch, so a withdrawal keeps every delivery choice
     /// for a later grant. <see cref="Preferences.NotificationMailConsentCarriedOverAt"/> is never written here.
     /// </summary>
-    public void UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock)
+    public void UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock) =>
+        WriteNotificationMailConsent(enabled, clock.UtcNow);
+
+    private void WriteNotificationMailConsent(bool enabled, DateTimeOffset now)
     {
-        var now = clock.UtcNow;
         var (consentAt, withdrawnAt) = ConsentStamps(
             enabled,
             Preferences.NotificationMailConsentEnabled,
@@ -229,6 +231,52 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
             CriterionAdMailConsentEnabled = enabled,
             CriterionAdMailConsentAt = consentAt,
             CriterionAdMailConsentWithdrawnAt = withdrawnAt,
+        };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// #1665 — sets whether the report lists the user's new Good matches (opt-in, off from the start). Every "on" from an
+    /// "off" stamps <see cref="Preferences.GoodMatchReportMailAt"/> anew, because that stamp is the lower bound of what may
+    /// be listed: what was stored while the choice was off is never listed. A repeated "on" moves nothing. It writes the
+    /// choice's own three keys and nothing else.
+    /// </summary>
+    public void UpdateGoodMatchReportMail(bool enabled, IDateTimeProvider clock) =>
+        WriteGoodMatchReportMail(enabled, stampAnew: enabled && !Preferences.GoodMatchReportMailEnabled, clock.UtcNow);
+
+    /// <summary>
+    /// #1665 — a grant of the e-mail consent under a text that says Good matches come in the report. A new grant then
+    /// also turns the Good matches on and stamps them now, so what was stored while e-mail was off is not listed. Two
+    /// users are left as they are: one whose e-mail consent was already on, since that consent was given under a text that
+    /// did not say it, and one who has turned the Good matches off themself. Returns whether the Good matches were turned on.
+    /// </summary>
+    public bool GrantNotificationMailConsentCoveringGoodMatches(IDateTimeProvider clock)
+    {
+        var turnsGoodMatchesOn = !Preferences.NotificationMailConsentEnabled
+            && (Preferences.GoodMatchReportMailEnabled || Preferences.GoodMatchReportMailWithdrawnAt is null);
+
+        var now = clock.UtcNow;
+        WriteNotificationMailConsent(enabled: true, now);
+        if (turnsGoodMatchesOn)
+            WriteGoodMatchReportMail(enabled: true, stampAnew: true, now);
+        return turnsGoodMatchesOn;
+    }
+
+    // The only place that writes the three keys.
+    private void WriteGoodMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
+    {
+        var (chosenAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.GoodMatchReportMailEnabled,
+            stampAnew ? null : Preferences.GoodMatchReportMailAt,
+            Preferences.GoodMatchReportMailWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            GoodMatchReportMailEnabled = enabled,
+            GoodMatchReportMailAt = chosenAt,
+            GoodMatchReportMailWithdrawnAt = withdrawnAt,
         };
         UpdatedAt = now;
     }

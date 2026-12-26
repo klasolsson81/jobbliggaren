@@ -49,6 +49,7 @@ const baseProfile: JobSeekerProfileDto = {
   followedCompanyNotificationsEnabled: false,
   notificationMailConsentEnabled: true,
   criterionAdMailConsentEnabled: false,
+  goodMatchReportMailEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
   juniorQuickLinkEnabled: true,

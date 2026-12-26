@@ -39,7 +39,9 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// grants it, whatever the two purpose consents above say. It carries its own evidence pair,
 /// <see cref="NotificationMailConsentAt"/> (stamped once on the first grant) and
 /// <see cref="NotificationMailConsentWithdrawnAt"/> (stamped on withdrawal, cleared on a new grant). Mutated only via
-/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else.
+/// <see cref="JobSeeker.UpdateNotificationMailConsent"/>, which writes these three and nothing else, and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringGoodMatches"/>, a grant that may also turn on the Good
+/// matches in the report.
 /// <see cref="NotificationMailConsentCarriedOverAt"/> marks a consent that the #2413 migration derived from the
 /// account's background-match consent, whose text named e-mail when it was given: only that migration writes it, and
 /// no code clears or rewrites it.
@@ -52,6 +54,14 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// every grant after an "off" stamps it anew: hits found while the consent was withdrawn are never mailed.
 /// <see cref="CriterionAdMailConsentWithdrawnAt"/> is stamped on withdrawal and cleared on a new grant. Mutated only via
 /// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, which writes these three and nothing else.
+/// </para>
+/// <para>
+/// <b>#1665 — Good matches in the report, a choice of its own.</b> <see cref="GoodMatchReportMailEnabled"/> defaults
+/// <c>false</c>: the report lists no Good match before the user has chosen it. <see cref="GoodMatchReportMailAt"/> is both
+/// the evidence of that choice and the lower bound of what may be listed, so every "on" after an "off" stamps it anew, and
+/// a match stored before it is never listed. <see cref="GoodMatchReportMailWithdrawnAt"/> is stamped when the user turns it
+/// off and cleared when it is on again. Mutated only via <see cref="JobSeeker.UpdateGoodMatchReportMail"/> and
+/// <see cref="JobSeeker.GrantNotificationMailConsentCoveringGoodMatches"/>.
 /// </para>
 /// <para>
 /// <b>ADR 0164 (#2107) — the mail-type pauses.</b> <see cref="TopMatchMailOffAt"/> and
@@ -125,4 +135,7 @@ public sealed record Preferences(
     DateTimeOffset? NotificationMailConsentCarriedOverAt = null,
     bool CriterionAdMailConsentEnabled = false,
     DateTimeOffset? CriterionAdMailConsentAt = null,
-    DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null);
+    DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null,
+    bool GoodMatchReportMailEnabled = false,
+    DateTimeOffset? GoodMatchReportMailAt = null,
+    DateTimeOffset? GoodMatchReportMailWithdrawnAt = null);

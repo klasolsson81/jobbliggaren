@@ -78,7 +78,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(
                 userId, matched, NotifiableMatchGrade.Strong, [], new FixedClock(Now.AddHours(-3))).Value);
             db.UserJobAdMatches.Add(UserJobAdMatch.Create(
-                userId, twice, NotifiableMatchGrade.Good, [], new FixedClock(Now.AddHours(-3))).Value);
+                userId, twice, NotifiableMatchGrade.Top, [], new FixedClock(Now.AddHours(-3))).Value);
         });
         await FollowHitAsync(userId, followed);
         foreach (var ad in new[] { matched, followed, twice })
@@ -89,8 +89,8 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
         (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
 
         var mail = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem();
-        mail.Matches.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Matchad"]);
-        mail.Matches.Others.ShouldBe(new OtherMatchCounts(Good: 1, Top: 0, Limit: 1));
+        mail.Matches.ShouldNotBeNull().Strong.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Matchad"]);
+        mail.Matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1));
         mail.FollowedCompanies.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Följd"]);
         mail.CriterionAds.ShouldNotBeNull().Items.Select(item => item.JobTitle).ShouldBe(["Två bevakningar"]);
         mail.CriterionAds.Count.Total.ShouldBe(1);
@@ -103,7 +103,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
     {
         var (userId, email) = await SeekerAsync(Now.AddDays(-2));
         var watch = await WatchAsync(userId);
-        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerSection + 2; i++)
+        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerList + 2; i++)
             await HitAsync(watch, $"Roll {i}", Now.AddHours(-2).AddSeconds(i));
         int onThePage;
         using (var scope = fixture.Services.CreateScope())
@@ -124,7 +124,7 @@ public sealed class CriterionReportIntegrationTests(WorkerTestFixture fixture) :
 
         var section = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().CriterionAds.ShouldNotBeNull();
         section.Count.ShouldBe(new PeriodicReportCount(onThePage, ListNewCriterionAdsQueryHandler.MaxRows));
-        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerSection);
+        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerList);
     }
 
     // K8: withdrawn, or withdrawn and given again, between the read of the rows and the claim. A new consent covers

@@ -21,6 +21,7 @@ import {
   updateNotificationFeedMatches,
   updateNotificationMailConsent,
   updateCriterionAdMailConsent,
+  updateGoodMatchReportMail,
   updateTopMatchMail,
 } from "./me";
 
@@ -150,10 +151,22 @@ describe("updateNotificationConsent (ADR 0080 Vag 4 PR-6)", () => {
   });
 });
 
+// #1665: the version of the text a yes was given under goes with it, when the caller has one.
+it("updateNotificationMailConsent sends the text's version beside enabled", async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+  global.fetch = fetchMock;
+
+  await updateNotificationMailConsent({ enabled: true, textVersion: "2" });
+
+  const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+  expect(JSON.parse(init.body as string)).toEqual({ enabled: true, textVersion: "2" });
+});
+
 // #2413: the e-mail consent. ADR 0164 (#2107): the Toppmatch and summary switches. Each has its own route.
 describe.each([
   ["updateNotificationMailConsent", updateNotificationMailConsent, "/api/v1/me/notification-mail-consent"],
   ["updateCriterionAdMailConsent", updateCriterionAdMailConsent, "/api/v1/me/criterion-ad-mail-consent"],
+  ["updateGoodMatchReportMail", updateGoodMatchReportMail, "/api/v1/me/good-match-report-mail"],
   ["updateTopMatchMail", updateTopMatchMail, "/api/v1/me/top-match-mail"],
   ["updateMatchSummaryMail", updateMatchSummaryMail, "/api/v1/me/match-summary-mail"],
 ])("%s (ADR 0164, #2413)", (_name, update, path) => {

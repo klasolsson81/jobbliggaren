@@ -106,7 +106,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
     public async Task RunAsync_MoreAdsThanTheListHolds_CountsAndClaimsThemAll()
     {
         var ct = TestContext.Current.CancellationToken;
-        const int Ads = PeriodicReportEmail.MaxItemsPerSection + 2;
+        const int Ads = PeriodicReportEmail.MaxItemsPerList + 2;
         var userId = await SeedConsentingWeeklyFollowUserAsync(ct);
         var seeded = new List<(JobAdId JobAdId, CompanyWatchId WatchId)>();
         for (var i = 0; i < Ads; i++)
@@ -121,7 +121,7 @@ public sealed class FollowedCompanyReportIntegrationTests(WorkerTestFixture fixt
 
         var section = PeriodicReportRig.ReportsTo(sender, await EmailOfAsync(userId, ct)).ShouldHaveSingleItem()
             .FollowedCompanies.ShouldNotBeNull();
-        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerSection);
+        section.Items.Count.ShouldBe(PeriodicReportEmail.MaxItemsPerList);
         section.Count.Total.ShouldBe(Ads);
         foreach (var (jobAdId, watchId) in seeded)
             (await StatusOfAsync(userId, jobAdId, watchId, ct)).ShouldBe(FollowedCompanyAdHitStatus.Sent);

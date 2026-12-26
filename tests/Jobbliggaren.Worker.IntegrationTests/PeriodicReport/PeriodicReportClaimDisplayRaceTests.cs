@@ -46,7 +46,7 @@ public sealed class PeriodicReportClaimDisplayRaceTests(WorkerTestFixture fixtur
         await RunReportAsync(firstRun, Now, interleave);
 
         interleave.Fired.ShouldBe(1, "the scan's row must commit inside the report's run");
-        var first = MatchesMailedTo(firstRun, email);
+        var first = StrongMailedTo(firstRun, email);
         first.Items.Select(item => item.JobTitle).ShouldBe(["Tidig roll"], "a row the report did not claim must not be listed");
         first.Count.Total.ShouldBe(1);
         (await StatusAsync(userId, earlyAd)).ShouldBe(NotificationStatus.Sent);
@@ -56,7 +56,7 @@ public sealed class PeriodicReportClaimDisplayRaceTests(WorkerTestFixture fixtur
         var secondRun = Substitute.For<IEmailSender>();
         await RunReportAsync(secondRun, PeriodicReportRig.MondayNightAfter(Now), interceptor: null);
 
-        MatchesMailedTo(secondRun, email).Items.Select(item => item.JobTitle).ShouldBe(["Sen roll"]);
+        StrongMailedTo(secondRun, email).Items.Select(item => item.JobTitle).ShouldBe(["Sen roll"]);
         (await StatusAsync(userId, lateAd)).ShouldBe(NotificationStatus.Sent);
     }
 
@@ -71,8 +71,9 @@ public sealed class PeriodicReportClaimDisplayRaceTests(WorkerTestFixture fixtur
         await PeriodicReportRig.RunAsync(sp, db, sender, at, Ct);
     }
 
-    private static MatchReportContent MatchesMailedTo(IEmailSender sender, string email) =>
-        PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
+    private static MatchReportList StrongMailedTo(IEmailSender sender, string email) =>
+        PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem()
+            .Matches.ShouldNotBeNull().Strong.ShouldNotBeNull();
 
     private async Task<(Guid UserId, string Email)> SeedConsentingWeeklyUserAsync()
     {

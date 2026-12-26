@@ -12,7 +12,7 @@ namespace Jobbliggaren.Architecture.Tests;
 /// <summary>
 /// ADR 0161 D8 — <c>user_job_ad_matches</c> has no concurrency token, so a claim is an unconditional
 /// update, and a row is mailed once only because exactly one method claims each grade's rows: the
-/// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the periodic report for Strong rows under
+/// Toppmatch dispatcher under <c>BackgroundMatchingWorker</c>'s lock, and the periodic report for Strong and Good rows under
 /// <c>PeriodicReportWorker</c>'s (ADR 0211). <c>followed_company_ad_hits</c> and
 /// <c>company_watch_criterion_ad_hits</c> have no token either, and the report is their only claimer.
 /// An IL sweep of every production assembly for calls to <see cref="UserJobAdMatch.MarkQueued"/>,

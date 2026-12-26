@@ -370,7 +370,7 @@ public sealed class UserMailDeletionFenceTests(WorkerTestFixture fixture) : IAsy
         owner.UserId.Returns(scenario.Target.UserId);
         owner.IsAuthenticated.Returns(true);
         var clock = new FixedClock(Now);
-        var handled = (stop, scenario.Arm) switch
+        Result handled = (stop, scenario.Arm) switch
         {
             (MailStop.MailConsentWithdrawn, _) => await new UpdateNotificationMailConsentCommandHandler(db, owner, clock)
                 .Handle(new UpdateNotificationMailConsentCommand(Enabled: false), ct),

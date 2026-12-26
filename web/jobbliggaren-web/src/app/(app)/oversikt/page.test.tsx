@@ -71,6 +71,7 @@ function profile(hasStatedDesiredOccupation: boolean): ApiResult<JobSeekerProfil
       followedCompanyNotificationsEnabled: false,
       notificationMailConsentEnabled: true,
       criterionAdMailConsentEnabled: false,
+      goodMatchReportMailEnabled: false,
       topMatchMailEnabled: true,
       matchSummaryMailEnabled: true,
       juniorQuickLinkEnabled: true,

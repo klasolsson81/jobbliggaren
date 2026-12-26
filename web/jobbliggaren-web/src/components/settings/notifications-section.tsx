@@ -12,6 +12,7 @@ import {
   updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
+  updateGoodMatchReportMailAction,
   updateMatchSummaryMailAction,
   updateNotificationMailConsentAction,
   updateTopMatchMailAction,
@@ -39,6 +40,8 @@ interface NotificationsSectionProps {
   readonly matchConsent: boolean;
   readonly initialTopMatchEnabled: boolean;
   readonly initialSummaryEnabled: boolean;
+  /** Whether the report lists the good matches (row 23, #1665). The first yes to e-mail turns it on (ADR 0203). */
+  readonly initialGoodInReportEnabled: boolean;
   /** The saved followed-company mail consent (row 8; default off, Art. 6(1)(a)/7). */
   readonly initialFollowEnabled: boolean;
   /** The saved Branschbevakning mail consent (row 22, #1665; default off, Art. 6(1)(a)/7). */
@@ -59,6 +62,10 @@ interface NotificationsSectionProps {
  * While the e-mail consent is off, a consent of row 8 or 22 that is on is one line with a button that withdraws it, since
  * a withdrawal may not take granting another consent first (GDPR Art. 7(3)).
  *
+ * The good matches in the report are a choice under the summary's switch, shown with the group whether the summary is on
+ * or not. A yes to e-mail is sent with the version of the text it was given under, since that text decides whether the
+ * yes covers them (#1665).
+ *
  * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
  */
 export function NotificationsSection({
@@ -66,6 +73,7 @@ export function NotificationsSection({
   matchConsent,
   initialTopMatchEnabled,
   initialSummaryEnabled,
+  initialGoodInReportEnabled,
   initialFollowEnabled,
   initialCriterionEnabled,
   initialCadence,
@@ -78,6 +86,7 @@ export function NotificationsSection({
     matchesTitle: `${id}-matches`,
     topError: `${id}-top-error`,
     summaryError: `${id}-summary-error`,
+    goodError: `${id}-good-error`,
     followTitle: `${id}-follow`,
     followError: `${id}-follow-error`,
     followLine: `${id}-follow-line`,
@@ -92,6 +101,7 @@ export function NotificationsSection({
     mail: useTransition(),
     top: useTransition(),
     summary: useTransition(),
+    good: useTransition(),
     follow: useTransition(),
     criterion: useTransition(),
     cadence: useTransition(),
@@ -102,13 +112,15 @@ export function NotificationsSection({
   const mailUnit = useRef<HTMLDivElement>(null);
   const topUnit = useRef<HTMLDivElement>(null);
   const summaryUnit = useRef<HTMLDivElement>(null);
+  const goodUnit = useRef<HTMLDivElement>(null);
   const followUnit = useRef<HTMLDivElement>(null);
   const criterionUnit = useRef<HTMLDivElement>(null);
   const cadenceUnit = useRef<HTMLDivElement>(null);
 
   const mail = useControlWrite(
     initialMailConsentEnabled,
-    (enabled) => updateNotificationMailConsentAction({ enabled }),
+    (enabled) =>
+      updateNotificationMailConsentAction({ enabled, textVersion: t("notificationMailConsent.textVersion") }),
     true,
     saves.mail,
     mailUnit,
@@ -153,6 +165,14 @@ export function NotificationsSection({
     matchMailsShown,
     saves.summary,
     summaryUnit,
+    focus,
+  );
+  const good = useControlWrite(
+    initialGoodInReportEnabled,
+    (enabled) => updateGoodMatchReportMailAction({ enabled }),
+    matchMailsShown,
+    saves.good,
+    goodUnit,
     focus,
   );
   const cadenceShown = mail.value && ((matchConsent && summary.value) || follow.value || criterion.value);
@@ -201,6 +221,13 @@ export function NotificationsSection({
             errorId={ids.summaryError}
             label={t("backgroundMatch.summaryLabel")}
             description={t("backgroundMatch.summaryDescription")}
+          />
+          <SwitchUnit
+            write={good}
+            unitRef={goodUnit}
+            errorId={ids.goodError}
+            label={t("backgroundMatch.goodInReportLabel")}
+            description={t("backgroundMatch.goodInReportDescription")}
           />
           <p className="jp-settings-control__status">
             {t.rich("notices.matchOffWhere", {

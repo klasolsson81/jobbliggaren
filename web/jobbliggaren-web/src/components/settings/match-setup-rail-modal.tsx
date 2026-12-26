@@ -669,7 +669,7 @@ export function MatchSetupRailModal({
       const run = await runSave(plan, (write) =>
         write.control === "preferences"
           ? updateMatchPreferencesAction(preferences)
-          : sendNoticeWrite(write),
+          : sendNoticeWrite(write, tSettings("notificationMailConsent.textVersion")),
       );
       setLedger((prev) => settle(prev, run));
       // A page from a previous build: the document is being replaced (ADR 0148 D8), so no alert.
@@ -1518,13 +1518,16 @@ function BusyLabel({
   );
 }
 
-/** Each notice write goes through its own existing server action: one PUT per control (ADR 0164 D5). */
-function sendNoticeWrite(write: NoticeWrite): Promise<ActionResult> {
+/**
+ * Each notice write goes through its own existing server action: one PUT per control (ADR 0164 D5). The e-mail consent
+ * carries the version of the text the guide showed (#1665).
+ */
+function sendNoticeWrite(write: NoticeWrite, mailConsentTextVersion: string): Promise<ActionResult> {
   switch (write.control) {
     case "matchConsent":
       return updateNotificationConsentAction({ enabled: write.value });
     case "mailConsent":
-      return updateNotificationMailConsentAction({ enabled: write.value });
+      return updateNotificationMailConsentAction({ enabled: write.value, textVersion: mailConsentTextVersion });
     case "topMatchMail":
       return updateTopMatchMailAction({ enabled: write.value });
     case "summaryMail":

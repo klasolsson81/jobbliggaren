@@ -703,3 +703,17 @@ and are pinned in `legally-bound-copy.test.ts`.
   - Row 22, `settings.criterionAdMailConsent.mailOffLine`: sv "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan e-postnotiser är av.", en "You have said yes to emails about new ads from your industry watches. They are not sent while email notifications are off."
     The button's name, `.withdrawLabel`: sv "Stäng av mejl om branschbevakningar", en "Turn off emails about industry watches".
   - The button on both, `settings.notices.withdraw`: sv "Stäng av", en "Turn off".
+
+## Amendment 2026-12-26 — #1665: row 23, and rows 21 and 14 with the Good matches
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26. The strings were signed by `security-auditor` on 2026-12-26 and are pinned in `legally-bound-copy.test.ts`.
+
+- **Row 23 (new), the Good matches in the report.** `settings.backgroundMatch.goodInReportLabel`: sv "Bra matchningar i rapporten", en "Good matches in the report".
+  `settings.backgroundMatch.goodInReportDescription`: sv "Nya bra matchningar i rapporten, med annonsens titel och arbetsgivarens namn. Slår du på det samtycker du till att vi mejlar dem till dig, och du får bara matchningar som vi sparar därefter. Du kan stänga av det när som helst.", en "New good matches in the report, with the ad's title and the employer's name. Turning this on means you consent to us emailing them to you, and you only get matches that we save after that. You can turn this off at any time."
+  Its elements: what is mailed and in which mail, that turning it on is a consent, that only matches stored after it are, and how it is turned off. It stands on `/mina-sidor/notiser` alone, directly under
+  "Matchningar i rapporten", whenever that switch does, and no other switch disables it.
+- **Row 21, `settings.notificationMailConsent.toggleDescription`:** sv "Slår du på det samtycker du till att vi mejlar dig toppmatchningar direkt och starka och bra matchningar i en rapport, som också visar hur många bra matchningar och toppmatchningar du har fått, när bevakningen av nya annonser är på. Det gäller också nya annonser från företag du följer och från dina branschbevakningar om du har valt det. Vilka mejl du får väljer du själv. Du kan stänga av det när som helst.", en "Turning this on means you consent to us emailing you top matches right away and strong and good matches in a report, which also shows how many good matches and top matches you have had, while the watch for new job ads is on. It also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time." This replaces the string of Amendment 2026-12-24 (b).
+  It says that the report lists Good matches, so a first yes under it turns row 23 on (ADR 0203, Amendment 2026-12-26).
+  **The text has a version**, `settings.notificationMailConsent.textVersion`, today "2", which both the page and the welcome guide send with the consent. A new string needs a new version and a look at what the server lets it cover:
+  `MailConsentTextVersionTests` turns red when the string changes without it.
+- **Row 14, the report's paragraph:** `{lista}` names "”Bra matchningar i rapporten”" directly after "”Matchningar i rapporten”", only in a mail that lists Good matches.

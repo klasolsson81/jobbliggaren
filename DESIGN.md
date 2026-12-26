@@ -346,7 +346,7 @@ copyn ligger i `EmailTemplates.cs` bredvid textdelen den speglar. Ingen annan yt
    **28px/700/1.2** med `tabular-nums` och letter-spacing 0.08em i ink-värdet, i ett eget stycke: koden
    är mejlets ärende och väger därför avsiktligt tyngre än rubriken, och den är ingen brödtext, så §4:s
    förbud mot letter-spacing i brödtext når den inte (Klas-direktiv 2026-09-24, #1825). Ett mejl med flera
-   delar har en avsnittsrubrik per del, ett `<h2>` i **18px/700/1.35** i rubrikens värde, med 32px luft över från och med den andra (#1665). Sidfotens rad
+   delar har en avsnittsrubrik per del, och matchningsdelen en per matchningsgrad, ett `<h2>` i **18px/700/1.35** i rubrikens värde, med 32px luft över från och med den andra (#1665). Sidfotens rad
    under ordmärket är taglinen "Den svenska jobbansökningshanteraren" (§11) i sidfotens 14px och
    ink-värdet, inte §11:s 12px/500/`--jp-ink-2`, och den ersätter prisraden (Klas-direktiv 2026-09-24,
    #1825).

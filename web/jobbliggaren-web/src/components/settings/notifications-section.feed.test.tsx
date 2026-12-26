@@ -8,13 +8,14 @@ import userEvent from "@testing-library/user-event";
 // the e-mail consent and the matching consent are both on. Otherwise the only words about matching on the page are
 // the e-mail consent's own bound text (security V45, design Major 6).
 
-const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, cadenceMock } = vi.hoisted(() => ({
+const { mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, cadenceMock } = vi.hoisted(() => ({
   mailMock: vi.fn(),
   consentMock: vi.fn(),
   topMock: vi.fn(),
   summaryMock: vi.fn(),
   followConsentMock: vi.fn(),
   criterionConsentMock: vi.fn(),
+  goodMock: vi.fn(),
   cadenceMock: vi.fn(),
 }));
 vi.mock("@/lib/actions/me", () => ({
@@ -22,6 +23,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateNotificationConsentAction: consentMock,
   updateTopMatchMailAction: topMock,
   updateMatchSummaryMailAction: summaryMock,
+  updateGoodMatchReportMailAction: goodMock,
   updateFollowedCompanyNotificationConsentAction: followConsentMock,
   updateCriterionAdMailConsentAction: criterionConsentMock,
   updateDigestCadenceAction: cadenceMock,
@@ -52,6 +54,7 @@ function renderSection({ mail = true, match = false }: { mail?: boolean; match?:
       matchConsent={match}
       initialTopMatchEnabled
       initialSummaryEnabled
+      initialGoodInReportEnabled={false}
       initialFollowEnabled
       initialCriterionEnabled
       initialCadence="Weekly"
@@ -60,7 +63,7 @@ function renderSection({ mail = true, match = false }: { mail?: boolean; match?:
 }
 
 beforeEach(() => {
-  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, cadenceMock]) {
+  for (const mock of [mailMock, consentMock, topMock, summaryMock, followConsentMock, criterionConsentMock, goodMock, cadenceMock]) {
     mock.mockReset();
     mock.mockResolvedValue({ success: true });
   }
@@ -102,7 +105,9 @@ describe("NotificationsSection — what the page says about matching", () => {
     expect(group).toContainElement(line);
     expect(within(group).getByRole("link", { name: "Matchning" })).toHaveAttribute("href", "/mina-sidor");
     expect(within(group).queryByRole("button")).not.toBeInTheDocument();
-    expect(group).not.toHaveTextContent(/samtyck/i);
+    // The good matches' switch is the group's one consent text (#1665); nothing here speaks of matching's own.
+    expect(within(group).getAllByText(/samtyck/i)).toHaveLength(1);
+    expect(within(group).getByRole("switch", { name: "Bra matchningar i rapporten" })).toHaveAccessibleDescription(/samtyck/i);
   });
 
   it("turning e-mail off takes the whole group away, line included, and writes nothing of matching", async () => {
@@ -111,7 +116,7 @@ describe("NotificationsSection — what the page says about matching", () => {
 
     await user.click(screen.getByRole("switch", { name: MAIL }));
 
-    await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false }));
+    await waitFor(() => expect(mailMock).toHaveBeenCalledWith({ enabled: false, textVersion: "2" }));
     expect(screen.queryByRole("region", { name: "Matchningar" })).not.toBeInTheDocument();
     expect(maybeWhereLine()).not.toBeInTheDocument();
     expect(consentMock).not.toHaveBeenCalled();

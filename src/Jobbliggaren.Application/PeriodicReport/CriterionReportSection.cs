@@ -95,7 +95,7 @@ internal sealed class CriterionReportSection(IAppDbContext db)
     /// in the mail may be missing from it. Asked only when the mail does not list every row itself.
     /// </summary>
     private async Task<bool> APageIsCrowdedAsync(Guid userId, List<CriterionReportRow> rows, CancellationToken ct) =>
-        rows.Count > PeriodicReportEmail.MaxItemsPerSection
+        rows.Count > PeriodicReportEmail.MaxItemsPerList
         && await NewCriterionAdSet.NewHits(db, userId)
             .GroupBy(hit => hit.CompanyWatchCriterionId)
             .Where(watch => watch.Count() > ListNewCriterionAdsQueryHandler.MaxRows)
@@ -137,7 +137,7 @@ internal sealed class CriterionReportRows(
             return null;
 
         return new CriterionReportContent(
-            [.. ads.Take(PeriodicReportEmail.MaxItemsPerSection).Select(row => new PeriodicReportAdItem(row.Title, row.Company))],
+            [.. ads.Take(PeriodicReportEmail.MaxItemsPerList).Select(row => new PeriodicReportAdItem(row.Title, row.Company))],
             PeriodicReportCount.Of(ads.Count, ListNewCriterionAdsQueryHandler.MaxRows, aPageIsCrowded));
     }
 

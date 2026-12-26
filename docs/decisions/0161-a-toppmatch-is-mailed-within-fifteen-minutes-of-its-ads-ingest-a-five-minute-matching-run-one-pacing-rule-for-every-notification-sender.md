@@ -374,4 +374,5 @@ Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct
 
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md) D2. `MailPacingRule.PeriodicReport` is a gap of 20 hours and 5 mails a run. The rule has the shape D4 gave it, and the last mail is
 read from the report's own rows: the newest `SentAt` of the recipient's Strong matches and follow hits. Top rows are the
-Toppmatch mail's and do not count. The digest named in D4 and D8 is this report, and it is the only claimer of Strong rows.
+Toppmatch mail's and do not count. The digest named in D4 and D8 is this report, and it is the only claimer of Strong rows, and
+since ADR 0211's Amendment 2026-12-26 of Good rows, whose `SentAt` counts in the same way.

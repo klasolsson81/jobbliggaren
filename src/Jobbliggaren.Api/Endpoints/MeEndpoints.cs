@@ -9,6 +9,7 @@ using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateCriterionAdMailConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNotificationConsent;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateGoodMatchReportMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMyProfile;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
@@ -107,8 +108,8 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // #2413 — the e-mail consent: whether any notification mail may be sent. PUT = idempotent set of
-        // {enabled}; the aggregate owns the consent stamping and writes this consent's own keys only. READ via
-        // GET /profile. ConsentWritePolicy.
+        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under the text version that names Good
+        // matches in the report turns those on too (#1665). READ via GET /profile. ConsentWritePolicy.
         group.MapPut("/notification-mail-consent", async (
             UpdateNotificationMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -124,6 +125,18 @@ public static class MeEndpoints
         // GET /profile. ConsentWritePolicy.
         group.MapPut("/criterion-ad-mail-consent", async (
             UpdateCriterionAdMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
+
+        // #1665 — whether the report lists the user's new Good matches. PUT = idempotent set of {enabled}; the aggregate
+        // stamps every new "on" anew and writes this choice's own keys only. READ via GET /profile. ConsentWritePolicy.
+        group.MapPut("/good-match-report-mail", async (
+            UpdateGoodMatchReportMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(command, ct);
             return result.IsSuccess

@@ -21,7 +21,8 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
         {
             "PeriodicReport",
             [
-                "backgroundMatch.summaryLabel", "followedCompanyNotifications.toggleLabel",
+                "backgroundMatch.summaryLabel", "backgroundMatch.goodInReportLabel",
+                "followedCompanyNotifications.toggleLabel",
                 "criterionAdMailConsent.toggleLabel",
             ]
         },
@@ -64,7 +65,10 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
             BaseUrl,
             new PeriodicReportEmail(
                 new MatchReportContent(
-                    [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
+                    new MatchReportList(
+                        [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 10)),
+                    new MatchReportList(
+                        [new PeriodicReportAdItem("Systemutvecklare", "Delta AB")], new PeriodicReportCount(1, 10))),
                 new FollowedCompanyReportContent(
                     [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
                     new PeriodicReportCount(1, 100),

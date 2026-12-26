@@ -116,6 +116,10 @@ export function WithdrawUnit({
 /**
  * One control's value and its write: set optimistically, sent alone, reverted when refused. The
  * control is locked only while its own write is pending.
+ *
+ * Each saved write renders the page again. `initial` changes only when the stored value has, so a value another
+ * control's write changed (#1665: a first yes to e-mail turns the good matches on) is shown without a reload. A write
+ * refused after such a change goes back to what is stored now, not to what stood at the click.
  */
 export function useControlWrite<T>(
   initial: T,
@@ -125,14 +129,17 @@ export function useControlWrite<T>(
   unit: UnitRef,
   focus: FocusKeeper,
 ): ControlWrite<T> {
-  const [value, setValue] = useState(initial);
+  const [{ value, stored }, setState] = useState({ value: initial, stored: initial });
+  if (stored !== initial) {
+    setState({ value: initial, stored: initial });
+  }
   const { outcome, clear, land } = useShownOutcome(shown);
 
   function change(next: T) {
     const previous = value;
     focus.started(unit);
     clear();
-    setValue(next);
+    setState((current) => ({ ...current, value: next }));
     startSave(async () => {
       const result = await send(next);
       if (result.success) {
@@ -140,7 +147,7 @@ export function useControlWrite<T>(
         return;
       }
       focus.reverted(unit);
-      setValue(previous);
+      setState((current) => ({ ...current, value: current.stored === stored ? previous : current.stored }));
       land({ ok: false, error: result.error });
     });
   }

@@ -2537,6 +2537,12 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
 
                             b1.Property<bool>("FollowedCompanyNotificationsEnabled");
 
+                            b1.Property<DateTimeOffset?>("GoodMatchReportMailAt");
+
+                            b1.Property<bool>("GoodMatchReportMailEnabled");
+
+                            b1.Property<DateTimeOffset?>("GoodMatchReportMailWithdrawnAt");
+
                             b1.Property<DateTimeOffset?>("JuniorQuickLinkOffAt");
 
                             b1.Property<string>("Language")

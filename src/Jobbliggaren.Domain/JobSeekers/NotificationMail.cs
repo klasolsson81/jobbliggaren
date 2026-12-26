@@ -49,10 +49,22 @@ public static class NotificationMail
         NotificationConsent.BackgroundMatch,
         new Specification<JobSeeker>(seeker => seeker.Preferences.TopMatchMailOffAt == null));
 
-    /// <summary>The summary of Strong matches: the background-match consent and the summary switched on.</summary>
+    /// <summary>The report's match section: the background-match consent and the summary switched on.</summary>
     public static NotificationMailGate MatchSummary { get; } = new(
         NotificationConsent.BackgroundMatch,
         new Specification<JobSeeker>(seeker => seeker.Preferences.MatchSummaryMailOffAt == null));
+
+    /// <summary>
+    /// The Good matches of that section (#1665): everything <see cref="MatchSummary"/> requires, and the user's own choice
+    /// to have them listed. It admits the recipient, not the matches: only one stored after
+    /// <see cref="Preferences.GoodMatchReportMailAt"/> may be listed.
+    /// </summary>
+    public static NotificationMailGate GoodMatchReport { get; } = new(
+        NotificationConsent.BackgroundMatch,
+        new Specification<JobSeeker>(seeker =>
+            seeker.Preferences.MatchSummaryMailOffAt == null
+            && seeker.Preferences.GoodMatchReportMailEnabled
+            && seeker.Preferences.GoodMatchReportMailWithdrawnAt == null));
 
     /// <summary>The mail about companies the user follows: its own consent, and no mail-type pause.</summary>
     public static NotificationMailGate FollowedCompany { get; } = new(NotificationConsent.FollowedCompany, null);

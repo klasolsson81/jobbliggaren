@@ -18,7 +18,8 @@
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",
-    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and strong matches in a report, which also shows how many good matches and top matches you have had, while the watch for new job ads is on. It also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time.",
+    "toggleDescription": "Turning this on means you consent to us emailing you top matches right away and strong and good matches in a report, which also shows how many good matches and top matches you have had, while the watch for new job ads is on. It also covers new ads from companies you follow and from your industry watches if you have chosen that. You choose which emails you get. You can turn this off at any time.",
+    "textVersion": "2",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",
@@ -33,6 +34,8 @@
     "topMatchDescription": "Right away when a new job ad arrives.",
     "summaryLabel": "Matches in the report",
     "summaryDescription": "New strong matches gathered in the report.",
+    "goodInReportLabel": "Good matches in the report",
+    "goodInReportDescription": "New good matches in the report, with the ad's title and the employer's name. Turning this on means you consent to us emailing them to you, and you only get matches that we save after that. You can turn this off at any time.",
     "cadenceLabel": "How often",
     "cadenceDaily": "Daily",
     "cadenceWeekly": "Weekly",

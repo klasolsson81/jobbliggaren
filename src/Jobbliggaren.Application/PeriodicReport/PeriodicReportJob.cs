@@ -18,13 +18,14 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// <para>
 /// <b>Never twice for the same rows:</b> per recipient the rows are read, claimed (<c>Pending → Queued</c>) in one
 /// save, mailed once and marked <c>Sent</c> in one save. A row whose send did not complete stays Queued and is never
-/// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong rows, of follow
-/// hits and of Branschbevakning hits, and it must run under its worker's lock: no table has a concurrency token.
+/// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong and Good rows, of
+/// follow hits and of Branschbevakning hits, and it must run under its worker's lock: no table has a concurrency token.
 /// </para>
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
 /// claim, and once more directly before the mail is handed over. A section whose gate has closed is left out and the
-/// others still go. The mail shares an envelope and a save between the purposes, never a consent.
+/// others still go. The Good matches have a gate of their own within the match section, read the same three times. The
+/// mail shares an envelope and a save between the purposes, never a consent.
 /// </para>
 /// </summary>
 public sealed partial class PeriodicReportJob(
@@ -223,7 +224,7 @@ public sealed partial class PeriodicReportJob(
 
         sections.MarkSent(clock);
         await SaveSentAsync(ct);
-        LogSent(logger, userId, content.Matches?.Count.Total ?? 0, content.FollowedCompanies?.Count.Total ?? 0,
+        LogSent(logger, userId, content.Matches?.Total ?? 0, content.FollowedCompanies?.Count.Total ?? 0,
             content.CriterionAds?.Count.Total ?? 0);
         return Outcome.Sent;
     }
@@ -256,6 +257,7 @@ public sealed partial class PeriodicReportJob(
     private async Task<Gates> ReadGatesAsync(Guid userId, CancellationToken ct)
     {
         var matches = NotificationMail.MatchSummary.Apply(db.JobSeekers);
+        var goodMatches = NotificationMail.GoodMatchReport.Apply(db.JobSeekers);
         var followed = NotificationMail.FollowedCompany.Apply(db.JobSeekers);
         var criteria = NotificationMail.CriterionAds.Apply(db.JobSeekers);
         var read = await db.JobSeekers
@@ -263,6 +265,8 @@ public sealed partial class PeriodicReportJob(
             .Select(js => new
             {
                 Matches = matches.Any(open => open.UserId == js.UserId),
+                GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
+                js.Preferences.GoodMatchReportMailAt,
                 Followed = followed.Any(open => open.UserId == js.UserId),
                 Criteria = criteria.Any(open => open.UserId == js.UserId),
                 js.Preferences.CriterionAdMailConsentAt,
@@ -270,7 +274,11 @@ public sealed partial class PeriodicReportJob(
             .FirstOrDefaultAsync(ct);
         return read is null
             ? default
-            : new Gates(read.Matches, read.Followed, read.Criteria ? read.CriterionAdMailConsentAt : null);
+            : new Gates(
+                read.Matches,
+                read.GoodMatches ? read.GoodMatchReportMailAt : null,
+                read.Followed,
+                read.Criteria ? read.CriterionAdMailConsentAt : null);
     }
 
     private static DateTimeOffset? Latest(params ReadOnlySpan<DateTimeOffset?> times)
@@ -293,8 +301,12 @@ public sealed partial class PeriodicReportJob(
         RunFull,
     }
 
-    /// <summary><paramref name="CriteriaSince"/> is when the open Branschbevakning consent was given, or null when that gate is closed.</summary>
-    private readonly record struct Gates(bool Matches, bool Followed, DateTimeOffset? CriteriaSince);
+    /// <summary>
+    /// <paramref name="GoodSince"/> is when the open choice of Good matches was made and <paramref name="CriteriaSince"/>
+    /// when the open Branschbevakning consent was given. Each is null when its gate is closed.
+    /// </summary>
+    private readonly record struct Gates(
+        bool Matches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
 
     private sealed record Recipient(
         Guid UserId, bool HasMatches, bool HasFollowed, bool HasCriteria, DateTimeOffset? LastReportAt);
@@ -309,7 +321,7 @@ public sealed partial class PeriodicReportJob(
         public bool IsEmpty => Matches is null && Followed is null && Criteria is null;
 
         public Sections Admitted(Gates gates) => new(
-            gates.Matches ? Matches : null,
+            gates.Matches ? Matches?.Admitted(gates.GoodSince) : null,
             gates.Followed ? Followed : null,
             gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
 

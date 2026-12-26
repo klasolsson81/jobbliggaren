@@ -104,6 +104,8 @@ export type Harness = {
   readonly seenReceipts: { route: string; body: Record<string, unknown> }[];
   /** #2107 — the notification settings the profile reports; each settings PUT writes its own value. */
   notificationSettings: NotificationSettings;
+  /** #1665 — whether the user has turned the good matches in the report off themself. */
+  goodMatchesTurnedOff: boolean;
   /** #2402 — what reaches the bell; the feed answers it as `settings`, and each of the bell's PUTs writes its own value. */
   bellSettings: BellSettings;
   /** #2402 — the bodies "Rensa alla" sent, one per source, in order. */
@@ -286,6 +288,7 @@ export type NotificationSettings = {
   backgroundMatchNotificationsEnabled: boolean;
   topMatchMailEnabled: boolean;
   matchSummaryMailEnabled: boolean;
+  goodMatchReportMailEnabled: boolean;
   followedCompanyNotificationsEnabled: boolean;
   criterionAdMailConsentEnabled: boolean;
   digestCadence: "Daily" | "Weekly";
@@ -297,6 +300,7 @@ export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
   backgroundMatchNotificationsEnabled: false,
   topMatchMailEnabled: true,
   matchSummaryMailEnabled: true,
+  goodMatchReportMailEnabled: false,
   followedCompanyNotificationsEnabled: false,
   criterionAdMailConsentEnabled: false,
   digestCadence: "Weekly",
@@ -307,6 +311,7 @@ const SETTINGS_WRITES: Record<string, keyof NotificationSettings> = {
   "PUT /api/v1/me/background-match-notification-consent": "backgroundMatchNotificationsEnabled",
   "PUT /api/v1/me/top-match-mail": "topMatchMailEnabled",
   "PUT /api/v1/me/match-summary-mail": "matchSummaryMailEnabled",
+  "PUT /api/v1/me/good-match-report-mail": "goodMatchReportMailEnabled",
   "PUT /api/v1/me/followed-company-notification-consent": "followedCompanyNotificationsEnabled",
   "PUT /api/v1/me/criterion-ad-mail-consent": "criterionAdMailConsentEnabled",
   "PUT /api/v1/me/digest-cadence": "digestCadence",
@@ -458,6 +463,7 @@ export async function startHarness(informationFlows = false, applicationCopies =
     notificationFeed: QUIET_NOTIFICATION_FEED,
     seenReceipts,
     notificationSettings: { ...DEFAULT_NOTIFICATION_SETTINGS },
+    goodMatchesTurnedOff: false,
     bellSettings: { ...DEFAULT_BELL_SETTINGS },
     clearReceipts,
     refuseNextClear: null,
@@ -517,6 +523,7 @@ export async function startHarness(informationFlows = false, applicationCopies =
       harness.readMarkDelayMs = 0;
       harness.refuseNextReadMark = false;
       harness.notificationSettings = { ...DEFAULT_NOTIFICATION_SETTINGS };
+      harness.goodMatchesTurnedOff = false;
       harness.bellSettings = { ...DEFAULT_BELL_SETTINGS };
       clearReceipts.length = 0;
       harness.refuseNextClear = null;
@@ -732,6 +739,11 @@ export async function startHarness(informationFlows = false, applicationCopies =
         return json(500, { title: "Internal Server Error", status: 500 });
       }
       const value = setting === "digestCadence" ? body.cadence : body.enabled;
+      // #1665, as the API does it: a yes from "off" under the text that names the good matches turns them on.
+      if (setting === "notificationMailConsentEnabled" && !harness.notificationSettings[setting] && value === true
+        && body.textVersion === "2" && !harness.goodMatchesTurnedOff)
+        harness.notificationSettings = { ...harness.notificationSettings, goodMatchReportMailEnabled: true };
+      if (setting === "goodMatchReportMailEnabled") harness.goodMatchesTurnedOff = value !== true;
       harness.notificationSettings = { ...harness.notificationSettings, [setting]: value };
       return json(204);
     }

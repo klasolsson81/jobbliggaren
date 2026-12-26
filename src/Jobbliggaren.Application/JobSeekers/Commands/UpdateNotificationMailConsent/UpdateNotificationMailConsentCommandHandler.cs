@@ -13,24 +13,28 @@ public sealed class UpdateNotificationMailConsentCommandHandler(
     IAppDbContext db,
     ICurrentUser currentUser,
     IDateTimeProvider clock)
-    : ICommandHandler<UpdateNotificationMailConsentCommand, Result<Guid>>
+    : ICommandHandler<UpdateNotificationMailConsentCommand, Result<NotificationMailConsentOutcome>>
 {
-    public async ValueTask<Result<Guid>> Handle(
+    public async ValueTask<Result<NotificationMailConsentOutcome>> Handle(
         UpdateNotificationMailConsentCommand command, CancellationToken cancellationToken)
     {
         if (!currentUser.UserId.HasValue)
-            return Result.Failure<Guid>(
+            return Result.Failure<NotificationMailConsentOutcome>(
                 DomainError.Validation("JobSeeker.Unauthorized", "Användaren är inte autentiserad."));
 
         var jobSeeker = await db.JobSeekers
             .FirstOrDefaultAsync(js => js.UserId == currentUser.UserId.Value, cancellationToken);
 
         if (jobSeeker is null)
-            return Result.Failure<Guid>(
+            return Result.Failure<NotificationMailConsentOutcome>(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
-        jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
+        var goodMatchesTurnedOn = false;
+        if (command.Enabled && command.TextCoversGoodMatches)
+            goodMatchesTurnedOn = jobSeeker.GrantNotificationMailConsentCoveringGoodMatches(clock);
+        else
+            jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
 
-        return Result.Success(jobSeeker.Id.Value);
+        return Result.Success(new NotificationMailConsentOutcome(jobSeeker.Id.Value, goodMatchesTurnedOn));
     }
 }

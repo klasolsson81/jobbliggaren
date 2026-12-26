@@ -41,6 +41,7 @@ const MAIL = "Få e-postnotiser";
 const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Matchningar i rapporten";
+const GOOD = "Bra matchningar i rapporten";
 const FOLLOW = "Nya annonser via e-post";
 const CRITERION = "Branschbevakningar via e-post";
 
@@ -49,6 +50,7 @@ interface Saved {
   match?: boolean;
   top?: boolean;
   summary?: boolean;
+  good?: boolean;
   follow?: boolean;
   criterion?: boolean;
 }
@@ -58,6 +60,7 @@ function profile({
   match = false,
   top = true,
   summary = true,
+  good = false,
   follow = false,
   criterion = false,
 }: Saved = {}): JobSeekerProfileDto {
@@ -71,6 +74,7 @@ function profile({
     criterionAdMailConsentEnabled: criterion,
     topMatchMailEnabled: top,
     matchSummaryMailEnabled: summary,
+    goodMatchReportMailEnabled: good,
     juniorQuickLinkEnabled: true,
     createdAt: "2026-05-01T08:00:00Z",
     hasStatedDesiredOccupation: false,
@@ -123,6 +127,15 @@ describe("MinaSidorNotiserPage (/mina-sidor/notiser)", () => {
     await renderPage();
 
     expect(screen.getByRole("switch", { name: FOLLOW })).toHaveAttribute("aria-checked", String(follow));
+  });
+
+  // #1665: read from its own field, never from the summary beside it.
+  it.each([true, false])("shows the saved choice of good matches (%s) on its own switch", async (good) => {
+    getMyProfile.mockResolvedValue({ kind: "ok", data: profile({ mail: true, match: true, summary: !good, good }) });
+    await renderPage();
+
+    expect(screen.getByRole("switch", { name: GOOD })).toHaveAttribute("aria-checked", String(good));
+    expect(screen.getByRole("switch", { name: SUMMARY })).toHaveAttribute("aria-checked", String(!good));
   });
 
   // #1665: read from its own field, never from the followed-company consent beside it.

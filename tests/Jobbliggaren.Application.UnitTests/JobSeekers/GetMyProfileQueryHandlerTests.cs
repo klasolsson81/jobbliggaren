@@ -254,6 +254,29 @@ public class GetMyProfileQueryHandlerTests
         result.FollowedCompanyNotificationsEnabled.ShouldBeFalse();
     }
 
+    // #1665 — the choice of Good matches projects its own flag, whatever the switches around it say.
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Handle_ProjectsTheGoodMatchReportMailsOwnFlag(bool chosen, bool summaryMail)
+    {
+        var userId = Guid.NewGuid();
+        var db = TestAppDbContextFactory.Create();
+        var clock = FakeDateTimeProvider.Default;
+        var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
+        seeker.SetMatchSummaryMail(summaryMail, clock);
+        seeker.UpdateGoodMatchReportMail(chosen, clock);
+        db.JobSeekers.Add(seeker);
+        await db.SaveChangesAsync(CancellationToken.None);
+
+        var result = await HandlerFor(db, userId).Handle(new GetMyProfileQuery(), CancellationToken.None);
+
+        result.ShouldNotBeNull();
+        result.GoodMatchReportMailEnabled.ShouldBe(chosen);
+        result.MatchSummaryMailEnabled.ShouldBe(summaryMail);
+    }
+
     private static GetMyProfileQueryHandler HandlerFor(IAppDbContext db, Guid userId)
     {
         var currentUser = Substitute.For<ICurrentUser>();

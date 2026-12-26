@@ -15,6 +15,7 @@ const {
   topMatchApiMock,
   summaryApiMock,
   revalidatePathMock,
+  goodApiMock,
 } = vi.hoisted(() => ({
   consentApiMock: vi.fn(),
   followConsentApiMock: vi.fn(),
@@ -23,6 +24,7 @@ const {
   mailApiMock: vi.fn(),
   topMatchApiMock: vi.fn(),
   summaryApiMock: vi.fn(),
+  goodApiMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }));
 
@@ -47,12 +49,14 @@ vi.mock("@/lib/api/me", () => ({
   updateNotificationMailConsent: mailApiMock,
   updateTopMatchMail: topMatchApiMock,
   updateMatchSummaryMail: summaryApiMock,
+  updateGoodMatchReportMail: goodApiMock,
 }));
 
 import {
   updateCriterionAdMailConsentAction,
   updateDigestCadenceAction,
   updateFollowedCompanyNotificationConsentAction,
+  updateGoodMatchReportMailAction,
   updateMatchSummaryMailAction,
   updateNotificationConsentAction,
   updateNotificationMailConsentAction,
@@ -72,6 +76,7 @@ const ALL_APIS = [
   mailApiMock,
   topMatchApiMock,
   summaryApiMock,
+  goodApiMock,
 ];
 
 beforeEach(() => {
@@ -99,6 +104,7 @@ describe.each([
   ],
   ["updateTopMatchMailAction", updateTopMatchMailAction, topMatchApiMock, "settings.backgroundMatch"],
   ["updateMatchSummaryMailAction", updateMatchSummaryMailAction, summaryApiMock, "settings.backgroundMatch"],
+  ["updateGoodMatchReportMailAction", updateGoodMatchReportMailAction, goodApiMock, "settings.backgroundMatch"],
 ])("%s", (_name, action, api, copy) => {
   it.each([true, false])(
     "forwards exactly {enabled: %s} through its own write alone and revalidates the page",
@@ -136,6 +142,22 @@ describe.each([
 
     expect(await action({ enabled: false })).toEqual({ success: false, error: `${copy}.errors.${key}` });
     expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+});
+
+// #1665: the backend decides from the version whether a yes covers the good matches, so the action sends what the page
+// showed and never fills one in.
+describe("updateNotificationMailConsentAction — the text's version", () => {
+  it("forwards the version the caller showed", async () => {
+    expect(await updateNotificationMailConsentAction({ enabled: true, textVersion: "2" })).toEqual({ success: true });
+
+    expect(mailApiMock.mock.calls).toStrictEqual([[{ enabled: true, textVersion: "2" }]]);
+  });
+
+  it("adds none when the caller sent none, as a page from before the text does", async () => {
+    await updateNotificationMailConsentAction({ enabled: true });
+
+    expect(mailApiMock.mock.calls).toStrictEqual([[{ enabled: true }]]);
   });
 });
 

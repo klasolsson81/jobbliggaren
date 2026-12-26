@@ -16,10 +16,15 @@ public class EmailTemplatesPeriodicReportTests
     private static readonly FollowedCompanyFilterSummary BothFilters = new(OnlyMatchedActive: true, LocationFilterActive: true);
 
     private static List<PeriodicReportAdItem> Items(string prefix, int count) =>
-        [.. Enumerable.Range(1, Math.Min(count, PeriodicReportEmail.MaxItemsPerSection))
+        [.. Enumerable.Range(1, Math.Min(count, PeriodicReportEmail.MaxItemsPerList))
             .Select(i => new PeriodicReportAdItem($"{prefix} {i}", $"{prefix}bolag {i}"))];
 
-    private static MatchReportContent Matches(int count) => new(Items("Match", count), new PeriodicReportCount(count, 50));
+    private static MatchReportList List(string prefix, int count) =>
+        new(Items(prefix, count), new PeriodicReportCount(count, 50));
+
+    private static MatchReportContent Matches(int strong) => new(List("Match", strong), Good: null);
+
+    private static MatchReportContent GoodOnly(int good) => new(Strong: null, List("Bra", good));
 
     private static FollowedCompanyReportContent Followed(int count, FollowedCompanyFilterSummary? filters = null) =>
         new(Items("Följd", count), new PeriodicReportCount(count, 100), filters);
@@ -146,15 +151,77 @@ public class EmailTemplatesPeriodicReportTests
         mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
     }
 
-    // #1665 (ADR 0211 D5): Good and Top are numbers beside the Strong matches, never a list.
+    // #1665 (ADR 0211, Amendment 2026-12-26): Good matches are listed like the Strong ones, under a heading of their own.
+    [Fact]
+    public void PeriodicReport_GoodMatchesOnly_AreListedUnderTheirOwnCount_WithNoWordOfTheOtherGrades()
+    {
+        var mail = Render(GoodOnly(7), followed: null);
+
+        foreach (var part in Parts(mail))
+        {
+            string[] inOrder = ["7 nya bra matchningar", "Bra 1, Brabolag 1", "Bra 7, Brabolag 7", $"{BaseUrl}/matchningar"];
+            var positions = inOrder.Select(text => part.LastIndexOf(text, StringComparison.Ordinal)).ToList();
+            positions.ShouldAllBe(position => position >= 0);
+            positions.ShouldBe(positions.Order());
+            part.ShouldNotContain("stark", Case.Insensitive);
+            part.ShouldNotContain("toppmatchning", Case.Insensitive);
+        }
+
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading("7 nya bra matchningar", isFirst: true).ToString());
+        mail.HtmlBody.ShouldContain($">7 nya bra matchningar{EmailHtml.PreheaderFiller}</div>");
+    }
+
+    [Fact]
+    public void PeriodicReport_StrongAndGoodMatches_AreAListEach_StrongFirst_WithOneLink()
+    {
+        var mail = Render(new MatchReportContent(List("Match", 12), List("Bra", 15), new OtherMatchCounts(0, 3, 3)), Followed(1));
+
+        foreach (var part in Parts(mail))
+        {
+            string[] inOrder =
+            [
+                "12 nya starka matchningar", "Match 10, Matchbolag 10", "Och 2 till.", "15 nya bra matchningar",
+                "Bra 10, Brabolag 10", "Och 5 till.", "Du har också fått 3 toppmatchningar.", "Öppna dina matchningar",
+                "1 ny annons från företag du följer",
+            ];
+            var positions = inOrder.Select(text => part.LastIndexOf(text, StringComparison.Ordinal)).ToList();
+            positions.ShouldAllBe(position => position >= 0);
+            positions.ShouldBe(positions.Order());
+            Regex.Count(part, "Öppna dina matchningar").ShouldBe(1);
+        }
+
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading("15 nya bra matchningar", isFirst: false).ToString());
+        var text = mail.PlainTextBody.Replace("\r\n", "\n", StringComparison.Ordinal);
+        text.ShouldNotContain("\n\n\n");
+        text.ShouldContain("\n\nOch 2 till.\n\n15 nya bra matchningar\n- Bra 1, Brabolag 1\n");
+    }
+
+    // A list that shows all its rows has no "Och N till." before the next heading, so the blank line is the heading's own.
+    [Fact]
+    public void PeriodicReport_TheTextPart_KeepsABlankLineBetweenTwoShortLists()
+    {
+        var text = Render(new MatchReportContent(List("Match", 1), List("Bra", 1)), followed: null)
+            .PlainTextBody.Replace("\r\n", "\n", StringComparison.Ordinal);
+
+        text.ShouldStartWith(
+            "1 ny stark matchning\n- Match 1, Matchbolag 1\n\n1 ny bra matchning\n- Bra 1, Brabolag 1\n\nÖppna dina matchningar:\n");
+    }
+
+    // What the mail does not list is a number beside the lists: Top always, Good when the reader has not chosen to have
+    // them listed. Each grade is named only when it is counted.
     [Theory]
-    [InlineData(12, 2, 50, "Du har också fått 12 bra matchningar och 2 toppmatchningar.")]
-    [InlineData(1, 1, 50, "Du har också fått 1 bra matchning och 1 toppmatchning.")]
-    [InlineData(3, 0, 50, "Du har också fått 3 bra matchningar.")]
-    [InlineData(0, 3, 50, "Du har också fått 3 toppmatchningar.")]
-    [InlineData(48, 2, 50, "Du har också fått 48 bra matchningar och 2 toppmatchningar.")]
-    [InlineData(49, 2, 50, "Du har också fått fler än 50 bra matchningar och toppmatchningar.")]
-    public void PeriodicReport_TheOtherMatches_AreOneSentenceBeforeTheLink(int good, int top, int limit, string sentence)
+    [InlineData(0, 1, 1, "Du har också fått 1 toppmatchning.")]
+    [InlineData(0, 3, 3, "Du har också fått 3 toppmatchningar.")]
+    [InlineData(0, 4, 3, "Du har också fått fler än 3 toppmatchningar.")]
+    [InlineData(0, 2, 1, "Du har också fått fler än 1 toppmatchning.")]
+    [InlineData(1, 0, 1, "Du har också fått 1 bra matchning.")]
+    [InlineData(7, 0, 7, "Du har också fått 7 bra matchningar.")]
+    [InlineData(60, 0, 45, "Du har också fått fler än 45 bra matchningar.")]
+    [InlineData(1, 1, 2, "Du har också fått 1 bra matchning och 1 toppmatchning.")]
+    [InlineData(7, 2, 9, "Du har också fått 7 bra matchningar och 2 toppmatchningar.")]
+    [InlineData(60, 2, 40, "Du har också fått fler än 40 bra matchningar och toppmatchningar.")]
+    public void PeriodicReport_TheMatchesThatAreNotListed_AreOneSentenceBeforeTheLink(
+        int good, int top, int limit, string sentence)
     {
         var mail = Render(Matches(12) with { Others = new OtherMatchCounts(good, top, limit) }, followed: null);
 
@@ -180,6 +247,18 @@ public class EmailTemplatesPeriodicReportTests
     public void PeriodicReport_MatchCount_IsExactUpToWhatThePageShows(int count, string heading)
     {
         var mail = Render(Matches(count), followed: null);
+
+        MailText.PlainParagraphs(mail.PlainTextBody)[0].ShouldStartWith(heading + " ");
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
+    }
+
+    [Theory]
+    [InlineData(1, "1 ny bra matchning")]
+    [InlineData(50, "50 nya bra matchningar")]
+    [InlineData(51, "Fler än 50 nya bra matchningar")]
+    public void PeriodicReport_GoodMatchCount_IsExactUpToWhatThePageShows(int count, string heading)
+    {
+        var mail = Render(GoodOnly(count), followed: null);
 
         MailText.PlainParagraphs(mail.PlainTextBody)[0].ShouldStartWith(heading + " ");
         mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
@@ -275,16 +354,45 @@ public class EmailTemplatesPeriodicReportTests
         mail.HtmlBody.ShouldContain($"href=\"{BaseUrl}/mina-sidor/notiser\"");
     }
 
+    // #1665: the switch of the Good matches is named right after the section's own, and only when the mail lists them.
+    [Theory]
+    [InlineData(false, false, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Bra matchningar i rapporten”")]
+    [InlineData(true, false, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten” och ”Bra matchningar i rapporten”")]
+    [InlineData(true, true, false, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten” och ”Nya annonser via e-post” för företag du följer")]
+    [InlineData(false, false, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten” och ”Branschbevakningar via e-post”")]
+    [InlineData(true, true, true, "e-postnotiser, bevakning av nya annonser, ”Matchningar i rapporten”, ”Bra matchningar i rapporten”, ”Nya annonser via e-post” för företag du följer och ”Branschbevakningar via e-post”")]
+    public void PeriodicReport_WithGoodMatchesListed_TheReasonNamesTheirSwitchAfterTheSections(
+        bool strong, bool follow, bool criteria, string switches)
+    {
+        var mail = Render(
+            new MatchReportContent(strong ? List("Match", 1) : null, List("Bra", 1)),
+            follow ? Followed(1) : null,
+            criteria: criteria ? Criteria(1) : null);
+
+        MailText.PlainParagraphs(mail.PlainTextBody).ShouldContain(paragraph =>
+            paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
+        MailText.HtmlParagraphs(mail.HtmlBody).ShouldContain(paragraph =>
+            paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PeriodicReport_GoodMatchesOnlyCounted_DoesNotNameTheirSwitch()
+    {
+        foreach (var part in Parts(Render(Matches(1) with { Others = new OtherMatchCounts(4, 0, 4) }, followed: null)))
+            part.ShouldNotContain("Bra matchningar i rapporten");
+    }
+
     // The subject and the inbox preview may show on a lock screen.
     [Fact]
     public void PeriodicReport_SubjectAndPreview_CarryCountsAndNoAd()
     {
-        var mail = Render(Matches(3), Followed(2, BothFilters), criteria: Criteria(4));
+        var mail = Render(
+            new MatchReportContent(List("Match", 3), List("Bra", 5)), Followed(2, BothFilters), criteria: Criteria(4));
 
         MailSubject.ShouldCarryNoCodeLinkOrToken(mail);
         mail.HtmlBody.ShouldContain(
-            $">3 nya starka matchningar, 2 nya annonser från företag du följer, 4 nya annonser från dina branschbevakningar{EmailHtml.PreheaderFiller}</div>");
-        mail.Subject.ShouldNotContain("Match 1");
+            $">3 nya starka matchningar, 5 nya bra matchningar, 2 nya annonser från företag du följer, 4 nya annonser från dina branschbevakningar{EmailHtml.PreheaderFiller}</div>");
+        mail.Subject.ShouldBe("Din rapport från Jobbliggaren");
     }
 
     [Fact]

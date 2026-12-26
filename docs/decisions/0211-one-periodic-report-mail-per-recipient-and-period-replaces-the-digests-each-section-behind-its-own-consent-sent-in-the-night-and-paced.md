@@ -5,7 +5,8 @@
 **Deciders:** Klas Olsson (the doctrine of epic #1662) · `architect` (the shape) · `security-auditor` (DPIA Part D addendum
 §D10, conditions K1 to K18 and the texts)
 **Amends:** ADR 0087 D5 (the envelope and the save are shared between the mails) · ADR 0161 D4 (the report's own pacing rule) ·
-ADR 0175 D11 (the scans' slots) and D13 (D6 below) · ADR 0144 rows 14, 21 and 22
+ADR 0175 D11 (the scans' slots) and D13 (D6 below) · ADR 0144 rows 14, 21 and 22 · by the Amendment 2026-12-26:
+ADR 0080 (the routing of Good), ADR 0144 (row 23, and rows 14 and 21 anew) and ADR 0203 (D9 (ii), and what the e-mail grant writes)
 **Related:** #1665 (ships in two PRs) · #1662 · ADR 0113 · 0120 · 0146 · 0164 · 0173 · 0203 · 0208
 
 ## Context
@@ -30,7 +31,7 @@ save.
   ends at the first failed send, so a provider outage costs one recipient a run.
 - A row whose ad has ended is not claimed. The digest drained such rows (#864); the 14-day floor replaces that, since nothing
   is read for ever.
-- No table has a concurrency token, so the job is the only claimer of Strong rows, follow hits and Branschbevakning hits, and runs only under
+- No table has a concurrency token, so the job is the only claimer of Strong and Good rows, follow hits and Branschbevakning hits, and runs only under
   its worker's lock (`UserJobAdMatchClaimerTests`).
 
 ### D2 — The night window and the pace
@@ -74,6 +75,8 @@ the registrar removes both ids from Hangfire's storage at start.
 
 ### D5 — Grades and numbers
 
+**Amended 2026-12-26: Good matches are listed too for whoever has chosen it, and the match section's numbers follow a new rule. See the end.**
+
 Only Strong matches are listed and counted, at most ten per section, with the rest as a number and a link. Above what the linked
 page shows (50 matches, 100 hits) the mail says "fler än 50" and gives no remainder. The matches page shows every grade, newest
 first, and the followed companies' page shows the oldest unread hits first, so other rows can fill either page. Then the exact number
@@ -92,7 +95,7 @@ passed or the reader has opened it: the mail's number is then the lower one, nev
 - That section is ungraded, reads no profile, names no watch, carries "Källa: SCB, egen bearbetning." and links to
   `/foretag/branschbevakningar` without an id.
 - The match section says how many Bra and Toppmatch the user got since the last report, whichever sections it had, and never
-  further back than 14 days. The first report counts a day or a week back, by the chosen rhythm. They are never listed, and a period with only those gives no mail. When not all of
+  further back than 14 days (since the Amendment 2026-12-26 Bra is listed instead, for whoever has chosen it). The first report counts a day or a week back, by the chosen rhythm. They are never listed, and a period with only those gives no mail. When not all of
   them fit among the fifty the matches page shows, the mail says "fler än" the number that does.
 
 ## Consequences
@@ -112,3 +115,41 @@ passed or the reader has opened it: the mail's number is then the lower one, nev
   meant to be sent rather than what was.
 - **One job per source that writes to a shared outbox.** A new table for content that is already in the source rows.
 - **Keeping Weekly at a Monday morning hour.** Two windows, two rules, and the burst back at the time everyone else mails.
+
+## Amendment 2026-12-26 — the match section lists Good matches too, for whoever has chosen it
+
+Measured on production the same day, totals only: 769 stored matches were Good, 664 Top and none Strong. Strong is rare by the
+rules of `MatchGradeCalculator`: a preference the user has not stated counts as confirmed (ADR 0170), so nearly everything that
+passes the requirement gate becomes Top. The section therefore had nothing to list. A user with only the match consent never got a
+report, and a user without a CV, whose matches reach Good at most, got no mail at all.
+
+Klas, asked "Ska veckorapporten även lista Bra match?" with the recommendation "låt matchningsdelen lista även Bra match, men
+bara nya sedan förra rapporten och aldrig de 769 som redan ligger sparade": "Ja". `security-auditor` ruled the same day that the
+e-mail consents already given do not cover a list of Good matches, since their text promises a number of them and nothing more. The
+list therefore has a choice of its own (ADR 0203 D9 (ii)), and that choice is also what keeps the stored matches out.
+
+1. **The choice.** "Bra matchningar i rapporten", three keys in `Preferences` (`GoodMatchReportMailEnabled`, `…At`, `…WithdrawnAt`),
+   off for every account that has not made it. Every change from off to on stamps it anew. It has its own gate,
+   `NotificationMail.GoodMatchReport`, which also needs everything the match section's gate needs, and it is read the same three times.
+   If it has closed, or been made anew since the rows were read, the Good ones fall out and the rest of the mail goes.
+2. **The bound.** A Good match is listed only if it was stored **after** that stamp. So a match from before the release, from before
+   the choice, or from a time when it was off is never listed. No row is changed for this: the migration only records the three keys.
+3. **A new grant of the e-mail consent makes the choice too**, when the client sends the version of the text that says so
+   (`notificationMailConsent.textVersion`, today "2"), and the user has not turned the choice off themself. A consent that is already
+   on changes nothing by being sent again, so an account from before the release stays off until its user turns the choice on. An
+   unknown or missing version saves the e-mail consent alone. The audit event carries the version and whether the choice was made.
+4. **One list per grade, Strong before Good**, each under its own count and at most ten ads long, and one link for both. A grade
+   without a new match leaves no trace. The heading names the grade; the mail's item still carries none.
+5. **New Good matches cause a report.** They are read, claimed, sent and marked exactly as the Strong ones, by the same job, so each
+   is mailed once. A Good row's `SentAt` therefore counts when the recipient's last report is read.
+6. **Top is unchanged**: mailed by the Toppmatch mail, a number here, and never the cause of a report. Without the choice, Good is the
+   same: a number, never claimed.
+7. **The numbers.** The mail asks which matches `/matchningar` shows (the newest fifty of every grade) and counts each grade against
+   that. A number is exact when the page shows every match it counts, or when the mail lists them all itself. Otherwise the mail says
+   "fler än" the number of them that the page shows, or "fler än 10" when that is fewer than the ten the mail lists. A number of
+   matches that are not listed is left out when the page shows none of them. This replaces D5's rule for the match section, which
+   stopped at ten as soon as any other row filled the page. With Good in the mail that would have been the ordinary case.
+
+Rejected: **marking the stored Good matches `Withheld` in a migration** and listing Good for everyone with the match section. It bounds
+the rows but not the consent: a yes given under a text that promises a number would have become a yes to a list. Rejected too: **a date in
+the code** that Good rows must be newer than, since the release day is not known when the code is written.

@@ -9,6 +9,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateNotificationMailConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
+  updateGoodMatchReportMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
   updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
@@ -24,6 +25,7 @@ function renderEmailCard(locale: "sv" | "en", messages: typeof sv, mailConsent: 
         matchConsent
         initialTopMatchEnabled
         initialSummaryEnabled
+        initialGoodInReportEnabled
         initialFollowEnabled
         initialCriterionEnabled
         initialCadence="Weekly"
@@ -49,6 +51,15 @@ describe("the e-mail consent's bound text on E-postnotiser (ADR 0144 Decision 4)
     expect(screen.getByRole("switch", { name: consent.toggleLabel })).toHaveAccessibleDescription(
       consent.toggleDescription,
     );
+  });
+
+  // #1665, row 23.
+  it.each(["sv", "en"] as const)("%s: the good matches' switch carries its own bound text", (locale) => {
+    const messages = { sv, en }[locale];
+    renderEmailCard(locale, messages, true);
+
+    const { goodInReportLabel, goodInReportDescription } = messages.settings.backgroundMatch;
+    expect(screen.getByRole("switch", { name: goodInReportLabel })).toHaveAccessibleDescription(goodInReportDescription);
   });
 
   it("reads the text from that key and no other", () => {

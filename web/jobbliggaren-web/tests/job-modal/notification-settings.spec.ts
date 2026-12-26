@@ -23,7 +23,8 @@ import {
  * line naming where matching is turned off, shows only while e-mail and matching are both on; otherwise the only
  * words about matching on the page are the e-mail consent's own (V45).
  *
- * #1665: the Branschbevakning mail consent (row 22). With e-mail off the card shows the e-mail switch alone.
+ * #1665: the good matches in the report (row 23), turned on by a first yes to e-mail and shown so without a reload.
+ * The Branschbevakning mail consent (row 22). With e-mail off the card shows the e-mail switch alone.
  *
  * #2429: on a page still open after its session cookie is gone, a consent switch says so itself and writes nothing.
  *
@@ -55,6 +56,7 @@ const MAIL = "Få e-postnotiser";
 const MATCH = "Bevaka nya annonser åt mig";
 const TOP = "Toppmatchningar via e-post";
 const SUMMARY = "Matchningar i rapporten";
+const GOOD = "Bra matchningar i rapporten";
 const FOLLOW = "Nya annonser via e-post";
 const CRITERION = "Branschbevakningar via e-post";
 const CADENCE = "Hur ofta";
@@ -112,9 +114,18 @@ const STATES: ReadonlyArray<{
     settings: {
       notificationMailConsentEnabled: true,
       backgroundMatchNotificationsEnabled: true,
+      goodMatchReportMailEnabled: true,
       followedCompanyNotificationsEnabled: true,
       criterionAdMailConsentEnabled: true,
     },
+    mailTypeSwitches: 1,
+    follow: 1,
+    criterion: 1,
+    cadence: true,
+  },
+  {
+    name: "good-matches-off",
+    settings: { notificationMailConsentEnabled: true, backgroundMatchNotificationsEnabled: true },
     mailTypeSwitches: 1,
     follow: 1,
     criterion: 1,
@@ -191,6 +202,7 @@ for (const width of [1280, 1920, 3440, 375] as const) {
       );
       await expect(switchNamed(page, TOP)).toHaveCount(state.mailTypeSwitches);
       await expect(switchNamed(page, SUMMARY)).toHaveCount(state.mailTypeSwitches);
+      await expect(switchNamed(page, GOOD)).toHaveCount(state.mailTypeSwitches);
       await expect(switchNamed(page, FOLLOW)).toHaveCount(state.follow);
       await expect(switchNamed(page, CRITERION)).toHaveCount(state.criterion);
       // Row 7 and the bell's switches are not on this page (#2402).
@@ -331,6 +343,52 @@ test("the Branschbevakning consent writes only its own route, survives a reload 
   expect(harness.settingsWrites).toEqual([
     { route: "PUT /api/v1/me/criterion-ad-mail-consent", body: { enabled: true } },
   ]);
+});
+
+test("a first yes to e-mail shows the good matches on without a reload, and turning them off lasts", async ({ page }) => {
+  await open(page, { backgroundMatchNotificationsEnabled: true });
+
+  await switchNamed(page, MAIL).click();
+  await expect(switchNamed(page, GOOD)).toHaveAttribute("aria-checked", "true");
+  await expect(switchNamed(page, MAIL)).toBeFocused();
+  await shot(page, "first-yes-1280");
+
+  await switchNamed(page, GOOD).click();
+  await expect.poll(() => harness.notificationSettings.goodMatchReportMailEnabled).toBe(false);
+  await switchNamed(page, MAIL).click();
+  await expect.poll(() => harness.notificationSettings.notificationMailConsentEnabled).toBe(false);
+  await switchNamed(page, MAIL).click();
+  await expect.poll(() => harness.notificationSettings.notificationMailConsentEnabled).toBe(true);
+  await expect(switchNamed(page, GOOD)).toHaveAttribute("aria-checked", "false");
+  await page.reload();
+  await expect(switchNamed(page, GOOD)).toHaveAttribute("aria-checked", "false");
+  expect(harness.settingsWrites).toEqual([
+    { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "2" } },
+    { route: "PUT /api/v1/me/good-match-report-mail", body: { enabled: false } },
+    { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: false, textVersion: "2" } },
+    { route: "PUT /api/v1/me/notification-mail-consent", body: { enabled: true, textVersion: "2" } },
+  ]);
+});
+
+test("the good matches are turned on by keyboard with the summary off, and a refusal is told under them", async ({ page }) => {
+  await open(page, {
+    notificationMailConsentEnabled: true,
+    backgroundMatchNotificationsEnabled: true,
+    matchSummaryMailEnabled: false,
+  });
+  harness.refuseNextSettingsWrite = true;
+
+  await switchNamed(page, GOOD).focus();
+  await page.keyboard.press("Space");
+  await expect(refusal(page)).toBeVisible();
+  await expect(switchNamed(page, GOOD)).toHaveAttribute("aria-checked", "false");
+  await expect(switchNamed(page, GOOD)).toBeFocused();
+  await shot(page, "good-matches-refused-1280");
+
+  await page.keyboard.press("Space");
+  await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
+  await expect(switchNamed(page, GOOD)).toHaveAttribute("aria-checked", "true");
+  await shot(page, "good-matches-saved-summary-off-1280");
 });
 
 test("Toppmatch on with the summary off survives a reload, and its receipt shows", async ({ page }) => {

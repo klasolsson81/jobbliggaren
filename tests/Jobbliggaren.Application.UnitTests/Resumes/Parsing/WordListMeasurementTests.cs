@@ -16,14 +16,34 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 /// </summary>
 public partial class WordListMeasurementTests
 {
-    // Every section, for the numbers in the ADR: 1. Here every 23rd of the 845 608.
+    // Every section, for the numbers in the ADR: 1. Here every 23rd of the 845 608. Both answers stand below.
     private const int Every = 23;
 
     private readonly HeadingDrivenResumeSegmenter _segmenter = CvParsingLexiconFixture.Segmenter();
 
     [Fact]
-    public void Segment_EveryPairOfHeaderForms_ReadsAsCounted() =>
-        Measure(Pairs().Where((_, i) => i % Every == 0)).ShouldBe(
+    public void Segment_EveryPairOfHeaderForms_ReadsAsCounted()
+    {
+        string[] everyPair =
+        [
+            "Jobs: 650500",
+            "better: 174854",
+            "a right field lost under limit 1: 2930",
+            "of them in a CV that is saved: 2570",
+            "saved before, held back now: 2272",
+            "saved before with an entry that was right, held back now: 252",
+            "held back before, saved now: 168",
+            "a word in no field: 0",
+            "Educations: 195108",
+            "better: 28274",
+            "a right field lost under limit 1: 704",
+            "of them in a CV that is saved: 656",
+            "saved before, held back now: 248",
+            "saved before with an entry that was right, held back now: 42",
+            "held back before, saved now: 24",
+            "a word in no field: 0",
+        ];
+        string[] every23rd =
         [
             "Jobs: 28283",
             "better: 7558",
@@ -41,40 +61,48 @@ public partial class WordListMeasurementTests
             "saved before with an entry that was right, held back now: 3",
             "held back before, saved now: 2",
             "a word in no field: 0",
-        ]);
+        ];
+
+        Measure(Pairs().Where((_, i) => i % Every == 0)).ShouldBe(Every == 1 ? everyPair : every23rd);
+    }
 
     [Fact]
     public void Segment_TheLayoutsTheReadsFound_ReadAsCounted() =>
         Measure(Found()).ShouldBe(
         [
-            "Jobs: 7182",
-            "better: 633",
-            "a right field lost under limit 1: 210",
-            "of them in a CV that is saved: 210",
+            "Jobs: 7660",
+            "better: 657",
+            "a right field lost under limit 1: 180",
+            "of them in a CV that is saved: 180",
             "a right field lost under limit 3: 42",
             "of them in a CV that is saved: 42",
-            "a right field lost under limit 4: 84",
-            "of them in a CV that is saved: 84",
-            "a false entry more under limit 5: 6",
+            "a right field lost under limit 4: 108",
+            "of them in a CV that is saved: 108",
+            "a false entry more under limit 3: 20",
+            "a false entry more under limit 4: 72",
+            "a false entry more under limit 5: 16",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
-            "Educations: 6718",
-            "better: 676",
+            "Educations: 7196",
+            "better: 700",
             "a right field lost under limit 3: 36",
             "of them in a CV that is saved: 36",
-            "a right field lost under limit 4: 54",
-            "of them in a CV that is saved: 54",
-            "a false entry more under limit 5: 8",
+            "a right field lost under limit 4: 78",
+            "of them in a CV that is saved: 78",
+            "a false entry more under limit 3: 20",
+            "a false entry more under limit 4: 52",
+            "a false entry more under limit 5: 32",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
         ]);
 
-    // Lines a hostile file can hold in any number. Each form took a time that grew with the square of its length when the
-    // rule looked for a dated line above every group of items: minutes at this length.
+    // Lines a hostile file can hold in any number. When the rule looked for a dated line above every group of items the
+    // time grew with the square of the length: minutes for the four forms without a date. The first two still form such a
+    // group, so they are the ones that fail if that search comes back.
     [Theory]
     [InlineData("", "*a|b, c|")]
     [InlineData("", "Kurs, Skola|*Handel|")]
@@ -99,9 +127,22 @@ public partial class WordListMeasurementTests
 
         internal bool IsHeldBack => IsSaved(Before) && !IsSaved(After);
 
-        internal bool AddsAFalseEntry => After.Entries.Length > Math.Max(Before.Entries.Length, Layout.Entries.Length);
+        internal bool AddsAFalseEntry =>
+            FalseEntries(Layout, After) > FalseEntries(Layout, Before)
+            || After.Entries.Length > Math.Max(Before.Entries.Length, Layout.Entries.Length);
 
-        internal bool LosesAWord => WordsIn(Before).Except(WordsIn(After)).Except(Joins).Any();
+        // As many times as it was written: the same word can stand in both entries.
+        internal bool LosesAWord
+        {
+            get
+            {
+                var written = Count(Layout.Body);
+                var before = Count(TextOf(Before));
+                var after = Count(TextOf(After));
+                return before.Any(word => !Joins.Contains(word.Key)
+                    && after.GetValueOrDefault(word.Key) < Math.Min(word.Value, written.GetValueOrDefault(word.Key)));
+            }
+        }
     }
 
     private List<string> Measure(IEnumerable<Layout> layouts)
@@ -263,9 +304,15 @@ public partial class WordListMeasurementTests
     private static bool SavedARightEntry(Layout layout, Reading reading) =>
         reading.Entries.Any(entry => layout.Entries.Any(written => entry.Role == written.Role && IsEmployer(entry.Employer, written)));
 
-    private static HashSet<string> WordsIn(Reading reading) =>
-        [.. reading.Entries.SelectMany(entry => new[] { entry.Role, entry.Employer, entry.Period, entry.Text }).Concat(reading.Kept)
-            .SelectMany(field => Word().Matches(field ?? string.Empty).Select(word => word.Value))];
+    // An entry with neither the role nor the employer of an entry that was written.
+    private static int FalseEntries(Layout layout, Reading reading) =>
+        reading.Entries.Count(read => !layout.Entries.Any(written => read.Role == written.Role || IsEmployer(read.Employer, written)));
+
+    private static string TextOf(Reading reading) =>
+        string.Join('\n', reading.Entries.SelectMany(entry => new[] { entry.Role, entry.Employer, entry.Period, entry.Text }).Concat(reading.Kept));
+
+    private static Dictionary<string, int> Count(string text) =>
+        Word().Matches(text).CountBy(word => word.Value).ToDictionary();
 
     private static string[] Lines(string? text) => text?.Split('\n', StringSplitOptions.RemoveEmptyEntries) ?? [];
 

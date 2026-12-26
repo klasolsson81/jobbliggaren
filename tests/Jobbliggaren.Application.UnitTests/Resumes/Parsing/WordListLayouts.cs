@@ -141,7 +141,7 @@ internal static class WordListLayouts
         ("Omfattning: Heltid|Avdelning: Nord", 0), ("Heltid|Avdelning: Nord", 0), ("Omfattning: Heltid|Team Väst", 0),
         ("Avdelning Nord|Kassa, lager och kundservice", 0), ("Kassa, lager och kundservice", 0), ("Kund: Team Väst, Prov AB", 0),
         ("Heltid", 0), ("Heltid, Göteborg", 0), ("Heltid - Göteborg", 0), ("Göteborg, Sverige", 0), ("Deltid, 50 %", 0),
-        ("Heltid, Distans", 4), ("Oslo, Norge", 4), ("Avdelning Nord|Heltid", 4),
+        ("Heltid, Distans", 4), ("Oslo, Norge", 4), ("Avdelning Nord|Heltid", 4), ("Avdelning Nord|Heltid, Göteborg", 4),
     ];
 
     private static readonly (string Lines, int Limit)[] EducationDetails =
@@ -149,7 +149,7 @@ internal static class WordListLayouts
         ("Program: Samhällsvetenskap|Inriktning: Ekonomi", 0), ("Samhällsprogrammet|Inriktning: Ekonomi", 0),
         ("Samhällsprogrammet|240 hp, heltid", 0), ("240 hp, heltid", 0), ("Samhällsprogrammet, inriktning ekonomi", 0),
         ("Distans", 0), ("Distans, Göteborg", 0), ("Distans - Göteborg", 0),
-        ("Samhällsprogrammet, Ekonomi", 4), ("Samhällsprogrammet|Inriktning ekonomi", 4),
+        ("Samhällsprogrammet, Ekonomi", 4), ("Samhällsprogrammet|Inriktning ekonomi", 4), ("Samhällsprogrammet|Distans, Göteborg", 4),
     ];
 
     // A role and its employer over details of the entry, and the period last, first or at the end of the details.
@@ -210,13 +210,13 @@ internal static class WordListLayouts
             .Replace("#", period, StringComparison.Ordinal)
         select new Layout(education, above.Body + "||" + written, [above.Entry, entry.Entry with { Lines = [.. written.Split('|').Select(line => line[1..])] }]);
 
-    // The period on the line above the header, which ends in a mark or names the employer alone.
+    // The period on the line above the header, which ends in a year or a mark or names the employer alone.
     private static IEnumerable<Layout> PeriodFirst(bool education) =>
         from known in Each(true, false)
         from text in Each("", Text(education).Split('|')[0], Text(education))
         from textApart in text.Length > 0 ? Each(false, true) : Each(false)
         from entriesApart in Each(false, true)
-        from form in Each("P|R, E", "P|R, E.", "P|R, E:", "P|R, E,", "P|R hos E", "P|R på E.", "P|R", "P|E, T", "R|P|E, T", "R|P|E", "R|E|P", "P|R|E")
+        from form in Each("P|R, E", "P|R, E 2010", "P|R, E.", "P|R, E:", "P|R, E,", "P|R hos E", "P|R på E.", "P|R", "P|E, T", "R|P|E, T", "R|P|E", "R|E|P", "P|R|E")
         from items in form[0] == 'R' ? Each(0, 1) : Each(0)
         from below in Each("", Text(education), education ? "Läste på halvfart." : "Kassa, lager och kundservice")
         let above = Write("P|R, E", 0, education, known, 0, text, textApart)
@@ -231,11 +231,14 @@ internal static class WordListLayouts
         from first in Each("E, T P|R", "E P|R", "E - T P|R", "E, U P|R", "R P|E", "R, kök m.m. P|E", "R, E|P", "R, E P", "R|E|P")
         from firstItems in first.Contains("|E", StringComparison.Ordinal) || first.EndsWith("|R", StringComparison.Ordinal) ? Each(0, 2) : Each(0)
         from text in Each("", Text(education), Text(education).Replace("|", ".|", StringComparison.Ordinal) + ".")
-        from second in Each("R|E, T|P", "R|E, T P", "R|E|P", "R, E|P", "R, E 2010|P", "E, T|P", "R|E, U|P")
+        from second in Each("R|E, T|P", "R|E, T P", "R|E|P", "R|E 2010|P", "R, E|P", "R, E 2010|P", "E, T|P", "R|E, U|P")
         from secondItems in second.StartsWith("R|", StringComparison.Ordinal) ? Each(0, 1) : Each(0)
         from below in Each("", Text(education))
         let above = Write(first, firstItems, education, known, 0, text, false)
-        let entry = Write(second, secondItems, education, known, 1, InTheSecond.Aggregate(below, (line, word) => line.Replace(word.First, word.Second, StringComparison.Ordinal)), false)
+        let entry = Write(
+            second, secondItems, education, known, 1,
+            InTheSecond.Aggregate(below, (line, word) => line.Replace(word.First, word.Second, StringComparison.Ordinal)), false,
+            limit: second == "R|E, U|P" && secondItems == 1 ? 3 : null)
         where (above.Body + entry.Body).Contains('*', StringComparison.Ordinal)
         select new Layout(
             education, above.Body + "|" + entry.Body,

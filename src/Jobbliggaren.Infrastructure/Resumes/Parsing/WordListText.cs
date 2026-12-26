@@ -138,6 +138,7 @@ internal static partial class WordListText
         if (DatePatterns.IsDateOnlyLine(run[i].Text))
         {
             return periodFirst && StartsWithPeriod(run, i) && HoldsItsPeriodWhole(run, i)
+                && !EndsInAYear(run[i + 1].Text)
                 && !StartsWithAPlace(run[i + 1], vocabulary) && HeadsAnEntry(run[i + 1], vocabulary)
                     ? RolesAboveAHeader(run, i, run[i + 1], vocabulary) : i;
         }
@@ -195,6 +196,7 @@ internal static partial class WordListText
         && !EntryBoundaries.IsProseLine(run[i + 1].Text)
         && (!ReadsAsHeader(run[i + 1]) || ReadsAsEntry(run[i + 1]) || vocabulary.IsRoleOrgLine(run[i + 1].Text))
         && !DatePatterns.IsDateOnlyLine(run[i + 1].Text)
+        && (EntryBoundaries.IsDated(run[i + 1].Text) || !EndsInAYear(run[i + 1].Text))
         && !StartsWithAPlace(run[i + 1], vocabulary)
         && IsDatedOrOverItsPeriod(run, i + 1);
 
@@ -214,7 +216,8 @@ internal static partial class WordListText
         || (i + 1 < run.Count && !run[i + 1].IsListItem && DatePatterns.IsDateOnlyLine(run[i + 1].Text));
 
     // An entry cut out here keeps its period and drops the rest of the period's line: "2009 - 2012 (180 hp)", or all of
-    // "2009/10 - 2011/12". Not cut out, the line stays whole in the text it stands in.
+    // "2009/10 - 2011/12". A header's last year is dropped beside its period: "Säljare, Provhuset 2018" over "2015 - 2018".
+    // Not cut out, the line stays whole in the text it stands in.
     private static bool HoldsItsPeriodWhole(List<CvLine> run, int i)
     {
         if (!EntryBoundaries.IsDated(run[i].Text) && EndsInAYear(run[i].Text))
@@ -295,13 +298,17 @@ internal static partial class WordListText
         && char.IsUpper(second[0]);
 
     // "Säljare, Provhuset:" over its list. A sentence can hold two such fields, so a full stop ends a header only where a
-    // vocabulary knows the employer.
+    // vocabulary knows the employer, or where a dash or a bar stands between them. "Ansvar för drift - Azure." has that
+    // form too, and is left as it reads without the list.
     private static bool IsHeaderBeforeItsMark(CvLine line, EntryVocabulary vocabulary)
     {
         var text = line.Text.Trim();
         var header = line with { Text = text.TrimEnd('.', ':', ',', ';') };
         return vocabulary.IsRoleOrgLine(header.Text)
-            || (!CvLineShapes.EndsInSentenceMark(text) && ReadsAsEntry(header));
+            || (!CvLineShapes.EndsInSentenceMark(text) && ReadsAsEntry(header))
+            || (CvLineShapes.TryReadEntryFields(text, out _, out var second, out _)
+                && second.Length > 0
+                && char.IsUpper(second[0]));
     }
 
     // As the field reader splits it: "Inköpare, kök m.m. 2020 - 2023" is one field, with the employer on the next line.

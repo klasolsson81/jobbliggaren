@@ -155,7 +155,10 @@ list therefore has a choice of its own (ADR 0203 D9 (ii)), and that choice is al
    stored after the report has mailed its ad as a followed company's or a Branschbevakning's. The later sections already left out what
    had been mailed as a match, but not the reverse, and the policy promises that the same ad is not mailed again. The match section
    and the Toppmatch mail now leave such an ad out (`AdsMailedFromWatches`), under D4's rule: a source's rows are read only while its
-   own consent stands. The match stays Pending and is shown in the app.
+   own consent stands. The match stays Pending and is shown in the app. An ad the report has stamped as sent counts as mailed whether
+   the mail named it or only counted it past the ten it lists, since the stored row does not tell the two apart. The later match of an
+   ad that was only counted is therefore never named in a mail, only in the app. That is accepted: it takes more than ten new ads from
+   the watches in one report and matching turned on afterwards, and naming an ad twice would break the policy's promise.
 
 Rejected: **marking the stored Good matches `Withheld` in a migration** and listing Good for everyone with the match section. It bounds
 the rows but not the consent: a yes given under a text that promises a number would have become a yes to a list. Rejected too: **a date in

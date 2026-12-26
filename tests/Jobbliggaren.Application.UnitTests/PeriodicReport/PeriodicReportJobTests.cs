@@ -955,6 +955,34 @@ public partial class PeriodicReportJobTests
         _sent.ShouldBeEmpty();
     }
 
+    // ADR 0211, point 8: the row says that the report was sent, not whether the mail named the ad or only counted it.
+    [Fact]
+    public async Task RunAsync_AnAdThatAFollowedCompanysListOnlyCounted_IsNotMailedLaterAsAMatch()
+    {
+        var userId = await SeekerAsync(matching: false, follow: true);
+        var watch = await WatchAsync(userId);
+        for (var i = 0; i < PeriodicReportEmail.MaxItemsPerList; i++)
+            await HitAsync(userId, await AdAsync($"Listad {i}"), watch);
+        var countedOnly = await AdAsync("Bara räknad");
+        var hit = await HitAsync(userId, countedOnly, watch);
+
+        (await RunAsync()).ShouldBe(1);
+        var first = _sent.ShouldHaveSingleItem().Mail.FollowedCompanies.ShouldNotBeNull();
+        first.Count.Total.ShouldBe(PeriodicReportEmail.MaxItemsPerList + 1);
+        Titles(first).ShouldNotContain("Bara räknad");
+        (await StatusAsync(hit)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
+
+        _clock.UtcNow = MondayNight.AddDays(7);
+        await ChangeSeekerAsync(userId, seeker => seeker.UpdateNotificationConsent(enabled: true, _clock));
+        var match = await MatchAsync(userId, countedOnly);
+        await MatchAsync(userId, await AdAsync("Ny"));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent[^1].Mail.Matches).ShouldBe(["Ny"]);
+        (await StatusAsync(match)).ShouldBe(NotificationStatus.Pending);
+    }
+
     [Fact]
     public async Task RunAsync_AHitTheUserHasOpenedOrPassed_IsNotMailed()
     {

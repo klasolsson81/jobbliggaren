@@ -10,6 +10,10 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// One ad, one mail, seen from the matches (#1665, ADR 0211 D4): the ads the report has already mailed a user as a followed
 /// company's or a Branschbevakning's. A match can be stored after that mail, since a first consent to matching reads seven
 /// days back. Both senders of a match ask here, the report and <c>TopMatchMailDispatcher</c>.
+/// <para>
+/// An ad the report has stamped as sent counts as mailed, whether the mail named it or only counted it past the ten it
+/// lists: the stored row does not tell the two apart. Its later match is then shown in the app only.
+/// </para>
 /// </summary>
 internal static class AdsMailedFromWatches
 {

@@ -134,7 +134,8 @@ public sealed class GoodMatchesAreMailedOnlyAfterTheChoiceTests(WorkerTestFixtur
         var user = new ApplicationUser { UserName = email, Email = email };
         (await sp.GetRequiredService<UserManager<ApplicationUser>>().CreateAsync(user)).Succeeded.ShouldBeTrue();
 
-        var clock = new FixedClock(Now.AddDays(-3));
+        // Before every choice and row a test seeds.
+        var clock = new FixedClock(Now.AddDays(-31));
         var seeker = JobSeeker.Register(user.Id, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationConsent(enabled: true, clock);
         seeker.UpdateNotificationMailConsent(enabled: true, clock);
@@ -158,7 +159,7 @@ public sealed class GoodMatchesAreMailedOnlyAfterTheChoiceTests(WorkerTestFixtur
                 external: ExternalReference.Create(JobSource.Platsbanken, externalId).Value,
                 rawPayload: $"{{\"id\":\"{externalId}\"}}",
                 facets: TestFacets.FromPayload($"{{\"id\":\"{externalId}\"}}"),
-                publishedAt: Now.AddDays(-4),
+                publishedAt: createdAt.AddHours(-1),
                 expiresAt: Now.AddDays(60),
                 clock: new FixedClock(createdAt), declaredContacts: [], applicationUrl: null,
                 extractTerms: TestKeywordExtraction.None).Value;

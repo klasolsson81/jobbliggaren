@@ -84,7 +84,7 @@ internal static class CvChainProbe
     private static readonly IResumeSegmenter RealSegmenter =
         new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load());
 
-    private static readonly ICvFileReader RealReader = new InProcessFileReader();
+    private static readonly ICvFileReader RealReader = new InProcessCvFileReader();
     private static readonly INeverProposedSkillConcepts RealNeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
     private static readonly ICvParsingLexicon RealLexicon = new CvParsingLexiconProvider(CvParsingLexiconLoader.Load());
 
@@ -225,19 +225,6 @@ internal static class CvChainProbe
             Substitute.For<ICorrelationIdProvider>(), Substitute.For<IRequestContextProvider>());
 
         return await handler.Handle(new ImportResumeCommand(fileName, contentType, bytes), ct);
-    }
-
-    /// <summary>
-    /// The production extractor and layout analyser, called here and not in the reader process: the corpus
-    /// reads hundreds of files, and <c>CvFileReaderTests</c> pins that the process returns the same reading.
-    /// </summary>
-    private sealed class InProcessFileReader : ICvFileReader
-    {
-        public ValueTask<CvFileReading> ReadAsync(
-            ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken) =>
-            ValueTask.FromResult(new CvFileReading(
-                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken),
-                PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken)));
     }
 
     /// <summary>The MEL structured-property name the handler emits the domain code under. It is

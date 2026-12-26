@@ -214,6 +214,8 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
       resumeId: RESUME_ID,
       blockReason: null,
       personnummer: { found: false, count: 0, kinds: [] },
+      // The backend in this test leaves the key out, as one from before the field does.
+      canStoreOriginal: true,
     });
 
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
@@ -262,6 +264,7 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
           outcome: "LeftPending",
           resumeId: null,
           blockReason: "PersonnummerPresent",
+          canStoreOriginal: false,
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       ),
@@ -276,6 +279,7 @@ describe("POST /api/cv/import (binär-passthrough BFF)", () => {
       resumeId: null,
       blockReason: "PersonnummerPresent",
       personnummer: { found: true, count: 1, kinds: ["Full"] },
+      canStoreOriginal: false,
     });
   });
 

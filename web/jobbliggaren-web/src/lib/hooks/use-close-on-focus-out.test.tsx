@@ -17,7 +17,7 @@ function Harness({
   const panelRef = useRef<HTMLDivElement>(null);
   useCloseOnFocusOut(open, panelRef, triggerRef, onClose, placement);
   return (
-    <>
+    <main tabIndex={-1}>
       <button ref={triggerRef}>Pill</button>
       <div ref={panelRef} role="dialog">
         <button>First</button>
@@ -28,7 +28,7 @@ function Harness({
       <div data-slot="dialog-content">
         <button>In a dialog</button>
       </div>
-    </>
+    </main>
   );
 }
 
@@ -56,6 +56,15 @@ describe("useCloseOnFocusOut (#2212)", () => {
     leave(screen.getByRole("button", { name: "First" }));
     leave(pill());
     leave(screen.getByRole("button", { name: "In a dialog" }));
+
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("stays open when a press on plain text in the panel gives the focus to the page around it", () => {
+    const onClose = vi.fn();
+    render(<Harness open onClose={onClose} />);
+
+    leave(screen.getByRole("main"));
 
     expect(onClose).not.toHaveBeenCalled();
   });

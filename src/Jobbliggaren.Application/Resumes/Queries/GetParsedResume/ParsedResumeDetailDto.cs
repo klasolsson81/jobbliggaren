@@ -37,6 +37,8 @@ namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 /// file needs without uploading it again. Never routed on (CLAUDE.md §5 — the endpoint routes
 /// on the outcome TYPE, not on a reason string).</para>
 /// </param>
+/// <param name="HasOriginal">Whether the uploaded file is stored: asked of the file store, never inferred from
+/// the parse.</param>
 public sealed record ParsedResumeDetailDto(
     Guid Id,
     string Status,
@@ -48,7 +50,8 @@ public sealed record ParsedResumeDetailDto(
     IReadOnlyList<OccupationProposalDto> OccupationProposals,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? BlockReason);
+    string? BlockReason,
+    bool HasOriginal);
 
 /// <summary>The loosely parsed CV content — best-effort, often partial; never synthesised.
 /// <para>Personnummer-egress contract: only <see cref="Preamble"/> is rendered inline on the

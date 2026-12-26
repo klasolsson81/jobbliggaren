@@ -102,6 +102,9 @@ export const importOutcomeResponseSchema = z.object({
   outcome: z.enum(["Promoted", "LeftPending"]),
   resumeId: z.string().nullable(),
   blockReason: autoPromoteBlockReasonSchema.nullable(),
+  /** False for a file the reader got no main text from: it is never stored, so the web does not ask
+   * whether to store it. True when an older backend leaves the key out. */
+  canStoreOriginal: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type ImportOutcomeResponse = z.infer<typeof importOutcomeResponseSchema>;
 
@@ -207,6 +210,9 @@ export const parsedResumeDetailDtoSchema = z.object({
     .transform((v) => v ?? null),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Whether the uploaded file is stored. An answer without the key comes from a backend from before
+   * the field; the page then offers the file, and the preview says itself if there is none. */
+  hasOriginal: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type ParsedResumeDetailDto = z.infer<typeof parsedResumeDetailDtoSchema>;
 

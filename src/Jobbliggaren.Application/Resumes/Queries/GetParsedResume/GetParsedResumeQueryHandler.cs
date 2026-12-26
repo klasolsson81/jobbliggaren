@@ -45,8 +45,7 @@ namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 /// <para><b>Cost, stated rather than hidden:</b> the derivation composes the transport DTO,
 /// runs the personnummer scan over it and builds a canonical <c>Resume</c> that is discarded —
 /// two in-memory content graphs and one regex sweep over a few kilobytes of CV text, on a
-/// request that already pays an AES-GCM decrypt of that same content. No I/O and no second
-/// round-trip.</para>
+/// request that already pays an AES-GCM decrypt of that same content. No I/O.</para>
 /// </summary>
 public sealed class GetParsedResumeQueryHandler(
     IAppDbContext db,
@@ -113,6 +112,11 @@ public sealed class GetParsedResumeQueryHandler(
             .Evaluate(resume, label, jobSeekerId, clock)
             .BlockReason;
 
-        return resume.ToDetailDto(blockReason);
+        // An existence question: the sealed content is never read.
+        var hasOriginal = await db.ResumeFiles
+            .AsNoTracking()
+            .AnyAsync(f => f.ParsedResumeId == parsedResumeId && f.JobSeekerId == jobSeekerId, cancellationToken);
+
+        return resume.ToDetailDto(blockReason, hasOriginal);
     }
 }

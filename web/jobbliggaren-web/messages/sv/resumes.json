@@ -57,6 +57,7 @@
     "errorWrongType": "Välj en PDF- eller Word-fil (DOCX).",
     "errorTooLarge": "Filen är för stor. Maxstorlek är 10 MB.",
     "errorNoFile": "Välj en fil att importera.",
+    "errorUnreadWithPersonnummer": "Vi hittade ett personnummer i filen och kunde inte läsa CV-texten i den. Ta bort personnumret, se till att texten i filen går att markera och ladda upp den igen.",
     "errorGeneric": "Något gick fel vid importen. Försök igen om en stund.",
     "errorUnauthorized": "Du är inte inloggad.",
     "errorRateLimited": "För många uppladdningar. Vänta {seconds, plural, one {# sekund} other {# sekunder}} och försök igen."

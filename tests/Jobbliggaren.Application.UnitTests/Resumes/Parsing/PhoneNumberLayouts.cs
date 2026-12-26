@@ -16,7 +16,7 @@ internal static class PhoneNumberLayouts
         ["2021-05 - 2024-08", "01 2020 - 02 2021", "02-03-1985", "1985-01-02", "2020-01 \u2013 2022-06", "03-2021 \u2013 08-2024", "05-21 - 08-24"];
 
     internal static readonly string[] Addresses =
-        ["linkedin.com/in/testa-0701740605", "LinkedIn: testa-0701740605", "testa-0701740605@example.se"];
+        ["linkedin.com/in/testa-0701740605", "LinkedIn: testa-0701740605", "testa-0701740605@example.se", "testa-012345678"];
 
     internal static readonly string[] Personnummer = ["010101-9818", NumberLikeAPersonnummer];
 
@@ -30,11 +30,13 @@ internal static class PhoneNumberLayouts
         ("070-000 00 00", "070-000 00 00"), ("08-000 00 00", "08-000 00 00"), ("+46 70 000 00 00", "+46 70 000 00 00"),
         ("0046 70 000 00 00", "0046 70 000 00 00"), ("(070) 111 11 11", "070) 111 11 11"), ("Tel: 010-111 11 11", "010-111 11 11"),
         ("www.example.se/070-0000000", "070-0000000"), ("Mobil: " + NumberLikeAPersonnummer, NumberLikeAPersonnummer),
-        // Broken over two lines.
-        ("070-222 22\n22", "070-222 22 22"), ("+46 70 222\n22 22", "+46 70 222 22 22"),
+        // Broken over two lines, at every place.
+        ("070-222\n22 22", "070-222 22 22"), ("070-222 22\n22", "070-222 22 22"), ("+46\n70 222 22 22", "+46 70 222 22 22"),
+        ("+46 70\n000 00 00", "+46 70 000 00 00"), ("+46 70 222\n22 22", "+46 70 222 22 22"), ("+46 70 222 22\n22", "+46 70 222 22 22"),
+        ("08-222\n22 22", "08-222 22 22"), ("08-222 22\n22", "08-222 22 22"),
         ("412 58 Göteborg", null), ("Lgh 0903", null), ("1985", null), ("850312", null), ("2019 - 2023", null), (Dates[6], null),
         (Dates[0], null), (Dates[1], null), ("Född: " + Dates[2], null), (Dates[3], null),
-        (Addresses[0], null), (Addresses[1], null), (Addresses[2], null), ("Personnummer: " + Personnummer[0], null),
+        (Addresses[0], null), (Addresses[1], null), (Addresses[2], null), ("LinkedIn\n" + Addresses[3], null), ("Personnummer: " + Personnummer[0], null),
         ("Undersköterska", null), ("Göteborg", null), ("Van vid att arbeta i lag.", null),
     ];
 
@@ -50,46 +52,55 @@ internal static class PhoneNumberLayouts
         "Testare, Exempel AB\n03-2021 \u2013 08-2024\n" + string.Join('\n', Enumerable.Repeat("Provade och skrev ner vad som hände.", 20)), 4))
         + "\nJag har körkort.";
 
+    internal const string Link = "linkedin.com/in/testa-testsson";
+
+    // Every pair with every separator in every CV, and every three in three of the CVs, by turns.
     internal static IEnumerable<Layout> All()
     {
+        var turn = 0;
         foreach (var one in Items)
         {
             foreach (var other in Items.Where(item => item != one))
             {
-                foreach (var separator in Separators)
+                foreach (var part in Separators.Select(separator => one.Text + separator + other.Text))
                 {
-                    foreach (var layout in Cvs(separator, one, other))
-                        yield return layout;
+                    foreach (var cv in Cvs)
+                        yield return new Layout(cv(part), Numbers(one, other));
                 }
 
-                yield return new Layout(
-                    $"{Own}\n{one.Text}\n{other.Text}\n\n{LongCv}", Numbers([one, other]));
+                yield return new Layout($"{Own}\n{one.Text}\n{other.Text}\n\n{LongCv}", Numbers(one, other));
 
                 foreach (var third in Items.Where(item => item != one && item != other))
                 {
-                    foreach (var layout in Cvs("\n", one, other, third))
-                        yield return layout;
+                    for (var i = 0; i < 3; i++)
+                        yield return new Layout(Cvs[turn++ % Cvs.Length]($"{one.Text}\n{other.Text}\n{third.Text}"), Numbers(one, other, third));
                 }
             }
         }
     }
 
-    private static IEnumerable<Layout> Cvs(string separator, params (string Text, string? Number)[] items)
-    {
-        var part = string.Join(separator, items.Select(item => item.Text));
-        var numbers = Numbers(items);
-        yield return new Layout($"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}", numbers);
-        yield return new Layout($"{Own}\n{part}\n\nErfarenhet\n{JobInYears}\n\nReferenser\n{Referee}", numbers);
-        yield return new Layout(
-            $"Testa Testsson\n\nKontakt\ntesta@example.org\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}", numbers);
-        yield return new Layout(
-            $"Testa Testsson\n\nErfarenhet\n{Job}\n\nReferenser\nChef Chefsson\n{RefereesNumber}\n412 58 Göteborg\n\nKontakt\ntesta@example.org\n{part}",
-            numbers);
-        yield return new Layout(
-            $"Testa Testsson\n\nErfarenhet\n{JobInYears}\n\nReferenser\n{Referee}\n\nKontakt\ntesta@example.org\n{part}",
-            numbers);
-        yield return new Layout($"{Own}\n{part}\n\n{Job}\n\n{Referee}", numbers);
-    }
+    private static readonly Func<string, string>[] Cvs =
+    [
+        part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
+        part => $"{Own}\n{part}\n\nErfarenhet\n{JobInYears}\n\nReferenser\n{Referee}",
+        // An address that does not say whose it is, beside a link and below a title.
+        part => $"Testa Testsson\nUndersköterska\nhej@example.org | {Link}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
+        // Under a contact heading: first, last, and last with a referee's number that runs into the next line above it.
+        part => $"Testa Testsson\n\nKontakt\ntesta@example.org\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
+        part => $"Testa Testsson\n\nErfarenhet\n{JobInYears}\n\nReferenser\n{Referee}\n\nKontakt\ntesta@example.org\n{part}",
+        part => $"Testa Testsson\n\nErfarenhet\n{Job}\n\nReferenser\nChef Chefsson\n{RefereesNumber}\n412 58 Göteborg\n\nKontakt\ntesta@example.org\n{part}",
+        // The same with a heading that is not known.
+        part => $"Testa Testsson\nSäljare\nErfarenheter\nExempel AB, växel {RefereesNumber}\n2019 - 2023\nUtbildning\nExempelgymnasiet\nKontakt\ntesta@example.org\n{part}",
+        // Jobs and referees under unknown headings, above the first known one.
+        part => $"{Own}\n{part}\n\nErfarenheter\n{Job}\n\nReferens\n{Referee}\n\nUtbildning\nExempelgymnasiet",
+        // A contact heading inside a job, and under a referee.
+        part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nKontakt: {Referee}",
+        part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\nChef Chefsson, Exempel AB\nKontaktuppgifter:\n{RefereesNumber}",
+        // No known heading, with empty lines and, as in the text of a PDF, without them.
+        part => $"{Own}\n{part}\n\n{Job}\n\n{Referee}",
+        part => $"{Own}\n{part}\nKarriär\n{Job}\nReferens\n{Referee}",
+    ];
 
-    private static string[] Numbers((string Text, string? Number)[] items) => [.. items.Select(item => item.Number).OfType<string>()];
+    private static string[] Numbers(params (string Text, string? Number)[] items) =>
+        [.. items.Select(item => item.Number).OfType<string>()];
 }

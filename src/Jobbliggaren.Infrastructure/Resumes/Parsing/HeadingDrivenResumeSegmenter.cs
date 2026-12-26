@@ -64,15 +64,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
+        var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
+            .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
         var phone = PhoneNumberReader.First(
             string.Join('\n', lines),
-            headings.Count > 0 ? [.. preamble, "", .. ContactBlockLines(blocks)] : FirstLinesAndThoseAround(lines, email));
+            ProfileLinkReader.OwnLines(ContactBlocks(preamble, contactBlocks, headings), email, NameAtTheTop(preamble), _lexicon, _places));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
         var links = !ReadsProfileLinks ? ProfileLinkReader.Reading.None(preamble.Count) : ProfileLinkReader.Read(
             preamble,
-            [.. segments.Where(s => s.Kind == ParsedSectionKind.Contact).Select(s => s.BodyLines.Select(l => l.Text).ToList())],
+            contactBlocks,
             headings.Count > 0, email, _lexicon, _places);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
@@ -309,67 +311,18 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
-    // In a CV without a known heading the preamble is the whole document. Its contact part is then the first lines
-    // that stand together, those that stand together with the first e-mail address, and the groups of lines next to
-    // these that hold contact details and nothing else.
-    private IEnumerable<string> FirstLinesAndThoseAround(string[] lines, string? email)
-    {
-        var residue = PreambleResidue.Subtract(lines, _lexicon, _places);
-        var isContact = residue
-            .Select(line => line.Consumed && string.IsNullOrWhiteSpace(line.Before) && string.IsNullOrWhiteSpace(line.After)).ToArray();
+    // The blocks a contact line can stand in. A contact heading right below the name opens no block of its own: the name
+    // tells whose lines they are.
+    private static IEnumerable<IReadOnlyList<string>> ContactBlocks(
+        List<string> preamble, List<List<string>> contactBlocks, IReadOnlyList<DetectedHeading> headings) =>
+        headings is [{ Kind: ParsedSectionKind.Contact }, ..] && contactBlocks is [var first, .. var rest]
+            ? [[.. preamble, .. first], .. rest]
+            : [preamble, .. contactBlocks];
 
-        foreach (var line in LinesAround(Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line))))
-            yield return line;
-
-        // The end of one group and the start of another are not two lines below each other.
-        yield return string.Empty;
-
-        if (email is null)
-            yield break;
-
-        foreach (var line in LinesAround(Array.FindIndex(lines, line => line.Contains(email, StringComparison.Ordinal))))
-            yield return line;
-
-        string[] LinesAround(int index)
-        {
-            if (index < 0)
-                return [];
-
-            var (start, end) = (EndOfGroup(index, -1), EndOfGroup(index, 1));
-            while (NextGroup(start, -1) is { } above)
-                start = above;
-            while (NextGroup(end, 1) is { } below)
-                end = below;
-
-            return lines[start..(end + 1)];
-        }
-
-        int EndOfGroup(int index, int step)
-        {
-            while (IsText(index + step))
-                index += step;
-
-            return index;
-        }
-
-        // The far end of the next group of lines, when all of them are contact details.
-        int? NextGroup(int index, int step)
-        {
-            do
-            {
-                index += step;
-            }
-            while (index >= 0 && index < lines.Length && !IsText(index));
-
-            if (!IsText(index))
-                return null;
-
-            var end = EndOfGroup(index, step);
-            return isContact[Math.Min(index, end)..(Math.Max(index, end) + 1)].All(isIt => isIt) ? end : null;
-        }
-
-        bool IsText(int index) => index >= 0 && index < lines.Length && !string.IsNullOrWhiteSpace(lines[index]);
-    }
+    // The name on one of the CV's first two lines. Further down a name may be a referee's.
+    private string? NameAtTheTop(List<string> preamble) =>
+        DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
+            [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
 
     // ── Field extraction ────────────────────────────────────────────────
 

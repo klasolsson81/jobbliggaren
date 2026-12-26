@@ -30,6 +30,13 @@ public class ProfileLinkImportTests
         content.Preamble.ShouldBeNull();
     }
 
+    // #2556: a period is no phone number, and beside a link it is still a detail of the contact part.
+    [Theory]
+    [InlineData("Testa Testsson\ntesta@example.se | " + Link + "\n01-2020 \u2013 02-2021")]
+    [InlineData("Testa Testsson\ntesta@example.se\n01 2020 - 02 2021\n" + Link)]
+    [InlineData("Testa Testsson\ntesta@example.se\nFödd: 02-03-1985\n" + Link)]
+    public void ALinkBesideAPeriodOrADate_IsRead(string top) => Parse(top).Contact.Links.ShouldBe([Link]);
+
     // ── A link that is read moves nothing else ──────────────────────────────────────────────────────
 
     // An item that holds other words too stays whole in the unsorted text, and so does all the text above it:
@@ -116,9 +123,12 @@ public class ProfileLinkImportTests
     [InlineData("LinkedIn: testa-0701740605", "08-465 004 05")]
     [InlineData("LinkedIn: testa-0701740605", null)]
     [InlineData("GitHub profil: testa-0701740605", null)]
+    [InlineData("LinkedIn: in/testa-0701740605", null)]
+    [InlineData("LinkedIn  profil: testa-0701740605", null)]
+    [InlineData("LinkedIn:     testa-0701740605", null)]
     public void TheDigitsOfALink_AreNoPhoneNumber(string link, string? number)
     {
-        var contact = Parse($"{link} | testa@example.com\n{number}").Contact;
+        var contact = Parse($"Testa Testsson\n{link} | testa@example.com\n{number}").Contact;
 
         contact.Links.ShouldBe([link]);
         contact.Phone.ShouldBe(number);

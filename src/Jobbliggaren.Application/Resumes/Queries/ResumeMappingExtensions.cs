@@ -11,7 +11,8 @@ internal static class ResumeMappingExtensions
             c.PersonalInfo.FullName,
             c.PersonalInfo.Email,
             c.PersonalInfo.Phone,
-            c.PersonalInfo.Location),
+            c.PersonalInfo.Location,
+            c.PersonalInfo.Links),
         c.Experiences
             .Select(e => new ExperienceDto(
                 e.Company, e.Role, e.StartDate, e.EndDate, e.Description, e.RawPeriod))

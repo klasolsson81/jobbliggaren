@@ -695,6 +695,18 @@ public sealed class Resume : AggregateRoot<ResumeId>
             return Result.Failure(DomainError.Validation(
                 "Resume.LocationTooLong", "Ort får vara max 200 tecken."));
 
+        if (content.PersonalInfo.Links.Count > PersonalInfo.MaxLinks)
+            return Result.Failure(DomainError.Validation(
+                "Resume.TooManyLinks", "Ett CV får ha max 5 länkar."));
+
+        if (content.PersonalInfo.Links.Any(string.IsNullOrWhiteSpace))
+            return Result.Failure(DomainError.Validation(
+                "Resume.LinkRequired", "En länk får inte vara tom."));
+
+        if (content.PersonalInfo.Links.Any(l => l.Length > PersonalInfo.MaxLinkLength))
+            return Result.Failure(DomainError.Validation(
+                "Resume.LinkTooLong", "En länk får vara max 200 tecken."));
+
         if (content.Summary is { Length: > 2_000 })
             return Result.Failure(DomainError.Validation(
                 "Resume.SummaryTooLong", "Sammanfattning får vara max 2 000 tecken."));

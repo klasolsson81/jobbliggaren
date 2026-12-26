@@ -1,4 +1,5 @@
 using FluentValidation;
+using Jobbliggaren.Application.Resumes.Common;
 
 namespace Jobbliggaren.Application.Resumes.Commands.PromoteParsedResume;
 
@@ -23,6 +24,10 @@ public sealed class PromoteParsedResumeCommandValidator : AbstractValidator<Prom
         RuleFor(c => c.Content.PersonalInfo.FullName)
             .NotEmpty().WithMessage("Fullständigt namn krävs.")
             .MaximumLength(200).WithMessage("Fullständigt namn får vara max 200 tecken.")
+            .When(c => c.Content?.PersonalInfo is not null);
+
+        RuleFor(c => c.Content.PersonalInfo.Links)
+            .WithinTheLinkLimits()
             .When(c => c.Content?.PersonalInfo is not null);
 
         RuleFor(c => c.Content.Summary)

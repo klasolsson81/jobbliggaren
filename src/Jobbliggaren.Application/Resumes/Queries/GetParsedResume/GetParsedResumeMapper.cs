@@ -28,7 +28,7 @@ internal static class GetParsedResumeMapper
                 resume.Personnummer.Found,
                 resume.Personnummer.Count,
                 resume.Personnummer.Kinds.Select(k => k.ToString()).ToList()),
-            Content: ToContentDto(resume.Content, resume.Personnummer.Found),
+            Content: ToContentDto(resume.Content, resume.LinksToShow(), resume.Personnummer.Found),
             OccupationProposals: resume.OccupationProposals
                 .Where(ProposableOccupations.MayPropose)
                 .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
@@ -48,11 +48,13 @@ internal static class GetParsedResumeMapper
                 .ToList(),
             UnreadPartsDto.From(confidence.Unread));
 
-    private static ParsedContentDto ToContentDto(ParsedResumeContent content, bool personnummerFound) =>
+    private static ParsedContentDto ToContentDto(
+        ParsedResumeContent content, IReadOnlyList<string> links, bool personnummerFound) =>
         new(
             new ParsedContactDto(
                 content.Contact.FullName, content.Contact.Email,
-                content.Contact.Phone, content.Contact.Location),
+                content.Contact.Phone, content.Contact.Location,
+                links),
             content.Profile,
             content.Experience
                 .Select(e => new ParsedExperienceDto(e.Title, e.Organization, e.Period, e.RawText))

@@ -67,19 +67,21 @@ public enum AuthoredBlockKind
     UnattributedExperience,
     UndatedRoleOnlyExperience,
     EducationDetail,
+    ProfileLink,
 }
 
 /// <summary>
 /// One entry block the model authors, as the §2b axis traces it (#2357). <see cref="Key"/> is the text
 /// the block is traced by: the employer or institution marker, or the role of a block that names no
-/// employer, or an education's detail line itself (#2358). <see cref="Texts"/> is every field the block authors, the key included; a renderer may
+/// employer, or an education's detail line (#2358) or a profile link (#2356) itself. <see cref="Texts"/> is every field the block authors, the key included; a renderer may
 /// leave a field out (the role-less and degree-less arms do), so a reader compares only the texts the
 /// extracted text carries.
 /// </summary>
 public sealed record AuthoredEntryBlock(AuthoredBlockKind Kind, string Key, IReadOnlyList<string> Texts)
 {
     /// <summary>True for the blocks the document writes under its EXPERIENCE heading.</summary>
-    public bool IsExperienceSide => Kind is not (AuthoredBlockKind.Education or AuthoredBlockKind.EducationDetail);
+    public bool IsExperienceSide => Kind
+        is not (AuthoredBlockKind.Education or AuthoredBlockKind.EducationDetail or AuthoredBlockKind.ProfileLink);
 }
 
 /// <summary>The heading words a case renders. Swapping this record is what makes the English
@@ -138,6 +140,16 @@ public sealed record CvModel(
     public IReadOnlyList<UndatedRoleOnlyBlock> UndatedRoleOnlyExperience { get; init; } =
         UndatedRoleOnlyExperience ?? [];
 
+    /// <summary>The profile links in the contact part (#2356), each as the document writes it. Empty on
+    /// every arm but the two that name them.</summary>
+    public IReadOnlyList<string> Links { get; init; } = [];
+
+    /// <summary>The lines under the name. A model with links writes the contact part as one row with the
+    /// first link before the place, and the other links below it.</summary>
+    public IReadOnlyList<string> ContactLines => Links.Count == 0
+        ? [Email, Phone, City]
+        : [$"{Phone} | {Email} | {Links[0]} | {City}", .. Links.Skip(1)];
+
     /// <summary>Ground truth, DERIVED. Never a literal.</summary>
     public int GroundTruthEmployments => Employments.Count;
 
@@ -151,7 +163,7 @@ public sealed record CvModel(
     public IReadOnlyList<string> EducationMarkers => [.. Educations.Select(e => e.Marker)];
 
     /// <summary>Every authored entry block, DERIVED from the four entry lists in authored order, never
-    /// a literal (#2357), with an education's detail line as a block of its own (#2358). An intro paragraph is not an entry block and is not traced.</summary>
+    /// a literal (#2357), with an education's detail line (#2358) and a profile link (#2356) as blocks of their own. An intro paragraph is not an entry block and is not traced.</summary>
     public IReadOnlyList<AuthoredEntryBlock> AuthoredEntryBlocks =>
     [
         .. Employments.Select(e => new AuthoredEntryBlock(
@@ -164,6 +176,7 @@ public sealed record CvModel(
             AuthoredBlockKind.Education, e.Marker, [e.Degree, e.Marker, e.Period])),
         .. Educations.Where(e => e.Detail is not null).Select(e => new AuthoredEntryBlock(
             AuthoredBlockKind.EducationDetail, e.Detail!, [e.Detail!])),
+        .. Links.Select(link => new AuthoredEntryBlock(AuthoredBlockKind.ProfileLink, link, [link])),
     ];
 
     /// <summary>The Swedish baseline model. 5 employments, 3 educations, 7 skills, 2 languages,
@@ -260,6 +273,13 @@ public sealed record CvModel(
             Swedish.Educations[1],
             Swedish.Educations[2] with { Detail = "Inriktning mot fysik och matematik." },
         ],
+    };
+
+    /// <summary>The Swedish model with two profile links (#2356): one inside the contact row, where text
+    /// before the place was dropped, and one on the line below it, where it stayed unsorted.</summary>
+    public static CvModel SwedishWithProfileLinks { get; } = Swedish with
+    {
+        Links = ["LinkedIn: testa-testsson", "Portfolio: https://example.com/testa"],
     };
 
     /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two

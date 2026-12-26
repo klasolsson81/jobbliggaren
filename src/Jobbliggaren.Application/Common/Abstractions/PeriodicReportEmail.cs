@@ -37,7 +37,8 @@ public sealed record PeriodicReportCount(int Total, int Limit)
 /// The recipient's matches: the Top, the Strong and the Good ones, in a list each, of which at least one is there, and how
 /// many they got besides since their last report. <paramref name="Top"/> and <paramref name="Good"/> are there only when the
 /// recipient has chosen to have those listed (#1665). The Top list may hold matches the Toppmatch mail has already sent, so
-/// nothing may call it new. <paramref name="Others"/> is null when there is none to open.
+/// nothing may call it new, and its number also covers Top matches that may only be counted. <paramref name="Others"/> is
+/// null when there is none to open.
 /// </summary>
 public sealed record MatchReportContent(
     MatchReportList? Top, MatchReportList? Strong, MatchReportList? Good, OtherMatchCounts? Others = null)
@@ -51,9 +52,8 @@ public sealed record MatchReportList(IReadOnlyList<PeriodicReportAdItem> Items, 
 
 /// <summary>
 /// How many matches came besides the listed ones: a number only, never claimed and never the cause of a report.
-/// <paramref name="Top"/> are those the Top list does not hold, or all of them when the mail has no such list,
-/// and <paramref name="Good"/> is zero when the mail lists the Good ones itself. <paramref name="Limit"/> is how many of
-/// them the matches page shows; above it the mail says "fler än" (ADR 0120).
+/// <paramref name="Top"/> and <paramref name="Good"/> are each zero when the mail has a list of that grade.
+/// <paramref name="Limit"/> is how many of them the matches page shows; above it the mail says "fler än" (ADR 0120).
 /// </summary>
 public sealed record OtherMatchCounts(int Good, int Top, int Limit)
 {

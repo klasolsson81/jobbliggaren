@@ -80,8 +80,9 @@ public sealed class AddNotificationFeedDismissalMigrationTests : IAsyncLifetime
         }
         await using (var read = NewAppContext())
         {
-            (await read.UserJobAdMatches.AsNoTracking().SingleAsync(m => m.UserId == userId, Ct))
-                .DismissedFromNotificationFeed.ShouldBeTrue();
+            // The flag alone: the model maps columns that later migrations add to this table.
+            (await read.UserJobAdMatches.Where(m => m.UserId == userId)
+                .Select(m => m.DismissedFromNotificationFeed).SingleAsync(Ct)).ShouldBeTrue();
             var hit = await read.FollowedCompanyAdHits.AsNoTracking().SingleAsync(h => h.UserId == userId, Ct);
             hit.DismissedFromNotificationFeed.ShouldBeTrue();
             hit.ReadInNotificationFeed.ShouldBeTrue();

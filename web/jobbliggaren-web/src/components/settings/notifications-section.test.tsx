@@ -176,7 +176,7 @@ function maybeSelector() {
   return screen.queryByRole("radiogroup", { name: CADENCE, hidden: true });
 }
 
-/** The line under Toppmatchningar, which names Matchning as a link inside its sentence. */
+/** The line under the e-mail consent, which names Matchning as a link inside its sentence. */
 function maybeWhereLine() {
   return screen.queryByText((_content, element) => element?.tagName === "P" && element.textContent === WHERE);
 }
@@ -298,7 +298,13 @@ describe("NotificationsSection — what renders at load", () => {
       expect(maybeToggle(TOP) !== null).toBe(topShown);
       expect(maybeWhereLine() !== null).toBe(topShown);
       expect(screen.queryByRole("link", { name: "Matchning", hidden: true }) !== null).toBe(topShown);
-      if (topShown) expect(toggle(TOP)).toHaveAttribute("aria-checked", String(saved.top));
+      // The consent's own bound text, without the line below it.
+      expect(toggle(MAIL)).toHaveAccessibleDescription(MAIL_CONSENT);
+      if (topShown) {
+        expect(toggle(TOP)).toHaveAttribute("aria-checked", String(saved.top));
+        expect(unitOf(toggle(MAIL))).not.toContainElement(maybeWhereLine());
+        expect(unitOf(toggle(TOP))).not.toContainElement(maybeWhereLine());
+      }
 
       expect(maybeToggle(REPORT) !== null).toBe(saved.mail);
       if (saved.mail) {
@@ -367,7 +373,7 @@ describe("NotificationsSection — the states of the form", () => {
     renderSection({ mail: true, match: true });
 
     const order = [
-      toggle(MAIL), toggle(TOP), maybeWhereLine()!, toggle(REPORT), toggle(TOP_IN_REPORT), toggle(STRONG),
+      toggle(MAIL), maybeWhereLine()!, toggle(TOP), toggle(REPORT), toggle(TOP_IN_REPORT), toggle(STRONG),
       toggle(GOOD), toggle(FOLLOW), toggle(CRITERION), selector(),
     ];
     for (let i = 1; i < order.length; i++) expect(precedes(order[i - 1]!, order[i]!)).toBe(true);

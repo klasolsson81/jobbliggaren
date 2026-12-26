@@ -50,7 +50,7 @@ internal static partial class EmailTemplates
             if (matches.Good is { } good)
                 AppendList(CountHeading(good.Count, "1 ny bra matchning", "nya bra matchningar"), good.Items, good.Count);
             if (matches.Others is { } others)
-                AppendParagraph(OtherMatches(others, topIsListed: matches.Top is not null));
+                AppendParagraph(OtherMatches(others));
             AppendAction($"{trimmed}/matchningar", "Öppna dina matchningar");
         }
 
@@ -145,12 +145,11 @@ internal static partial class EmailTemplates
         : $"{count.Total} {many}";
 
     /// <summary>
-    /// How many matches came besides the listed ones, as numbers only. Each grade is named only when it is counted here.
-    /// Top matches counted beside a list of others are that many more ("till").
+    /// How many matches came of the grades the mail does not list, as numbers only. Each grade is named only when it is
+    /// counted here.
     /// </summary>
-    private static string OtherMatches(OtherMatchCounts others, bool topIsListed)
+    private static string OtherMatches(OtherMatchCounts others)
     {
-        var end = topIsListed && others.Top > 0 ? " till." : ".";
         if (others.IsAboveLimit)
         {
             var grades = others switch
@@ -159,7 +158,7 @@ internal static partial class EmailTemplates
                 { Good: 0 } => others.Limit == 1 ? "toppmatchning" : "toppmatchningar",
                 _ => "bra matchningar och toppmatchningar",
             };
-            return $"Du har också fått fler än {others.Limit} {grades}{end}";
+            return $"Du har också fått fler än {others.Limit} {grades}.";
         }
 
         var good = others.Good == 1 ? "1 bra matchning" : $"{others.Good} bra matchningar";
@@ -167,8 +166,8 @@ internal static partial class EmailTemplates
         return others switch
         {
             { Top: 0 } => $"Du har också fått {good}.",
-            { Good: 0 } => $"Du har också fått {top}{end}",
-            _ => $"Du har också fått {good} och {top}{end}",
+            { Good: 0 } => $"Du har också fått {top}.",
+            _ => $"Du har också fått {good} och {top}.",
         };
     }
 

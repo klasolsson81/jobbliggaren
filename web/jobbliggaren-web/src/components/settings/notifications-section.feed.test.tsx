@@ -101,7 +101,7 @@ describe("NotificationsSection — what the page says about matching", () => {
     expect(screen.queryAllByText(/matchning/i)).toEqual([mailConsentDescription()]);
   });
 
-  it("with e-mail and matching on, the line under Toppmatchningar names where matching is turned off", () => {
+  it("with e-mail and matching on, the line under the e-mail consent names where matching is turned off", () => {
     renderSection({ mail: true, match: true });
 
     const line = maybeWhereLine();

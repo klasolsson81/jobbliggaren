@@ -539,7 +539,7 @@ The rule, in `security-auditor`'s words (condition K18 for row 22), which also r
 
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (b). With E = the e-mail consent, M = the matching consent and R = the report's switch, the card holds, in this order:
 
-- **E**, always. **Toppmatchningar** with the line about Matchning, when E ∧ M. **Rapporten**, when E.
+- **E**, always, with the line about Matchning just below its text when M is on too. **Toppmatchningar**, when E ∧ M. **Rapporten**, when E.
 - Under Rapporten, when E ∧ R: the group "Innehåll" with Starka and Bra matchningar (also M), row 8 and row 22, and then "Hur ofta". With nothing on under "Innehåll", the line under "Hur ofta" says that no report is sent.
 - When row 8 or row 22 is on and its switch is not shown, its line with the button "Stäng av". With E off it says that e-mail is off, with only R off that the report is. The button
   withdraws its own consent alone, is never locked by the write of R, and then moves focus to the switch that hides the parts.

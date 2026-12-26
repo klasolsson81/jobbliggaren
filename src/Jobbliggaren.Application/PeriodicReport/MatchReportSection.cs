@@ -224,7 +224,7 @@ internal sealed record MatchReportRow(UserJobAdMatch Match, string Title, string
 internal sealed record MailedTopMatch(
     UserJobAdMatchId Id, JobAdId JobAdId, DateTimeOffset CreatedAt, string Title, string Company);
 
-/// <summary>A match of a grade that may be only counted. The ones the mail lists are taken out when it is composed.</summary>
+/// <summary>A Top or Good match the mail may count. One it lists is not counted a second time when it is composed.</summary>
 internal sealed record OtherMatch(UserJobAdMatchId Id, NotifiableMatchGrade Grade);
 
 /// <summary>
@@ -269,13 +269,39 @@ internal sealed class MatchReportRows(
 
     public MatchReportContent Compose()
     {
-        var top = TopMatches();
+        var top = TopList();
         var good = ListOf(NotifiableMatchGrade.Good);
         return new MatchReportContent(
-            ListOf([.. top.Select(match => (match.Id, match.Title, match.Company))]),
+            top,
             ListOf(NotifiableMatchGrade.Strong),
             good,
-            CountOthers(top.Select(match => match.Id).ToHashSet(), goodIsListed: good is not null));
+            CountOthers(topIsListed: top is not null, goodIsListed: good is not null));
+    }
+
+    /// <summary>
+    /// The list of Top matches. Its number also covers the Top matches that are only counted, so the mail never gives two
+    /// numbers for one grade, unless the matches page shows none of those. The number is exact while the reader can see
+    /// every match behind it, in the mail or on that page. Otherwise the mail says "fler än" how many they can see.
+    /// </summary>
+    private MatchReportList? TopList()
+    {
+        var listed = TopMatches();
+        if (listed.Count == 0)
+            return null;
+
+        var behindTheNumber = listed.Select(match => match.Id).ToHashSet();
+        var onlyCounted = others
+            .Where(match => match.Grade == NotifiableMatchGrade.Top && !behindTheNumber.Contains(match.Id))
+            .Select(match => match.Id)
+            .ToList();
+        if (onlyCounted.Any(onThePage.Contains))
+            behindTheNumber.UnionWith(onlyCounted);
+
+        var inTheMail = listed.Take(PeriodicReportEmail.MaxItemsPerList).ToList();
+        var seen = inTheMail.Select(match => match.Id).Concat(behindTheNumber.Where(onThePage.Contains)).ToHashSet();
+        return new MatchReportList(
+            [.. inTheMail.Select(match => new PeriodicReportAdItem(match.Title, match.Company))],
+            new PeriodicReportCount(behindTheNumber.Count, seen.Count));
     }
 
     /// <summary>Both kinds of Top matches, newest first. The reader is not told them apart.</summary>
@@ -290,13 +316,13 @@ internal sealed class MatchReportRows(
     ];
 
     /// <summary>
-    /// The Top matches the first list does not stand for, and the Good ones when the mail does not list any. Null when the
-    /// matches page shows none.
+    /// The Top and the Good matches, each when the mail does not list any of that grade. Null when the matches page shows
+    /// none.
     /// </summary>
-    private OtherMatchCounts? CountOthers(HashSet<UserJobAdMatchId> listedTop, bool goodIsListed)
+    private OtherMatchCounts? CountOthers(bool topIsListed, bool goodIsListed)
     {
         var counted = others
-            .Where(match => match.Grade == NotifiableMatchGrade.Top ? !listedTop.Contains(match.Id) : !goodIsListed)
+            .Where(match => match.Grade == NotifiableMatchGrade.Top ? !topIsListed : !goodIsListed)
             .ToList();
         var shown = counted.Count(match => onThePage.Contains(match.Id));
         return shown == 0
@@ -311,22 +337,20 @@ internal sealed class MatchReportRows(
     /// One grade's list. Its number is exact while the matches page shows every row of it, or the mail itself lists them
     /// all. Otherwise the mail says "fler än" the number the reader can see.
     /// </summary>
-    private MatchReportList? ListOf(IReadOnlyList<(UserJobAdMatchId Id, string Title, string Company)> matches)
+    private MatchReportList? ListOf(NotifiableMatchGrade grade)
     {
+        var matches = rows.Where(row => row.Match.Grade == grade).ToList();
         if (matches.Count == 0)
             return null;
 
-        var shown = matches.Count(match => onThePage.Contains(match.Id));
+        var shown = matches.Count(row => onThePage.Contains(row.Match.Id));
         return new MatchReportList(
             [
                 .. matches.Take(PeriodicReportEmail.MaxItemsPerList)
-                    .Select(match => new PeriodicReportAdItem(match.Title, match.Company)),
+                    .Select(row => new PeriodicReportAdItem(row.Title, row.Company)),
             ],
             new PeriodicReportCount(matches.Count, Math.Max(shown, PeriodicReportEmail.MaxItemsPerList)));
     }
-
-    private MatchReportList? ListOf(NotifiableMatchGrade grade) => ListOf(
-        [.. rows.Where(row => row.Match.Grade == grade).Select(row => (row.Match.Id, row.Title, row.Company))]);
 
     /// <summary>
     /// Claims every new row, shown or only counted, so the remainder never comes back in a later report. The Top matches

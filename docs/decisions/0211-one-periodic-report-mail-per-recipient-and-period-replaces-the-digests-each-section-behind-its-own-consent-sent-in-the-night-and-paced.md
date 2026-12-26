@@ -218,8 +218,16 @@ as the Good ones do, since the consents already given name Top only in the mail 
    made anew since the rows were read, only the never mailed ones go.
 7. **One ad, one mail (D4) keeps its rule for everything new.** The one exception is an ad mailed as a Toppmatch, which may stand in a report as
    well. Within the mail an ad still stands once.
-8. **The words:** the heading is the count alone, "1 toppmatchning". The Top matches the list does not stand for are counted in the line below, which
-   then ends with "till". The footer names "Toppmatchningar" when the list is there. Without the choice Top is a number, as before.
+8. **One number for Top.** The heading is the count alone, "16 toppmatchningar", and it also covers the Top matches the report may only count, such
+   as those the Toppmatch mail may still send. The list names at most ten of the ones it may list, and "Och 6 till." under it stands for all the
+   others, also when it is shorter than ten. No match is counted twice, no title or employer is added, and the number never causes a report.
+   - The number is exact only while every match behind it stands in the mail or on the matches page. Otherwise the heading says "Fler än N
+     toppmatchningar", where N is how many the reader can see in the two together, and nothing stands under the list.
+   - When the matches page shows none of those that are only counted, they are left out of the number.
+   - The line at the end, "Du har också fått …", never names Top beside a Top list. Without the list, because the choice is off, was turned off
+     during the run or has nothing to list, it does as before.
+
+   The footer names "Toppmatchningar" when the list is there.
 
 An ad can stand in two reports when the row that told when the last report was sent has been deleted, which happens when its ad ends (ADR
 0208). No text promises otherwise.

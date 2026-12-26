@@ -249,22 +249,30 @@ public class EmailTemplatesPeriodicReportTests
         mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
     }
 
-    // Beside a list of Top matches the counted ones are others, so the line says "till". Good ones alone are not.
+    // The Top list's number covers matches the list may not name, so "Och N till." may stand under fewer than ten. The
+    // line at the end then counts Good ones alone.
     [Theory]
-    [InlineData(0, 1, 1, "Du har också fått 1 toppmatchning till.")]
-    [InlineData(0, 3, 3, "Du har också fått 3 toppmatchningar till.")]
-    [InlineData(0, 4, 3, "Du har också fått fler än 3 toppmatchningar till.")]
-    [InlineData(2, 1, 3, "Du har också fått 2 bra matchningar och 1 toppmatchning till.")]
-    [InlineData(60, 2, 40, "Du har också fått fler än 40 bra matchningar och toppmatchningar till.")]
-    [InlineData(7, 0, 7, "Du har också fått 7 bra matchningar.")]
-    public void PeriodicReport_TheCountLineBesideAListOfTopMatches_SaysHowManyMore(int good, int top, int limit, string sentence)
+    [InlineData(4, 5, 5, "5 toppmatchningar", "Och 1 till.")]
+    [InlineData(10, 16, 16, "16 toppmatchningar", "Och 6 till.")]
+    [InlineData(3, 54, 53, "Fler än 53 toppmatchningar", null)]
+    public void PeriodicReport_TheTopNumber_IsOneNumber_AndTheLineUnderTheListIsWhatTheListLeavesOut(
+        int listed, int total, int limit, string heading, string? remainder)
     {
-        foreach (var part in Parts(Render(WithTop(1) with { Others = new OtherMatchCounts(good, top, limit) }, Followed(1))))
-            part.ShouldContain(sentence);
+        var top = new MatchReportList(Items("Topp", listed), new PeriodicReportCount(total, limit));
+        var mail = Render(new MatchReportContent(top, null, null, new OtherMatchCounts(7, 0, 7)), followed: null);
+
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
+        foreach (var part in Parts(mail))
+        {
+            part.ShouldContain(heading);
+            Regex.Matches(part, @"Och \d+ till\.").Select(match => match.Value)
+                .ShouldBe(remainder is null ? [] : [remainder]);
+            part.ShouldContain("Du har också fått 7 bra matchningar.");
+        }
     }
 
-    // What the mail does not list is a number beside the lists: Top and Good, each when the reader has not chosen to have
-    // it listed, and any Top match the list does not hold. Each grade is named only when it is counted.
+    // What the mail does not list is a number beside the lists: Top and Good, each when the mail has no list of it. Each
+    // grade is named only when it is counted.
     [Theory]
     [InlineData(0, 1, 1, "Du har också fått 1 toppmatchning.")]
     [InlineData(0, 3, 3, "Du har också fått 3 toppmatchningar.")]

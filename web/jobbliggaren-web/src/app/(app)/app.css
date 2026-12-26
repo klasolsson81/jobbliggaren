@@ -221,10 +221,6 @@ a.jp-settingsnav__item[aria-current="page"] .jp-settingsnav__icon {
 .jp-settings-control__status + .jp-settings-group__message {
   margin-top: 8px;
 }
-/* E-postnotiser's line naming where matching is turned off (#2402) closes its group, after the switches (#2413). */
-.jp-settings-control + .jp-settings-control__status {
-  margin-top: 16px;
-}
 
 /* ── Matchning: five parts, each a .jp-settings-group (#1918) ──
    The part's button sits right of its h3, as Notiser's controls sit right of their text (GOV.UK

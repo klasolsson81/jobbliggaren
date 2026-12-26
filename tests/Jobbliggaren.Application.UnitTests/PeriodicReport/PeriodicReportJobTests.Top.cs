@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Matching.Abstractions;
+using Jobbliggaren.Application.Matching.Queries.GetMyMatches;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
@@ -63,7 +64,7 @@ public partial class PeriodicReportJobTests
         var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
         var listed = matches.Top.ShouldNotBeNull();
         listed.Items.ShouldBe([new PeriodicReportAdItem("Topp", "Alfa AB")]);
-        listed.Count.ShouldBe(new PeriodicReportCount(1, PeriodicReportEmail.MaxItemsPerList));
+        listed.Count.ShouldBe(new PeriodicReportCount(1, 1));
         Titles(matches.Good).ShouldBe(["Bra"]);
         matches.Others.ShouldBeNull("the listed one is not counted again");
         var after = await StoredAsync(top);
@@ -92,7 +93,73 @@ public partial class PeriodicReportJobTests
 
         var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
         Titles(matches.Top).ShouldBe(["Mejlad"]);
-        matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 2, Limit: 2), "the withheld one is not read");
+        matches.Top!.Count.ShouldBe(new PeriodicReportCount(3, 3), "the withheld one is not read");
+        matches.Others.ShouldBeNull();
+    }
+
+    // ---------- one number for Top: what may only be counted is in the list's own count (security-auditor 2026-12-26) ----------
+
+    // Waiting for the Toppmatch mail, which is on: the report may count such a match and never name or claim it.
+    private Task<UserJobAdMatch> WaitingTopAsync(Guid userId, JobAdId adId, TimeSpan age) =>
+        MatchAsync(userId, adId, NotifiableMatchGrade.Top, age);
+
+    [Fact]
+    public async Task RunAsync_TopThatMayOnlyBeCounted_IsInTheListsNumber_AndNeverNamedClaimedOrCountedTwice()
+    {
+        var userId = await SeekerAsync(top: true);
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(3));
+        var waiting = await WaitingTopAsync(userId, await AdAsync("Väntar"), TimeSpan.FromHours(1));
+
+        (await RunAsync()).ShouldBe(0, "neither the repetition nor the number causes a report");
+
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
+        await MatchAsync(userId, await AdAsync("Stark"));
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        Titles(matches.Top).ShouldBe(["Mejlad"]);
+        matches.Top!.Count.ShouldBe(new PeriodicReportCount(2, 2));
+        matches.Others.ShouldBe(new OtherMatchCounts(Good: 1, Top: 0, Limit: 1), "Good is still a number of its own");
+        (await StatusAsync(waiting)).ShouldBe(NotificationStatus.Pending);
+    }
+
+    // The three listed ones are the oldest. The page shows the newest fifty, so with one more waiting than that a match is
+    // neither in the mail nor on the page, and the mail says "fler än" the fifty-three the reader can see.
+    [Theory]
+    [InlineData(GetMyMatchesQueryHandler.MaxItems, false)]
+    [InlineData(GetMyMatchesQueryHandler.MaxItems + 1, true)]
+    public async Task RunAsync_TheNumberOfTop_IsExactOnlyWhileEachStandsInTheMailOrOnThePage(int waiting, bool aboveLimit)
+    {
+        var userId = await SeekerAsync(top: true);
+        for (var i = 0; i < 3; i++)
+            await MailedTopAsync(userId, await AdAsync($"Mejlad {i}"), TimeSpan.FromHours(20 + i));
+        await MatchAsync(userId, await AdAsync("Stark"), NotifiableMatchGrade.Strong, TimeSpan.FromHours(30));
+        for (var i = 0; i < waiting; i++)
+            await WaitingTopAsync(userId, await AdAsync(), TimeSpan.FromMinutes(i + 1));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var top = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Top.ShouldNotBeNull();
+        top.Items.Count.ShouldBe(3);
+        top.Count.ShouldBe(new PeriodicReportCount(3 + waiting, 3 + GetMyMatchesQueryHandler.MaxItems));
+        top.Count.IsAboveLimit.ShouldBe(aboveLimit);
+    }
+
+    // The page is full of newer Good matches.
+    [Fact]
+    public async Task RunAsync_WhenThePageShowsNoneOfTheTopThatMayOnlyBeCounted_TheyAreNotInTheNumber()
+    {
+        var userId = await SeekerAsync(good: true, top: true);
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(3));
+        await WaitingTopAsync(userId, await AdAsync(), TimeSpan.FromHours(2));
+        for (var i = 0; i < GetMyMatchesQueryHandler.MaxItems; i++)
+            await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good, TimeSpan.FromMinutes(i + 1));
+
+        (await RunAsync()).ShouldBe(1);
+
+        var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
+        matches.Top!.Count.ShouldBe(new PeriodicReportCount(1, 1));
+        matches.Others.ShouldBeNull();
     }
 
     // The account from before the choice existed: every consent and switch is on, and the three keys are absent.
@@ -248,9 +315,8 @@ public partial class PeriodicReportJobTests
 
         var matches = _sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull();
         Titles(matches).ShouldBe(turnedOnAgain ? ["Mejlad", "Bra"] : ["Bra"]);
-        matches.Others.ShouldBe(turnedOnAgain
-            ? new OtherMatchCounts(Good: 0, Top: 1, Limit: 1)
-            : new OtherMatchCounts(Good: 0, Top: 2, Limit: 2));
+        matches.Top?.Count.ShouldBe(new PeriodicReportCount(2, 2));
+        matches.Others.ShouldBe(turnedOnAgain ? null : new OtherMatchCounts(Good: 0, Top: 2, Limit: 2));
         (await StatusAsync(claimed)).ShouldBe(NotificationStatus.Queued, "it was claimed, so it is never mailed");
     }
 
@@ -337,7 +403,8 @@ public partial class PeriodicReportJobTests
 
         var mail = _sent.ShouldHaveSingleItem().Mail;
         Titles(mail.Matches).ShouldBe(["Topp"]);
-        mail.Matches!.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1));
+        mail.Matches!.Top!.Count.ShouldBe(new PeriodicReportCount(2, 2), "the waiting one is only counted");
+        mail.Matches.Others.ShouldBeNull();
         Titles(mail.FollowedCompanies).ShouldBe(["Följd"]);
     }
 

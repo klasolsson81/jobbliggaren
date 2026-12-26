@@ -54,7 +54,8 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         var matches = PeriodicReportRig.ReportsTo(sender, email).ShouldHaveSingleItem().Matches.ShouldNotBeNull();
         Titles(matches.Top).ShouldBe(["Mejlad direkt", "För gammal för direktmejl"]);
         Titles(matches.Good).ShouldBe(["Bra"]);
-        matches.Others.ShouldBe(new OtherMatchCounts(Good: 0, Top: 1, Limit: 1));
+        matches.Top!.Count.ShouldBe(new PeriodicReportCount(3, 3), "the one left to the Toppmatch mail is only counted");
+        matches.Others.ShouldBeNull();
         var after = await RowsAsync(userId);
         after["Mejlad direkt"].ShouldBe(before["Mejlad direkt"], "a repetition changes nothing");
         after["Efter mejlet"].ShouldBe(before["Efter mejlet"], "it is younger than 24 hours, so it is the Toppmatch mail's");

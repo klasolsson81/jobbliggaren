@@ -262,25 +262,17 @@ export function NotificationsSection({
     <section className="jp-card" onFocus={focus.onFocus}>
       <h2 className="jp-card__title">{tp("sections.notiser")}</h2>
 
-      <SwitchUnit
-        write={mail}
-        unitRef={mailUnit}
-        errorId={ids.mailError}
-        label={t("notificationMailConsent.toggleLabel")}
-        description={t("notificationMailConsent.toggleDescription")}
-        className="jp-settings-group jp-settings-control jp-settings-control--master"
-      />
-
-      {matchMailsShown && (
-        <div className="jp-settings-group">
-          <SwitchUnit
-            write={top}
-            unitRef={topUnit}
-            errorId={ids.topError}
-            label={t("backgroundMatch.topMatchLabel")}
-            description={t("backgroundMatch.topMatchDescription")}
-            className="jp-settings-control jp-settings-control--master"
-          />
+      <div className="jp-settings-group">
+        <SwitchUnit
+          write={mail}
+          unitRef={mailUnit}
+          errorId={ids.mailError}
+          label={t("notificationMailConsent.toggleLabel")}
+          description={t("notificationMailConsent.toggleDescription")}
+          className="jp-settings-control jp-settings-control--master"
+        />
+        {/* It governs both mails, so it stands above them, and outside the consent's own bound text. */}
+        {matchMailsShown && (
           <p className="jp-settings-control__status">
             {t.rich("notices.matchOffWhere", {
               matchning: (chunks) => (
@@ -290,7 +282,18 @@ export function NotificationsSection({
               ),
             })}
           </p>
-        </div>
+        )}
+      </div>
+
+      {matchMailsShown && (
+        <SwitchUnit
+          write={top}
+          unitRef={topUnit}
+          errorId={ids.topError}
+          label={t("backgroundMatch.topMatchLabel")}
+          description={t("backgroundMatch.topMatchDescription")}
+          className="jp-settings-group jp-settings-control jp-settings-control--master"
+        />
       )}
 
       {mail.value && (

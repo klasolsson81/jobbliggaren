@@ -1,5 +1,4 @@
 using System.Diagnostics.CodeAnalysis;
-using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Text;
@@ -23,12 +22,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal sealed partial class PdfTextBesidePages
 {
-    private const int DigitsInPersonnummer = 10;
-
     // A CV with a tag on every word has some thousands. A file over it is reported as not read in full.
     internal const int MaxObjects = 100_000;
-
-    internal const int MaxKeptChars = 200_000;
 
     // All streams together. A small file may unpack to more than the reader has memory for.
     internal const int MaxDecodedBytes = 4_000_000;
@@ -60,9 +55,8 @@ internal sealed partial class PdfTextBesidePages
     private readonly ILookupFilterProvider _filters;
     private readonly CancellationToken _cancellationToken;
     private readonly HashSet<IndirectReference> _seen = [];
-    private readonly HashSet<string> _numbers = new(StringComparer.Ordinal);
+    private readonly PersonnummerCandidates _numbers = new();
     private int _objects;
-    private int _keptChars;
     private int _decodedBytes;
 
     private PdfTextBesidePages(PdfDocument document, CancellationToken cancellationToken)
@@ -73,15 +67,10 @@ internal sealed partial class PdfTextBesidePages
     }
 
     /// <summary>The file holds text this class could not read.</summary>
-    public bool HasOtherPart { get; private set; }
+    public bool HasOtherPart { get => field || _numbers.IsFull; private set; }
 
-    /// <summary>The numbers <paramref name="pageText"/> does not hold, so a number shown twice is counted once.
-    /// A number that is only a part of a longer one there is not held by it: the scan does not find it there.</summary>
-    public string TextNotIn(string pageText)
-    {
-        var onThePages = Digits().Matches(pageText).Select(match => match.Value.TrimEnd()).ToHashSet(StringComparer.Ordinal);
-        return string.Join('\n', _numbers.Where(number => !onThePages.Contains(number)));
-    }
+    /// <summary>The numbers <paramref name="pageText"/>, which the scan reads anyway, does not hold.</summary>
+    public string TextNotIn(string pageText) => _numbers.NotIn(pageText);
 
     /// <summary>What the document holds outside its pages. <see cref="Read"/> adds each page's own.</summary>
     public static PdfTextBesidePages Of(PdfDocument document, CancellationToken cancellationToken)
@@ -463,33 +452,9 @@ internal sealed partial class PdfTextBesidePages
             Keep(WebUtility.HtmlDecode(tag.Value));
     }
 
-    private void Keep(string? value)
-    {
-        foreach (Match match in Digits().Matches(value ?? string.Empty))
-        {
-            var number = match.Value.TrimEnd();
-            if (number.Count(IsDigit) < DigitsInPersonnummer || !_numbers.Add(number))
-                continue;
-
-            _keptChars += number.Length;
-            if (_keptChars <= MaxKeptChars)
-                continue;
-
-            HasOtherPart = true;
-            _numbers.Remove(number);
-            return;
-        }
-    }
-
-    private static bool IsDigit(char character) =>
-        char.GetUnicodeCategory(character) == UnicodeCategory.DecimalDigitNumber;
+    private void Keep(string? value) => _numbers.Keep(value);
 
     private static NameToken Key(string name) => NameToken.Create(name);
-
-    // Every character the scan reads as part of a personnummer or bridges inside one
-    // (PersonnummerTextNormalizer), from the first digit on. What stands beside the run is no digit.
-    [GeneratedRegex(@"\d[\d\p{Zs}\t\p{Cf}+\p{Pd}\u2212]*", RegexOptions.CultureInvariant)]
-    private static partial Regex Digits();
 
     [GeneratedRegex("<[^<>]*>", RegexOptions.CultureInvariant)]
     private static partial Regex Tag();

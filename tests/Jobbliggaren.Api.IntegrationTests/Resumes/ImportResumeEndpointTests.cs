@@ -6,10 +6,14 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Application.Resumes.Review.Abstractions;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.Resumes;
@@ -379,6 +383,49 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         saved.ShouldContain("Exempeluniversitetet");
         saved.ShouldNotContain("Exempelstad");
         saved.ShouldNotContain("Raaaa");
+    }
+
+    // The import and the automatic save are two transactions. When the second fails the first is saved, so the answer
+    // is a CV left pending and never "nothing was saved". The reconciler completes or throws (its contract).
+    [Fact]
+    public async Task POST_import_whose_automatic_save_fails_answers_that_the_cv_is_left_pending()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.RemoveAll<IResumeReviewReconciler>();
+            services.AddScoped<IResumeReviewReconciler, FailingReconciler>();
+        }));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = _client.DefaultRequestHeaders.Authorization;
+        var docx = CvDocxFixtures.BuildDocx(
+            "Testa Testsson", "testa@example.com", "Arbetslivserfarenhet", "Testledare — Kund Ett AB", "2020 – 2023",
+            "Ledde testarbetet.");
+        using var form = FileForm(docx, "cv.docx", DocxContentType);
+
+        var response = await client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("outcome").GetString().ShouldBe("LeftPending");
+        json.GetProperty("blockReason").ValueKind.ShouldBe(JsonValueKind.Null);
+        json.GetProperty("resumeId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // What the answer rests on: the draft can be opened, its file is stored, and no CV was saved.
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeTrue();
+        var draft = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct);
+        draft.GetProperty("blockReason").ValueKind.ShouldBe(JsonValueKind.Null);
+        var saved = await _client.GetFromJsonAsync<JsonElement>("/api/v1/resumes", ct);
+        saved.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    private sealed class FailingReconciler : IResumeReviewReconciler
+    {
+        public ValueTask ReconcileAsync(
+            Resume resumeAggregate, IReadOnlyCollection<string>? autoResolveCriteria, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The ledger could not be written.");
     }
 
     // #1741 — Word writes Shift+Enter as <w:br/> and a tab as <w:tab/> inside the run. The

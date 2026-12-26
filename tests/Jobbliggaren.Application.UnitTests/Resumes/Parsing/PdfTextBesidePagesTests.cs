@@ -121,7 +121,7 @@ public class PdfTextBesidePagesTests
         ["attached PDF"] = pdf => pdf.Catalog(Attached(pdf, "%PDF-1.7 " + Number)),
         ["attached file that is not text"] = pdf => pdf.Catalog(Attached(pdf, "PK\u0003\u0004\0\0" + Number)),
         ["more text than is kept"] = pdf =>
-            pdf.Annotation($"/Subtype/Text/Contents({new string('7', PdfTextBesidePages.MaxKeptChars + 1)})"),
+            pdf.Annotation($"/Subtype/Text/Contents({new string('7', PersonnummerCandidates.MaxKeptChars + 1)})"),
         ["more objects than are walked"] = pdf => pdf.Catalog("/StructTreeRoot<</K["
             + string.Concat(Enumerable.Repeat("<<>>", PdfTextBesidePages.MaxObjects + 1)) + "]>>"),
     };
@@ -135,7 +135,7 @@ public class PdfTextBesidePagesTests
         ["signature drawn by hand"] = pdf => pdf.Annotation(
             "/Subtype/Ink/AP<</N " + pdf.Stream("0 0 m 10 10 l S", "/Type/XObject/Subtype/Form/BBox[0 0 200 20]") + ">>"),
         ["field drawn as an empty text"] = pdf => Field(pdf, "/FT/Tx" + Drawn(pdf, "")),
-        ["link to a phone number"] = pdf => pdf.Annotation($"/Subtype/Link/A<</S/URI/URI(tel:{Number})>>"),
+        ["link to a phone number"] = pdf => pdf.Annotation($"/Subtype/Link/Contents(tel:{Number})/A<</S/URI/URI(tel:{Number})>>"),
         ["empty signature field"] = pdf => Field(pdf, "/FT/Sig"),
         ["attached text that unpacks to less than is read"] = pdf => pdf.Catalog(
             $"/Names<</EmbeddedFiles<</Names[(a)<</Type/Filespec/F(a)/EF<</F {Packed(pdf, 1_000_000)}>>>>]>>>>"),

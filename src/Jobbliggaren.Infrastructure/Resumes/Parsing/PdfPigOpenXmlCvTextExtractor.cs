@@ -364,6 +364,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var mainRevision = new RevisionRooms();
             var aside = new AsideText();
             var unread = new DocxUnreadContent(countsPictures: true);
+            package.PartsRead.Add(entry);
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
             using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
@@ -379,9 +380,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             ReadDrawings(package, drawings, entry, budget, aside, cancellationToken);
             aside.AddTo(otherStories);
-            return Finalize(mainStory, otherStories, mainRevision, otherRevision) with
+            // A budget of its own: what the CV's text left over does not decide whether the rest is read.
+            var beside = DocxTextBesideStories.Of(
+                archive, package.PartsRead, HardenedXmlSettings(), new ByteBudget(MaxUncompressedBytes), cancellationToken);
+            return Finalize(mainStory, otherStories, mainRevision, otherRevision, beside) with
             {
-                Unread = new UnreadParts([], package.HasUnreadPart || unread.Any),
+                Unread = new UnreadParts([], package.HasUnreadPart || unread.Any || beside.HasUnreadPart),
             };
         }
         catch (TextTooLongException)
@@ -442,6 +446,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         // #2556: a part outside the main text was not read, or not to its end: the reader rejected it, or it stands past a limit.
         public bool HasUnreadPart { get; set; }
+
+        public HashSet<ZipArchiveEntry> PartsRead { get; } = [];
 
         public ZipArchiveEntry? Part(Uri partUri)
         {
@@ -577,6 +583,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             try
             {
                 StartOwnLine(builder);
+                package.PartsRead.Add(story.Entry);
                 using var partStream = story.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
                 using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
@@ -601,7 +608,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         CancellationToken cancellationToken)
     {
         var listed = new Queue<StoryPart>(drawings);
-        var read = new HashSet<ZipArchiveEntry>();
+        var read = package.PartsRead;
         while (listed.TryDequeue(out var drawing))
         {
             if (!read.Add(drawing.Entry))
@@ -631,14 +638,18 @@ internal static class PdfPigOpenXmlCvTextExtractor
     }
 
     private static CvExtractionResult Finalize(
-        StringBuilder mainStory, StringBuilder otherStories, RevisionRooms mainRevision, RevisionRooms otherRevision)
+        StringBuilder mainStory, StringBuilder otherStories, RevisionRooms mainRevision, RevisionRooms otherRevision,
+        DocxTextBesideStories beside)
     {
         var text = Normalize(mainStory.ToString());
+        var stories = Normalize(otherStories.ToString());
+        var revisions = string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0));
+        var numbers = beside.TextNotIn(string.Join('\n', text, stories, revisions));
         return new CvExtractionResult(
             text,
             text.Length == 0 ? CvExtractionStatus.Empty : CvExtractionStatus.Extracted,
-            Normalize(otherStories.ToString()),
-            string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0)));
+            numbers.Length == 0 ? stories : (stories + "\n" + numbers).TrimStart('\n'),
+            revisions);
     }
 
     private static void StartOwnLine(StringBuilder builder)

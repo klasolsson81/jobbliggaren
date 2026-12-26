@@ -876,18 +876,19 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Fact]
-    public void Extract_DocxExternalStoryRelationship_IsNeverRead()
+    public void Extract_DocxExternalStoryRelationship_IsNeverFollowed()
     {
         // The target names a part the package holds, which an external relationship must never reach.
         var relationships = RelationshipsXml(
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" " +
             "Target=\"header1.xml\" TargetMode=\"External\"/>");
         var docx = BuildDocxWithRelationshipsXml(AnnaBody, relationships,
-            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
+            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>Sidhuvud 811218-9876</w:t></w:r></w:p>")));
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
-        result.AuxiliaryText.ShouldBeEmpty();
+        // The header is no story. The digits of it are scanned all the same.
+        result.AuxiliaryText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -916,12 +917,13 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" " +
             "Target=\"header1.xml\"/><!--" + new string('\u20AC', 1_800_000) + "-->");
         var docx = BuildDocxWithRelationshipsXml(AnnaBody + "<!--" + new string('\u20AC', 3_900_000) + "-->", relationships,
-            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
+            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>Sidhuvud 811218-9876</w:t></w:r></w:p>")));
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
-        result.AuxiliaryText.ShouldBeEmpty();
+        // The header is no story. The digits of it are scanned all the same.
+        result.AuxiliaryText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -932,12 +934,13 @@ public class PdfPigOpenXmlCvTextExtractorTests
             "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" " +
             "Target=\"header1.xml\"/><!--" + new string('x', 4_000_001) + "-->");
         var docx = BuildDocxWithRelationshipsXml(AnnaBody, relationships,
-            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
+            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>Sidhuvud 811218-9876</w:t></w:r></w:p>")));
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
-        result.AuxiliaryText.ShouldBeEmpty();
+        // The header is no story. The digits of it are scanned all the same.
+        result.AuxiliaryText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -990,20 +993,21 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Theory]
-    [InlineData(1024, 1)]
-    [InlineData(1025, 0)]
-    public void Extract_DocxStoryRelationshipPastTheRelationshipBound_IsNotRead(int position, int flags)
+    [InlineData(1024, "Sidhuvud 811218-9876")]
+    [InlineData(1025, "811218-9876")]
+    public void Extract_DocxStoryRelationshipPastTheRelationshipBound_GivesOnlyItsDigits(int position, string auxiliary)
     {
         var links = Enumerable.Range(1, position - 1).Select(i => ("rIdL" + i, "hyperlink", "https://example.se/" + i));
         var docx = BuildDocxWithRelationships(
             AnnaBody,
             [.. links, ("rIdH", "header", "header1.xml")],
-            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>811218-9876</w:t></w:r></w:p>")));
+            ("header", "header1.xml", DocxStoryFixture.Xml("header", "<w:p><w:r><w:t>Sidhuvud 811218-9876</w:t></w:r></w:p>")));
 
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         result.RawText.ShouldBe("Anna Andersson");
-        FlagCount(result).ShouldBe(flags);
+        result.AuxiliaryText.ShouldBe(auxiliary);
+        FlagCount(result).ShouldBe(1);
     }
 
     [Fact]

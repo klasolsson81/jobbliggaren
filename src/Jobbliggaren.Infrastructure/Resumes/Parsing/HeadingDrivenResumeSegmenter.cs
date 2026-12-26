@@ -64,6 +64,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
+        var phone = PhoneNumberReader.First(
+            string.Join('\n', lines),
+            headings.Count > 0 ? [.. preamble, "", .. ContactBlockLines(blocks)] : FirstLinesAndThoseAround(lines, email));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -71,7 +74,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             preamble,
             [.. segments.Where(s => s.Kind == ParsedSectionKind.Contact).Select(s => s.BodyLines.Select(l => l.Text).ToList())],
             headings.Count > 0, email, _lexicon, _places);
-        var phone = FirstPhone(rawText);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -82,7 +84,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // After subtraction the surviving fragment is just "Anna Andersson", and the name is found.
         // The ordering is therefore not a preference: reading the RAW preamble here would also leak
         // the name into the carrier, which is the thing the carrier must not contain.
-        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places);
+        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places, keepsPhoneNumbers: phone is null);
         var fullName = DetectName(PreambleResidue.NameCandidates(residue), blocks);
 
         // #815: Location was `null` here, hardcoded — city extraction did not exist, so every CV
@@ -307,6 +309,68 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
+    // In a CV without a known heading the preamble is the whole document. Its contact part is then the first lines
+    // that stand together, those that stand together with the first e-mail address, and the groups of lines next to
+    // these that hold contact details and nothing else.
+    private IEnumerable<string> FirstLinesAndThoseAround(string[] lines, string? email)
+    {
+        var residue = PreambleResidue.Subtract(lines, _lexicon, _places);
+        var isContact = residue
+            .Select(line => line.Consumed && string.IsNullOrWhiteSpace(line.Before) && string.IsNullOrWhiteSpace(line.After)).ToArray();
+
+        foreach (var line in LinesAround(Array.FindIndex(lines, line => !string.IsNullOrWhiteSpace(line))))
+            yield return line;
+
+        // The end of one group and the start of another are not two lines below each other.
+        yield return string.Empty;
+
+        if (email is null)
+            yield break;
+
+        foreach (var line in LinesAround(Array.FindIndex(lines, line => line.Contains(email, StringComparison.Ordinal))))
+            yield return line;
+
+        string[] LinesAround(int index)
+        {
+            if (index < 0)
+                return [];
+
+            var (start, end) = (EndOfGroup(index, -1), EndOfGroup(index, 1));
+            while (NextGroup(start, -1) is { } above)
+                start = above;
+            while (NextGroup(end, 1) is { } below)
+                end = below;
+
+            return lines[start..(end + 1)];
+        }
+
+        int EndOfGroup(int index, int step)
+        {
+            while (IsText(index + step))
+                index += step;
+
+            return index;
+        }
+
+        // The far end of the next group of lines, when all of them are contact details.
+        int? NextGroup(int index, int step)
+        {
+            do
+            {
+                index += step;
+            }
+            while (index >= 0 && index < lines.Length && !IsText(index));
+
+            if (!IsText(index))
+                return null;
+
+            var end = EndOfGroup(index, step);
+            return isContact[Math.Min(index, end)..(Math.Max(index, end) + 1)].All(isIt => isIt) ? end : null;
+        }
+
+        bool IsText(int index) => index >= 0 && index < lines.Length && !string.IsNullOrWhiteSpace(lines[index]);
+    }
+
     // ── Field extraction ────────────────────────────────────────────────
 
     private static string? SectionText(
@@ -385,28 +449,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return match.Success ? match.Value : null;
     }
 
-    // #844: the digit-count guard moved to ContactPatterns WITH its pattern. A pattern and its guard
-    // are one recogniser; sharing only the regex would let PreambleResidue subtract things this
-    // segmenter does not call a phone.
-    private static bool IsPhoneShaped(string candidate) => ContactPatterns.IsPhoneShaped(candidate);
-
-    private static string? FirstPhone(string text)
-    {
-        foreach (Match candidate in PhoneRegex().Matches(text))
-        {
-            if (IsPhoneShaped(candidate.Value))
-                return candidate.Value.Trim();
-        }
-
-        return null;
-    }
-
     // #898: LooksLikePhone and LooksLikeDatePeriod lived here to keep a phone line and a period line
     // ("2021 - 2024 Volvo AB") out of the NAME field — the only thing that ever asked them. The
     // recogniser refuses any candidate carrying a digit, which is a superset of both shapes, so
     // keeping them would be two guards that cannot change an outcome. The shapes themselves are
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
-    // owners, still read by FirstPhone and by the entry parsers below.
+    // owners, still read by PhoneNumberReader and by the entry parsers below.
 
     private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
     {
@@ -1290,8 +1338,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // second copy is how a recognition rule grows two homes that disagree (8b.4b, Blocker B1).
     // Local aliases keep every existing call site unchanged.
     private static Regex EmailRegex() => ContactPatterns.Email();
-
-    private static Regex PhoneRegex() => ContactPatterns.Phone();
 
     private static Regex DateRangeRegex() => DatePatterns.DateRange();
 

@@ -429,7 +429,8 @@ public class PreambleResidueTests
         // THE sharing contract, stated as an observable: the residue subtracts EXACTLY what the
         // extractors recognise — no more. A pattern travels with its guard, so the residue's phone
         // arm re-applies IsPhoneShaped; drop that guard and the subtraction starts eating spans the
-        // segmenter itself refuses to call a phone.
+        // segmenter itself refuses to call a phone. (#2556: a personnummer and the end of an address are the
+        // exception. PhoneNumberReader refuses them, and they are still subtracted.)
         //
         // This run is 20 digits — past E.164's 15 — so IsPhoneShaped rejects it and the segmenter
         // reports NO phone. If the residue ate it anyway, the line would reach no field at all: not

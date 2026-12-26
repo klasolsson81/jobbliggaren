@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
@@ -105,8 +106,11 @@ internal static class PreambleResidue
     /// consumed as a place, because <see cref="ContactLocationExtractor"/> asks the same function of
     /// the same list and never harvests them (#2347).</para>
     /// </summary>
+    /// <param name="keepsPhoneNumbers">The import read no phone number, so one that stands here has no other
+    /// field and stays (#2556).</param>
     internal static List<PreambleLine> Subtract(
-        IReadOnlyList<string> preambleLines, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+        IReadOnlyList<string> preambleLines, CvParsingLexiconData lexicon, CvPlaceLexicon places,
+        bool keepsPhoneNumbers = false)
     {
         ArgumentNullException.ThrowIfNull(preambleLines);
         ArgumentNullException.ThrowIfNull(lexicon);
@@ -115,7 +119,7 @@ internal static class PreambleResidue
         var stackedName = ContactPatterns.FindStackedName(preambleLines, lexicon);
         var residue = new List<PreambleLine>(preambleLines.Count);
         for (var i = 0; i < preambleLines.Count; i++)
-            residue.Add(SubtractLine(preambleLines[i], lexicon, places, readsPlace: !stackedName.Covers(i)));
+            residue.Add(SubtractLine(preambleLines[i], lexicon, places, readsPlace: !stackedName.Covers(i), keepsPhoneNumbers));
 
         return residue;
     }
@@ -343,7 +347,7 @@ internal static class PreambleResidue
     /// them cut out — so what survives is still the user's own text, never a rewrite.
     /// </summary>
     private static PreambleLine SubtractLine(
-        string line, CvParsingLexiconData lexicon, CvPlaceLexicon places, bool readsPlace)
+        string line, CvParsingLexiconData lexicon, CvPlaceLexicon places, bool readsPlace, bool keepsPhoneNumbers)
     {
         var empty = new PreambleLine(string.Empty, string.Empty, Consumed: false);
 
@@ -395,7 +399,7 @@ internal static class PreambleResidue
                 continue;
 
             sawRealFragment = true;
-            consumed[i] = IsConsumed(text, lexicon, places, readsPlace, lineCase, isRail, lineIsBarePlace);
+            consumed[i] = IsConsumed(text, lexicon, places, readsPlace, lineCase, isRail, lineIsBarePlace, keepsPhoneNumbers);
             if (consumed[i])
                 lastConsumed = i;
         }
@@ -462,7 +466,8 @@ internal static class PreambleResidue
         bool readsPlace,
         LetterCase lineCase,
         bool lineIsContactRail,
-        bool lineIsBarePlace)
+        bool lineIsBarePlace,
+        bool keepsPhoneNumbers)
     {
         var candidate = InlineSeparators.TrimGlue(fragment);
 
@@ -497,7 +502,7 @@ internal static class PreambleResidue
         if (ContactPatterns.TryLabelledValue(candidate, lexicon.LocationLabels, out _))
             return true;
 
-        var (remainder, spanConsumed) = StripContactSpans(candidate);
+        var (remainder, spanConsumed) = StripContactSpans(candidate, keepsDates: true, keepsPhoneNumbers);
 
         // No contact span in this fragment ⇒ it is not contact material, whatever it is. KEEP it
         // (the bound bias: dropping is the bug, keeping is at worst a question the user answers).
@@ -531,12 +536,15 @@ internal static class PreambleResidue
 
     /// <summary>
     /// Removes the contact SHAPES (e-mail, phone-shaped run, postal code + city) from a fragment,
-    /// reporting whether any actually matched. The phone arm re-applies
-    /// <see cref="ContactPatterns.IsPhoneShaped"/> so the residue subtracts exactly what the
-    /// segmenter calls a phone — pattern and guard travel together, or the recogniser is forked
-    /// inside the very act of sharing it.
+    /// reporting whether any actually matched.
+    ///
+    /// <para>The phone arm takes every phone-shaped run (<see cref="ContactPatterns.IsPhoneShaped"/>). That is more than
+    /// <see cref="PhoneNumberReader"/> reads as the phone number (#2556): a personnummer and the end of an address go
+    /// here too. Two kinds of run can stay in the text: dates, and, when the CV got no phone number, a run that could have
+    /// been one. A date of birth still counts as a contact detail for everyone who asks what kind of line it is.</para>
     /// </summary>
-    internal static (string Remainder, bool Consumed) StripContactSpans(string fragment)
+    internal static (string Remainder, bool Consumed) StripContactSpans(
+        string fragment, bool keepsDates = false, bool keepsPhoneNumbers = false)
     {
         var consumed = false;
 
@@ -546,13 +554,29 @@ internal static class PreambleResidue
             return " ";
         });
 
-        remainder = ContactPatterns.Phone().Replace(remainder, match =>
+        // An item is kept or taken out whole, so a personnummer in it goes before a number that could stay.
+        var withoutEmail = remainder;
+        var keepsNumber = keepsPhoneNumbers && PersonnummerScanner.ScanWithGaps(withoutEmail).Count == 0;
+        MatchCollection? dates = null;
+        var next = 0;
+        remainder = ContactPatterns.Phone().Replace(withoutEmail, match =>
         {
             if (!ContactPatterns.IsPhoneShaped(match.Value))
                 return match.Value;
 
+            // Both lists are in order, so the dates of the line are looked for once and walked beside the numbers.
+            dates ??= PhoneNumberReader.DatesIn(withoutEmail);
+            while (next < dates.Count && dates[next].Index + dates[next].Length <= match.Index)
+                next++;
+
+            var areDates = next < dates.Count && dates[next].Index < match.Index + match.Length;
+            if (keepsNumber && !areDates && PhoneNumberReader.IsNumber(match.Value))
+                return match.Value;
+
+            // The line still counts as contact material, but the dates in it are not the phone number (#2556), so
+            // they are kept here.
             consumed = true;
-            return " ";
+            return areDates && keepsDates ? match.Value : " ";
         });
 
         remainder = ContactPatterns.PostalCodeCity().Replace(remainder, _ =>

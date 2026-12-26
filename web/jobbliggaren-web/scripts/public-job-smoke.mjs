@@ -17,6 +17,7 @@
  * Usage (after `pnpm build`):  node scripts/public-job-smoke.mjs
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -125,6 +126,40 @@ const nosnippetElements = (html) =>
     if (tag.includes('class="jp-modal__foot')) return "sign-in";
     return `unknown: ${tag.slice(0, 80)}`;
   });
+/**
+ * A public list's one data-nosnippet block, and what its <main> says outside it (#2486, ADR 0176 D9). The block is read
+ * to its own closing tag and not to </main>: the page has text after it, and a row there would be quotable.
+ */
+function quotableParts(html) {
+  const main = /<main[^>]*>[\s\S]*?<\/main>/.exec(html)?.[0] ?? "";
+  const blocks = [...main.matchAll(/<[a-z]+[^<>]*\sdata-nosnippet[^<>]*>/g)];
+  assert.equal(blocks.length, 1, "one data-nosnippet element in main");
+  assert.match(blocks[0][0], /^<div /);
+  const start = blocks[0].index;
+  let depth = 0;
+  for (const tag of main.slice(start).matchAll(/<(\/?)div\b[^<>]*>/g)) {
+    depth += tag[1] === "/" ? -1 : 1;
+    if (depth > 0) continue;
+    const end = start + tag.index + tag[0].length;
+    const outside = main.slice(0, start) + main.slice(end);
+    const texts = outside.replace(/<!--[\s\S]*?-->/g, "").split(/<\/?(?:main|section|div|h[1-6]|p)\b[^<>]*>/);
+    return { inside: main.slice(start, end), outside, texts: texts.map((t) => t.replace(/<[^<>]*>/g, "").trim()).filter(Boolean) };
+  }
+  throw new Error("the data-nosnippet block is never closed");
+}
+const messagesOf = (name) => JSON.parse(readFileSync(resolve(ROOT, `messages/sv/${name}.json`), "utf8"));
+const LIST_COPY = messagesOf("publicjob");
+/** All a public list says outside its block, in order (`public-lists-quotable.test.tsx` holds every view to it). */
+const QUOTABLE = {
+  catalogue: [
+    messagesOf("landing").common.catalogueLink,
+    LIST_COPY.catalogue.lede,
+    LIST_COPY.catalogue.juniorLink.replace(/<\/?link>/g, ""),
+    LIST_COPY.catalogue.about.title,
+    LIST_COPY.catalogue.about.body,
+  ],
+  junior: [LIST_COPY.junior.title, LIST_COPY.junior.lede, LIST_COPY.junior.about.title, LIST_COPY.junior.about.body],
+};
 /** The requirement quotes' section as the server wrote it (ADR 0214), or null. */
 const requirementsSection = (html) =>
   /<section[^<>]*aria-labelledby="jp-requirements-title"[^<>]*>[\s\S]*?<\/section>/.exec(html)?.[0] ?? null;
@@ -619,12 +654,13 @@ try {
     const res = await get(origin, "/lediga-jobb");
     // The RSC payload repeats the attribute inside a <script>; the rendered markup carries it on one element.
     assert.equal((res.body.match(/<[a-z]+[^<>]*\sdata-nosnippet/g) ?? []).length, 1);
-    const block = /<div data-nosnippet[^>]*>([\s\S]*?)<\/main>/.exec(res.body);
-    assert.ok(block, "the block is inside main");
-    assert.match(block[1], /<b>41<\/b> (<!-- -->)?lediga jobb/, "React's server render may put a text marker between the two nodes");
-    assert.match(block[1], /<ol[^>]*class="jp-jobs/);
-    assert.match(block[1], /<nav[^>]*aria-label="Paginering"/);
-    assert.match(block[1], new RegExp(`<a href="/jobb/${catalogueRow(1).id}" class="jp-job__rowlink"`));
+    const { inside, outside, texts } = quotableParts(res.body);
+    assert.match(inside, /<b>41<\/b> (<!-- -->)?lediga jobb/, "React's server render may put a text marker between the two nodes");
+    assert.match(inside, /<ol[^>]*class="jp-jobs/);
+    assert.match(inside, /<nav[^>]*aria-label="Paginering"/);
+    assert.match(inside, new RegExp(`<a href="/jobb/${catalogueRow(1).id}" class="jp-job__rowlink"`));
+    assert.deepEqual(texts, QUOTABLE.catalogue, "outside the block stands the fixed copy alone");
+    assert.doesNotMatch(outside, /\/jobb\/|<ol|<li|<time|<nav|<form/);
     const head = res.body.slice(0, res.body.indexOf("</head>"));
     assert.doesNotMatch(head, /Undersköterska|Kommun Exempel|\b41\b/, "no row value and no count in the head");
   });
@@ -702,8 +738,9 @@ try {
     assert.equal(res.status, 200);
     assert.match(res.body, /<meta name="robots" content="noindex, follow"/);
     assert.doesNotMatch(res.body, /<link rel="canonical"/);
-    const block = /<div data-nosnippet[^>]*>([\s\S]*?)<\/main>/.exec(res.body);
-    const form = /<form[^>]*action="\/lediga-jobb"[^>]*>([\s\S]*?)<\/form>/.exec(block?.[1] ?? "");
+    const { inside, texts } = quotableParts(res.body);
+    assert.deepEqual(texts, QUOTABLE.catalogue, "outside the block stands the fixed copy alone");
+    const form = /<form[^>]*action="\/lediga-jobb"[^>]*>([\s\S]*?)<\/form>/.exec(inside);
     assert.ok(form, "the form is inside the block, whose counts are not quoted");
     assert.match(form[0], /^<form[^>]*method="get"/);
     assert.equal((form[1].match(/<button/g) ?? []).length, 1, "one button in the form");
@@ -949,10 +986,11 @@ try {
   await check("the junior list keeps the form, the count, the list and the pager in one data-nosnippet block, with plain row anchors and a GET form", async () => {
     junior.mode = "ok";
     const res = await get(origin, "/junior");
-    const block = /<div data-nosnippet="">([\s\S]*?)<\/main>/.exec(res.body);
-    assert.ok(block, "the nosnippet block");
-    assert.match(block[1], new RegExp(`<a href="/jobb/${juniorRow(1).id}" class="jp-job__rowlink"`));
-    assert.match(block[1], /<form[^>]*action="\/junior"/, "the kommun options' counts sit inside the block");
+    const { inside, outside, texts } = quotableParts(res.body);
+    assert.match(inside, new RegExp(`<a href="/jobb/${juniorRow(1).id}" class="jp-job__rowlink"`));
+    assert.match(inside, /<form[^>]*action="\/junior"/, "the kommun options' counts sit inside the block");
+    assert.deepEqual(texts, QUOTABLE.junior, "outside the block stands the fixed copy alone");
+    assert.doesNotMatch(outside, /\/jobb\/|<ol|<li|<time|<nav|<form/);
     const form = /<form[^>]*>/.exec(res.body)?.[0] ?? "";
     assert.match(form, /action="\/junior"/);
     assert.match(form, /method="get"/);

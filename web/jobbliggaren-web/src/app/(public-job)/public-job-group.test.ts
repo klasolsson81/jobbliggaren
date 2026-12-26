@@ -45,6 +45,7 @@ const PUBLIC_SURFACE = [
   resolve(SRC, "components/job-ads/public-job-ad-filter-select.tsx"),
   resolve(SRC, "components/job-ads/public-job-ad-filters.tsx"),
   resolve(SRC, "components/job-ads/public-junior-it-list.tsx"),
+  resolve(SRC, "components/job-ads/public-list-about.tsx"),
   resolve(SRC, "components/job-ads/strip-bounce-marker.tsx"),
   resolve(SRC, "components/insights/job-market-insights-view.tsx"),
   resolve(SRC, "components/insights/occupation-list.tsx"),

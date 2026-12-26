@@ -153,22 +153,34 @@ internal static partial class WordListText
         if (!ReadsAsHeader(run[i]))
             return StartsATwoLineHeader(run, i, vocabulary) ? 0 : i;
 
-        if (!IsDatedOrOverItsPeriod(run, i) || !HeadsAnEntry(run[i], vocabulary))
+        if (!IsDatedOrOverItsPeriod(run, i) || !HeadsAnEntry(run[i], vocabulary) || IsOverARoleWithAYear(run, i, vocabulary))
             return i;
 
         return RolesAboveAHeader(run, i, run[i], vocabulary);
     }
 
     // "Prov AB, Göteborg" or "Prov AB - Göteborg": the item directly above can be the role, unless it has a mark in its
-    // text.
+    // text. A role that ends in a year ("Bytte system 2019") would lose it beside the entry's period.
     private static int RolesAboveAHeader(List<CvLine> run, int i, CvLine line, EntryVocabulary vocabulary)
     {
         var header = DatePatterns.StripTrailingDate(line.Text);
-        return !CvLineShapes.IsMarkerLed(run[i - 1].Text)
+        var canHaveItsRoleAbove = !CvLineShapes.IsMarkerLed(run[i - 1].Text)
             && !vocabulary.IsRoleOrgLine(header)
             && !IsEmployerThenRole(header, vocabulary)
-            && (vocabulary.IsOrganisation(header) || vocabulary.IsEmployerLine(header)) ? 1 : 0;
+            && (vocabulary.IsOrganisation(header) || vocabulary.IsEmployerLine(header));
+        if (!canHaveItsRoleAbove)
+            return 0;
+
+        return EndsInAYear(run[i - 1].Text) ? i : 1;
     }
+
+    // "Exempeluniversitetet, Juridiska institutionen 2012 - 2015" over "Lärare 2016" or "Lärare 2016 - 2017": the entry
+    // would keep the first period and drop the second.
+    private static bool IsOverARoleWithAYear(List<CvLine> run, int i, EntryVocabulary vocabulary) =>
+        i + 1 < run.Count
+        && EntryBoundaries.IsDated(run[i].Text)
+        && EndsInAYear(run[i + 1].Text)
+        && IsEmployerOverItsRole(run, i, vocabulary);
 
     // Two fields, the second written as a name or an organisation. "Kassa, lager och kundservice" is a detail of the
     // entry above it, and "Kista, Stockholm" can be its address: only an organisation shows that a place ends a header.
@@ -261,11 +273,13 @@ internal static partial class WordListText
         || DatePatterns.Year().Count(text) > 1
         || (text.Count(char.IsAsciiDigit) >= 4 && !text.Any(char.IsLetter));
 
-    // "Säljare, Provhuset 2019:": a year before the line's last mark.
+    // "Säljare, Provhuset 2019:", a year before the line's last mark, and "2018 - 2019 (vikariat)", where the bracket is
+    // part of what is dropped.
     private static bool EndsInAYear(string text)
     {
-        var line = text.TrimEnd(' ', '.', ':', ',', ';', ')');
-        return DatePatterns.StripTrailingDate(line).Length < line.Length;
+        return DropsADate(text) || DropsADate(text.TrimEnd(' ', '.', ':', ',', ';', ')'));
+
+        static bool DropsADate(string line) => DatePatterns.StripTrailingDate(line).Length < line.Length;
     }
 
     // Periods that no date pattern reads: "HT09", "VT2012", "aug 15 - jun 18", "feb-aug -19", "201506 - 201806",
@@ -298,15 +312,16 @@ internal static partial class WordListText
         && char.IsUpper(second[0]);
 
     // "Säljare, Provhuset:" over its list. A sentence can hold two such fields, so a full stop ends a header only where a
-    // vocabulary knows the employer, or where a dash or a bar stands between them. "Ansvar för drift - Azure." has that
-    // form too, and is left as it reads without the list.
+    // vocabulary knows the employer, or where a dash, a bar or " @ " stands between them. "Ansvar för drift - Azure." has
+    // that form too, and is left as it reads without the list. Without a last mark the reader splits on more than those.
     private static bool IsHeaderBeforeItsMark(CvLine line, EntryVocabulary vocabulary)
     {
         var text = line.Text.Trim();
         var header = line with { Text = text.TrimEnd('.', ':', ',', ';') };
         return vocabulary.IsRoleOrgLine(header.Text)
             || (!CvLineShapes.EndsInSentenceMark(text) && ReadsAsEntry(header))
-            || (CvLineShapes.TryReadEntryFields(text, out _, out var second, out _)
+            || (CvLineShapes.EndsInClauseMark(text)
+                && CvLineShapes.TryReadEntryFields(text, out _, out var second, out _)
                 && second.Length > 0
                 && char.IsUpper(second[0]));
     }

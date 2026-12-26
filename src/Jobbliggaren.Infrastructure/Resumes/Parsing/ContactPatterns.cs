@@ -24,8 +24,6 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </summary>
 internal static partial class ContactPatterns
 {
-    // Kept byte-identical to the patterns the two owners previously held, so the promotion is
-    // behaviour-preserving by inspection (the DatePatterns precedent).
     [GeneratedRegex(@"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}", RegexOptions.CultureInvariant)]
     internal static partial Regex Email();
 
@@ -34,7 +32,11 @@ internal static partial class ContactPatterns
     // COUNT is validated in IsPhoneShaped rather than in the pattern, so the rule stays readable.
     // The dash class covers the Unicode dash family, written as escapes so no literal glyph enters
     // the source.
-    [GeneratedRegex(@"(?:\+|\b0)[\d\s()\-\u2010-\u2015]{5,}\d", RegexOptions.CultureInvariant)]
+    //
+    // #2556: read inside one line. The segmenter runs it over the whole text, and with every kind of white
+    // space allowed it took a postal code or a year from the line below into the number.
+    [GeneratedRegex(
+        @"(?:\+|\b0)[\d\s()\-\u2010-\u2015-[\n\v\f\r\u0085\u2028\u2029]]{5,}\d", RegexOptions.CultureInvariant)]
     internal static partial Regex Phone();
 
     // Swedish postnummer: five digits, conventionally written "412 58", city on the same line.

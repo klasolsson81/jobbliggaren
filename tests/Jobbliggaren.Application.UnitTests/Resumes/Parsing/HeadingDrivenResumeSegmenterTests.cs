@@ -99,6 +99,72 @@ public class HeadingDrivenResumeSegmenterTests
         result.Content.Contact.Phone.ShouldBe(expected);
     }
 
+    // #2556: the pattern ran on over a line break, so the digits of the line below were saved in the phone
+    // field, and a number that grew past 15 digits that way was not read at all.
+    [Theory]
+    [InlineData("070-000 00 00\n412 58 Göteborg", "070-000 00 00")]
+    [InlineData("070-000 00 00\n\n412 58 Göteborg", "070-000 00 00")]
+    [InlineData("08-000 00 00\n2019 - 2023", "08-000 00 00")]
+    [InlineData("0046 70 000 00 00\n412 58 Göteborg", "0046 70 000 00 00")]
+    [InlineData("070-000 00 00\n08-000 00 00", "070-000 00 00")]
+    [InlineData("Lgh 0903\n412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Lgh 0903\n412 58 Göteborg", null)]
+    // Known limit: a number broken over two lines is not read. Its halves cannot be told from two numbers.
+    [InlineData("070-000\n00 00", null)]
+    public void Segment_APhoneNumber_IsReadInsideOneLine(string lines, string? expected)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBe(expected);
+    }
+
+    // #2556: digits that are part of something else. The next number is taken, also on the same line.
+    [Theory]
+    // A link and an e-mail address. A number after a slash, or right in front of an address, is a number.
+    [InlineData("linkedin.com/in/testa-0701740605", null)]
+    [InlineData("https://www.linkedin.com/in/testa-0701740605/ | 070-000 00 00", "070-000 00 00")]
+    [InlineData("linkedin.com/in/testa-0701740605\n08-465 004 05", "08-465 004 05")]
+    [InlineData("example.se/?id=0701740605", null)]
+    [InlineData("testa-0701740605@example.se", null)]
+    [InlineData("www.example.se/070-0000000", "070-0000000")]
+    [InlineData("linkedin.com/in/testa/070-000 00 00", "070-000 00 00")]
+    [InlineData("www.example.se/Tel:070-0000000", "070-0000000")]
+    [InlineData("testa@example.se/Mobil:070-0000000", "070-0000000")]
+    [InlineData("070-0000000testa@example.se", "070-0000000")]
+    [InlineData("Tel-070-000 00 00", "070-000 00 00")]
+    // A personnummer.
+    [InlineData("Personnummer: 010101-9818", null)]
+    [InlineData("Personnummer: 010101 - 9818\n070-000 00 00", "070-000 00 00")]
+    [InlineData("010101-9818, 070-000 00 00", "070-000 00 00")]
+    [InlineData("20010101-9818 070-000 00 00", "070-000 00 00")]
+    // Known limit: ten digits in a row that pass as a personnummer are one, also when they are a phone number.
+    [InlineData("Mobil: 0101019818", null)]
+    // The dates of a period, and a date of birth.
+    [InlineData("2021-05 - 2024-08", null)]
+    [InlineData("2021-05 \u2013 2024-08 070-000 00 00", "070-000 00 00")]
+    [InlineData("01 2020 - 02 2021", null)]
+    [InlineData("2021-05-03 - 2024-08-01", null)]
+    [InlineData("1985-01-02 070-000 00 00", "070-000 00 00")]
+    [InlineData("08-2019 050", "08-2019 050")]
+    public void Segment_DigitsThatArePartOfSomethingElse_AreNoPhoneNumber(string lines, string? expected)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBe(expected);
+    }
+
+    // #2556: the period is no phone number, so it must stand in the unsorted text and not disappear.
+    [Theory]
+    [InlineData("01 2020 - 02 2021")]
+    [InlineData("Period: 01-2020 \u2013 02-2021")]
+    public void Segment_APeriodThatIsNoPhoneNumber_StaysInTheUnsortedText(string line)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{line}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBeNull();
+        result.Content.Preamble.ShouldNotBeNull().ShouldContain(line);
+    }
+
     [Fact]
     public void Segment_DateRangeFollowedByEmployerText_IsNotMistakenForTheName()
     {

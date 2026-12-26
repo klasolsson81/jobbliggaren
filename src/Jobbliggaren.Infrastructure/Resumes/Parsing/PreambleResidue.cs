@@ -546,13 +546,16 @@ internal static class PreambleResidue
             return " ";
         });
 
-        remainder = ContactPatterns.Phone().Replace(remainder, match =>
+        var withoutEmail = remainder;
+        remainder = ContactPatterns.Phone().Replace(withoutEmail, match =>
         {
             if (!ContactPatterns.IsPhoneShaped(match.Value))
                 return match.Value;
 
+            // The line still counts as contact material, but a period is not the phone number (#2556), so
+            // its digits stand in no other field and are kept here.
             consumed = true;
-            return " ";
+            return PhoneNumberReader.AreDates(withoutEmail, match.Index, match.Length) ? match.Value : " ";
         });
 
         remainder = ContactPatterns.PostalCodeCity().Replace(remainder, _ =>

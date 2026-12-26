@@ -60,7 +60,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
-        var phone = FirstPhone(rawText);
+        var phone = PhoneNumberReader.First(rawText);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -366,28 +366,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return match.Success ? match.Value : null;
     }
 
-    // #844: the digit-count guard moved to ContactPatterns WITH its pattern. A pattern and its guard
-    // are one recogniser; sharing only the regex would let PreambleResidue subtract things this
-    // segmenter does not call a phone.
-    private static bool IsPhoneShaped(string candidate) => ContactPatterns.IsPhoneShaped(candidate);
-
-    private static string? FirstPhone(string text)
-    {
-        foreach (Match candidate in PhoneRegex().Matches(text))
-        {
-            if (IsPhoneShaped(candidate.Value))
-                return candidate.Value.Trim();
-        }
-
-        return null;
-    }
-
     // #898: LooksLikePhone and LooksLikeDatePeriod lived here to keep a phone line and a period line
     // ("2021 - 2024 Volvo AB") out of the NAME field — the only thing that ever asked them. The
     // recogniser refuses any candidate carrying a digit, which is a superset of both shapes, so
     // keeping them would be two guards that cannot change an outcome. The shapes themselves are
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
-    // owners, still read by FirstPhone and by the entry parsers below.
+    // owners, still read by PhoneNumberReader and by the entry parsers below.
 
     private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
     {
@@ -1271,8 +1255,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // second copy is how a recognition rule grows two homes that disagree (8b.4b, Blocker B1).
     // Local aliases keep every existing call site unchanged.
     private static Regex EmailRegex() => ContactPatterns.Email();
-
-    private static Regex PhoneRegex() => ContactPatterns.Phone();
 
     private static Regex DateRangeRegex() => DatePatterns.DateRange();
 

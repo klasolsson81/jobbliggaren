@@ -17,7 +17,7 @@ internal static class GetParsedResumeMapper
     /// on this DTO: no <c>JsonStringEnumConverter</c> is configured, so an enum member would
     /// serialise as its integer and the FE contract is on the .NET names.</param>
     public static ParsedResumeDetailDto ToDetailDto(
-        this ParsedResume resume, AutoPromoteBlockReason? blockReason) =>
+        this ParsedResume resume, AutoPromoteBlockReason? blockReason, bool hasOriginal) =>
         new(
             Id: resume.Id.Value,
             Status: resume.Status.ToString(),
@@ -35,7 +35,8 @@ internal static class GetParsedResumeMapper
                 .ToList(),
             CreatedAt: resume.CreatedAt,
             UpdatedAt: resume.UpdatedAt,
-            BlockReason: blockReason?.ToString());
+            BlockReason: blockReason?.ToString(),
+            HasOriginal: hasOriginal);
 
     private static ParseConfidenceDto ToConfidenceDto(ParseConfidence confidence) =>
         new(

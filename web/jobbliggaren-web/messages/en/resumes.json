@@ -57,6 +57,7 @@
     "errorWrongType": "Choose a PDF or Word file (DOCX).",
     "errorTooLarge": "The file is too large. The maximum size is 10 MB.",
     "errorNoFile": "Choose a file to import.",
+    "errorUnreadWithPersonnummer": "We found a personal identity number in the file and could not read the CV text in it. Remove the number, save the file again as PDF or Word (DOCX) and upload it again.",
     "errorGeneric": "Something went wrong during the import. Try again in a moment.",
     "errorUnauthorized": "You are not logged in.",
     "errorRateLimited": "Too many uploads. Wait {seconds, plural, one {# second} other {# seconds}} and try again."

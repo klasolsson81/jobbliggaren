@@ -97,7 +97,7 @@
   "personnummer": {
     "heading": "Personal identity numbers and privacy",
     "paragraphs": [
-      "If your CV contains a personal identity number or coordination number, we flag it and ask you to remove it before you continue. We never ask you to add it. The number itself is never shown, neither in the interface nor in logs.",
+      "If we find a personal identity number or coordination number in your CV, we flag it and ask you to remove it before you continue. We never ask you to add it. The number itself is never shown, neither in the interface nor in logs.",
       "Your CV content is encrypted, read only on our server and never sent to any AI. You can delete your CV and your account whenever you want."
     ],
     "exampleLabel": "Example",
@@ -124,7 +124,7 @@
       "Every verdict has evidence from your CV.",
       "We never invent qualifications you have not written.",
       "We never rewrite your CV silently.",
-      "Personal identity numbers are always flagged and never shown.",
+      "A personal identity number we find is always flagged and never shown.",
       "No hidden score, only verdicts you can follow.",
       "The rules are versioned and traceable."
     ]

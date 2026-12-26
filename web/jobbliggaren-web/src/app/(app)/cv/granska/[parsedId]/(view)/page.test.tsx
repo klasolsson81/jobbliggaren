@@ -103,6 +103,7 @@ function detail(
     createdAt: "2026-07-28T09:00:00Z",
     updatedAt: "2026-07-28T09:00:00Z",
     blockReason,
+    hasOriginal: true,
   };
 }
 
@@ -121,6 +122,62 @@ beforeEach(() => {
   getCvReview.mockReset();
   getServerSession.mockResolvedValue({ email: "a@b.se", roles: [] });
   getCvReview.mockResolvedValue({ kind: "error" });
+});
+
+describe("/cv/granska/[parsedId] — a file that is not saved", () => {
+  const unreadText =
+    "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa CV-texten i den.";
+
+  it.each(["ScannedImageNoText", "ExtractionFailed"])(
+    "says so where the file is otherwise opened, and why (%s)",
+    async (fallback) => {
+      cvPreviewProps.mockClear();
+      const base = detail("ParseNotConfident");
+      getParsedResume.mockResolvedValue({
+        kind: "ok",
+        data: {
+          ...base,
+          hasOriginal: false,
+          confidence: { ...base.confidence, overall: "Failed", fallback },
+        },
+      });
+
+      render(await invoke());
+
+      expect(screen.getByText(unreadText)).toBeInTheDocument();
+      expect(cvPreviewProps).not.toHaveBeenCalled();
+    },
+  );
+
+  it("gives no reading problem as the reason for a file that was read", async () => {
+    cvPreviewProps.mockClear();
+    getParsedResume.mockResolvedValue({
+      kind: "ok",
+      data: { ...detail("PersonnummerPresent"), hasOriginal: false },
+    });
+
+    render(await invoke());
+
+    expect(screen.getByText("Filen du laddade upp är inte sparad.")).toBeInTheDocument();
+    expect(cvPreviewProps).not.toHaveBeenCalled();
+  });
+
+  it("lets the stored file decide, not the parse", async () => {
+    cvPreviewProps.mockClear();
+    const base = detail("ParseNotConfident");
+    getParsedResume.mockResolvedValue({
+      kind: "ok",
+      data: {
+        ...base,
+        confidence: { ...base.confidence, overall: "Failed", fallback: "ScannedImageNoText" },
+      },
+    });
+
+    render(await invoke());
+
+    expect(cvPreviewProps).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(unreadText)).not.toBeInTheDocument();
+  });
 });
 
 describe("/cv/granska/[parsedId] — the original file reaches CvPreview", () => {

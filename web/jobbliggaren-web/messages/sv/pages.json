@@ -116,6 +116,8 @@
       "nextStepTitle": "Nästa steg",
       "nextStepBody": "Uppdatera filen utifrån anmärkningarna och ladda upp den på nytt.",
       "nextStepCta": "Ladda upp på nytt",
+      "fileNotSaved": "Filen du laddade upp är inte sparad.",
+      "fileNotSavedUnread": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa CV-texten i den.",
       "loading": "Läser in granskningen…",
       "blockReason": {
         "title": "Därför är filen inte sparad som CV",

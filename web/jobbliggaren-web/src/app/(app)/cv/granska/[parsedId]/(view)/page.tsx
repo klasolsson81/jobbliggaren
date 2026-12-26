@@ -41,6 +41,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: t("cv.review.meta.title") };
 }
 
+/** The parse fell back because the reader got no main text out of the file. */
+function isUnread(fallback: string): boolean {
+  return fallback === "ScannedImageNoText" || fallback === "ExtractionFailed";
+}
+
 interface Props {
   params: Promise<{ parsedId: string }>;
   searchParams: Promise<{ profile?: string }>;
@@ -174,12 +179,22 @@ export default async function CvReviewPage({ params, searchParams }: Props) {
             auto-promote kör; den lagras aldrig. */}
         <CvBlockReason reason={parsed.blockReason} className="jp-cvaction--flush" />
 
-        <div className="jp-cv-preview-actions">
-          <CvPreview
-            originalUrl={`/api/cv/parsed/${parsedId}/original`}
-            fileName={parsed.sourceFileName}
-          />
-        </div>
+        {parsed.hasOriginal ? (
+          <div className="jp-cv-preview-actions">
+            <CvPreview
+              originalUrl={`/api/cv/parsed/${parsedId}/original`}
+              fileName={parsed.sourceFileName}
+            />
+          </div>
+        ) : (
+          <p className="max-w-[68ch] text-body-sm text-text-primary">
+            {t(
+              isUnread(parsed.confidence.fallback)
+                ? "cv.review.fileNotSavedUnread"
+                : "cv.review.fileNotSaved",
+            )}
+          </p>
+        )}
 
         {/* Kompletterar blocket ovan, upprepar det inte: det säger VILKEN grind som föll,
             den här säger hur många förekomster scannern hittade. */}

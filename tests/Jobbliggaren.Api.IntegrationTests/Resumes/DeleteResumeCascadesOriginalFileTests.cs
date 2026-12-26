@@ -29,21 +29,9 @@ public class DeleteResumeCascadesOriginalFileTests(ApiFactory factory)
     private readonly ApiFactory _factory = factory;
     private readonly HttpClient _client = factory.CreateClient();
 
-    // A 48-byte PDF: "%PDF-1.7" magic (CvFileSignature resolves Pdf) + high, non-digit bytes so the
-    // import personnummer body-scan is clean → the original IS captured (PR-9a captures only clean
-    // uploads). Identical construction to DownloadResumeFileEndpointTests.
-    private static readonly byte[] OriginalPdfBytes = BuildPdf();
-
-    private static byte[] BuildPdf()
-    {
-        var bytes = new byte[48];
-        bytes[0] = 0x25; bytes[1] = 0x50; bytes[2] = 0x44; bytes[3] = 0x46;
-        bytes[4] = 0x2D; bytes[5] = 0x31; bytes[6] = 0x2E; bytes[7] = 0x37;
-        for (var i = 8; i < bytes.Length; i++)
-            bytes[i] = (byte)(0x80 + (i * 7 % 0x40));
-
-        return bytes;
-    }
+    // A readable PDF without a personnummer: the import stores the original of such a file. It is no
+    // complete CV, so the parse stays in staging, where the tests promote or download it.
+    private static readonly byte[] OriginalPdfBytes = CvPdfFixtures.ReadableButNoCompleteCv;
 
     // The STAGING key, deliberately, even though this test promotes to a Resume: after the delete
     // the resume row is soft-deleted, so the canonical route would 404 for that reason alone and

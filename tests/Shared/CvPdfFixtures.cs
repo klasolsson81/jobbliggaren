@@ -113,6 +113,21 @@ public static class CvPdfFixtures
     ];
 
     /// <summary>
+    /// A PDF the reader gets text from. Its only job names no employer, so the import leaves it for review and does not
+    /// save it as a CV. Generated once, so a test can compare what it uploaded with what comes back.
+    /// </summary>
+    public static byte[] ReadableButNoCompleteCv => LazyReadableButNoCompleteCv.Value;
+
+    private static readonly Lazy<byte[]> LazyReadableButNoCompleteCv =
+        new(() => HeadingsInPlace(
+        [
+            "Anna Andersson", "anna@example.com",
+            "ARBETSLIVSERFARENHET", "Backend-utvecklare",
+            "UTBILDNING", "Civilingenjör - Exempelhögskolan", "2015 - 2020",
+            "KOMPETENSER", "C#, PostgreSQL",
+        ]));
+
+    /// <summary>
     /// Every line in its slot, emitted top to bottom: the stream order is the page order.
     /// <paramref name="alsoHeading"/> is set in the headings' size as well.
     /// </summary>

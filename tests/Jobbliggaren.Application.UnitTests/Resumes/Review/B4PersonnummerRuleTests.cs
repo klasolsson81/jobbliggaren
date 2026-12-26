@@ -108,6 +108,46 @@ public class B4PersonnummerRuleTests
         Observation(b4).ShouldEndWith("Inget personnummer hittat i själva CV-texten.");
     }
 
+    // A file the reader got no main text from.
+    private static ParsedResume Unread(ParseFallbackReason reason, PersonnummerScanOutcome? personnummer = null) =>
+        Resume(
+            experience: [], rawText: string.Empty,
+            confidence: ParseConfidence.Failed(reason), personnummer: personnummer);
+
+    [Theory]
+    [InlineData(ParseFallbackReason.ScannedImageNoText)]
+    [InlineData(ParseFallbackReason.ExtractionFailed)]
+    public async Task Staging_IsNotAssessed_WhenTheMainTextWasNeverRead(ParseFallbackReason reason)
+    {
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(reason)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.NotAssessed);
+        b4.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        b4.NotAssessedReason.ShouldBe("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
+    }
+
+    // The header of a Word file whose main text is empty is scanned (#1810).
+    [Fact]
+    public async Task Staging_StillFails_WhenTheMainTextWasNeverReadAndAPersonnummerWasFound()
+    {
+        var found = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876"));
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(ParseFallbackReason.ExtractionFailed, found)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Fail);
+    }
+
+    [Fact]
+    public async Task Staging_FileNameWarnDoesNotSayTheTextIsClean_WhenItWasNeverRead()
+    {
+        var fileName = PersonnummerScanOutcome.FromMatches([], foundInFileName: true);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(ParseFallbackReason.ScannedImageNoText, fileName)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Observation(b4).ShouldEndWith("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
+    }
+
     [Fact]
     public async Task Canonical_PassSaysNoneWasFound_NeverThatNoneExists()
     {

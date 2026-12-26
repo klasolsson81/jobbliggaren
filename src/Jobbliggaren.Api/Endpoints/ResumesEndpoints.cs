@@ -180,12 +180,13 @@ public static class ResumesEndpoints
                     $"/api/v1/resumes/{promoted.ResumeId}",
                     new ImportOutcomeResponse(
                         import.ParsedResumeId, import.Personnummer,
-                        nameof(AutoPromoteOutcome.Promoted), promoted.ResumeId, BlockReason: null)),
+                        nameof(AutoPromoteOutcome.Promoted), promoted.ResumeId, BlockReason: null,
+                        import.CanStoreOriginal)),
                 AutoPromoteOutcome.LeftPending pending => Results.Ok(
                     new ImportOutcomeResponse(
                         import.ParsedResumeId, import.Personnummer,
                         nameof(AutoPromoteOutcome.LeftPending), ResumeId: null,
-                        pending.Reason.ToString())),
+                        pending.Reason.ToString(), import.CanStoreOriginal)),
                 _ => throw new InvalidOperationException(
                     $"Ohanterat AutoPromoteOutcome '{autoPromoteResult.Value.GetType().Name}'."),
             };
@@ -567,11 +568,13 @@ public static class ResumesEndpoints
     // the auto-promote disposition. Outcome is the TYPE discriminator ("Promoted"/"LeftPending")
     // the FE routes on together with the status code; BlockReason is copy/telemetry only
     // (CLAUDE.md §5 — never routed on). ResumeId is set iff Promoted (201); BlockReason iff
-    // LeftPending (200).
+    // LeftPending (200). CanStoreOriginal is false for a file the reader got no main text from: it is
+    // never stored, so the web does not ask whether to store it.
     private sealed record ImportOutcomeResponse(
         Guid ParsedResumeId,
         PersonnummerScanDto Personnummer,
         string Outcome,
         Guid? ResumeId,
-        string? BlockReason);
+        string? BlockReason,
+        bool CanStoreOriginal);
 }

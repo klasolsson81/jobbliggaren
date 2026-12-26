@@ -189,6 +189,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
         resumeId: data.resumeId,
         blockReason: data.blockReason,
         personnummer: data.personnummer,
+        canStoreOriginal: data.canStoreOriginal,
       },
       { status: backendRes.status }
     );

@@ -116,6 +116,8 @@
       "nextStepTitle": "Next step",
       "nextStepBody": "Update the file based on the findings and upload it again.",
       "nextStepCta": "Upload again",
+      "fileNotSaved": "The file you uploaded is not saved.",
+      "fileNotSavedUnread": "The file you uploaded is not saved, because we could not read the CV text in it.",
       "loading": "Loading the review…",
       "blockReason": {
         "title": "Why the file is not saved as a CV",

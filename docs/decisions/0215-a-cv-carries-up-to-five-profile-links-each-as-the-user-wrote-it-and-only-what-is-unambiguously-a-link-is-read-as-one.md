@@ -36,46 +36,70 @@ numbers, so a link that was read can always be saved.
 
 A wrong link cannot be corrected while editing is paused. `ProfileLinkReader` therefore reads only what is unambiguously one:
 
-| What stands there | Read |
-|---|---|
-| A person's page at a known service: "linkedin.com/in/testa", "github.com/testa" | anywhere in the contact part |
-| An address after a label: "Portfolio: www.example.se" | anywhere in the contact part |
-| An address without a label: "www.example.se", "example.se" | on a contact line, or on the line beside one |
-| A user name after a service's label: "LinkedIn: testa-testsson" | on a contact line, or on the line beside one |
+- a person's page at a known service: "linkedin.com/in/testa", "github.com/testa"
+- another address, with or without a label: "Portfolio: www.example.se", "example.se"
+- a user name after a service's label: "LinkedIn: testa-testsson"
 
-- A **contact line** carries an e-mail address, a phone number or a postal address. Blank lines and lines with only links do
-  not break "beside".
-- A **user name** has to hold a digit, a hyphen or an underscore. "LinkedIn: bifogad" is a word.
+And within these:
+
+- A **user name** has only the letters a to z, digits, hyphens and underscores, starts with a letter, and holds a digit, an
+  underscore, or a hyphen between small letters. "LinkedIn: bifogad" and "GitHub: CI-server" are words.
 - An address without "http" or "www" has to end in one of eight listed top domains.
-- Another page of a known service, and an address that stops before the name ("linkedin.com/in/"), is no link.
+- An address that stops before the name ("linkedin.com/in/"), and another page of a service that keeps its people under a path
+  of their own ("linkedin.com/company/…"), is no link.
 - Never a link: anything with "@", any scheme but http and https, a character that cannot be seen, and a value with a
-  personnummer in any form a reader of the address can read it, also with the date written with hyphens.
-- A link that ends its line, with a lone lower-case word below it, may be cut in half. It is left where it stood.
+  personnummer (section 5).
+- **Never half an address.** The line above says whether the first word of a line is the second half of something, and the line
+  below whether the last word goes on there. When it cannot be told, the link is left as text.
 
 The words, the services and the top domains are a versioned data file, `profile-links.v1.json`.
 
-### 3. Where it is read
+### 3. Where it is read: the contact part has an end of its own
 
-The contact part is the text above the first heading and the lines under a contact heading. Never a job, an education or a
-project.
+The next heading cannot be the end of the contact part. The import knows only the headings in its lexicon, so under a heading
+nobody listed a job or a list of tools would count as contact text. The rule is therefore the lines themselves:
 
-A CV without a single known heading has no part above the first one: all of it is. There a link is read only on the line that
-carries the CV's own e-mail address.
+- The **own line** is the first line with the CV's own e-mail address. In a CV without an address it is the first line with a
+  phone number or a postal address.
+- The contact part is the own line and the lines **joined to it**, up and down. A line joins when every item on it is a contact
+  detail, a place or a link, or when it is empty, only names a detail ("Telefon", "LinkedIn"), or is the street right above a
+  postal address. Above the own line a person's name joins too.
+- Any other line ends it: a title, a sentence, a job, another person's e-mail address.
+- Under a contact heading the same rule holds, one heading at a time. A referee's lines do not hold the CV's own address, so
+  no link is read there.
+- A CV without a single known heading has no part above the first one: all of it is. There only the own line is read, and only
+  if it holds an e-mail address.
 
-### 4. What is never cut
+### 4. A link is copied, never cut out of what the import reads
 
-- Items set apart by a comma are read only when every one of them is contact text or a link. A comma also stands inside a
-  sentence: "Se mina projekt, www.example.se, för fler exempel." is kept whole.
-- No link is read on a line with an item written as prose.
-- The reader returns the links **and** the text without them, as one answer. What is cut and what is kept cannot disagree.
-- A line that held only links becomes an empty line. It does not count as contact text, so it does not move the end of the
-  contact block, and prose above it survives (`PreambleResidue`).
-- The sixth link stays in the text. The same address twice is one link.
+The first version took the link out of the line first and read the rest afterwards. Every rule that asks where something stands
+then got another answer: the end of the contact block moved, so prose above it was dropped; a town next to the link reached no
+field; two numbers with a link between them became one. The order is now the opposite:
+
+- The name, the place, the end of the contact block and the dropped text are decided on the lines as they were written, exactly
+  as without the reader. The one exception is a phone number that is the digits of a link: the next number is taken.
+- Afterwards an item that is nothing but a stored link leaves the unsorted text. An item with other words in it stays whole, so
+  such a link stands both among the links and in the text.
+- No link is read on a line with an item written as prose, and items set apart by a comma are read only when every one of them
+  is a contact detail, a name, a place or a link. A comma also stands inside a sentence.
+- The sixth link stays in the text, and so does a second spelling of an address that is already stored.
 - A line longer than 2,000 characters is left alone. It is no contact line, and reading it would cost the square of its length.
+
+This is measured, not only argued: `ProfileLinkChangesNothingElseTests` builds contact parts in every order, with every
+separator, and compares each parse with the same parse without the reader. No word may be lost and no field may change.
+
+The price is what the cut could have gained. "412 58 Göteborg linkedin.com/in/testa" gives no place, as before. The town is in the
+unsorted text.
 
 ### 5. The personnummer guard
 
-- The guard on every write reads each link, in every form of `ApplicationUrl.Readings`.
+- The reader and the guard on every write ask the same question, `ProfileLinkScan`, so they cannot disagree. It reads the link as
+  written and decoded until nothing changes, and takes the groups of digits with anything but a letter between them: a date
+  written with hyphens, underscores, slashes, full stops or spaces, with or without another number beside it.
+- The check is wide on purpose. In the reader a refusal loses nothing: the link stays as text, as it did before. The scan of
+  running text is narrower, because dates and phone numbers there have the same shape, so a form that only this check knows is
+  then kept and shown as text, as it was before there was a field.
+- The number and the length of the links are settled by the commands' validators, before the guard reads them.
 - The text stood in the preamble before, which is never shown from an import with a personnummer. The links follow the same
   rule in the import's view and in its rendering: `ParsedResume.LinksToShow` is the one place that decides it.
 
@@ -94,18 +118,30 @@ place, so a link alone does not pass it.
 - The link is seen as text in "Textversion för ATS" on the CV card, and in the PDF when it comes back.
 - **A8 can now say "Profiltext saknas helt."** for a CV whose only text above its first heading was a link. It said "Ej bedömt"
   before, because the link was unsorted text. The new answer is true.
-- **Known and accepted:**
-  - An address behind a word (a hyperlink on "LinkedIn") is not read. Only text that is seen is.
-  - A user name without a digit, hyphen or underscore is left as text.
-  - Items set apart by commas with a street address among them keep their link as text.
-  - An employer's site beside the contact details can be read as the user's. The way out is to upload the CV again.
-  - A CV that is already saved gets its links by a new upload.
+- **A link that is not read stays where the import put it before.** That is among the unsorted text, or, above the last contact
+  detail, dropped and counted.
+- **Known and accepted, left unread:**
+  - An address behind a word (a hyperlink on "LinkedIn"). Only text that is seen is read.
+  - A user name that can be a word: no digit, hyphen or underscore, or a hyphen and a capital letter.
+  - A link with other text between it and the own line, such as a title or a summary, and a link in the same item as a name.
+  - A link with a line of small letters or a number below it, which may be its second half.
+- **Known and accepted, read although it may not be the user's link:**
+  - An employer's site beside the contact details.
+  - A product written like an address on the own line or alone on a line joined to it: "Socket.io", "Monday.com".
+  - "GitHub: open-source", which is written as a user name is.
+  - Any page at a service that keeps a person's page right under its host: "github.com/orgs/exempelbolaget".
+  - A referee's link, when the referee's e-mail address is the only one in the CV and stands under a contact heading. The import
+    takes that address as the CV's own, as it did before, and the link follows it.
+
+  The way out is to upload the CV again.
+- A CV that is already saved gets its links by a new upload.
 
 ## Rejected
 
 - **A label and a value as two fields.** Nothing needs them apart, and one text is what the user wrote.
 - **Completing a user name to an address.** The user did not write it.
 - **Links from the whole CV.** They would take an employer's or a project's site as the user's own.
+- **Taking the link out first.** Section 4 says what it cost.
 - **The words in `cv-parsing-lexicon`.** Only the reader asks for them, so they have a file of their own, as the wrap join's
   words have.
 - **A remark when a link is missing.** A link is optional.

@@ -24,7 +24,7 @@ public class ResumeContentPersonnummerGuardTests
     private const string ExpectedCode = "Resume.PersonnummerMustBeRemoved";
 
     private static PersonalInfoDto CleanPersonalInfo() =>
-        new("Klas Olsson", "klas@example.se", "0701234567", "Stockholm", ["LinkedIn: klas-olsson"]);
+        new("Klas Olsson", "klas@example.se", "0701234567", "Stockholm", ["LinkedIn: testa-testsson"]);
 
     private static ExperienceDto CleanExperience() =>
         new("Beta AB", "Backend-utvecklare", new DateOnly(2021, 1, 1), null, "Byggde betaltjänster.",

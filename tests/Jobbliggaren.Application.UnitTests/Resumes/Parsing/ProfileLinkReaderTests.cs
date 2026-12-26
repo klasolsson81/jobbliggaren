@@ -12,11 +12,20 @@ public class ProfileLinkReaderTests
     private static readonly CvParsingLexiconData Lexicon = CvParsingLexiconFixture.Load();
     private static readonly CvPlaceLexicon Places = CvPlaceLexiconLoader.Load();
 
-    private static ProfileLinkReader.Reading Read(
-        IReadOnlyList<string> preamble, bool hasHeadings = true, IReadOnlyList<string>? contactBlock = null) =>
-        ProfileLinkReader.Read(preamble, contactBlock ?? [], hasHeadings, Mail, Lexicon, Places);
+    /// <param name="Links">The links that were read.</param>
+    /// <param name="Rest">Each line without the items that are nothing but a stored link.</param>
+    private sealed record Answer(IReadOnlyList<string> Links, IReadOnlyList<string> Rest);
 
-    // ── Read, and cut from its line ─────────────────────────────────────────────────────────────────
+    private static Answer Read(
+        IReadOnlyList<string> preamble, bool hasHeadings = true, string? ownEmail = Mail,
+        params IReadOnlyList<string>[] contactBlocks)
+    {
+        var reading = ProfileLinkReader.Read(preamble, contactBlocks, hasHeadings, ownEmail, Lexicon, Places);
+        return new Answer(
+            reading.Links, [.. preamble.Select((line, i) => ProfileLinkReader.WithoutStoredLinks(line, reading.ByLine[i]))]);
+    }
+
+    // ── Read, and gone from its line ────────────────────────────────────────────────────────────────
 
     [Theory]
     [InlineData("Testa Testsson | 070-174 06 05 | testa@example.com | LinkedIn: testa-testsson | Åkersberga",
@@ -26,12 +35,18 @@ public class ProfileLinkReaderTests
     [InlineData("LinkedIn: testa-testsson | testa@example.com", "LinkedIn: testa-testsson", "testa@example.com")]
     [InlineData("testa@example.com | linkedin:testa_t", "linkedin:testa_t", "testa@example.com")]
     [InlineData("testa@example.com | LinkedIn: in/testa1", "LinkedIn: in/testa1", "testa@example.com")]
-    [InlineData("testa@example.com linkedin.com/in/testa-testsson", "linkedin.com/in/testa-testsson", "testa@example.com")]
+    [InlineData("testa@example.com linkedin.com/in/testa-testsson", "linkedin.com/in/testa-testsson",
+        "testa@example.com linkedin.com/in/testa-testsson")]
     [InlineData("E-post: testa@example.com GitHub: testa-t Tel: 070-174 06 05",
-        "GitHub: testa-t", "E-post: testa@example.com  Tel: 070-174 06 05")]
+        "GitHub: testa-t", "E-post: testa@example.com GitHub: testa-t Tel: 070-174 06 05")]
     [InlineData("testa@example.com · www.example.se · 070-174 06 05", "www.example.se",
         "testa@example.com · 070-174 06 05")]
     [InlineData("testa@example.com | example.se", "example.se", "testa@example.com")]
+    [InlineData("testa@example.com | LinkedIn profil: linkedin.com/in/testa", "LinkedIn profil: linkedin.com/in/testa",
+        "testa@example.com")]
+    [InlineData("testa@example.com | GitHub profile: testa-t", "GitHub profile: testa-t", "testa@example.com")]
+    [InlineData("testa@example.com | Exempelgatan 1, 412 58 Göteborg, github.com/testa", "github.com/testa",
+        "testa@example.com | Exempelgatan 1, 412 58 Göteborg")]
     [InlineData("testa@example.com | Webb: www.example.se | Åkersberga", "Webb: www.example.se",
         "testa@example.com | Åkersberga")]
     [InlineData("Testa Testsson, Åkersberga, testa@example.com, github.com/testa", "github.com/testa",
@@ -40,21 +55,29 @@ public class ProfileLinkReaderTests
         "Testa Testsson | testa@example.com")]
     [InlineData("Systemutvecklare | testa@example.com | Portfolio: https://example.com/testa?s=1", "Portfolio: https://example.com/testa?s=1",
         "Systemutvecklare | testa@example.com")]
-    // On a line of its own: the address says itself that it is a profile, or its label does.
-    [InlineData("https://www.linkedin.com/in/testa-testsson/", "https://www.linkedin.com/in/testa-testsson/", "")]
-    [InlineData("se.linkedin.com/in/testa-testsson", "se.linkedin.com/in/testa-testsson", "")]
-    [InlineData("• LinkedIn: linkedin.com/in/testa", "LinkedIn: linkedin.com/in/testa", "")]
-    [InlineData("LinkedIn linkedin.com/in/testa", "LinkedIn linkedin.com/in/testa", "")]
-    [InlineData("\uF0E1 linkedin.com/in/testa", "linkedin.com/in/testa", "")]
-    [InlineData("\uF0E1linkedin.com/in/testa", "linkedin.com/in/testa", "")]
-    [InlineData("Min hemsida: example.se", "Min hemsida: example.se", "")]
-    [InlineData("Portfolio: www.example.se/arbeten", "Portfolio: www.example.se/arbeten", "")]
     public void ALink_IsReadWordForWord_AndTheRestOfTheLineIsKept(string line, string link, string rest)
     {
         var reading = Read([line]);
 
         reading.Links.ShouldBe([link]);
-        reading.Preamble.ShouldBe([rest]);
+        reading.Rest.ShouldBe([rest]);
+    }
+
+    [Theory]
+    [InlineData("https://www.linkedin.com/in/testa-testsson/", "https://www.linkedin.com/in/testa-testsson/")]
+    [InlineData("se.linkedin.com/in/testa-testsson", "se.linkedin.com/in/testa-testsson")]
+    [InlineData("• LinkedIn: linkedin.com/in/testa", "LinkedIn: linkedin.com/in/testa")]
+    [InlineData("LinkedIn linkedin.com/in/testa", "LinkedIn linkedin.com/in/testa")]
+    [InlineData("\uF0E1 linkedin.com/in/testa", "linkedin.com/in/testa")]
+    [InlineData("\uF0E1linkedin.com/in/testa", "linkedin.com/in/testa")]
+    [InlineData("Min hemsida: example.se", "Min hemsida: example.se")]
+    [InlineData("Portfolio: www.example.se/arbeten", "Portfolio: www.example.se/arbeten")]
+    public void ALinkOnALineOfItsOwn_IsRead_AndTheLineIsEmptyWithoutIt(string line, string link)
+    {
+        var reading = Read([Mail, line]);
+
+        reading.Links.ShouldBe([link]);
+        reading.Rest.ShouldBe([Mail, ""]);
     }
 
     // ── Left where it stood, to the letter ──────────────────────────────────────────────────────────
@@ -70,7 +93,11 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com | GitHub: 2021-2024")]
     [InlineData("LinkedIn")]
     [InlineData("LinkedIn:")]
-    [InlineData("LinkedIn: testa-testsson")] // a user name far from any contact text
+    [InlineData("testa@example.com | GitHub: 2022-nutid")]
+    [InlineData("testa@example.com | GitHub: CI-flöden")]
+    [InlineData("testa@example.com | GitHub: SSH-nycklar")]
+    [InlineData("testa@example.com | LinkedIn: på-begäran")]
+    [InlineData("testa@example.com | LinkedIn: Anna-Karin")]
     // A sentence, or an item in one.
     [InlineData("Se mina projekt, www.example.se, för fler exempel.")]
     [InlineData("Se mina projekt, github.com/testa, för fler exempel")]
@@ -94,14 +121,17 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com | (github.com/testa)")]
     [InlineData("testa@example.com | linkedin.com/in/testa-")]
     [InlineData("testa@example.com | github.com/te\u200Bsta")]
-    // An address that does not say whose it is, with no contact text beside it.
+    // Two addresses with a slash for a separator.
+    [InlineData("testa@example.com | linkedin.com/in/testa/https://github.com/testa")]
+    [InlineData("testa@example.com | linkedin.com/in/testa/www.example.se")]
+    [InlineData("testa@example.com | www.example.se/linkedin.com/in/testa")]
+    // No line of the CV's own beside it.
     [InlineData("www.example.se")]
+    [InlineData("linkedin.com/in/testa-testsson")]
+    [InlineData("LinkedIn: testa-testsson")]
+    [InlineData("Portfolio: www.example.se")]
+    [InlineData("chef@example.org | linkedin.com/in/chef-chefsson")]
     [InlineData("Exempelbolaget AB | www.example.se")]
-    // A personnummer, plain or behind an escape.
-    [InlineData("testa@example.com | LinkedIn: testa-811218-9876")]
-    [InlineData("testa@example.com | https://example.com/811218%2D9876")]
-    [InlineData("testa@example.com | https://example.com/811218%252D9876")]
-    [InlineData("testa@example.com | LinkedIn: testa-1981-12-18-9876")]
     // A page of a service with no name in its path.
     [InlineData("testa@example.com | github.com/?tab=repositories")]
     public void AnythingElse_StaysAsItStood(string line)
@@ -109,18 +139,58 @@ public class ProfileLinkReaderTests
         var reading = Read([line]);
 
         reading.Links.ShouldBeEmpty();
-        reading.Preamble.ShouldBe([line]);
+        reading.Rest.ShouldBe([line]);
+    }
+
+    // A personnummer in any form a reader of the address can read it. The write guard refuses the same ones
+    // (ProfileLinkFieldTests).
+    [Theory]
+    [MemberData(nameof(ProfileLinkScanCases.WithAPersonnummer), MemberType = typeof(ProfileLinkScanCases))]
+    public void ALinkWithAPersonnummer_StaysAsItStood(string link)
+    {
+        var line = $"{Mail} | {link}";
+        var reading = Read([line]);
+
+        reading.Links.ShouldBeEmpty();
+        reading.Rest.ShouldBe([line]);
     }
 
     // ── Where a line stands ─────────────────────────────────────────────────────────────────────────
 
+    // The contact part is the line with the CV's own address and the lines joined to it. Other text ends it.
     [Fact]
-    public void OnTheLinesBesideContactText_AnAddressWithoutALabelAndAUserNameAreRead()
+    public void OnTheLinesJoinedToTheOwnLine_LinksAreRead_AndNotBeyondOtherText()
     {
-        var reading = Read(["Testa Testsson", "LinkedIn: testa-testsson", "www.example.se", "", Mail, "example.org", "Testare", "example.com"]);
+        var reading = Read(
+        [
+            "example.net/a", "Testare i ett team", "LinkedIn: testa-testsson", "Testa Testsson", "www.example.se", "", Mail,
+            "Åkersberga | github.com/testa", "Telefon", "070-174 06 05", "example.org", "Testare", "example.com",
+        ]);
 
-        reading.Links.ShouldBe(["LinkedIn: testa-testsson", "www.example.se", "example.org"]);
-        reading.Preamble.ShouldBe(["Testa Testsson", "", "", "", Mail, "", "Testare", "example.com"]);
+        reading.Links.ShouldBe(["LinkedIn: testa-testsson", "www.example.se", "github.com/testa", "example.org"]);
+        reading.Rest.ShouldBe(
+        [
+            "example.net/a", "Testare i ett team", "", "Testa Testsson", "", "", Mail,
+            "Åkersberga", "Telefon", "070-174 06 05", "", "Testare", "example.com",
+        ]);
+    }
+
+    // A name below the own line, and another address, belong to somebody else.
+    [Theory]
+    [InlineData("Chef Chefsson")]
+    [InlineData("chef@example.org")]
+    [InlineData("Referens: chef@example.org")]
+    public void AnotherPersonsLine_EndsTheContactPart(string line) =>
+        Read([Mail, line, "linkedin.com/in/chef-chefsson"]).Links.ShouldBeEmpty();
+
+    // Without an address of its own the CV's first line with a phone number or a postal address is its own line.
+    [Fact]
+    public void InACvWithoutAnAddress_TheFirstContactLineIsTheOwnLine()
+    {
+        Read(["Testa Testsson", "070-174 06 05", "github.com/testa", "Testare i ett team", "08-465 004 05", "github.com/exempelbolaget"],
+            ownEmail: null).Links.ShouldBe(["github.com/testa"]);
+        Read(["070-174 06 05"], ownEmail: null, contactBlocks: ["08-465 004 05", "github.com/exempelbolaget"]).Links.ShouldBeEmpty();
+        Read(["070-174 06 05 | github.com/testa"], hasHeadings: false, ownEmail: null).Links.ShouldBeEmpty();
     }
 
     // The preamble is then the whole CV, and a link in it may be an employer's or a project's.
@@ -137,31 +207,67 @@ public class ProfileLinkReaderTests
         var reading = Read(cv, hasHeadings: false);
 
         reading.Links.ShouldBe(["github.com/testa"]);
-        reading.Preamble.ShouldBe([$"Testa Testsson | {Mail}", cv[1], cv[2]]);
+        reading.Rest.ShouldBe([$"Testa Testsson | {Mail}", cv[1], cv[2]]);
     }
 
+    // Each contact heading opens a block of its own, and only a block with the CV's own address is read.
     [Fact]
-    public void UnderAContactHeading_EveryLineIsContactText()
+    public void UnderAContactHeading_OnlyTheBlockWithTheOwnAddress_IsRead()
     {
-        Read([], contactBlock: ["LinkedIn: testa-testsson", "Gata 1", "www.example.se"]).Links
-            .ShouldBe(["LinkedIn: testa-testsson", "www.example.se"]);
+        Read(["Testa Testsson"], contactBlocks: [["www.example.se", Mail], ["linkedin.com/in/chef-chefsson"]]).Links
+            .ShouldBe(["www.example.se"]);
     }
 
-    // Half an address must not be saved as a whole one.
+    // Half an address must not be saved as a whole one. What stands below decides, and when it cannot tell, the
+    // link is left.
     [Theory]
     [InlineData("sson-12345", false)]
+    [InlineData("sson-12345 | Provstad", false)]
     [InlineData("/projekt", false)]
+    [InlineData("-sson-12345", false)]
+    [InlineData("testare i ett team", false)]
+    [InlineData("1990-05-12 Göteborg", false)]
+    [InlineData("070-1740605", true)]
     [InlineData("070-174 06 05", true)]
+    [InlineData(Mail, true)]
+    [InlineData("tel: 070-174 06 05", true)]
     [InlineData("github.com/testa", true)]
+    [InlineData("- Truckkort", true)]
+    [InlineData("• truckkort", true)]
     [InlineData("Åkersberga", true)]
-    [InlineData("testare i ett team", true)]
+    [InlineData("Testare i ett team", true)]
     [InlineData("", true)]
     public void ALinkThatMayGoOnOnTheLineBelow_IsLeft(string below, bool isRead)
     {
         const string address = "linkedin.com/in/testa-test";
 
-        Read([address, below]).Links.Contains(address).ShouldBe(isRead);
+        Read([$"{Mail} | {address}", below]).Links.Contains(address).ShouldBe(isRead);
     }
+
+    [Theory]
+    [InlineData("Portfolio/Testa", false)]
+    [InlineData("Bokning", false)]
+    [InlineData("070-174 06 05", true)]
+    [InlineData("Åkersberga", true)]
+    [InlineData("github.com/testa", true)]
+    [InlineData("", true)]
+    public void ALinkThatEndsItsLineInASlash_IsRead_OnlyAboveContactText(string below, bool isRead) =>
+        Read([$"{Mail} | www.example.se/", below]).Links.Contains("www.example.se/").ShouldBe(isRead);
+
+    // The line above says whether the first word is the second half of something.
+    [Theory]
+    [InlineData("testa.testsson@", false)]
+    [InlineData("testa.testsson@  ", false)]
+    [InlineData("testa.testsson@exem", false)]
+    [InlineData("https://testa-", false)]
+    [InlineData("Webb: www.testa", false)]
+    [InlineData("linkedin.com/in/", false)]
+    [InlineData("www.testa.", false)]
+    [InlineData("https://www.linkedin.com/in/testa/", true)]
+    [InlineData("LinkedIn:", true)]
+    [InlineData("testa@example.org", true)]
+    public void ALinkThatMayHaveBegunOnTheLineAbove_IsLeft(string above, bool isRead) =>
+        Read([above, "example.se | " + Mail]).Links.Contains("example.se").ShouldBe(isRead);
 
     // ── Five, and each once ─────────────────────────────────────────────────────────────────────────
 
@@ -170,13 +276,14 @@ public class ProfileLinkReaderTests
     {
         var reading = Read(
         [
-            "https://www.github.com/testa/", "github.com/testa", "github.com/testa2", "github.com/testa3",
+            Mail, "https://www.github.com/testa/", "github.com/testa", "github.com/testa2", "github.com/testa3",
             "github.com/testa4", "github.com/testa5", "github.com/testa6",
         ]);
 
         reading.Links.ShouldBe(
             ["https://www.github.com/testa/", "github.com/testa2", "github.com/testa3", "github.com/testa4", "github.com/testa5"]);
-        reading.Preamble.ShouldBe(["", "", "", "", "", "", "github.com/testa6"]);
+        // The second form of an address is not stored word for word, so it stays too.
+        reading.Rest.ShouldBe([Mail, "", "github.com/testa", "", "", "", "", "github.com/testa6"]);
     }
 
     [Fact]
@@ -185,7 +292,7 @@ public class ProfileLinkReaderTests
         var reading = Read(["testa@example.com | example.se/A1 | example.se/a1 | EXAMPLE.se/A1"]);
 
         reading.Links.ShouldBe(["example.se/A1", "example.se/a1"]);
-        reading.Preamble.ShouldBe(["testa@example.com"]);
+        reading.Rest.ShouldBe(["testa@example.com | EXAMPLE.se/A1"]);
     }
 
     // The same user name at two services is two links. Taken for one, the second would be cut and lost.
@@ -195,7 +302,7 @@ public class ProfileLinkReaderTests
         var reading = Read(["testa@example.com | LinkedIn: testa-testsson | GitHub: testa-testsson"]);
 
         reading.Links.ShouldBe(["LinkedIn: testa-testsson", "GitHub: testa-testsson"]);
-        reading.Preamble.ShouldBe(["testa@example.com"]);
+        reading.Rest.ShouldBe(["testa@example.com"]);
     }
 
     [Theory]
@@ -205,51 +312,7 @@ public class ProfileLinkReaderTests
     {
         var address = "github.com/" + new string('a', PersonalInfo.MaxLinkLength - "github.com/".Length + over);
 
-        Read([address]).Links.ShouldBe(isRead ? [address] : []);
-    }
-
-    // Whatever the line is made of: every item that is no link is still there, in order, and a link is
-    // either in the text or on the list.
-    [Fact]
-    public void NoTextIsEverLost_WhateverTheLineIsMadeOf()
-    {
-        string[] others =
-        [
-            "Testa Testsson", "Systemutvecklare", Mail, "070-174 06 05", "Åkersberga", "Gata 1", "123 45 Åkersberga",
-            "Webb: HTML", "van vid webb.", "E-post:", "bifogad", "ASP.NET", "",
-        ];
-        string[] links =
-        [
-            "LinkedIn: testa-testsson", "github.com/testa", "www.example.se", "example.org", "Portfolio: https://example.com/a",
-        ];
-        string[] separators = [" | ", ", ", " · ", "; ", " • ", " "];
-        var random = new Random(2356);
-        var read = 0;
-
-        for (var round = 0; round < 3_000; round++)
-        {
-            var items = Enumerable.Range(0, random.Next(1, 7))
-                .Select(_ => random.Next(3) == 0 ? links[random.Next(links.Length)] : others[random.Next(others.Length)])
-                .ToList();
-            var line = string.Concat(items.Select((item, i) => i == 0 ? item : separators[random.Next(separators.Length)] + item));
-
-            var reading = Read([line], hasHeadings: random.Next(2) == 0);
-            read += reading.Links.Count;
-
-            var rest = reading.Preamble.ShouldHaveSingleItem();
-            var from = 0;
-            foreach (var item in items.Where(item => !links.Contains(item)))
-            {
-                var at = rest.IndexOf(item, from, StringComparison.Ordinal);
-                at.ShouldBeGreaterThanOrEqualTo(0, $"'{item}' is gone: '{line}' became '{rest}'");
-                from = at + item.Length;
-            }
-
-            foreach (var item in items.Where(links.Contains))
-                (rest.Contains(item, StringComparison.Ordinal) || reading.Links.Contains(item)).ShouldBeTrue(line);
-        }
-
-        read.ShouldBeGreaterThan(300); // the check is not empty
+        Read([Mail, address]).Links.ShouldBe(isRead ? [address] : []);
     }
 
     // A CV may hold 200 000 characters on 10 000 lines, and the reader runs in the import. A line longer
@@ -257,11 +320,16 @@ public class ProfileLinkReaderTests
     [Fact]
     public void AVeryLongLine_IsLeftAlone_AndManyLinesAreRead()
     {
-        var address = "github.com/testa,";
-        var longest = string.Concat(Enumerable.Repeat(address, 2_000 / address.Length));
+        const string address = "github.com/testa,";
+        var longest = Mail + "," + string.Concat(Enumerable.Repeat(address, (2_000 - Mail.Length - 1) / address.Length));
 
         Read([longest]).Links.ShouldBe(["github.com/testa"]);
         Read([longest + new string(' ', 2_001 - longest.Length)]).Links.ShouldBeEmpty();
+
+        // And beside such a line: it says nothing about the lines next to it.
+        var tooLong = new string('a', 2_001);
+        Read([tooLong, "github.com/testa", Mail, "Exempelgatan 1", tooLong]).Links.ShouldBeEmpty();
+        Read([Mail, "github.com/testa", tooLong]).Links.ShouldBeEmpty();
         Read([.. Enumerable.Range(0, 9_999).Select(i => $"github.com/testa{i}"), Mail]).Links.Count
             .ShouldBe(PersonalInfo.MaxLinks);
     }
@@ -275,7 +343,9 @@ public class ProfileLinkReaderTests
 
         words.Version.ShouldBe(1);
         words.ServiceLabels.Overlaps(words.SiteLabels).ShouldBeFalse();
-        string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.Addresses.Select(a => a.Host + a.Path)];
+        words.Captions.Overlaps(words.SiteLabels.Union(words.ServiceLabels)).ShouldBeFalse();
+        string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.Captions,
+            .. words.Addresses.Select(a => a.Host + a.Path)];
         all.ShouldAllBe(word => word.Trim() == word && !word.Any(char.IsUpper) && !word.Contains(':'));
         words.TopDomains.ShouldNotContain("net"); // ASP.NET
     }

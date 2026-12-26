@@ -4,10 +4,11 @@ using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
-/// <summary>#2356 (ADR 0215): the profile links through the whole parse.</summary>
+/// <summary>#2356 (ADR 0215): the profile links through the whole parse, and where the rest of the text went.</summary>
 public class ProfileLinkImportTests
 {
-    private const string Job = "Experience\nQA Engineer — Exempelbolaget AB\n2021 – 2024\nwww.exempelbolaget.se";
+    private const string Job = "Erfarenhet\nTestare, Exempelbolaget AB\n2021 – 2024\nwww.exempelbolaget.se";
+    private const string Link = "linkedin.com/in/testa-testsson";
 
     private readonly HeadingDrivenResumeSegmenter _sut = CvParsingLexiconFixture.Segmenter();
 
@@ -15,9 +16,9 @@ public class ProfileLinkImportTests
 
     // The issue's own row, with the link before the place, after it, and on a line of its own.
     [Theory]
-    [InlineData("Testa Testsson | 070-174 06 05 | testa@example.com | LinkedIn: testa-testsson | Åkersberga")]
-    [InlineData("Testa Testsson | 070-174 06 05 | testa@example.com | Åkersberga | LinkedIn: testa-testsson")]
-    [InlineData("Testa Testsson\n070-174 06 05\ntesta@example.com\nLinkedIn: testa-testsson\nÅkersberga")]
+    [InlineData("Testa Testsson | 070-000 00 00 | testa@example.com | LinkedIn: testa-testsson | Åkersberga")]
+    [InlineData("Testa Testsson | 070-000 00 00 | testa@example.com | Åkersberga | LinkedIn: testa-testsson")]
+    [InlineData("Testa Testsson\n070-000 00 00\ntesta@example.com\nLinkedIn: testa-testsson\nÅkersberga")]
     public void ALinkInTheContactPart_IsRead_WhereverItStands(string top)
     {
         var content = Parse(top);
@@ -25,33 +26,87 @@ public class ProfileLinkImportTests
         content.Contact.Links.ShouldBe(["LinkedIn: testa-testsson"]);
         content.Contact.FullName.ShouldBe("Testa Testsson");
         content.Contact.Location.ShouldBe("Åkersberga");
-        content.Contact.Phone.ShouldBe("070-174 06 05");
+        content.Contact.Phone.ShouldBe("070-000 00 00");
         content.Preamble.ShouldBeNull();
     }
 
-    // A link is no contact text: it does not end the contact block, so the prose above it survives.
+    // ── A link that is read moves nothing else ──────────────────────────────────────────────────────
+
+    // An item that holds other words too stays whole in the unsorted text, and so does all the text above it:
+    // the contact block ends where it ended before the link was read.
     [Theory]
-    [InlineData("Testare med vana av webb.\nTrivs i team.\ngithub.com/testa", "Testare med vana av webb.\nTrivs i team.")]
-    [InlineData("testa@example.com\nTestare med vana av webb\ngithub.com/testa", "Testare med vana av webb")]
-    public void ProseAboveALink_Survives(string top, string preamble)
+    [InlineData("Testa Testsson\nUndersköterska med tio års erfarenhet av äldrevård.\ntesta@example.se 070-000 00 00 " + Link)]
+    [InlineData("Testa Testsson\nUndersköterska\ntesta@example.se - " + Link)]
+    public void TextAboveARowWithoutSeparators_Survives(string top)
     {
         var content = Parse(top);
 
-        content.Contact.Links.ShouldBe(["github.com/testa"]);
-        content.Preamble.ShouldBe(preamble);
+        content.Contact.Links.ShouldBe([Link]);
+        content.Preamble.ShouldBe(top);
+        content.Contact.FullName.ShouldBe("Testa Testsson");
     }
 
-    // Text that is no link is still where it was.
-    [Theory]
-    [InlineData("testa@example.com\nWebb: HTML, CSS, JavaScript")]
-    [InlineData("testa@example.com\nPortfolio: bifogad")]
-    [InlineData("testa@example.com\nSe mina projekt, www.example.se, för fler exempel.")]
-    public void TextThatIsNoLink_StaysInThePreamble(string top)
+    [Fact]
+    public void InACvWithoutHeadings_TheTextAboveTheContactRow_Survives()
     {
-        var content = Parse(top);
+        const string cv = "Testa Testsson\nJag har arbetat med test i tio år.\ntesta@example.se " + Link;
+
+        var content = _sut.Segment(cv).Content;
+
+        content.Contact.Links.ShouldBe([Link]);
+        content.Preamble.ShouldBe(cv);
+    }
+
+    // The town reaches no field here, as before the link was read. It must then still be in the text.
+    [Theory]
+    [InlineData("412 58 Göteborg – " + Link)]
+    [InlineData("412 58 Göteborg - " + Link)]
+    [InlineData("412 58 Göteborg 070-000 00 00 " + Link)]
+    [InlineData("412 58 Göteborg - 070-000 00 00 - " + Link)]
+    [InlineData("412 58 Göteborg " + Link)]
+    public void ATownInTheSameItemAsALink_StaysInTheText(string row)
+    {
+        var content = Parse($"Testa Testsson\ntesta@example.se\n{row}");
+
+        content.Contact.Links.ShouldBe([Link]);
+        content.Contact.Location.ShouldBeNull();
+        content.Preamble.ShouldBe(row);
+    }
+
+    // Two numbers with a link between them are not one phone number, and neither is lost.
+    [Theory]
+    [InlineData("070-000 00 00 linkedin.com/in/testa 1990", "070-000 00 00")]
+    [InlineData("040101 linkedin.com/in/testa 2384", null)]
+    [InlineData("412 58 linkedin.com/in/testa Göteborg", null)]
+    public void ALinkBetweenTwoNumbers_IsLeft_AndSoAreTheNumbers(string item, string? phone)
+    {
+        var content = Parse($"Testa Testsson\ntesta@example.com | {item}");
 
         content.Contact.Links.ShouldBeEmpty();
-        content.Preamble.ShouldBe(top.Split('\n')[1]);
+        content.Contact.Phone.ShouldBe(phone);
+        content.Preamble.ShouldBe(item);
+    }
+
+    [Theory]
+    [InlineData("070-000 00 00", "070-000 00 00\nlinkedin.com/in/testa\n412 58 Göteborg")]
+    [InlineData("+46 70 000 00 00", "+46 70 000 00 00\nlinkedin.com/in/testa\n412 58 Göteborg")]
+    public void ALinkBetweenAPhoneNumberAndAPostalAddress_IsRead_AndBothReachTheirFields(string phone, string contact)
+    {
+        var content = Parse($"Testa Testsson\ntesta@example.com\n{contact}");
+
+        content.Contact.Links.ShouldBe(["linkedin.com/in/testa"]);
+        content.Contact.Phone.ShouldBe(phone);
+        content.Contact.Location.ShouldBe("Göteborg");
+        content.Preamble.ShouldBeNull();
+    }
+
+    [Fact]
+    public void ALoneWordAboveALink_IsNoStackedName_AndTheTownIsStillThePlace()
+    {
+        var content = Parse($"Länkar\n{Link}\nGöteborg\ntesta@example.se");
+
+        content.Contact.Links.ShouldBe([Link]);
+        content.Contact.Location.ShouldBe("Göteborg");
     }
 
     [Fact]
@@ -63,36 +118,88 @@ public class ProfileLinkImportTests
         content.Contact.Phone.ShouldBe("08-465 004 05");
     }
 
-    // The digits on each side of a link are two numbers, also when the link is taken out between them.
+    [Fact]
+    public void ASecondLabelForTheSameAddress_StaysInTheText()
+    {
+        var content = Parse("testa@example.se | 070-000 00 00\nWebb: www.example.se\nBlogg: https://example.se/");
+
+        content.Contact.Links.ShouldBe(["Webb: www.example.se"]);
+        content.Preamble.ShouldBe("Blogg: https://example.se/");
+    }
+
+    // The text above a link line is kept, whether the link is read or not.
     [Theory]
-    [InlineData("070-174 06 05", "070-174 06 05\nlinkedin.com/in/testa\n412 58 Göteborg")]
-    [InlineData("+46 70 174 06 05", "+46 70 174 06 05\nlinkedin.com/in/testa\n412 58 Göteborg")]
-    [InlineData("070-174 06 05", "070-174 06 05\nlinkedin.com/in/testa\n1990-05-12 Göteborg")]
-    [InlineData(null, "testa@example.com | 040101 linkedin.com/in/testa 2384")]
-    public void ALinkBetweenDigits_DoesNotJoinThemToOnePhoneNumber(string? phone, string contact)
+    [InlineData("Testare med vana av webb.\nTrivs i team.\ngithub.com/testa", "", "Testare med vana av webb.\nTrivs i team.\ngithub.com/testa")]
+    [InlineData("testa@example.com\ngithub.com/testa\nTestare med vana av webb", "github.com/testa", "Testare med vana av webb")]
+    [InlineData("testa@example.com | github.com/testa\nTestare med vana av webb", "github.com/testa", "Testare med vana av webb")]
+    public void ProseBesideALink_Survives(string top, string link, string preamble)
     {
-        var content = Parse($"Testa Testsson\n{contact}");
+        var content = Parse(top);
 
-        content.Contact.Links.ShouldBe(["linkedin.com/in/testa"]);
-        content.Contact.Phone.ShouldBe(phone);
+        content.Contact.Links.ShouldBe(link.Length == 0 ? [] : [link]);
+        content.Preamble.ShouldBe(preamble);
     }
 
-    // The address is cut from the unsorted text as contact text, so its town has to reach the place field.
-    [Fact]
-    public void ALinkRightAfterAPostalAddress_DoesNotHideTheTown()
-    {
-        var content = Parse("Testa Testsson | testa@example.com | 412 58 Göteborg linkedin.com/in/testa");
+    // ── Not the user's own link, and not a link ─────────────────────────────────────────────────────
 
-        content.Contact.Links.ShouldBe(["linkedin.com/in/testa"]);
-        content.Contact.Location.ShouldBe("Göteborg");
-        content.Preamble.ShouldBeNull();
+    // Nothing is read, and the text is where it would have been without a reader.
+    [Theory]
+    // Words, and a sentence, on one line or two.
+    [InlineData("testa@example.com\nWebb: HTML, CSS, JavaScript")]
+    [InlineData("testa@example.com\nPortfolio: bifogad")]
+    [InlineData("testa@example.com\nSe mina projekt, www.example.se, för fler exempel.")]
+    [InlineData("testa@example.se\nFler exempel på min webb finns på\ngithub.com/testa\noch jag berättar gärna mer.")]
+    [InlineData("testa@example.se\n\nUnder 2022 byggde jag bokningen hos Exempel AB,\ngithub.com/exempelbolaget/bokning\nsom i dag används av 200 personer.")]
+    // An employer's site in a job under a heading the lexicon does not know, and a page in a list of tools.
+    [InlineData("testa@example.se | 070-000 00 00\n\nErfarenheter\nSystemutvecklare, Exempel AB\n2019 - 2023\nWebb: www.exempelbolaget.se\ngithub.com/exempelbolaget")]
+    [InlineData("testa@example.se | 070-000 00 00\n\nTestare i ett team\ngithub.com/orgs/exempelbolaget")]
+    [InlineData("Kontakt\ntesta@example.se\n070-000 00 00\n\nVERKTYG\nNode.js\nSocket.io\nMonday.com\nDraw.io")]
+    // The second half of an address that was broken over two lines.
+    [InlineData("Kontakt\ntesta.testsson@exempel-\nbolaget.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta.testsson@\ngmail.com\n070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta.testsson@exem\npel.se\n070-000 00 00")]
+    [InlineData("Testa Testsson\nwww.testatests\nson.se\n070-000 00 00")]
+    [InlineData("Kontakt\ntesta@example.se\n070-000 00 00\nhttps://testa-\ntestsson.se")]
+    // The first half.
+    [InlineData("Kontakt\ntesta@example.se\nlinkedin.com/in/testa\n-testsson-12345")]
+    [InlineData("testa@example.se | 070-000 00 00 | www.example.se/\narbeten/bokning | Provstad")]
+    [InlineData("testa@example.se | www.example.se/\nPortfolio/Testa")]
+    [InlineData("testa@example.se | linkedin.com/in/testa-test\nsson-12345 | Provstad")]
+    [InlineData("testa@example.se | https://example.se/811218\n-9876")]
+    public void NothingIsRead_AndNothingMoves(string top)
+    {
+        var cv = $"{top}\n\n{Job}";
+        var content = _sut.Segment(cv).Content;
+        var before = new HeadingDrivenResumeSegmenter(CvParsingLexiconFixture.Load(), CvPlaceLexiconLoader.Load())
+        {
+            ReadsProfileLinks = false,
+        }.Segment(cv).Content;
+
+        content.Contact.Links.ShouldBeEmpty();
+        (content.Contact with { Links = [] }).ShouldBe(before.Contact with { Links = [] });
+        content.Preamble.ShouldBe(before.Preamble);
     }
 
+    // "Referenser" is a section of its own, and a contact heading inside it opens a contact block that is not
+    // the user's. The user's own block holds the CV's own address.
     [Fact]
-    public void ALinkUnderAContactHeading_IsRead_AndOneUnderAJobIsNot()
+    public void ARefereesContactLines_AreNotRead()
     {
-        Parse("Testa Testsson\n\nKontakt\ntesta@example.com\nwww.example.se")
-            .Contact.Links.ShouldBe(["www.example.se"]);
+        const string referee =
+            "\n\nReferenser\nChef Chefsson, Exempel AB\nKontaktuppgifter:\nchef@example.org\nlinkedin.com/in/chef-chefsson\nwww.example.org";
+
+        Parse($"Testa Testsson\ntesta@example.se | {Link}\n\n{Job}{referee}").Contact.Links.ShouldBe([Link]);
+        Parse($"Testa Testsson\n\nKontakt\ntesta@example.se\n{Link}\n\n{Job}{referee}").Contact.Links.ShouldBe([Link]);
+        Parse($"Testa Testsson\ntesta@example.se\n\n{Job}\n\nReferenser\nChef Chefsson\nKontakt: linkedin.com/in/chef-chefsson")
+            .Contact.Links.ShouldBeEmpty();
+    }
+
+    // A side column names each detail on a line of its own, and holds the street above the town.
+    [Fact]
+    public void AContactBlockWithCaptionsAndAStreet_IsReadToItsEnd()
+    {
+        Parse("Testa Testsson\n\nKontakt\nE-post\ntesta@example.se\nTelefon\n070-000 00 00\nAdress\nExempelgatan 1\n412 58 Göteborg\n\nLinkedIn\n" + Link)
+            .Contact.Links.ShouldBe([Link]);
     }
 
     [Fact]
@@ -102,6 +209,36 @@ public class ProfileLinkImportTests
             "Testa Testsson\ntesta@example.com | github.com/testa\nJobbade med github.com/exempelbolaget i fem år").Content;
 
         content.Contact.Links.ShouldBe(["github.com/testa"]);
-        content.Preamble.ShouldNotBeNull().ShouldContain("github.com/exempelbolaget");
+        content.Preamble.ShouldBe("Jobbade med github.com/exempelbolaget i fem år");
     }
+
+    // ── Written limits (ADR 0215, "Known and accepted") ─────────────────────────────────────────────
+
+    // A name that can be a word, a product written like an address, and a company's page at a service that
+    // keeps a person's page right under its host.
+    [Theory]
+    [InlineData("testa@example.se | GitHub: open-source", "GitHub: open-source")]
+    [InlineData("testa@example.se | 070-000 00 00 | Node.js | Socket.io", "Socket.io")]
+    [InlineData("testa@example.se\nMonday.com", "Monday.com")]
+    [InlineData("testa@example.se\ngithub.com/orgs/exempelbolaget", "github.com/orgs/exempelbolaget")]
+    [InlineData("testa@example.se | www.exempelbolaget.se", "www.exempelbolaget.se")]
+    public void WhatIsReadAlthoughItMayNotBeTheUsersLink(string top, string link) =>
+        Parse(top).Contact.Links.ShouldBe([link]);
+
+    // The only e-mail address in the CV is the referee's, and the import takes it as the CV's own.
+    [Fact]
+    public void ARefereesLink_FollowsARefereesAddress_ThatIsTheOnlyOneInTheCv()
+    {
+        var contact = Parse($"Testa Testsson\n070-000 00 00\n\n{Job}\n\nReferenser\nChef Chefsson\nKontakt:\nchef@example.org\nlinkedin.com/in/chef-chefsson").Contact;
+
+        contact.Email.ShouldBe("chef@example.org");
+        contact.Links.ShouldBe(["linkedin.com/in/chef-chefsson"]);
+    }
+
+    // The user's own link with other text between it and the row with the address, or in one item with the
+    // name, is left where it stood.
+    [Theory]
+    [InlineData("Testa Testsson\ngithub.com/testa\nLegitimerad undersköterska\ntesta@example.se")]
+    [InlineData("Testa Testsson github.com/testa\ntesta@example.se")]
+    public void WhatIsLeftAlthoughItIsTheUsersLink(string top) => Parse(top).Contact.Links.ShouldBeEmpty();
 }

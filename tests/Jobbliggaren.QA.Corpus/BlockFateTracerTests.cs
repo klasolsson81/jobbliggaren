@@ -243,14 +243,14 @@ public sealed class BlockFateTracerTests
     [Fact]
     public void Fate_OfAProfileLink_IsItsOwnFieldOnlyWhenTheContactHoldsItWordForWord()
     {
-        const string Link = "LinkedIn: anna-andersson";
+        const string Link = "LinkedIn: testa-testsson";
         var model = Model with { Links = [Link] };
 
         BlockFate Fate(Resume promoted) => BlockFateTracer.Trace(model, RawText + "\n" + Link, promoted)
             .Single(f => f.Block.Key == Link).Fate;
 
         Fate(Promote(links: [Link])).ShouldBe(BlockFate.OwnField);
-        Fate(Promote(links: ["anna-andersson"])).ShouldBe(BlockFate.NotInPromotedCv);
+        Fate(Promote(links: ["testa-testsson"])).ShouldBe(BlockFate.NotInPromotedCv);
         Fate(Promote(preamble: Link)).ShouldBe(BlockFate.InPreamble);
     }
 

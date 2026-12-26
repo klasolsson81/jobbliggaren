@@ -1,8 +1,8 @@
 using System.Text;
 using Jobbliggaren.Application.Resumes.Queries;
 using Jobbliggaren.Domain.Common;
-using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes;
 
 namespace Jobbliggaren.Application.Resumes.Common;
 
@@ -58,19 +58,23 @@ internal static class ResumeContentPersonnummerGuard
     public static PersonnummerScanOutcome Scan(ResumeContentDto content, bool foundInFileName = false)
     {
         var scanCopy = PersonnummerTextNormalizer.Normalize(CollectFreeText(content), PersonnummerGapProfile.ExtractedDocumentText);
-        return PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan(scanCopy), foundInFileName);
+
+        // #2356: a link is an address, not running text, and has a scan of its own that the import's reader
+        // asks too.
+        var inLinks = (content.PersonalInfo?.Links ?? []).SelectMany(link => ProfileLinkScan.FindPersonnummer(link ?? string.Empty));
+        return PersonnummerScanOutcome.FromMatches([.. PersonnummerScanner.Scan(scanCopy), .. inLinks], foundInFileName);
     }
 
     /// <summary>
     /// Concatenates every user free-text field of the submitted content so the personnummer scan
-    /// sees the whole surface (DQ6 — name/contact, profile links (#2356), summary, experience company/role/description/
+    /// sees the whole surface (DQ6 — name/contact, summary, experience company/role/description/
     /// period, education institution/degree/period/description, skill names, the imported preamble (#1060),
     /// and the Fas 4b superset free text: spoken-language
     /// names, skill-group names + members, and dynamic-section headings/entry titles/lines —
     /// ADR 0095 D-E, mandatory: a personnummer typed into any of these must be flagged). Order is
     /// irrelevant — the scanner only flags. The superset collections (top-level AND nested) are
     /// optional on the transport (a pre-superset or partial client omits them → null); each is
-    /// null-guarded.
+    /// null-guarded. The profile links are the one field that is not here: <see cref="Scan"/> reads them.
     /// </summary>
     private static string CollectFreeText(ResumeContentDto content)
     {
@@ -83,14 +87,6 @@ internal static class ResumeContentPersonnummerGuard
             sb.AppendLine(pi.Email);
             sb.AppendLine(pi.Phone);
             sb.AppendLine(pi.Location);
-
-            // #2356: a link is scanned in every form a reader of the address can read it, so a
-            // personnummer behind %2D or a plus sign is found too.
-            foreach (var link in pi.Links ?? [])
-            {
-                foreach (var reading in ApplicationUrl.Readings(link ?? string.Empty))
-                    sb.AppendLine(reading);
-            }
         }
 
         sb.AppendLine(content.Summary);

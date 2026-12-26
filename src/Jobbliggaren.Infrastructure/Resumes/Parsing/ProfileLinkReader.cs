@@ -1,33 +1,38 @@
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
-using Jobbliggaren.Domain.JobAds;
-using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// Reads the profile links of a CV's contact part (#2356, ADR 0215): LinkedIn, GitHub, a portfolio.
-/// A wrong link cannot be corrected while editing is paused, so only what is unambiguously a link is
-/// read, and everything else stays where it stood.
+/// A wrong link cannot be corrected while editing is paused, so only what is unambiguously the user's own
+/// link is read.
 ///
-/// <para><b>The answer is one.</b> <see cref="Read"/> returns the links and the preamble without them, so
-/// what is cut and what is kept cannot disagree. A line that held only links comes back empty: it is
-/// not contact text that ends the contact block, so prose above it survives.</para>
+/// <para><b>A link is copied, never cut out of what the import reads.</b> The name, the place and the end
+/// of the contact block are read off the lines as they were written. Afterwards an item that is nothing but
+/// stored links leaves the unsorted text (<see cref="WithoutStoredLinks"/>), and no other text does. So no
+/// word can be lost and no field can change because a link was read.</para>
 ///
-/// <para><b>What is a link.</b> A person's page at a known service (linkedin.com/in/…). An address after
-/// a label ("Portfolio: www.example.se"). On a contact line, or on the line beside one, also an address
-/// without a label and a user name after a service's label ("LinkedIn: testa-testsson"). Never anything
-/// holding '@', a personnummer in any reading, or a character that cannot be seen.</para>
+/// <para><b>The contact part ends where its own lines end</b>, not at the next heading the lexicon knows: it
+/// is the line with the CV's own e-mail address and the lines joined to it (<see cref="ContactPart"/>). A job
+/// or a referee under a heading nobody listed is therefore outside it.</para>
 ///
-/// <para><b>What is never cut.</b> A sentence. Items set apart by a comma are read only when every one of
-/// them is contact text or a link, and no link is read on a line with an item written as prose.</para>
+/// <para><b>What is a link.</b> A person's page at a known service (linkedin.com/in/…), another address, with
+/// or without a label, and a user name after a service's label ("LinkedIn: testa-testsson"). Never half an
+/// address, an address inside a sentence, or anything holding '@', a personnummer or a character that cannot
+/// be seen.</para>
 /// </summary>
 internal static partial class ProfileLinkReader
 {
-    /// <summary>The links, each word for word, and the preamble lines without them.</summary>
-    internal readonly record struct Reading(IReadOnlyList<string> Links, IReadOnlyList<string> Preamble);
+    /// <param name="Links">The links, each word for word, at most five.</param>
+    /// <param name="ByLine">For each preamble line, those of the links that stand on it.</param>
+    internal readonly record struct Reading(
+        IReadOnlyList<string> Links, IReadOnlyList<IReadOnlyList<string>> ByLine)
+    {
+        internal static Reading None(int lines) => new([], Enumerable.Repeat<IReadOnlyList<string>>([], lines).ToArray());
+    }
 
     // A label holds at most this many words ("personlig hemsida").
     private const int MaxLabelWords = 2;
@@ -39,7 +44,7 @@ internal static partial class ProfileLinkReader
     private const int MaxLineLength = 2_000;
 
     /// <param name="preamble">The lines above the first heading.</param>
-    /// <param name="contactBlock">The lines under a contact heading.</param>
+    /// <param name="contactBlocks">The lines under each contact heading, one list for each heading.</param>
     /// <param name="hasHeadings">
     /// False when the CV has no heading the parser knows. The preamble is then the whole document, so a
     /// link is read only on the line that carries <paramref name="ownEmail"/>.
@@ -49,208 +54,339 @@ internal static partial class ProfileLinkReader
     /// <param name="places">The place lexicon.</param>
     internal static Reading Read(
         IReadOnlyList<string> preamble,
-        IReadOnlyList<string> contactBlock,
+        IReadOnlyList<IReadOnlyList<string>> contactBlocks,
         bool hasHeadings,
         string? ownEmail,
         CvParsingLexiconData lexicon,
         CvPlaceLexicon places)
     {
         ArgumentNullException.ThrowIfNull(preamble);
-        ArgumentNullException.ThrowIfNull(contactBlock);
+        ArgumentNullException.ThrowIfNull(contactBlocks);
 
-        var found = new Found();
-        var beside = hasHeadings ? BesideContactText(preamble) : null;
-        var rest = new string[preamble.Count];
-        for (var i = 0; i < preamble.Count; i++)
+        var links = new List<string>();
+        var addresses = new HashSet<string>(StringComparer.Ordinal);
+        var byLine = Reading.None(preamble.Count).ByLine.ToArray();
+        var hasOwnLine = false;
+        foreach (var block in contactBlocks.Prepend(preamble))
         {
-            var onContactLine = beside is not null
-                ? beside[i]
-                : ownEmail is not null && preamble[i].Contains(ownEmail, StringComparison.Ordinal);
-
-            rest[i] = hasHeadings || onContactLine
-                ? Cut(preamble, i, onContactLine, found, lexicon, places)
-                : preamble[i];
-        }
-
-        for (var i = 0; i < contactBlock.Count; i++)
-            Cut(contactBlock, i, onContactLine: true, found, lexicon, places);
-
-        return new Reading(found.Links, rest);
-    }
-
-    // ── Where a line stands ─────────────────────────────────────────────────────────────────────────
-
-    // A line that carries an e-mail address, a phone number or a postal address, and a line with only
-    // blank lines and links between it and such a line.
-    private static bool[] BesideContactText(IReadOnlyList<string> lines)
-    {
-        var beside = new bool[lines.Count];
-        var passes = new bool[lines.Count];
-        for (var i = 0; i < lines.Count; i++)
-        {
-            if (lines[i].Length > MaxLineLength)
+            var lines = block.Select(line => ReadLine(line, lexicon, places)).ToArray();
+            var own = OwnLine(lines, ownEmail, hasOwnLine);
+            if (own < 0 || (!hasHeadings && ownEmail is null))
                 continue;
 
-            beside[i] = PreambleResidue.CarriesContactSpan(lines[i]);
-            passes[i] = !beside[i] && HoldsOnlyLinks(lines[i]);
+            hasOwnLine = true;
+            var (first, last) = hasHeadings ? ContactPart(lines, own, ownEmail) : (own, own);
+            for (var i = first; i <= last; i++)
+            {
+                if (!MayBeRead(lines, i))
+                    continue;
+
+                var read = LinksToRead(lines[i]).ToList();
+                foreach (var link in read)
+                {
+                    if (links.Count < PersonalInfo.MaxLinks && addresses.Add(link.Address))
+                        links.Add(link.Text);
+                }
+
+                if (ReferenceEquals(block, preamble))
+                    byLine[i] = [.. read.Select(link => link.Text).Where(links.Contains)];
+            }
         }
 
-        // Down and then up, through the lines that pass it on.
-        for (var i = 1; i < lines.Count; i++)
-            beside[i] |= passes[i] && beside[i - 1];
-
-        for (var i = lines.Count - 2; i >= 0; i--)
-            beside[i] |= passes[i] && beside[i + 1];
-
-        return beside;
+        return new Reading(links, byLine);
     }
 
-    private static bool HoldsOnlyLinks(string line) =>
-        InlineSeparators.Split(line).All(fragment => ReadFragment(fragment, onContactLine: true).Rest.Length == 0);
+    /// <summary>
+    /// The text without the items that are nothing but links in <paramref name="links"/>. An item that also
+    /// holds other words stays whole, and so does a link that is not stored word for word.
+    /// </summary>
+    /// <param name="text">What is left of one preamble line.</param>
+    /// <param name="links">The stored links that were read on that line.</param>
+    internal static string WithoutStoredLinks(string text, IReadOnlyList<string> links)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentNullException.ThrowIfNull(links);
+
+        if (links.Count == 0)
+            return text;
+
+        var items = Items(text);
+        var leaves = items.ConvertAll(item =>
+            item.Links.Count > 0 && item.Words.Length == 0 && item.Links.All(link => links.Contains(link.Text)));
+        if (!leaves.Contains(true))
+            return text;
+
+        var rest = Rebuild(text, items, leaves);
+        return HoldsText(rest) ? rest : string.Empty;
+    }
+
+    // ── Where the contact part begins and ends ──────────────────────────────────────────────────────
+
+    // The line the contact part grows from: the first with the CV's own e-mail address. In a CV without an
+    // address it is the first line with a phone number or a postal address, once for the whole CV.
+    private static int OwnLine(Line[] lines, string? ownEmail, bool hasOwnLine) =>
+        ownEmail is not null ? Array.FindIndex(lines, line => line.Emails.Contains(ownEmail))
+        : hasOwnLine ? -1
+        : Array.FindIndex(lines, line => line.CarriesContactText);
+
+    // Every line joined to the own line, up and down, through lines that are made of contact details.
+    private static (int First, int Last) ContactPart(Line[] lines, int own, string? ownEmail)
+    {
+        var first = own;
+        while (first > 0 && Joins(lines, first - 1, own, ownEmail))
+            first--;
+
+        var last = own;
+        while (last < lines.Length - 1 && Joins(lines, last + 1, own, ownEmail))
+            last++;
+
+        return (first, last);
+    }
+
+    private static bool Joins(Line[] lines, int index, int own, string? ownEmail)
+    {
+        var line = lines[index];
+
+        // Somebody else's address: a referee's lines begin here.
+        if (line.IsTooLong || line.Emails.Any(email => email != ownEmail))
+            return false;
+
+        if (line.IsCaption || line.Items.TrueForAll(item => item.IsEmpty || item.IsContactText))
+            return true;
+
+        // A name is the user's own only above the own line.
+        return (index + 1 < lines.Length && line.Items is [var street] && lines[index + 1].Items is [var next, ..] && IsStreetOf(street, next))
+            || (index < own && line.Items.TrueForAll(item => item.IsEmpty || item.IsContactText || item.IsName));
+    }
 
     // ── One line ────────────────────────────────────────────────────────────────────────────────────
 
-    private static string Cut(
-        IReadOnlyList<string> lines, int index, bool onContactLine, Found found,
-        CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    // Whether links are read on the line at all: never beside a sentence, and never half an address.
+    private static bool MayBeRead(Line[] lines, int index) =>
+        !lines[index].IsTooLong
+        && !lines[index].HoldsProse
+        && !BeginsAbove(lines, index)
+        && !GoesOnBelow(lines, index);
+
+    // A comma also stands inside a sentence, so items it holds together are read only when every one of
+    // them is contact text, a link, a name or a place.
+    private static IEnumerable<Link> LinksToRead(Line line)
     {
-        var line = lines[index];
-        if (line.Length > MaxLineLength)
-            return line;
-
-        var fragments = Fragments(line);
-        var readings = fragments.ConvertAll(f => ReadFragment(line[f.Start..f.End], onContactLine));
-        if (readings.TrueForAll(r => r.Links.Count == 0) || GoesOnBelow(lines, index, fragments, readings))
-            return line;
-
-        var lineCase = CvLineShapes.CaseOf(line);
-        var recognised = new bool[fragments.Count];
-        for (var i = 0; i < fragments.Count; i++)
+        for (var start = 0; start < line.Items.Count;)
         {
-            recognised[i] = IsRecognised(readings[i], lineCase, lexicon, places);
-            if (!recognised[i] && EntryBoundaries.IsProseLine(readings[i].Rest))
-                return line;
-        }
+            var end = start + 1;
+            while (end < line.Items.Count && line.Items[end].FollowsComma)
+                end++;
 
-        var mayBeCut = WhereEveryCommaSiblingIs(recognised, fragments);
-        var kept = new string?[fragments.Count];
-        var cut = false;
-        for (var i = 0; i < fragments.Count; i++)
-        {
-            var text = line[fragments[i].Start..fragments[i].End];
-            kept[i] = text;
-            if (!mayBeCut[i])
-                continue;
-
-            var remaining = new StringBuilder(text);
-            foreach (var link in readings[i].Links.Where(link => found.Take(link)).Reverse())
+            var siblings = line.Items.GetRange(start, end - start);
+            if (siblings.TrueForAll(item => item.IsEmpty || item.IsContactText || item.IsName))
             {
-                remaining.Remove(link.Start, link.Text.Length);
-                cut = true;
+                foreach (var link in siblings.SelectMany(item => item.Links))
+                    yield return link;
             }
 
-            if (remaining.Length < text.Length)
-                kept[i] = HoldsText(remaining.ToString()) ? remaining.ToString().TrimEnd() : null;
+            start = end;
+        }
+    }
+
+    // Whether the line's first word may be the second half of an address that was cut at the end of the
+    // line above: "testa.testsson@" over "example.se", "https://testa-" over "testsson.se".
+    private static bool BeginsAbove(Line[] lines, int index)
+    {
+        if (index == 0 || lines[index].Items[0] is not { Links: [{ Start: var start }, ..] } item
+            || HoldsText(item.Text[..start]))
+        {
+            return false;
         }
 
-        return cut ? Rebuild(line, fragments, kept) : line;
-    }
+        var above = lines[index - 1];
+        if (above.IsTooLong)
+            return true;
 
-    // Whether the last link of the line may go on at the start of the line below. Half an address must
-    // not be saved as a whole one.
-    private static bool GoesOnBelow(
-        IReadOnlyList<string> lines, int index, List<Fragment> fragments, List<FragmentReading> readings)
-    {
-        if (index + 1 >= lines.Count || readings[^1].Links.Count == 0)
+        var words = Words().Matches(above.Text);
+        if (words.Count == 0 || EndsInAWholeLink(above))
             return false;
 
-        var link = readings[^1].Links[^1];
-        var after = lines[index][(fragments[^1].Start + link.Start + link.Text.Length)..];
-        var below = lines[index + 1].Trim();
-        return !HoldsText(after)
-            && below.Length is > 0 and <= MaxLineLength
-            && !below.Any(char.IsWhiteSpace)
-            && !char.IsUpper(below[0])
-            && !InlineSeparators.GlueGlyphs.Contains(below[0])
-            && !PreambleResidue.CarriesContactSpan(below)
-            && ReadFragment(below, onContactLine: true).Links.Count == 0;
+        var last = ContactPatterns.Email().Replace(words[^1].Value, string.Empty);
+        return HoldsText(last)
+            && (last.Contains('@', StringComparison.Ordinal)
+                || last[^1] is '-' or '_' or '/' or '='
+                || (last[^1] == '.' && last.IndexOf('.', StringComparison.Ordinal) < last.Length - 1)
+                || Scheme().IsMatch(last));
     }
 
-    private static bool IsRecognised(
-        FragmentReading reading, LetterCase lineCase, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    private static bool EndsInAWholeLink(Line line) =>
+        line.Items[^1] is { Links: [.., var link] } item && !HoldsText(item.Text[(link.Start + link.Text.Length)..]);
+
+    // Whether the line's last link may go on in the line below. When it cannot be told, the link is left:
+    // half an address leads to another page, perhaps another person's.
+    private static bool GoesOnBelow(Line[] lines, int index)
     {
-        if (reading.Rest.Length == 0)
+        if (index + 1 >= lines.Length || !EndsInAWholeLink(lines[index]))
+            return false;
+
+        var below = lines[index + 1];
+        if (below.IsTooLong)
             return true;
 
-        var (remainder, consumed) = PreambleResidue.StripContactSpans(reading.Rest);
+        var text = below.Text[(Words().Match(below.Text) is { Success: true } word ? word.Index : 0)..];
+        var item = below.Items[0];
+        if (item.IsEmpty || item.IsContactText || below.IsCaption
+            || item.Links is [{ Start: var start }, ..] && !HoldsText(item.Text[..start]))
+        {
+            return false;
+        }
+
+        // A mark and a space open a list item.
+        if (InlineSeparators.GlueGlyphs.Contains(text[0]))
+            return text.Length > 1 && !char.IsWhiteSpace(text[1]);
+
+        return !char.IsUpper(text[0]) || lines[index].Items[^1].Links[^1].Text.EndsWith('/');
+    }
+
+    private static Line ReadLine(string text, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        if (text.Length > MaxLineLength)
+            return new Line(text, [], IsTooLong: true, IsCaption: false, []);
+
+        var items = Items(text);
+        var lineCase = CvLineShapes.CaseOf(text);
+        for (var i = 0; i < items.Count; i++)
+        {
+            var (words, hasLinks) = (items[i].Words, items[i].Links.Count > 0);
+
+            // What stands on each side of a link is judged apart: two numbers are never read as one. A place
+            // or a name is an item of its own, never what stands before a link in the same item.
+            items[i] = items[i] with
+            {
+                IsContactText = Array.TrueForAll(words, IsContactDetail)
+                    || (!hasLinks && (ContactPatterns.TryLabelledValue(words[0], lexicon.LocationLabels, out _)
+                        || ContactPatterns.IsBarePlace(words[0], lineCase, places))),
+                IsName = !hasLinks && words.Length == 1
+                    && ContactPatterns.TryPersonName(words[0], lexicon.NameParticles, out _),
+            };
+        }
+
+        // "Exempelgatan 1, 412 58 Göteborg".
+        for (var i = 0; i + 1 < items.Count; i++)
+        {
+            if (IsStreetOf(items[i], items[i + 1]))
+                items[i] = items[i] with { IsContactText = true };
+        }
+
+        var emails = ContactPatterns.Email().Matches(text).Select(match => match.Value).ToArray();
+        return new Line(text, items, IsTooLong: false, IsCaption(text), emails);
+    }
+
+    // A street with its number, right before a postal address.
+    private static bool IsStreetOf(Item item, Item next) =>
+        item is { Links.Count: 0, Words: [var street] }
+        && street.Any(char.IsDigit) && !EntryBoundaries.IsProseLine(street)
+        && next.Words is [var address, ..]
+        && ContactPatterns.PostalCodeCity().Match(address) is { Success: true, Index: 0 };
+
+    // An e-mail address, a phone number or a postal address, with at most a label in front of it.
+    private static bool IsContactDetail(string words)
+    {
+        var (remainder, consumed) = PreambleResidue.StripContactSpans(words);
         remainder = InlineSeparators.TrimGlue(remainder);
-        if (consumed && (remainder.Length == 0 || remainder[^1] == ':'))
-            return true;
-
-        // A name or a place is an item of its own, never what stands before a link in the same item.
-        return reading.Links.Count == 0
-            && (ContactPatterns.TryLabelledValue(reading.Rest, lexicon.LocationLabels, out _)
-                || ContactPatterns.IsBarePlace(reading.Rest, lineCase, places)
-                || ContactPatterns.TryPersonName(reading.Rest, lexicon.NameParticles, out _));
+        return consumed && (remainder.Length == 0 || UnknownLabel().IsMatch(remainder) || IsCaption(remainder));
     }
 
-    // ── Fragments ───────────────────────────────────────────────────────────────────────────────────
-
-    private readonly record struct Fragment(int Start, int End, string GlueBefore)
+    // "Telefon", "E-post:", "LinkedIn": a word that names what stands beside it or below it.
+    private static bool IsCaption(string text)
     {
-        // A comma or a semicolon also stands inside a sentence. The other separators do not.
+        var word = InlineSeparators.TrimGlue(text).TrimEnd(':', '.').ToLowerInvariant();
+        var known = ProfileLinkVocabulary.Shipped;
+        return known.Captions.Contains(word) || known.ServiceLabels.Contains(word) || known.SiteLabels.Contains(word);
+    }
+
+    // ── Items ───────────────────────────────────────────────────────────────────────────────────────
+
+    private sealed record Line(
+        string Text, List<Item> Items, bool IsTooLong, bool IsCaption, IReadOnlyList<string> Emails)
+    {
+        internal bool CarriesContactText =>
+            Items.Exists(item => Array.Exists(item.Words, PreambleResidue.CarriesContactSpan));
+
+        internal bool HoldsProse => Items.Exists(item =>
+            !item.IsContactText && !item.IsName && Array.Exists(item.Words, EntryBoundaries.IsProseLine));
+    }
+
+    /// <summary>What stands between two separators.</summary>
+    /// <param name="Text">The item, word for word.</param>
+    /// <param name="GlueBefore">The separator in front of it.</param>
+    /// <param name="Links">The links in it, in order.</param>
+    /// <param name="Words">The other text: before, between and after the links, each trimmed.</param>
+    private sealed record Item(string Text, string GlueBefore, IReadOnlyList<Link> Links, string[] Words)
+    {
+        internal bool IsContactText { get; init; }
+
+        internal bool IsName { get; init; }
+
+        internal bool IsEmpty => Links.Count == 0 && Words.Length == 0;
+
+        // The other separators keep two items apart.
         internal bool FollowsComma => GlueBefore is "," or ";";
     }
 
-    private static List<Fragment> Fragments(string line)
+    /// <param name="Text">The link word for word, its label included.</param>
+    /// <param name="Address">What it points at, for the comparison with the links already read.</param>
+    /// <param name="Start">Where it starts in the item.</param>
+    private readonly record struct Link(string Text, string Address, int Start);
+
+    private static List<Item> Items(string line)
     {
-        var fragments = new List<Fragment>();
+        var items = new List<Item>();
         var start = 0;
         var glue = string.Empty;
         foreach (Match separator in InlineSeparators.Pattern().Matches(line))
         {
-            fragments.Add(new Fragment(start, separator.Index, glue));
+            items.Add(ReadItem(line[start..separator.Index], glue));
             glue = separator.Value;
             start = separator.Index + separator.Length;
         }
 
-        fragments.Add(new Fragment(start, line.Length, glue));
-        return fragments;
+        items.Add(ReadItem(line[start..], glue));
+        return items;
     }
 
-    // One answer for all the fragments that commas hold together: true when every one is recognised.
-    private static bool[] WhereEveryCommaSiblingIs(bool[] recognised, List<Fragment> fragments)
+    private static Item ReadItem(string text, string glue)
     {
-        var answer = new bool[recognised.Length];
-        for (var start = 0; start < answer.Length;)
+        var words = Words().Matches(text);
+        var links = new List<Link>();
+        var others = new List<string>();
+        var from = 0;
+        for (var i = 0; i < words.Count; i++)
         {
-            var end = start + 1;
-            while (end < answer.Length && fragments[end].FollowsComma)
-                end++;
+            if (!TryLink(text, words, ref i, out var link))
+                continue;
 
-            Array.Fill(answer, !recognised.AsSpan(start, end - start).Contains(false), start, end - start);
-            start = end;
+            links.Add(link);
+            others.Add(text[from..link.Start]);
+            from = link.Start + link.Text.Length;
         }
 
-        return answer;
+        others.Add(text[from..]);
+        return new Item(text, glue, links, [.. others.Where(HoldsText).Select(InlineSeparators.TrimGlue)]);
     }
 
-    // The surviving fragments with the separators that stood between them. Where a fragment went, the
-    // separator that keeps two items apart wins over a comma.
-    private static string Rebuild(string source, List<Fragment> fragments, string?[] kept)
+    // The items that stay, with the separators that stood between them. Where an item went, the separator
+    // that keeps two items apart wins over a comma.
+    private static string Rebuild(string source, List<Item> items, List<bool> leaves)
     {
         var line = new StringBuilder();
         var glue = string.Empty;
         var spaceBefore = false;
-        for (var i = 0; i < fragments.Count; i++)
+        for (var i = 0; i < items.Count; i++)
         {
-            if (glue.Length == 0 || !fragments[i].FollowsComma)
-                glue = fragments[i].GlueBefore;
+            if (glue.Length == 0 || !items[i].FollowsComma)
+                glue = items[i].GlueBefore;
 
-            if (kept[i] is not { } text)
+            if (leaves[i])
             {
                 // "A, link | B" becomes "A | B": the space stood before the separator that is kept.
-                spaceBefore = fragments[i].End > 0 && char.IsWhiteSpace(source[fragments[i].End - 1]);
+                spaceBefore = items[i].Text is [.., var last] && char.IsWhiteSpace(last);
                 continue;
             }
 
@@ -263,84 +399,60 @@ internal static partial class ProfileLinkReader
             }
 
             spaceBefore = false;
-
-            line.Append(text);
+            line.Append(items[i].Text);
             glue = string.Empty;
         }
 
         return line.ToString().Trim();
     }
 
-    // ── One fragment ────────────────────────────────────────────────────────────────────────────────
-
-    /// <param name="Text">The link word for word, its label included.</param>
-    /// <param name="Address">What it points at, for the comparison with the links already read.</param>
-    /// <param name="Start">Where it starts in the fragment.</param>
-    private readonly record struct Link(string Text, string Address, int Start);
-
-    /// <param name="Links">The links, in order.</param>
-    /// <param name="Rest">The other text, trimmed. Empty when there is no letter or digit in it.</param>
-    private readonly record struct FragmentReading(IReadOnlyList<Link> Links, string Rest);
-
-    private static FragmentReading ReadFragment(string fragment, bool onContactLine)
-    {
-        var words = Words().Matches(fragment);
-        var links = new List<Link>();
-        var rest = new StringBuilder();
-        for (var i = 0; i < words.Count; i++)
-        {
-            if (TryLink(fragment, words, ref i, onContactLine, out var link))
-                links.Add(link);
-            else
-                rest.Append(words[i].Value).Append(' ');
-        }
-
-        var other = InlineSeparators.TrimGlue(rest.ToString());
-        return new FragmentReading(links, HoldsText(other) ? other : string.Empty);
-    }
+    // ── One link ────────────────────────────────────────────────────────────────────────────────────
 
     // On success `word` is the last word of the link.
-    private static bool TryLink(
-        string fragment, MatchCollection words, ref int word, bool onContactLine, out Link link)
+    private static bool TryLink(string item, MatchCollection words, ref int word, out Link link)
     {
-        link = default;
-        var start = words[word].Index;
-
-        var label = string.Empty;
-        for (var last = word; last < words.Count && last < word + MaxLabelWords; last++)
+        // The longer label first: "LinkedIn profil: …" is not "LinkedIn" followed by "profil:".
+        for (var last = Math.Min(word + MaxLabelWords, words.Count) - 1; last >= word; last--)
         {
-            var value = words[last].Value;
-            var colon = value.IndexOf(':', StringComparison.Ordinal);
-            label += (last > word ? " " : string.Empty) + (colon < 0 ? value : value[..colon]).ToLowerInvariant();
-
-            var isService = ProfileLinkVocabulary.Shipped.ServiceLabels.Contains(label);
-            if (isService || ProfileLinkVocabulary.Shipped.SiteLabels.Contains(label))
+            if (TryLabelled(item, words, word, last, out link, out var end))
             {
-                var glued = colon >= 0 && colon + 1 < value.Length;
-                if (!glued && last + 1 >= words.Count)
-                    return false;
-
-                var target = glued ? value[(colon + 1)..] : words[last + 1].Value;
-                var isAddress = IsAddress(target, isLabelled: true, onContactLine);
-                var isLink = isAddress
-                    || (isService && colon >= 0 && onContactLine && UserName().IsMatch(target));
-                var end = glued ? words[last] : words[last + 1];
-
-                // A user name says where it leads only together with its service.
-                var address = isAddress ? target : $"{label}:{target}";
-                if (!isLink || !TryMake(fragment[start..(end.Index + end.Length)], address, start, out link))
-                    return false;
-
-                word = glued ? last : last + 1;
+                word = end;
                 return true;
             }
-
-            if (colon >= 0)
-                break;
         }
 
+        link = default;
         var bare = words[word].Value;
-        return IsAddress(bare, isLabelled: false, onContactLine) && TryMake(bare, bare, start, out link);
+        return IsAddress(bare) && TryMake(bare, bare, words[word].Index, out link);
+    }
+
+    private static bool TryLabelled(
+        string item, MatchCollection words, int first, int last, out Link link, out int end)
+    {
+        link = default;
+        end = last;
+
+        var value = words[last].Value;
+        var colon = value.IndexOf(':', StringComparison.Ordinal);
+        var label = (item[words[first].Index..words[last].Index] + (colon < 0 ? value : value[..colon])).ToLowerInvariant();
+        label = WhiteSpace().Replace(label, " ");
+        var isService = ProfileLinkVocabulary.Shipped.ServiceLabels.Contains(label);
+        if (!isService && !ProfileLinkVocabulary.Shipped.SiteLabels.Contains(label))
+            return false;
+
+        var isGlued = colon >= 0 && colon + 1 < value.Length;
+        if (!isGlued && ++end >= words.Count)
+            return false;
+
+        var target = isGlued ? value[(colon + 1)..] : words[end].Value;
+        var isAddress = IsAddress(target);
+        if (!isAddress && !(isService && colon >= 0 && UserName().IsMatch(target)))
+            return false;
+
+        // A user name says where it leads only together with its service.
+        var start = words[first].Index;
+        return TryMake(
+            item[start..(words[end].Index + words[end].Length)], isAddress ? target : $"{label}:{target}", start, out link);
     }
 
     private static bool TryMake(string text, string address, int start, out Link link)
@@ -349,13 +461,11 @@ internal static partial class ProfileLinkReader
         return text.Length <= PersonalInfo.MaxLinkLength
             && !text.Any(c => char.GetUnicodeCategory(c) is UnicodeCategory.Control or UnicodeCategory.Format
                 or UnicodeCategory.PrivateUse or UnicodeCategory.Surrogate)
-            && ApplicationUrl.Readings(text).SelectMany(ApplicationUrl.Readings).All(reading =>
-                !reading.Contains('@', StringComparison.Ordinal)
-                && PersonnummerScanner.ScanWithGaps(reading).Count == 0
-                && PersonnummerScanner.ScanWithGaps(HyphenBetweenDigits().Replace(reading, string.Empty)).Count == 0);
+            && !ProfileLinkScan.Readings(text).Any(reading => reading.Contains('@', StringComparison.Ordinal))
+            && ProfileLinkScan.FindPersonnummer(text).Count == 0;
     }
 
-    private static bool IsAddress(string word, bool isLabelled, bool onContactLine)
+    private static bool IsAddress(string word)
     {
         if (word.Length > PersonalInfo.MaxLinkLength || Address().Match(word) is not { Success: true } address)
             return false;
@@ -363,8 +473,16 @@ internal static partial class ProfileLinkReader
         var host = address.Groups["host"].Value.ToLowerInvariant();
         var path = address.Groups["path"].Value;
         var isServiceHost = false;
+
+        // "www.example.se/https://example.org" is two addresses with a slash for a separator.
+        if (JoinedAddress().IsMatch(path))
+            return false;
+
         foreach (var known in ProfileLinkVocabulary.Shipped.Addresses)
         {
+            if (path.Contains("/" + known.Host + known.Path, StringComparison.OrdinalIgnoreCase))
+                return false;
+
             if (host != known.Host && !host.EndsWith("." + known.Host, StringComparison.Ordinal))
                 continue;
 
@@ -377,7 +495,7 @@ internal static partial class ProfileLinkReader
         }
 
         // Another page of a service, or an address cut off before the name.
-        if (isServiceHost || !(isLabelled || onContactLine))
+        if (isServiceHost)
             return false;
 
         return address.Groups["written"].Success
@@ -389,18 +507,17 @@ internal static partial class ProfileLinkReader
     // Upper and lower case are the same in a host, and not always in what follows it.
     private static string Normalised(string address)
     {
-        var bare = Written().Replace(address, string.Empty).TrimEnd('/');
+        var bare = Scheme().Replace(address, string.Empty).TrimEnd('/');
         var end = bare.IndexOfAny(['/', '?', '#']);
         return end < 0 ? bare.ToLowerInvariant() : bare[..end].ToLowerInvariant() + bare[end..];
     }
 
-    // An address writes a date with hyphens (1981-12-18), so a number is also looked for without them.
-    [GeneratedRegex(@"(?<=\d)-(?=\d)", RegexOptions.CultureInvariant)]
-    private static partial Regex HyphenBetweenDigits();
-
     // An icon in front of an address is no part of it.
     [GeneratedRegex(@"[^\s\p{Co}\p{So}]+", RegexOptions.CultureInvariant)]
     private static partial Regex Words();
+
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    private static partial Regex WhiteSpace();
 
     // http:// or www. in front, or nothing; a host; and a path, a query or nothing. It ends in a letter,
     // a digit or a slash, so a full stop or a bracket after it, or a hyphen where it was cut, refuses it.
@@ -409,34 +526,21 @@ internal static partial class ProfileLinkReader
         RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex Address();
 
-    [GeneratedRegex(@"^(?:https?://)?(?:www\.)?", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
-    private static partial Regex Written();
+    // "Direkt:", "Mobil privat:".
+    [GeneratedRegex(@"^\p{L}[\p{L} \-]{0,30}:$", RegexOptions.CultureInvariant)]
+    private static partial Regex UnknownLabel();
 
-    // A user name that cannot be a word: it holds a digit or an inner hyphen or underscore, and a letter.
+    [GeneratedRegex(@"://|/www\.", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex JoinedAddress();
+
+    [GeneratedRegex(@"^(?:https?://(?:www\.)?|www\.)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex Scheme();
+
+    // A user name that is no ordinary word or name: letters a to z, digits, hyphens and underscores, a
+    // letter first, and a digit or an underscore in it, or a hyphen between small letters. "Anna-Karin" and
+    // "CI-server" are words.
     [GeneratedRegex(
-        @"^(?:/?in/)?(?=[\p{L}\p{Nd}_\-]{3,100}$)(?=.*\p{L})(?=.*[\p{Nd}_\-])[\p{L}\p{Nd}][\p{L}\p{Nd}_\-]*[\p{L}\p{Nd}]$",
+        @"^(?:/?in/)?(?=[A-Za-z0-9_\-]{3,100}$)(?=.*[0-9_]|[a-z]+-[a-z\-]+$)[A-Za-z][A-Za-z0-9_\-]*[A-Za-z0-9]$",
         RegexOptions.CultureInvariant)]
     private static partial Regex UserName();
-
-    // The links read so far, the first five, each address once.
-    private sealed class Found
-    {
-        private readonly HashSet<string> _addresses = new(StringComparer.Ordinal);
-
-        internal List<string> Links { get; } = [];
-
-        // True when the link is on the list, so it leaves the text: read now, or written twice.
-        internal bool Take(Link link)
-        {
-            if (_addresses.Contains(link.Address))
-                return true;
-
-            if (Links.Count == PersonalInfo.MaxLinks)
-                return false;
-
-            _addresses.Add(link.Address);
-            Links.Add(link.Text);
-            return true;
-        }
-    }
 }

@@ -11,6 +11,7 @@ using Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 using Jobbliggaren.Application.Resumes.Rendering.Abstractions;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
@@ -77,11 +78,10 @@ public class ProfileLinkFieldTests
         domain.ToDto().PersonalInfo.Links.ShouldBe([Labelled, Address]);
     }
 
+    // The same links as the import's reader refuses: both ask ProfileLinkScan.
     [Theory]
-    [InlineData("LinkedIn: 811218-9876")]
-    [InlineData("https://example.com/811218%2D9876")]
-    [InlineData("https://example.com/?id=811218+9876")]
-    public void TheGuard_RefusesALinkWithAPersonnummer_InEveryReadingOfIt(string link)
+    [MemberData(nameof(ProfileLinkScanCases.WithAPersonnummer), MemberType = typeof(ProfileLinkScanCases))]
+    public void TheGuard_RefusesALinkWithAPersonnummer_AsTheReaderDoes(string link)
     {
         var content = Submitted([Address, link]);
 
@@ -105,8 +105,10 @@ public class ProfileLinkFieldTests
         resume.MasterVersion.Content.PersonalInfo.Links.ShouldBeEmpty();
     }
 
-    [Fact]
-    public async Task APromote_ThatDoesNotStateTheLinks_TakesTheParses()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task APromote_ThatDoesNotStateTheLinks_TakesTheParses_AndAnEmptyListRemovesThem(bool isStated)
     {
         var db = TestAppDbContextFactory.Create();
         var parsed = await SeedParsedAsync(db);
@@ -114,11 +116,28 @@ public class ProfileLinkFieldTests
             db, CurrentUser(), FakeDateTimeProvider.Default, Substitute.For<IFailedAccessLogger>(),
             Substitute.For<IResumeReviewReconciler>());
 
-        var result = await sut.Handle(new(parsed.Id.Value, "CV", Submitted(null)), CancellationToken.None);
+        var result = await sut.Handle(new(parsed.Id.Value, "CV", Submitted(isStated ? [] : null)), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
         db.Resumes.Local.ShouldHaveSingleItem().MasterVersion.Content.PersonalInfo.Links
-            .ShouldBe([Labelled, Address]);
+            .ShouldBe(isStated ? [] : [Labelled, Address]);
+    }
+
+    // The personnummer guard reads every link in the handler, so the number and the length are settled before it.
+    [Theory]
+    [InlineData(5, 200, true)]
+    [InlineData(6, 10, false)]
+    [InlineData(20_000, 199, false)]
+    [InlineData(1, 201, false)]
+    [InlineData(0, 0, true)]
+    public void AWrite_WithTooManyOrTooLongLinks_IsRefusedBeforeTheHandler(int count, int length, bool isValid)
+    {
+        var content = Submitted([.. Enumerable.Repeat(new string('a', length), count)]);
+
+        new PromoteParsedResumeCommandValidator().Validate(new PromoteParsedResumeCommand(Guid.NewGuid(), "CV", content))
+            .IsValid.ShouldBe(isValid);
+        new UpdateMasterContentCommandValidator().Validate(new UpdateMasterContentCommand(Guid.NewGuid(), content))
+            .IsValid.ShouldBe(isValid);
     }
 
     // ── What is shown of an import ──────────────────────────────────────────────────────────────────

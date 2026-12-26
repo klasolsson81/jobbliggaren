@@ -279,7 +279,7 @@ public sealed record CvModel(
     /// before the place was dropped, and one on the line below it, where it stayed unsorted.</summary>
     public static CvModel SwedishWithProfileLinks { get; } = Swedish with
     {
-        Links = ["LinkedIn: anna-andersson", "Portfolio: https://example.com/anna"],
+        Links = ["LinkedIn: testa-testsson", "Portfolio: https://example.com/testa"],
     };
 
     /// <summary>The Swedish model plus one undated, employer-less block (#2347). Its role has two

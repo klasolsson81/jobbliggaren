@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `fd095e67`.
+> Base commit: `2a1e5dff`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -898,8 +898,8 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | yes | Extracted | 2150 | 49 | **0** | yes | En | 5 | null |
 | 45 | `pdf-education-details` | yes | Extracted | 1611 | 50 | **0** | yes | Sv | 5 | null |
 | 46 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
-| 47 | `pdf-profile-links` | yes | Extracted | 1596 | 47 | **0** | yes | Sv | 5 | null |
-| 48 | `docx-profile-links` | yes | Extracted | 1610 | 61 | **14** | yes | Sv | 5 | null |
+| 47 | `pdf-profile-links` | yes | Extracted | 1597 | 47 | **0** | yes | Sv | 5 | null |
+| 48 | `docx-profile-links` | yes | Extracted | 1611 | 61 | **14** | yes | Sv | 5 | null |
 
 ### 4b. Product-side observables
 
@@ -956,8 +956,8 @@ reader's inference, never an emitted ratio.
 | 44 | `pdf-mixed-header-layouts-drawn-marker-wrapped-list` | `6CE9E6EA102C` | no | no | `Anna Andersson` |
 | 45 | `pdf-education-details` | `038A90833F29` | no | no | `Anna Andersson` |
 | 46 | `pdf-education-bulleted-list` | `0671B07012D9` | no | no | `Anna Andersson` |
-| 47 | `pdf-profile-links` | `7FC9EAF56FF2` | no | no | `Anna Andersson` |
-| 48 | `docx-profile-links` | `7DB123014881` | no | no | `Anna Andersson` |
+| 47 | `pdf-profile-links` | `B73A141B0112` | no | no | `Anna Andersson` |
+| 48 | `docx-profile-links` | `E87F8AFD1A1F` | no | no | `Anna Andersson` |
 
 **Twin comparisons** — the only honest sentence this corpus can emit about tables. The
 DOCX extractor has no `w:tbl`/`w:tr`/`w:tc` handling, so a
@@ -996,8 +996,8 @@ extractor.
 - `pdf-inline-skills-after-education` vs `pdf-single-column-sv` — digests differ (`96FB188CF2AC` / `05CD8018BF8A`)
 - `pdf-education-details` vs `pdf-single-column-sv` — digests differ (`038A90833F29` / `05CD8018BF8A`)
 - `pdf-education-bulleted-list` vs `pdf-education-details` — digests differ (`0671B07012D9` / `038A90833F29`)
-- `pdf-profile-links` vs `pdf-single-column-sv` — digests differ (`7FC9EAF56FF2` / `05CD8018BF8A`)
-- `docx-profile-links` vs `docx-role-first-with-blanks` — digests differ (`7DB123014881` / `9858965A707E`)
+- `pdf-profile-links` vs `pdf-single-column-sv` — digests differ (`B73A141B0112` / `05CD8018BF8A`)
+- `docx-profile-links` vs `docx-role-first-with-blanks` — digests differ (`E87F8AFD1A1F` / `9858965A707E`)
 
 ## 5. Gate ladder
 

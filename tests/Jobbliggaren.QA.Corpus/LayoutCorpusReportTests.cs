@@ -101,10 +101,10 @@ public sealed class LayoutCorpusReportTests
     /// <para>Bumped to <c>dd6145c6</c> on 2026-12-25 (#2358), in the same commit as the regeneration that
     /// adds the two education arms.</para>
     ///
-    /// <para>Bumped to <c>fd095e67</c> on 2026-12-26 (#2356), in the same commit as the regeneration that
+    /// <para>Bumped to <c>2a1e5dff</c> on 2026-12-26 (#2356), in the same commit as the regeneration that
     /// adds the two profile-link arms.</para>
     /// </summary>
-    private const string BaseCommit = "fd095e67";
+    private const string BaseCommit = "2a1e5dff";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

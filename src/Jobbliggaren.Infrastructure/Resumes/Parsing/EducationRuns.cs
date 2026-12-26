@@ -161,9 +161,8 @@ internal static class EducationRuns
         if (run.All(line => CvLineShapes.IsMarkerLed(line.Text)))
             return true;
 
-        return !run[0].InLabelScope
-            && run.All(line => line.IsListItem)
-            && !run.All(line => EntryBoundaries.IsProseLine(line.Text));
+        return run.All(line => line.IsListItem)
+            && !run.All(line => line.InLabelScope || EntryBoundaries.IsProseLine(line.Text));
     }
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a

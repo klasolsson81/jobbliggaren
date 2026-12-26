@@ -7,9 +7,8 @@ namespace Jobbliggaren.Domain.Resumes;
 /// The one check for a personnummer in a profile link (#2356, ADR 0215). The import's reader and the
 /// guard on every write both ask here, so neither can let through what the other refuses.
 ///
-/// <para>It is wider than the scan of running text on purpose. An address writes a date with any mark
-/// between the parts, sets other numbers beside it, and hides a mark behind an escape, or an escape of an
-/// escape. Refusing a link that held no personnummer costs little: the import treats it as text.</para>
+/// <para>It is wide on purpose. An address can hide a mark behind an escape, or an escape of an escape.
+/// Refusing a link that held no personnummer costs little: the import treats it as text.</para>
 /// </summary>
 public static class ProfileLinkScan
 {

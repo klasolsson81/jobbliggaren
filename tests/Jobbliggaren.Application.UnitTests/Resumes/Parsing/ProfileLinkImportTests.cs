@@ -271,5 +271,10 @@ public class ProfileLinkImportTests
     [InlineData("testa@example.se\ntesta@example.org\ngithub.com/testa")]
     [InlineData("testa@example.se | LinkedIn testa-testsson")]
     [InlineData("testa@example.se | Portfolio: testatestsson.vercel.app")]
+    // Below the contact row itself, when that row holds more than the reader takes for whole contact details.
+    [InlineData("Testa Testsson\nTelefon: 070-000 00 00   E-post: testa@example.se\nwww.example.se")]
+    [InlineData("Testa Testsson\n\uF0E0 testa@example.se\n\uF09B github.com/testa")]
+    [InlineData("Testa Testsson\n070-000 00 00 / testa@example.se\ngithub.com/testa")]
+    [InlineData("Testa Testsson testa@example.se\nwww.example.se")]
     public void WhatIsLeftAlthoughItIsTheUsersLink(string top) => Parse(top).Contact.Links.ShouldBeEmpty();
 }

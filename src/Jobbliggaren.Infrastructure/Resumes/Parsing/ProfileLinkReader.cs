@@ -197,7 +197,7 @@ internal static partial class ProfileLinkReader
 
     // Whether the address that opens the line may be the second half of one, or the last word of a sentence.
     // Any letters can stand before a cut, so the question is whether the line above is whole in itself: it is
-    // empty, or it ends in a caption, a name, whole contact details or a whole link.
+    // empty or a caption, or it ends in a caption with a colon, a name, whole contact details or a whole link.
     private static bool BeginsAbove(Line[] lines, int index)
     {
         if (index == 0 || lines[index].Items[0] is not { Links: [{ SaysWhereItBegins: false, Start: var start }, ..] } item
@@ -214,7 +214,9 @@ internal static partial class ProfileLinkReader
         while (above.Items[first].FollowsComma)
             first--;
 
-        return MayGoOn().IsMatch(above.Text) || (!above.IsCaption && !IsWhole(above.Items[first..]));
+        var endsInACaption = above.IsCaption
+            || (above.Items[^1] is { Links.Count: 0, Words: [[.., ':'] caption] } && IsCaption(caption));
+        return MayGoOn().IsMatch(above.Text) || (!endsInACaption && !IsWhole(above.Items[first..]));
     }
 
     private static bool EndsInAWholeLink(Line line) =>
@@ -243,7 +245,9 @@ internal static partial class ProfileLinkReader
         if (InlineSeparators.GlueGlyphs.Contains(text[0]))
             return text.Length > 1 && !char.IsWhiteSpace(text[1]);
 
-        return !char.IsUpper(text[0]) || lines[index].Items[^1].Links[^1].Text.EndsWith('/');
+        // After a slash any word may be the next part of the path, but not after a person's page.
+        var link = lines[index].Items[^1].Links[^1];
+        return !char.IsUpper(text[0]) || (link.Text.EndsWith('/') && !IsUnderAPathForPeople(link.Address));
     }
 
     private static Line ReadLine(string text, CvParsingLexiconData lexicon, CvPlaceLexicon places)
@@ -355,8 +359,8 @@ internal static partial class ProfileLinkReader
     /// <param name="Text">The link word for word, its label included.</param>
     /// <param name="Address">What it points at, for the comparison with the links already read.</param>
     /// <param name="Start">Where it starts in the item.</param>
-    /// <param name="SaysWhereItBegins">It has a label, or it is a person's page under a path of its own
-    /// ("linkedin.com/in/testa"), so it is not the second half of something.</param>
+    /// <param name="SaysWhereItBegins">It has a label (a word for a site only with a colon), or it is a person's page
+    /// under a path of its own ("linkedin.com/in/testa"), so it is not the second half of something.</param>
     private readonly record struct Link(string Text, string Address, int Start, bool SaysWhereItBegins);
 
     private static List<Item> Items(string line)
@@ -383,8 +387,12 @@ internal static partial class ProfileLinkReader
         var from = 0;
         for (var i = 0; i < words.Count; i++)
         {
-            if (!TryLink(text, words, ref i, out var link))
+            if (!TryLink(text, words, ref i, out var link)
+                || MayGoOn().IsMatch(text[from..link.Start])
+                || (EndsInDigits().IsMatch(link.Text) && BeginsInDigits().IsMatch(text[(link.Start + link.Text.Length)..])))
+            {
                 continue;
+            }
 
             links.Add(link);
             others.Add(text[from..link.Start]);
@@ -477,7 +485,7 @@ internal static partial class ProfileLinkReader
         var start = words[first].Index;
         return TryMake(
             item[start..(words[end].Index + words[end].Length)], isAddress ? target : $"{label}:{target}", start,
-            saysWhereItBegins: true, out link);
+            saysWhereItBegins: isService || colon >= 0, out link);
     }
 
     private static bool TryMake(string text, string address, int start, bool saysWhereItBegins, out Link link)
@@ -501,17 +509,19 @@ internal static partial class ProfileLinkReader
 
         // Two things glued together: "www.example.se/https://example.org", "070-000 00 00-www.example.se",
         // "www.example.se/070-0000000". A host cut after its first word is here too: "https://www.dev".
-        if (JoinedAddress().IsMatch(path) || GluedHost().IsMatch(host) || IsPhoneNumber(path.TrimEnd('/')))
+        if (JoinedAddress().IsMatch(path) || GluedHost().IsMatch(host) || path.Split('/').Any(IsPhoneNumber))
             return false;
+
+        if (ProfileLinkVocabulary.Shipped.Addresses.Any(known =>
+            path.Contains("/" + known.Host + known.Path, StringComparison.OrdinalIgnoreCase)
+            || path.Contains("-" + known.Host + known.Path, StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith("-" + known.Host, StringComparison.Ordinal)))
+        {
+            return false;
+        }
 
         foreach (var known in ProfileLinkVocabulary.Shipped.Addresses)
         {
-            if (path.Contains("/" + known.Host + known.Path, StringComparison.OrdinalIgnoreCase)
-                || host.EndsWith("-" + known.Host, StringComparison.Ordinal))
-            {
-                return false;
-            }
-
             if (host != known.Host && !host.EndsWith("." + known.Host, StringComparison.Ordinal))
                 continue;
 
@@ -539,13 +549,10 @@ internal static partial class ProfileLinkReader
             known.Path.Length > 1 && bare.Contains("." + known.Host + known.Path, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Whether the last part of a path is nothing but a phone number.
-    private static bool IsPhoneNumber(string path)
-    {
-        var last = path[(path.LastIndexOf('/') + 1)..];
-        return ContactPatterns.Phone().Match(last) is { Success: true } phone
-            && phone.Length == last.Length && ContactPatterns.IsPhoneShaped(last);
-    }
+    // Whether a part of a path is nothing but a phone number.
+    private static bool IsPhoneNumber(string part) =>
+        ContactPatterns.Phone().Match(part) is { Success: true } phone
+        && phone.Length == part.Length && ContactPatterns.IsPhoneShaped(part);
 
     private static bool HoldsText(string text) => text.Any(char.IsLetterOrDigit);
 
@@ -567,7 +574,14 @@ internal static partial class ProfileLinkReader
     [GeneratedRegex(@"^\S+", RegexOptions.CultureInvariant)]
     private static partial Regex FirstWord();
 
-    // A line that ends in "web-" or "blogg.".
+    // "www.example.se/070 000 00 00": a phone number written with spaces after an address and a slash.
+    [GeneratedRegex(@"/[+0]\d*$", RegexOptions.CultureInvariant)]
+    private static partial Regex EndsInDigits();
+
+    [GeneratedRegex(@"^\s+\d", RegexOptions.CultureInvariant)]
+    private static partial Regex BeginsInDigits();
+
+    // A text that ends in "web-" or "blogg.".
     [GeneratedRegex(@"[\p{L}\p{Nd}][\-_=.]\s*$", RegexOptions.CultureInvariant)]
     private static partial Regex MayGoOn();
 
@@ -586,7 +600,7 @@ internal static partial class ProfileLinkReader
     [GeneratedRegex(@"^\p{L}[\p{L} \-]{0,30}:$", RegexOptions.CultureInvariant)]
     private static partial Regex UnknownLabel();
 
-    [GeneratedRegex(@"://|/www\.", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"://|www\.", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex JoinedAddress();
 
     // Something in front of "www.", or a number and a hyphen in front of the name.

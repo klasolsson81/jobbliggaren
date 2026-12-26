@@ -140,12 +140,22 @@ public class ProfileLinkReaderTests
     [InlineData("testa@example.com | www.example.se/070-0000000")]
     [InlineData("testa@example.com | linkedin.com/in/testa-testsson/0700000000")]
     [InlineData("testa@example.com | www.example.se/+46700000000/")]
+    [InlineData("testa@example.com | www.example.se/070-0000000/Åkersberga")]
+    [InlineData("testa@example.com | www.example.se/070 000 00 00")]
+    [InlineData("testa@example.com | Webb: www.example.se/070 000 00 00")]
+    [InlineData("testa@example.com | linkedin.com/in/testa-testsson-www.example.se")]
+    [InlineData("testa@example.com | linkedin.com/in/testa-testsson-github.com/testa")]
+    [InlineData("testa@example.com | testa-www.example.se")]
+    [InlineData("testa@example.com | testa-linkedin.com/in/testa-testsson")]
+    [InlineData("testa@example.com | www.example.se (arbetsgivare)")]
     // An address cut in its host, or an e-mail address, with its second half beside it.
     [InlineData("testa@example.com | https://testatestsson.wordpre ss.com")]
     [InlineData("testa@example.com | https://www.testatestssonfot ografi.se")]
     [InlineData("testa@example.com | testatestssonfoto.wordpre ss.com")]
     [InlineData("testa@example.com | testa.testsson@student.exempel- skolan.se")]
     [InlineData("testa@example.com | testa.testsson@student.exempelsko lan.se")]
+    [InlineData("testa@example.com | testa.testsson@mail.it- hogskolan.se")]
+    [InlineData("testa@example.com-070-0000000 www.example.se")]
     // No line of the CV's own beside it.
     [InlineData("www.example.se")]
     [InlineData("linkedin.com/in/testa-testsson")]
@@ -253,6 +263,7 @@ public class ProfileLinkReaderTests
     [InlineData(Mail, true)]
     [InlineData("tel: 070-174 06 05", true)]
     [InlineData("telefon:", true)]
+    [InlineData("telefon:  ", true)]
     [InlineData("telefon", false)]
     [InlineData("Telefon", true)]
     [InlineData("(LinkedIn)", true)]
@@ -282,21 +293,28 @@ public class ProfileLinkReaderTests
     public void ALinkThatEndsItsLineInASlash_IsRead_OnlyAboveContactText(string below, bool isRead) =>
         Read([$"{Mail} | www.example.se/", below]).Links.Contains("www.example.se/").ShouldBe(isRead);
 
+    // Nothing more is expected after the slash that ends the address of a person's page.
+    [Theory]
+    [InlineData("Telefon", true)]
+    [InlineData("Testare i ett team", true)]
+    [InlineData("telefon", false)]
+    public void APersonsPageThatEndsInASlash_IsRead_AboveAnotherCaption(string below, bool isRead)
+    {
+        foreach (var link in new[] { "https://www.linkedin.com/in/testa-testsson/", "LinkedIn: linkedin.com/in/testa-testsson/" })
+            Read([Mail, link, below]).Links.Contains(link).ShouldBe(isRead, link);
+    }
+
     // An address that opens its line may be the second half of something, or the end of a sentence. It is read only
     // below a line that is whole in itself.
     [Theory]
     [InlineData("testa.testsson@", false)]
     [InlineData("testa.testsson@  ", false)]
     [InlineData("testa.testsson@exem", false)]
-    [InlineData("testa.testsson@student.exempel-", false)]
-    [InlineData("testa.testsson@student.exempel.", false)]
-    [InlineData("testa.testsson@student.exempelsko", false)]
     [InlineData("https://testa-", false)]
     [InlineData("https://testatestsson.wordpre", false)]
     [InlineData("https://www.testatestssonfot", false)]
     [InlineData("testatestssonfoto", false)]
     [InlineData("E-post Testa.Testsson@", false)]
-    [InlineData("E-post Testa.Testsson@Student.Exempel-", false)]
     [InlineData("Hemsida Testatestsson.Wordpre", false)]
     [InlineData("Hemsida Testatestssonfoto", false)]
     [InlineData("web-", false)]
@@ -310,20 +328,46 @@ public class ProfileLinkReaderTests
     [InlineData("linkedin.com/in/", false)]
     [InlineData("www.testa.", false)]
     [InlineData("Jag bygger webbplatser åt föreningar, till exempel", false)]
+    [InlineData("Jag har byggt webbplatser åt föreningar, Göteborg", false)]
+    [InlineData("Testa.Testsson@", false)]
     [InlineData("Undersköterska", false)]
+    [InlineData("070-174 06 05 | GitHub", false)]
+    [InlineData("070-174 06 05 | GitHub:", true)]
     [InlineData("", true)]
     [InlineData("Testa Testsson", true)]
     [InlineData("https://www.linkedin.com/in/testa/", true)]
     [InlineData("LinkedIn:", true)]
-    [InlineData("testa@example.org", true)]
-    [InlineData("testa@example.pl", true)]
-    [InlineData("E-post: TESTA@EXAMPLE.SE", true)]
     [InlineData("070-174 06 05 | Åkersberga", true)]
     public void AnAddressThatOpensItsLine_IsRead_OnlyBelowAWholeLine(string above, bool isRead)
     {
         foreach (var address in new[] { "example.se", "www.example.se", "https://example.se", "github.com/testa" })
             Read([above, $"{address} | {Mail}"]).Links.Contains(address).ShouldBe(isRead, address);
     }
+
+    // The CV's own e-mail address on the line above, whole and cut.
+    [Theory]
+    [InlineData("testa@example.org", "testa@example.org", true)]
+    [InlineData("testa@example.pl", "testa@example.pl", true)]
+    [InlineData("testa@example.ru", "testa@example.ru", true)]
+    [InlineData("E-post: TESTA@EXAMPLE.SE", "TESTA@EXAMPLE.SE", true)]
+    [InlineData("testa@example.com | GitHub:", "testa@example.com", true)]
+    [InlineData("testa.testsson@student.exempel-", "testa.testsson@student.exempel", false)]
+    [InlineData("testa.testsson@student.exempel.", "testa.testsson@student.exempel", false)]
+    [InlineData("testa.testsson@student.exempelsko", "testa.testsson@student.exempelsko", false)]
+    [InlineData("testa.testsson@mail.it-", "testa.testsson@mail.it", false)]
+    public void AnAddressBelowTheOwnEmail_IsRead_OnlyWhenTheEmailIsWhole(string above, string ownEmail, bool isRead)
+    {
+        foreach (var address in new[] { "example.se", "www.example.se", "https://example.se", "github.com/testa" })
+            Read([above, address], ownEmail: ownEmail).Links.Contains(address).ShouldBe(isRead, address);
+    }
+
+    // Without a colon a word such as "webbplats" can end the sentence that wraps into the line.
+    [Theory]
+    [InlineData("webbplats www.example.se", false)]
+    [InlineData("webbplats: www.example.se", true)]
+    [InlineData("GitHub github.com/testa", true)]
+    public void AWordForASite_SaysWhereTheLinkBegins_OnlyWithAColon(string link, bool isRead) =>
+        Read(["Jag har byggt föreningens nya", link, Mail]).Links.ShouldBe(isRead ? [link] : []);
 
     // Only the link beside the doubtful line is left.
     [Fact]

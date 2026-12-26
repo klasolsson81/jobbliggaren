@@ -174,13 +174,15 @@ public sealed partial class ScalewayEmailSenderTests : IDisposable
         new(
             Items: [new MatchNotificationItem(SampleJobAdId, "Backend-utvecklare", "Acme AB", "Toppmatch")]);
 
-    /// <summary>PeriodicReportJob's shape with both sections: public ad fields only, no grade.</summary>
+    /// <summary>PeriodicReportJob's shape with every section: public ad fields only, no grade.</summary>
     private static PeriodicReportEmail SampleReportContent() =>
         new(
             new MatchReportContent(
                 [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
             new FollowedCompanyReportContent(
-                [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")], new PeriodicReportCount(1, 100)));
+                [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")], new PeriodicReportCount(1, 100)),
+            new CriterionReportContent(
+                [new PeriodicReportAdItem("Snickare", "Gamma AB")], new PeriodicReportCount(1, 100)));
 
     /// <summary>LoginChallengeIssuer's shape for an account within its code budget.</summary>
     private static LoginChallengeEmail.CodeAndLink SampleLoginContent() =>

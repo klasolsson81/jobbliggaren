@@ -43,7 +43,7 @@ const data: MatchSetupData = {
   importCvHref: "/cv/importera", cvProposalSource: null, resumeStep: 1,
   persistedNotices: {
     settings: { matchConsent: true, mailConsent: false, topMatchMail: true, summaryMail: false, cadence: "Daily" },
-    followMailConsent: false,
+    otherReportMail: false,
   },
 };
 function latest(): RailProps { return railProps.mock.lastCall![0]; }

@@ -15,6 +15,7 @@ one question the round left him, D7, "Ja, i #2107 (Rek.)".
 (whether #2107's e-mail switch withdraws `BackgroundMatch`); ADR 0162 itself is not changed.
 **Amended by [ADR 0199](./0199-the-bell-has-its-own-settings-view-a-switch-for-the-whole-bell-and-a-bara-toppmatch-floor-rensa-alla-clears-what-the-bell-lists-behind-an-inline-confirm-and-notiser-becomes-the-e-mail-page.md) (2026-12-15, #2402):** D6's page form changes: the section is "E-postnotiser" with the master labelled "Få e-postnotiser", row 7 moves to Matchning, the match group renders only while the consent is on, and the Branschbevakningar group is gone.
 **Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md) (2026-12-15, #2413):** e-mail becomes a consent of its own and the master pause is retired; D1 is superseded for mail, D3, D5 and D10 and the Negative section are amended, D6 and D8's texts are superseded. The part-by-part table is in "Amendment 2026-12-15 (#2413)" at the end.
+**Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md)'s Amendment 2026-12-24 (#1665):** V2 for row 8, and the same rule for row 22. See the section at the end.
 **Related:** [#2107](https://github.com/klasolsson81/jobbliggaren/issues/2107) (the issue this ADR ships under) ·
 [#2118](https://github.com/klasolsson81/jobbliggaren/issues/2118) (the digest's two reads; fixed in the same PR, D9) ·
 [#1662](https://github.com/klasolsson81/jobbliggaren/issues/1662) (the notification epic) · #1664 and #1665 (the senders still to come,
@@ -425,3 +426,14 @@ Amended by [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct
 | Negative | Amended: the retired master leaves no second control; the rollback rule is ADR 0203 D5, a roll-forward or a restore and never an older image against this data. |
 
 The pauses stay inside the consents, and a type pause still writes no consent and no withdrawal. The old `JobSeeker.NotificationMailUpdated` rows record a **pause and never consent evidence**; the e-mail consent's own event is `JobSeeker.NotificationMailConsentUpdated`, read by equality and never by prefix.
+
+## Amendment 2026-12-24 (#1665) — V2 for rows 8 and 22
+
+By [ADR 0203](./0203-e-mail-is-a-consent-of-its-own-the-channel-conjunct-of-every-notification-mail-the-master-pause-retired-the-mailable-matching-consents-carried-over-once.md)'s Amendment 2026-12-24, on Klas's decision of the same day and `security-auditor`'s wording. V2 said that row 8's switch always renders. For row 8, and for row 22
+(the Branschbevakning mail consent, ADR 0211 D6), this holds instead. It also replaces what the D6 row of the #2413 table above says about row 8:
+
+> Whenever the e-mail consent or this consent is on, this consent is visible on `/mina-sidor/notiser` and can be withdrawn there in one act, without turning anything else on and never disabled
+> by another control. While the e-mail consent is on, that is the switch with text T1. While it is off, a line with its own button is enough. The same applies to the followed-company consent
+> (row 8). While both the e-mail consent and this consent are off, nothing about it needs to be shown.
+
+Row 7 is not affected: its switch always renders, on Matchning (ADR 0199 D12).

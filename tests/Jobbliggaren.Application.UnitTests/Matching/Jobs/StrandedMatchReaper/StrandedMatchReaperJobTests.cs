@@ -290,4 +290,63 @@ public class StrandedMatchReaperJobTests
 
         saveCount.ShouldBe(0, "nothing stranded on either rail -> early return, no SaveChanges");
     }
+
+    // #1665 - the Branschbevakning rail, the third arm.
+
+    private static CompanyWatchCriterionAdHit SeedCriterionHit(
+        AppDbContext db, DateTimeOffset createdAt, CompanyWatchCriterionAdHitStatus status)
+    {
+        var clock = new FakeDateTimeProvider(createdAt);
+        var criterion = CompanyWatchCriterion.Create(
+            Guid.NewGuid(), CompanyWatchCriteriaSpec.Create(["62010"], ["0180"]).Value, null, clock).Value;
+        var hit = CompanyWatchCriterionAdHit.Create(criterion, JobAdId.New(), clock).Value;
+        if (status != CompanyWatchCriterionAdHitStatus.Pending)
+            hit.MarkQueued().IsSuccess.ShouldBeTrue();
+        if (status == CompanyWatchCriterionAdHitStatus.Sent)
+            hit.MarkSent(clock).IsSuccess.ShouldBeTrue();
+
+        db.CompanyWatchCriteria.Add(criterion);
+        db.CompanyWatchCriterionAdHits.Add(hit);
+        return hit;
+    }
+
+    [Theory]
+    [InlineData(-50, CompanyWatchCriterionAdHitStatus.Queued, CompanyWatchCriterionAdHitStatus.Failed)]
+    [InlineData(-48, CompanyWatchCriterionAdHitStatus.Queued, CompanyWatchCriterionAdHitStatus.Queued)]
+    [InlineData(-1, CompanyWatchCriterionAdHitStatus.Queued, CompanyWatchCriterionAdHitStatus.Queued)]
+    [InlineData(-50, CompanyWatchCriterionAdHitStatus.Pending, CompanyWatchCriterionAdHitStatus.Pending)]
+    [InlineData(-50, CompanyWatchCriterionAdHitStatus.Sent, CompanyWatchCriterionAdHitStatus.Sent)]
+    public async Task RunAsync_CriterionHit_IsFailedOnlyWhenQueuedPastTheThreshold(
+        int createdHoursFromNow, CompanyWatchCriterionAdHitStatus before, CompanyWatchCriterionAdHitStatus after)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = TestAppDbContextFactory.Create();
+        var hit = SeedCriterionHit(db, Now.AddHours(createdHoursFromNow), before);
+        await db.SaveChangesAsync(ct);
+
+        await CreateJob(db).RunAsync(ct);
+
+        db.ChangeTracker.Clear();
+        (await db.CompanyWatchCriterionAdHits.SingleAsync(h => h.Id == hit.Id, ct)).NotificationStatus.ShouldBe(after);
+    }
+
+    [Fact]
+    public async Task RunAsync_ReapsAllThreeRails_InOneSave()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = TestAppDbContextFactory.Create();
+        var match = Seed(db, Now.AddHours(-50), NotificationStatus.Queued);
+        var followHit = SeedFollowHit(db, Now.AddHours(-50), FollowedCompanyAdHitStatus.Queued);
+        var criterionHit = SeedCriterionHit(db, Now.AddHours(-50), CompanyWatchCriterionAdHitStatus.Queued);
+        await db.SaveChangesAsync(ct);
+        var saveCount = 0;
+        db.SavingChanges += (_, _) => saveCount++;
+
+        await CreateJob(db).RunAsync(ct);
+
+        saveCount.ShouldBe(1);
+        match.NotificationStatus.ShouldBe(NotificationStatus.Failed);
+        followHit.NotificationStatus.ShouldBe(FollowedCompanyAdHitStatus.Failed);
+        criterionHit.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Failed);
+    }
 }

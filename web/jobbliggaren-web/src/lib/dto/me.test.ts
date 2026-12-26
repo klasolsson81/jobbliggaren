@@ -54,6 +54,7 @@ describe("jobSeekerProfileSchema", () => {
     followedCompanyNotificationsEnabled: false,
     // #2413 — the e-mail consent; ADR 0164 (#2107) — the Toppmatch and summary pauses, `true` = on.
     notificationMailConsentEnabled: true,
+    criterionAdMailConsentEnabled: true,
     topMatchMailEnabled: true,
     matchSummaryMailEnabled: true,
     juniorQuickLinkEnabled: true,
@@ -171,22 +172,24 @@ describe("jobSeekerProfileSchema", () => {
     }
   );
 
-  // #2413: a consent the response does not carry is not given.
-  it("reads a missing notificationMailConsentEnabled as not given", () => {
-    const without: Partial<typeof valid> = { ...valid };
-    delete without.notificationMailConsentEnabled;
-    const parsed = jobSeekerProfileSchema.safeParse(without);
-    expect(parsed.success).toBe(true);
-    expect(parsed.data?.notificationMailConsentEnabled).toBe(false);
-  });
+  // #2413, #1665: a consent the response does not carry is not given.
+  describe.each(["notificationMailConsentEnabled", "criterionAdMailConsentEnabled"] as const)("%s", (consent) => {
+    it("reads as not given when it is missing", () => {
+      const without: Partial<typeof valid> = { ...valid };
+      delete without[consent];
+      const parsed = jobSeekerProfileSchema.safeParse(without);
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.[consent]).toBe(false);
+    });
 
-  it.each([true, false])("keeps notificationMailConsentEnabled %s as sent", (value) => {
-    const parsed = jobSeekerProfileSchema.safeParse({ ...valid, notificationMailConsentEnabled: value });
-    expect(parsed.data?.notificationMailConsentEnabled).toBe(value);
-  });
+    it.each([true, false])("keeps %s as sent", (value) => {
+      const parsed = jobSeekerProfileSchema.safeParse({ ...valid, [consent]: value });
+      expect(parsed.data?.[consent]).toBe(value);
+    });
 
-  it.each(["true", 1, null])("rejects notificationMailConsentEnabled %o", (value) => {
-    expect(jobSeekerProfileSchema.safeParse({ ...valid, notificationMailConsentEnabled: value }).success).toBe(false);
+    it.each(["true", 1, null])("rejects %o", (value) => {
+      expect(jobSeekerProfileSchema.safeParse({ ...valid, [consent]: value }).success).toBe(false);
+    });
   });
 
   it("accepts digestCadence Daily and Weekly (wire enum-värden)", () => {

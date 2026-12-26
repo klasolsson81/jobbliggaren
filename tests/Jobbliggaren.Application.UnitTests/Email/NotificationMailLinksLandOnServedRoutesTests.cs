@@ -62,7 +62,7 @@ public class NotificationMailLinksLandOnServedRoutesTests
     /// else holds the old path (security-auditor, #1891 row 14).
     /// </summary>
     public static TheoryData<string> PathsSentMailsCarry =>
-        new() { "/mina-sidor", "/mina-sidor/notiser", "/matchningar", "/jobb", "/foretag", "/foretag/bevakade/nya" };
+        new() { "/mina-sidor", "/mina-sidor/notiser", "/matchningar", "/jobb", "/foretag", "/foretag/bevakade/nya", "/foretag/branschbevakningar" };
 
     [Theory]
     [MemberData(nameof(PathsSentMailsCarry))]
@@ -75,7 +75,7 @@ public class NotificationMailLinksLandOnServedRoutesTests
 
     /// <summary>
     /// Every mail in the form that renders every link it can carry: a match mail with one ad links it, and
-    /// the report links to <c>/foretag</c> only from its filter disclosure, so both sections and the summary are set.
+    /// the report links to <c>/foretag</c> only from its filter disclosure, so every section and the summary are set.
     /// </summary>
     private static EmailTemplates.EmailContent Render(string mail) => mail switch
     {
@@ -92,7 +92,9 @@ public class NotificationMailLinksLandOnServedRoutesTests
                 new FollowedCompanyReportContent(
                     [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
                     new PeriodicReportCount(1, 100),
-                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)))),
+                    new FollowedCompanyFilterSummary(OnlyMatchedActive: true, LocationFilterActive: true)),
+                new CriterionReportContent(
+                    [new PeriodicReportAdItem("Snickare", "Gamma AB")], new PeriodicReportCount(1, 100)))),
         _ => throw new ArgumentOutOfRangeException(nameof(mail), mail, "no such mail in this test"),
     };
 

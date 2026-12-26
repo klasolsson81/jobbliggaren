@@ -176,9 +176,8 @@ internal static class MappedPlaintextExposureRegistry
             // grant: his answer "Ja (Rek.)" to security-auditor's E2 of 2026-10-18, recorded in ADR 0175 D12
             // with the per-user size and in ADR 0125's header — which is where the decision lives.
             ["company_watch_criterion_ad_hits"] = "One row per ad HER Branschbevakning surfaced to her "
-                + "(user_id; company_watch_criterion_id -> user_id). No text-bearing column today — the ad "
-                + "is an opaque id — listed so the row is attributed and a column added later cannot land "
-                + "outside the row test.",
+                + "(user_id; company_watch_criterion_id -> user_id). The ad is an opaque id; "
+                + "notification_status and sent_at are facts about what she was sent.",
             ["user_job_ad_matches"] = "One row per match computed FOR HER (UserId). grade is the "
                 + "PROFILING OUTCOME (Art. 4(4), ADR 0090's DPIA) and matched_skill_concept_ids is a "
                 + "selection derived from her CV — the concept ids are a closed domain, but WHICH "

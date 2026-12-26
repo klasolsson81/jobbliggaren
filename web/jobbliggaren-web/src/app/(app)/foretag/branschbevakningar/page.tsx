@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { getServerSession } from "@/lib/auth/session";
 import {
   getCompanyWatchCriteria,
+  getCriterionNewAdCounts,
   getCriterionReference,
 } from "@/lib/api/company-criteria";
 import type { CriterionReference } from "@/lib/dto/company-criteria";
@@ -40,9 +41,10 @@ export default async function SmartaBevakningarPage() {
 
   const t = await getTranslations("pages");
 
-  const [criteriaResult, referenceResult] = await Promise.all([
+  const [criteriaResult, referenceResult, newAdCounts] = await Promise.all([
     getCompanyWatchCriteria(),
     getCriterionReference(),
+    getCriterionNewAdCounts(),
   ]);
 
   const criterionReference =
@@ -60,7 +62,7 @@ export default async function SmartaBevakningarPage() {
           criteriaResult,
           t,
           t("foretag.criteria.loadErrorTitle"),
-          (data) => <CriteriaSection items={data} reference={criterionReference} />,
+          (data) => <CriteriaSection items={data} reference={criterionReference} newAdCounts={newAdCounts} />,
         )}
       </div>
       <PageFeedback pageKey="industry-watches" />

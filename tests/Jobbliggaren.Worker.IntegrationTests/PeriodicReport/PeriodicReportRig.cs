@@ -46,6 +46,7 @@ internal static class PeriodicReportRig
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.UserJobAdMatches.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
         await db.FollowedCompanyAdHits.IgnoreQueryFilters().ExecuteDeleteAsync(TestContext.Current.CancellationToken);
+        await db.CompanyWatchCriterionAdHits.ExecuteDeleteAsync(TestContext.Current.CancellationToken);
     }
 
     public static async Task<int> RunAsync(

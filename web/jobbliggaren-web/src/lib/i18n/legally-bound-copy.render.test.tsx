@@ -10,6 +10,7 @@ vi.mock("@/lib/actions/me", () => ({
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
+  updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
 }));
 
@@ -24,6 +25,7 @@ function renderEmailCard(locale: "sv" | "en", messages: typeof sv, mailConsent: 
         initialTopMatchEnabled
         initialSummaryEnabled
         initialFollowEnabled
+        initialCriterionEnabled
         initialCadence="Weekly"
       />
     </NextIntlClientProvider>,

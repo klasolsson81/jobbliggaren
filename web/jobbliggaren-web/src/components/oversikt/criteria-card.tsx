@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { Briefcase } from "lucide-react";
 import { CriterionAdLines } from "@/components/company-criteria/criterion-ad-lines";
 import { CriterionBreadth } from "@/components/company-criteria/criterion-breadth";
+import { CriterionNewAdsPill } from "@/components/company-criteria/criterion-new-ads-pill";
 import { buildCriterionAdsHref } from "@/lib/company-criteria/criterion-ads-href";
 import { deriveDisplayLabel } from "@/lib/company-criteria/display-label";
 import type { ApiResult } from "@/lib/dto/_helpers";
@@ -115,28 +116,9 @@ export function CriteriaCard({ criteria, reference, newAdCounts }: CriteriaCardP
     return derived ?? tRow("row.untitled");
   };
 
-  const newAdsById = new Map<string, number | null>(
-    newAdCounts.kind === "ok"
-      ? newAdCounts.data.items.map((c): [string, number | null] => [c.criterionId, c.newAds])
-      : [],
+  const newAdsPill = (item: CompanyWatchCriterion): ReactNode => (
+    <CriterionNewAdsPill criterionId={item.id} name={rowName(item)} counts={newAdCounts} />
   );
-
-  const newAdsPill = (item: CompanyWatchCriterion): ReactNode => {
-    const count = newAdsById.get(item.id);
-    if (typeof count !== "number" || count <= 0) return null;
-    return (
-      <Link
-        href={`/foretag/branschbevakningar/${item.id}/nya`}
-        className="jp-ov-card__pill tabular-nums"
-        // Never prefetched: rendering /nya acknowledges the window it shows.
-        prefetch={false}
-        // 2.5.3 Label in Name: the visible "N nya" opens the accessible name.
-        aria-label={t("cards.criterionNewPillAria", { count, name: rowName(item) })}
-      >
-        {t("cards.newPill", { count })}
-      </Link>
-    );
-  };
 
   if (items.length === 1) {
     const item = items[0]!;

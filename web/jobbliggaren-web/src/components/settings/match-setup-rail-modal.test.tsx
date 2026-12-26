@@ -117,7 +117,7 @@ const modalProps = {
       summaryMail: true,
       cadence: "Weekly",
     },
-    followMailConsent: false,
+    otherReportMail: false,
   },
   onLeave: vi.fn(),
 } satisfies React.ComponentProps<typeof MatchSetupRailModal>;

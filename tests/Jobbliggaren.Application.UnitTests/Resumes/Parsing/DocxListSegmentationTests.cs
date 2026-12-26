@@ -34,6 +34,24 @@ public class DocxListSegmentationTests
         Jobs(body).ShouldBe(TwoJobs);
     }
 
+    // A PDF, a pasted text and a Word file without a list: nothing of the rule runs, whatever the section.
+    [Theory]
+    [InlineData(ParsedSectionKind.Experience, "Testledare, Exempel AB", "- Testade betalflöden")]
+    [InlineData(ParsedSectionKind.Education, "Civilekonom, Exempelskolan", "- Kurs i handel")]
+    public void Read_ASectionWithoutAWordList_IsGivenBackUntouched(ParsedSectionKind kind, string header, string item)
+    {
+        List<List<CvLine>> runs = [[Line(header), Line("2020 - 2023")], [Line("Innehåll:"), Line(item), Line("Budget")]];
+        List<List<CvLine>> before = [.. runs.Select(run => run.ToList())];
+
+        var read = WordListText.Read(
+            runs, kind, new EntryVocabulary(CvParsingLexiconFixture.Load(), CvParsingLexiconFixture.Places()));
+
+        read.ShouldBeSameAs(runs);
+        read.ShouldBe(before);
+
+        static CvLine Line(string text) => new(text, CvLineProvenance.Unmeasured);
+    }
+
     [Fact]
     public void ExtractAndSegment_AWordListItemWithAComma_IsThatJobsText() =>
         Jobs("Testledare, Exempel AB|2020 - 2023||*Byggde testmiljö, med hög kvalitet")
@@ -443,6 +461,18 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Testare | Provhuset | 2017 - 2020 | Avdelning Nord / Ansvarade för kassan.]")]
     [InlineData("a job as items with a year alone on the fourth line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Säljare|*Provhuset|*Malmö|*Sedan maj 2019",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset | - | Malmö / Sedan maj 2019]")]
+    [InlineData("a degree with a colon over a school no list knows", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Gymnasium:|*Provgymnasiet|*Naturvetenskapliga programmet",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Gymnasium: | Provgymnasiet | - | Naturvetenskapliga programmet]")]
+    [InlineData("a degree with a full stop over a school no list knows", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Gymnasieexamen.|*Provgymnasiet|*Naturvetenskapliga programmet",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Gymnasieexamen. | Provgymnasiet | - | Naturvetenskapliga programmet]")]
+    [InlineData("a role with a colon over its employer", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Säljare:|*Prov AB",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare: | Prov AB | - | -]")]
+    [InlineData("a role with a colon over its school", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Lärare:|*Exempeluniversitetet",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Lärare: | Exempeluniversitetet | - | -]")]
+    [InlineData("an abbreviated role over an employer no list knows", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Vik. adj.|*Provhuset|*Svenska",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Vik. adj. | Provhuset | - | Svenska]")]
+    [InlineData("a sentence over the education's label, without a list", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Läste på halvfart.|Kurser:|Handel||Gymnasieexamen, Provgymnasiet|2009 - 2012",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | Läste på halvfart. / Kurser: / Handel] [Gymnasieexamen | Provgymnasiet | 2009 - 2012 | -]")]
     public void ExtractAndSegment_AnItemThatIsAFieldOrASentence_ReadsAsTheLineWithoutTheList(
         string shape, string heading, string body, string expected) =>
         ShouldReadAsWithoutTheList(shape, heading, body, expected);
@@ -488,6 +518,10 @@ public class DocxListSegmentationTests
         "[Civilekonom | Exempelskolan | 2012 - 2015 | Kurs i handel / Kurs i juridik] {Gymnasieexamen, Provgymnasiet / 2009/10 - 2011/12}")]
     [InlineData("the period first, with a scope after it", "Arbetslivserfarenhet", "2020 - 2023|Testledare, Exempel AB|*Testade betalflöden|*Byggde testmiljö|2015 - 2018 (deltid)|Säljare, Betahuset",
         "[Testledare | Exempel AB | 2020 - 2023 | Testade betalflöden / Byggde testmiljö / Säljare, Betahuset]")]
+    [InlineData("courses under a line that ends in a colon", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Innehåll:|*Kurs i handel|*Kurs i juridik",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Innehåll: | Kurs i handel | - | Kurs i juridik]")]
+    [InlineData("courses under a sentence", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Läste med inriktning mot handel.|*Kurs i handel|*Kurs i juridik",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Läste med inriktning mot handel. | Kurs i handel | - | Kurs i juridik]")]
     public void ExtractAndSegment_AnItemInAMisreadEntry_ReadsAsTheLineWithoutTheListAndWrong(
         string shape, string heading, string body, string expected) =>
         ShouldReadAsWithoutTheList(shape, heading, body, expected);
@@ -509,6 +543,10 @@ public class DocxListSegmentationTests
         "[Civilekonom | Exempelskolan | 2012 - 2015 | Kurs i handel / Kurs i juridik] [Gymnasieexamen | Provgymnasiet | 2009 - 2012 | -]")]
     [InlineData("tasks of one word with a full stop, set apart", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Kassa.|*Lager.|*Inköp.",
         "[Testledare | Exempel AB | 2020 - 2023 | Kassa. / Lager. / Inköp.]")]
+    [InlineData("tasks under a sentence, set apart", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Ledde testarbetet för tre team.|*Testade betalflöden|*Byggde testmiljö",
+        "[Testledare | Exempel AB | 2020 - 2023 | Ledde testarbetet för tre team. / Testade betalflöden / Byggde testmiljö]")]
+    [InlineData("tasks under a line that ends in a colon, set apart", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Innehåll:|*Testade betalflöden|*Byggde testmiljö",
+        "[Testledare | Exempel AB | 2020 - 2023 | Innehåll: / Testade betalflöden / Byggde testmiljö]")]
     public void ExtractAndSegment_ATaskListBesideAnotherHeader_IsTheTextOfItsEntry(
         string shape, string heading, string body, string expected)
     {
@@ -597,9 +635,6 @@ public class DocxListSegmentationTests
     [InlineData("worse", "studies abroad inside an education", "Utbildning", "Civilekonom, Exempelskolan 2012 - 2015|*Kurs i handel|*Kurs i juridik|Utbytesstudier, London 2014 - 2015",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | Kurs i handel / Kurs i juridik] {Utbytesstudier, London 2014 - 2015}",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | Kurs i handel / Kurs i juridik] [Utbytesstudier | London | 2014 - 2015 | -]")]
-    [InlineData("worse", "a degree with a colon over a school no list knows", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||Gymnasium:|*Provgymnasiet|*Naturvetenskapliga programmet",
-        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Gymnasium: | Provgymnasiet | - | Naturvetenskapliga programmet]",
-        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] {Gymnasium: / Provgymnasiet / Naturvetenskapliga programmet}")]
     [InlineData("worse", "a degree and its school with the year on the fifth line", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Gymnasieexamen|*Provgymnasiet|*Malmö|*Heltid|*Examen 2012",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Gymnasieexamen | Provgymnasiet | - | Malmö / Heltid / Examen 2012]",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | -] {Gymnasieexamen / Provgymnasiet / Malmö / Heltid / Examen 2012}")]

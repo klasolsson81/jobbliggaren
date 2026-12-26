@@ -155,19 +155,15 @@ internal static class EducationRuns
         !run.Any(ReadsAsEducation) && !IsAListOnItsOwn(run);
 
     // A list with its marks in the text is one always (#2358). Items that Word marks are one too, because the first can
-    // be a degree, unless they are sentences or stand under the education's own label (#2465). So are items under any
-    // other line that ends in a colon: "Gymnasium:" over "Provgymnasiet" is a degree and its school.
+    // be a degree, unless they are sentences or stand under the education's own label (#2465).
     private static bool IsAListOnItsOwn(IReadOnlyList<CvLine> run)
     {
         if (run.All(line => CvLineShapes.IsMarkerLed(line.Text)))
             return true;
 
-        if (run[0].InLabelScope)
-            return false;
-
-        return run.All(line => line.IsListItem)
-            ? !run.All(line => EntryBoundaries.IsProseLine(line.Text))
-            : run[0].Text.TrimEnd().EndsWith(':') && run.Any(line => line.IsListText && !EntryBoundaries.IsProseLine(line.Text));
+        return !run[0].InLabelScope
+            && run.All(line => line.IsListItem)
+            && !run.All(line => EntryBoundaries.IsProseLine(line.Text));
     }
 
     // The line carries a date at its end, or two fields whose second is written as a name. A line in a

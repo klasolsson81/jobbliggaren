@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
@@ -17,7 +18,8 @@ internal static partial class WordListText
     /// The section's runs with those items marked. The items a run opens with, above a later header, are a
     /// run of their own when they belong to the entry before. A section without a Word list is not touched.
     /// </summary>
-    internal static List<List<CvLine>> Read(List<List<CvLine>> runs, EntryVocabulary vocabulary)
+    internal static List<List<CvLine>> Read(
+        List<List<CvLine>> runs, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(runs);
 
@@ -30,7 +32,7 @@ internal static partial class WordListText
         var periodFirst = false;
         foreach (var run in runs)
         {
-            if (entryTakesText && IsText(run, vocabulary))
+            if (entryTakesText && IsText(run, kind, vocabulary))
             {
                 result.Add([.. run.Select(line => line.IsListItem ? AsText(line) : line)]);
                 continue;
@@ -61,17 +63,19 @@ internal static partial class WordListText
         return result;
     }
 
-    // Items, alone or under a label or a sentence. Items over a sentence can be a role and its employer.
-    private static bool IsText(List<CvLine> run, EntryVocabulary vocabulary) =>
+    // Items, alone or under a label or, in a job, under a sentence. Items over a sentence can be a role and its employer,
+    // and items under one in an education a school: "Gymnasium:" over "Provgymnasiet".
+    private static bool IsText(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
         run.All(line => !EntryBoundaries.IsDated(line.Text)
             && (line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !CanHeadAnEntry(line))))
         && (!run[0].IsListItem || run.All(line => line.IsListItem))
         && run.FindAll(line => line.IsListItem) is { Count: > 0 } items
         && !OpensAnEntry(items, vocabulary)
-        && (run[0].IsListItem || run[0].InLabelScope || !NamesAnOrganisation(items[0], vocabulary));
+        && (run[0].IsListItem || run[0].InLabelScope
+            || (kind != ParsedSectionKind.Education && !NamesAnOrganisation(items[0], vocabulary)));
 
     // A header that reads as a sentence by its last mark: "Säljare - Provhuset:", "Säljare, Provhuset 2015 - 2018:" and
-    // the degree "Fil. kand.".
+    // the role "Vik. adj.".
     private static bool CanHeadAnEntry(CvLine line) =>
         !line.InLabelScope
         && (IsHeaderBeforeItsColon(line) || EducationRuns.IsAbbreviation(line.Text)

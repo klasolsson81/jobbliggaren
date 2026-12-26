@@ -89,6 +89,8 @@ public class NotificationMailLinksLandOnServedRoutesTests
             new PeriodicReportEmail(
                 new MatchReportContent(
                     new MatchReportList(
+                        [new PeriodicReportAdItem("Undersköterska", "Epsilon AB")], new PeriodicReportCount(1, 10)),
+                    new MatchReportList(
                         [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 10)),
                     new MatchReportList(
                         [new PeriodicReportAdItem("Systemutvecklare", "Delta AB")], new PeriodicReportCount(1, 10))),

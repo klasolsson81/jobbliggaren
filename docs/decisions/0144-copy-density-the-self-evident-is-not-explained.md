@@ -732,3 +732,9 @@ and are pinned in `legally-bound-copy.test.ts`.
   - Row 22: sv "Du har sagt ja till mejl om nya annonser från dina branschbevakningar. De skickas inte medan rapporten är av.", en "You have said yes to emails about new ads from your industry watches. They are not sent while the report is off."
 - **Row 14, the report's paragraph:** `{lista}` starts with "e-postnotiser" and "”Rapporten”", and then names, in this order and only for what the mail lists: "bevakning av nya annonser", "”Starka matchningar”", "”Bra matchningar”",
   "”Företag du följer”", "”Branschbevakningar”".
+
+## Amendment 2026-12-26 (c) — #1665: row 14 when the report lists Top matches
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). The strings were signed by `security-auditor` on 2026-12-26.
+
+- **Row 14, the report's paragraph:** `{lista}` names "”Toppmatchningar via e-post”" after "bevakning av nya annonser" and before "”Starka matchningar”", only when the mail lists such matches.

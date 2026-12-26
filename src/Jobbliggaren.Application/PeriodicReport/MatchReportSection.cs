@@ -10,8 +10,9 @@ namespace Jobbliggaren.Application.PeriodicReport;
 
 /// <summary>
 /// The report's match section: the recipient's Pending Strong and Good matches, each grade only while its own gate is
-/// open, one list per grade, and how many matches came besides (#1665, ADR 0211 D5). Top is mailed by
-/// <c>TopMatchMailDispatcher</c>, the only claimer of Top rows.
+/// open, one list per grade, and how many matches came besides (#1665, ADR 0211 D5). First stand the Top matches a
+/// Toppmatch mail has sent since the last report: a repetition, read and never claimed, since
+/// <c>TopMatchMailDispatcher</c> is the only claimer of Top rows.
 /// </summary>
 internal sealed class MatchReportSection(IAppDbContext db)
 {
@@ -77,9 +78,72 @@ internal sealed class MatchReportSection(IAppDbContext db)
         if (rows.Count == 0)
             return null;
 
-        var onThePage = await ReadMatchesPageAsync(userId, ct);
+        return await CompleteAsync(rows, goodSince, userId, now, lastReportAt, ct);
+    }
+
+    /// <summary>
+    /// The section of a report that another source causes: the mailed Top matches and the numbers beside them. Null when
+    /// there is no such Top match. It claims nothing.
+    /// </summary>
+    public async Task<MatchReportRows?> ReadWithoutNewsAsync(
+        Guid userId, DateTimeOffset now, DateTimeOffset? lastReportAt, CancellationToken ct)
+    {
+        var section = await CompleteAsync([], goodSince: null, userId, now, lastReportAt, ct);
+        return section.IsEmpty ? null : section;
+    }
+
+    private async Task<MatchReportRows> CompleteAsync(
+        IReadOnlyList<MatchReportRow> rows,
+        DateTimeOffset? goodSince,
+        Guid userId,
+        DateTimeOffset now,
+        DateTimeOffset? lastReportAt,
+        CancellationToken ct)
+    {
+        var since = await PeriodStartAsync(userId, now, lastReportAt, ct);
         return new MatchReportRows(
-            rows, goodSince, onThePage, await ReadOthersAsync(userId, now, lastReportAt, ct));
+            rows,
+            goodSince,
+            await ReadMailedTopAsync(userId, now, since, ct),
+            await ReadMatchesPageAsync(userId, ct),
+            await ReadOthersAsync(userId, now, since, ct));
+    }
+
+    /// <summary>
+    /// When the recipient's period began: at their last report, or one period back when there is none, and never further
+    /// back than a row may be mailed.
+    /// </summary>
+    private async Task<DateTimeOffset> PeriodStartAsync(
+        Guid userId, DateTimeOffset now, DateTimeOffset? lastReportAt, CancellationToken ct)
+    {
+        var since = lastReportAt
+            ?? now.AddDays(await db.JobSeekers.AnyAsync(
+                seeker => seeker.UserId == userId && seeker.Preferences.DigestCadence == DigestCadence.Daily, ct) ? -1 : -7);
+        var oldest = now - PeriodicReportJob.MaxRowAge;
+        return since < oldest ? oldest : since;
+    }
+
+    /// <summary>
+    /// The Top matches a Toppmatch mail sent the recipient in the period, newest first. <c>SentAt</c> decides and not
+    /// <c>CreatedAt</c>: a Top match that no mail has named is only ever a number here. Untracked, so nothing can change it.
+    /// </summary>
+    private async Task<List<MailedTopMatch>> ReadMailedTopAsync(
+        Guid userId, DateTimeOffset now, DateTimeOffset since, CancellationToken ct)
+    {
+        var open = NotificationMail.MailedTopMatchReport.Apply(db.JobSeekers);
+        return await (
+                from match in db.UserJobAdMatches.AsNoTracking()
+                join ad in db.JobAds on match.JobAdId equals ad.Id
+                where match.UserId == userId
+                      && match.Grade == NotifiableMatchGrade.Top
+                      && match.SentAt > since
+                      && match.CreatedAt >= now - PeriodicReportJob.MaxRowAge
+                      && open.Any(seeker => seeker.UserId == match.UserId)
+                      && ad.Status == JobAdStatus.Active
+                      && (ad.ExpiresAt == null || ad.ExpiresAt >= now)
+                orderby match.CreatedAt descending, match.Id
+                select new MailedTopMatch(match.Id, match.JobAdId, ad.Title, ad.Company.Name))
+            .ToListAsync(ct);
     }
 
     /// <summary>
@@ -98,19 +162,12 @@ internal sealed class MatchReportSection(IAppDbContext db)
         .ToHashSet();
 
     /// <summary>
-    /// The Good and Top matches the recipient got since their last report, or since one period back when there is none,
-    /// and never further back than a row may be mailed. A withheld row was never news to the reader and is not read.
+    /// The Good and Top matches the recipient got in the period. A withheld row was never news to the reader and is not
+    /// read.
     /// </summary>
     private async Task<List<OtherMatch>> ReadOthersAsync(
-        Guid userId, DateTimeOffset now, DateTimeOffset? lastReportAt, CancellationToken ct)
-    {
-        var since = lastReportAt
-            ?? now.AddDays(await db.JobSeekers.AnyAsync(
-                seeker => seeker.UserId == userId && seeker.Preferences.DigestCadence == DigestCadence.Daily, ct) ? -1 : -7);
-        if (since < now - PeriodicReportJob.MaxRowAge)
-            since = now - PeriodicReportJob.MaxRowAge;
-
-        return await (
+        Guid userId, DateTimeOffset now, DateTimeOffset since, CancellationToken ct) =>
+        await (
                 from match in db.UserJobAdMatches.AsNoTracking()
                 join ad in db.JobAds on match.JobAdId equals ad.Id
                 where match.UserId == userId
@@ -121,7 +178,6 @@ internal sealed class MatchReportSection(IAppDbContext db)
                       && (ad.ExpiresAt == null || ad.ExpiresAt >= now)
                 select new OtherMatch(match.Id, match.Grade))
             .ToListAsync(ct);
-    }
 
     /// <summary>
     /// When each user was last mailed a match in the report. A Top row's time is the Toppmatch mail's, not the report's.
@@ -146,45 +202,64 @@ internal sealed class ListableMatch
 
 internal sealed record MatchReportRow(UserJobAdMatch Match, string Title, string Company);
 
-/// <summary>A match the report does not list, for its number only.</summary>
+/// <summary>A Top match a Toppmatch mail has sent. It carries no row, so the report has nothing to claim or change.</summary>
+internal sealed record MailedTopMatch(UserJobAdMatchId Id, JobAdId JobAdId, string Title, string Company);
+
+/// <summary>A match of a grade that may be only counted. The ones the mail lists are taken out when it is composed.</summary>
 internal sealed record OtherMatch(UserJobAdMatchId Id, NotifiableMatchGrade Grade);
 
 /// <summary>
-/// One recipient's rows for the match section, with the stamp the Good ones were read under. At least one row.
+/// One recipient's match section: the rows the report claims, with the stamp the Good ones were read under, and the Top
+/// matches it repeats. Only the first are news, so a section without them causes no report.
 /// </summary>
 internal sealed class MatchReportRows(
     IReadOnlyList<MatchReportRow> rows,
     DateTimeOffset? goodSince,
+    IReadOnlyList<MailedTopMatch> mailedTop,
     IReadOnlySet<UserJobAdMatchId> onThePage,
     IReadOnlyList<OtherMatch> others)
 {
-    public IReadOnlySet<JobAdId> AdIds { get; } = rows.Select(row => row.Match.JobAdId).ToHashSet();
+    public IReadOnlySet<JobAdId> AdIds { get; } =
+        rows.Select(row => row.Match.JobAdId).Concat(mailedTop.Select(match => match.JobAdId)).ToHashSet();
+
+    public bool HasNews => rows.Count > 0;
+
+    public bool IsEmpty => rows.Count == 0 && mailedTop.Count == 0;
 
     /// <summary>
     /// The rows that may still go, grade by grade. A grade whose gate has closed is left out, and so are the Good ones
     /// when that choice has been made anew since the rows were read. Null when nothing is left.
     /// </summary>
-    public MatchReportRows? Admitted(bool strongIsOpen, DateTimeOffset? openGoodSince)
+    public MatchReportRows? Admitted(bool mailedTopIsOpen, bool strongIsOpen, DateTimeOffset? openGoodSince)
     {
         var goodIsOpen = openGoodSince is not null && openGoodSince == goodSince;
         var admitted = rows
             .Where(row => row.Match.Grade == NotifiableMatchGrade.Strong ? strongIsOpen : goodIsOpen)
             .ToList();
-        return admitted.Count == rows.Count ? this
-            : admitted.Count == 0 ? null
-            : new MatchReportRows(admitted, goodSince, onThePage, others);
+        var left = new MatchReportRows(admitted, goodSince, mailedTopIsOpen ? mailedTop : [], onThePage, others);
+        return left.IsEmpty ? null : left;
     }
 
     public MatchReportContent Compose()
     {
         var good = ListOf(NotifiableMatchGrade.Good);
-        return new MatchReportContent(ListOf(NotifiableMatchGrade.Strong), good, CountOthers(goodIsListed: good is not null));
+        return new MatchReportContent(
+            ListOf([.. mailedTop.Select(match => (match.Id, match.Title, match.Company))]),
+            ListOf(NotifiableMatchGrade.Strong),
+            good,
+            CountOthers(goodIsListed: good is not null));
     }
 
-    /// <summary>The Top matches, and the Good ones when the mail does not list any. Null when the matches page shows none.</summary>
+    /// <summary>
+    /// The Top matches the first list does not stand for, and the Good ones when the mail does not list any. Null when the
+    /// matches page shows none.
+    /// </summary>
     private OtherMatchCounts? CountOthers(bool goodIsListed)
     {
-        var counted = others.Where(match => !goodIsListed || match.Grade == NotifiableMatchGrade.Top).ToList();
+        var listedTop = mailedTop.Select(match => match.Id).ToHashSet();
+        var counted = others
+            .Where(match => match.Grade == NotifiableMatchGrade.Top ? !listedTop.Contains(match.Id) : !goodIsListed)
+            .ToList();
         var shown = counted.Count(match => onThePage.Contains(match.Id));
         return shown == 0
             ? null
@@ -198,22 +273,27 @@ internal sealed class MatchReportRows(
     /// One grade's list. Its number is exact while the matches page shows every row of it, or the mail itself lists them
     /// all. Otherwise the mail says "fler än" the number the reader can see.
     /// </summary>
-    private MatchReportList? ListOf(NotifiableMatchGrade grade)
+    private MatchReportList? ListOf(IReadOnlyList<(UserJobAdMatchId Id, string Title, string Company)> matches)
     {
-        var ofGrade = rows.Where(row => row.Match.Grade == grade).ToList();
-        if (ofGrade.Count == 0)
+        if (matches.Count == 0)
             return null;
 
-        var shown = ofGrade.Count(row => onThePage.Contains(row.Match.Id));
+        var shown = matches.Count(match => onThePage.Contains(match.Id));
         return new MatchReportList(
             [
-                .. ofGrade.Take(PeriodicReportEmail.MaxItemsPerList)
-                    .Select(row => new PeriodicReportAdItem(row.Title, row.Company)),
+                .. matches.Take(PeriodicReportEmail.MaxItemsPerList)
+                    .Select(match => new PeriodicReportAdItem(match.Title, match.Company)),
             ],
-            new PeriodicReportCount(ofGrade.Count, Math.Max(shown, PeriodicReportEmail.MaxItemsPerList)));
+            new PeriodicReportCount(matches.Count, Math.Max(shown, PeriodicReportEmail.MaxItemsPerList)));
     }
 
-    /// <summary>Claims every row, shown or only counted, so the remainder never comes back in a later report.</summary>
+    private MatchReportList? ListOf(NotifiableMatchGrade grade) => ListOf(
+        [.. rows.Where(row => row.Match.Grade == grade).Select(row => (row.Match.Id, row.Title, row.Company))]);
+
+    /// <summary>
+    /// Claims every new row, shown or only counted, so the remainder never comes back in a later report. The mailed Top
+    /// matches are not among them.
+    /// </summary>
     public void MarkQueued()
     {
         foreach (var row in rows)

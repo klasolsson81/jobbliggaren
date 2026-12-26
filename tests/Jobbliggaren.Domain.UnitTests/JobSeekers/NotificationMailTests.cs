@@ -51,6 +51,17 @@ public class NotificationMailTests
             matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
     }
 
+    // #1665: the report's list of what a Toppmatch mail has sent opens with that mail's own gate, and only while the report is on.
+    [Theory]
+    [MemberData(nameof(EveryProducibleState))]
+    public void MailedTopMatchReport_OverEveryProducibleState_AdmitsExactlyWhenTheToppmatchMailAndTheReportAreOn(
+        Lifecycle matchConsent, Lifecycle followConsent, Lifecycle mailConsent, bool topMatchMailOn, bool matchSummaryMailOn)
+    {
+        ShouldAdmit(NotificationMail.MailedTopMatchReport,
+            Granted(matchConsent) && Granted(mailConsent) && topMatchMailOn,
+            matchConsent, followConsent, mailConsent, topMatchMailOn, matchSummaryMailOn);
+    }
+
     [Theory]
     [MemberData(nameof(EveryProducibleState))]
     public void FollowedCompany_OverEveryProducibleState_AdmitsExactlyWhenFollowConsentAndMailConsentAreOn(
@@ -150,7 +161,8 @@ public class NotificationMailTests
             .ToDictionary(property => property.Name, property => (NotificationMailGate)property.GetValue(null)!);
         gates.Keys.ShouldBe(
             [
-                nameof(NotificationMail.TopMatch), nameof(NotificationMail.StrongMatchReport),
+                nameof(NotificationMail.TopMatch), nameof(NotificationMail.MailedTopMatchReport),
+                nameof(NotificationMail.StrongMatchReport),
                 nameof(NotificationMail.FollowedCompany), nameof(NotificationMail.CriterionAds),
                 nameof(NotificationMail.GoodMatchReport),
             ],

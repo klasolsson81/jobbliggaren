@@ -147,9 +147,9 @@ public partial class PeriodicReportJobTests
     private async Task<FollowedCompanyAdHitStatus> StatusAsync(FollowedCompanyAdHit row) =>
         (await _db.FollowedCompanyAdHits.AsNoTracking().SingleAsync(h => h.Id == row.Id, Ct)).NotificationStatus;
 
-    /// <summary>The match section's titles in the mail's order: the Strong list, then the Good one.</summary>
+    /// <summary>The match section's titles in the mail's order: the mailed Top ones, the Strong list, then the Good one.</summary>
     private static IEnumerable<string> Titles(MatchReportContent? section) =>
-        new[] { section.ShouldNotBeNull().Strong, section.Good }.OfType<MatchReportList>().SelectMany(Titles);
+        new[] { section.ShouldNotBeNull().MailedTop, section.Strong, section.Good }.OfType<MatchReportList>().SelectMany(Titles);
 
     private static IEnumerable<string> Titles(MatchReportList? list) =>
         list.ShouldNotBeNull().Items.Select(item => item.JobTitle);

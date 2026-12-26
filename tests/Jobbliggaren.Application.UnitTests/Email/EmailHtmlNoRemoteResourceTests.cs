@@ -106,6 +106,8 @@ public class EmailHtmlNoRemoteResourceTests
                 new PeriodicReportEmail(
                     new MatchReportContent(
                         new MatchReportList(
+                            FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 5, 50)),
+                        new MatchReportList(
                             FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 3, 50)),
                         new MatchReportList(
                             FullSection(), new PeriodicReportCount(PeriodicReportEmail.MaxItemsPerList + 4, 50)),

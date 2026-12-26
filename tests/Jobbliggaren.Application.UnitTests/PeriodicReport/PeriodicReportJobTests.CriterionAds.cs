@@ -478,7 +478,7 @@ public partial class PeriodicReportJobTests
 
         (await OthersAsync()).ShouldBe(new OtherMatchCounts(0, 2, 2));
 
-        Titles(_sent[0].Mail.Matches).ShouldBe(["Bra"], "a Top match is never listed");
+        Titles(_sent[0].Mail.Matches).ShouldBe(["Bra"], "a Top match no mail has sent is never listed");
         (await StatusAsync(top)).ShouldBe(NotificationStatus.Pending);
     }
 

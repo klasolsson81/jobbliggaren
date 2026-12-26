@@ -24,8 +24,9 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
 /// claim, and once more directly before the mail is handed over. A section whose gate has closed is left out and the
-/// others still go. The match section has a gate per grade, Strong and Good, each read the same three times. The
-/// mail shares an envelope and a save between the purposes, never a consent.
+/// others still go. The match section has a gate per grade, Strong and Good, and one for the Top matches it repeats from
+/// the Toppmatch mail, each read the same three times. The mail shares an envelope and a save between the purposes, never
+/// a consent.
 /// </para>
 /// </summary>
 public sealed partial class PeriodicReportJob(
@@ -175,8 +176,17 @@ public sealed partial class PeriodicReportJob(
             recipient.HasMatches ? await _matches.ReadAsync(userId, now, recipient.LastReportAt, ct) : null,
             recipient.HasFollowed ? await _followed.ReadAsync(userId, night, now, ct) : null,
             recipient.HasCriteria ? await _criteria.ReadAsync(userId, now, ct) : null);
-        if (sections.IsEmpty)
+        if (!sections.HasNews)
             return Outcome.Nothing;
+
+        // The Top matches already mailed stand in every report that goes, and never cause one.
+        if (sections.Matches is null)
+        {
+            sections = sections with
+            {
+                Matches = await _matches.ReadWithoutNewsAsync(userId, now, recipient.LastReportAt, ct),
+            };
+        }
 
         // Asked only when there is something to send, since an admitted mail is counted at once.
         switch (pacing.Decide(recipient.LastReportAt, clock.UtcNow))
@@ -189,7 +199,7 @@ public sealed partial class PeriodicReportJob(
         }
 
         sections = sections.Admitted(await ReadGatesAsync(userId, ct));
-        if (sections.IsEmpty)
+        if (!sections.HasNews)
             return Outcome.Nothing;
 
         sections.MarkQueued();
@@ -205,7 +215,7 @@ public sealed partial class PeriodicReportJob(
         // The withdrawal, pause and deletion fence, read on the live row after the claim and before the hand-over. The
         // rows of a section that goes here stay Queued and are never mailed.
         sections = sections.Admitted(await ReadGatesAsync(userId, ct));
-        if (sections.IsEmpty)
+        if (!sections.HasNews)
         {
             LogMailClosed(logger, userId);
             return Outcome.Nothing;
@@ -257,6 +267,7 @@ public sealed partial class PeriodicReportJob(
     /// </summary>
     private async Task<Gates> ReadGatesAsync(Guid userId, CancellationToken ct)
     {
+        var mailedTop = NotificationMail.MailedTopMatchReport.Apply(db.JobSeekers);
         var strongMatches = NotificationMail.StrongMatchReport.Apply(db.JobSeekers);
         var goodMatches = NotificationMail.GoodMatchReport.Apply(db.JobSeekers);
         var followed = NotificationMail.FollowedCompany.Apply(db.JobSeekers);
@@ -265,6 +276,7 @@ public sealed partial class PeriodicReportJob(
             .Where(js => js.UserId == userId)
             .Select(js => new
             {
+                MailedTop = mailedTop.Any(open => open.UserId == js.UserId),
                 StrongMatches = strongMatches.Any(open => open.UserId == js.UserId),
                 GoodMatches = goodMatches.Any(open => open.UserId == js.UserId),
                 js.Preferences.GoodMatchReportMailAt,
@@ -276,6 +288,7 @@ public sealed partial class PeriodicReportJob(
         return read is null
             ? default
             : new Gates(
+                read.MailedTop,
                 read.StrongMatches,
                 read.GoodMatches ? read.GoodMatchReportMailAt : null,
                 read.Followed,
@@ -307,7 +320,7 @@ public sealed partial class PeriodicReportJob(
     /// when the open Branschbevakning consent was given. Each is null when its gate is closed.
     /// </summary>
     private readonly record struct Gates(
-        bool StrongMatches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
+        bool MailedTop, bool StrongMatches, DateTimeOffset? GoodSince, bool Followed, DateTimeOffset? CriteriaSince);
 
     private sealed record Recipient(
         Guid UserId, bool HasMatches, bool HasFollowed, bool HasCriteria, DateTimeOffset? LastReportAt);
@@ -319,10 +332,11 @@ public sealed partial class PeriodicReportJob(
     private sealed record Sections(
         MatchReportRows? Matches, FollowedCompanyReportRows? Followed, CriterionReportRows? Criteria)
     {
-        public bool IsEmpty => Matches is null && Followed is null && Criteria is null;
+        /// <summary>Whether there is anything new to report. Without it no mail goes.</summary>
+        public bool HasNews => Matches is { HasNews: true } || Followed is not null || Criteria is not null;
 
         public Sections Admitted(Gates gates) => new(
-            Matches?.Admitted(gates.StrongMatches, gates.GoodSince),
+            Matches?.Admitted(gates.MailedTop, gates.StrongMatches, gates.GoodSince),
             gates.Followed ? Followed : null,
             gates.CriteriaSince is { } since && since == Criteria?.ConsentAt ? Criteria : null);
 

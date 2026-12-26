@@ -44,10 +44,12 @@ public sealed class NotificationMailGate
 /// <summary>The gate of each notification mail (ADR 0164, #2413). Every gate also requires the e-mail consent.</summary>
 public static class NotificationMail
 {
+    /// <summary>The Toppmatch mail is switched on. One part, shared by the mail and the report's list of what it has sent.</summary>
+    private static Specification<JobSeeker> TopMatchMailOn { get; } =
+        new(seeker => seeker.Preferences.TopMatchMailOffAt == null);
+
     /// <summary>The Toppmatch mail: the background-match consent and the Toppmatch mail switched on.</summary>
-    public static NotificationMailGate TopMatch { get; } = new(
-        NotificationConsent.BackgroundMatch,
-        new Specification<JobSeeker>(seeker => seeker.Preferences.TopMatchMailOffAt == null));
+    public static NotificationMailGate TopMatch { get; } = new(NotificationConsent.BackgroundMatch, TopMatchMailOn);
 
     /// <summary>
     /// The periodic report is switched on (#1665). One part, held by the gate of every section and grade, so a report that
@@ -55,6 +57,13 @@ public static class NotificationMail
     /// </summary>
     private static Specification<JobSeeker> ReportOn { get; } =
         new(seeker => seeker.Preferences.PeriodicReportMailOffAt == null);
+
+    /// <summary>
+    /// The report's list of the Top matches a Toppmatch mail has already sent (#1665): everything that mail needs, and the
+    /// report on. It admits a repetition only: a match no mail has named is never listed under it.
+    /// </summary>
+    public static NotificationMailGate MailedTopMatchReport { get; } = new(
+        NotificationConsent.BackgroundMatch, ReportOn, TopMatchMailOn);
 
     /// <summary>The Strong matches of the report: the background-match consent, the report on and the Strong ones on.</summary>
     public static NotificationMailGate StrongMatchReport { get; } = new(

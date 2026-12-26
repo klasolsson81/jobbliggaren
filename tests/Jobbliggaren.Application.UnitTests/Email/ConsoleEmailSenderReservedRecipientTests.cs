@@ -62,6 +62,7 @@ public class ConsoleEmailSenderReservedRecipientTests
                 to,
                 new PeriodicReportEmail(
                     new MatchReportContent(
+                        MailedTop: null,
                         Strong: null,
                         Good: new MatchReportList(
                             [new PeriodicReportAdItem(BodyProbe, "Acme AB")], new PeriodicReportCount(1, 10))),

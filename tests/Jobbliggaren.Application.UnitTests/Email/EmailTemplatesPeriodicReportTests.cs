@@ -22,9 +22,12 @@ public class EmailTemplatesPeriodicReportTests
     private static MatchReportList List(string prefix, int count) =>
         new(Items(prefix, count), new PeriodicReportCount(count, 50));
 
-    private static MatchReportContent Matches(int strong) => new(List("Match", strong), Good: null);
+    private static MatchReportContent Matches(int strong) => new(MailedTop: null, List("Match", strong), Good: null);
 
-    private static MatchReportContent GoodOnly(int good) => new(Strong: null, List("Bra", good));
+    private static MatchReportContent GoodOnly(int good) => new(MailedTop: null, Strong: null, List("Bra", good));
+
+    private static MatchReportContent WithMailedTop(int top, MatchReportList? strong = null, MatchReportList? good = null) =>
+        new(List("Topp", top), strong, good);
 
     private static FollowedCompanyReportContent Followed(int count, FollowedCompanyFilterSummary? filters = null) =>
         new(Items("Följd", count), new PeriodicReportCount(count, 100), filters);
@@ -174,7 +177,7 @@ public class EmailTemplatesPeriodicReportTests
     [Fact]
     public void PeriodicReport_StrongAndGoodMatches_AreAListEach_StrongFirst_WithOneLink()
     {
-        var mail = Render(new MatchReportContent(List("Match", 12), List("Bra", 15), new OtherMatchCounts(0, 3, 3)), Followed(1));
+        var mail = Render(new MatchReportContent(null, List("Match", 12), List("Bra", 15), new OtherMatchCounts(0, 3, 3)), Followed(1));
 
         foreach (var part in Parts(mail))
         {
@@ -200,11 +203,63 @@ public class EmailTemplatesPeriodicReportTests
     [Fact]
     public void PeriodicReport_TheTextPart_KeepsABlankLineBetweenTwoShortLists()
     {
-        var text = Render(new MatchReportContent(List("Match", 1), List("Bra", 1)), followed: null)
+        var text = Render(new MatchReportContent(null, List("Match", 1), List("Bra", 1)), followed: null)
             .PlainTextBody.Replace("\r\n", "\n", StringComparison.Ordinal);
 
         text.ShouldStartWith(
             "1 ny stark matchning\n- Match 1, Matchbolag 1\n\n1 ny bra matchning\n- Bra 1, Brabolag 1\n\nÖppna dina matchningar:\n");
+    }
+
+    // #1665: the Top matches a Toppmatch mail has sent stand first, under a heading that never calls them new.
+    [Fact]
+    public void PeriodicReport_TheMailedTopMatches_AreTheFirstList_WithOneLinkForTheSection()
+    {
+        var mail = Render(WithMailedTop(12, List("Match", 1), List("Bra", 1)), Followed(1));
+
+        foreach (var part in Parts(mail))
+        {
+            string[] inOrder =
+            [
+                "12 toppmatchningar som vi redan har mejlat dig", "Topp 1, Toppbolag 1", "Topp 10, Toppbolag 10",
+                "Och 2 till.", "1 ny stark matchning", "1 ny bra matchning", "Öppna dina matchningar",
+                "1 ny annons från företag du följer",
+            ];
+            var positions = inOrder.Select(text => part.LastIndexOf(text, StringComparison.Ordinal)).ToList();
+            positions.ShouldAllBe(position => position >= 0);
+            positions.ShouldBe(positions.Order());
+            Regex.Count(part, "Öppna dina matchningar").ShouldBe(1);
+            part.ShouldNotContain("en gång till");
+        }
+
+        mail.HtmlBody.ShouldContain(
+            EmailHtml.SectionHeading("12 toppmatchningar som vi redan har mejlat dig", isFirst: true).ToString());
+        mail.PlainTextBody.Replace("\r\n", "\n", StringComparison.Ordinal).ShouldNotContain("\n\n\n");
+    }
+
+    [Theory]
+    [InlineData(1, "1 toppmatchning som vi redan har mejlat dig")]
+    [InlineData(50, "50 toppmatchningar som vi redan har mejlat dig")]
+    [InlineData(51, "Fler än 50 toppmatchningar som vi redan har mejlat dig")]
+    public void PeriodicReport_MailedTopCount_IsExactUpToWhatThePageShows_AndNeverSaysNew(int count, string heading)
+    {
+        var mail = Render(WithMailedTop(count), Followed(1));
+
+        MailText.PlainParagraphs(mail.PlainTextBody)[0].ShouldStartWith(heading + " ");
+        mail.HtmlBody.ShouldContain(EmailHtml.SectionHeading(heading, isFirst: true).ToString());
+    }
+
+    // Beside a list of Top matches the counted ones are others, so the line says "till". Good ones alone are not.
+    [Theory]
+    [InlineData(0, 1, 1, "Du har också fått 1 toppmatchning till.")]
+    [InlineData(0, 3, 3, "Du har också fått 3 toppmatchningar till.")]
+    [InlineData(0, 4, 3, "Du har också fått fler än 3 toppmatchningar till.")]
+    [InlineData(2, 1, 3, "Du har också fått 2 bra matchningar och 1 toppmatchning till.")]
+    [InlineData(60, 2, 40, "Du har också fått fler än 40 bra matchningar och toppmatchningar till.")]
+    [InlineData(7, 0, 7, "Du har också fått 7 bra matchningar.")]
+    public void PeriodicReport_TheCountLineBesideAListOfTopMatches_SaysHowManyMore(int good, int top, int limit, string sentence)
+    {
+        foreach (var part in Parts(Render(WithMailedTop(1) with { Others = new OtherMatchCounts(good, top, limit) }, Followed(1))))
+            part.ShouldContain(sentence);
     }
 
     // What the mail does not list is a number beside the lists: Top always, Good when the reader has not chosen to have
@@ -365,7 +420,7 @@ public class EmailTemplatesPeriodicReportTests
         bool strong, bool follow, bool criteria, string switches)
     {
         var mail = Render(
-            new MatchReportContent(strong ? List("Match", 1) : null, List("Bra", 1)),
+            new MatchReportContent(null, strong ? List("Match", 1) : null, List("Bra", 1)),
             follow ? Followed(1) : null,
             criteria: criteria ? Criteria(1) : null);
 
@@ -373,6 +428,26 @@ public class EmailTemplatesPeriodicReportTests
             paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
         MailText.HtmlParagraphs(mail.HtmlBody).ShouldContain(paragraph =>
             paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
+    }
+
+    [Theory]
+    [InlineData(false, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Toppmatchningar via e-post” och ”Företag du följer”")]
+    [InlineData(true, "e-postnotiser, ”Rapporten”, bevakning av nya annonser, ”Toppmatchningar via e-post”, ”Bra matchningar” och ”Företag du följer”")]
+    public void PeriodicReport_WithMailedTopMatchesListed_TheReasonNamesTheToppmatchSwitch(bool good, string switches)
+    {
+        var mail = Render(WithMailedTop(1, good: good ? List("Bra", 1) : null), Followed(1));
+
+        MailText.PlainParagraphs(mail.PlainTextBody).ShouldContain(paragraph =>
+            paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
+        MailText.HtmlParagraphs(mail.HtmlBody).ShouldContain(paragraph =>
+            paragraph.StartsWith($"Du får rapporten för att det här är på hos dig: {switches}. ", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void PeriodicReport_TopMatchesOnlyCounted_DoesNotNameTheToppmatchSwitch()
+    {
+        foreach (var part in Parts(Render(Matches(1) with { Others = new OtherMatchCounts(0, 4, 4) }, followed: null)))
+            part.ShouldNotContain("”Toppmatchningar via e-post”");
     }
 
     [Fact]
@@ -387,11 +462,11 @@ public class EmailTemplatesPeriodicReportTests
     public void PeriodicReport_SubjectAndPreview_CarryCountsAndNoAd()
     {
         var mail = Render(
-            new MatchReportContent(List("Match", 3), List("Bra", 5)), Followed(2, BothFilters), criteria: Criteria(4));
+            WithMailedTop(2, List("Match", 3), List("Bra", 5)), Followed(2, BothFilters), criteria: Criteria(4));
 
         MailSubject.ShouldCarryNoCodeLinkOrToken(mail);
         mail.HtmlBody.ShouldContain(
-            $">3 nya starka matchningar, 5 nya bra matchningar, 2 nya annonser från företag du följer, 4 nya annonser från dina branschbevakningar{EmailHtml.PreheaderFiller}</div>");
+            $">2 toppmatchningar som vi redan har mejlat dig, 3 nya starka matchningar, 5 nya bra matchningar, 2 nya annonser från företag du följer, 4 nya annonser från dina branschbevakningar{EmailHtml.PreheaderFiller}</div>");
         mail.Subject.ShouldBe("Din rapport från Jobbliggaren");
     }
 

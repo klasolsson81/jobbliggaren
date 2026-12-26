@@ -26,8 +26,8 @@ internal static partial class EmailTemplates
 
     /// <summary>
     /// The periodic report (#1665, ADR 0211). Each section leads with its count as the heading, then lists its ads and
-    /// links to the page that shows them all. The match section has one such list per grade, Strong before Good, and one
-    /// link. A null section leaves no trace in either part, and nothing here invites the reader to switch anything on.
+    /// links to the page that shows them all. The match section has one such list per grade, Top before Strong before Good,
+    /// and one link. A listed Top match has been mailed before, so its heading says that and never "ny". A null section leaves no trace in either part, and nothing here invites the reader to switch anything on.
     /// Subject and inbox preview carry counts at most, never a title or an employer: the mail may show on a lock screen.
     /// </summary>
     public static EmailContent PeriodicReport(string baseUrl, PeriodicReportEmail content)
@@ -42,12 +42,21 @@ internal static partial class EmailTemplates
 
         if (content.Matches is { } matches)
         {
+            if (matches.MailedTop is { } mailedTop)
+            {
+                AppendList(
+                    CountHeading(
+                        mailedTop.Count, "1 toppmatchning som vi redan har mejlat dig",
+                        "toppmatchningar som vi redan har mejlat dig"),
+                    mailedTop.Items, mailedTop.Count);
+            }
+
             if (matches.Strong is { } strong)
                 AppendList(CountHeading(strong.Count, "1 ny stark matchning", "nya starka matchningar"), strong.Items, strong.Count);
             if (matches.Good is { } good)
                 AppendList(CountHeading(good.Count, "1 ny bra matchning", "nya bra matchningar"), good.Items, good.Count);
             if (matches.Others is { } others)
-                AppendParagraph(OtherMatches(others));
+                AppendParagraph(OtherMatches(others, topIsListed: matches.MailedTop is not null));
             AppendAction($"{trimmed}/matchningar", "Öppna dina matchningar");
         }
 
@@ -143,9 +152,11 @@ internal static partial class EmailTemplates
 
     /// <summary>
     /// How many matches came besides the listed ones, as numbers only. Each grade is named only when it is counted here.
+    /// Top matches counted beside a list of others are that many more ("till").
     /// </summary>
-    private static string OtherMatches(OtherMatchCounts others)
+    private static string OtherMatches(OtherMatchCounts others, bool topIsListed)
     {
+        var end = topIsListed && others.Top > 0 ? " till." : ".";
         if (others.IsAboveLimit)
         {
             var grades = others switch
@@ -154,7 +165,7 @@ internal static partial class EmailTemplates
                 { Good: 0 } => others.Limit == 1 ? "toppmatchning" : "toppmatchningar",
                 _ => "bra matchningar och toppmatchningar",
             };
-            return $"Du har också fått fler än {others.Limit} {grades}.";
+            return $"Du har också fått fler än {others.Limit} {grades}{end}";
         }
 
         var good = others.Good == 1 ? "1 bra matchning" : $"{others.Good} bra matchningar";
@@ -162,8 +173,8 @@ internal static partial class EmailTemplates
         return others switch
         {
             { Top: 0 } => $"Du har också fått {good}.",
-            { Good: 0 } => $"Du har också fått {top}.",
-            _ => $"Du har också fått {good} och {top}.",
+            { Good: 0 } => $"Du har också fått {top}{end}",
+            _ => $"Du har också fått {good} och {top}{end}",
         };
     }
 
@@ -177,6 +188,8 @@ internal static partial class EmailTemplates
         if (content.Matches is not null)
         {
             switches.Add("bevakning av nya annonser");
+            if (content.Matches.MailedTop is not null)
+                switches.Add("”Toppmatchningar via e-post”");
             if (content.Matches.Strong is not null)
                 switches.Add("”Starka matchningar”");
             if (content.Matches.Good is not null)

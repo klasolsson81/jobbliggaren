@@ -1,3 +1,5 @@
+using Jobbliggaren.Application.Resumes.Commands.ImportResume;
+
 namespace Jobbliggaren.Application.Resumes.Queries;
 
 public sealed record ResumeDetailDto(
@@ -11,4 +13,7 @@ public sealed record ResumeDetailDto(
     // was retired (CV-pivot 2026-07-16, ADR 0112); the options stay load-bearing for render.
     CvTemplateOptionsDto TemplateOptions,
     // The CV's saved language, "Sv" or "En" (ADR 0191): the review page's language choice shows it.
-    string Language);
+    string Language,
+    // The parts of the uploaded file the reader did not read (#2556), from the import this CV was saved from. None
+    // once that import is purged, 30 days after the CV was saved (ParsedResumeRetentionJob).
+    UnreadPartsDto Unread);

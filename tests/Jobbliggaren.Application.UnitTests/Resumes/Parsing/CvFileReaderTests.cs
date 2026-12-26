@@ -370,6 +370,7 @@ public sealed class CvFileReaderTests : IDisposable
             {
                 Provenance = CvTextProvenance.For(
                     RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured]),
+                Unread = new UnreadParts([2, 7], HasOtherPart: true),
             },
             CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]));
 
@@ -399,6 +400,20 @@ public sealed class CvFileReaderTests : IDisposable
         PdfReaderAnswer.TryRead(bytes).ShouldBeNull();
     }
 
+    [Fact]
+    public void Answer_WithAnUnreadPageNoPdfHas_IsNoReading()
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, string.Empty)
+            {
+                Unread = new UnreadParts([0], HasOtherPart: false),
+            },
+            CvLayoutMetrics.Failed(1)));
+
+        PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
+    }
+
     private static void ShouldBeRefused(CvFileReading reading, CvExtractionStatus reason, CvLayoutMetrics layout)
     {
         reading.Extraction.Status.ShouldBe(reason);
@@ -412,6 +427,8 @@ public sealed class CvFileReaderTests : IDisposable
         string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
         actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
         actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.Unread.Pages.ShouldBe(expected.Unread.Pages);
+        actual.Unread.HasOtherPart.ShouldBe(expected.Unread.HasOtherPart);
         actual.Provenance.LineCount.ShouldBe(expected.Provenance.LineCount);
         for (var line = 0; line < expected.Provenance.LineCount; line++)
             actual.Provenance[line].ShouldBe(expected.Provenance[line]);

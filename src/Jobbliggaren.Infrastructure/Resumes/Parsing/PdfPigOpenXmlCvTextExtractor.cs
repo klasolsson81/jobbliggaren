@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Common.IO;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
@@ -97,6 +98,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
             // are joined only when every appended page was measured whole.
             var streamLines = new List<PdfPageLines.PhysicalLine>();
             var measuredWhole = true;
+            // #2556: what each page shows, to tell the pages that show something without giving text.
+            var parts = new List<PdfUnreadPages.PageParts>();
 
             foreach (var page in document.GetPages())
             {
@@ -107,6 +110,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
+                parts.Add(PdfUnreadPages.Measure(page, pageText));
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)
@@ -141,7 +145,18 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 Provenance = joined?.Provenance ?? CvTextProvenance.None,
             };
 
-            return ReadInPageOrder(pages, measuredWhole, inStreamOrder) ?? inStreamOrder;
+            var read = ReadInPageOrder(pages, measuredWhole, inStreamOrder) ?? inStreamOrder;
+
+            // A stamp or a page number on a scan is not the CV's text. It is still scanned for a personnummer.
+            return PdfUnreadPages.AreAllThatShowSomething(parts)
+                ? read with
+                {
+                    RawText = string.Empty,
+                    Status = CvExtractionStatus.NoTextLayer,
+                    AuxiliaryText = read.RawText,
+                    Provenance = CvTextProvenance.None,
+                }
+                : read with { Unread = new UnreadParts(PdfUnreadPages.Of(parts), HasOtherPart: false) };
         }
         catch (OperationCanceledException)
         {
@@ -339,22 +354,26 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var mainStory = new StringBuilder();
             var mainRevision = new RevisionRooms();
             var aside = new AsideText();
+            var unread = new DocxUnreadContent(countsPictures: true);
             using (var partStream = entry.Open())
             using (var cappedStream = new ByteCappedReadStream(partStream, budget, MaxDecompressedMainPartBytes))
             using (var reader = XmlReader.Create(cappedStream, HardenedXmlSettings()))
             {
-                new StoryReader(mainStory, mainRevision, aside).Read(reader, cancellationToken);
+                new StoryReader(mainStory, mainRevision, aside) { Unread = unread }.Read(reader, cancellationToken);
             }
 
             var (stories, drawings) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
             var otherRevision = new RevisionRooms();
-            var otherStories = ReadOtherStories(stories, budget, otherRevision, aside, cancellationToken);
+            var otherStories = ReadOtherStories(package, stories, budget, otherRevision, aside, cancellationToken);
             foreach (var story in stories)
                 drawings.AddRange(RelatedParts(package, story.Uri, entry, budget, cancellationToken).Drawings);
 
             ReadDrawings(package, drawings, entry, budget, aside, cancellationToken);
             aside.AddTo(otherStories);
-            return Finalize(mainStory, otherStories, mainRevision, otherRevision);
+            return Finalize(mainStory, otherStories, mainRevision, otherRevision) with
+            {
+                Unread = new UnreadParts([], package.HasUnreadPart || unread.Any),
+            };
         }
         catch (TextTooLongException)
         {
@@ -412,6 +431,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
         public ZipArchive Archive => archive;
 
+        // #2556: a part outside the main text was not read, or not to its end: the reader rejected it, or it stands past a limit.
+        public bool HasUnreadPart { get; set; }
+
         public ZipArchiveEntry? Part(Uri partUri)
         {
             var name = EntryName(partUri);
@@ -451,9 +473,13 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     continue;
 
                 if (++scanned > MaxRelationshipsScanned)
+                {
+                    package.HasUnreadPart = true;
                     break;
+                }
 
                 var type = reader.GetAttribute("Type") ?? string.Empty;
+                package.HasUnreadPart |= stories.Count >= MaxOtherStories && OtherStoryRelationshipTypes.Contains(type);
                 if (DrawingRelationshipTypes.Contains(type))
                 {
                     if (Target(package, partUri, reader) is { } drawing)
@@ -472,6 +498,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             if (!budget.IsExceeded && !(ex is XmlException && IsReadable(relationships)))
                 throw;
 
+            package.HasUnreadPart = true;
             stories.Clear();
             drawings.Clear();
         }
@@ -528,7 +555,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
     // #1810: the other stories are read for the personnummer scan alone, under what is left of the byte budget. A story
     // the reader rejects adds nothing and costs the main text nothing.
     private static StringBuilder ReadOtherStories(
-        IReadOnlyList<StoryPart> stories, ByteBudget budget, RevisionRooms revision, AsideText aside,
+        Package package, IReadOnlyList<StoryPart> stories, ByteBudget budget, RevisionRooms revision, AsideText aside,
         CancellationToken cancellationToken)
     {
         var builder = new StringBuilder();
@@ -544,10 +571,13 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 using var partStream = story.Entry.Open();
                 using var cappedStream = new ByteCappedReadStream(partStream, budget);
                 using var reader = XmlReader.Create(cappedStream, HardenedXmlSettings());
-                new StoryReader(builder, revision, aside).Read(reader, cancellationToken);
+                var unread = new DocxUnreadContent(countsPictures: false);
+                new StoryReader(builder, revision, aside) { Unread = unread }.Read(reader, cancellationToken);
+                package.HasUnreadPart |= unread.Any;
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
             {
+                package.HasUnreadPart = true;
                 builder.Length = start;
                 revision.RollBack(revisionStart);
             }
@@ -585,6 +615,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
             {
+                package.HasUnreadPart = true;
             }
 
         }
@@ -971,6 +1002,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
         private bool _insideDeletedText;
         private StoryEvent? _textKind;
 
+        public required DocxUnreadContent Unread { get; init; }
+
         public void Read(XmlReader reader, CancellationToken cancellationToken)
         {
             StartGroup();
@@ -979,6 +1012,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // #272 SEC-2: cancellable per node.
                 cancellationToken.ThrowIfCancellationRequested();
                 aside.Read(reader);
+                Unread.Read(reader);
 
                 switch (reader.NodeType)
                 {
@@ -1000,6 +1034,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     throw new TextTooLongException();
             }
 
+            Unread.End();
             EndGroup();
         }
 

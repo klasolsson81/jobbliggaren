@@ -12,6 +12,8 @@ import { useTranslations } from "next-intl";
 import { FileText, Upload } from "lucide-react";
 import { BrandSpinner } from "@/components/brand/brand-spinner";
 import { PersonnummerConsentDialog } from "@/components/resumes/personnummer-consent-dialog";
+import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
+import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 
 /** Paritet med BFF:ens + backendens golv (10 MiB). */
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -41,14 +43,21 @@ type UploadErrorKey =
  * CV-pivot 5c). `promoted` = CV:t skapades direkt (auto-promote). `pending` = parsen stannade
  * för granskning; `blockReason` bär VARFÖR (copy/telemetri, aldrig ruttning), och för
  * `PersonnummerPresent` bär `personnummerCount` samtyckesdialogens antal (aldrig ett råvärde).
+ * `unread` is what the server could not read of the file: such a file is not stored (#2556).
  */
 export type UploadOutcome =
-  | { readonly kind: "promoted"; readonly resumeId: string; readonly parsedResumeId: string }
+  | {
+      readonly kind: "promoted";
+      readonly resumeId: string;
+      readonly parsedResumeId: string;
+      readonly unread: UnreadPartsDto;
+    }
   | {
       readonly kind: "pending";
       readonly parsedResumeId: string;
       readonly blockReason: string;
       readonly personnummerCount: number;
+      readonly unread: UnreadPartsDto;
     };
 
 /** Smal läsning av BFF-svaret (`/api/cv/import`) via type-guards — vi litar
@@ -64,9 +73,10 @@ function readOutcome(body: unknown): UploadOutcome | null {
   const parsedResumeId =
     typeof body.parsedResumeId === "string" ? body.parsedResumeId : null;
   if (!parsedResumeId) return null;
+  const unread = readUnread(body);
 
   if (body.outcome === "Promoted" && typeof body.resumeId === "string") {
-    return { kind: "promoted", resumeId: body.resumeId, parsedResumeId };
+    return { kind: "promoted", resumeId: body.resumeId, parsedResumeId, unread };
   }
   if (body.outcome === "LeftPending") {
     const pnr = isRecord(body.personnummer) ? body.personnummer : {};
@@ -75,6 +85,7 @@ function readOutcome(body: unknown): UploadOutcome | null {
       parsedResumeId,
       blockReason: typeof body.blockReason === "string" ? body.blockReason : "",
       personnummerCount: typeof pnr.count === "number" ? pnr.count : 0,
+      unread,
     };
   }
   return null;
@@ -84,6 +95,17 @@ function readOutcome(body: unknown): UploadOutcome | null {
  * question off. */
 function canStoreOriginal(body: unknown): boolean {
   return !isRecord(body) || body.canStoreOriginal !== false;
+}
+
+/** What the server could not read of the file (#2556). Anything unexpected counts as read. */
+function readUnread(body: unknown): UnreadPartsDto {
+  const unread = isRecord(body) && isRecord(body.unread) ? body.unread : {};
+  return {
+    pages: Array.isArray(unread.pages)
+      ? unread.pages.filter((page): page is number => typeof page === "number")
+      : [],
+    hasOtherPart: unread.hasOtherPart === true,
+  };
 }
 
 function readRetryAfter(body: unknown): number | null {
@@ -325,15 +347,15 @@ export function CvUploadForm({
     // (GDPR art. 7(2)) — dessutom skulle ja-svaret skapa en andra, överflödig parse.
     //
     // Not asked about a file the server does not store. The review page names the personnummer and
-    // says that the file is not saved. A host never opens that page, and the file has no proposals
-    // for it, so there the form says what was found and stays.
+    // says that the file is not saved. A host says it beside the CV and reads the CV's proposals.
+    // When none of the CV's text was read there are no proposals, so the form says so and stays.
     if (
       outcome.kind === "pending" &&
       outcome.blockReason === "PersonnummerPresent" &&
       outcome.personnummerCount > 0
     ) {
       if (!canStoreOriginal(result.body)) {
-        if (onUploaded) setError(t("errorUnreadWithPersonnummer"));
+        if (onUploaded && !hasUnreadParts(outcome.unread)) setError(t("errorUnreadWithPersonnummer"));
         else resolveOutcome(outcome, file.name);
         return;
       }
@@ -378,9 +400,11 @@ export function CvUploadForm({
   function onConsentDecline() {
     if (!consent) return;
     const { parsedResumeId, count } = consent;
+    // The question is asked only about a file that was read whole.
+    const unread = { pages: [], hasOtherPart: false };
     setConsent(null);
     resolveOutcome(
-      { kind: "pending", parsedResumeId, blockReason: "PersonnummerPresent", personnummerCount: count },
+      { kind: "pending", parsedResumeId, blockReason: "PersonnummerPresent", personnummerCount: count, unread },
       undefined,
     );
   }

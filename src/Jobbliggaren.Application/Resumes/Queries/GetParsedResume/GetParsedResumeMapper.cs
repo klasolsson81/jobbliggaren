@@ -45,7 +45,8 @@ internal static class GetParsedResumeMapper
             confidence.Fallback.ToString(),
             confidence.Sections
                 .Select(s => new SectionConfidenceDto(s.Kind.ToString(), s.Level.ToString(), s.Evidence))
-                .ToList());
+                .ToList(),
+            UnreadPartsDto.From(confidence.Unread));
 
     private static ParsedContentDto ToContentDto(
         ParsedResumeContent content, IReadOnlyList<string> links, bool personnummerFound) =>

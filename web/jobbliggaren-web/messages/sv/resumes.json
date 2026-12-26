@@ -58,9 +58,17 @@
     "errorTooLarge": "Filen är för stor. Maxstorlek är 10 MB.",
     "errorNoFile": "Välj en fil att importera.",
     "errorUnreadWithPersonnummer": "Vi hittade ett personnummer i filen och kunde inte läsa CV-texten i den. Ta bort personnumret, se till att texten i filen går att markera och ladda upp den igen.",
+    "personnummerAndUnreadPages": "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen. Vi kunde inte läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}, så filen sparas inte.",
+    "personnummerAndUnreadPart": "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte.",
+    "fileNotSavedPages": "Filen är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}} i den.",
+    "fileNotSavedPart": "Filen är inte sparad, eftersom vi inte kunde läsa hela filen.",
     "errorGeneric": "Något gick fel vid importen. Försök igen om en stund.",
     "errorUnauthorized": "Du är inte inloggad.",
     "errorRateLimited": "För många uppladdningar. Vänta {seconds, plural, one {# sekund} other {# sekunder}} och försök igen."
+  },
+  "unreadParts": {
+    "fileNotSavedPages": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}} i den. Granskningen gäller bara det vi kunde läsa.",
+    "fileNotSavedPart": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa hela filen. Granskningen gäller bara det vi kunde läsa."
   },
   "consent": {
     "title": "Filen innehåller ett personnummer",

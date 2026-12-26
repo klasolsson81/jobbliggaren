@@ -18,6 +18,8 @@ import { OccupationProposals } from "@/components/resumes/occupation-proposals";
 import { CvPreamble } from "@/components/resumes/cv-preamble";
 import { CvReviewPanel } from "@/components/resumes/cv-review-panel";
 import { CvPreview } from "@/components/resumes/cv-preview";
+import { CvUnreadParts } from "@/components/resumes/cv-unread-parts";
+import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 import type { Metadata } from "next";
 import { notFoundMetadata } from "@/lib/metadata/not-found-title";
 import { PageFeedback } from "@/components/feedback/page-feedback";
@@ -186,6 +188,8 @@ export default async function CvReviewPage({ params, searchParams }: Props) {
               fileName={parsed.sourceFileName}
             />
           </div>
+        ) : hasUnreadParts(parsed.confidence.unread) ? (
+          <CvUnreadParts unread={parsed.confidence.unread} />
         ) : (
           <p className="max-w-[68ch] text-body-sm text-text-primary">
             {t(

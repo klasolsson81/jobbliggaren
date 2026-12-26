@@ -16,6 +16,9 @@ public sealed record ParseConfidence
 
     public ParseFallbackReason Fallback { get; }
 
+    /// <summary>The parts of the file the reader did not read. A parse stored before #2556 has none.</summary>
+    public UnreadParts Unread { get; init; } = UnreadParts.None;
+
     public ParseConfidence(
         OverallConfidenceLevel overall,
         IReadOnlyList<SectionConfidence> sections,

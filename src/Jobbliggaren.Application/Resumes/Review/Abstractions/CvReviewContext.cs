@@ -57,6 +57,9 @@ public sealed record CvReviewContext(
     // RawText (honest capability, as Layout).
     IReadOnlyList<LinearSection>? FreeSectionSpans)
 {
+    /// <summary>The parts of the source file the reader did not read (#2556). None on the canonical arm.</summary>
+    public UnreadParts Unread { get; init; } = UnreadParts.None;
+
     /// <summary>
     /// The staging adapter: the parsed CV reviews against its own raw extraction —
     /// <c>RawText</c> stays the pre-promote citation substrate (ADR 0093 §D8), the
@@ -98,7 +101,10 @@ public sealed record CvReviewContext(
             parsed.SourceContentType,
             parsed.Confidence.Fallback,
             parsed.LayoutMetrics,
-            FreeSectionSpans: null);
+            FreeSectionSpans: null)
+        {
+            Unread = parsed.Confidence.Unread,
+        };
     }
 
     /// <summary>

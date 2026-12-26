@@ -43,6 +43,8 @@ import {
   CvUploadForm,
   type UploadOutcome,
 } from "@/components/resumes/cv-upload-form";
+import { UploadedFileNotice } from "@/components/resumes/uploaded-file-notice";
+import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 import { OccupationSection } from "./occupation-section";
 import { SkillSection } from "./skill-section";
 import { RegionMunicipalityCascade } from "./region-municipality-cascade";
@@ -170,6 +172,8 @@ interface GuideCv {
     readonly occupations: PartProposals;
     readonly skills: PartProposals;
   } | null;
+  /** Set for a CV uploaded in the guide, with the step it was uploaded on. */
+  readonly upload?: { readonly outcome: UploadOutcome; readonly step: WizardStep };
 }
 
 /** The ids a CV's proposals added to the draft, per part. Null until they have been added. */
@@ -594,6 +598,8 @@ export function MatchSetupRailModal({
   const nothingRead =
     cv?.proposals?.occupations === "none" && cv.proposals.skills === "none";
 
+  const fileNotStored = cv?.upload !== undefined && hasUnreadParts(cv.upload.outcome.unread);
+
   function openReplaceCv() {
     setReplacingCv(true);
     focusAfterCommit(() => replaceCvRef.current?.querySelector("input"));
@@ -619,6 +625,7 @@ export function MatchSetupRailModal({
       fileName: fileName ?? null,
       isSaved: outcome.kind === "promoted",
       proposals: null,
+      upload: { outcome, step },
     });
     setReplacingCv(false);
     // The form that held focus is gone. On the other steps there is no plate, and focus stays.
@@ -1071,14 +1078,14 @@ export function MatchSetupRailModal({
                         <div
                           className={cn(
                             "jp-wizard__cvdone",
-                            nothingRead && "jp-wizard__cvdone--info",
+                            (nothingRead || fileNotStored) && "jp-wizard__cvdone--info",
                           )}
                         >
                           <span
                             className="jp-wizard__cvdone-badge"
                             aria-hidden="true"
                           >
-                            {nothingRead ? (
+                            {nothingRead || fileNotStored ? (
                               <Info size={13} strokeWidth={3} />
                             ) : (
                               <Check size={13} strokeWidth={3} />
@@ -1106,6 +1113,12 @@ export function MatchSetupRailModal({
                             {/* In place before its text: after an upload the line arrives
                                 once the proposals have been read, and is then announced. */}
                             <div role="status">
+                              {cv.upload && (
+                                <UploadedFileNotice
+                                  outcome={cv.upload.outcome}
+                                  className="jp-wizard__cvdone-body"
+                                />
+                              )}
                               {proposalsLine() !== null && (
                                 <p className="jp-wizard__cvdone-body">
                                   {proposalsLine()}
@@ -1188,6 +1201,7 @@ export function MatchSetupRailModal({
                           if (isCurrentCv()) setAdded((prev) => ({ ...prev, occupations }));
                         }}
                         onCvUploaded={handleCvUploaded}
+                        cvUploadedHere={cv?.upload?.step === STEP_YRKEN ? cv.upload.outcome : undefined}
                       />
                     </>
                   )}

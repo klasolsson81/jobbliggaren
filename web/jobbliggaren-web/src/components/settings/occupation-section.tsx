@@ -16,6 +16,7 @@ import {
   CvUploadForm,
   type UploadOutcome,
 } from "@/components/resumes/cv-upload-form";
+import { UploadedFileNotice } from "@/components/resumes/uploaded-file-notice";
 import { InfoDialog } from "@/components/common/info-dialog";
 import { OccupationSearchField } from "@/components/occupation-search/occupation-search-field";
 import {
@@ -86,6 +87,8 @@ interface OccupationSectionProps {
    * `parsedResumeId` with a new key, and the section then proposes as it mounts.
    */
   readonly onCvUploaded?: (outcome: UploadOutcome, fileName?: string) => void;
+  /** The CV uploaded inside this section, for such a host: the section says if its file was not stored. */
+  readonly cvUploadedHere?: UploadOutcome;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): erfarenhets-overlayn (draft) per
    * yrkesgrupp-concept-id. `null` = angiven men ej specificerad / tomt fält,
@@ -137,6 +140,7 @@ export function OccupationSection({
   suggestionsSettled = false,
   onSuggestionsAdded,
   onCvUploaded,
+  cvUploadedHere,
   experienceByConceptId,
   onExperienceChange,
   onSeedExperience,
@@ -177,15 +181,16 @@ export function OccupationSection({
   // (CvUploadForm i samma modal) i stället för att navigera bort till
   // /cv/importera-sidan. INGEN nästlad Radix-Dialog — CvUploadForm är ett vanligt
   // formulär (samma inline-användning som welcome-modalen), så ingen orphan-overlay.
-  // localParsedId = det just inline-uppladdade parsed_resume:t (welcome-flödets
+  // localUpload = det just inline-uppladdade parsed_resume:t (welcome-flödets
   // parsedResumeId-prop tar fortfarande företräde).
   const [uploadOpen, setUploadOpen] = useState(false);
-  const [localParsedId, setLocalParsedId] = useState<string | null>(null);
+  const [localUpload, setLocalUpload] = useState<UploadOutcome | null>(null);
+  const uploaded = cvUploadedHere ?? localUpload;
 
   function runCvSuggest(explicitParsedId?: string) {
     // Prioritet: ett just inline-uppladdat CV (explicit) → welcome-flödets prop →
     // ett tidigare inline-uppladdat → annars promotade Resume:ts latestRole.
-    const parsedId = explicitParsedId ?? parsedResumeId ?? localParsedId;
+    const parsedId = explicitParsedId ?? parsedResumeId ?? localUpload?.parsedResumeId;
     setCvResult(null);
     startCvSuggest(async () => {
       const result = parsedId
@@ -228,7 +233,7 @@ export function OccupationSection({
       onCvUploaded(outcome, fileName);
       return;
     }
-    setLocalParsedId(outcome.parsedResumeId);
+    setLocalUpload(outcome);
     runCvSuggest(outcome.parsedResumeId);
   }
 
@@ -342,6 +347,14 @@ export function OccupationSection({
       {/* CV-förslagets honest states (pending/noCv/noRole/error/unauthorized).
           "candidates" renderas INTE här (de blev chips ovan via pre-add). I
           dialogen finns en knapp som triggar; i wizarden kör autoSuggest. */}
+      {uploaded && (
+        <div role="status">
+          <UploadedFileNotice
+            outcome={uploaded}
+            className="mt-3 max-w-[68ch] text-body-sm text-text-primary"
+          />
+        </div>
+      )}
       <CvSuggestStatus
         result={cvResult}
         pending={isCvSuggesting}

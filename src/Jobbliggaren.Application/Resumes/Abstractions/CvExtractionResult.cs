@@ -1,3 +1,5 @@
+using Jobbliggaren.Domain.Resumes.Parsing;
+
 namespace Jobbliggaren.Application.Resumes.Abstractions;
 
 /// <summary>
@@ -10,7 +12,7 @@ public enum CvExtractionStatus
     /// <summary>Usable text was extracted.</summary>
     Extracted,
 
-    /// <summary>The document had pages/parts but no text layer — almost certainly a
+    /// <summary>The document had pages/parts but no text layer, or none but a stamp or a page number — almost certainly a
     /// scanned image. Maps to <c>ParseFallbackReason.ScannedImageNoText</c>.</summary>
     NoTextLayer,
 
@@ -54,7 +56,7 @@ public enum CvExtractionStatus
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
 /// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
-/// <see cref="AuxiliaryText"/> is empty for a PDF. <see cref="RevisionText"/> is empty for a DOCX
+/// <see cref="AuxiliaryText"/> is empty for a PDF with a text of its own; for a scan it is the stamp or page number on it (#2556). <see cref="RevisionText"/> is empty for a DOCX
 /// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
 /// all three through <see cref="ScanText"/>, so the scanned surface is larger than
 /// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged
@@ -70,6 +72,10 @@ public sealed record CvExtractionResult(
     /// <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it at import; it is never
     /// persisted.</summary>
     public CvTextProvenance Provenance { get; init; } = CvTextProvenance.None;
+
+    /// <summary>The parts of the file the reader knows it did not read, neither as text nor for the personnummer
+    /// scan (#2556). The text it did read is here in full.</summary>
+    public UnreadParts Unread { get; init; } = UnreadParts.None;
 
     /// <summary>What the personnummer scan reads: <see cref="RawText"/>, then
     /// <see cref="AuxiliaryText"/>, then <see cref="RevisionText"/>, each that is not empty on a

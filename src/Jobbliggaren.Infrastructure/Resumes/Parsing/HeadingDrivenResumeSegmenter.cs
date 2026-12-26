@@ -127,7 +127,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, ReadsDottedHeaders);
         if ((experienceParse.ReadsADot || educationParse.ReadsADot)
             && (LeavesADotInAName(experienceParse.Entries, ParsedSectionKind.Experience)
-                || LeavesADotInAName(educationParse.Entries, ParsedSectionKind.Education)))
+                || LeavesADotInAName(educationParse.Entries, ParsedSectionKind.Education)
+                // The entries past the limit are stored nowhere. Unread, their lines are kept as text (#2574).
+                || (experienceParse.ReadsADot && experienceParse.Entries.Count > MaxEntries)
+                || (educationParse.ReadsADot && educationParse.Entries.Count > MaxEntries)))
         {
             experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, readsDots: false);
             educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, readsDots: false);

@@ -16,12 +16,20 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 internal static class OccupationTitles
 {
     private static readonly Lazy<FrozenSet<string>> Names = new(Load);
+    private static readonly Lazy<OccupationTitleForm> Form = new(OccupationTitleFormLoader.Load);
 
     /// <summary>The text must be one that string.Normalize takes (<c>DottedHeader</c> asks first).</summary>
     internal static bool Contains(string text) => Names.Value.Contains(OccupationWords.KeyOf(text));
 
-    /// <summary>Loads the names now. The number of names, so that a caller can see there are any.</summary>
-    internal static int EnsureLoaded() => Names.Value.Count;
+    /// <summary>The title without a leading seniority or form of employment ("Vikarierande montör").</summary>
+    internal static string WithoutLeadingModifiers(string title) => Form.Value.WithoutLeadingModifiers(title);
+
+    /// <summary>Loads both files now. The number of names, so that a caller can see there are any.</summary>
+    internal static int EnsureLoaded()
+    {
+        _ = Form.Value;
+        return Names.Value.Count;
+    }
 
     private static FrozenSet<string> Load()
     {

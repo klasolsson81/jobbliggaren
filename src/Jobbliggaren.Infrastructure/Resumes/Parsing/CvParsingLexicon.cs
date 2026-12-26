@@ -109,6 +109,13 @@ internal sealed record CvParsingLexiconData(
         return words.Length > 2 && words[1..^1].Any(word => WorkplacePrepositions.Contains(word.ToLowerInvariant()));
     }
 
+    /// <summary>Is this word, in any casing, one that joins a role to its workplace ("via", #2574)?</summary>
+    internal bool IsWorkplacePreposition(string word) => WorkplacePrepositions.Contains(word.ToLowerInvariant());
+
+    /// <summary>Is this field, whole, one of the organisations listed by name, the regions (#2574)?</summary>
+    internal bool IsRegionName(string field) =>
+        OrganisationNames.Contains(string.Join(' ', CvParsingLexiconLoader.OrganisationWords(field)));
+
     /// <summary>Does this field end in an organisation form that is also a region's code ("Area Manager
     /// SE", #2420)? Such an ending does not prove that the field is an organisation's name.</summary>
     internal bool EndsInARegionCode(string field) =>

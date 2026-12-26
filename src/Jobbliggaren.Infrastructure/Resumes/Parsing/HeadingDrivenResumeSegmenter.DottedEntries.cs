@@ -18,10 +18,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter
     private readonly record struct BlockHeader(int Opens, int Row, string Role, string Employer, string Date);
 
     // The lines between two blank lines, by row, end excluded.
-    private readonly record struct Block(int Start, int End, IReadOnlyList<BlockHeader> Headers)
-    {
-        public bool Holds(OccurrenceEntry entry) => FirstRow(entry) >= Start && FirstRow(entry) < End;
-    }
+    private readonly record struct Block(int Start, int End, IReadOnlyList<BlockHeader> Headers);
 
     private static Occurrence ReadWithDots(
         IReadOnlyList<CvLine> body, ParsedSectionKind kind, EntryVocabulary vocabulary,
@@ -37,7 +34,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             return written;
 
         var reread = read(WithDashes(lines, blocks));
-        var kept = blocks.Where(block => IsReadInFull(block, reread, lines, kind, vocabulary)).ToList();
+        var kept = ReadInFull(blocks, reread, lines, kind, vocabulary);
         if (kept.Count == 0)
             return written;
 
@@ -46,23 +43,25 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         if (kept.Count < blocks.Count)
         {
             reread = read(WithDashes(lines, kept));
-            if (!kept.All(block => IsReadInFull(block, reread, lines, kind, vocabulary)))
+            if (ReadInFull(kept, reread, lines, kind, vocabulary).Count < kept.Count)
                 return written;
         }
 
-        if (!NothingElseMoved(written, reread, kept))
+        if (!NothingElseMoved(written, reread, kept, lines.Length))
             return written;
 
         return new Occurrence([.. reread.Entries.Select(entry => AsWritten(entry, lines))], reread.Routed, ReadsADot: true);
     }
 
-    // The blocks to read again. A block below an employer's own block that could not be built is left: its
-    // lines may be roles at that employer ("Distriktschef · Region Dalarna").
+    // The blocks to read again. A block below an employer's own block is left: its lines may be roles at that
+    // employer ("Distriktschef · Region Dalarna"). So is one below an undated line that could not be read, where
+    // its employer is a name that may be something else. The line may be a heading ("Utbildning och kurser").
     private static List<Block> DottedBlocks(
         CvLine[] lines, Occurrence written, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var blocks = new List<Block>();
-        var entries = written.Entries.Where(entry => entry.Entry.Source.Count > 0).ToLookup(FirstRow);
+        var entries = ByFirstRow(written);
+        var belowAnUnreadLine = false;
         for (var start = 0; start < lines.Length; start++)
         {
             if (IsBlank(lines[start]))
@@ -72,14 +71,23 @@ internal sealed partial class HeadingDrivenResumeSegmenter
             while (end < lines.Length && !IsBlank(lines[end]))
                 end++;
 
-            var own = Enumerable.Range(start, end - start).SelectMany(row => entries[row]).ToList();
-            if (own.Any(entry => IsAnEmployerAlone(entry, kind, vocabulary)))
-                break;
-
+            var own = EntriesOf(start, end, entries);
             if (own.Count > 0 && !own.Any(entry => Builds(entry, kind))
                 && ReadHeaders(lines, start, end, kind, vocabulary) is { Count: > 0 } headers)
             {
-                blocks.Add(new Block(start, end, headers));
+                if (!belowAnUnreadLine
+                    || !headers.Any(header => vocabulary.Dotted.MayNameNoEmployer(header.Role, header.Employer, kind)))
+                {
+                    blocks.Add(new Block(start, end, headers));
+                }
+            }
+            else if (IsAnEmployersOwnBlock(lines, start, end, own, kind, vocabulary))
+            {
+                break;
+            }
+            else
+            {
+                belowAnUnreadLine |= IsAnUnreadLine(lines, start, end, own, kind, vocabulary);
             }
 
             start = end;
@@ -88,11 +96,47 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         return blocks;
     }
 
-    private static bool IsAnEmployerAlone(OccurrenceEntry entry, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
-        entry.Fields is { Title: null, Organization: { } organization }
-        && !Builds(entry, kind)
-        && !DottedHeader.HoldsADot(organization)
-        && (vocabulary.IsOrganisation(organization) || vocabulary.IsSchool(organization));
+    // An employer with no role: a built entry whose title is the employer ("Exempel AB, Göteborg 2015 – 2023"),
+    // or, among the lines of what could not be built, one that names an employer and nothing more, or a dated
+    // first line that names one thing and no known role ("Exempel Cars" / "2015 – 2023").
+    private static bool IsAnEmployersOwnBlock(
+        CvLine[] lines, int start, int end, List<OccurrenceEntry> own, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var built = own.Where(entry => Builds(entry, kind)).ToList();
+        if (built.Any(entry => vocabulary.Dotted.HasAnEmployerForTitle(entry.Fields.Title!, entry.Fields.Organization!, kind))
+            || own.Any(entry => entry.Fields is { Title: null, Organization: { } organization }
+                && !DottedHeader.HoldsADot(organization)
+                && (vocabulary.IsOrganisation(organization) || vocabulary.IsSchool(organization))))
+        {
+            return true;
+        }
+
+        var read = built.SelectMany(entry => entry.Entry.Source).Select(line => line.Row).ToHashSet();
+        var first = start;
+        while (first < end && DatePatterns.IsDateOnlyLine(lines[first].Text.Trim()))
+            first++;
+
+        var isDated = lines[start..end].Any(line => DatePatterns.IsDateOnlyLine(line.Text.Trim()))
+            || (first < end && DatePatterns.StripTrailingDate(lines[first].Text.Trim()).Length < lines[first].Text.Trim().Length);
+        return Enumerable.Range(start, end - start)
+            .Where(row => !read.Contains(row))
+            .Any(row => vocabulary.Dotted.NamesOnlyAnEmployer(lines[row].Text, isDated && row == first && built.Count == 0, kind));
+    }
+
+    // A block with no date in it that could not be read, or that was read with no role: a heading the lexicon
+    // does not know looks so, with a colon ("Utbildning och kurser:") and without.
+    private static bool IsAnUnreadLine(
+        CvLine[] lines, int start, int end, List<OccurrenceEntry> own, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
+        !lines[start..end].Any(line => DottedHeader.HoldsADate(line.Text))
+        && (own.Count == 0
+            ? lines[start].Text.TrimEnd().EndsWith(':')
+            : own.Any(entry => !Builds(entry, kind) || !vocabulary.Dotted.NamesARole(entry.Fields.Title!, kind)));
+
+    private static ILookup<int, OccurrenceEntry> ByFirstRow(Occurrence occurrence) =>
+        occurrence.Entries.Where(entry => entry.Entry.Source.Count > 0).ToLookup(entry => entry.Entry.Source[0].Row);
+
+    private static List<OccurrenceEntry> EntriesOf(int start, int end, ILookup<int, OccurrenceEntry> byFirstRow) =>
+        [.. Enumerable.Range(start, end - start).SelectMany(row => byFirstRow[row])];
 
     // The headers of a block, or null when a line in it is not understood. The date stands at the same place
     // for every header: at its end, on the line below, or on the line above.
@@ -157,7 +201,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter
 
     // A line that is no header the vocabularies know, and may be one all the same.
     private static bool MayBeAHeader(string line, EntryVocabulary vocabulary) =>
-        DottedHeader.HoldsADot(line) || DottedHeader.HoldsADate(line) || vocabulary.Dotted.NamesAnEmployer(line);
+        DottedHeader.HoldsADot(line) || DottedHeader.HoldsADate(line)
+        || vocabulary.Dotted.NamesAnEmployer(line) || vocabulary.Dotted.NamesARoleAndItsEmployer(line);
 
     private static CvLine[] WithDashes(CvLine[] lines, IReadOnlyList<Block> blocks)
     {
@@ -168,22 +213,31 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         return dashed;
     }
 
+    // The blocks read in full. The entries are looked up by row, so the work is one pass over the section.
+    private static List<Block> ReadInFull(
+        List<Block> blocks, Occurrence reread, CvLine[] lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var entries = ByFirstRow(reread);
+        return [.. blocks.Where(block => IsReadInFull(block, EntriesOf(block.Start, block.End, entries), lines, kind, vocabulary))];
+    }
+
     // One entry for each header, beginning where the header does, with its two names and exactly the date it
     // is written with ("2020 –" is no "2020"), and every word of the block in a field of one of them. A
-    // paragraph below the block is attached to its last entry, and must be no job that could not be read.
+    // paragraph below the block is attached to its last entry, and must be no job that could not be read. A
+    // line too long to be saved holds the CV back in the first reading, and would be dropped from an entry.
     private static bool IsReadInFull(
-        Block block, Occurrence reread, CvLine[] lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
+        Block block, List<OccurrenceEntry> entries, CvLine[] lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
-        var entries = reread.Entries.Where(entry => entry.Entry.Source.Count > 0 && block.Holds(entry)).ToList();
         if (entries.Count != block.Headers.Count)
             return false;
 
         for (var i = 0; i < entries.Count; i++)
         {
             var (opens, _, role, employer, date) = block.Headers[i];
-            if (FirstRow(entries[i]) != opens
+            if (entries[i].Entry.Source[0].Row != opens
                 || entries[i].Fields != new EntryReading(role, employer, date)
                 || !Builds(entries[i], kind)
+                || DescriptionOf(entries[i])?.Split('\n').All(SectionEntry.LineFits) == false
                 || entries[i].Entry.Below.Any(paragraph => paragraph.Any(line => MayBeAHeader(line.Text, vocabulary))))
             {
                 return false;
@@ -225,13 +279,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter
 
     // Every entry outside the blocks read again is the one the first reading gave, with the same lines, the
     // same fields and the same paragraphs attached to it.
-    private static bool NothingElseMoved(Occurrence written, Occurrence reread, IReadOnlyList<Block> blocks)
+    private static bool NothingElseMoved(Occurrence written, Occurrence reread, List<Block> blocks, int rows)
     {
+        var isReread = new bool[rows];
+        foreach (var block in blocks)
+            isReread.AsSpan(block.Start, block.End - block.Start).Fill(true);
+
         return Others(written).SequenceEqual(Others(reread));
 
         IEnumerable<(EntryReading, string, string)> Others(Occurrence occurrence) =>
             occurrence.Entries
-                .Where(entry => entry.Entry.Source.Count == 0 || !blocks.Any(block => block.Holds(entry)))
+                .Where(entry => entry.Entry.Source.Count == 0 || !isReread[entry.Entry.Source[0].Row])
                 .Select(entry => (entry.Fields, string.Join(',', entry.Entry.Source.Select(line => line.Row)), entry.Entry.RawText));
     }
 
@@ -250,8 +308,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter
     private static bool LeavesADotInAName(IReadOnlyList<OccurrenceEntry> entries, ParsedSectionKind kind) =>
         entries.Any(entry => (DottedHeader.HoldsADot(entry.Fields.Title) || DottedHeader.HoldsADot(entry.Fields.Organization))
             && Builds(entry, kind));
-
-    private static int FirstRow(OccurrenceEntry entry) => entry.Entry.Source[0].Row;
 
     private static bool IsBlank(CvLine line) => string.IsNullOrWhiteSpace(line.Text);
 

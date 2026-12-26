@@ -11,7 +11,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// Runs alone. The measurement takes every core for some twenty seconds, and beside it a test that waits on
+/// Runs alone in this test project. The measurement takes every core for about half a minute, and beside it a test that waits on
 /// a clock runs out of time.
 /// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
@@ -22,8 +22,8 @@ public sealed class DottedHeaderMeasurement
 
 /// <summary>
 /// #2574: the measurement PR 2591 rests on. Every generated CV is read with the middle dot and without it,
-/// and saved as the import saves it. A CV saved without the dot must keep every entry and every word, and an
-/// entry the dot gives must hold the title, the employer and the period that were written. Every CV is invented.
+/// and saved as the import saves it. A CV saved without the dot must keep every entry, with its description and
+/// in its order, and every word, and an entry the dot gives must hold the title, the employer and the period that were written. Every CV is invented.
 /// </summary>
 [Collection(DottedHeaderMeasurement.Name)]
 public class DottedHeaderChangesNothingElseTests
@@ -32,6 +32,10 @@ public class DottedHeaderChangesNothingElseTests
 
     // The lines a header has above or below it, and the entries a reader would find in them.
     private sealed record Block(string[] Lines, Written[] Entries);
+
+    // What stands above the entries, and which of the names below it are then right only as text: roles at the
+    // employer the block names, or studies under a job heading.
+    private sealed record Over(string Name, Block Block, Func<string, bool> MakesText);
 
     // Placements are the written entries that are right only as text: an occupation at a company is no education.
     private sealed record Cv(string Kind, string Text, Written[] Entries, int Placements);
@@ -44,6 +48,13 @@ public class DottedHeaderChangesNothingElseTests
         [("Montör", "Exempel AB"), ("Testledare", "Nordprov"), ("Receptionist", "Provgruppen")],
         [("Undersköterska", "Region Skåne"), ("Montör", "Nordprov"), ("Testledare", "Exempel AB")],
         [("Butiksbiträde", "Exempel Cars"), ("Testledare", "Nordprov"), ("Lagerarbetare", "Prov Logistik")],
+    ];
+
+    // Names that may be something else than the employer: a region, a client, a school.
+    private static readonly (string Title, string Organization)[][] MoreJobNames =
+    [
+        [("Distriktschef", "Region Dalarna"), ("Säljare", "Region Dalarna"), ("Testledare", "Nordprov AB")],
+        [("Civilingenjör", "Exempels tekniska högskola"), ("Montör", "Exempel AB"), ("Forskningsassistent", "Exempeluniversitetet")],
     ];
 
     private const string Company = "Exempel AB";
@@ -88,6 +99,14 @@ public class DottedHeaderChangesNothingElseTests
         ("role / employer / period", (t, o, p) => [t, o, p]),
     ];
 
+    // A word in front of the employer that is no part of its name.
+    private static readonly (string Name, Func<string, string, string, string[]> Lines)[] MoreHeaders =
+    [
+        ("role · via employer / period", (t, o, p) => [$"{t} · via {o}", p]),
+        ("role · role employer period", (t, o, p) => [$"{t} · Butikschef {o} {p}"]),
+        ("role · vikarie employer / period", (t, o, p) => [$"{t} · Vikarie {o}", p]),
+    ];
+
     // The lines under each header, and the entries of their own that some of them are.
     private static readonly (string Name, Block[] Blocks)[] Bodies =
     [
@@ -107,12 +126,26 @@ public class DottedHeaderChangesNothingElseTests
 
     // What stands above the entries: nothing, an entry main reads, or an employer's own block that the
     // roles below it belong to.
-    private static readonly (string Name, Block Block)[] Above =
+    private static readonly Over[] Above =
     [
-        ("nothing", Text()),
-        ("a job", new(["Snickare, Gamma AB", "2023 – 2024", "Byggde kök.", ""], [new("Snickare", "Gamma AB", "2023 – 2024")])),
-        ("an employer's block", new(["Gamma AB, Göteborg", "2012 – 2024", ""], [])),
-        ("a sentence", new(["Jag har arbetat i tio år.", ""], [])),
+        new("nothing", Text(), Nothing),
+        new("a job", new(["Snickare, Gamma AB", "2023 – 2024", "Byggde kök.", ""], [new("Snickare", "Gamma AB", "2023 – 2024")]), Nothing),
+        new("an employer's block", Text("Gamma AB, Göteborg", "2012 – 2024", ""), All),
+        new("a sentence", Text("Jag har arbetat i tio år.", ""), Nothing),
+    ];
+
+    private static readonly Over[] MoreAbove =
+    [
+        new("an employer / period", Text("Gamma AB", "2012 – 2024", ""), All),
+        new("an employer period", Text("Gamma AB 2012 – 2024", ""), All),
+        new("an employer", Text("Gamma AB", ""), All),
+        new("an employer · town / period", Text("Gamma AB · Göteborg", "2012 – 2024", ""), All),
+        new("a label and an employer / period", Text("Arbetsgivare: Gamma AB", "2012 – 2024", ""), All),
+        new("an employer, town period", Text("Gamma AB, Göteborg 2012 – 2024", ""), All),
+        new("an employer, town", Text("Gamma AB, Göteborg", ""), All),
+        new("an unknown employer / period", Text("Gamma Cars", "2012 – 2024", ""), All),
+        new("an unknown heading", Text("Utbildning och kurser", ""), IsSchool),
+        new("an unknown heading with a colon", Text("Utbildning och kurser:", ""), IsSchool),
     ];
 
     private readonly HeadingDrivenResumeSegmenter _with = CvParsingLexiconFixture.Segmenter();
@@ -136,24 +169,31 @@ public class DottedHeaderChangesNothingElseTests
             .Select(outcome => $"{outcome.Key}: {outcome.Count()}")
             .ShouldBe(
             [
-                "held back by both: 21810",
-                "held back without the dot, saved in full: 394",
-                "held back without the dot, saved in part: 3316",
-                "saved by both, entries gained: 1980",
-                "saved by both, unchanged: 55444",
+                "held back by both: 30843",
+                "held back without the dot, saved in full: 597",
+                "held back without the dot, saved in part: 3669",
+                "saved by both, entries gained: 1958",
+                "saved by both, unchanged: 66877",
             ]);
     }
 
-    // A Word paragraph is one line and has no length limit of its own. Reading this one takes well under a
-    // second, and asking about every tail of it (a place at the end of the degree) takes minutes.
+    // A Word paragraph is one line and has no length limit of its own. It takes well under a second as long as
+    // nothing asks about every tail of it.
     [Fact(Timeout = 20_000)]
-    public async Task AParagraphLongerThanAnyField_IsReadInOnePassWithoutTheDot()
-    {
-        var text = "Utbildning\nKandidatexamen " + string.Concat(Enumerable.Repeat("a ", 400_000))
-            + "· Exempels universitet\n2015 – 2018";
+    public Task AParagraphLongerThanAnyField_IsReadInOnePassWithoutTheDot() =>
+        ShouldReadInTimeWithoutTheDot("Utbildning\nKandidatexamen " + string.Concat(Enumerable.Repeat("a ", 400_000))
+            + "· Exempels universitet\n2015 – 2018", TestContext.Current.CancellationToken);
 
+    // The section is read before the size of the CV is asked, so the work has to grow with its length and no more.
+    [Fact(Timeout = 20_000)]
+    public Task ASectionOfManyBlocks_IsReadInOnePass() =>
+        ShouldReadInTimeWithoutTheDot("Arbetslivserfarenhet\n" + string.Concat(Enumerable.Repeat("Montör · Exempel AB 2020\n\n", 60_000)),
+            TestContext.Current.CancellationToken);
+
+    private async Task ShouldReadInTimeWithoutTheDot(string text, CancellationToken cancellationToken)
+    {
         var (with, without) = await Task.Run(
-            () => (_with.Segment(text).Content, _without.Segment(text).Content), TestContext.Current.CancellationToken);
+            () => (_with.Segment(text).Content, _without.Segment(text).Content), cancellationToken);
 
         JsonSerializer.Serialize(with).ShouldBe(JsonSerializer.Serialize(without));
     }
@@ -166,10 +206,18 @@ public class DottedHeaderChangesNothingElseTests
             return before is null ? ("held back by both", null) : ("saved without the dot, held back with it", "held back");
 
         // An entry main reads is main's, right or wrong. In a CV that was held back every entry counts.
-        var known = before?.Entries.Select(entry => entry.Entry).ToList() ?? [];
-        var gained = after.Entries.Where(entry => !known.Remove(entry.Entry)).ToList();
+        var known = new Queue<(Written Entry, string Description)>(before?.Entries ?? []);
+        List<(Written Entry, string Description)> gained = [];
+        foreach (var entry in after.Entries)
+        {
+            if (known.TryPeek(out var next) && next == entry)
+                known.Dequeue();
+            else
+                gained.Add(entry);
+        }
+
         var fault =
-            known.Count > 0 ? "an entry is lost"
+            known.Count > 0 ? "an entry is lost, changed or moved"
             : before?.Words.Any(word => after.Words.GetValueOrDefault(word.Key) < word.Value) == true ? "a word is lost"
             : before is null && Words([cv.Text]).Any(word => after.Words.GetValueOrDefault(word.Key) < word.Value) ? "a written word is lost"
             : gained.Any(entry => !cv.Entries.Contains(entry.Entry)) ? "a field is not what was written"
@@ -226,9 +274,45 @@ public class DottedHeaderChangesNothingElseTests
 
     private static Block Text(params string[] lines) => new(lines, []);
 
+    private static bool All(string organization) => true;
+
+    private static bool Nothing(string organization) => false;
+
+    private static bool IsSchool(string organization) =>
+        SchoolNames[0].Any(name => name.Organization == organization);
+
     private static readonly bool[] Blank = [true, false];
 
-    private static IEnumerable<Cv> Cvs() =>
+    private static readonly string[][] MorePeriods = [Periods[0], Periods[4]];
+
+    private static readonly int[] LongCounts = [33, 34, 40];
+
+    private static IEnumerable<Cv> Cvs() => FirstCvs().Concat(MoreCvs()).Concat(LongCvs());
+
+    // The shapes of the third read, each with every shape above it, and fewer periods and texts.
+    private static IEnumerable<Cv> MoreCvs() =>
+        from section in new[] { (IsEducation: false, Sets: JobNames.Concat(MoreJobNames)), (IsEducation: true, Sets: SchoolNames) }
+        from names in section.Sets
+        from header in Headers.Concat(MoreHeaders)
+        from periods in MorePeriods
+        from body in Bodies[..3]
+        from above in Above.Concat(MoreAbove)
+        from blank in Blank
+        where MoreJobNames.Contains(names) || MoreHeaders.Contains(header) || MoreAbove.Contains(above)
+        select Build($"{header.Name} | {body.Name} | {above.Name}", section.IsEducation, names, header.Lines, periods, body.Blocks, above, blank);
+
+    // Around the number of jobs a section holds.
+    private static IEnumerable<Cv> LongCvs() =>
+        from count in LongCounts
+        from header in Headers[..6]
+        from above in Above[..2]
+        from blank in Blank
+        select Build(
+            $"{header.Name} × {count * 3} | {above.Name}", isEducation: false, [.. Enumerable.Repeat(JobNames[0], count).SelectMany(names => names)],
+            header.Lines, [.. Enumerable.Repeat(Periods[0], count).SelectMany(periods => periods)],
+            [.. Enumerable.Repeat(Text(), count * 3)], above, blank);
+
+    private static IEnumerable<Cv> FirstCvs() =>
         from section in new[] { (IsEducation: false, Sets: JobNames), (IsEducation: true, Sets: SchoolNames) }
         from names in section.Sets
         from header in Headers
@@ -236,14 +320,14 @@ public class DottedHeaderChangesNothingElseTests
         from body in Bodies
         from above in Above
         from blank in Blank
-        select Build($"{header.Name} | {body.Name} | {above.Name}", section.IsEducation, names, header.Lines, periods, body.Blocks, above.Block, blank);
+        select Build($"{header.Name} | {body.Name} | {above.Name}", section.IsEducation, names, header.Lines, periods, body.Blocks, above, blank);
 
     private static Cv Build(
         string kind, bool isEducation, (string Title, string Organization)[] names, Func<string, string, string, string[]> header,
-        string[] periods, Block[] bodies, Block above, bool blank)
+        string[] periods, Block[] bodies, Over above, bool blank)
     {
-        List<string> lines = [.. above.Lines];
-        List<Written> entries = [.. above.Entries];
+        List<string> lines = [.. above.Block.Lines];
+        List<Written> entries = [.. above.Block.Entries];
         for (var i = 0; i < names.Length; i++)
         {
             lines.AddRange(header(names[i].Title, names[i].Organization, periods[i]));
@@ -252,7 +336,8 @@ public class DottedHeaderChangesNothingElseTests
                 lines.Add("");
             if (!IsPlacement(names[i]))
                 entries.Add(new Written(names[i].Title, names[i].Organization, periods[i]));
-            entries.AddRange(bodies[i].Entries);
+            if (!above.MakesText(bodies[i].Entries is [] ? "" : bodies[i].Entries[0].Organization))
+                entries.AddRange(bodies[i].Entries);
         }
 
         var job = new Written("Svetsare", "Omega AB", "2008 – 2010");
@@ -265,6 +350,7 @@ public class DottedHeaderChangesNothingElseTests
             [.. entries, isEducation ? job : education],
             names.Count(IsPlacement));
 
-        bool IsPlacement((string Title, string Organization) name) => isEducation && name.Organization == Company;
+        bool IsPlacement((string Title, string Organization) name) =>
+            (isEducation && name.Organization == Company) || (!isEducation && above.MakesText(name.Organization));
     }
 }

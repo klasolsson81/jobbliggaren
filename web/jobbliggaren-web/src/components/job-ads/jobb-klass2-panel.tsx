@@ -59,10 +59,10 @@ interface JobbKlass2PanelProps {
   /** Per-option facet-counts (PR-3) — null = inga tal (degraderad/pre-fetch). */
   employmentTypeCounts?: Record<string, number> | null;
   worktimeExtentCounts?: Record<string, number> | null;
-  /** Live-commit: hela nästa anställningsform-listan. */
-  onEmploymentTypeChange: (next: string[]) => void;
-  /** Live-commit: 0 eller 1 omfattning-conceptId (radio). */
-  onWorktimeExtentChange: (next: string[]) => void;
+  /** Live-commit: hela nästa anställningsform-listan. `choice` is the name clicked; "Rensa" gives none (#2579). */
+  onEmploymentTypeChange: (next: string[], choice?: string) => void;
+  /** Live-commit: 0 eller 1 omfattning-conceptId (radio). `choice` as above; "Alla" gives none. */
+  onWorktimeExtentChange: (next: string[], choice?: string) => void;
   /** `?junior=on` (#2261): the junior IT filter. */
   junior: boolean;
   onJuniorToggle: () => void;
@@ -73,18 +73,6 @@ interface JobbKlass2PanelProps {
   footer?: React.ReactNode;
   /** Civil degradering när options inte kunde laddas. */
   emptyText: string;
-}
-
-function toggleEmployment(
-  selected: ReadonlyArray<string>,
-  conceptId: string,
-  onChange: (next: string[]) => void,
-) {
-  onChange(
-    selected.includes(conceptId)
-      ? selected.filter((v) => v !== conceptId)
-      : [...selected, conceptId],
-  );
 }
 
 export function JobbKlass2Panel({
@@ -133,6 +121,21 @@ export function JobbKlass2Panel({
 
   const noOptions =
     employmentTypeOptions.length === 0 && worktimeExtentOptions.length === 0;
+
+  function chooseWorktime(opt: { value: string; label: string }) {
+    // The option already on changes nothing, so a word half typed in the search field is not searched either (#2579).
+    if (opt.value === activeWorktime) return;
+    if (opt.value === WORKTIME_ALL) onWorktimeExtentChange([]);
+    else onWorktimeExtentChange([opt.value], opt.label);
+  }
+  function toggleEmployment({ conceptId, label }: { conceptId: string; label: string }) {
+    onEmploymentTypeChange(
+      employmentType.includes(conceptId)
+        ? employmentType.filter((v) => v !== conceptId)
+        : [...employmentType, conceptId],
+      label,
+    );
+  }
 
   return (
     <PopoverShell
@@ -207,17 +210,11 @@ export function JobbKlass2Panel({
                       // Roving tabindex: bara den valda radion är i tab-ordningen
                       // (en tab-stop för hela gruppen, WAI-ARIA radiogroup).
                       tabIndex={checked ? 0 : -1}
-                      onClick={() =>
-                        onWorktimeExtentChange(
-                          opt.value === WORKTIME_ALL ? [] : [opt.value],
-                        )
-                      }
+                      onClick={() => chooseWorktime(opt)}
                       onKeyDown={(e) => {
                         if (e.key === " " || e.key === "Enter") {
                           e.preventDefault();
-                          onWorktimeExtentChange(
-                            opt.value === WORKTIME_ALL ? [] : [opt.value],
-                          );
+                          chooseWorktime(opt);
                           return;
                         }
                         // Pilnavigering (WAI-ARIA radiogroup): flytta val + fokus.
@@ -237,9 +234,7 @@ export function JobbKlass2Panel({
                             worktimeRadioOptions.length;
                           const next = worktimeRadioOptions[nextIndex];
                           if (!next) return;
-                          onWorktimeExtentChange(
-                            next.value === WORKTIME_ALL ? [] : [next.value],
-                          );
+                          chooseWorktime(next);
                           const parent = e.currentTarget.parentElement;
                           const target = parent?.children[nextIndex];
                           if (target instanceof HTMLElement) target.focus();
@@ -286,21 +281,11 @@ export function JobbKlass2Panel({
                       role="checkbox"
                       aria-checked={checked}
                       tabIndex={0}
-                      onClick={() =>
-                        toggleEmployment(
-                          employmentType,
-                          opt.conceptId,
-                          onEmploymentTypeChange,
-                        )
-                      }
+                      onClick={() => toggleEmployment(opt)}
                       onKeyDown={(e) => {
                         if (e.key === " " || e.key === "Enter") {
                           e.preventDefault();
-                          toggleEmployment(
-                            employmentType,
-                            opt.conceptId,
-                            onEmploymentTypeChange,
-                          );
+                          toggleEmployment(opt);
                         }
                       }}
                     >

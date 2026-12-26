@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -55,11 +56,14 @@ import {
 import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
 import {
   applyClaimsDelta,
+  beginsOneOf,
   buildLabelIndex,
   claimsCarriedBy,
   EMPTY_CLAIMS,
   enforceClaims,
+  finishTyping,
   getTokenRange,
+  hasUnfinishedTyping,
   isTextRepresentable,
   parseSearchText,
   sameUrlState,
@@ -70,7 +74,7 @@ import {
   withoutDisplacedWorktimeWords,
 } from "@/lib/job-ads/tokenize";
 import { JobAdTypeahead } from "./job-ad-typeahead";
-import { useJobbNavigation } from "./jobb-navigation";
+import { useJobbNavigation, type FieldTyping } from "./jobb-navigation";
 import { useIsSearchStorable } from "./search-storability";
 
 /**
@@ -86,9 +90,10 @@ import { useIsSearchStorable } from "./search-storability";
  *   the new text claims is applied to the state, so filters the text never claimed
  *   are left alone. The word under the caret is still being typed, so deleting
  *   inside a word does not drop its filter on every keystroke.
- * - **Text is never removed by tagging.** Removing a chip in the filter row updates
- *   the text through the external-change sync: a surgical removal that keeps the
- *   order, otherwise a canonical re-serialisation.
+ * - **A choice in another control also searches what is unfinished in the field**
+ *   (#2579), in the same navigation; the field then shows that search. With nothing
+ *   unfinished the choice updates the text through the external-change sync: a surgical
+ *   removal that keeps the order, otherwise a canonical re-serialisation.
  * - The field replaces the history entry; the other controls add one (ADR 0067 E2h, VAL 2).
  * - Before hydration and without JavaScript the same field is named `q` and holds
  *   `q`. Once hydrated it has no name, since submitting the mirrored text as q would
@@ -117,11 +122,16 @@ type Notice =
   | null;
 
 export function JobbHeroSearch({
-  taxonomy,
+  taxonomy: readTaxonomy,
   parents: readParents = NO_PARENTS,
 }: JobbHeroSearchProps) {
+  // The last tree read stays in use while a read fails (page.tsx allows that): without the names, the next choice would
+  // turn every kommun and yrkesgrupp in the text into a free word (#2579).
+  const [lastTaxonomy, setLastTaxonomy] = useState(readTaxonomy);
+  const taxonomy = readTaxonomy ?? lastTaxonomy;
+  if (taxonomy !== lastTaxonomy) setLastTaxonomy(taxonomy);
   const parents = useMemo(() => withTaxonomyParents(readParents, taxonomy), [readParents, taxonomy]);
-  const { state, isSaved, navigate, save } = useJobbNavigation();
+  const { state, isSaved, navigateExactly, fieldTypingRef, save } = useJobbNavigation();
   const { q, sortBy, pageSize } = state;
   const t = useTranslations("jobads.ui");
   const tEnum = useTranslations("jobads.enums");
@@ -196,11 +206,14 @@ export function JobbHeroSearch({
       // suggestion query could keep the list open, and an identical later announcement would not be
       // read out.
       const lensMove = isLensMove(prevState, state, { ...prevParents, ...parents });
+      // Text still unfinished here is a search from elsewhere arriving, since a choice on the page finishes it
+      // first; the arriving search is the whole search, so the text is replaced (#2579).
       // Distans is not text-representable: a lens click that moves only Distans keeps the text.
-      const nextText =
-        lensMove && sameUrlState({ ...prevState, remote: state.remote }, state)
+      const nextText = hasUnfinishedTyping(text, prevClaims, labelIndex)
+        ? serializeSearchText(state, resolveLabel, labelIndex)
+        : lensMove && sameUrlState({ ...prevState, remote: state.remote }, state)
           ? text
-          : updateTextForStateChange(text, prevState, state, resolveLabel, labelIndex);
+          : updateTextForStateChange(text, prevState, state, taxonomy, resolveLabel, labelIndex);
       setText(nextText);
       setPrevClaims(
         claimsCarriedBy(parseSearchText(nextText, labelIndex, null), state),
@@ -219,31 +232,61 @@ export function JobbHeroSearch({
     setPrevParents(parents);
   }
 
+  // #2579 — how another control's choice takes the unfinished text along. Without a dependency list, so that a click
+  // right after a keystroke or a navigation reads this render's text and not an earlier one's.
+  useImperativeHandle(fieldTypingRef, (): FieldTyping => ({
+    finish(chosen, choice) {
+      const finished = finishTyping(
+        { text, applied: prevClaims },
+        state,
+        chosen,
+        choice,
+        taxonomy,
+        resolveLabel,
+        labelIndex,
+      );
+      if (finished === null) return { next: chosen, settle: () => {} };
+      const next = withPrunedParked(finished.next);
+      return {
+        next,
+        settle: () => {
+          const nextNotice = noticeFor(finished.delta);
+          setText(finished.text);
+          setPrevClaims(finished.applied);
+          setCaret(null);
+          setNotice(nextNotice);
+          setMirrored(next);
+          setSaveReceipt("none");
+          setAnnouncement(deltaAnnouncement(finished.delta, nextNotice));
+        },
+      };
+    },
+    beginsOneOf: (names, counted) => beginsOneOf(names, counted, text, prevClaims, labelIndex),
+  }));
+
+  // #2366 — the state kept as the next delta's base holds the set-aside chips as the URL
+  // writer will write them. Without this, a word that empties a group would leave that
+  // group's set-aside chips in the base, and a later word in the same group would bring
+  // them back. A set-aside value an active wider value covers is dropped, as every writer does.
+  function withPrunedParked(proposed: JobbUrlState): JobbUrlState {
+    if (proposed.parked === undefined) return proposed;
+    return {
+      ...proposed,
+      parked: pruneCoveredParked(proposed, normalizeParked(proposed, proposed.parked), parents),
+    };
+  }
+
   // `markCommit` marks a deliberate commit (Enter, the search button, a suggestion,
   // clearing), which stores the search; a live delta does not (#2285, ADR 0060). A search the
   // backend did not store offers "Spara sökningen" again.
   function commit(proposed: JobbUrlState, announce: string, markCommit = false) {
-    // #2366 — the state kept as the next delta's base holds the set-aside chips as the URL
-    // writer will write them. Without this, a word that empties a group would leave that
-    // group's set-aside chips in the base, and a later word in the same group would bring
-    // them back. A set-aside value an active wider value covers is dropped, as every writer does.
-    const next: JobbUrlState =
-      proposed.parked === undefined
-        ? proposed
-        : {
-            ...proposed,
-            parked: pruneCoveredParked(
-              proposed,
-              normalizeParked(proposed, proposed.parked),
-              parents,
-            ),
-          };
+    const next = withPrunedParked(proposed);
     setMirrored(next);
     if (saveReceipt !== "none") {
       setSaveReceipt("none");
       if (!announce) setAnnouncement("");
     }
-    navigate(next, "replace", markCommit ? captureRecentSearchAction : undefined);
+    navigateExactly(next, "replace", markCommit ? captureRecentSearchAction : undefined);
     if (announce) setAnnouncement(announce);
   }
 
@@ -287,6 +330,14 @@ export function JobbHeroSearch({
       : t("heroSearch.announceExcluded", { label: excludedTerm });
   }
 
+  function deltaAnnouncement(result: ClaimsDeltaResult, resultNotice: Notice): string {
+    return [
+      ...result.addedLabels.map(announceAdded),
+      ...result.removedLabels.map((l) => t("heroSearch.announceRemoved", { label: l })),
+      ...noticeAnnouncement(resultNotice),
+    ].join(". ");
+  }
+
   // Omfattning is a radio, so a later omfattning word displaces an earlier one (#2148): the
   // earlier word is removed from the text, since a word that no longer means anything must not
   // stay in the field. Anything removed puts the caret at the end, where the user is typing.
@@ -309,13 +360,7 @@ export function JobbHeroSearch({
     setPrevClaims(result.appliedClaims);
     const nextNotice = noticeFor(result);
     setNotice(nextNotice);
-    const announce = [
-      ...result.addedLabels.map(announceAdded),
-      ...result.removedLabels.map((l) =>
-        t("heroSearch.announceRemoved", { label: l }),
-      ),
-      ...noticeAnnouncement(nextNotice),
-    ].join(". ");
+    const announce = deltaAnnouncement(result, nextNotice);
     if (!sameUrlState(result.next, state)) {
       commit(result.next, announce);
     } else if (announce) {
@@ -439,17 +484,7 @@ export function JobbHeroSearch({
     setPrevClaims(result.appliedClaims);
     const submitNotice = noticeFor(result);
     setNotice(submitNotice);
-    commit(
-      result.next,
-      [
-        ...result.addedLabels.map(announceAdded),
-        ...result.removedLabels.map((l) =>
-          t("heroSearch.announceRemoved", { label: l }),
-        ),
-        ...noticeAnnouncement(submitNotice),
-      ].join(". "),
-      true,
-    );
+    commit(result.next, deltaAnnouncement(result, submitNotice), true);
   }
 
   // The clear button removes the text and the filters the text claimed, but not filters
@@ -517,6 +552,18 @@ export function JobbHeroSearch({
   // Clicking it stores the search on screen through the Server Action, with no navigation
   // (#2285), and hides the button.
   async function onSaveSearch() {
+    // #2579 — the search the user reads in the field is the one to store, so text that changes the search is
+    // submitted, which stores it. This button unmounts then too, so focus moves first. A word that a limit refuses
+    // changes nothing: the save below says how it went, and that the word is not part of it.
+    const typed = applyClaimsDelta(state, prevClaims, parseSearchText(text, labelIndex, null), taxonomy);
+    if (!sameUrlState(typed.next, state)) {
+      searchButtonRef.current?.focus();
+      onSubmitText();
+      return;
+    }
+    const refused = noticeFor(typed);
+    const unsaid = noticeText(refused) === noticeText(notice) ? [] : noticeAnnouncement(refused);
+    setNotice(refused);
     // The confirmation is announced through the persistent live region below. A live
     // region mounted together with its content is not reliably announced by every
     // screen reader, so the visible confirmation is aria-hidden. #2199 PR 2b: both wait
@@ -531,10 +578,10 @@ export function JobbHeroSearch({
     if (searchIdentity(latestState.current) !== searchIdentity(saving)) return;
     if (stored) {
       setSaveReceipt("shown");
-      setAnnouncement(t("heroSearch.saved"));
+      setAnnouncement([...unsaid, t("heroSearch.saved")].join(" "));
     } else {
       setSaveReceipt("failed");
-      setAnnouncement(t("heroSearch.saveFailed"));
+      setAnnouncement([...unsaid, t("heroSearch.saveFailed")].join(" "));
     }
   }
   // #2199 PR 2b — offered only when the backend says this very search would be stored: a

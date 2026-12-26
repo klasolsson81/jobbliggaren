@@ -528,6 +528,239 @@ export function claimsCarriedBy(
   };
 }
 
+/** Whether `state` already holds everything `claims` says. */
+function carriesAll(state: JobbUrlState, claims: ParsedClaims, taxonomy: TaxonomyTree | null): boolean {
+  return (
+    enforceClaims(state, claims, taxonomy) === state &&
+    claimsCarriedBy(claims, state).qWords.length === claims.qWords.length
+  );
+}
+
+function claimKeys(claims: ParsedClaims): Set<string> {
+  return new Set([
+    ...claims.matches.map(matchKey),
+    ...claims.qWords.map((w) => `q:${w.toLowerCase()}`),
+  ]);
+}
+
+/**
+ * #2579 — whether the text says something other than `applied`, the claims last searched: a word typed, edited or
+ * erased since, or one a limit refused.
+ */
+export function hasUnfinishedTyping(text: string, applied: ParsedClaims, index: LabelIndex): boolean {
+  const typed = claimKeys(parseSearchText(text, index, null));
+  const searched = claimKeys(applied);
+  return typed.size !== searched.size || [...typed].some((key) => !searched.has(key));
+}
+
+/**
+ * A name, or a word of the text, with the comma or hyphen inside it as a space, so that "upplands br" begins Upplands-Bro.
+ * A leading minus stays, since it leaves the word out.
+ */
+const spaced = (said: string): string => normalizeLabel(said.replace(/,/g, " ").replace(/(\S)-/g, "$1 "));
+
+interface TypedWord {
+  readonly start: number;
+  readonly end: number;
+  /** The word as a name would be compared to it. */
+  readonly said: string;
+}
+
+/** The field's text as `withoutStartOf` reads it, once per text: an opening menu asks it for every name in the menu. */
+interface ReadText {
+  readonly text: string;
+  readonly words: ReadonlyArray<TypedWord>;
+  /** Where the whole names in the text stand. */
+  readonly names: ReadonlyArray<{ readonly start: number; readonly end: number }>;
+}
+
+function readText(text: string, index: LabelIndex): ReadText {
+  const words = [...text.matchAll(/[^\s,]+/g)].map((m) => ({
+    start: m.index,
+    end: m.index + m[0].length,
+    said: spaced(m[0].replace(/^\++/, "")),
+  }));
+  return { text, words, names: scanSearchText(text, index, null).matches };
+}
+
+/**
+ * The text without the words that are only the beginning of a name in `clicked`, the names just clicked. Neighbouring
+ * words count as one run ("västra göt"), the longest that fits any of them, and only a run that holds something not
+ * searched yet.
+ */
+function withoutStartOf(
+  clicked: ReadonlyArray<string>,
+  { text, words, names }: ReadText,
+  applied: ParsedClaims,
+  index: LabelIndex,
+): string {
+  const begun = clicked.map(spaced);
+  const longestRun = Math.max(0, ...begun.map((name) => name.split(" ").length));
+  // The cheap checks come first: the field can hold a whole yrkesområde.
+  const isStart = (first: number, last: number): boolean => {
+    if (!begun.some((name) => name.startsWith(words[first]!.said))) return false;
+    const { start } = words[first]!;
+    const { end } = words[last]!;
+    const run = text.slice(start, end);
+    if (run.includes(",")) return false;
+    const said = words
+      .slice(first, last + 1)
+      .flatMap((w) => w.said || [])
+      .join(" ");
+    if (!begun.some((name) => name.startsWith(said))) return false;
+    // A part of a whole name belongs to that name: "Upplands" in "Upplands Väsby" is no beginning of Upplands-Bro.
+    if (names.some((n) => n.start < end && n.end > start && (n.start < start || n.end > end))) return false;
+    const claims = parseSearchText(run, index, null);
+    // A complete name of its own ("Mark" before "Markaryd") is more than a beginning.
+    if (!begun.includes(said) && claims.matches.length === 1 && claims.qWords.length === 0) return false;
+    const searched = claimKeys(applied);
+    return [...claimKeys(claims)].some((key) => !searched.has(key));
+  };
+  let rest = text;
+  for (let last = words.length - 1; last >= 0; last--) {
+    let first = Math.max(0, last - longestRun + 1);
+    while (first <= last && !isStart(first, last)) first++;
+    if (first > last) continue;
+    // A comma, so that the words on either side do not become one name.
+    rest = `${rest.slice(0, words[first]!.start)},${rest.slice(words[last]!.end)}`;
+    last = first;
+  }
+  return rest;
+}
+
+/**
+ * Whether a click on one of `names` takes a word of `counted`, the search words a click on the others leaves. The clicks
+ * then lead to different searches, and no one count is right for them all.
+ */
+export function beginsOneOf(
+  names: ReadonlyArray<string>,
+  counted: string,
+  text: string,
+  applied: ParsedClaims,
+  index: LabelIndex,
+): boolean {
+  const read = readText(text, index);
+  const searched = new Set(splitQWords(counted).map((w) => w.toLowerCase()));
+  const searchedIn = (said: string) =>
+    parseSearchText(said, index, null).qWords.filter((w) => searched.has(w.toLowerCase())).length;
+  const all = searchedIn(text);
+  return names.some((name) => {
+    const rest = withoutStartOf([name], read, applied, index);
+    return rest !== text && searchedIn(rest) !== all;
+  });
+}
+
+/** The visible name of the value a click chose, or of each when it chose several. */
+export type Choice = string | ReadonlyArray<string>;
+
+export interface FinishedTyping {
+  next: JobbUrlState;
+  /** What the field shows afterwards: the search, and the words a limit refused. */
+  text: string;
+  /** The claims of `text` that `next` carries, the base of the next delta. */
+  applied: ParsedClaims;
+  delta: ClaimsDeltaResult;
+}
+
+/**
+ * #2579 — a choice in another control also searches what is unfinished in the field. `shown` is the search before the
+ * click, `chosen` the one the control asks for. The click wins over the text: what it took away does not come back because
+ * the text still says it. Null when nothing is unfinished.
+ */
+export function finishTyping(
+  field: { text: string; applied: ParsedClaims },
+  shown: JobbUrlState,
+  chosen: JobbUrlState,
+  choice: Choice | undefined,
+  taxonomy: TaxonomyTree | null,
+  resolveLabel: ConceptLabelResolver,
+  index: LabelIndex,
+): FinishedTyping | null {
+  if (!hasUnfinishedTyping(field.text, field.applied, index)) return null;
+  const clicked = choice === undefined ? [] : typeof choice === "string" ? [choice] : choice;
+  const typed = parseSearchText(
+    withoutStartOf(clicked, readText(field.text, index), field.applied, index),
+    index,
+    null,
+  );
+
+  // `applyClaimsDelta` ends by putting back every claim the text makes, so what the click took away must leave both sides.
+  const kept = claimsCarriedBy(
+    {
+      matches: field.applied.matches.filter((m) => carriesAll(chosen, { matches: [m], qWords: [] }, taxonomy)),
+      qWords: field.applied.qWords,
+    },
+    chosen,
+  );
+  const keptKeys = claimKeys(kept);
+  const takenAway = new Set([...claimKeys(field.applied)].filter((key) => !keptKeys.has(key)));
+
+  // A value clicked stays as the click left it, also when its name has been erased from the text; a yrkesområde in the
+  // text is clicked when all its yrkesgrupper are. No click adds a free word, so an erased one is gone, also when it is the
+  // same word (distans searched, erased, Distans ticked).
+  const clickedNames = new Set(clicked.map(normalizeLabel));
+  const isClicked = ({ label }: { label: string }) => clickedNames.has(normalizeLabel(label));
+  const groupsOf = ({ conceptId }: LabelMatch) =>
+    taxonomy?.occupationFields.find((f) => f.conceptId === conceptId)?.occupationGroups;
+  const before: ParsedClaims = {
+    matches: kept.matches.filter((m) => !isClicked(m) && !groupsOf(m)?.every(isClicked)),
+    qWords: kept.qWords,
+  };
+
+  // A kommun typed inside a län the search keeps adds nothing, and adding it would take the län away.
+  const typedKeys = claimKeys(typed);
+  const erased = new Set([...claimKeys(before)].filter((key) => !typedKeys.has(key)));
+  const inKeptRegion = new Set(
+    (taxonomy?.regions ?? [])
+      .filter(
+        ({ conceptId, label }) =>
+          chosen.region.includes(conceptId) && !erased.has(matchKey({ kind: "Region", conceptId, label })),
+      )
+      .flatMap((r) => r.municipalities.map((m) => m.conceptId)),
+  );
+  const worktimeClicked = !sameList(shown.worktimeExtent, chosen.worktimeExtent);
+  const claims: ParsedClaims = {
+    matches: typed.matches.filter((m) => {
+      const key = matchKey(m);
+      if (takenAway.has(key)) return false;
+      if (m.kind === "WorktimeExtent") return !worktimeClicked;
+      return m.kind !== "Municipality" || keptKeys.has(key) || !inKeptRegion.has(m.conceptId);
+    }),
+    qWords: typed.qWords.filter((w) => !takenAway.has(`q:${w.toLowerCase()}`)),
+  };
+  const delta = applyClaimsDelta(chosen, before, claims, taxonomy);
+  const { next } = delta;
+
+  // Refused words stay in the text, last, to be tried again.
+  const searchedQ = new Set(splitQWords(next.q).map((w) => w.toLowerCase()));
+  const refused = claims.qWords.filter((w) => !searchedQ.has(w.toLowerCase()));
+  const mirrored: JobbUrlState = { ...next, q: [...splitQWords(next.q), ...refused].join(" ") };
+  const written = serializeSearchText(mirrored, resolveLabel, index);
+
+  // Typed text that already says all of it, and nothing else, stays as typed: a new sort does not reorder it.
+  const asTyped = withoutDisplacedWorktimeWords(field.text, index, null);
+  const said = parseSearchText(asTyped, index, null);
+  const saidAlone = enforceClaims(
+    {
+      ...next,
+      region: [],
+      municipality: [],
+      occupationGroup: [],
+      employmentType: [],
+      worktimeExtent: [],
+      q: said.qWords.join(" "),
+    },
+    said,
+    taxonomy,
+  );
+  const saysItAll =
+    carriesAll(mirrored, said, taxonomy) &&
+    carriesAll(saidAlone, parseSearchText(written, index, null), taxonomy);
+  const text = saysItAll ? asTyped : written;
+
+  return { next, text, applied: claimsCarriedBy(parseSearchText(text, index, null), next), delta };
+}
+
 /**
  * Säkerställer att varje anspråk i `claims` finns i staten (I1: parse(text)
  * ⊆ state). Rå append per axel — ingen normalisering. Exporterad så även
@@ -760,6 +993,7 @@ export function updateTextForStateChange(
   text: string,
   prev: JobbUrlState,
   next: JobbUrlState,
+  taxonomy: TaxonomyTree | null,
   resolveLabel: ConceptLabelResolver,
   index: LabelIndex,
 ): string {
@@ -807,8 +1041,11 @@ export function updateTextForStateChange(
         break;
       }
     }
-    if (allFound)
-      return result.replace(/[ ,]{2,}/g, " ").replace(/^[ ,]+|[ ,]+$/g, "");
+    if (allFound) {
+      const cut = result.replace(/[ ,]{2,}/g, " ").replace(/^[ ,]+|[ ,]+$/g, "");
+      // The cut can hit a word inside another label, and what is left would be searched at the next choice.
+      if (carriesAll(next, parseSearchText(cut, index, null), taxonomy)) return cut;
+    }
   }
   return serializeSearchText(next, resolveLabel, index);
 }

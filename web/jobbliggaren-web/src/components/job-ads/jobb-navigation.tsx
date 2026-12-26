@@ -13,16 +13,26 @@ import {
   useState,
   useTransition,
   type ReactNode,
+  type RefObject,
 } from "react";
 import { useRouter } from "next/navigation";
 import type { RecentJobSearchDto } from "@/lib/dto/recent-searches";
 import { recentSearchState } from "@/lib/job-ads/recent-search-href";
 import { isOneOfSearches, searchIdentity } from "@/lib/job-ads/search-identity";
 import { buildJobbHref, sortFor, type JobbUrlState } from "@/lib/job-ads/search-params";
+import type { Choice } from "@/lib/job-ads/tokenize";
 import { publishTotalCount } from "@/lib/job-ads/total-count-store";
 
 /** The Server Action that stores a search; the caller passes it, so who may store stays in sight there. */
 export type StoreSearch = (search: JobbUrlState) => Promise<{ stored: boolean }>;
+
+/** #2579 — the search field's part in another control's choice. */
+export interface FieldTyping {
+  /** The search `chosen` with what is unfinished in the field added, and `settle`, which makes the field show it. */
+  finish: (chosen: JobbUrlState, choice?: Choice) => { next: JobbUrlState; settle: () => void };
+  /** Whether a click on one of `names` takes a word of `counted`, the search words a click on the others leaves. */
+  beginsOneOf: (names: ReadonlyArray<string>, counted: string) => boolean;
+}
 
 interface JobbNavigationValue {
   /** The search the user has asked for: the URL's, or the one a navigation still loading will bring. */
@@ -34,10 +44,22 @@ interface JobbNavigationValue {
   /** Whether that search is in Senaste sökningar, or on its way there. */
   isSaved: boolean;
   /**
-   * Goes to `next`. `store` is given for a deliberate search only (ADR 0060); it runs once the page
-   * has arrived, because Next shows no navigation before a Server Action called after it answers.
+   * Goes to `next`, together with what is unfinished in the search field (#2579). `store` is given for a
+   * deliberate search only (ADR 0060); it runs once the page has arrived, because Next shows no navigation
+   * before a Server Action called after it answers. `choice` is the visible name of the value clicked, or of
+   * each when one click has several, on tick and untick alike: a word that is only the beginning of it counts
+   * as that click.
    */
-  navigate: (next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) => void;
+  navigate: (next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch, choice?: Choice) => void;
+  /** Goes to `next` as it is: for the field's own searches, and for a control that clears the search words. */
+  navigateExactly: (next: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) => void;
+  /**
+   * The search `navigate` would go to, for counting it. `exact` is false when the choice of one of `names` would search
+   * other words. Changes nothing. Call it from an event, not while rendering.
+   */
+  withTyping: (search: JobbUrlState, names: ReadonlyArray<string>) => { search: JobbUrlState; exact: boolean };
+  /** Where the search field registers its part. Empty on a page without the field. */
+  fieldTypingRef: RefObject<FieldTyping | null>;
   /** Stores `search` where the user is, without navigating. Answers whether it was stored. */
   save: (search: JobbUrlState, store: StoreSearch) => Promise<boolean>;
 }
@@ -53,6 +75,9 @@ const JobbNavigationContext = createContext<JobbNavigationValue | null>(null);
  * Every control reads `state`, changes its own part and calls `navigate`. The overlay and the router
  * call share one transition, so the overlay lasts exactly as long as the navigation: a second choice
  * builds on the first, and Back while loading drops both.
+ *
+ * A word half typed in the search field is part of what the user has asked for, so `navigate` takes it
+ * along (#2579). The field registers how through `fieldTypingRef`.
  *
  * A plain link followed while a choice is loading (an ad, a page number) still replaces that choice:
  * it names its own address.
@@ -116,7 +141,21 @@ export function JobbNavigation({
     [runWaitingStores],
   );
 
-  function navigate(asked: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) {
+  const fieldTypingRef = useRef<FieldTyping | null>(null);
+
+  function navigate(chosen: JobbUrlState, mode: "push" | "replace", store?: StoreSearch, choice?: Choice) {
+    const finished = fieldTypingRef.current?.finish(chosen, choice);
+    finished?.settle();
+    navigateExactly(finished?.next ?? chosen, mode, store);
+  }
+
+  function withTyping(search: JobbUrlState, names: ReadonlyArray<string>) {
+    const field = fieldTypingRef.current;
+    const next = field?.finish(search).next ?? search;
+    return { search: next, exact: field?.beginsOneOf(names, next.q) !== true };
+  }
+
+  function navigateExactly(asked: JobbUrlState, mode: "push" | "replace", store?: StoreSearch) {
     // The control that took the last word away knows nothing of the sort by relevance to it.
     const next = { ...asked, sortBy: sortFor(asked.q, asked.sortBy) };
     const push = mode === "push" || current.push;
@@ -139,6 +178,9 @@ export function JobbNavigation({
         isLoading: isPending,
         isSaved: isOneOfSearches(current.state, known),
         navigate,
+        navigateExactly,
+        withTyping,
+        fieldTypingRef,
         save,
       }}
     >

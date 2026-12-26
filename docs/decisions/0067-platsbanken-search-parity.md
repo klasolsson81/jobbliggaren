@@ -236,6 +236,8 @@ Session 1 levererar **endast Fas A** (CLAUDE.md §9.2 — fas-skifte till kod-mo
 
 ### Implementerings-notat 2026-06-12 (Fas E2i) — spegel-sökfält
 
+> **Amended by [Amendment 2026-12-26](#amendment-2026-12-26--a-half-typed-word-is-searched-together-with-the-next-choice-2579).** A choice in another control is also a commit point for the text (VAL 3 below).
+
 **Källa:** Klas rendered-feedback på E2h/#52 2026-06-11 (chips-i-fältet blev fult — wrap-layoutbugg — och fritext-taggar saknades i filter-raden) + Klas AskUserQuestion-val ("Normal ruta som speglar söket"; "Rensa allt inkl. sökorden") + dotnet-architect (`docs/reviews/2026-06-11-sok-paritet-e2i-architect.md`) + senior-cto-advisor (`-e2i-cto.md` + addendum 2026-06-12) + code-reviewer (Changes requested → re-review **Approved**) + design-reviewer (0 Blockers/2 Major — åtgärdade ordagrant) (`-e2i-*.md`). Additivt notat. E2h:s chips-i-fältet-UI REVS (ChipSearchField + chipfield-CSS + onEmptyBackspace/inputRef); parse/chip-libben byggdes vidare.
 
 - **CTO VAL 1 = Variant C′:** fältets text är ANVÄNDARENS buffert; URL:en persistent sanning; invariant **I1: parse(text) ⊆ state** (DELMÄNGD — staten får bära mer: popover-val + icke-representabla labels lever enbart i filter-raden som är TOTAL spegel; fältet är best-effort). Egen skrivning = **delta-parse** vid commit-punkter (avgränsar-keystroke/Enter/Sök/förslags-val); texten består alltid — ord försvinner aldrig ur fältet. Ren A (full re-serialize — texten hoppar under caret), ren B (q-only — bryter Klas-preview) och ren C (likhets-invariant obevisbar) avvisade.
@@ -720,6 +722,23 @@ order and their value grammar stay as point 1 sets them.
    `IPerUserJobAdSearchQuery.FacetCountsPerUserAsync` runs (ADR 0076 Decision 5). Both group through `JobAdFacetGrouping`.
 4. **Computed per request, no cache and no index.** Measured on production 2026-12-25 over 45,881 open ads, by municipality: 94-124 ms before,
    90-117 ms with the grade filter, about 107 ms with the grade filter and "Dölj ansökta". Inside ADR 0045's 300 ms.
+
+## Amendment 2026-12-26 — a half-typed word is searched together with the next choice (#2579)
+
+**Status:** Accepted. Extends E2i's VAL 3: the next choice in any other control on /jobb is a commit point for the field too.
+
+1. **One navigation.** What is typed, edited or erased in the field since the last search is searched together with the choice. Leaving the
+   field and opening or closing a menu search nothing.
+2. **The choice wins over the text.** What the click took away does not come back because the text still says it.
+3. **The beginning of the name clicked counts as the click.** "göte" and then Göteborg is Göteborg, without the word göte. A click that
+   chooses several values ("Välj alla yrkesgrupper", "Alla 2" in the chips) has all their names.
+4. **The field shows what is searched afterwards.** A word that is too short or that a limit refused stays, with its notice.
+5. **A search from elsewhere replaces the text**, the unfinished word included: a link, Back, "Rensa sökord och filter".
+6. **The numbers in a menu count the unfinished word**, since the next choice searches it. When it begins a name in that menu no one number
+   is right for every row, and the menu shows none until the choice is made.
+7. **Accepted:** a word left in the field is searched with the next choice until it is erased, also when the user had given it up.
+8. **Accepted**, where one click turns a län or a yrkesområde into its values or back: a kommun erased from the field is still
+   searched when the tick completes its län, and when a län or a yrkesområde is erased and one of its values is unticked, the rest stay.
 
 ---
 

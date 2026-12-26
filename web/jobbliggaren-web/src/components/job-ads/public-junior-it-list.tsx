@@ -3,6 +3,7 @@ import { JobAdPagination } from "@/components/job-ads/job-ad-pagination";
 import { PublicCataloguePageFocus } from "@/components/job-ads/public-catalogue-page-focus";
 import { clearedHref, PublicJobAdFilters } from "@/components/job-ads/public-job-ad-filters";
 import { PublicJobAdList } from "@/components/job-ads/public-job-ad-list";
+import { PublicListAbout } from "@/components/job-ads/public-list-about";
 import type { PublicJuniorItJobAdsPage } from "@/lib/dto/public-junior-it-job-ads";
 import { formatNumber } from "@/lib/i18n/format";
 import { juniorItHref, type JuniorItQuery } from "@/lib/job-ads/junior-it-params";
@@ -18,9 +19,10 @@ const COUNT_ID = "junior-count";
  *
  * The count reads the same in every view: the chosen values are in the form above it. The filters, the count line, the
  * list and the pager sit in one `data-nosnippet` block, as in the catalogue: a quoted count or row goes stale, and a
- * row can carry a sole trader's name. The filters stand at one place in both states that carry them, so a choice that
- * empties the list keeps the form, its open state and its status region mounted. Focus moves to the page on a page
- * turn, never on a change of filter.
+ * row can carry a sole trader's name. The heading, the lede and the passage after the list (#2486) are all that may
+ * stand outside it (`public-lists-quotable.test.tsx`). The filters stand at one place in both states that carry them,
+ * so a choice that empties the list keeps the form, its open state and its status region mounted. Focus moves to the
+ * page on a page turn, never on a change of filter.
  *
  * Nothing here reads a session.
  */
@@ -93,6 +95,7 @@ export function PublicJuniorItList({ page, query }: { page: PublicJuniorItJobAds
             )}
           </div>
         )}
+        {(hasList || filtered) && <PublicListAbout list="junior" />}
       </div>
     </main>
   );

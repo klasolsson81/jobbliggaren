@@ -56,7 +56,9 @@ public enum CvExtractionStatus
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
 /// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
-/// <see cref="AuxiliaryText"/> is empty for a PDF with a text of its own; for a scan it is the stamp or page number on it (#2556). <see cref="RevisionText"/> is empty for a DOCX
+/// For a PDF <see cref="AuxiliaryText"/> holds the runs of digits, long enough to be a personnummer, in its fields,
+/// notes, bookmarks, properties and text for a screen reader; for a scan also the stamp or page number on it
+/// (#2556). <see cref="RevisionText"/> is empty for a DOCX
 /// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
 /// all three through <see cref="ScanText"/>, so the scanned surface is larger than
 /// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged

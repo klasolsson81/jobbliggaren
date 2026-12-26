@@ -331,6 +331,29 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         (await ReviewSaysItHasAnOriginalAsync(parsedId, ct)).ShouldBeTrue();
     }
 
+    // #2556 — the pages of this file do not show the number, but the file that would be kept holds it.
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(true, true)]
+    public async Task POST_import_pnr_beside_the_pages_of_a_pdf_is_found_and_the_file_needs_consent(
+        bool? acknowledged, bool stored)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(
+            CvPdfFixtures.WithTitle(CvPdfFixtures.DeveloperThenWarehouseCv, $"CV {ValidPersonnummer}"),
+            "cv.pdf", CvPdfFixtures.ContentType, acknowledged, name: null);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("personnummer").GetProperty("count").GetInt32().ShouldBe(1);
+        json.GetProperty("blockReason").GetString().ShouldBe("PersonnummerPresent");
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
+        (await OriginalFileCapturedAsync(json.GetProperty("parsedResumeId").GetString()!, ct)).ShouldBe(stored);
+    }
+
     // #2358 — a line too long for any field is left out of the saved CV (ADR 0194, known limits). The CV is
     // saved all the same, and the original that holds the line is kept.
     [Fact]

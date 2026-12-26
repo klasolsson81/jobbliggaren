@@ -100,6 +100,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var measuredWhole = true;
             // #2556: what each page shows, to tell the pages that show something without giving text.
             var parts = new List<PdfUnreadPages.PageParts>();
+            var beside = PdfTextBesidePages.Of(document, cancellationToken);
 
             foreach (var page in document.GetPages())
             {
@@ -110,7 +111,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
-                parts.Add(PdfUnreadPages.Measure(page, pageText));
+                // A scan may lie on the page as a stamp, so the larger of the two tells how much is a picture.
+                var part = PdfUnreadPages.Measure(page, pageText);
+                parts.Add(part with { PictureCover = Math.Max(part.PictureCover, beside.Read(page)) });
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)
@@ -135,7 +138,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     string.Empty,
                     document.NumberOfPages > 0
                         ? CvExtractionStatus.NoTextLayer
-                        : CvExtractionStatus.Empty, AuxiliaryText: string.Empty, RevisionText: string.Empty);
+                        : CvExtractionStatus.Empty,
+                    AuxiliaryText: beside.TextNotIn(string.Empty),
+                    RevisionText: string.Empty);
             }
 
             var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
@@ -153,10 +158,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 {
                     RawText = string.Empty,
                     Status = CvExtractionStatus.NoTextLayer,
-                    AuxiliaryText = read.RawText,
+                    AuxiliaryText = (read.RawText + "\n" + beside.TextNotIn(read.RawText)).TrimEnd('\n'),
                     Provenance = CvTextProvenance.None,
                 }
-                : read with { Unread = new UnreadParts(PdfUnreadPages.Of(parts), HasOtherPart: false) };
+                : read with
+                {
+                    AuxiliaryText = beside.TextNotIn(read.RawText),
+                    Unread = new UnreadParts(PdfUnreadPages.Of(parts), beside.HasOtherPart),
+                };
         }
         catch (OperationCanceledException)
         {

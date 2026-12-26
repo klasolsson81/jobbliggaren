@@ -777,16 +777,17 @@ public sealed class RateLimitingOptions
     };
 
     /// <summary>
-    /// PUT /api/v1/me/background-match-notification-consent, /followed-company-notification-consent and
-    /// /notification-mail-consent — the three consent writes (#2413), one bucket for the three and for nothing else,
+    /// PUT /api/v1/me/background-match-notification-consent, /followed-company-notification-consent,
+    /// /notification-mail-consent and /criterion-ad-mail-consent — the four consent writes (#2413, #1665), one bucket for
+    /// the four and for nothing else,
     /// partitioned per UserId (claim "sub"), anonymous → NoLimiter (RequireAuthorization answers 401 first). Its own
     /// bucket, never <see cref="MeWrite"/>: that bucket also carries the list page's automatic seen mark
     /// (<c>POST /api/v1/me/jobs/seen</c>), so a withdrawal of a consent could meet a 429 that browsing caused (GDPR
     /// Art. 7(3): withdrawing is as easy as granting). Here a withdrawal competes only with the user's own consent
     /// writes (bulkhead, Nygard; least common mechanism).
     /// <para>
-    /// <b>The burst, from the demand</b> (senior-cto-advisor, 2026-12-15): a sweep through the three controls and back
-    /// is <b>6</b> writes, and two sweeps are 12. The burst is <b>20</b>, rounded up for the welcome guide's chain of
+    /// <b>The burst, from the demand</b> (senior-cto-advisor, 2026-12-15; recomputed for the fourth route, #1665): a
+    /// sweep through the four controls and back is <b>8</b> writes, and two sweeps are 16. The burst is <b>20</b>, rounded up for the welcome guide's chain of
     /// consent writes, because the two errors do not cost the same: a 429 on a withdrawal fails Art. 7(3), while a
     /// surplus token costs one keyed UPDATE and one audit INSERT.
     /// </para>
@@ -799,7 +800,7 @@ public sealed class RateLimitingOptions
     /// a spent bucket takes a withdrawal again after 3 s and never after a whole window.
     /// </para>
     /// <para>
-    /// <b>Recompute trigger.</b> A fourth consent route; a consent write that writes more than its own row and its
+    /// <b>Recompute trigger.</b> A fifth consent route; a consent write that writes more than its own row and its
     /// audit row; a chain of consent writes in the welcome guide longer than the burst; or a client that sends a
     /// consent write on anything but a deliberate act. security-auditor verifies the numbers (BLOCKING).
     /// </para>
@@ -991,9 +992,10 @@ public sealed class RateLimitingOptions
     /// <para>
     /// <b>The arithmetic.</b> Against the house anchor of ~1 s of database time per minute per account
     /// from one route (<see cref="CompanyWatchCriteriaList"/> derives it), ⌊1 000 ÷ 113,6⌋ = <b>8/min</b> is the ceiling
-    /// for the sustained rate, and the bucket sits on it: 8 × 113,6 ms ≈ <b>0,91 s/min</b>. Its one consumer,
-    /// <c>/oversikt</c>, reads it on every load, and since ADR 0209 it is normally the first of the two to refuse a fast run of
-    /// loads. When it does stop one, the page shows the cards without pills, never a 0.
+    /// for the sustained rate, and the bucket sits on it: 8 × 113,6 ms ≈ <b>0,91 s/min</b>. Its two consumers,
+    /// <c>/oversikt</c> and <c>/foretag/branschbevakningar</c> (#1665), read it on every load and share the bucket, and since
+    /// ADR 0209 it is normally the first of the two to refuse a fast run of loads. When it does stop one, the page shows its
+    /// watches without pills, never a 0.
     /// </para>
     ///
     /// <para>
@@ -1010,7 +1012,7 @@ public sealed class RateLimitingOptions
     /// </para>
     ///
     /// <para>
-    /// <b>Recompute trigger.</b> A second consumer page; a change to
+    /// <b>Recompute trigger.</b> A third consumer page; a change to
     /// <c>CompanyWatchCriterion.MaxPerUser</c>; the Active ads in <c>job_ads</c> growing past the 50 000 the raised fixture
     /// seeds, as S-2's <c>active_ads</c> reads on the box; the count's statement in
     /// <c>GetCriterionNewAdCountsQueryHandler</c>, or the <c>NewCriterionAdSet.NewHits</c> it composes; or a

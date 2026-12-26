@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
@@ -41,9 +42,12 @@ public static class PdfReaderProcess
                 file = buffer.ToArray();
             }
 
-            var reading = new CvFileReading(
-                PdfPigOpenXmlCvTextExtractor.Extract(file, kind, CancellationToken.None),
-                PdfPigCvLayoutAnalyzer.Analyze(file, kind, CancellationToken.None));
+            var extraction = PdfPigOpenXmlCvTextExtractor.Extract(file, kind, CancellationToken.None);
+            // Nobody uses the layout of a refused file, and scanning it could reach a limit before the reason is sent (#2584).
+            var layout = extraction.Status is CvExtractionStatus.TooManyPages or CvExtractionStatus.TooDemanding
+                ? LayoutOfARefusedFile(kind, file.Length)
+                : PdfPigCvLayoutAnalyzer.Analyze(file, kind, CancellationToken.None);
+            var reading = new CvFileReading(extraction, layout);
 
             using var answer = new MemoryStream();
             PdfReaderAnswer.Write(answer, reading);
@@ -58,6 +62,9 @@ public static class PdfReaderProcess
             return OutOfMemoryExitCode;
         }
     }
+
+    internal static CvLayoutMetrics LayoutOfARefusedFile(CvFileKind kind, int bytes) =>
+        kind == CvFileKind.Pdf ? CvLayoutMetrics.Failed(bytes) : CvLayoutMetrics.NotApplicable(bytes);
 
     // The host ends the reader at the deadline. This is for a host that is gone by then.
     private static void EndWithoutTheHost() =>

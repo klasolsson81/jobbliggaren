@@ -19,6 +19,7 @@ public class JobSeekerNotificationMailConsentTests
     {
         MatchConsent,
         FollowedCompanyConsent,
+        CriterionAdMailConsent,
         TopMatchMail,
         MatchSummaryMail,
         DigestCadence,
@@ -301,6 +302,9 @@ public class JobSeekerNotificationMailConsentTests
                 break;
             case OtherControl.FollowedCompanyConsent:
                 seeker.UpdateFollowedCompanyNotificationConsent(on, clock);
+                break;
+            case OtherControl.CriterionAdMailConsent:
+                seeker.UpdateCriterionAdMailConsent(on, clock);
                 break;
             case OtherControl.TopMatchMail:
                 seeker.SetTopMatchMail(on, clock);

@@ -41,6 +41,42 @@ public class CompanyWatchCriterionAdHitPersistenceTests(WorkerTestFixture fixtur
         reloaded.DismissedFromNotificationFeed.ShouldBeFalse();
     }
 
+    // #1665 — the database default is 'Withheld' (never mailed), so an insert that left the state out would silently make
+    // every new hit unmailable. Read as text: the insert sends 'Pending', and the claim, the send and its stamp persist.
+    [Fact]
+    public async Task A_new_hit_is_stored_as_Pending_and_its_mail_transitions_persist_by_name()
+    {
+        var (_, hit) = await SeedCriterionWithHitAsync(Guid.NewGuid());
+        (await ReadNotificationStatusTextAsync(hit.Id)).ShouldBe("Pending");
+        var sentAt = T0.AddHours(20);
+
+        using (var scope = _fixture.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var tracked = await db.CompanyWatchCriterionAdHits.SingleAsync(h => h.Id == hit.Id, Ct);
+            tracked.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Pending);
+            tracked.MarkQueued().IsSuccess.ShouldBeTrue();
+            await db.SaveChangesAsync(Ct);
+            (await ReadNotificationStatusTextAsync(hit.Id)).ShouldBe("Queued");
+            tracked.MarkSent(new FixedClock(sentAt)).IsSuccess.ShouldBeTrue();
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await ReadNotificationStatusTextAsync(hit.Id)).ShouldBe("Sent");
+        using var readScope = _fixture.Services.CreateScope();
+        (await readScope.ServiceProvider.GetRequiredService<AppDbContext>().CompanyWatchCriterionAdHits.AsNoTracking()
+            .SingleAsync(h => h.Id == hit.Id, Ct)).SentAt.ShouldBe(sentAt);
+    }
+
+    private async Task<string> ReadNotificationStatusTextAsync(CompanyWatchCriterionAdHitId id)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database
+            .SqlQuery<string>(
+                $"SELECT notification_status AS \"Value\" FROM company_watch_criterion_ad_hits WHERE id = {id.Value}")
+            .SingleAsync(Ct);
+    }
+
     [Fact]
     public async Task DeletingTheCriterion_CascadesItsAdHits_AtTheDatabase()
     {

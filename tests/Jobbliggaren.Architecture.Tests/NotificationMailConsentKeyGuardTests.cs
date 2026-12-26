@@ -46,7 +46,7 @@ public sealed class NotificationMailConsentKeyGuardTests
         var record = Code(Domain + "Preferences.cs");
         Regex.Count(record, @"\bNotificationMailConsentCarriedOverAt\b")
             .ShouldBe(1, "the record only declares the stamp");
-        Regex.IsMatch(record, @"\bNotificationMailConsentCarriedOverAt\s*=\s*null\s*\)").ShouldBeTrue();
+        Regex.IsMatch(record, @"\bNotificationMailConsentCarriedOverAt\s*=\s*null\s*[,)]").ShouldBeTrue();
     }
 
     [Fact]
@@ -55,13 +55,39 @@ public sealed class NotificationMailConsentKeyGuardTests
         FilesMatching(@"\bNotificationConsent\.NotificationMail\b").ShouldBe([Domain + "NotificationMail.cs"]);
     }
 
+    // #1665 (K1): the Branschbevakning mail consent is named by its own files alone, so no other command, migration,
+    // backfill or nudge can set it, and nothing but the mail gate and the report's own section and job can read it.
+    [Fact]
+    public void Only_the_consents_own_files_name_the_criterion_ad_mail_consent()
+    {
+        const string CriterionCommand = "Jobbliggaren.Application/JobSeekers/Commands/UpdateCriterionAdMailConsent/";
+
+        FilesMatching("CriterionAdMailConsent")
+            .ShouldBe(
+            [
+                "Jobbliggaren.Api/Endpoints/MeEndpoints.cs",
+                CriterionCommand + "UpdateCriterionAdMailConsentCommand.cs",
+                CriterionCommand + "UpdateCriterionAdMailConsentCommandHandler.cs",
+                "Jobbliggaren.Application/JobSeekers/Queries/GetMyProfile/JobSeekerProfileDto.cs",
+                "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",
+                "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
+                Domain + "JobSeeker.cs",
+                Domain + "NotificationConsent.cs",
+                Domain + "Preferences.cs",
+            ]);
+        FilesMatching(@"\bCriterionAdMailConsent(Enabled|At|WithdrawnAt)\s*=[^=>]")
+            .ShouldBe([Domain + "JobSeeker.cs", Domain + "Preferences.cs"]);
+        FilesMatching(@"\bNotificationConsent\.CriterionAdMail\b").ShouldBe([Domain + "NotificationMail.cs"]);
+    }
+
     // A scan or a bell that applied a gate would read the consent through it without naming it.
     [Fact]
     public void Only_the_two_mail_jobs_use_a_mail_gate()
     {
-        FilesMatching(@"\bNotificationMail\.(TopMatch|MatchSummary|FollowedCompany)\b").ShouldBe(
+        FilesMatching(@"\bNotificationMail\.(TopMatch|MatchSummary|FollowedCompany|CriterionAds)\b").ShouldBe(
             [
                 "Jobbliggaren.Application/Matching/Jobs/BackgroundMatching/TopMatchMailDispatcher.cs",
+                "Jobbliggaren.Application/PeriodicReport/CriterionReportSection.cs",
                 "Jobbliggaren.Application/PeriodicReport/FollowedCompanyReportSection.cs",
                 "Jobbliggaren.Application/PeriodicReport/PeriodicReportJob.cs",
             ]);

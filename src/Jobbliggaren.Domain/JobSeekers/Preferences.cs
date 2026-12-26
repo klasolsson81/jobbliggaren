@@ -45,6 +45,15 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// no code clears or rewrites it.
 /// </para>
 /// <para>
+/// <b>#1665 — the Branschbevakning mail consent (GDPR Art. 6(1)(a)/7), a consent of its own.</b>
+/// <see cref="CriterionAdMailConsentEnabled"/> defaults <c>false</c>: no hit of a Branschbevakning is mailed before the
+/// user grants it, whatever the other consents say, and the e-mail consent is required beside it.
+/// <see cref="CriterionAdMailConsentAt"/> is both the Art. 7(1) evidence and the lower bound of what may be mailed, so
+/// every grant after an "off" stamps it anew: hits found while the consent was withdrawn are never mailed.
+/// <see cref="CriterionAdMailConsentWithdrawnAt"/> is stamped on withdrawal and cleared on a new grant. Mutated only via
+/// <see cref="JobSeeker.UpdateCriterionAdMailConsent"/>, which writes these three and nothing else.
+/// </para>
+/// <para>
 /// <b>ADR 0164 (#2107) — the mail-type pauses.</b> <see cref="TopMatchMailOffAt"/> and
 /// <see cref="MatchSummaryMailOffAt"/> pause one mail type each. They are delivery choices inside the consents above,
 /// never a consent or a withdrawal: a pause leaves every consent, the matching and the in-app surfaces untouched. Each
@@ -113,4 +122,7 @@ public sealed record Preferences(
     bool NotificationMailConsentEnabled = false,
     DateTimeOffset? NotificationMailConsentAt = null,
     DateTimeOffset? NotificationMailConsentWithdrawnAt = null,
-    DateTimeOffset? NotificationMailConsentCarriedOverAt = null);
+    DateTimeOffset? NotificationMailConsentCarriedOverAt = null,
+    bool CriterionAdMailConsentEnabled = false,
+    DateTimeOffset? CriterionAdMailConsentAt = null,
+    DateTimeOffset? CriterionAdMailConsentWithdrawnAt = null);

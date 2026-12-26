@@ -56,4 +56,10 @@ public static class NotificationMail
 
     /// <summary>The mail about companies the user follows: its own consent, and no mail-type pause.</summary>
     public static NotificationMailGate FollowedCompany { get; } = new(NotificationConsent.FollowedCompany, null);
+
+    /// <summary>
+    /// New ads from the user's Branschbevakningar (#1665): their own consent, and no mail-type pause. It admits the
+    /// recipient, not the hits: only a hit written after <see cref="Preferences.CriterionAdMailConsentAt"/> may be mailed.
+    /// </summary>
+    public static NotificationMailGate CriterionAds { get; } = new(NotificationConsent.CriterionAdMail, null);
 }

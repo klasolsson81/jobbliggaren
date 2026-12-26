@@ -949,7 +949,7 @@ public static partial class RateLimitingExtensions
             options.AddPolicy(NotificationFeedDismissThroughPolicy, ctx =>
                 PerUserTokenBucket(ctx, "anonymous-notification-feed-dismiss-through", rateLimitOpts.NotificationFeedDismissThrough));
 
-            // #2413 — the three consent writes, apart from me-write and from every other write
+            // #2413 — the four consent writes, apart from me-write and from every other write
             // (RateLimitingOptions.ConsentWrite).
             options.AddPolicy(ConsentWritePolicy, ctx =>
                 PerUserTokenBucket(ctx, "anonymous-consent-write", rateLimitOpts.ConsentWrite));

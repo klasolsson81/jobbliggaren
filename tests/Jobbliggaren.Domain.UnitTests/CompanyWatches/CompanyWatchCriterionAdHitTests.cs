@@ -9,7 +9,7 @@ namespace Jobbliggaren.Domain.UnitTests.CompanyWatches;
 /// <summary>
 /// ADR 0175 D5 (#1663) — invariants for <see cref="CompanyWatchCriterionAdHit"/>: the owner comes from the
 /// criterion, the clock is read per hit, and the bell's flags start false with nothing in the type able to set
-/// them (ADR 0169 V20).
+/// them (ADR 0169 V20). #1665: the mail state starts Pending and moves one way, through three guarded transitions.
 /// </summary>
 public class CompanyWatchCriterionAdHitTests
 {
@@ -77,8 +77,107 @@ public class CompanyWatchCriterionAdHitTests
         hit.DismissedFromNotificationFeed.ShouldBeFalse();
     }
 
+    private static CompanyWatchCriterionAdHit HitIn(CompanyWatchCriterionAdHitStatus status)
+    {
+        var hit = CompanyWatchCriterionAdHit.Create(Criterion(Guid.NewGuid()), JobAdId.New(), Clock).Value;
+        if (status == CompanyWatchCriterionAdHitStatus.Pending)
+            return hit;
+
+        hit.MarkQueued().IsSuccess.ShouldBeTrue();
+        if (status == CompanyWatchCriterionAdHitStatus.Sent)
+            hit.MarkSent(Clock).IsSuccess.ShouldBeTrue();
+        if (status == CompanyWatchCriterionAdHitStatus.Failed)
+            hit.MarkFailed().IsSuccess.ShouldBeTrue();
+        hit.NotificationStatus.ShouldBe(status);
+        return hit;
+    }
+
     [Fact]
-    public void Type_ExposesNoPublicInstanceMethod_SoTheBellSourceStatementsStayTheOnlyWriters()
+    public void Create_StartsPendingAndUnsent()
+    {
+        var hit = HitIn(CompanyWatchCriterionAdHitStatus.Pending);
+
+        hit.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Pending);
+        hit.SentAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void MarkQueuedThenMarkSent_ReachesSentAndStampsTheTimeOfTheSend()
+    {
+        var hit = HitIn(CompanyWatchCriterionAdHitStatus.Pending);
+        var sent = FakeDateTimeProvider.At(Clock.UtcNow.AddHours(20));
+
+        hit.MarkQueued().IsSuccess.ShouldBeTrue();
+        hit.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Queued);
+        hit.SentAt.ShouldBeNull();
+        hit.MarkSent(sent).IsSuccess.ShouldBeTrue();
+
+        hit.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Sent);
+        hit.SentAt.ShouldBe(sent.UtcNow);
+    }
+
+    [Fact]
+    public void MarkFailed_FromQueued_ReachesFailedWithoutAStamp()
+    {
+        var hit = HitIn(CompanyWatchCriterionAdHitStatus.Queued);
+
+        hit.MarkFailed().IsSuccess.ShouldBeTrue();
+
+        hit.NotificationStatus.ShouldBe(CompanyWatchCriterionAdHitStatus.Failed);
+        hit.SentAt.ShouldBeNull();
+    }
+
+    // A claimed, sent or failed hit can never be claimed again, which is what keeps an ad from being mailed twice.
+    // Withheld is left out: only the database default writes it, and the migration test pins that it reads as itself.
+    [Theory]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Queued)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Sent)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Failed)]
+    public void MarkQueued_FromAnythingButPending_FailsAndMovesNothing(CompanyWatchCriterionAdHitStatus from)
+    {
+        var hit = HitIn(from);
+        var sentAt = hit.SentAt;
+
+        var result = hit.MarkQueued();
+
+        result.IsFailure.ShouldBeTrue();
+        result.Error.Code.ShouldBe("CompanyWatchCriterionAdHit.NotPending");
+        hit.NotificationStatus.ShouldBe(from);
+        hit.SentAt.ShouldBe(sentAt);
+    }
+
+    [Theory]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Pending)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Sent)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Failed)]
+    public void MarkSentAndMarkFailed_FromAnythingButQueued_FailAndMoveNothing(CompanyWatchCriterionAdHitStatus from)
+    {
+        var hit = HitIn(from);
+        var sentAt = hit.SentAt;
+
+        var sent = hit.MarkSent(FakeDateTimeProvider.At(Clock.UtcNow.AddHours(1)));
+        var failed = hit.MarkFailed();
+
+        sent.Error.Code.ShouldBe("CompanyWatchCriterionAdHit.NotQueued");
+        failed.Error.Code.ShouldBe("CompanyWatchCriterionAdHit.NotQueued");
+        hit.NotificationStatus.ShouldBe(from);
+        hit.SentAt.ShouldBe(sentAt);
+    }
+
+    [Theory]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Queued)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Sent)]
+    [InlineData(CompanyWatchCriterionAdHitStatus.Failed)]
+    public void MailTransitions_LeaveTheBellsFlagsAlone(CompanyWatchCriterionAdHitStatus reached)
+    {
+        var hit = HitIn(reached);
+
+        hit.ReadInNotificationFeed.ShouldBeFalse();
+        hit.DismissedFromNotificationFeed.ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Type_ExposesOnlyTheMailTransitions_SoTheBellSourceStatementsStayTheOnlyWritersOfTheFlags()
     {
         // B6 / ADR 0169 V20: the only writers of either flag are the Branschbevakning bell source's set-based statements
         // (ADR 0175 D8), triggered by the user. The type exposes no way to set them, so no tracked write can join them.
@@ -88,7 +187,13 @@ public class CompanyWatchCriterionAdHitTests
             .Where(m => !m.IsSpecialName)
             .Select(m => m.Name);
 
-        writers.ShouldBeEmpty();
+        writers.ShouldBe(
+            [
+                nameof(CompanyWatchCriterionAdHit.MarkQueued),
+                nameof(CompanyWatchCriterionAdHit.MarkSent),
+                nameof(CompanyWatchCriterionAdHit.MarkFailed),
+            ],
+            ignoreOrder: true);
     }
 
     [Fact]

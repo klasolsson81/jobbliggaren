@@ -363,6 +363,29 @@ for (const shape of ["one", "three"] as const) {
   }
 }
 
+// ── /foretag/branschbevakningar ──────────────────────────────────────────────────────────────────
+
+for (const width of [1280, 375] as const) {
+  test(`the list at ${width} px says which watch holds the new ads and links to them`, async ({ page }) => {
+    threeCriteria();
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/foretag/branschbevakningar");
+    await settled(page);
+
+    const pill = page.locator(".jp-job--static .jp-ov-card__pill");
+    await expect(pill).toHaveCount(1);
+    await expect(pill).toHaveText("3 nya");
+    await expect(pill).toHaveAccessibleName("3 nya annonser i branschbevakningen IT-konsulter i Göteborg");
+    await expect(pill).toHaveAttribute("href", nyaHref(CRITERIA.it.id));
+    expect(await paint(pill)).toEqual(LIGHT);
+    expect((await pill.boundingBox())?.height).toBe(width === 375 ? 44 : 24);
+    await shot(page, `lista-nya-${width}-light`);
+    await forceDark(page);
+    expect(await paint(pill)).toEqual(DARK);
+    await shot(page, `lista-nya-${width}-dark`);
+  });
+}
+
 // ── /foretag/branschbevakningar/[id]/nya ─────────────────────────────────────────────────────────
 
 const SOURCE = "Källa: annonserna från Arbetsförmedlingens Platsbanken, urvalet från SCB:s företagsregister. Egen bearbetning.";

@@ -41,6 +41,9 @@ public class CvImportAnalysisTests
     [InlineData(CvExtractionStatus.NoTextLayer)]
     [InlineData(CvExtractionStatus.Empty)]
     [InlineData(CvExtractionStatus.TooDemanding)]
+    [InlineData(CvExtractionStatus.TimedOut)]
+    [InlineData(CvExtractionStatus.ReaderStopped)]
+    [InlineData(CvExtractionStatus.TooManyPages)]
     public async Task AnExtractionWithoutText_IsNotSegmented(CvExtractionStatus status)
     {
         Extracts(new CvExtractionResult(string.Empty, status, string.Empty, string.Empty));

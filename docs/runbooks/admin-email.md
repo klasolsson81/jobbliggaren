@@ -56,7 +56,7 @@ The kinds, in the table's order:
 | Adressbyte begärt | `account-email-change-requested-notification` |
 | Adressbyte genomfört | `email-changed-notification` |
 | Matchningar | `match-notification` (the Toppmatch mail; before ADR 0211 the summary of Strong matches too) |
-| Rapport | `periodic-report` (strong matches and followed companies' ads in one mail, ADR 0211) |
+| Rapport | `periodic-report` (strong matches, followed companies' ads and new ads from Branschbevakningar in one mail, ADR 0211) |
 | Bevakade företag | `followed-company-notification` (no longer sent; the row stays for the dates already counted) |
 | Ny feedback | `feedback-received-notification` |
 | Svar på feedback | `feedback-reply` |

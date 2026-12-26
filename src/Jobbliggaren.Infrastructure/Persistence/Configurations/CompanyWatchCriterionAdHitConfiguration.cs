@@ -57,6 +57,19 @@ public sealed class CompanyWatchCriterionAdHitConfiguration : IEntityTypeConfigu
 
         builder.Property(h => h.CreatedAt).IsRequired();
 
+        // #1665 — the mail state, stored by name. The default 'Withheld' is kept in the database on purpose: rows written
+        // before the column, and rows an older image writes after a rollback, are never mailed. ValueGeneratedNever makes
+        // every insert send the aggregate's own value; without it EF leaves out Pending, the enum's CLR default, and the
+        // row would take the database's.
+        builder.Property(h => h.NotificationStatus)
+            .HasConversion<string>()
+            .HasMaxLength(20)
+            .HasDefaultValue(CompanyWatchCriterionAdHitStatus.Withheld)
+            .ValueGeneratedNever()
+            .IsRequired();
+
+        builder.Property(h => h.SentAt);
+
         builder.Property(h => h.ReadInNotificationFeed)
             .HasColumnName("read_in_notification_feed")
             .HasDefaultValue(false)

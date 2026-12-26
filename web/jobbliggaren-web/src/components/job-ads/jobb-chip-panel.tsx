@@ -26,10 +26,12 @@ import {
   type LensTarget,
   type SearchChip,
 } from "@/lib/job-ads/chip-models";
+import type { Choice } from "@/lib/job-ads/tokenize";
 import { codedTaxonomyName } from "@/lib/i18n/coded-taxonomy";
 import { formatOrgNr } from "@/lib/company-follows/org-nr";
 import { useSoleEmployerName } from "@/lib/job-ads/sole-employer-name-store";
 import { captureRecentSearchAction } from "@/lib/actions/recent-searches";
+import { useFocusAfterCommit } from "@/lib/hooks/use-focus-after-commit";
 import { useJobbNavigation } from "./jobb-navigation";
 
 /**
@@ -67,7 +69,8 @@ export function JobbChipPanel({
   const tDimension = useTranslations("jobads.dimensions");
   const tEnum = useTranslations("jobads.enums");
   const tGrade = useTranslations("jobads.ui.gradeFilter");
-  const { state: view, landed, navigate } = useJobbNavigation();
+  const { state: view, landed, navigate, navigateExactly } = useJobbNavigation();
+  const focusAfterCommit = useFocusAfterCommit();
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Names and parents only ever accumulate. A labels read that failed or was rate-limited arrives
@@ -99,8 +102,13 @@ export function JobbChipPanel({
       (id) => nameOf(id) !== undefined || asked.has(id),
     );
 
-  function go(next: JobbUrlState, capture: boolean) {
-    navigate(next, "push", capture ? captureRecentSearchAction : undefined);
+  function go(next: JobbUrlState, capture: boolean, choice?: Choice) {
+    // #2579 — the search field's unfinished text goes along and can take away the chip that has the focus now.
+    if (panelRef.current?.contains(document.activeElement))
+      focusAfterCommit(() =>
+        document.activeElement === document.body ? document.getElementById(fallbackFocusId) : null,
+      );
+    navigate(next, "push", capture ? captureRecentSearchAction : undefined, choice);
   }
 
   // DESIGN.md §6: focus lost with a removed chip goes to the next chip's stop, else the previous,
@@ -134,12 +142,18 @@ export function JobbChipPanel({
     // into a plain chip: none of them can keep the focus.
     const row = groupsOf(next).find((g) => g.id === groupId);
     if (row?.kind !== "lens") releaseFocus(control, control.closest("[data-chip-row]") ?? control);
-    go(next, false);
+    const choice =
+      target.kind === "all"
+        ? row?.chips.map((chip) => chip.label)
+        : target.axis === "remote"
+          ? remoteLabel
+          : resolveLabel(target.axis, target.value);
+    go(next, false, choice);
   }
 
   function onRemoveWord(chip: SearchChip, control: HTMLElement) {
     releaseFocus(control);
-    go(removeChipFromState(view, chip), true);
+    go(removeChipFromState(view, chip), true, chip.value);
   }
 
   const employers = view.employer ?? [];
@@ -157,7 +171,8 @@ export function JobbChipPanel({
 
   function clearAll(control: HTMLElement) {
     if (control === document.activeElement) document.getElementById(fallbackFocusId)?.focus();
-    go(
+    // "Rensa sökord och filter" clears a word still unfinished in the field too, so it is not searched.
+    navigateExactly(
       {
         ...view,
         occupationGroup: [],
@@ -172,7 +187,8 @@ export function JobbChipPanel({
         q: "",
         parked: EMPTY_PARKED,
       },
-      true,
+      "push",
+      captureRecentSearchAction,
     );
   }
 

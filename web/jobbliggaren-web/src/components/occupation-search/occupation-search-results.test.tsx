@@ -92,7 +92,7 @@ describe("OccupationSearchResults — group rows (#2198)", () => {
 
     await user.click(screen.getByRole("checkbox", { name: IT_GROUP.label }));
 
-    expect(onToggle).toHaveBeenCalledWith(IT_GROUP.id);
+    expect(onToggle).toHaveBeenCalledWith(IT_GROUP.id, IT_GROUP.label);
   });
 });
 
@@ -476,7 +476,7 @@ describe("OccupationSearchResults — occupation-names on /jobb (#2199)", () => 
 
     await user.click(screen.getByRole("checkbox", { name: "UX-designer" }));
 
-    expect(onToggleName).toHaveBeenCalledWith(UX_DESIGNER);
+    expect(onToggleName).toHaveBeenCalledWith(UX_DESIGNER, "UX-designer");
     expect(onToggle).not.toHaveBeenCalled();
   });
 

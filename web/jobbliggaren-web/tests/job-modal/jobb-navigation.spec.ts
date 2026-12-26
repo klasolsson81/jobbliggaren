@@ -65,14 +65,17 @@ async function settled(page: Page, from: string) {
   await page.waitForLoadState("networkidle");
 }
 
+/** Adds volvo to the field's text. A space after it searches it. */
+async function typeVolvo(page: Page, after: "" | " ") {
+  await field(page).focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type(` volvo${after}`, { delay: 30 });
+}
+
 /** One choice per control: how it is made, and what shows that it is still there. */
 const CONTROLS = {
   "the field": {
-    choose: async (page: Page) => {
-      await field(page).focus();
-      await page.keyboard.press("End");
-      await page.keyboard.type(" volvo ", { delay: 30 });
-    },
+    choose: (page: Page) => typeVolvo(page, " "),
     kept: async (page: Page) => {
       expect(param(page, "q")).toBe("volvo");
       await expect(field(page)).toHaveValue(/volvo/);
@@ -153,6 +156,46 @@ async function openOrt(page: Page) {
   await ort.getByText("Västra Götalands län", { exact: true }).click();
   return ort;
 }
+
+// #2579 — a word still being typed is no search of its own, so it arrives with the choice in one navigation.
+for (const control of ["the filter row", "the chips", "the sort"] as const)
+  test(`an unfinished word, then ${control}: one navigation searches both, and Back undoes both`, async ({ page }) => {
+    await open(page, THREE_PLACES);
+    const start = page.url();
+    const before = await historyLength(page);
+
+    await typeVolvo(page, "");
+    await CONTROLS[control].choose(page);
+    await settled(page, start);
+    await CONTROLS["the field"].kept(page);
+    await CONTROLS[control].kept(page);
+    expect(await historyLength(page)).toBe(before + 1);
+
+    await page.goBack();
+    await expect(page).toHaveURL(start);
+    await expect(ortRow(page).getByRole("button", { name: "Alla 3" })).toHaveAttribute("aria-pressed", "true");
+    await expect(field(page)).not.toHaveValue(/volvo/);
+  });
+
+for (const [typed, q, text] of [
+  ["volvo", "volvo", "Göteborg volvo"],
+  ["göte", null, "Göteborg"],
+] as const)
+  test(`"${typed}" unfinished, then Göteborg picked in the popover: the field says "${text}"`, async ({ page }) => {
+    await open(page, "/jobb");
+    const start = page.url();
+    await field(page).focus();
+    await page.keyboard.type(typed, { delay: 30 });
+    const ort = await openOrt(page);
+    expect(page.url(), "opening the popover searches nothing").toBe(start);
+
+    await ort.getByText(goteborg.label, { exact: true }).click();
+    await settled(page, start);
+    expect(param(page, "municipality")).toBe(goteborg.conceptId);
+    expect(param(page, "q")).toBe(q);
+    await expect(field(page)).toHaveValue(text);
+    await expect(ort, "the popover stays open").toBeVisible();
+  });
 
 test("a place picked in the popover has its name and its place in the row while the page loads", async ({ page }) => {
   await open(page, `/jobb?municipality=${partille.conceptId}`);
@@ -287,6 +330,30 @@ for (const act of ["nothing", "a mark as applied"] as const)
     await page.waitForLoadState("networkidle");
     await expect(ortRow(page).getByRole("button", { name: "Alla 3" })).toBeVisible();
     await expect(sort(page)).toHaveValue("ExpiresAtAsc");
+  });
+
+// #2579 — the click searches the unfinished word, and the search is stored once the page has landed.
+for (const [name, stored, storable, line] of [
+  ["it is saved", true, true, "Sökningen är sparad i Senaste sökningar"],
+  ["it is not saved", false, true, "Sökningen kunde inte sparas. Försök igen."],
+  ["nothing, when the search may not be saved", false, false, null],
+] as const)
+  test(`Spara sökningen with an unfinished word says ${name}`, async ({ page }) => {
+    harness.listStorable = true;
+    harness.captureStored = stored;
+    await open(page, "/jobb?q=utvecklare");
+    const start = page.url();
+    await typeVolvo(page, "");
+    harness.listStorable = storable;
+    await page.getByRole("button", { name: "Spara sökningen" }).click();
+    await settled(page, start);
+
+    expect(param(page, "q")).toBe("utvecklare volvo");
+    expect(harness.captures.map(({ body }) => body?.q)).toEqual(["utvecklare volvo"]);
+    const announced = page.locator("form.jp-hero__searchblock > p[role=status]");
+    await expect(announced).toHaveText(line ?? "Lade till volvo");
+    await expect(page.locator(".jp-hero__searchsaveslot > p")).toHaveText(line === null ? [] : [line]);
+    await expect(page.getByRole("button", { name: "Spara sökningen" })).toHaveCount(!stored && storable ? 1 : 0);
   });
 
 test("Spara sökningen follows what is stored, not how the search got on screen", async ({ page }) => {

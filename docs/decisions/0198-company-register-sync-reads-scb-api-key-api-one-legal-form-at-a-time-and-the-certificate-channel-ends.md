@@ -387,7 +387,7 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
     - (a) Set size 8 046; matched 7 973 (6 855 Active, 1 118 Deregistered); deleted 7 973; afterwards matched 0. One audit row, run id `be22e539-19aa-40c2-aab9-6679a5ff0caf`, and the table vacuumed.
     - (b) Set size 2 170; matched 2 170 (2 070 Active, 100 Deregistered); deleted 2 170; afterwards matched 0. 313 rows beginning with 1 are outside the set and stay (point 1). One audit row, run id `143bf6d5-0d37-4d0a-a56e-262d2cce7451`, and the table vacuumed.
     - Table: 1 066 938 rows before, 1 056 795 after.
-    - Member rows without a register row: 0 directly afterwards. **Owed:** the same check after the materialisation of 2026-12-23 05:30 UTC.
+    - Member rows without a register row: 0 directly afterwards, and 0 after the materialisation of 2026-12-23 05:30 UTC (3 969 members).
 
 ### Implementation
 
@@ -415,12 +415,15 @@ Before the PR merges (`senior-cto-advisor`, verdict 2): the recording under B5, 
    - The form of the advertising-block information: one paragraph in the terms of use, live on 2026-12-22 (the amendment on it above).
    - The source line on `/foretag/bevakade`: delivered in PR #2433 (#2411).
    - **Inside the EU** (D11, terms line 60): the server is a Netcup virtual server in Nuremberg (`docs/runbooks/backup-restore.md`). Read on the box on 2026-12-22: the hardware vendor is `netcup`, and its outbound traffic is seen as German and enters the nearest network edge in Frankfurt. The backup bucket is in Scaleway's region `fr-par` (`backup-restore.md` §4).
-6. **The first run on the box**, entered when it has been made: the date of the switch; the run's completion time; rows upserted and deregistered; the four exclusion counts, the misrouted rows and the failed forms; the personnummer check; the member check after the next materialisation. As of this amendment the sync has not been switched on.
+6. **The first run on the box.** The sync was switched on on 2026-12-23. The run began by itself on 2026-12-26 at 06:00 UTC and was completed at 06:12:42 UTC. One audit row.
+   - Upserted 1 179 326 rows, deregistered 7 427, with the sweep applied.
+   - The four exclusion counts, the misrouted rows and the failed forms: 0 each.
+   - Table: 1 197 098 rows (786 185 Active, 410 913 Deregistered). The personnummer check: 0.
+   - Member rows without a register row: 0 directly afterwards. **Owed:** the same check after the materialisation of 2026-12-27 05:30 UTC.
 
 ### What stays open
 
-- The first run on the box has no earlier run to be compared with, so the relative floor does not guard it (D6 and ADR 0091's floors). The absolute floor, the completeness checks and the filter gate do.
-- The Worker's memory during a run is not measured in a container with the box's limit.
+- The Worker's peak memory during a run is not measured. The first run was completed under the box's limit without a restart of the container.
 - That SCB withdraws a key on request, and how, is not tried.
 
 The procedure, with the pre-flight's conditions and how each is measured, is `docs/runbooks/scb-live-population.md` §10 and is not repeated here.

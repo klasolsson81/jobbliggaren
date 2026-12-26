@@ -760,3 +760,18 @@ D1–D14 and the earlier amendments stand and nothing above is rewritten. The le
 **Alternative.** Sorting in SQL per request was rejected on rule (d): it would be a query over the whole listed set per request, and the measurement above has it at 188 to 201 ms against 2 to 5 ms from the snapshot.
 
 ADR 0176 remains **Accepted**.
+
+## Amendment 2026-12-26 (#2486) — D9: both public lists get one fixed passage outside the block, and what stands outside is an allow list
+
+D1–D14 and the earlier amendments stand. This amendment also binds `/junior` (ADR 0186, ADR 0190), which carries the same block.
+
+On 2026-12-23, 71 % of the visible text on `/lediga-jobb` and 83 % on `/junior` was inside the block. Google and Bing keep such text out of AI answers as well, so an answer could use little more than the heading and the lede. The reasons for the block still hold, so the block is unchanged: the filters, the count, the rows and the pager stay in it.
+
+- **The passage.** A section after the block with a heading and one paragraph (`PublicListAbout`). On `/lediga-jobb` it says what the list covers and how to narrow or search it. On `/junior` it says which areas the list covers and how an ad gets in. It is shown in every view that has the block, and not in the wholly empty state.
+- **Fixed copy only.** The component is given the list's name and nothing else. No ad value, option name, count, rank or date can reach it, so it cannot go stale between updates and no trigger of ADR 0166 fires (10 and 12 for the catalogue, 20 to 22 for `/junior`).
+- **An allow list, not a deny list.** What stands outside the block must EQUAL the heading, the lede, the link to `/junior` on the catalogue, and the passage. `public-lists-quotable.test.tsx` requires it in every view of both pages and in both languages, and `public-job-smoke.mjs` over HTTP. A new sentence outside the block is a change to that list.
+- **What `/junior` claims is held to the rules.** `JuniorDataItRulesTests` fails if one of the areas the passage names leaves the field, or if a rule starts to show an ad whose only signal is the mark that no experience is required.
+
+**Alternatives.** The issue suggested a dated line on which occupation groups and places the list covers. Names computed from the ads were rejected. On `/junior` most groups and places have fewer than ten ads, so a name could point to a single ad. On `/lediga-jobb` three groups are not offered as filters (ADR 0166, trigger 12), so a ranking built from the options would be false. The dated figures have their own page, `/insikter` (ADR 0212). Moving the filters out of the block was rejected because their options carry counts.
+
+ADR 0176 remains **Accepted**.

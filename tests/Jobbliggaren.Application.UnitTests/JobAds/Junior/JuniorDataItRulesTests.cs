@@ -1,6 +1,7 @@
 using Jobbliggaren.Application.JobAds.Junior;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Infrastructure.JobAds.Junior;
+using Jobbliggaren.Infrastructure.Taxonomy;
 using Shouldly;
 
 namespace Jobbliggaren.Application.UnitTests.JobAds.Junior;
@@ -41,5 +42,33 @@ public class JuniorDataItRulesTests
     {
         // The word "junior" still makes the ad a candidate, so it reaches the queue instead of the list.
         Classify(text).ShouldBe(new JuniorClassification(JuniorVerdict.Unclear, "candidate-only", Rules.Version));
+    }
+
+    // #2486: what /junior says about its own list (publicjob.json, junior.about). Change that copy with these.
+
+    [Fact]
+    public void Classify_AnAdWhoseOnlySignalIsTheNoExperienceMark_IsNeverShownByARule()
+    {
+        // The passage says such an ad comes in only once it has been judged junior.
+        JuniorClassifier.Classify(Rules, new JuniorClassificationInput("80000000", "IT-tekniker", "Du arbetar i vårt team.", ExperienceRequired: false))
+            .ShouldBe(new JuniorClassification(JuniorVerdict.Unclear, "flag-no-experience", Rules.Version));
+    }
+
+    [Fact]
+    public void TheAreasThePassageNames_AreGroupsOfTheFieldTheRulesAreFor()
+    {
+        var groups = TaxonomySnapshotLoader.Load().OccupationFields
+            .Single(field => field.ConceptId == Rules.OccupationFieldConceptId)
+            .OccupationGroups!
+            .Select(group => group.Label)
+            .ToList();
+
+        // systemutveckling, test, support, drift, IT-säkerhet
+        string[] named =
+        [
+            "Mjukvaru- och systemutvecklare m.fl.", "Systemtestare och testledare", "Supporttekniker, IT",
+            "Drifttekniker, IT", "IT-säkerhetsspecialister",
+        ];
+        named.ShouldBeSubsetOf(groups);
     }
 }

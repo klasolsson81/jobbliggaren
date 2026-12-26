@@ -5,8 +5,9 @@ namespace Jobbliggaren.Infrastructure.Taxonomy;
 /// <summary>
 /// The words the taxonomy files under its occupation-names (#2365, #2213, ADR 0180 Amendment 2026-12-24):
 /// its job titles ("Lastbilschaufför") and the names' alternative labels, from the committed
-/// <c>occupation-words.v30.json</c> read by <see cref="OccupationWordsLoader"/>. Only
-/// <see cref="OccupationNameIndex"/> reads them, and resolves each word to its names and groups.
+/// <c>occupation-words.v30.json</c> read by <see cref="OccupationWordsLoader"/>.
+/// <see cref="OccupationNameIndex"/> resolves each word to its names and groups, and
+/// <see cref="OccupationTitles"/> asks only whether a text is one of them (#2574).
 /// </summary>
 internal sealed class OccupationWords(IReadOnlyList<OccupationWord> words)
 {

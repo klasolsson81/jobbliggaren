@@ -41,6 +41,9 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // #2353: what an entry header is read against, built once from the two vocabularies above.
     private readonly EntryVocabulary _vocabulary = new(lexicon, places);
 
+    /// <summary>Off only in the test that compares a CV read with the middle dot and without it (#2574).</summary>
+    internal bool ReadsDottedHeaders { get; init; } = true;
+
     /// <summary>False gives the parse as it was before #2356. The tests compare with it: reading a link may
     /// change nothing else.</summary>
     internal bool ReadsProfileLinks { get; init; } = true;
@@ -120,10 +123,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var preambleText = PreambleResidue.ToText(carried, out var droppedLineCount);
 
         var profileText = SectionText(blocks, ParsedSectionKind.Profile);
-        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary);
-        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary);
-        var experiences = ParseExperiences(experienceParse.Entries, _vocabulary);
-        var educations = ParseEducations(educationParse.Entries, _vocabulary);
+        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, ReadsDottedHeaders);
+        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, ReadsDottedHeaders);
+        if ((experienceParse.ReadsADot || educationParse.ReadsADot)
+            && (LeavesADotInAName(experienceParse.Entries, ParsedSectionKind.Experience)
+                || LeavesADotInAName(educationParse.Entries, ParsedSectionKind.Education)
+                // The entries past the limit are stored nowhere. Unread, their lines are kept as text (#2574).
+                || (experienceParse.ReadsADot && experienceParse.Entries.Count > MaxEntries)
+                || (educationParse.ReadsADot && educationParse.Entries.Count > MaxEntries)))
+        {
+            experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, readsDots: false);
+            educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, readsDots: false);
+        }
+
+        var experiences = ParseExperiences(experienceParse.Entries);
+        var educations = ParseEducations(educationParse.Entries);
         var skillsParse = ParseList(blocks, ParsedSectionKind.Skills, MaxSkills);
         var languagesParse = ParseList(blocks, ParsedSectionKind.Languages, MaxLanguages);
 
@@ -408,18 +422,17 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
     // owners, still read by FirstPhone and by the entry parsers below.
 
-    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries)
     {
         var result = new List<ParsedExperience>();
-        foreach (var (entry, heading, routedBefore) in entries)
+        foreach (var parsed in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
 
-            var (title, organization) = EntryFields(entry, vocabulary);
+            var (entry, (title, organization, period), heading, routedBefore) = parsed;
             result.Add(new ParsedExperience(
-                title, organization, ExtractPeriod(entry, vocabulary), entry.RawText,
-                EntryDescription.Text(entry.Text, title, organization, entry.Above, entry.BelowTexts),
+                title, organization, period, entry.RawText, DescriptionOf(parsed),
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore));
         }
@@ -427,20 +440,20 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return result;
     }
 
-    private static List<ParsedEducation> ParseEducations(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedEducation> ParseEducations(IReadOnlyList<OccurrenceEntry> entries)
     {
         var result = new List<ParsedEducation>();
-        foreach (var (entry, heading, routedBefore) in entries)
+        foreach (var parsed in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
 
-            var (degree, institution) = EntryFields(entry, vocabulary);
+            var (entry, (degree, institution, period), heading, routedBefore) = parsed;
             result.Add(new ParsedEducation(
-                institution, degree, ExtractPeriod(entry, vocabulary), entry.RawText,
+                institution, degree, period, entry.RawText,
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore,
-                Description: EntryDescription.Text(entry.Text, degree, institution, entry.Above, entry.BelowTexts)));
+                Description: DescriptionOf(parsed)));
         }
 
         return result;
@@ -451,78 +464,105 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // section carrying that occurrence's heading (#2249; the #856 routing, so MaxSections does not gate
     // it, and MaxEntries bounds it). A line containing the person's name is never read as an entry
     // header.
-    private readonly record struct TypedEntryParse(IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSection> Routed);
+    private readonly record struct TypedEntryParse(
+        IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSection> Routed, bool ReadsADot);
 
     // An entry with the evidence of where it stands (#2357): its occurrence's heading verbatim, and how
     // many entries that occurrence's free section already holds when the entry is reached. Facts the
     // reading pass already has in hand, carried out so the automatic save can keep an entry it cannot
     // build in the user's own section, in its place. Never a routing decision: that is Application's.
-    private readonly record struct OccurrenceEntry(Entry Entry, string Heading, int RoutedEntriesBefore);
+    // Its fields are read here once, with the entry (#2574).
+    private readonly record struct OccurrenceEntry(
+        Entry Entry, EntryReading Fields, string Heading, int RoutedEntriesBefore);
+
+    private static string? DescriptionOf(OccurrenceEntry entry) => EntryDescription.Text(
+        entry.Entry.Text, entry.Fields.Title, entry.Fields.Organization, entry.Entry.Above, entry.Entry.BelowTexts);
+
+    private readonly record struct EntryReading(string? Title, string? Organization, string? Period);
+
+    private static EntryReading ReadFields(Entry entry, EntryVocabulary vocabulary)
+    {
+        var (title, organization) = EntryFields(entry, vocabulary);
+        return new EntryReading(title, organization, ExtractPeriod(entry, vocabulary));
+    }
 
     private static TypedEntryParse TypedEntries(
-        List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary)
+        List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary, bool readsDots)
     {
         var parse = ReadOccurrences(
-            segments, kind, vocabulary, lines => SplitTypedEntries(lines, kind, fullName, vocabulary));
+            segments, kind, vocabulary, readsDots, lines => SplitTypedEntries(lines, kind, fullName, vocabulary));
 
         // Routing never leaves a typed kind with no entry (senior-cto-advisor 2026-11-29, R3): such a
         // kind reads as it did before #2347, one entry per blank-line run and no lead.
         return parse.Entries.Count == 0 && parse.Routed.Count > 0
             ? ReadOccurrences(
-                segments, kind, vocabulary,
+                segments, kind, vocabulary, readsDots,
                 lines => new TypedSplit(SplitEntries(lines, fullName, vocabulary).Entries, []))
             : parse;
     }
 
     private static TypedEntryParse ReadOccurrences(
-        List<TypedSegment> segments, ParsedSectionKind kind, EntryVocabulary vocabulary,
+        List<TypedSegment> segments, ParsedSectionKind kind, EntryVocabulary vocabulary, bool readsDots,
         Func<IReadOnlyList<CvLine>, TypedSplit> splitBody)
     {
         var entries = new List<OccurrenceEntry>();
         var routed = new List<ParsedSection>();
+        var readsADot = false;
         foreach (var segment in segments)
         {
             if (segment.Kind != kind || segment.Body.Length == 0)
                 continue;
 
-            var split = splitBody(segment.BodyLines);
-            var routedEntries = new List<ParsedSectionEntry>();
-            foreach (var group in split.Lead)
-                Route(group);
-
-            foreach (var entry in split.Entries)
-            {
-                if (kind != ParsedSectionKind.Education)
-                {
-                    entries.Add(new OccurrenceEntry(entry, segment.Heading, routedEntries.Count));
-                    continue;
-                }
-
-                // #2358: an education is described by its own lines and the runs below it. The lines
-                // attached above it (rule 3) are routed: a sentence that opens a run may belong to the
-                // education before it as well as to this one, and nothing in the text says which. The
-                // lines EducationRuns detaches are routed too. The entry's own place is between the two.
-                if (entry.Above.Count > 0)
-                    Route(entry.Above);
-
-                var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
-                entries.Add(new OccurrenceEntry(
-                    ToEntry(reading.Own, [], reading.Below), segment.Heading, routedEntries.Count));
-                foreach (var group in reading.Detached)
-                    Route(Texts(group));
-            }
-
-            if (routedEntries.Count > 0)
-                routed.Add(new ParsedSection(segment.Heading, routedEntries));
-
-            void Route(IReadOnlyList<string> group)
-            {
-                if (routedEntries.Count < MaxEntries)
-                    routedEntries.Add(new ParsedSectionEntry(null, group));
-            }
+            Occurrence Read(IReadOnlyList<CvLine> body) => ReadOccurrence(splitBody(body), kind, segment.Heading, vocabulary);
+            var occurrence = readsDots ? ReadWithDots(segment.BodyLines, kind, vocabulary, Read) : Read(segment.BodyLines);
+            readsADot |= occurrence.ReadsADot;
+            entries.AddRange(occurrence.Entries);
+            if (occurrence.Routed.Count > 0)
+                routed.Add(new ParsedSection(segment.Heading, occurrence.Routed));
         }
 
-        return new TypedEntryParse(entries, routed);
+        return new TypedEntryParse(entries, routed, readsADot);
+    }
+
+    private static Occurrence ReadOccurrence(
+        TypedSplit split, ParsedSectionKind kind, string heading, EntryVocabulary vocabulary)
+    {
+        var entries = new List<OccurrenceEntry>();
+        var routedEntries = new List<ParsedSectionEntry>();
+        foreach (var group in split.Lead)
+            Route(group);
+
+        foreach (var entry in split.Entries)
+        {
+            if (kind != ParsedSectionKind.Education)
+            {
+                Add(entry);
+                continue;
+            }
+
+            // #2358: an education is described by its own lines and the runs below it. The lines
+            // attached above it (rule 3) are routed: a sentence that opens a run may belong to the
+            // education before it as well as to this one, and nothing in the text says which. The
+            // lines EducationRuns detaches are routed too. The entry's own place is between the two.
+            if (entry.Above.Count > 0)
+                Route(entry.Above);
+
+            var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
+            Add(ToEntry(reading.Own, [], reading.Below));
+            foreach (var group in reading.Detached)
+                Route(Texts(group));
+        }
+
+        return new Occurrence(entries, routedEntries);
+
+        void Add(Entry entry) =>
+            entries.Add(new OccurrenceEntry(entry, ReadFields(entry, vocabulary), heading, routedEntries.Count));
+
+        void Route(IReadOnlyList<string> group)
+        {
+            if (routedEntries.Count < MaxEntries)
+                routedEntries.Add(new ParsedSectionEntry(null, group));
+        }
     }
 
     // #856: the outcome of parsing a typed list block. Kept = the short atoms that stay skills/

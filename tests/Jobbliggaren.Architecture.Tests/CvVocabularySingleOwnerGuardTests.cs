@@ -94,7 +94,7 @@ public partial class CvVocabularySingleOwnerGuardTests
     [GeneratedRegex(@"\bCvPlaceLexicon\s+(?<name>[A-Za-z_]\w*)\b(?!\s*\()", RegexOptions.CultureInvariant)]
     private static partial Regex PlaceLexiconDeclaration();
 
-    [GeneratedRegex(@"\b(Organisation(Suffixes|Prefixes|Names)|School(Suffixes|Endings)|StudyEndings|UnitEndings|RegionCodeForms|WorkplacePrepositions)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
+    [GeneratedRegex(@"\b(Organisation(Suffixes|Prefixes|Names)|School(Suffixes|Endings)|StudyEndings|SubjectPrepositions|UnitEndings|RegionCodeForms|WorkplacePrepositions)\s*\.\s*(Contains|Any|Where|FirstOrDefault|Count)\s*\(",
         RegexOptions.CultureInvariant)]
     private static partial Regex OrganisationFormsQuery();
 

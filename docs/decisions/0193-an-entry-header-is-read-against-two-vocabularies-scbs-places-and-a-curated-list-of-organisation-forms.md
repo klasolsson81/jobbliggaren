@@ -372,10 +372,55 @@ It holds for education in the same way, and a university or a högskola is read 
 - **A dated employer line with its place, above lines with no end mark,** reads as before when there are several. A single such line is read as the role, also when it is a description ("Exempel AB, Göteborg 2016 – 2020" / "Byggde tjänster").
 - **A lone dated employer above description lines with no end mark** ("Exempel AB 2020 – 2023" / "Byggde tjänster" / "Testade system") gives the first of them as the title. It was read as the organisation before.
 - **A period above an employer line above a role line** has no title, as before: a third line would have to be searched for.
-- **" · " is no header separator,** so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
+- **" · " is no header separator** (replaced by the amendment of 2026-12-26), so the product's own export ("Montör · Exempel AB") is imported with both names in the title. A test renders a saved CV, imports it and pins that the role never leaves the title.
 
 **The corpus.** `docx-company-first-header` is the only arm that moves: three of its eight markers (Klarna AB, Västra Götalandsregionen, Consid AB) move to their own field with v10, and two more (Chalmers tekniska högskola, Göteborgs universitet) with v11. Volvo Cars, Sigma IT and Hvitfeldtska gymnasiet stay swapped. No other arm, gate verdict or entry count moves.
 
 ## Amendment 2026-12-25 (#2358) — an education's attached lines
 
 D3 says "An education has no description, so under Utbildning they are routed with the lead." An education now has one. A prose run below it (rule 4) is its description, and the lines above its anchor (rule 3) are still routed. The rules, and the two readings that apply only under an education heading, are in ADR 0194's amendment of 2026-12-25.
+
+## Amendment 2026-12-26 (#2574) — a middle dot between two known names is read as the dash, where the entry cannot be built without it
+
+Additive. It replaces one limit of the amendment of 2026-12-25 (#2420): **" · " is no header separator.** Every example is invented.
+
+**Why it is not one more row in the separator table.** The product's own export writes "Montör · Exempel AB", and so do many CVs. The same glyph also glues a list ("Excel · SAP") and a name to its terms or its town ("Montör · Heltid", "Exempel AB · Göteborg"). Read as a plain separator, or on the ground that nothing speaks against it, it invents jobs out of lists and replaces employers that are read right without it.
+
+**What counts as right.** The measure of a saved CV is the CV itself, not what " - " gives for the same lines: the dash is misread in several layouts, and a CV that is saved cannot be edited. So the dot is read only where the whole block of lines around it is understood.
+
+**Which lines** (`DottedHeader`). A line of at most 500 characters with exactly one middle dot and no colon, whose two sides are each a name and nothing more once the date at its end is off:
+
+1. One side is, whole, an organisation or a school by the forms of this ADR. "Region Skåne sommaren", "Exempeluniversitetet juni" and "Exempeluniversitetet (Heltid)" are not. After a school only a place may follow ("Högskolan i Borås"). A word in front of the employer that is known as something else makes it no name: a preposition that joins a role to its workplace ("via Exempel Bemanning AB"), a word in lower case, an occupation ("Butikschef Exempel AB") or one of the forms of employment in `occupation-title-form` ("Vikarie Exempels kommun").
+2. The other is, whole, the name of an occupation (`OccupationTitles`): a head of an occupation-name in the taxonomy snapshot, or an occupation word. In an education it is a degree or a programme: its last word names studies, or that word is followed by a subject of one word ("Kandidatexamen i historia"). An occupation name is a degree only beside a school ("Civilingenjör"), never beside a company, where it may be a placement. That holds also where the name ends as a degree does ("Webmaster").
+3. The text can be normalized. Half a surrogate pair or U+FFFE makes the key of a name throw, here and in the occupation deriver after the import.
+
+**When** (`ReadWithDots` in the segmenter). The section is read without the dot. A block, the lines between two blank lines, where any entry can be built stays as it is. A block where none can is read once more with the dots written as " - ", when every line in it is understood:
+
+- each line that holds a dot or a date of any kind is such a header, or that header's date,
+- the first of them opens the block, and the date stands at the same place for every header: at its end, on the line below or on the line above,
+- no other line in the block is an employer's name, or a known role and a known employer with another separator ("Säljare, Exempels kommun"),
+- no employer's own block stands anywhere above it in the section. The roles below may be held at that employer ("Exempel AB, Göteborg" above "Distriktschef · Region Dalarna"). A block is an employer's own when a line of it names an employer and no role, alone or with a place, a department, a label or a date, on one line or two, whether or not an entry was built from it. A dated block that names one thing and no known role counts too ("Exempel Cars" / "2015 – 2023"),
+- below an undated block that could not be read, the employer is not a school or a region. Such a line may be a heading the lexicon does not know ("Utbildning och kurser" above "Civilingenjör · Exempels tekniska högskola"). A company or a municipality is still read there, because a paragraph above a job is common and says nothing about it.
+
+The new reading is kept for a block only when it gives one entry for each header, beginning where the header does, with its two names and exactly the date written ("2020 –" is not "2020"), and when every word of the block is in a field of those entries, on a line short enough to be saved (2,000 characters). A paragraph below the block that is attached to its last entry may hold no dot, no date and no employer's name either: it may be a job that could not be read ("Receptionist, Nordprov ht-15"). Nothing outside the block may move. Otherwise the first reading stands.
+
+The blocks are checked in one pass over the section. Where the dots would give a section more entries than it holds (100), the whole CV keeps its first reading: the entries past the limit are stored nowhere.
+
+If an entry that can be built still has a middle dot in its title or employer, the whole CV keeps its first reading. "Montör · Nordprov, Göteborg" is split at its comma, and a dot read elsewhere must not be what saves it with the town as the employer.
+
+What is stored as text is the line as the user wrote it. No boundary rule knows the dot, and nothing here runs in a section with no " · ".
+
+**What is saved.** A CV that was saved keeps every entry, in its order and with its description, and every word it had, and may gain entries that could not be built before. A CV that was held back, because none of its jobs or none of its educations could be built, is saved when a dotted one can. The entries that still cannot be built are then kept word for word in a free section, as ADR 0196 says for every CV. A CV can therefore be saved with one job read and the others as text. `DottedHeaderChangesNothingElseTests` holds this over a generated set of CVs, with exact counts.
+
+**Known limits.**
+
+- An assignment in a block of its own under a consultant's job ("Testledare · Nordprov AB" / "2021 – 2023") is read as a job, with the client as the employer. Nothing in the text tells the two apart. In the job's own block it stays that job's text.
+- Not read: an employer, a school or a title no vocabulary knows; an employer with its town or unit behind a comma; a line with two dots; a subject of more than one word; a school with more than a place behind its name.
+- A word in front of the employer that no vocabulary knows as something else is read as a part of its name ("Kund Nordprov AB", "Heltid Exempel AB", "LIA Exempel AB", "Sommarvikarie Exempels kommun"). The legal form shows where a name ends and nothing shows where it begins, and a list of such words would be fitted to the examples.
+- Not read: an employer written in lower case ("region skåne"), and a job below an entry whose title is no known role and whose employer is a place or a department ("Ansvarig under ombyggnaden, Göteborg 2020 – 2021"). Such an entry looks like an employer's own block. Below an undated line that could not be read, a job at a region or a school is not read either.
+- An employer no vocabulary knows is not seen below a dotted job. "Exempel Cars" on the line under "Säljare · Region Stockholm" / "2020 – 2023" is that job's text. Nor is it seen in a block of its own with no date.
+- Not read: a block with a year, a dot or an employer's name in a description line, with an open end ("2020 –"), with a note behind the period ("(vikariat)"), or with a bare year on the line below the header. The date or the word would be in no field, or another job may begin there. A bare year at the end of the header or on the line above it is read.
+- Not read: a header with no date, or dated with a single month on the line below it ("juni 2020").
+- Not read: a degree with a subject beside a bare year where the school is written first ("Exempels universitet · Kandidatexamen i historia 2018"). What a year leaves behind can look like a subject.
+- Not read: a dotted header below a sentence in the same block where it is the first header there, or in the same block as an entry that can be built.
+- A job with no date and no dot, in the same block below a dotted one, is that job's text, as it is without the dot.

@@ -575,6 +575,10 @@ internal readonly struct EntryVocabulary(CvParsingLexiconData lexicon, CvPlaceLe
     /// <summary>The headers that write the employer before the role, for the field reader (#2420).</summary>
     internal EmployerFirstHeader EmployerFirst => new(lexicon, places);
 
+    /// <summary>The headers that glue the role and the employer with a middle dot (#2574). No boundary rule
+    /// asks: the segmenter does, after it has read the section without them.</summary>
+    internal DottedHeader Dotted => new(lexicon, places);
+
     internal bool IsOrganisation(string line) => lexicon.IsOrganisation(line);
 
     /// <summary>The field names a university or a högskola, and nothing else (#2420).</summary>

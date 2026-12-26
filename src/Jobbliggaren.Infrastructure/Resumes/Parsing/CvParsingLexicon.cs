@@ -34,7 +34,8 @@ internal sealed record CvParsingLexiconData(
     FrozenSet<string> UnitEndings,
     FrozenSet<string> SchoolSuffixes,
     FrozenSet<string> SchoolEndings,
-    FrozenSet<string> StudyEndings)
+    FrozenSet<string> StudyEndings,
+    FrozenSet<string> SubjectPrepositions)
 {
     /// <summary>
     /// Is this line a CV-title BANNER ("Curriculum Vitae", "Meritförteckning", "- CV")? (#428, #898.)
@@ -108,6 +109,13 @@ internal sealed record CvParsingLexiconData(
         return words.Length > 2 && words[1..^1].Any(word => WorkplacePrepositions.Contains(word.ToLowerInvariant()));
     }
 
+    /// <summary>Is this word, in any casing, one that joins a role to its workplace ("via", #2574)?</summary>
+    internal bool IsWorkplacePreposition(string word) => WorkplacePrepositions.Contains(word.ToLowerInvariant());
+
+    /// <summary>Is this field, whole, one of the organisations listed by name, the regions (#2574)?</summary>
+    internal bool IsRegionName(string field) =>
+        OrganisationNames.Contains(string.Join(' ', CvParsingLexiconLoader.OrganisationWords(field)));
+
     /// <summary>Does this field end in an organisation form that is also a region's code ("Area Manager
     /// SE", #2420)? Such an ending does not prove that the field is an organisation's name.</summary>
     internal bool EndsInARegionCode(string field) =>
@@ -142,6 +150,55 @@ internal sealed record CvParsingLexiconData(
             || (words.Length > 1
                 && SchoolSuffixes.Contains(words[^1].ToLowerInvariant())
                 && !JoinsARoleToAWorkplace(item));
+    }
+
+    /// <summary>
+    /// Is this field, whole, an organisation's name (#2574)? <see cref="IsOrganisation"/> also answers for a
+    /// field that goes on after a region's name or a prefix form ("Region Skåne sommaren").
+    /// </summary>
+    internal bool IsOrganisationName(string field)
+    {
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return OrganisationNames.Contains(string.Join(' ', words))
+            || (words.Length == 2 && OrganisationPrefixes.Contains(words[0]))
+            || Enumerable.Range(1, Math.Max(0, Math.Min(words.Length - 1, LongestOrganisationSuffix)))
+                .Any(count => OrganisationSuffixes.Contains(string.Join(' ', words[^count..])));
+    }
+
+    /// <summary>
+    /// Is this field, whole, a school's name (#2574)? <see cref="IsSchool"/> also answers for a field that goes
+    /// on after the school ("Exempeluniversitetet juni"). Here only a place may follow ("Högskolan i Borås").
+    /// </summary>
+    internal bool IsSchoolName(string field, Func<string, bool> isPlace)
+    {
+        if (!IsSchool(field) || field.Any(char.IsDigit))
+            return false;
+
+        var words = CvParsingLexiconLoader.OrganisationWords(field);
+        return words.Length == 1
+            || SchoolSuffixes.Contains(words[^1].ToLowerInvariant())
+            || isPlace(string.Join(' ', words[(SubjectPrepositions.Contains(words[1]) ? 2 : 1)..]));
+    }
+
+    /// <summary>
+    /// Is this field, whole, the name of a degree or a programme (#2574)? It is when its last word names
+    /// studies ("Filosofie kandidatexamen"), or that word is followed by a subject of one word ("Kandidatexamen
+    /// i historia"). A subject beside a bare year may be a part of the date ("Examen i höst 2018") and does not count.
+    /// </summary>
+    internal bool IsDegreeName(string field, Func<string, bool> isPlace, bool besideAYear)
+    {
+        var words = field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || field.Any(char.IsDigit))
+            return false;
+
+        return EndsInAny(words[^1], StudyEndings)
+            || (!besideAYear
+                && words.Length >= 3
+                && EndsInAny(words[^3], StudyEndings)
+                && SubjectPrepositions.Contains(words[^2])
+                && words[^1].All(c => char.IsLetter(c) || c == '-')
+                && !CvMonthNames.TryGetOrdinal(words[^1], out _)
+                && !isPlace(words[^1]));
     }
 
     private static bool EndsInAny(string word, FrozenSet<string> endings) =>
@@ -328,7 +385,8 @@ internal static partial class CvParsingLexiconLoader
             LoadFieldWords(file, "unitEndings", file.HeaderOrder?.UnitEndings, IsLowerCase),
             LoadFieldWords(file, "schoolForms.suffixes", file.SchoolForms?.Suffixes, IsLowerCase),
             LoadFieldWords(file, "schoolForms.endings", file.SchoolForms?.Endings, IsLowerCase),
-            LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase));
+            LoadFieldWords(file, "schoolForms.studyEndings", file.SchoolForms?.StudyEndings, IsLowerCase),
+            LoadFieldWords(file, "schoolForms.subjectPrepositions", file.SchoolForms?.SubjectPrepositions, IsLowerCase));
     }
 
     /// <summary>
@@ -649,5 +707,6 @@ internal static partial class CvParsingLexiconLoader
     private sealed record HeaderOrderFile(
         string[]? WorkplacePrepositions, string[]? RegionCodeForms, string[]? UnitEndings);
 
-    private sealed record SchoolFormsFile(string[]? Suffixes, string[]? Endings, string[]? StudyEndings);
+    private sealed record SchoolFormsFile(
+        string[]? Suffixes, string[]? Endings, string[]? StudyEndings, string[]? SubjectPrepositions);
 }

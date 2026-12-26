@@ -54,6 +54,32 @@ public class CvImportAnalysisTests
         _segmenter.DidNotReceiveWithAnyArgs().Segment(default!, default!);
     }
 
+    // #2574: the deriver makes a key of every title and degree, and the key of text that cannot be normalized
+    // throws. Without the dot such a line is no degree, so the import goes through, and it must with the dot.
+    [Theory]
+    [InlineData(0xD83C)]
+    [InlineData(0xFFFE)]
+    public async Task ADottedEducationWithTextThatCannotBeNormalized_IsImported(int unit)
+    {
+        Extracts(new CvExtractionResult(
+            "Arbetslivserfarenhet\nTestledare, Exempel AB\n2020 – 2023\nLedde testarbetet.\n"
+                + $"Utbildning\n2015 – 2018\n{(char)unit} Kandidatexamen · Exempeluniversitetet",
+            CvExtractionStatus.Extracted, string.Empty, string.Empty));
+        _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>())
+            .Returns(call => CvParsingLexiconFixture.Segmenter().Segment(call.ArgAt<string>(0), call.ArgAt<CvTextProvenance>(1)));
+        _deriver.DeriveManyAsync(Arg.Any<IReadOnlyList<string>>(), Arg.Any<CancellationToken>()).Returns(call =>
+        {
+            foreach (var title in call.ArgAt<IReadOnlyList<string>>(0))
+                OccupationWords.KeyOf(title);
+            return new ValueTask<OccupationDerivationResult>(new OccupationDerivationResult(string.Empty, []));
+        });
+
+        var result = await AnalyzeAsync();
+
+        result.Content.Education.ShouldHaveSingleItem().Institution.ShouldNotBeNull().ShouldContain(" · ");
+        Should.Throw<ArgumentException>(() => OccupationWords.KeyOf(((char)unit).ToString()));
+    }
+
     // #2365: the deriver still reads the office, which the bransch picker answers with. The chain drops it.
     [Fact]
     public async Task AReligiousOfficeTheDeriverReads_IsNoCandidateOfTheImport()

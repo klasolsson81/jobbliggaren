@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `c361605e`.
+> Base commit: `541e38b3`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -141,7 +141,7 @@ What this run is NOT, stated up front rather than left for a reader to discover:
 
 ## 0. Instrument integrity
 
-- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-mixed-header-layouts-drawn-marker-wrapped-list`, `pdf-education-details`, `pdf-education-bulleted-list`, `pdf-profile-links`, `docx-profile-links`
+- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-mixed-header-layouts-drawn-marker-wrapped-list`, `pdf-education-details`, `pdf-education-bulleted-list`, `pdf-profile-links`, `docx-profile-links`, `pdf-single-column-middle-dot`, `docx-role-first-middle-dot`, `docx-role-first-middle-dot-no-blanks`, `docx-company-first-middle-dot`, `docx-dotted-tools-paragraph`
 - **byte proofs FAILED:** none
 - **crashed:** none
 - **fixture invalid:** none
@@ -206,6 +206,11 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 | 46 | `pdf-education-bulleted-list` | (b) single-column chronological — #2358: educations written as a list | pdf | pdf-education-details | no | one column with uniform leading; every education is one bulleted line that ends in its period |
 | 47 | `pdf-profile-links` | (b) single-column chronological — #2356: profile links in the contact part | pdf | pdf-single-column-sv | no | one column with uniform leading; the contact row and the second link each stand on a line of their own |
 | 48 | `docx-profile-links` | (c) table-based Word template — #2356: profile links in the contact part | docx | docx-role-first-with-blanks | no | the contact row and the second link are one paragraph each |
+| 49 | `pdf-single-column-middle-dot` | (b) single-column chronological — #2574: the header separator the product's own export writes | pdf | pdf-single-column-sv | no | one column with uniform leading; every header line holds a middle dot between its two names |
+| 50 | `docx-role-first-middle-dot` | (c) table-based Word template — #2574: the header separator the product's own export writes | docx | docx-role-first-with-blanks | no | every header line holds a middle dot between its two names, with Word's blank paragraphs between the entries |
+| 51 | `docx-role-first-middle-dot-no-blanks` | (c) table-based Word template — #2574: the header separator the product's own export writes | docx | docx-role-first-no-blanks | no | every header line holds a middle dot between its two names, and no blank paragraph stands anywhere |
+| 52 | `docx-company-first-middle-dot` | (c) table-based Word template — #2574: the header separator the product's own export writes | docx | docx-company-first-header | no | every header line holds a middle dot between its two names, with Word's blank paragraphs between the entries |
+| 53 | `docx-dotted-tools-paragraph` | (c) table-based Word template — #2574: a dotted line that is no header | docx | docx-description-paragraph-with-blanks | no | each employment's text is a paragraph of two tools with a middle dot between them, below a blank paragraph |
 
 **Mechanics**
 
@@ -257,6 +262,11 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `pdf-education-bulleted-list` — single-column chronological with the educations as a bulleted list, one dated item each
 - `pdf-profile-links` — single-column chronological with the contact details on one row, a profile link in it and one below it
 - `docx-profile-links` — the promote-level Word control with the same contact part
+- `pdf-single-column-middle-dot` — single-column chronological with a middle dot between role and employer
+- `docx-role-first-middle-dot` — role-first header lines, with a middle dot between the two names
+- `docx-role-first-middle-dot-no-blanks` — role-first header lines and no blank paragraphs, with a middle dot between the two names
+- `docx-company-first-middle-dot` — company-first header lines, with a middle dot between the two names
+- `docx-dotted-tools-paragraph` — each employment's text is two tools glued by a middle dot, set off by a blank paragraph
 
 ## 2. Fidelity verdict
 
@@ -320,6 +330,11 @@ text is published in §2b, not here.
 | 46 | `pdf-education-bulleted-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 47 | `pdf-profile-links` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 48 | `docx-profile-links` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 49 | `pdf-single-column-middle-dot` | **Blocked** | 5 | 1 | — | — | 3 | 1 | — | IncompleteContent |
+| 50 | `docx-role-first-middle-dot` | **Blocked** | 5 | 5 | — | — | 3 | 3 | — | IncompleteContent |
+| 51 | `docx-role-first-middle-dot-no-blanks` | **Blocked** | 5 | 1 | — | — | 3 | 1 | — | IncompleteContent |
+| 52 | `docx-company-first-middle-dot` | **Blocked** | 5 | 5 | — | — | 3 | 3 | — | IncompleteContent |
+| 53 | `docx-dotted-tools-paragraph` | **PromotedFaithful** | 5 | 10 | 5 | 5 | 3 | 3 | 3 | — |
 
 ## 2b. Authored blocks and where the promoted CV holds them
 
@@ -392,6 +407,11 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 46 | `pdf-education-bulleted-list` | 10 | 10 | 0 | 0 | 0 | 0 |
 | 47 | `pdf-profile-links` | 10 | 10 | 0 | 0 | 0 | 0 |
 | 48 | `docx-profile-links` | 10 | 10 | 0 | 0 | 0 | 0 |
+| 49 | `pdf-single-column-middle-dot` | 8 | — | — | — | — | — |
+| 50 | `docx-role-first-middle-dot` | 8 | — | — | — | — | — |
+| 51 | `docx-role-first-middle-dot-no-blanks` | 8 | — | — | — | — | — |
+| 52 | `docx-company-first-middle-dot` | 8 | — | — | — | — | — |
+| 53 | `docx-dotted-tools-paragraph` | 8 | 8 | 0 | 0 | 0 | 0 |
 
 One row per block that is not its own field on a promoted row.
 
@@ -847,6 +867,46 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-profile-links` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `docx-profile-links` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-profile-links` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `pdf-single-column-middle-dot` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `pdf-single-column-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-role-first-middle-dot-no-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Klarna AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Volvo Cars | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Västra Götalandsregionen | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Consid AB | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Employment | Sigma IT | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Education | Chalmers tekniska högskola | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Education | Göteborgs universitet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-company-first-middle-dot` | Education | Hvitfeldtska gymnasiet | yes | yes | no | no | — | **RetainedNotPromoted** |
+| `docx-dotted-tools-paragraph` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `docx-dotted-tools-paragraph` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 
 ## 4. Extraction and form
 
@@ -900,6 +960,11 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 46 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
 | 47 | `pdf-profile-links` | yes | Extracted | 1597 | 47 | **0** | yes | Sv | 5 | null |
 | 48 | `docx-profile-links` | yes | Extracted | 1611 | 61 | **14** | yes | Sv | 5 | null |
+| 49 | `pdf-single-column-middle-dot` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 6 | null |
+| 50 | `docx-role-first-middle-dot` | yes | Extracted | 1543 | 62 | **14** | yes | Sv | 5 | null |
+| 51 | `docx-role-first-middle-dot-no-blanks` | yes | Extracted | 1529 | 48 | **0** | yes | Sv | 6 | null |
+| 52 | `docx-company-first-middle-dot` | yes | Extracted | 1543 | 62 | **14** | yes | Sv | 5 | null |
+| 53 | `docx-dotted-tools-paragraph` | yes | Extracted | 1306 | 67 | **19** | yes | Sv | 5 | null |
 
 ### 4b. Product-side observables
 
@@ -958,6 +1023,11 @@ reader's inference, never an emitted ratio.
 | 46 | `pdf-education-bulleted-list` | `0671B07012D9` | no | no | `Anna Andersson` |
 | 47 | `pdf-profile-links` | `B73A141B0112` | no | no | `Anna Andersson` |
 | 48 | `docx-profile-links` | `E87F8AFD1A1F` | no | no | `Anna Andersson` |
+| 49 | `pdf-single-column-middle-dot` | `DB615C14E283` | no | no | `Anna Andersson` |
+| 50 | `docx-role-first-middle-dot` | `C3A69D347177` | no | no | `Anna Andersson` |
+| 51 | `docx-role-first-middle-dot-no-blanks` | `DB615C14E283` | no | no | `Anna Andersson` |
+| 52 | `docx-company-first-middle-dot` | `7BD29F69CA6C` | no | no | `Anna Andersson` |
+| 53 | `docx-dotted-tools-paragraph` | `A8AB668FFE90` | no | no | `Anna Andersson` |
 
 **Twin comparisons** — the only honest sentence this corpus can emit about tables. The
 DOCX extractor has no `w:tbl`/`w:tr`/`w:tc` handling, so a
@@ -998,6 +1068,11 @@ extractor.
 - `pdf-education-bulleted-list` vs `pdf-education-details` — digests differ (`0671B07012D9` / `038A90833F29`)
 - `pdf-profile-links` vs `pdf-single-column-sv` — digests differ (`B73A141B0112` / `05CD8018BF8A`)
 - `docx-profile-links` vs `docx-role-first-with-blanks` — digests differ (`E87F8AFD1A1F` / `9858965A707E`)
+- `pdf-single-column-middle-dot` vs `pdf-single-column-sv` — digests differ (`DB615C14E283` / `05CD8018BF8A`)
+- `docx-role-first-middle-dot` vs `docx-role-first-with-blanks` — digests differ (`C3A69D347177` / `9858965A707E`)
+- `docx-role-first-middle-dot-no-blanks` vs `docx-role-first-no-blanks` — digests differ (`DB615C14E283` / `05CD8018BF8A`)
+- `docx-company-first-middle-dot` vs `docx-company-first-header` — digests differ (`7BD29F69CA6C` / `6EDE5C6A4A3A`)
+- `docx-dotted-tools-paragraph` vs `docx-description-paragraph-with-blanks` — digests differ (`A8AB668FFE90` / `E32E8CD566A5`)
 
 ## 5. Gate ladder
 
@@ -1095,6 +1170,11 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 46 | `pdf-education-bulleted-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 47 | `pdf-profile-links` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 48 | `docx-profile-links` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 49 | `pdf-single-column-middle-dot` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
+| 50 | `docx-role-first-middle-dot` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
+| 51 | `docx-role-first-middle-dot-no-blanks` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceCompanyRequired` | — | no |
+| 52 | `docx-company-first-middle-dot` | passed | passed | passed | passed | **BLOCKED** | IncompleteContent | `Resume.ExperienceRoleRequired` | — | no |
+| 53 | `docx-dotted-tools-paragraph` | passed | passed | passed | passed | passed | — | — | — | yes |
 
 **Observed Domain state** (this is aggregate state, NOT a gate verdict). The personnummer
 column prints the AUTHORED declaration and the OBSERVED aggregate flag side by side: if
@@ -1152,6 +1232,11 @@ corpus measures. The value itself is never printed.
 | `pdf-education-bulleted-list` | Confident | no | no | none | no |
 | `pdf-profile-links` | Confident | no | no | none | no |
 | `docx-profile-links` | Confident | no | no | none | no |
+| `pdf-single-column-middle-dot` | Confident | no | — | none | no |
+| `docx-role-first-middle-dot` | Confident | no | — | none | no |
+| `docx-role-first-middle-dot-no-blanks` | Confident | no | — | none | no |
+| `docx-company-first-middle-dot` | Confident | no | — | none | no |
+| `docx-dotted-tools-paragraph` | Confident | no | no | none | no |
 
 ## 6. Section confidence, verbatim
 
@@ -1591,6 +1676,51 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 
+**`pdf-single-column-middle-dot`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 1 entries`
+- `Education: Confident — heading 'utbildning' matched; 1 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`docx-role-first-middle-dot`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`docx-role-first-middle-dot-no-blanks`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 1 entries`
+- `Education: Confident — heading 'utbildning' matched; 1 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`docx-company-first-middle-dot`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
+**`docx-dotted-tools-paragraph`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 10 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
 ## 7. Cross-section contamination
 
 An authored string turning up in a section that is not its declared home. Measured as
@@ -1886,6 +2016,41 @@ it never over-reports.
 | `docx-profile-links` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
 | `docx-profile-links` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
 | `docx-profile-links` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `pdf-single-column-middle-dot` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `pdf-single-column-middle-dot` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `pdf-single-column-middle-dot` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-single-column-middle-dot` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `pdf-single-column-middle-dot` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `pdf-single-column-middle-dot` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `pdf-single-column-middle-dot` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `docx-role-first-middle-dot` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `docx-role-first-middle-dot` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `docx-role-first-middle-dot` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-role-first-middle-dot` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-role-first-middle-dot` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `docx-role-first-middle-dot` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `docx-role-first-middle-dot` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `docx-role-first-middle-dot-no-blanks` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `docx-role-first-middle-dot-no-blanks` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `docx-company-first-middle-dot` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `docx-company-first-middle-dot` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `docx-company-first-middle-dot` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-company-first-middle-dot` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-company-first-middle-dot` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `docx-company-first-middle-dot` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `docx-company-first-middle-dot` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `docx-dotted-tools-paragraph` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `docx-dotted-tools-paragraph` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `docx-dotted-tools-paragraph` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-dotted-tools-paragraph` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-dotted-tools-paragraph` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `docx-dotted-tools-paragraph` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `docx-dotted-tools-paragraph` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
 
 ## 8. Pin P7 (unknown heading) and pin P5 (English non-difference)
 

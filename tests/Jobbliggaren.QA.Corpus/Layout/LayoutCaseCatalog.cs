@@ -978,7 +978,77 @@ public static class LayoutCaseCatalog
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "docx-role-first-with-blanks",
             ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2574: a middle dot between the two names of a header line, which is what the product's own
+        // export writes, and the same dot where it glues two items of a list.
+        new("pdf-single-column-middle-dot",
+            "single-column chronological with a middle dot between role and employer",
+            "(b) single-column chronological — #2574: the header separator the product's own export writes",
+            "pdf", "cv.pdf", Pdf, QuestPdfCvRenderer.SingleColumnMiddleDot, CvModel.Swedish,
+            p =>
+            {
+                p.RequireNoVerticalGutter(15);
+                p.RequireUniformLineSpacing(tolerancePoints: 2);
+                foreach (var line in DottedHeaders(CvModel.Swedish, companyFirst: false))
+                    p.RequireLine(line);
+            },
+            "one column with uniform leading; every header line holds a middle dot between its two names",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "pdf-single-column-sv",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        MiddleDotWordCase("docx-role-first-middle-dot", "role-first header lines", OpenXmlCvRenderer.RoleFirstMiddleDotWithBlanks,
+            "docx-role-first-with-blanks", companyFirst: false, blanks: true),
+        MiddleDotWordCase("docx-role-first-middle-dot-no-blanks", "role-first header lines and no blank paragraphs",
+            OpenXmlCvRenderer.RoleFirstMiddleDotNoBlanks, "docx-role-first-no-blanks", companyFirst: false, blanks: false),
+        MiddleDotWordCase("docx-company-first-middle-dot", "company-first header lines", OpenXmlCvRenderer.CompanyFirstMiddleDotWithBlanks,
+            "docx-company-first-header", companyFirst: true, blanks: true),
+
+        new("docx-dotted-tools-paragraph",
+            "each employment's text is two tools glued by a middle dot, set off by a blank paragraph",
+            "(c) table-based Word template — #2574: a dotted line that is no header",
+            "docx", "cv.docx", Docx, OpenXmlCvRenderer.RoleFirstWithBlanksAndDescriptionParagraph,
+            CvModel.SwedishWithDottedToolLines,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                p.Require(HasBlankParagraphForm(xml), "expected Word's blank-paragraph form");
+                foreach (var e in CvModel.SwedishWithDottedToolLines.Employments)
+                {
+                    p.Require(e.Bullet.Contains(" · ", StringComparison.Ordinal), "expected two tools with a middle dot");
+                    p.Require(xml.Contains($"<w:t>{e.Bullet}</w:t>", StringComparison.Ordinal),
+                        "expected the two tools in a paragraph of their own");
+                }
+            },
+            "each employment's text is a paragraph of two tools with a middle dot between them, below a blank paragraph",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: "docx-description-paragraph-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
     ];
+
+    private static IEnumerable<string> DottedHeaders(CvModel m, bool companyFirst) =>
+        m.Employments.Select(e => (Name: e.Role, e.Marker))
+            .Concat(m.Educations.Select(e => (Name: e.Degree, e.Marker)))
+            .Select(e => companyFirst ? $"{e.Marker} · {e.Name}" : $"{e.Name} · {e.Marker}");
+
+    private static LayoutCase MiddleDotWordCase(
+        string id, string written, Func<CvModel, byte[]> render, string stepFrom, bool companyFirst, bool blanks) =>
+        new(id,
+            $"{written}, with a middle dot between the two names",
+            "(c) table-based Word template — #2574: the header separator the product's own export writes",
+            "docx", "cv.docx", Docx, render, CvModel.Swedish,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                p.Require(HasBlankParagraphForm(xml) == blanks, "the blank paragraphs differ from the arm this one steps from");
+                foreach (var line in DottedHeaders(CvModel.Swedish, companyFirst))
+                    p.Require(xml.Contains($"<w:t>{line}</w:t>", StringComparison.Ordinal), "expected every header line with a middle dot");
+            },
+            $"every header line holds a middle dot between its two names, "
+            + (blanks ? "with Word's blank paragraphs between the entries" : "and no blank paragraph stands anywhere"),
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: stepFrom,
+            ProjectHeadingRendered: UnknownProjectHeading);
 
     private static void RequireEducationDetails(ByteProofContext p)
     {

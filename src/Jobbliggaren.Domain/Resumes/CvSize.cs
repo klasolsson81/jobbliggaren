@@ -36,6 +36,9 @@ public readonly record struct CvSize(int Characters, int Lines)
             .With(person.FullName).With(person.Email).With(person.Phone).With(person.Location)
             .With(content.Summary).With(content.Preamble);
 
+        foreach (var link in person.Links)
+            size = size.With(link);
+
         foreach (var experience in content.Experiences)
             size = size.With(experience.Company).With(experience.Role)
                 .With(experience.Description).With(experience.RawPeriod);

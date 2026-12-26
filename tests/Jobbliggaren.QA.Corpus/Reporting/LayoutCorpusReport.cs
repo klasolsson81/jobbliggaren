@@ -193,7 +193,8 @@ public static class LayoutCorpusReport
         L();
         L("Every entry block the MODEL authors — each employment, education and experience block that");
         L("names no employer — traced in the PROMOTED CV by the text it was authored with: an employer or");
-        L("institution by its marker, a block with no employer by its role. Read off the model, the");
+        L("institution by its marker, a block with no employer by its role, an education's detail line and a");
+        L("profile link by itself. Read off the model, the");
         L("extracted text and the promoted CV only, never off the parse or anything that routes it, so a");
         L("block set aside under a heading the document did not write, or split across entries, cannot");
         L("read as kept. A row that did not promote is `—` in every count, never `0`.");

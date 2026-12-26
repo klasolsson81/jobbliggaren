@@ -435,7 +435,7 @@ public class CvDocumentModelCompletenessTests
             skills: ["C#", "SQL"],
             languages: ["Svenska", "Engelska"]);
 
-        var model = CvDocumentModel.From(parsed);
+        var model = CvDocumentModel.From(parsed, []);
 
         model.Skills.ShouldBe(["C#", "SQL"]);
         model.SkillGroups.ShouldBeEmpty();

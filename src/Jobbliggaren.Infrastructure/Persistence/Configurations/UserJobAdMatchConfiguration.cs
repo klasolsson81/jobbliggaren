@@ -112,12 +112,10 @@ public sealed class UserJobAdMatchConfiguration : IEntityTypeConfiguration<UserJ
         builder.Property(m => m.CreatedAt).IsRequired();
         builder.Property(m => m.SentAt);
 
-        // #1665 — which of the two mails sent the row. NOT NULL DEFAULT false: a row written before the column existed was
-        // not sent by the report, or is Strong, a grade only the report sends. No index: read beside sent_at for one user.
-        builder.Property(m => m.SentInReport)
-            .HasColumnName("sent_in_report")
-            .HasDefaultValue(false)
-            .IsRequired();
+        // #1665 — when a report listed the row. Null for a row written before the column existed: no report listed it, or it
+        // is Strong, a grade only the report sends. No index: a residual predicate over the rows of the last 14 days.
+        builder.Property(m => m.ReportedAt)
+            .HasColumnName("reported_at");
 
         // #2130 (ADR 0168) — the notification bell's own per-row read state. NOT NULL DEFAULT false, so a
         // row written before the column existed reads as unread, which is today's meaning (a pre-existing

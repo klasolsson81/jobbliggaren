@@ -107,10 +107,11 @@ public sealed partial class TopMatchMailDispatcher(
             .ToList();
 
         var recipientIds = recipients.Select(rows => rows[0].Match.UserId).ToList();
+        // This mail's own sends. A match the report sent has the two times equal.
         var lastMailAt = await db.UserJobAdMatches
             .Where(match => match.Grade == NotifiableMatchGrade.Top
                             && match.SentAt != null
-                            && !match.SentInReport
+                            && (match.ReportedAt == null || match.ReportedAt != match.SentAt)
                             && recipientIds.Contains(match.UserId))
             .GroupBy(match => match.UserId)
             .Select(sent => new { UserId = sent.Key, Last = sent.Max(match => match.SentAt) })

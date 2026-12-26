@@ -1083,15 +1083,13 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(false)
                         .HasColumnName("read_in_notification_feed");
 
+                    b.Property<DateTimeOffset?>("ReportedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reported_at");
+
                     b.Property<DateTimeOffset?>("SentAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("sent_at");
-
-                    b.Property<bool>("SentInReport")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(false)
-                        .HasColumnName("sent_in_report");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")

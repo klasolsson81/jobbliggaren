@@ -22,8 +22,8 @@ namespace Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 
 /// <summary>
 /// #1665 (ADR 0211) — the Top matches in the report, on real Postgres, with the Toppmatch mail sent by its own dispatcher.
-/// The report lists what that mail has sent, claims what no mail has named and that mail will not take, and no row is
-/// mailed by both, whichever of the two comes first.
+/// The report lists what that mail has sent, once, claims what no mail has named and that mail will not take, and no row
+/// is sent by both, whichever of the two comes first.
 /// </summary>
 [Collection("Worker")]
 public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsyncLifetime
@@ -57,13 +57,12 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         matches.Top!.Count.ShouldBe(new PeriodicReportCount(3, 3), "the one left to the Toppmatch mail is only counted");
         matches.Others.ShouldBeNull();
         var after = await RowsAsync(userId);
-        after["Mejlad direkt"].ShouldBe(before["Mejlad direkt"], "a repetition changes nothing");
+        after["Mejlad direkt"].ShouldBe(before["Mejlad direkt"] with { ReportedAt = Now }, "the send keeps its own time");
         after["Efter mejlet"].ShouldBe(before["Efter mejlet"], "it is younger than 24 hours, so it is the Toppmatch mail's");
-        after["För gammal för direktmejl"].ShouldBe(new Row(NotificationStatus.Sent, Now, SentInReport: true));
+        after["För gammal för direktmejl"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: Now));
 
         await DispatchAsync(Now.AddMinutes(5));
         var nextWeek = PeriodicReportRig.MondayNightAfter(Now);
-        await MatchAsync(userId, "Bra igen", NotifiableMatchGrade.Good, nextWeek.AddHours(-1));
         (await PeriodicReportRig.RunAsync(fixture, sender, nextWeek, Ct)).ShouldBe(1);
         Titles(PeriodicReportRig.ReportsTo(sender, email)[^1].Matches.ShouldNotBeNull().Top).ShouldBe(["Efter mejlet"]);
     }
@@ -90,14 +89,73 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
             after[title].ShouldBe(before[title]);
     }
 
-    [Fact]
-    public async Task WithNothingNew_AMailedTopMatchCausesNoReport()
+    // Klas 2026-12-26: the report comes although it holds only what has been mailed right away. Once, and never on what was
+    // mailed before the choice was made.
+    [Theory]
+    [InlineData(-4, 0)]
+    [InlineData(-6, 1)]
+    public async Task WithNothingButAMailedTopMatch_ThereIsOneReport_IfItWasMailedAfterTheChoice(int chosenAtHour, int reports)
     {
-        var (userId, _) = await SeekerAsync();
-        await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-5));
-        await DispatchAsync(Now.AddHours(-4));
+        var (userId, email) = await SeekerAsync(topInTheReport: false, cadence: DigestCadence.Daily);
+        await ChangeAsync(userId, Now.AddHours(chosenAtHour),
+            (seeker, clock) => seeker.UpdateTopMatchReportMail(enabled: true, clock));
+        await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-6));
+        await DispatchAsync(Now.AddHours(-5));
+        var sender = Substitute.For<IEmailSender>();
 
-        (await PeriodicReportRig.RunAsync(fixture, Substitute.For<IEmailSender>(), Now, Ct)).ShouldBe(0);
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(reports);
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddMinutes(10), Ct)).ShouldBe(0);
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddDays(1), Ct)).ShouldBe(0);
+
+        PeriodicReportRig.ReportsTo(sender, email).Count.ShouldBe(reports);
+        (await RowsAsync(userId))["Mejlad direkt"].ShouldBe(
+            new Row(NotificationStatus.Sent, Now.AddHours(-5), reports == 1 ? Now : null));
+    }
+
+    // The report has read its rows when the Toppmatch mail sends one more, at a time no later than the report's own.
+    [Fact]
+    public async Task ATopMatchMailedWhileTheReportIsHandedOver_IsInTheNextReport()
+    {
+        var (userId, email) = await SeekerAsync(cadence: DigestCadence.Daily);
+        await MatchAsync(userId, "För gammal för direktmejl", NotifiableMatchGrade.Top, Now.AddDays(-2));
+        var sender = Substitute.For<IEmailSender>();
+        var handedOver = 0;
+        sender.SendPeriodicReportEmailAsync(email, Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(async Task (_) =>
+            {
+                if (++handedOver > 1)
+                    return;
+                await MatchAsync(userId, "Under överlämningen", NotifiableMatchGrade.Top, Now.AddMinutes(-1));
+                await DispatchAsync(Now);
+            });
+
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddDays(1), Ct)).ShouldBe(1);
+
+        PeriodicReportRig.ReportsTo(sender, email).Select(mail => Titles(mail.Matches!.Top).Single())
+            .ShouldBe(["För gammal för direktmejl", "Under överlämningen"]);
+    }
+
+    // The recipient withdraws the matching consent when the rows are read and not yet claimed, and their matches are deleted
+    // with it. The claim fails whole, and the next run mails what is left.
+    [Fact]
+    public async Task WhenTheMatchesAreWithdrawnBeforeTheClaim_NothingIsSent_AndTheNextReportHasNoMatches()
+    {
+        var (userId, email) = await SeekerAsync(cadence: DigestCadence.Daily);
+        await MatchAsync(userId, "Mejlad direkt", NotifiableMatchGrade.Top, Now.AddHours(-6));
+        await DispatchAsync(Now.AddHours(-5));
+        await FollowedAdAsync(userId, "Följd");
+        var sender = Substitute.For<IEmailSender>();
+
+        await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct, real => new BeforeTheProfile(real, async () =>
+        {
+            await ChangeAsync(userId, Now, (seeker, clock) => seeker.UpdateNotificationConsent(enabled: false, clock));
+            await SaveAsync(db => db.UserJobAdMatches.Where(match => match.UserId == userId).ExecuteDeleteAsync(Ct));
+        }));
+        await PeriodicReportRig.RunAsync(fixture, sender, Now.AddMinutes(1), Ct);
+
+        PeriodicReportRig.ReportsTo(sender, email).ShouldAllBe(mail => mail.Matches == null);
+        (await RowsAsync(userId)).ShouldBeEmpty();
     }
 
     // Klas 2026-12-26: the report without the mails sent right away.
@@ -126,7 +184,8 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         var (userId, email) = await SeekerAsync();
         await MatchAsync(userId, "För gammal för direktmejl", NotifiableMatchGrade.Top, Now.AddDays(-2));
         var sender = Substitute.For<IEmailSender>();
-        (await PeriodicReportRig.RunAsync(fixture, sender, Now, Ct)).ShouldBe(1);
+        // Finer than Postgres keeps: the two times of the report's own send are still equal when they are read back.
+        (await PeriodicReportRig.RunAsync(fixture, sender, Now.AddTicks(1_234_567), Ct)).ShouldBe(1);
         await MatchAsync(userId, "Bra", NotifiableMatchGrade.Good, Now.AddMinutes(1));
         await MatchAsync(userId, "Ny topp", NotifiableMatchGrade.Top, Now.AddMinutes(1));
 
@@ -135,7 +194,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
 
         PeriodicReportRig.ReportsTo(sender, email).Count.ShouldBe(1);
         var rows = await RowsAsync(userId);
-        rows["Ny topp"].ShouldBe(new Row(NotificationStatus.Sent, Now.AddMinutes(2), SentInReport: false));
+        rows["Ny topp"].ShouldBe(new Row(NotificationStatus.Sent, Now.AddMinutes(2), ReportedAt: null));
         rows["Bra"].Status.ShouldBe(NotificationStatus.Pending);
     }
 
@@ -166,7 +225,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         Titles(PeriodicReportRig.ReportsTo(reports, secondEmail).ShouldHaveSingleItem().Matches!.Top).ShouldBe(["Den andras"]);
         await toppmatchMails.DidNotReceive().SendMatchNotificationEmailAsync(
             secondEmail, Arg.Any<MatchNotificationEmail>(), Arg.Any<CancellationToken>());
-        (await RowsAsync(second))["Den andras"].ShouldBe(new Row(NotificationStatus.Sent, Now, SentInReport: true));
+        (await RowsAsync(second))["Den andras"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: Now));
     }
 
     // The report has read the row when its recipient turns the Toppmatch mail on and the dispatcher takes it. The report's
@@ -187,7 +246,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         }))).ShouldBe(0);
 
         PeriodicReportRig.ReportsTo(reports, email).ShouldBeEmpty();
-        (await RowsAsync(userId))["Topp"].ShouldBe(new Row(NotificationStatus.Sent, Now, SentInReport: false));
+        (await RowsAsync(userId))["Topp"].ShouldBe(new Row(NotificationStatus.Sent, Now, ReportedAt: null));
 
         (await PeriodicReportRig.RunAsync(fixture, reports, Now.AddMinutes(1), Ct)).ShouldBe(1);
         var mail = PeriodicReportRig.ReportsTo(reports, email).ShouldHaveSingleItem();
@@ -196,7 +255,7 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
         (await RowsAsync(userId))["Topp"].SentAt.ShouldBe(Now);
     }
 
-    private sealed record Row(NotificationStatus Status, DateTimeOffset? SentAt, bool SentInReport);
+    private sealed record Row(NotificationStatus Status, DateTimeOffset? SentAt, DateTimeOffset? ReportedAt);
 
     private static IEnumerable<string> Titles(MatchReportList? list) =>
         list.ShouldNotBeNull().Items.Select(item => item.JobTitle);
@@ -299,8 +358,8 @@ public sealed class TopMatchesInTheReportTests(WorkerTestFixture fixture) : IAsy
                 from match in db.UserJobAdMatches.AsNoTracking()
                 join ad in db.JobAds on match.JobAdId equals ad.Id
                 where match.UserId == userId
-                select new { ad.Title, match.NotificationStatus, match.SentAt, match.SentInReport })
-            .ToDictionaryAsync(row => row.Title, row => new Row(row.NotificationStatus, row.SentAt, row.SentInReport), Ct);
+                select new { ad.Title, match.NotificationStatus, match.SentAt, match.ReportedAt })
+            .ToDictionaryAsync(row => row.Title, row => new Row(row.NotificationStatus, row.SentAt, row.ReportedAt), Ct);
     }
 
     private async Task SaveAsync(Func<AppDbContext, Task> change)

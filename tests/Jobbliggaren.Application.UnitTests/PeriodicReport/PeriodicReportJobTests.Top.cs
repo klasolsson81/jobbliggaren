@@ -14,8 +14,8 @@ namespace Jobbliggaren.Application.UnitTests.PeriodicReport;
 
 /// <summary>
 /// #1665: the Top matches in the report, for whoever has chosen them. One list holds two kinds. Those the Toppmatch mail
-/// has already sent are read, never claimed, and cause no report. Those no mail has named are claimed by the report once
-/// the Toppmatch mail can no longer take them, and may cause one alone.
+/// has already sent are listed once, and cause a report when they were mailed after the choice was made. Those no mail has
+/// named are claimed by the report once the Toppmatch mail can no longer take them. Either may cause a report alone.
 /// </summary>
 public partial class PeriodicReportJobTests
 {
@@ -47,12 +47,24 @@ public partial class PeriodicReportJobTests
             seeker.UpdateTopMatchReportMail(enabled: true, _clock);
     }
 
+    private static readonly TimeSpan LateChoice = TimeSpan.FromHours(3);
+
+    /// <summary>A user whose Toppmatch mails went for a long time before they chose Top matches in the report.</summary>
+    private async Task<Guid> SeekerWithALateTopChoiceAsync(
+        DigestCadence? cadence = null, bool good = false, bool follow = false)
+    {
+        var userId = await SeekerAsync(cadence, good: good, follow: follow);
+        await ChangeSeekerAsync(userId, seeker =>
+            seeker.UpdateTopMatchReportMail(enabled: true, new MutableClock(_clock.UtcNow - LateChoice)));
+        return userId;
+    }
+
     private Task<UserJobAdMatch> StoredAsync(UserJobAdMatch row) =>
         _db.UserJobAdMatches.AsNoTracking().SingleAsync(match => match.Id == row.Id, Ct);
 
     // Mailed half an hour ago: a Toppmatch mail is no report, so it holds none back.
     [Fact]
-    public async Task RunAsync_ATopMatchThatHasBeenMailed_IsListed_NotCounted_AndItsRowIsUntouched()
+    public async Task RunAsync_ATopMatchThatHasBeenMailed_IsListed_NotCounted_AndItsRowSaysWhen()
     {
         var userId = await SeekerAsync(good: true, top: true);
         var top = await MailedTopAsync(userId, await AdAsync("Topp", "Alfa AB"), TimeSpan.FromMinutes(30));
@@ -70,7 +82,7 @@ public partial class PeriodicReportJobTests
         var after = await StoredAsync(top);
         after.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         after.SentAt.ShouldBe(before.SentAt);
-        after.SentInReport.ShouldBeFalse();
+        after.ReportedAt.ShouldBe(_clock.UtcNow);
     }
 
     // Neither mailed nor free to mail: a claim whose send did not complete is never mailed again, and Withheld never was.
@@ -107,11 +119,11 @@ public partial class PeriodicReportJobTests
     public async Task RunAsync_TopThatMayOnlyBeCounted_IsInTheListsNumber_AndNeverNamedClaimedOrCountedTwice()
     {
         var userId = await SeekerAsync(top: true);
-        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(3));
         var waiting = await WaitingTopAsync(userId, await AdAsync("Väntar"), TimeSpan.FromHours(1));
 
-        (await RunAsync()).ShouldBe(0, "neither the repetition nor the number causes a report");
+        (await RunAsync()).ShouldBe(0, "the number causes no report");
 
+        await MailedTopAsync(userId, await AdAsync("Mejlad"), TimeSpan.FromHours(3));
         await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good, TimeSpan.FromHours(2));
         await MatchAsync(userId, await AdAsync("Stark"));
         (await RunAsync()).ShouldBe(1);
@@ -201,13 +213,13 @@ public partial class PeriodicReportJobTests
         matches.Top!.Count.Total.ShouldBe(3);
         matches.Total.ShouldBe(3);
         matches.Others.ShouldBeNull();
-        (await StoredAsync(mailed)).SentInReport.ShouldBeFalse();
+        (await StoredAsync(mailed)).SentAt.ShouldBe(_clock.UtcNow - TimeSpan.FromHours(5));
         foreach (var row in new[] { older, newer })
         {
             var stored = await StoredAsync(row);
             stored.NotificationStatus.ShouldBe(NotificationStatus.Sent);
             stored.SentAt.ShouldBe(_clock.UtcNow);
-            stored.SentInReport.ShouldBeTrue();
+            stored.ReportedAt.ShouldBe(stored.SentAt);
         }
     }
 
@@ -361,23 +373,170 @@ public partial class PeriodicReportJobTests
         Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Efter"]);
     }
 
-    [Fact]
-    public async Task RunAsync_NothingButMailedTop_SendsNothing()
+    // ---------- a mailed Top match may cause a report, once (Klas and security-auditor 2026-12-26) ----------
+
+    // Condition 1, 3 and 6: a report of its own, then none the same night and none in the next period.
+    [Theory]
+    [InlineData(DigestCadence.Daily, 1)]
+    [InlineData(DigestCadence.Weekly, 7)]
+    public async Task RunAsync_NothingButMailedTop_IsAReport_AndNeverAnotherOne(DigestCadence cadence, int days)
     {
-        var userId = await SeekerAsync(follow: true, good: true, top: true);
+        var userId = await SeekerAsync(cadence, top: true);
+        var top = await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(2));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Topp"]);
+        var stored = await StoredAsync(top);
+        stored.ReportedAt.ShouldBe(MondayNight);
+        stored.SentAt.ShouldBe(MondayNight - TimeSpan.FromHours(2));
+
+        // The report was tonight's: what comes later the same night waits.
+        _clock.UtcNow += TimeSpan.FromMinutes(10);
+        var late = await MatchAsync(userId, await AdAsync("Sent"));
+        (await RunAsync()).ShouldBe(0);
+        (await StatusAsync(late)).ShouldBe(NotificationStatus.Pending);
+
+        _clock.UtcNow = MondayNight.AddDays(days);
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent[^1].Mail.Matches).ShouldBe(["Sent"]);
+        _clock.UtcNow = MondayNight.AddDays(2 * days);
+        (await RunAsync()).ShouldBe(0);
+    }
+
+    // Condition 1: the switch itself starts no send of old rows, and the bound is strict.
+    [Theory]
+    [InlineData(-1, 0)]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    public async Task RunAsync_ATopMatchMailedAroundTheChoice_CausesAReportOnlyWhenItWentAfter(int seconds, int reports)
+    {
+        var userId = await SeekerWithALateTopChoiceAsync();
+        var top = await MailedTopAsync(userId, await AdAsync("Topp"), LateChoice - TimeSpan.FromSeconds(seconds));
+
+        (await RunAsync()).ShouldBe(reports);
+
+        (await StoredAsync(top)).ReportedAt.ShouldBe(reports == 1 ? MondayNight : null);
+    }
+
+    // Condition 2 and 8: every row from before the column has none of the new stamp. They cause nothing, and a report that
+    // something else causes lists only those mailed in its period.
+    [Fact]
+    public async Task RunAsync_RowsMailedBeforeTheChoice_AreNoBacklog()
+    {
+        var userId = await SeekerWithALateTopChoiceAsync(good: true);
+        for (var day = 1; day <= 13; day++)
+            await MailedTopAsync(userId, await AdAsync($"{day} dagar"), TimeSpan.FromDays(day) - TimeSpan.FromHours(1));
+
+        (await RunAsync()).ShouldBe(0);
+
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches.ShouldNotBeNull().Top)
+            .ShouldBe(Enumerable.Range(1, 7).Select(day => $"{day} dagar"));
+
+        _clock.UtcNow = MondayNight.AddDays(7);
+        (await RunAsync()).ShouldBe(0);
+        await MatchAsync(userId, await AdAsync("Bra igen"), NotifiableMatchGrade.Good);
+        (await RunAsync()).ShouldBe(1);
+        _sent[^1].Mail.Matches.ShouldNotBeNull().Top.ShouldBeNull("each was listed once, or too old when the choice was made");
+    }
+
+    // Condition 3: the Toppmatch mail goes while the report is handed over, so its time is before the report's and the row
+    // was not in it.
+    [Fact]
+    public async Task RunAsync_ATopMatchMailedDuringTheHandOver_IsInTheNextReport()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, top: true);
+        await MailedTopAsync(userId, await AdAsync("Första"), TimeSpan.FromHours(2));
+        var during = await AdAsync("Under överlämningen");
+        _sender.When(sender => sender.SendPeriodicReportEmailAsync(
+                Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>()))
+            .Do(_ =>
+            {
+                if (_sent.Count > 1)
+                    return;
+                MailedTopAsync(userId, during, TimeSpan.Zero).GetAwaiter().GetResult();
+                _clock.UtcNow += TimeSpan.FromSeconds(5);
+            });
+        await MatchAsync(userId, await AdAsync("Stark"));
+
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(["Första", "Stark"]);
+
+        _clock.UtcNow = MondayNight.AddDays(1);
+        (await RunAsync()).ShouldBe(1);
+        Titles(_sent[^1].Mail.Matches).ShouldBe(["Under överlämningen"]);
+    }
+
+    // Condition 4: claimed before the hand-over, so a report that failed is not tried again with the same rows.
+    [Fact]
+    public async Task RunAsync_TheSendFails_TheMailedTopIsNeverListedAgain()
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, top: true);
+        var top = await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(2));
+        DateTimeOffset? atTheHandOver = null;
+        _sender.SendPeriodicReportEmailAsync(Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>())
+            .Returns(async _ =>
+            {
+                atTheHandOver = (await StoredAsync(top)).ReportedAt;
+                throw new InvalidOperationException("the provider is down");
+            });
+
+        (await RunAsync()).ShouldBe(0);
+
+        atTheHandOver.ShouldBe(MondayNight);
+        (await StoredAsync(top)).SentAt.ShouldBe(MondayNight - TimeSpan.FromHours(2));
+        _sender.ClearReceivedCalls();
+        foreach (var later in new[] { TimeSpan.FromMinutes(1), TimeSpan.FromDays(1) })
+        {
+            _clock.UtcNow = MondayNight + later;
+            (await RunAsync()).ShouldBe(0);
+        }
+
+        await _sender.DidNotReceive().SendPeriodicReportEmailAsync(
+            Arg.Any<string>(), Arg.Any<PeriodicReportEmail>(), Arg.Any<CancellationToken>());
+    }
+
+    // Condition 7: read again after the claim. Off, nothing goes. Made anew, the match was mailed before the choice that now
+    // stands, so it causes no report either.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_NothingButMailedTop_AndTheChoiceChangesAfterTheClaim_SendsNothing(bool turnedOnAgain)
+    {
+        var userId = await SeekerAsync(DigestCadence.Daily, top: true);
         await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(1));
+        AfterTheClaimOf(userId, seeker => ChangeTheTopChoice(seeker, turnedOnAgain));
 
         (await RunAsync()).ShouldBe(0);
 
         _sent.ShouldBeEmpty();
     }
 
-    // The news goes between the claim and the hand-over, and the Top match that is left carries no mail on its own.
-    [Fact]
-    public async Task RunAsync_TheOnlyNewSectionClosesAfterTheClaim_MailedTopIsNotSentAlone()
+    // Mailed before the period, and after a choice that no longer stands: neither ground is left.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RunAsync_TheChoiceIsMadeAnewAfterTheClaim_AnOlderMailedTopIsJudgedByTheNewOne(bool madeAnew)
     {
         var userId = await SeekerAsync(good: true, top: true);
-        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(1));
+        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromDays(10));
+        await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
+        if (madeAnew)
+            AfterTheClaimOf(userId, seeker => ChangeTheTopChoice(seeker, turnedOnAgain: true));
+
+        (await RunAsync()).ShouldBe(1);
+
+        Titles(_sent.ShouldHaveSingleItem().Mail.Matches).ShouldBe(madeAnew ? ["Bra"] : ["Topp", "Bra"]);
+    }
+
+    // The news goes between the claim and the hand-over, and a match mailed before the choice carries no mail on its own.
+    [Fact]
+    public async Task RunAsync_TheOnlyNewSectionClosesAfterTheClaim_TopMailedBeforeTheChoiceIsNotSentAlone()
+    {
+        var userId = await SeekerWithALateTopChoiceAsync(good: true);
+        await MailedTopAsync(userId, await AdAsync("Topp"), TimeSpan.FromHours(5));
         await MatchAsync(userId, await AdAsync("Bra"), NotifiableMatchGrade.Good);
         AfterTheClaimOf(userId, seeker => ChangeTheChoice(seeker, turnedOnAgain: false));
 
@@ -391,9 +550,9 @@ public partial class PeriodicReportJobTests
     [Fact]
     public async Task RunAsync_AReportWithoutANewMatch_ListsTheMailedTopToo_AndEachAdOnce()
     {
-        var userId = await SeekerAsync(follow: true, top: true);
+        var userId = await SeekerWithALateTopChoiceAsync(follow: true);
         var shared = await AdAsync("Topp");
-        await MailedTopAsync(userId, shared, TimeSpan.FromHours(1));
+        var top = await MailedTopAsync(userId, shared, TimeSpan.FromHours(5));
         var watch = await WatchAsync(userId);
         await HitAsync(userId, shared, watch);
         await HitAsync(userId, await AdAsync("Följd"), watch);
@@ -406,6 +565,7 @@ public partial class PeriodicReportJobTests
         mail.Matches!.Top!.Count.ShouldBe(new PeriodicReportCount(2, 2), "the waiting one is only counted");
         mail.Matches.Others.ShouldBeNull();
         Titles(mail.FollowedCompanies).ShouldBe(["Följd"]);
+        (await StoredAsync(top)).ReportedAt.ShouldBe(_clock.UtcNow);
     }
 
     [Theory]
@@ -449,12 +609,13 @@ public partial class PeriodicReportJobTests
         matches.Others.ShouldBeNull();
     }
 
+    // What was mailed before the choice was made. The first report has no earlier one to count from.
     [Theory]
     [InlineData(DigestCadence.Weekly, 7)]
     [InlineData(DigestCadence.Daily, 1)]
-    public async Task RunAsync_TheFirstReport_ListsTopMailedOnePeriodBack(DigestCadence cadence, int days)
+    public async Task RunAsync_TheFirstReport_ListsTopMailedBeforeTheChoiceOnePeriodBack(DigestCadence cadence, int days)
     {
-        var userId = await SeekerAsync(cadence, good: true, top: true);
+        var userId = await SeekerWithALateTopChoiceAsync(cadence, good: true);
         await MatchAsync(userId, await AdAsync(), NotifiableMatchGrade.Good);
         await MailedTopAsync(userId, await AdAsync("I perioden"), TimeSpan.FromDays(days) - TimeSpan.FromMinutes(1));
         await MailedTopAsync(userId, await AdAsync("Före den"), TimeSpan.FromDays(days) + TimeSpan.FromMinutes(1));
@@ -503,5 +664,8 @@ public partial class PeriodicReportJobTests
         Titles(matches.Top).ShouldBe(Enumerable.Range(0, PeriodicReportEmail.MaxItemsPerList).Select(i => $"Topp {i}"));
         matches.Top!.Count.ShouldBe(new PeriodicReportCount(12, 12));
         matches.Others.ShouldBeNull();
+        (await _db.UserJobAdMatches.AsNoTracking()
+                .CountAsync(match => match.UserId == userId && match.Grade == NotifiableMatchGrade.Top && match.ReportedAt == null, Ct))
+            .ShouldBe(0, "the two in the number are not in a later report either");
     }
 }

@@ -181,6 +181,36 @@ public class TopMatchMailDispatcherTests
         (await ReloadAsync(reported)).SentAt.ShouldBe(Now.AddMinutes(-1));
     }
 
+    // With a gap between two mails, unlike the rule in use: only this mail's own sends count, also one the report has listed.
+    [Theory]
+    [InlineData(false, 0)]
+    [InlineData(true, 1)]
+    public async Task DispatchAsync_WithAGapBetweenMails_CountsWhatThisMailSentAndNotWhatTheReportSent(
+        bool sentByTheReport, int mails)
+    {
+        var seeker = await SeedConsentingSeekerAsync();
+        var sent = await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-10));
+        sent.MarkQueued();
+        var sentAt = new FakeDateTimeProvider(Now.AddMinutes(-9));
+        if (sentByTheReport)
+        {
+            sent.MarkSentInReport(sentAt).IsSuccess.ShouldBeTrue();
+        }
+        else
+        {
+            sent.MarkSent(sentAt).IsSuccess.ShouldBeTrue();
+            sent.MarkListedInReport(new FakeDateTimeProvider(Now.AddMinutes(-2))).IsSuccess.ShouldBeTrue();
+        }
+
+        await _db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        await SeedFreshTopMatchAsync(seeker.UserId, Now.AddMinutes(-5));
+
+        (await Dispatcher(null).DispatchAsync(
+            new MailPacingRule(TimeSpan.FromHours(1), 20), TestContext.Current.CancellationToken)).ShouldBe(mails);
+
+        Sends.Count.ShouldBe(mails);
+    }
+
     [Fact]
     public async Task DispatchAsync_RowForAnAdArchivedSinceTheMatch_IsNotMailed()
     {

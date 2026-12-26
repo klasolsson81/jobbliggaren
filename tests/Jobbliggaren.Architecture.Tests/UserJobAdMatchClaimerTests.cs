@@ -34,11 +34,11 @@ public sealed class UserJobAdMatchClaimerTests
 
         claimers.ShouldContain($"{typeof(TopMatchMailDispatcher).FullName}.SendToRecipientAsync",
             "the sweep must see the claimer it guards");
-        claimers.ShouldContain($"{MatchRows}.MarkQueued",
+        claimers.ShouldContain($"{MatchRows}.Claim",
             "the sweep must see the claimer it guards");
         claimers.ShouldBe(
             [
-                $"{MatchRows}.MarkQueued",
+                $"{MatchRows}.Claim",
                 $"{typeof(TopMatchMailDispatcher).FullName}.SendToRecipientAsync",
             ],
             ignoreOrder: true,
@@ -75,12 +75,14 @@ public sealed class UserJobAdMatchClaimerTests
     [Fact]
     public void TheReportsRows_AreClaimedOnlyThroughTheLockedWorkerRun()
     {
-        const string Sections = "Jobbliggaren.Application.PeriodicReport.PeriodicReportJob/Sections.MarkQueued";
+        const string Sections = "Jobbliggaren.Application.PeriodicReport.PeriodicReportJob/Sections.Claim";
         ReferencesTo(typeof(FollowedCompanyAdHit), nameof(FollowedCompanyAdHit.MarkQueued))
             .ShouldBe([$"{FollowedRows}.MarkQueued"]);
         ReferencesTo(typeof(CompanyWatchCriterionAdHit), nameof(CompanyWatchCriterionAdHit.MarkQueued))
             .ShouldBe([$"{CriterionRows}.MarkQueued"]);
-        ReferencesTo(MatchRows, "MarkQueued").ShouldBe([Sections]);
+        ReferencesTo(typeof(UserJobAdMatch), nameof(UserJobAdMatch.MarkListedInReport)).ShouldBe([$"{MatchRows}.Claim"],
+            "a match the Toppmatch mail sent is claimed for the report's list with the report's other rows (#1665)");
+        ReferencesTo(MatchRows, "Claim").ShouldBe([Sections]);
         ReferencesTo(FollowedRows, "MarkQueued").ShouldBe([Sections]);
         ReferencesTo(CriterionRows, "MarkQueued").ShouldBe([Sections]);
         ReferencesTo(typeof(PeriodicReportJob), nameof(PeriodicReportJob.RunAsync))

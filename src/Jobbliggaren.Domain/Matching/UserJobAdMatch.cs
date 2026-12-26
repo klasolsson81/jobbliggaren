@@ -50,12 +50,12 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
     public DateTimeOffset? SentAt { get; private set; }
 
     /// <summary>
-    /// #1665 — <c>true</c> when the mail that sent this match was the periodic report. Two mails send Top matches, the
-    /// report and the Toppmatch mail, and each must know its own sends: the report to keep its period and never to list a
-    /// match as one the Toppmatch mail sent. Rows the report sent before the column existed read <c>false</c>. They are all
-    /// Strong, a grade only the report sends.
+    /// #1665 — when the periodic report listed this match, which it does once. Two mails send Top matches, the report and
+    /// the Toppmatch mail. On a match the report sent itself this equals <see cref="SentAt"/>; on one the Toppmatch mail had
+    /// sent it is later, when the report claimed it for its list. Rows the report sent before the column existed are null.
+    /// They are all Strong, a grade only the report sends.
     /// </summary>
-    public bool SentInReport { get; private set; }
+    public DateTimeOffset? ReportedAt { get; private set; }
 
     /// <summary>
     /// #2130 (ADR 0168) — the notification bell's own per-row read state: <c>true</c> once the user opened
@@ -188,8 +188,23 @@ public sealed class UserJobAdMatch : AggregateRoot<UserJobAdMatchId>
     {
         var sent = MarkSent(clock);
         if (sent.IsSuccess)
-            SentInReport = true;
+            ReportedAt = SentAt;
         return sent;
+    }
+
+    /// <summary>
+    /// #1665 — the periodic report lists a match the Toppmatch mail has sent. Written once, before the report is handed
+    /// over, so a report that fails is not repeated. The send's own time and status stay.
+    /// </summary>
+    public Result MarkListedInReport(IDateTimeProvider clock)
+    {
+        if (NotificationStatus != NotificationStatus.Sent || ReportedAt is not null)
+            return Result.Failure(DomainError.Validation(
+                "UserJobAdMatch.NotListable",
+                "Endast en skickad match som ingen rapport har listat kan listas i rapporten."));
+
+        ReportedAt = clock.UtcNow;
+        return Result.Success();
     }
 
     /// <summary>

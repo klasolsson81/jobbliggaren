@@ -326,7 +326,7 @@ public static class JobAdLifecycleReadRegistry
                 One(Active("join JobAds where ad.Status == Active and its last day has not passed — the one filter behind both who has a match to report and the rows it claims and lists (#2118, ADR 0211). An ended ad's row is left for EndedAdMatchRetentionJob.")),
             ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadMatchesPageAsync"] =
                 One(Active("join JobAds where ad.Status == Active — the rows the /matchningar list shows, by that list's own predicate, order and cap (ADR 0120, ADR 0211).")),
-            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadMailedTopAsync"] =
+            ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.MailedTop"] =
                 One(Active("join JobAds where ad.Status == Active and its last day has not passed — the Top matches the Toppmatch mail has sent, listed again by the report (#1665, ADR 0211).")),
             ["Jobbliggaren.Application.PeriodicReport.MatchReportSection.ReadOthersAsync"] =
                 One(Active("join JobAds where ad.Status == Active and its last day has not passed — the Good and Top matches the report counts and does not list (ADR 0211).")),

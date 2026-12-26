@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+﻿using System;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
@@ -10,19 +11,18 @@ namespace Jobbliggaren.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.AddColumn<bool>(
-                name: "sent_in_report",
+            migrationBuilder.AddColumn<DateTimeOffset>(
+                name: "reported_at",
                 table: "user_job_ad_matches",
-                type: "boolean",
-                nullable: false,
-                defaultValue: false);
+                type: "timestamp with time zone",
+                nullable: true);
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
             migrationBuilder.DropColumn(
-                name: "sent_in_report",
+                name: "reported_at",
                 table: "user_job_ad_matches");
         }
     }

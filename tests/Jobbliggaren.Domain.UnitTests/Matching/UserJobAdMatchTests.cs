@@ -192,12 +192,12 @@ public class UserJobAdMatchTests
         result.IsSuccess.ShouldBeTrue();
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         match.SentAt.ShouldBe(sentClock.UtcNow);
-        match.SentInReport.ShouldBeFalse();
+        match.ReportedAt.ShouldBeNull();
     }
 
     // #1665: two mails send Top matches, and each must know its own.
     [Fact]
-    public void MarkSentInReport_FromQueued_StampsTheSendAndThatTheReportMadeIt()
+    public void MarkSentInReport_FromQueued_StampsTheSendAndTheReportWithTheSameTime()
     {
         var match = CreateValid().Value;
         match.MarkQueued();
@@ -207,7 +207,7 @@ public class UserJobAdMatchTests
 
         match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
         match.SentAt.ShouldBe(sentClock.UtcNow);
-        match.SentInReport.ShouldBeTrue();
+        match.ReportedAt.ShouldBe(match.SentAt);
     }
 
     [Theory]
@@ -224,7 +224,42 @@ public class UserJobAdMatchTests
 
         match.MarkSentInReport(Clock).Error.Code.ShouldBe("UserJobAdMatch.NotQueued");
 
-        match.SentInReport.ShouldBeFalse();
+        match.ReportedAt.ShouldBeNull();
+    }
+
+    [Fact]
+    public void MarkListedInReport_AMatchTheOtherMailSent_SaysWhenOnce_AndKeepsTheSend()
+    {
+        var match = CreateValid().Value;
+        match.MarkQueued();
+        match.MarkSent(Clock);
+        var listed = FakeDateTimeProvider.At(Clock.UtcNow.AddHours(5));
+
+        match.MarkListedInReport(listed).IsSuccess.ShouldBeTrue();
+        match.MarkListedInReport(FakeDateTimeProvider.At(Clock.UtcNow.AddHours(9)))
+            .Error.Code.ShouldBe("UserJobAdMatch.NotListable");
+
+        match.ReportedAt.ShouldBe(listed.UtcNow);
+        match.SentAt.ShouldBe(Clock.UtcNow);
+        match.NotificationStatus.ShouldBe(NotificationStatus.Sent);
+    }
+
+    [Theory]
+    [InlineData(NotificationStatus.Pending)]
+    [InlineData(NotificationStatus.Queued)]
+    [InlineData(NotificationStatus.Failed)]
+    public void MarkListedInReport_AMatchNoMailHasSent_Fails(NotificationStatus status)
+    {
+        var match = CreateValid().Value;
+        if (status != NotificationStatus.Pending)
+            match.MarkQueued();
+        if (status == NotificationStatus.Failed)
+            match.MarkFailed();
+
+        match.MarkListedInReport(Clock).Error.Code.ShouldBe("UserJobAdMatch.NotListable");
+
+        match.ReportedAt.ShouldBeNull();
+        match.NotificationStatus.ShouldBe(status);
     }
 
     [Fact]

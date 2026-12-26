@@ -21,7 +21,8 @@ namespace Jobbliggaren.Application.PeriodicReport;
 /// mailed again; <c>StrandedMatchReaperJob</c> fails it later. This is the only claimer of Strong and Good rows, of
 /// follow hits and of Branschbevakning hits, and it must run under its worker's lock: the hit tables have no concurrency
 /// token. Top rows have a second claimer, <c>TopMatchMailDispatcher</c>, under another lock. There the row's status is the
-/// token, and a claim that comes second fails the whole recipient, who is read again by the next run.
+/// token, and a claim that comes second fails the whole recipient, who is read again by the next run. A Top match that
+/// dispatcher has sent is claimed by its <c>ReportedAt</c>, in the same save as the others, and listed once.
 /// </para>
 /// <para>
 /// <b>Consent is each section's own.</b> Every section's gate is read when the recipients are chosen, again before the
@@ -181,12 +182,12 @@ public sealed partial class PeriodicReportJob(
         if (!sections.HasNews)
             return Outcome.Nothing;
 
-        // The Top matches the Toppmatch mail has sent stand in every report that goes, and never cause one.
-        if (sections.Matches is null)
+        // A Top match mailed before the choice was made causes no report, and stands in one that something else causes.
+        if (!recipient.HasMatches)
         {
             sections = sections with
             {
-                Matches = await _matches.ReadWithoutNewsAsync(userId, now, recipient.LastReportAt, ct),
+                Matches = await _matches.ReadAsync(userId, now, recipient.LastReportAt, ct),
             };
         }
 
@@ -204,7 +205,7 @@ public sealed partial class PeriodicReportJob(
         if (!sections.HasNews)
             return Outcome.Nothing;
 
-        sections.MarkQueued();
+        sections.Claim(clock);
         await db.SaveChangesAsync(ct);
 
         var toEmail = await userAccounts.GetEmailAsync(userId, ct);
@@ -356,9 +357,9 @@ public sealed partial class PeriodicReportJob(
             return new PeriodicReportEmail(Matches?.Compose(), followed, Criteria?.Compose(shown));
         }
 
-        public void MarkQueued()
+        public void Claim(IDateTimeProvider clock)
         {
-            Matches?.MarkQueued();
+            Matches?.Claim(clock);
             Followed?.MarkQueued();
             Criteria?.MarkQueued();
         }

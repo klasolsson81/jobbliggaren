@@ -384,4 +384,4 @@ since ADR 0211's Amendment 2026-12-26 of Good rows, whose `SentAt` counts in the
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). The report may claim a Top match that no mail has named, for a user who has chosen Top matches in it. D8's lapse trigger is met
 by the second of its two ways, a conditional claim, without leaving the aggregate: `NotificationStatus` is a concurrency token, so the save that claims a row fails when another job has
 claimed it since it was read. The report also leaves every match this mail may still send, so the two seldom meet. D4's last mail is read from this mail's own sends only
-(`SentInReport` is false).
+(`ReportedAt` is null or not equal to `SentAt`).

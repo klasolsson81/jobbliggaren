@@ -85,6 +85,34 @@ internal static class PhoneNumberLayouts
         }
     }
 
+    private static readonly string[] SeparatorsBelowATitle = ["\n", " | ", " "];
+
+    // A title that names the user's employer, right below the name.
+    private static readonly string[] TitlesWithACompany =
+        ["Säljare på Exempel AB", "Säljare hos Exempel AB", "Säljare i Exempel AB", "Säljare, Exempel AB", "Projektledare \u2013 Exempel AB"];
+
+    private static readonly Func<string, string, string>[] CvsWithATitle =
+    [
+        // The contact lines stand between the title and the address, with and without a known heading below.
+        (title, part) => $"Testa Testsson\n{title}\n{part}\ntesta@example.org\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
+        (title, part) => $"Testa Testsson\n{title}\n{part}\ntesta@example.org\nKarriär\n{Job}\nReferens\n{Referee}",
+        (title, part) => $"Testa Testsson\n{title}\ntesta@example.org\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
+        // An address that does not say whose it is, below an employer's number.
+        (title, part) => $"Testa Testsson\n{title}\n{RefereesNumber}\n412 58 Göteborg\nhej@example.org\n{part}\n\nErfarenhet\n{Job}",
+        // The same line opens a referee's lines, right above the contact lines.
+        (title, part) => $"Testa Testsson\nSäljare\nKarriär\n{Job}\nReferenspersoner\n{title}\n{RefereesNumber}\ntesta@example.org\n{part}",
+    ];
+
+    // Every pair below each other, on one row and beside each other, with every title in every CV.
+    internal static IEnumerable<Layout> BelowATitleWithACompany() =>
+        from one in Items
+        from other in Items
+        where one != other
+        from separator in SeparatorsBelowATitle
+        from cv in CvsWithATitle
+        from title in TitlesWithACompany
+        select new Layout(cv(title, one.Text + separator + other.Text), Numbers(one, other));
+
     private static readonly Func<string, string>[] Cvs =
     [
         part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
@@ -136,14 +137,16 @@ internal static partial class ProfileLinkReader
                     ? (own, own)
                     : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
                         || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
-                var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && NamesAnother(lines[above], name, lexicon);
+                var above = Next(lines, first, -1);
+                var isBelowAnother = above >= 0 && NamesAnother(lines[above], name, lexicon);
 
                 // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
-                // the name they stop at is no title of the user's. It can be one above an address made of the user's name.
+                // the name they stop at is no title of the user's. Above an address made of the user's name it can be
+                // one, and so can the user's own role at a company.
                 var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
                 var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
                 var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
-                    && (!isBelowAnother || (first == own && IsMadeOf(ownEmail!, name))));
+                    && (!isBelowAnother || (IsMadeOf(ownEmail!, name) && (first == own || IsARoleAtACompany(lines[above], lexicon, places)))));
                 first = named >= 0 ? named : isNamed ? first : own;
 
                 // Lines apart from the address, with other text right below them, may belong to that text.
@@ -225,6 +228,41 @@ internal static partial class ProfileLinkReader
     private static bool NamesAnother(Line line, string name, CvParsingLexiconData lexicon) =>
         HoldsAnotherName(line, name) || Array.Exists(DashOrBracket().Split(line.Text), part => lexicon.IsOrganisation(part)
             || (ContactPatterns.TryPersonName(part, lexicon.NameParticles, out var other) && !IsSameName(other, name)));
+
+    // "Säljare på Exempel AB", "Säljare, Exempel AB, Göteborg": a role the import knows, and then companies and places only.
+    // Any other word may name the person whose number follows, and "Software Engineer" is written like a name.
+    private static bool IsARoleAtACompany(Line line, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        var header = new DottedHeader(lexicon, places);
+        if (!header.OpensWithAKnownRole(line.Text))
+            return false;
+
+        var parts = DashOrBracket().Split(line.Text).SelectMany(InlineSeparators.Split).SelectMany(part => WithoutJoiners(part, lexicon))
+            .Select(part => part.Trim()).Where(part => part.Length > 0).ToList();
+        var employers = new EmployerFirstHeader(lexicon, places);
+        return header.NamesARole(parts[0], ParsedSectionKind.Experience)
+            && !ContactPatterns.TryPersonName(parts[0], lexicon.NameParticles, out _)
+            && parts.Skip(1).All(part => employers.IsPlace(part) || IsOnlyACompany(part, employers, lexicon));
+    }
+
+    // "Exempel Bygg och Anläggning AB", "Region Skåne". Not "kontakt Anna Andersson Exempel AB" or "Region Skåne Anna Andersson".
+    private static bool IsOnlyACompany(string part, EmployerFirstHeader employers, CvParsingLexiconData lexicon)
+    {
+        if (part.Contains(':', StringComparison.Ordinal) || !employers.NamesOneOrganisation(part))
+            return false;
+
+        var words = part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        var end = string.Join(' ', words.TakeLast(2));
+        return !char.IsLower(words[0][0])
+            && words.SkipLast(1).All(word => word.Length <= "och".Length || !char.IsLower(word[0]))
+            && (lexicon.IsOrganisation(end) || !ContactPatterns.TryPersonName(end, lexicon.NameParticles, out _));
+    }
+
+    // "Säljare på Exempel AB" holds "Säljare" and "Exempel AB".
+    private static string[] WithoutJoiners(string part, CvParsingLexiconData lexicon) =>
+        string.Join(' ', part.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Select(word => lexicon.IsWorkplacePreposition(word) || CvLineShapes.NamesWorkplace($" {word.ToLowerInvariant()} ") ? "\n" : word))
+            .Split('\n');
 
     private static bool IsSameName(string one, string other) =>
         string.Equals(WhiteSpace().Replace(one, " "), WhiteSpace().Replace(other, " "), StringComparison.OrdinalIgnoreCase);

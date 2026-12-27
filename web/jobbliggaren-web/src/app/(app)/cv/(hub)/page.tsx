@@ -142,7 +142,8 @@ export default async function CvListPage() {
             inläst men ICKE-sparat (PendingReview) CV. Warning-tonad vänster-accent
             + StatusPill-kicker signalerar "kräver åtgärd" utan att vara ett fel —
             informationen bärs av text + struktur + pill, aldrig av färg allena
-            (WCAG 1.4.1). Copyn påstår ALDRIG att CV:t är sparat — bara inläst.
+            (WCAG 1.4.1). Copyn påstår ALDRIG att CV:t är sparat, och att det är inläst bara
+            när det är det (#2556).
             Discard-kontrollen är en klient-ö (bekräfta-dialog); resten är RSC.
 
             #1383: the card is a section level with the CV list, not a preamble to it, so its
@@ -161,7 +162,7 @@ export default async function CvListPage() {
             </p>
             <div className="jp-cvaction__lead">
               <h2 id="cv-pending-title" className="jp-cvaction__heading">
-                {t("cv.pending.heading")}
+                {t(`cv.pending.heading.${pendingCv.reading}`)}
               </h2>
               <p className="jp-cvaction__body">{t("cv.pending.body")}</p>
             </div>

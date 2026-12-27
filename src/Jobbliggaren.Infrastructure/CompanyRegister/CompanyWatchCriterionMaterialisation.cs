@@ -24,8 +24,8 @@ namespace Jobbliggaren.Infrastructure.CompanyRegister;
 ///     side renders a refusal — deterministic, and identical to what the detail page already answers
 ///     via <c>CriterionMatchingAds.SetTooLarge</c>.</item>
 ///   <item><b><see cref="MaterialisationState.Materialised"/></b> with
-///     <see cref="MemberCount"/> = 0 = genuinely no matching company. An honest zero, and the ONLY
-///     state in which a zero may be rendered.</item>
+///     <see cref="MemberCount"/> = 0 = genuinely no matching company with an Active ad. An honest zero, and
+///     the ONLY state in which a zero may be rendered.</item>
 /// </list>
 /// </para>
 ///
@@ -56,7 +56,8 @@ internal sealed class CompanyWatchCriterionMaterialisation
     public required MaterialisationState State { get; init; }
 
     /// <summary>
-    /// How many members the last run wrote. Always 0 under
+    /// How many members the last run wrote: matching companies with an Active ad (ADR 0216), not every
+    /// company that matches. Always 0 under
     /// <see cref="MaterialisationState.TooBroad"/> — a refused criterion has no members, and storing
     /// the true size of a set we refused to store would re-introduce the unbounded knowledge the gate
     /// exists to prevent (Art. 5(1)(c)), while also being a number no surface may render.
@@ -86,7 +87,7 @@ internal sealed class CompanyWatchCriterionMaterialisation
     /// Written on EVERY path, including <see cref="MaterialisationState.TooBroad"/>. A refused
     /// criterion has no members, but it still has a predicate — and the refusal itself must stop
     /// applying once that predicate changes, or a user who narrowed a too-broad watch would keep
-    /// being told it is too broad until the next daily run.
+    /// being told it is too broad until the next run.
     /// </para>
     /// </summary>
     public required string CriteriaFingerprint { get; init; }
@@ -103,7 +104,7 @@ internal enum MaterialisationState
     /// <summary>The company set fitted under the breadth gate and was written in full.</summary>
     Materialised = 0,
 
-    /// <summary>The company set exceeded <see cref="CompanyWatchCriterionMember.MaxPerCriterion"/>.
+    /// <summary>The set of companies with an Active ad exceeded <see cref="CompanyWatchCriterionMember.MaxPerCriterion"/>.
     /// No members are stored; the surfaces render a refusal.</summary>
     TooBroad = 1,
 }

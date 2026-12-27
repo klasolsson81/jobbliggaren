@@ -1,3 +1,5 @@
+using Jobbliggaren.Application.CompanyWatches.Jobs.CompanyWatchCriterionScan;
+using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Infrastructure.CompanyRegister;
 using Shouldly;
 
@@ -65,18 +67,24 @@ public class CompanyWatchMaterialisationOptionsTests
         // protocol it was re-derived under is docs/reviews/2026-09-08-1706-form-cto.md P1–P5 with the
         // measurement in docs/reviews/2026-09-08-1706-bound-rederivation.md.
         CompanyWatchCriterionMember.MaxPerCriterion.ShouldBe(2500);
-        Jobbliggaren.Domain.CompanyWatches.CompanyWatchCriterion.MaxPerUser.ShouldBe(20);
+        CompanyWatchCriterion.MaxPerUser.ShouldBe(20);
     }
 
     [Fact]
-    public void CadenceCron_DefaultsToADailySlot_NotTheWeeklyRegisterCadence()
+    public void CadenceCron_IsHourly_WithARunBetweenTheEveningsIngestAndTheNightlyScan()
+    {
+        // ADR 0216: the member set depends on the ads, and the scan at 22:55 Swedish time reads no further than
+        // the last run. Move either cron and the other must follow.
+        new CompanyWatchMaterialisationOptions().CadenceCron.ShouldBe("40 * * * *");
+        new CompanyWatchCriterionScanOptions().CadenceCron.ShouldBe("55 22 * * *");
+    }
+
+    [Fact]
+    public void SweepBatchSize_IsOverOneUsersWatches_SoOneUserCannotDelayAnother()
     {
         var options = new CompanyWatchMaterialisationOptions();
 
-        options.CadenceCron.ShouldBe("30 5 * * *");
-        options.CadenceCron.ShouldNotBe(new ScbRegisterOptions().SyncCadenceCron,
-            "kadensen måste täcka BÅDA ingångarna: registret rör sig veckovis, men sparade kriterier "
-            + "ändras när som helst — ett kriterium skapat på en måndag skulle vänta till helgen "
-            + "under en veckokadens");
+        options.SweepBatchSize.ShouldBe(25);
+        options.SweepBatchSize.ShouldBeGreaterThan(CompanyWatchCriterion.MaxPerUser);
     }
 }

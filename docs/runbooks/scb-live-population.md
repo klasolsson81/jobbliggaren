@@ -982,7 +982,7 @@ WHERE NOT EXISTS (SELECT 1 FROM company_register r WHERE r.organization_number =
 ```
 
 It is taken before the deletions and is 0 then, and it must be 0 again after the next
-materialisation of the smart watches (daily, 05:30 UTC). If it is not, stop and ask Klas.
+materialisation of the smart watches (every hour, at minute 40). If it is not, stop and ask Klas.
 
 ### On the box — per set, one step of its own, with Klas's GO and his confirmation of the count
 
@@ -1137,7 +1137,7 @@ stops the activation.
 |---|---|---|---|
 | 1 | The box runs a release that carries this section | `sudo /opt/jobbliggaren/deploy/systemd/jobbliggaren-reconcile.sh --status`, and `grep -c SCB_REGISTER_ENABLED /opt/jobbliggaren/deploy/docker-compose.yml` | `consistent`, above 0 |
 | 2 | Both sets of §9 are deleted | P1 | 2 |
-| 3 | No smart-watch member lacks a register row, after a materialisation (05:30 UTC) later than the deletions | the member check of §9 "In dev" | 0 |
+| 3 | No smart-watch member lacks a register row, after a materialisation (every hour, at minute 40) later than the deletions | the member check of §9 "In dev" | 0 |
 | 4 | The advertising-block paragraph is live | `curl -s https://jobbliggaren.se/villkor`, counting lines with "reklamspärr" | above 0 |
 | 5 | `/foretag/bevakade` carries the source line (#2411) | `sudo git -C /opt/jobbliggaren merge-base --is-ancestor 6a9eb4cb1 HEAD && echo yes` | `yes` |
 | 6 | SCB's answer on a rented server, SCB's role, the DPIA addendum, and where the server and the backup bucket are | ADR 0198, Amendment 2026-12-22, point 5 | recorded there |
@@ -1253,8 +1253,8 @@ and nothing after it.
   sync off before the next Saturday.
 - **Any personnummer-shaped row,** in the sums or in the check: switch the sync off and tell Klas at
   once.
-- The smart watches see the refreshed register after the next materialisation (05:30 UTC). The member
-  check is taken once more then: 0.
+- The smart watches see the refreshed register after the next materialisation (every hour, at minute
+  40). The member check is taken once more then: 0.
 - **Klas alone** makes §5's check that the key is not in the log, against the Worker's log on the box:
   one number, and it is 0.
 

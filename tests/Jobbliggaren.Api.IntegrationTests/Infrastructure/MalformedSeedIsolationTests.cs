@@ -40,7 +40,7 @@ public sealed class MalformedSeedIsolationTests(ApiFactory factory)
 
         // Initialize() clears any inherited state; then seed a valid seeker and overwrite its
         // match_preferences with a KNOWN-TOXIC value the EF VO converter cannot read back
-        // (ExperienceYears:"five" — a string in the numeric key, same fail-closed shape the
+        // (PreferredRemote:"yes" — a string in the boolean key, same fail-closed shape the
         // MatchPreferences back-compat suite seeds). Before the fix, a broad load would throw.
         await ((IAsyncLifetime)fixture).InitializeAsync();
         var seekerId = await SeedToxicJobSeekerAsync(ct);
@@ -77,7 +77,7 @@ public sealed class MalformedSeedIsolationTests(ApiFactory factory)
         await using var cmd = conn.CreateCommand();
         cmd.CommandText =
             "UPDATE job_seekers SET match_preferences = @json::jsonb WHERE id = @id";
-        cmd.Parameters.AddWithValue("json", """{"ExperienceYears":"five"}""");
+        cmd.Parameters.AddWithValue("json", """{"PreferredRemote":"yes"}""");
         cmd.Parameters.AddWithValue("id", seeker.Id.Value);
         await cmd.ExecuteNonQueryAsync(ct);
         await conn.CloseAsync();

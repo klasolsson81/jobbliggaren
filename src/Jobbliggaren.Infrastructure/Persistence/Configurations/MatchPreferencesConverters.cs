@@ -31,7 +31,6 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
         List<string> employmentTypes = [];
         List<string> municipalities = [];
         List<string> skills = [];
-        int? experienceYears = null;
         List<OccupationExperience> occupationExperience = [];
         bool preferredRemote = false;
 
@@ -60,13 +59,9 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
                     municipalities = ReadStringOrStringArray(ref reader, "PreferredMunicipalities");
                     break;
                 // STEG 3 (ADR 0079) — skills are a 5th string-or-array list (same
-                // tolerant reader); experience is the one NUMERIC key (its own branch
-                // — ReadStringOrStringArray is default-deny on numbers).
+                // tolerant reader).
                 case "PreferredSkills":
                     skills = ReadStringOrStringArray(ref reader, "PreferredSkills");
-                    break;
-                case "ExperienceYears":
-                    experienceYears = ReadNullableInt(ref reader, "ExperienceYears");
                     break;
                 // ADR 0079-amendment — the per-occupation experience overlay: an array of
                 // {ConceptId, Years} objects (default-deny on any other element shape). Domain
@@ -81,10 +76,11 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
                 case "PreferredRemote":
                     preferredRemote = ReadBool(ref reader, "PreferredRemote");
                     break;
-                // Missing/unknown key → empty list / null via the defaults above (an old
-                // row written before Spår 3 / STEG 3, or the '{}' default, has no
-                // "PreferredMunicipalities" / "PreferredSkills" / "ExperienceYears" key →
-                // empty / null, never a crash). Forward-compatible.
+                // Missing key → empty list via the defaults above (an old row written before
+                // Spår 3 / STEG 3, or the '{}' default, has no "PreferredMunicipalities" /
+                // "PreferredSkills" key → empty, never a crash). Unknown key → skipped whatever
+                // it holds, which is what the retired "ExperienceYears" relies on (#2516, ADR
+                // 0147): a container of the previous version can still write it during a release.
                 default:
                     reader.Skip();
                     break;
@@ -100,7 +96,6 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
             preferredEmploymentTypes: employmentTypes,
             preferredMunicipalities: municipalities,
             preferredSkills: skills,
-            experienceYears: experienceYears,
             preferredOccupationExperience: occupationExperience,
             preferredRemote: preferredRemote);
         if (result.IsFailure)
@@ -115,7 +110,7 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
         // Always array form + PascalCase (= VO property names = jsonb-key contract).
         // Canonical write order (each appended last as an additive jsonb extension):
         // OccupationGroups, Regions, EmploymentTypes, Municipalities, Skills, the
-        // ExperienceYears scalar, then the PreferredOccupationExperience overlay.
+        // PreferredOccupationExperience overlay, then PreferredRemote.
         writer.WriteStartObject();
 
         writer.WritePropertyName("PreferredOccupationGroups");
@@ -142,19 +137,12 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
             writer.WriteStringValue(m);
         writer.WriteEndArray();
 
-        // STEG 3 (ADR 0079) — skills array (appended last among the lists) + the
-        // experience scalar. ExperienceYears is always written explicitly (number when
-        // stated, JSON null when "not stated") for a deterministic canonical form.
+        // STEG 3 (ADR 0079) — skills array (appended last among the lists).
         writer.WritePropertyName("PreferredSkills");
         writer.WriteStartArray();
         foreach (var s in value.PreferredSkills)
             writer.WriteStringValue(s);
         writer.WriteEndArray();
-
-        if (value.ExperienceYears is { } years)
-            writer.WriteNumber("ExperienceYears", years);
-        else
-            writer.WriteNull("ExperienceYears");
 
         // ADR 0079-amendment — the per-occupation experience overlay, appended last (additive
         // jsonb extension). An array of {ConceptId, Years} objects; Years is written explicitly
@@ -267,7 +255,7 @@ internal sealed class MatchPreferencesJsonConverter : JsonConverter<MatchPrefere
         throw new JsonException($"Oavslutad MatchPreferences.{field}-array.");
     }
 
-    // STEG 3 (ADR 0079) — the one NUMERIC key. Default-deny: only an integer Number or
+    // The one NUMERIC value, the years of an overlay entry. Default-deny: only an integer Number or
     // null is accepted; a fractional number, string, object, bool or array is rejected
     // (no silent coercion — parity with ReadStringOrStringArray). Domain re-validation
     // (0..MaxExperienceYears) happens in MatchPreferences.Create on the read path.

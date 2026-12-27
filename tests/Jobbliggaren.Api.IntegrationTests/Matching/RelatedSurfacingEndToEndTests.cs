@@ -72,8 +72,7 @@ public class RelatedSurfacingEndToEndTests(ApiFactory factory)
                 Occupations: new(new[] { occupationGroup }, []),
                 Skills: new(Array.Empty<string>()),
                 Locations: new(Array.Empty<string>(), [], false),
-                EmploymentTypes: new(Array.Empty<string>()),
-                Experience: new(null)),
+                EmploymentTypes: new(Array.Empty<string>())),
             ct);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }

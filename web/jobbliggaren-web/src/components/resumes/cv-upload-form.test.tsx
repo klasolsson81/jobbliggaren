@@ -31,6 +31,7 @@ function pendingResponse(
   count = 0,
   canStoreOriginal = true,
   unread: { pages: number[]; hasOtherPart: boolean } | undefined = undefined,
+  foundOutsideText: boolean | undefined = undefined,
 ) {
   return new Response(
     JSON.stringify({
@@ -38,7 +39,7 @@ function pendingResponse(
       outcome: "LeftPending",
       resumeId: null,
       blockReason,
-      personnummer: { found: count > 0, count, kinds: count > 0 ? ["Full"] : [] },
+      personnummer: { found: count > 0, count, kinds: count > 0 ? ["Full"] : [], foundOutsideText },
       canStoreOriginal,
       unread,
     }),
@@ -350,6 +351,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         parsedResumeId: PARSED_ID,
         blockReason: "ParseNotConfident",
         personnummerCount: 0,
+        personnummerOutsideText: false,
         canStoreOriginal: false,
         unread: { pages: [], hasOtherPart: false },
       },
@@ -358,6 +360,8 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
     expect(pushMock).not.toHaveBeenCalled();
   });
 });
+
+const OUTSIDE_TEXT = /Personnumret står utanför CV:ts huvudtext\. Det kan till exempel stå i sidhuvudet eller sidfoten/;
 
 describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
   const originalFetch = global.fetch;
@@ -387,6 +391,32 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
       })
     ).toBeInTheDocument();
     expect(pushMock).not.toHaveBeenCalled();
+    // An answer from before the field: nothing is said about where the number stands.
+    expect(screen.queryByText(OUTSIDE_TEXT)).not.toBeInTheDocument();
+  });
+
+  it("says in the question that the number stands outside the CV's main text", async () => {
+    const user = userEvent.setup();
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, true, undefined, true));
+
+    render(<CvUploadForm />);
+    await selectFile(fileInput());
+    await submit(user);
+
+    expect(await screen.findByRole("dialog")).toHaveAccessibleDescription(OUTSIDE_TEXT);
+  });
+
+  it("says it in the form too, when none of the CV's text was read", async () => {
+    global.fetch = vi
+      .fn()
+      .mockResolvedValue(pendingResponse("PersonnummerPresent", 1, false, undefined, true));
+
+    render(<CvUploadForm onUploaded={vi.fn()} autoUpload showHelp={false} />);
+    await selectFile(fileInput());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(OUTSIDE_TEXT);
   });
 
   it("tells the user in the form when a host takes the outcome, because a host never opens the review", async () => {
@@ -426,6 +456,7 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
           parsedResumeId: PARSED_ID,
           blockReason: "PersonnummerPresent",
           personnummerCount: 1,
+          personnummerOutsideText: false,
           canStoreOriginal: false,
           unread,
         },

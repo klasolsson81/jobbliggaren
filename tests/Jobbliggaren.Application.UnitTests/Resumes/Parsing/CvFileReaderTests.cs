@@ -490,6 +490,8 @@ public sealed class CvFileReaderTests : IDisposable
         var reading = new CvFileReading(
             new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
             {
+                RereadLength = 3,
+                NumbersBesideText = "7000000001",
                 Unread = new UnreadParts([2, 7], HasOtherPart: true),
             },
             CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]),
@@ -532,6 +534,20 @@ public sealed class CvFileReaderTests : IDisposable
             {
                 Unread = new UnreadParts([0], HasOtherPart: false),
             },
+            CvLayoutMetrics.Failed(1),
+            Sections()));
+
+        PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(7)]
+    public void Answer_WhoseRereadTextIsNotAPartOfTheFurtherReadings_IsNoReading(int length)
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, "ändrat") { RereadLength = length },
             CvLayoutMetrics.Failed(1),
             Sections()));
 
@@ -612,6 +628,8 @@ public sealed class CvFileReaderTests : IDisposable
         string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
         actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
         actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.RereadLength.ShouldBe(expected.RereadLength);
+        actual.NumbersBesideText.ShouldBe(expected.NumbersBesideText);
         actual.Unread.Pages.ShouldBe(expected.Unread.Pages);
         actual.Unread.HasOtherPart.ShouldBe(expected.Unread.HasOtherPart);
     }

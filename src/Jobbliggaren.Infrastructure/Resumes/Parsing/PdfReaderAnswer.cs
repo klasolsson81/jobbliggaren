@@ -36,6 +36,8 @@ internal static class PdfReaderAnswer
         WriteText(writer, extraction.RawText);
         WriteText(writer, extraction.AuxiliaryText);
         WriteText(writer, extraction.RevisionText);
+        writer.Write(extraction.RereadLength);
+        WriteText(writer, extraction.NumbersBesideText);
 
         var layout = reading.Layout;
         writer.Write(extraction.Unread.Pages.Count);
@@ -82,6 +84,8 @@ internal static class PdfReaderAnswer
             var rawText = ReadText(reader);
             var auxiliaryText = ReadText(reader);
             var revisionText = ReadText(reader);
+            var rereadLength = reader.ReadInt32();
+            var numbersBesideText = ReadText(reader);
             var unreadPages = new int[ReadCount(reader, smallestItem: sizeof(int))];
             for (var page = 0; page < unreadPages.Length; page++)
                 unreadPages[page] = reader.ReadInt32();
@@ -107,12 +111,14 @@ internal static class PdfReaderAnswer
                 : null;
 
             if (stream.Position != stream.Length || !Enum.IsDefined(status) || !Enum.IsDefined(geometry)
-                || unreadPages.Any(page => page < 1))
+                || unreadPages.Any(page => page < 1) || rereadLength < 0 || rereadLength > revisionText.Length)
                 return null;
 
             return new CvFileReading(
                 new CvExtractionResult(rawText, status, auxiliaryText, revisionText)
                 {
+                    RereadLength = rereadLength,
+                    NumbersBesideText = numbersBesideText,
                     Unread = new UnreadParts(unreadPages, hasOtherUnreadPart),
                 },
                 new CvLayoutMetrics(geometry, fileSizeBytes, pageCount, minMargin, fontRuns),

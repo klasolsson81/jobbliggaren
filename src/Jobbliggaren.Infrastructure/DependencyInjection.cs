@@ -611,6 +611,8 @@ public static class DependencyInjection
         // #2343: a missing or malformed place asset stops the host at start and not the first import. Only the reader
         // process uses it.
         _ = Resumes.Parsing.CvPlaceLexiconLoader.Load();
+        // #2574: loaded here for the same reason. The segmenter asks it which texts name an occupation.
+        _ = Taxonomy.OccupationTitles.EnsureLoaded();
         return services;
     }
 

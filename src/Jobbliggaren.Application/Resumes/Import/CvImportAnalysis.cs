@@ -29,12 +29,13 @@ public sealed class CvImportAnalysis(
         var reading = await reader.ReadAsync(fileBytes, kind, cancellationToken);
         var extraction = reading.Extraction;
 
-        // Personnummer guard on the extracted text, a DOCX's other stories and tracked changes and a
-        // PDF's stream-order lines included (ADR 0074 Invariant 1). The normalizer bridges
+        // Personnummer guard on the extracted text, a DOCX's other stories and tracked changes, a
+        // PDF's stream-order lines and the numbers beside the text included (ADR 0074 Invariant 1). The normalizer bridges
         // spaced/OCR-gapped forms on a transient scan copy only; the text that is segmented and stored is
         // the original, un-normalized extraction. It comes before anything of the reading is used, shown, derived from
         // or stored. The reader process has segmented the text by then, and has kept nothing.
-        var bodyPersonnummerMatches = CvPersonnummerScan.Find(extraction);
+        var bodyPersonnummer = CvPersonnummerScan.Find(extraction, kind);
+        var bodyPersonnummerMatches = bodyPersonnummer.Matches;
 
         // A text no CV may hold is refused before anything is derived from it: what follows runs in this process, without
         // the reader's limits (#2556). ParsedResume.Create holds the same rule.
@@ -105,7 +106,10 @@ public sealed class CvImportAnalysis(
 
         return new CvImportAnalysisResult(
             extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals,
-            declaredSkillsProposed, reading.Layout);
+            declaredSkillsProposed, reading.Layout)
+        {
+            PersonnummerOutsideText = bodyPersonnummer.AnyOutsideText,
+        };
 
         bool MayPropose(ResolvedSkill skill) => !neverProposedSkills.Contains(skill.ConceptId);
     }

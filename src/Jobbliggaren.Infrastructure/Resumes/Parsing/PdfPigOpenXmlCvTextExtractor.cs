@@ -100,7 +100,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var measuredWhole = true;
             // #2556: what each page shows, to tell the pages that show something without giving text.
             var parts = new List<PdfUnreadPages.PageParts>();
-            var beside = PdfTextBesidePages.Of(document, cancellationToken);
+            var beside = new PdfTextBesidePages(document, file, cancellationToken);
+            var annotated = new List<PdfTextBesidePages.AnnotatedPage>();
 
             foreach (var page in document.GetPages())
             {
@@ -111,12 +112,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
-                // A scan may lie on the page as a stamp. One beside pictures that cannot be measured is not excused by them.
-                var part = PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner);
-                var stamps = beside.Read(page);
-                parts.Add(part.Pictures is { } pictures
-                    ? part with { Pictures = [.. pictures, .. stamps] }
-                    : part with { Placed = stamps.Count > 0 ? null : part.Placed });
+                parts.Add(PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner));
+                beside.ReadMarkedContent(page);
+                annotated.Add(new PdfTextBesidePages.AnnotatedPage(page.Dictionary, page.Width, page.Height));
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)
@@ -132,6 +130,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 }
             }
 
+            // After the pages: looking up an object the file does not hold changes how the library finds the others.
+            for (var i = 0; i < annotated.Count; i++)
+                parts[i] = parts[i].With(beside.ReadAnnotations(annotated[i]));
+            beside.ReadDocument();
+
             var text = Normalize(stream.ToString());
 
             if (text.Length == 0)
@@ -142,8 +145,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     document.NumberOfPages > 0
                         ? CvExtractionStatus.NoTextLayer
                         : CvExtractionStatus.Empty,
-                    AuxiliaryText: beside.TextNotIn(string.Empty),
-                    RevisionText: string.Empty);
+                    AuxiliaryText: string.Empty,
+                    RevisionText: string.Empty)
+                {
+                    NumbersBesideText = beside.Numbers,
+                };
             }
 
             var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
@@ -161,12 +167,13 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 {
                     RawText = string.Empty,
                     Status = CvExtractionStatus.NoTextLayer,
-                    AuxiliaryText = (read.RawText + "\n" + beside.TextNotIn(read.RawText)).TrimEnd('\n'),
+                    AuxiliaryText = read.RawText,
+                    NumbersBesideText = beside.Numbers,
                     Provenance = CvTextProvenance.None,
                 }
                 : read with
                 {
-                    AuxiliaryText = beside.TextNotIn(read.RawText),
+                    NumbersBesideText = beside.Numbers,
                     Unread = new UnreadParts(PdfUnreadPages.Of(parts), beside.HasOtherPart),
                 };
         }
@@ -379,6 +386,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 new StoryReader(mainStory, mainRevision, aside, listItems) { Unread = unread }.Read(reader, cancellationToken);
             }
 
+            package.HoldNoDocument[entry] = unread.HoldNoDocument;
             var (stories, drawings, styles) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
             var otherRevision = new RevisionRooms();
             var otherStories = ReadOtherStories(package, stories, budget, otherRevision, aside, cancellationToken);
@@ -394,7 +402,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 : DocxListStyles.None;
             // A budget of its own: what the CV's text left over does not decide whether the rest is read.
             var beside = DocxTextBesideStories.Of(
-                archive, package.PartsRead, HardenedXmlSettings(), new ByteBudget(MaxUncompressedBytes), cancellationToken);
+                archive, package.PartsRead, package.WithoutDocument, HardenedXmlSettings(), new ByteBudget(MaxUncompressedBytes),
+                cancellationToken);
             return Finalize(mainStory, otherStories, mainRevision, otherRevision, listItems, listStyles, beside) with
             {
                 Unread = new UnreadParts([], package.HasUnreadPart || unread.Any || beside.HasUnreadPart),
@@ -462,6 +471,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
         // The main text and the other stories. Of a drawing only the labels are read.
         public HashSet<ZipArchiveEntry> PartsRead { get; } = [];
 
+        // For each story the relationships to a pasted picture or a formula, and the parts they lead to (#2556).
+        public Dictionary<ZipArchiveEntry, IReadOnlySet<string>> HoldNoDocument { get; } = [];
+
+        public HashSet<ZipArchiveEntry> WithoutDocument { get; } = [];
+
         public ZipArchiveEntry? Part(Uri partUri)
         {
             var name = EntryName(partUri);
@@ -485,6 +499,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         var stories = new List<StoryPart>();
         var drawings = new List<StoryPart>();
         StoryPart? styles = null;
+        var holdNoDocument = package.Part(partUri) is { } source ? package.HoldNoDocument.GetValueOrDefault(source) : null;
         var relationships = package.Part(System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(partUri));
         if (relationships is null)
             return (stories, drawings, styles);
@@ -509,6 +524,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
                 var type = reader.GetAttribute("Type") ?? string.Empty;
                 package.HasUnreadPart |= stories.Count >= MaxOtherStories && OtherStoryRelationshipTypes.Contains(type);
+                if (holdNoDocument?.Contains(reader.GetAttribute("Id") ?? string.Empty) == true
+                    && Target(package, partUri, reader) is { } withoutDocument)
+                    package.WithoutDocument.Add(withoutDocument.Entry);
+
                 if (DrawingRelationshipTypes.Contains(type))
                 {
                     if (Target(package, partUri, reader) is { } drawing)
@@ -609,6 +628,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 var unread = new DocxUnreadContent(countsPictures: false);
                 new StoryReader(builder, revision, aside) { Unread = unread }.Read(reader, cancellationToken);
                 package.HasUnreadPart |= unread.Any;
+                package.HoldNoDocument[story.Entry] = unread.HoldNoDocument;
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
             {
@@ -679,17 +699,20 @@ internal static class PdfPigOpenXmlCvTextExtractor
         var story = mainStory.ToString();
         var text = Normalize(story);
         var stories = Normalize(otherStories.ToString());
-        var revisions = string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0));
-        var numbers = beside.TextNotIn(string.Join('\n', text, stories, revisions));
+        var reread = mainRevision.Reread();
         return new CvExtractionResult(
             text,
             text.Length == 0 ? CvExtractionStatus.Empty : CvExtractionStatus.Extracted,
-            numbers.Length == 0 ? stories : (stories + "\n" + numbers).TrimStart('\n'),
-            revisions)
+            stories,
+            JoinLines([reread, mainRevision.TakenAway(), otherRevision.Reread(), otherRevision.TakenAway()]))
         {
+            RereadLength = reread.Length,
             Provenance = listItems.Provenance(story, text, listStyles),
+            NumbersBesideText = beside.Numbers,
         };
     }
+
+    private static string JoinLines(IEnumerable<string> texts) => string.Join('\n', texts.Where(text => text.Length > 0));
 
     private static void StartOwnLine(StringBuilder builder)
     {
@@ -1432,11 +1455,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
             _shownR.Write(storyEvent, shown.R, text, loose, MaxOutputChars);
             _shownA.Write(storyEvent, shown.A, text, loose, revision.Shown.Space);
-            _shownO.Write(storyEvent, shown.O, text, loose, revision.Shown.Space);
+            _shownO.Write(storyEvent, shown.O, text, loose, revision.Rejected.Space);
             _runOnR.Write(storyEvent, runOn.R, text, loose, revision.Shown.Space);
             _runOnH.Write(storyEvent, runOn.H, text, loose, revision.Written.Space);
-            _runOnA.Write(storyEvent, runOn.A, text, loose, revision.Changed.Space);
-            _runOnO.Write(storyEvent, runOn.O, text, loose, revision.Changed.Space);
+            _runOnA.Write(storyEvent, runOn.A, text, loose, revision.Accepted.Space);
+            _runOnO.Write(storyEvent, runOn.O, text, loose, revision.Rejected.Space);
         }
 
         private bool InsideRemoved =>
@@ -1533,11 +1556,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 held.Add(line.Trim());
 
             AddMissing(_runOnH, revision.Written);
-            AddMissing(_runOnA, revision.Changed);
-            AddMissing(_runOnO, revision.Changed);
+            AddMissing(_runOnA, revision.Accepted);
             AddMissing(_runOnR, revision.Shown);
             AddMissing(_shownA, revision.Shown);
-            AddMissing(_shownO, revision.Shown);
+            // Last, so what stands here is what only a tracked change took away (#2556).
+            AddMissing(_runOnO, revision.Rejected);
+            AddMissing(_shownO, revision.Rejected);
 
             // The scan never reads across a line end, and the whitespace around a line changes no match.
             void AddMissing(Reading reading, Room room)
@@ -1549,12 +1573,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
         }
     }
 
-    // One of RevisionText's rooms, MaxOutputChars long.
+    // One of RevisionText's rooms, MaxOutputChars long, alone or together with another.
     private sealed class Room
     {
         private readonly StringBuilder _text = new();
 
-        public int Space => MaxOutputChars - _text.Length;
+        public Room? SharesWith { get; set; }
+
+        public int Space => MaxOutputChars - _text.Length - (SharesWith?.Length ?? 0);
 
         public int Length
         {
@@ -1576,25 +1602,42 @@ internal static class PdfPigOpenXmlCvTextExtractor
     }
 
     // #1803: RevisionText's rooms for one kind of story. H has a room of its own, so A and O can never crowd out what
-    // H reaches, and the scan keeps everything it read before tracked changes were read. #2465: the page's
-    // readings share the third room with the R that runs on, so they take nothing from what Written and Changed reach.
+    // H reaches, and the scan keeps everything it read before tracked changes were read. A and O share one length, and
+    // stand apart so that what a tracked change took away can be told from the rest (#2556). #2465: the page's readings
+    // share a room with the R that runs on, so they take nothing from what the others reach.
     private sealed class RevisionRooms
     {
+        public RevisionRooms()
+        {
+            Accepted.SharesWith = Rejected;
+            Rejected.SharesWith = Accepted;
+        }
+
         public Room Written { get; } = new();
 
-        public Room Changed { get; } = new();
+        public Room Accepted { get; } = new();
 
         public Room Shown { get; } = new();
 
-        public (int Written, int Changed, int Shown) Mark() => (Written.Length, Changed.Length, Shown.Length);
+        public Room Rejected { get; } = new();
 
-        public void RollBack((int Written, int Changed, int Shown) mark)
+        public (int Written, int Accepted, int Shown, int Rejected) Mark() =>
+            (Written.Length, Accepted.Length, Shown.Length, Rejected.Length);
+
+        public void RollBack((int Written, int Accepted, int Shown, int Rejected) mark)
         {
             Written.Length = mark.Written;
-            Changed.Length = mark.Changed;
+            Accepted.Length = mark.Accepted;
             Shown.Length = mark.Shown;
+            Rejected.Length = mark.Rejected;
         }
 
-        public IEnumerable<string> Rooms() => [Written.ToString(), Changed.ToString(), Shown.ToString()];
+        /// <summary>The story's own text read again.</summary>
+        public string Reread() => Joined(Written, Accepted, Shown);
+
+        /// <summary>What a tracked change took away.</summary>
+        public string TakenAway() => Rejected.ToString();
+
+        private static string Joined(params Room[] rooms) => JoinLines(rooms.Select(room => room.ToString()));
     }
 }

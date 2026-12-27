@@ -889,7 +889,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
         var result = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, CancellationToken.None);
 
         // The header is no story. The digits of it are scanned all the same.
-        result.AuxiliaryText.ShouldBe("811218-9876");
+        result.NumbersBesideText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -924,7 +924,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
 
         result.RawText.ShouldBe("Anna Andersson");
         // The header is no story. The digits of it are scanned all the same.
-        result.AuxiliaryText.ShouldBe("811218-9876");
+        result.NumbersBesideText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -941,7 +941,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
 
         result.RawText.ShouldBe("Anna Andersson");
         // The header is no story. The digits of it are scanned all the same.
-        result.AuxiliaryText.ShouldBe("811218-9876");
+        result.NumbersBesideText.ShouldBe("811218-9876");
     }
 
     [Fact]
@@ -995,9 +995,9 @@ public class PdfPigOpenXmlCvTextExtractorTests
     }
 
     [Theory]
-    [InlineData(1024, "Sidhuvud 811218-9876")]
-    [InlineData(1025, "811218-9876")]
-    public void Extract_DocxStoryRelationshipPastTheRelationshipBound_GivesOnlyItsDigits(int position, string auxiliary)
+    [InlineData(1024, "Sidhuvud 811218-9876", "")]
+    [InlineData(1025, "", "811218-9876")]
+    public void Extract_DocxStoryRelationshipPastTheRelationshipBound_GivesOnlyItsDigits(int position, string auxiliary, string beside)
     {
         var links = Enumerable.Range(1, position - 1).Select(i => ("rIdL" + i, "hyperlink", "https://example.se/" + i));
         var docx = BuildDocxWithRelationships(
@@ -1009,6 +1009,7 @@ public class PdfPigOpenXmlCvTextExtractorTests
 
         result.RawText.ShouldBe("Anna Andersson");
         result.AuxiliaryText.ShouldBe(auxiliary);
+        result.NumbersBesideText.ShouldBe(beside);
         result.Unread.HasOtherPart.ShouldBe(position > 1024);
         FlagCount(result).ShouldBe(1);
     }

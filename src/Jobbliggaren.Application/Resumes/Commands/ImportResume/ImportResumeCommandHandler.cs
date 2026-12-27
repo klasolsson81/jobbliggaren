@@ -114,7 +114,8 @@ public sealed class ImportResumeCommandHandler(
         var fileNameScanCopy = PersonnummerTextNormalizer.Normalize(command.FileName, PersonnummerGapProfile.ExtractedDocumentText);
         var foundInFileName = PersonnummerScanner.Scan(fileNameScanCopy).Count > 0;
 
-        var personnummer = PersonnummerScanOutcome.FromMatches(analysis.BodyPersonnummerMatches, foundInFileName);
+        var personnummer = PersonnummerScanOutcome.FromMatches(
+            analysis.BodyPersonnummerMatches, foundInFileName, analysis.PersonnummerOutsideText);
 
         // 3. Per-occupation experience attribution (ADR 0079-amendment, exp-per-occ PR-2): a
         //     SEPARATE pass (the union derivation in CvImportAnalysis untouched — OCP) re-derives each EXPERIENCE
@@ -263,10 +264,7 @@ public sealed class ImportResumeCommandHandler(
             sections,
             UnreadPartsDto.From(parsed.Confidence.Unread));
 
-        var personnummer = new PersonnummerScanDto(
-            parsed.Personnummer.Found,
-            parsed.Personnummer.Count,
-            parsed.Personnummer.Kinds.Select(k => k.ToString()).ToList());
+        var personnummer = PersonnummerScanDto.From(parsed.Personnummer);
 
         return new ImportResumeResponse(
             parsed.Id.Value,

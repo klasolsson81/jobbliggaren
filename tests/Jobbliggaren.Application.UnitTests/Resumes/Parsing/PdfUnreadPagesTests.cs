@@ -362,6 +362,16 @@ public class PdfUnreadPagesTests
         UnreadInFile([BrokenPicture], (300, logo), (60, logo + inline)).ShouldBe([2]);
     }
 
+    // Page 1 has text enough. What else stands on it does not decide whether page 2 shows the same logo.
+    [Fact]
+    public void ALogoThatCannotBeMeasured_IsExcused_WhenThePageWithTextAlsoHoldsAnIcon()
+    {
+        const string icon = "q 10 0 0 10 40 40 cm BI /W 1 /H 1 /BPC 8 /CS /G ID 0 EI Q\n";
+        var logo = Draw(0, 500, 60, 50, 50);
+
+        UnreadInFile([BrokenPicture], (300, logo + icon), (60, logo)).ShouldBeEmpty();
+    }
+
     // A drawing without resources of its own shows what the page has under the name, so the same drawing on both pages
     // does not tell that they show the same.
     [Theory]

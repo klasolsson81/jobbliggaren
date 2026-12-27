@@ -51,9 +51,15 @@ internal static class PdfUnreadPages
     internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
     {
         /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known,
-        /// when the page also holds a picture that is written in its content. Null too when the page asks to be excused
-        /// and one draws whatever the page has under a name.</summary>
+        /// and when the page asks to be excused and also holds a picture that is written in its content, or one object
+        /// draws whatever the page has under a name.</summary>
         public IReadOnlySet<IndirectReference>? Placed { get; init; }
+
+        /// <summary>With the pictures in the page's notes and stamps. A scan may lie on the page as one, and beside
+        /// pictures that cannot be measured nothing excuses it.</summary>
+        public PageParts With(IReadOnlyList<PagePicture> stamps) => Pictures is { } pictures
+            ? this with { Pictures = [.. pictures, .. stamps] }
+            : this with { Placed = stamps.Count > 0 && Characters < FewCharacters ? null : Placed };
     }
 
     /// <summary>A picture on a page. <paramref name="Id"/> tells the same picture on another page, and is null for
@@ -86,11 +92,12 @@ internal static class PdfUnreadPages
         }
     }
 
-    /// <summary>A picture that is not in the page's own content, by its place on <paramref name="page"/>.</summary>
-    internal static PagePicture PictureAt(Page page, double left, double right, double bottom, double top)
+    /// <summary>A picture that is not in the page's own content, by its place on the page.</summary>
+    internal static PagePicture PictureAt(
+        double pageWidth, double pageHeight, double left, double right, double bottom, double top)
     {
         var cells = new BitArray(Columns * Rows);
-        Fill(cells, On(page, left, right, bottom, top));
+        Fill(cells, On(pageWidth, pageHeight, left, right, bottom, top));
         return new PagePicture(Id: null, cells);
     }
 
@@ -182,7 +189,7 @@ internal static class PdfUnreadPages
     {
         if (!TryGet(page.Dictionary, NameToken.Resources, out var resources)
             || !TryGet(resources, NameToken.Xobject, out var named)
-            || page.Operations.OfType<EndInlineImage>().Any())
+            || (asksToBeExcused && page.Operations.OfType<EndInlineImage>().Any()))
             return null;
 
         var placed = new HashSet<IndirectReference>();
@@ -219,15 +226,15 @@ internal static class PdfUnreadPages
     private static Share On(Page page, IPdfImage picture)
     {
         var box = picture.BoundingBox;
-        return On(page, box.Left, box.Right, box.Bottom, box.Top);
+        return On(page.Width, page.Height, box.Left, box.Right, box.Bottom, box.Top);
     }
 
-    private static Share On(Page page, double left, double right, double bottom, double top) =>
+    private static Share On(double pageWidth, double pageHeight, double left, double right, double bottom, double top) =>
         new(
-            Math.Clamp(Math.Min(left, right) / page.Width, 0, 1),
-            Math.Clamp(Math.Max(left, right) / page.Width, 0, 1),
-            Math.Clamp(Math.Min(bottom, top) / page.Height, 0, 1),
-            Math.Clamp(Math.Max(bottom, top) / page.Height, 0, 1));
+            Math.Clamp(Math.Min(left, right) / pageWidth, 0, 1),
+            Math.Clamp(Math.Max(left, right) / pageWidth, 0, 1),
+            Math.Clamp(Math.Min(bottom, top) / pageHeight, 0, 1),
+            Math.Clamp(Math.Max(bottom, top) / pageHeight, 0, 1));
 
     // A cell is covered when its middle is.
     private static void Fill(BitArray cells, Share box)

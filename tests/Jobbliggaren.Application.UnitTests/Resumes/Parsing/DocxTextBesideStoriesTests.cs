@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Text;
 using DocumentFormat.OpenXml.CustomProperties;
 using DocumentFormat.OpenXml.ExtendedProperties;
@@ -54,6 +55,59 @@ public class DocxTextBesideStoriesTests
 
     private static byte[] With(string name, string content) => With(Cv(), (name, Encoding.UTF8.GetBytes(content)));
 
+    // As Word keeps an object that another program made: a part of its own, which a story names with the program.
+    private static byte[] WithObject(string program, byte[] content, string story = "main")
+    {
+        const string text = "<w:p><w:r><w:t>" + CvText + "</w:t></w:r></w:p>";
+        var shown = $"<w:p><w:r><w:object><o:OLEObject Type=\"Embed\" ProgID=\"{program}\" r:id=\"rIdObject\"/></w:object></w:r></w:p>";
+        using var stream = new MemoryStream();
+        stream.Write(story == "main"
+            ? DocxStoryFixture.Build(text + shown)
+            : DocxStoryFixture.Build(text, DocxStoryFixture.Part(story, shown)));
+        using (var document = WordprocessingDocument.Open(stream, isEditable: true))
+        {
+            var main = document.MainDocumentPart!;
+            var holder = story == "main" ? (OpenXmlPart)main : main.HeaderParts.Single();
+            var part = holder.AddNewPart<EmbeddedObjectPart>("application/vnd.openxmlformats-officedocument.oleObject", "rIdObject");
+            using var data = new MemoryStream(content);
+            part.FeedData(data);
+        }
+
+        var file = stream.ToArray();
+        using var archive = new ZipArchive(new MemoryStream(file), ZipArchiveMode.Read);
+        archive.Entries.ShouldContain(entry => entry.FullName.EndsWith(".bin", StringComparison.Ordinal));
+        return file;
+    }
+
+    // The same file as Word saves it in its Strict format.
+    private static byte[] Strict(byte[] file)
+    {
+        using var stream = new MemoryStream();
+        stream.Write(file);
+        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        {
+            using var part = archive.GetEntry("word/document.xml")!.Open();
+            var xml = Encoding.UTF8.GetString(ReadAll(part));
+            xml.ShouldContain("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
+            part.SetLength(0);
+            part.Write(Encoding.UTF8.GetBytes(xml.Replace(
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+                "http://purl.oclc.org/ooxml/officeDocument/relationships", StringComparison.Ordinal)));
+        }
+
+        return stream.ToArray();
+
+        static byte[] ReadAll(Stream part)
+        {
+            using var copy = new MemoryStream();
+            part.CopyTo(copy);
+            return copy.ToArray();
+        }
+    }
+
+    // How a file from an older Office program starts, and what an object placed in Word is wrapped in.
+    private static readonly byte[] Compound = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
+
     private static byte[] Properties(Action<WordprocessingDocument> set)
     {
         using var stream = new MemoryStream();
@@ -80,6 +134,13 @@ public class DocxTextBesideStoriesTests
 
     private static readonly Dictionary<string, Func<byte[]>> Readable = new(StringComparer.Ordinal)
     {
+        ["name somebody gave a drawing, before the number of the drawing"] = () => Body(
+            $"<w:drawing><wp:inline><wp:docPr id='2' name='CV {Number} 2'/></wp:inline></w:drawing>"),
+        ["file of a picture"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> INCLUDEPICTURE \"file:///C:/CV/" + Number
+            + ".jpg\" </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["text of a drawing in SVG"] = () => With(
+            "word/media/image1.svg", $"<svg xmlns='http://www.w3.org/2000/svg'><text>{Number}</text></svg>"),
         ["title"] = () => Properties(document => document.PackageProperties.Title = "CV " + Number),
         ["subject"] = () => Properties(document => document.PackageProperties.Subject = Number),
         ["author"] = () => Properties(document => document.PackageProperties.Creator = "Anna Andersson " + Number),
@@ -104,6 +165,10 @@ public class DocxTextBesideStoriesTests
             "<w:drawing><pic:pic><pic:nvPicPr><pic:cNvPr id='0' name='" + Number + ".jpg'/></pic:nvPicPr></pic:pic></w:drawing>"),
         ["code of a field, in pieces"] = () => Body(
             "<w:fldChar w:fldCharType='begin'/><w:instrText> ASK nr 70000</w:instrText><w:instrText>00001 </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["name of a picture's file that an address is written with"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> INCLUDEPICTURE \"" + Number + ".jpg\" </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["number beside an id a program made"] = () => With(
+            "customXml/item1.xml", "<a>{3F2504E0-4F89-41D3-9A0C-0305E82C3301} " + Number + "</a>"),
         ["code of a simple field"] = () => DocxStoryFixture.Build(
             "<w:p><w:r><w:t>" + CvText + "</w:t></w:r><w:fldSimple w:instr=' ASK nr " + Number + "'/></w:p>"),
         ["choice of a list"] = () => DocxStoryFixture.Build(
@@ -139,9 +204,21 @@ public class DocxTextBesideStoriesTests
         ["custom properties with a DTD"] = () => With("docProps/custom.xml", "<!DOCTYPE a><a>" + Number + "</a>"),
         ["package in a package in the file"] = () => With(
             Cv(), ("word/embeddings/a.xlsx", Workbook("x", ("xl/embeddings/b.docx", Workbook(Number))))),
+        ["number that crosses the longest run of a text"] = () => With(
+            "notes.txt", "0" + new string(' ', PersonnummerCandidates.MaxKeptChars - 5) + Number),
+        ["PDF that says it is a picture from Paint"] = () => WithObject("PBrush", "%PDF-1.7 "u8.ToArray()),
         ["damaged workbook"] = () => With("word/embeddings/a.xlsx", "PK and no more"),
         ["workbook in Excel's binary format"] = () => With(
             Cv(), ("word/embeddings/a.xlsb", Workbook("x", ("xl/worksheets/sheet1.bin", [1, 2, 3])))),
+        ["PDF placed in the text"] = () => With("word/embeddings/a.pdf", "%PDF-1.7 " + Number),
+        ["text longer than is kept in memory"] = () => With("customXml/item1.xml", "<a>" + new string('a', 5_000_000) + "</a>"),
+        ["packed text"] = () => With(Cv(), ("customXml/item1.gz", [0x1F, 0x8B, 8, 0])),
+        ["object that no story names"] = () => With(Cv(), ("word/embeddings/oleObject1.bin", Compound)),
+        ["workbook larger than an uploaded file may be"] = () => With(Cv(), ("word/embeddings/a.xlsx", Workbook(
+            "x", ("xl/media/image1.png", RandomNumberGenerator.GetBytes(DocxTextBesideStories.MaxPackageBytes))))),
+        // A small file: the zeros are packed twice.
+        ["workbook that unpacks to more than is read"] = () => With(Cv(), ("word/embeddings/a.xlsx", Workbook(
+            "x", ("xl/a.txt", new byte[65 * 1024 * 1024])))),
         ["older workbook"] = () => With(Cv(), ("word/embeddings/a.xls", [0xD0, 0xCF, 0x11, 0xE0])),
         ["digital signature"] = () => With(
             "_xmlsignatures/sig1.xml",
@@ -176,6 +253,29 @@ public class DocxTextBesideStoriesTests
         ["bookmark a program named"] = () => Body(
             "<w:bookmarkStart w:id='1' w:name='__RefHeading___Toc1_" + Number + "'/>"
             + "<w:fldChar w:fldCharType='begin'/><w:instrText> PAGEREF __RefHeading___Toc1_" + Number + " </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["picture pasted from Paint"] = () => WithObject("PBrush", Compound),
+        ["formula from an older Word"] = () => WithObject("Equation.3", Compound),
+        ["picture pasted from Paint, in the Strict format"] = () => Strict(WithObject("PBrush", Compound)),
+        ["picture pasted into a header"] = () => WithObject("Paint.Picture", Compound, "header"),
+        // The first bytes of an embedded font are mixed with a random key.
+        ["font that starts as XML does"] = () => With(Cv(), ("word/fonts/font1.odttf", "<\u0001\u0002\u0003"u8.ToArray())),
+        ["font that starts as a package does"] = () => With(Cv(), ("word/fonts/font1.odttf", "PK\u0002\u0003"u8.ToArray())),
+        ["picture as a PDF"] = () => With("word/media/image1.pdf", "%PDF-1.7\n0001012345 00000 n"),
+        ["id a program made"] = () => With(
+            "customXml/item1.xml", $"<a id='{{3F2504E0-4F89-41D3-9A0C-{Number}AB}}'>uuid:3f2504e0-4f89-41d3-9a0c-ab{Number}</a>"),
+        ["id of 32 digits and letters"] = () => With("customXml/item1.xml", "<a>xmp.did:F77F-" + Hex + "</a>"),
+        ["id SharePoint gave the file"] = () => With(
+            "customXml/item1.xml",
+            $"<p:properties xmlns:p='http://schemas.microsoft.com/office/2006/metadata/properties' xmlns:d='a'><d:_dlc_DocId>CV-{Number}-12</d:_dlc_DocId>"
+            + $"<d:_dlc_DocIdUrl><d:Url>https://example.com/?ID=CV-{Number}-12</d:Url></d:_dlc_DocIdUrl></p:properties>"),
+        ["name a program gave a drawing"] = () => Body(
+            $"<w:drawing><wp:inline><wp:docPr id='{Number}' name='Bild {Number}'/></wp:inline></w:drawing>"),
+        ["address of a picture"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> INCLUDEPICTURE \"https://example.com/photo?e=" + Number
+            + "&amp;v=beta\" \\* MERGEFORMATINET </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["record of a program for references"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> ADDIN EN.CITE &lt;key app=\"EN\" timestamp=\"" + Number
+            + "\"&gt; </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["workbook with settings for a printer"] = () => With(
             Cv(), ("word/embeddings/a.xlsx", Workbook("x", ("xl/printerSettings/printerSettings1.bin", [1, 2, 3])))),
         ["rejected styles"] = () => With("word/styles.xml", "<!DOCTYPE a><a/>"),
@@ -189,6 +289,8 @@ public class DocxTextBesideStoriesTests
         ["picture"] = () => With(Cv(), ("word/media/image1.jpeg", [0xFF, 0xD8, 0xFF, 0xE0, .. Encoding.ASCII.GetBytes(Number)])),
     };
 
+    private const string Hex = "F77F1174072068118083" + Number + "AB";
+
     public static TheoryData<string> ReadableCases => [.. Readable.Keys];
     public static TheoryData<string> UnreadableCases => [.. Unreadable.Keys];
     public static TheoryData<string> OrdinaryCases => [.. Ordinary.Keys];
@@ -200,7 +302,7 @@ public class DocxTextBesideStoriesTests
         var read = Read(Readable[name]());
 
         read.RawText.ShouldBe(CvText);
-        read.AuxiliaryText.ShouldBe(Number);
+        read.NumbersBesideText.ShouldBe(Number);
         read.Unread.Any.ShouldBeFalse();
     }
 
@@ -221,22 +323,26 @@ public class DocxTextBesideStoriesTests
         var read = Read(Ordinary[name]());
 
         read.RawText.ShouldBe(CvText);
-        read.AuxiliaryText.ShouldBeEmpty();
+        read.NumbersBesideText.ShouldBeEmpty();
         read.Unread.Any.ShouldBeFalse();
     }
 
     // Beside the digits nothing of a property leaves the reader.
     [Fact]
     public void OfAProperty_OnlyTheDigitsAreKept() =>
-        Read(Properties(document => document.PackageProperties.Title = $"Hemligt {Number} namn")).AuxiliaryText.ShouldBe(Number);
+        Read(Properties(document => document.PackageProperties.Title = $"Hemligt {Number} namn")).NumbersBesideText.ShouldBe(Number);
 
-    [Fact]
-    public void ANumberThatIsAlsoInTheText_IsNotCountedTwice() =>
-        Read(With(Cv(Number), ("customXml/item1.xml", Encoding.UTF8.GetBytes($"<a>{Number}</a>")))).AuxiliaryText.ShouldBeEmpty();
+    // The reader has 256 MB. A part of some kilobytes may unpack to millions of short numbers.
+    [Theory]
+    [InlineData("notes.txt")]
+    [InlineData("customXml/item1.xml")]
+    public void APartWithAMillionShortNumbers_CostsLittle(string name)
+    {
+        var file = With(name, "<a>" + string.Concat(Enumerable.Repeat("1a", 1_500_000)) + "</a>");
+        var before = GC.GetAllocatedBytesForCurrentThread();
 
-    [Fact]
-    public void ANumberThatIsAlsoInAHeader_IsNotCountedTwice() =>
-        Read(With(
-            DocxStoryFixture.Build("<w:p><w:r><w:t>Anna</w:t></w:r></w:p>", DocxStoryFixture.Paragraph("header", Number)),
-            ("customXml/item1.xml", Encoding.UTF8.GetBytes($"<a>{Number}</a>")))).AuxiliaryText.ShouldBe(Number);
+        Read(file).Unread.Any.ShouldBeFalse();
+
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(100_000_000);
+    }
 }

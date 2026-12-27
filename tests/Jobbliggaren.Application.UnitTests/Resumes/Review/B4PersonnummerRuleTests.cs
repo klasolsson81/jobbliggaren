@@ -144,6 +144,18 @@ public class B4PersonnummerRuleTests
         b4.NotAssessedReason.ShouldBe("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
     }
 
+    // #2556: the number may stand in a property and not in the text.
+    [Fact]
+    public async Task Staging_ANumberInTheFileAndInItsName_IsSaidToStandInTheFile()
+    {
+        var both = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876"), true, foundOutsideText: true);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(Resume(personnummer: both)));
+
+        Observation(b4).ShouldBe(
+            "Personnummer hittat (1 förekomst(er)) i filen. Ta bort före användning (IMY-rekommendation). Filnamnet innehåller också ett personnummer. Byt filnamn.");
+    }
+
     // The header of a Word file whose main text is empty is scanned (#1810).
     [Fact]
     public async Task Staging_StillFails_WhenTheMainTextWasNeverReadAndAPersonnummerWasFound()
@@ -175,6 +187,8 @@ public class B4PersonnummerRuleTests
         { [2], false, "Sida 2 i filen kunde inte läsas och är inte kontrollerad." },
         { [2, 3], false, "Sidorna 2 och 3 i filen kunde inte läsas och är inte kontrollerade." },
         { [2, 3, 5], false, "Sidorna 2, 3 och 5 i filen kunde inte läsas och är inte kontrollerade." },
+        { [2], true, "Sida 2 och en annan del av filen kunde inte läsas och är inte kontrollerade." },
+        { [2, 3], true, "Sidorna 2 och 3 samt en annan del av filen kunde inte läsas och är inte kontrollerade." },
         { [], true, "En del av filen kunde inte läsas och är inte kontrollerad." },
     };
 

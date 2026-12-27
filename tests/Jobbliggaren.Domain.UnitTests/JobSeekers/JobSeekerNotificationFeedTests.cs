@@ -209,6 +209,7 @@ public class JobSeekerNotificationFeedTests
         // Every other switch the user owns is in the "other" state: the e-mail pauses and the other bell type.
         seeker.SetTopMatchMail(on: !otherStateOff, Later(10));
         seeker.SetMatchSummaryMail(on: !otherStateOff, Later(10));
+        seeker.SetPeriodicReportMail(on: !otherStateOff, Later(10));
         foreach (var other in Enum.GetValues<Setter>().Where(other => other != setter))
             Set(seeker, other, on: !otherStateOff, Later(11 + (int)other));
         if (on)
@@ -268,6 +269,7 @@ public class JobSeekerNotificationFeedTests
         seeker.UpdateNotificationMailConsent(enabled: true, Later(4));
         seeker.SetTopMatchMail(on: false, Later(5));
         seeker.SetMatchSummaryMail(on: false, Later(6));
+        seeker.SetPeriodicReportMail(on: false, Later(6));
         seeker.UpdateNotificationMailConsent(enabled: false, Later(7));
 
         Enum.GetValues<Setter>().Select(setter => Stamp(seeker.Preferences, setter)).ShouldBe(stamps);

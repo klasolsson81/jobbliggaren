@@ -6,13 +6,16 @@ using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.JobSeekers.Commands.SetDigestCadence;
 using Jobbliggaren.Application.JobSeekers.Commands.SetJuniorQuickLink;
 using Jobbliggaren.Application.JobSeekers.Commands.SetMatchSummaryMail;
+using Jobbliggaren.Application.JobSeekers.Commands.SetPeriodicReportMail;
 using Jobbliggaren.Application.JobSeekers.Commands.SetTopMatchMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateCriterionAdMailConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateFollowedCompanyNotificationConsent;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateGoodMatchReportMail;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMatchPreferences;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateMyProfile;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationMailConsent;
+using Jobbliggaren.Application.JobSeekers.Commands.UpdateTopMatchReportMail;
 using Jobbliggaren.Application.JobSeekers.Queries.GetMyProfile;
 using Mediator;
 
@@ -63,7 +66,7 @@ public static class MeEndpoints
         // (first opt-in immutable Art. 7(1); opt-out records the Art. 7(3) withdrawal). The digest
         // cadence is not part of this contract (PUT /digest-cadence). The current state is READ via
         // GET /profile (the JobSeekerProfileDto projection) — no dedicated read endpoint.
-        // ConsentWritePolicy: the four consents share one bucket that no other write uses (#2413).
+        // ConsentWritePolicy: the consent writes share one bucket that no other write uses (#2413).
         group.MapPut("/background-match-notification-consent", async (
             UpdateNotificationConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -107,8 +110,8 @@ public static class MeEndpoints
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
         // #2413 — the e-mail consent: whether any notification mail may be sent. PUT = idempotent set of
-        // {enabled}; the aggregate owns the consent stamping and writes this consent's own keys only. READ via
-        // GET /profile. ConsentWritePolicy.
+        // {enabled, textVersion?}; the aggregate owns the stamping. A new grant under the text version that names Top
+        // and Good matches in the report turns those on too (#1665). READ via GET /profile. ConsentWritePolicy.
         group.MapPut("/notification-mail-consent", async (
             UpdateNotificationMailConsentCommand command, IMediator mediator, CancellationToken ct) =>
         {
@@ -132,11 +135,45 @@ public static class MeEndpoints
         }).RequireAuthorization()
           .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
 
+        // #1665 — whether the report lists the user's new Good matches. PUT = idempotent set of {enabled}; the aggregate
+        // stamps every new "on" anew and writes this choice's own keys only. READ via GET /profile. ConsentWritePolicy.
+        group.MapPut("/good-match-report-mail", async (
+            UpdateGoodMatchReportMailCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
+
+        // #1665 — whether the report lists the user's Top matches, in the same way. It is not the Toppmatch mail's own
+        // switch (PUT /top-match-mail). READ via GET /profile. ConsentWritePolicy.
+        group.MapPut("/top-match-report-mail", async (
+            UpdateTopMatchReportMailCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.ConsentWritePolicy);
+
         // ADR 0164 (#2107) — the mail-type pauses: the Toppmatch mail and the summary. One control, one write,
         // each an idempotent set of {enabled} that writes no consent. READ via GET /profile. MeWritePolicy
         // (user-owned mutation).
         group.MapPut("/top-match-mail", async (
             SetTopMatchMailCommand command, IMediator mediator, CancellationToken ct) =>
+        {
+            var result = await mediator.Send(command, ct);
+            return result.IsSuccess
+                ? Results.NoContent()
+                : result.Error.ToProblemResult();
+        }).RequireAuthorization()
+          .RequireRateLimiting(RateLimitingExtensions.MeWritePolicy);
+
+        group.MapPut("/periodic-report-mail", async (
+            SetPeriodicReportMailCommand command, IMediator mediator, CancellationToken ct) =>
         {
             var result = await mediator.Send(command, ct);
             return result.IsSuccess

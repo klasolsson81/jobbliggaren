@@ -456,7 +456,7 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
         {
             after[label].Preferences.NotificationMailConsentEnabled.ShouldBeFalse(label);
             NotificationMail.TopMatch.IsSatisfiedBy(after[label]).ShouldBeFalse(label);
-            NotificationMail.MatchSummary.IsSatisfiedBy(after[label]).ShouldBeFalse(label);
+            NotificationMail.StrongMatchReport.IsSatisfiedBy(after[label]).ShouldBeFalse(label);
             NotificationMail.FollowedCompany.IsSatisfiedBy(after[label]).ShouldBeFalse(label);
         }
 
@@ -516,7 +516,7 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
         // on the soft-delete filtered set, which is why a deleted account never reaches a sender at all.
         await using var db = NewDb();
         var top = (await NotificationMail.TopMatch.Apply(db.JobSeekers).Select(js => js.UserId).ToListAsync(Ct)).ToHashSet();
-        var summary = (await NotificationMail.MatchSummary.Apply(db.JobSeekers).Select(js => js.UserId).ToListAsync(Ct)).ToHashSet();
+        var summary = (await NotificationMail.StrongMatchReport.Apply(db.JobSeekers).Select(js => js.UserId).ToListAsync(Ct)).ToHashSet();
         var follow = (await NotificationMail.FollowedCompany.Apply(db.JobSeekers).Select(js => js.UserId).ToListAsync(Ct)).ToHashSet();
 
         var reachable = seeded.Accounts.Where(a => !a.SoftDeleted).ToList();
@@ -539,7 +539,7 @@ public sealed class NotificationMailConsentMigrationTests(SharedPostgresFixture 
             var because = $"account '{account.Label}'";
 
             var newTop = NotificationMail.TopMatch.IsSatisfiedBy(seeker);
-            var newSummary = NotificationMail.MatchSummary.IsSatisfiedBy(seeker);
+            var newSummary = NotificationMail.StrongMatchReport.IsSatisfiedBy(seeker);
             var newFollow = NotificationMail.FollowedCompany.IsSatisfiedBy(seeker);
             top.Contains(user).ShouldBe(newTop, $"{because} (SQL, Toppmatch)");
             summary.Contains(user).ShouldBe(newSummary, $"{because} (SQL, summary)");

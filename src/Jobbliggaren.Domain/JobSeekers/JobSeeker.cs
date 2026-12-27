@@ -187,9 +187,11 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     /// purpose consent, no mail-type pause, no cadence and no bell switch, so a withdrawal keeps every delivery choice
     /// for a later grant. <see cref="Preferences.NotificationMailConsentCarriedOverAt"/> is never written here.
     /// </summary>
-    public void UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock)
+    public void UpdateNotificationMailConsent(bool enabled, IDateTimeProvider clock) =>
+        WriteNotificationMailConsent(enabled, clock.UtcNow);
+
+    private void WriteNotificationMailConsent(bool enabled, DateTimeOffset now)
     {
-        var now = clock.UtcNow;
         var (consentAt, withdrawnAt) = ConsentStamps(
             enabled,
             Preferences.NotificationMailConsentEnabled,
@@ -234,6 +236,88 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
+    /// #1665 — sets whether the report lists the user's new Good matches (opt-in, off from the start). Every "on" from an
+    /// "off" stamps <see cref="Preferences.GoodMatchReportMailAt"/> anew, because that stamp is the lower bound of what may
+    /// be listed: what was stored while the choice was off is never listed. A repeated "on" moves nothing. It writes the
+    /// choice's own three keys and nothing else.
+    /// </summary>
+    public void UpdateGoodMatchReportMail(bool enabled, IDateTimeProvider clock) =>
+        WriteGoodMatchReportMail(enabled, stampAnew: enabled && !Preferences.GoodMatchReportMailEnabled, clock.UtcNow);
+
+    /// <summary>
+    /// #1665 — sets whether the report lists the user's Top matches (opt-in, off from the start), with
+    /// <see cref="UpdateGoodMatchReportMail"/>'s semantics on this choice's own three keys. The stamp bounds the Top matches
+    /// the report mails itself, not the ones the Toppmatch mail has already sent.
+    /// </summary>
+    public void UpdateTopMatchReportMail(bool enabled, IDateTimeProvider clock) =>
+        WriteTopMatchReportMail(enabled, stampAnew: enabled && !Preferences.TopMatchReportMailEnabled, clock.UtcNow);
+
+    /// <summary>
+    /// #1665 — a grant of the e-mail consent under a text that says Top and Good matches come in the report. A new grant
+    /// then also turns each of the two on and stamps it now, so what was stored while e-mail was off is not listed. A
+    /// choice is left as it is for a user whose e-mail consent was already on, since that consent was given under a text
+    /// that did not say it; for one who has turned that choice off themself; and for one who has never made it but has
+    /// turned the matches in the report off, since that switch covered every match when they did. A paused Toppmatch mail
+    /// does not hold back either. Returns which of the two were turned on.
+    /// </summary>
+    public ReportMatchesTurnedOn GrantNotificationMailConsentCoveringTheReport(IDateTimeProvider clock)
+    {
+        var isNewGrant = !Preferences.NotificationMailConsentEnabled;
+        bool TurnsOn(bool enabled, DateTimeOffset? withdrawnAt) => isNewGrant
+            && (enabled || (withdrawnAt is null && Preferences.MatchSummaryMailOffAt is null));
+
+        var turnedOn = new ReportMatchesTurnedOn(
+            Top: TurnsOn(Preferences.TopMatchReportMailEnabled, Preferences.TopMatchReportMailWithdrawnAt),
+            Good: TurnsOn(Preferences.GoodMatchReportMailEnabled, Preferences.GoodMatchReportMailWithdrawnAt));
+
+        var now = clock.UtcNow;
+        WriteNotificationMailConsent(enabled: true, now);
+        if (turnedOn.Top)
+            WriteTopMatchReportMail(enabled: true, stampAnew: true, now);
+        if (turnedOn.Good)
+            WriteGoodMatchReportMail(enabled: true, stampAnew: true, now);
+        return turnedOn;
+    }
+
+    // The only place that writes the three keys of the Good matches.
+    private void WriteGoodMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
+    {
+        var (chosenAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.GoodMatchReportMailEnabled,
+            stampAnew ? null : Preferences.GoodMatchReportMailAt,
+            Preferences.GoodMatchReportMailWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            GoodMatchReportMailEnabled = enabled,
+            GoodMatchReportMailAt = chosenAt,
+            GoodMatchReportMailWithdrawnAt = withdrawnAt,
+        };
+        UpdatedAt = now;
+    }
+
+    // The only place that writes the three keys of the Top matches.
+    private void WriteTopMatchReportMail(bool enabled, bool stampAnew, DateTimeOffset now)
+    {
+        var (chosenAt, withdrawnAt) = ConsentStamps(
+            enabled,
+            Preferences.TopMatchReportMailEnabled,
+            stampAnew ? null : Preferences.TopMatchReportMailAt,
+            Preferences.TopMatchReportMailWithdrawnAt,
+            now);
+
+        Preferences = Preferences with
+        {
+            TopMatchReportMailEnabled = enabled,
+            TopMatchReportMailAt = chosenAt,
+            TopMatchReportMailWithdrawnAt = withdrawnAt,
+        };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
     /// ADR 0164 (#2107) — turns the Toppmatch mail on or off. Off is a pause: it stamps
     /// <see cref="Preferences.TopMatchMailOffAt"/> once and keeps the first stamp while it stays off; on clears it. It
     /// never writes a consent, the other mail type or the cadence (GDPR Art. 7(3): a pause is not a withdrawal), and it
@@ -250,7 +334,22 @@ public sealed class JobSeeker : AggregateRoot<JobSeekerId>
     }
 
     /// <summary>
-    /// ADR 0164 (#2107) — turns the summary mail on or off, with <see cref="SetTopMatchMail"/>'s
+    /// #1665 — turns the whole periodic report on or off, with <see cref="SetTopMatchMail"/>'s semantics, on
+    /// <see cref="Preferences.PeriodicReportMailOffAt"/> only. What the report contains keeps its values: turning it on
+    /// again is no new choice of Good matches and no new consent, so none of those stamps moves.
+    /// </summary>
+    public void SetPeriodicReportMail(bool on, IDateTimeProvider clock)
+    {
+        var now = clock.UtcNow;
+        var offAt = PauseStamp(Preferences.PeriodicReportMailOffAt, on, now);
+        if (offAt == Preferences.PeriodicReportMailOffAt)
+            return;
+        Preferences = Preferences with { PeriodicReportMailOffAt = offAt };
+        UpdatedAt = now;
+    }
+
+    /// <summary>
+    /// ADR 0164 (#2107) — turns the Strong matches in the report on or off, with <see cref="SetTopMatchMail"/>'s
     /// semantics, on <see cref="Preferences.MatchSummaryMailOffAt"/> only.
     /// </summary>
     public void SetMatchSummaryMail(bool on, IDateTimeProvider clock)

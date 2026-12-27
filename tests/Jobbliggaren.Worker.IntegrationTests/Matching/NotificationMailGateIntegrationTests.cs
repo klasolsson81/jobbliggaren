@@ -235,8 +235,7 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         (await MatchAsync(user, ads.Strong)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
     }
 
-    // The follow mail's only switch is its consent (security-auditor V9), so neither match-mail switch
-    // reaches it.
+    // The followed companies' part of the report hangs on its consent and the report, so neither match switch reaches it.
     [Fact]
     public async Task ToppmatchMailAndSummaryOff_TheFollowedCompanyMailStillGoes()
     {
@@ -256,6 +255,25 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
         (await HitStatusAsync(user, ads.FollowedCompany)).ShouldBe(FollowedCompanyAdHitStatus.Sent);
         (await MatchAsync(user, ads.Top)).NotificationStatus.ShouldBe(NotificationStatus.Pending);
         (await MatchAsync(user, ads.Strong)).NotificationStatus.ShouldBe(NotificationStatus.Pending);
+    }
+
+    // #1665: the report's own switch stops both sections and leaves the Toppmatch mail alone.
+    [Fact]
+    public async Task ReportOff_TheToppmatchIsMailed_AndNoPartOfTheReportIs()
+    {
+        var at = Occurrence(new DateTimeOffset(2032, 7, 12, 10, 0, 0, TimeSpan.Zero));
+        var user = await RegisterAsync(at, followConsent: true,
+            (seeker, clock) => seeker.SetPeriodicReportMail(on: false, clock));
+        var ads = await SeedAdsAsync(at, user);
+        var sender = Substitute.For<IEmailSender>();
+
+        await RunMatchingAsync(at, sender);
+        await RunReportAsync(at, sender);
+
+        MailsTo(sender, user).ShouldBe(new Mails(TopMatch: 1, Summary: 0, FollowedCompany: 0));
+        (await MatchAsync(user, ads.Top)).NotificationStatus.ShouldBe(NotificationStatus.Sent);
+        (await MatchAsync(user, ads.Strong)).NotificationStatus.ShouldBe(NotificationStatus.Pending);
+        (await HitStatusAsync(user, ads.FollowedCompany)).ShouldBe(FollowedCompanyAdHitStatus.Pending);
     }
 
     // ─────────────────────────── Runs ───────────────────────────
@@ -412,7 +430,11 @@ public sealed class NotificationMailGateIntegrationTests(WorkerTestFixture fixtu
     }
 
     private static readonly string[] MailTypeKeys =
-        [nameof(Preferences.TopMatchMailOffAt), nameof(Preferences.MatchSummaryMailOffAt)];
+    [
+        nameof(Preferences.TopMatchMailOffAt),
+        nameof(Preferences.MatchSummaryMailOffAt),
+        nameof(Preferences.PeriodicReportMailOffAt),
+    ];
 
     private static readonly string[] MailConsentKeys =
     [

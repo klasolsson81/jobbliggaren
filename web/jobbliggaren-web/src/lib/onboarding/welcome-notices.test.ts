@@ -18,10 +18,8 @@ const NEW_USER = persistedNoticesFromProfile({
   backgroundMatchNotificationsEnabled: false,
   notificationMailConsentEnabled: false,
   topMatchMailEnabled: true,
-  matchSummaryMailEnabled: true,
+  periodicReportMailEnabled: true,
   digestCadence: "Weekly",
-  followedCompanyNotificationsEnabled: false,
-  criterionAdMailConsentEnabled: false,
 }).settings;
 
 const PREFS = '{"skills":[]}';
@@ -42,45 +40,36 @@ const isGrant = (write: SaveWrite) =>
   (write.control === "matchConsent" || write.control === "mailConsent") && write.value;
 
 describe("persistedNoticesFromProfile", () => {
-  // Rows 8 and 22 are read for the cadence hint alone; no plan can write them.
-  it.each([
-    { follow: false, criterion: false, other: false },
-    { follow: true, criterion: false, other: true },
-    { follow: false, criterion: true, other: true },
-    { follow: true, criterion: true, other: true },
-  ])("maps the profile's settings, with row 8 $follow and row 22 $criterion", ({ follow, criterion, other }) => {
+  it("maps each saved value to its own control", () => {
     expect(
       persistedNoticesFromProfile({
         backgroundMatchNotificationsEnabled: true,
         notificationMailConsentEnabled: false,
         topMatchMailEnabled: true,
-        matchSummaryMailEnabled: false,
+        periodicReportMailEnabled: false,
         digestCadence: "Daily",
-        followedCompanyNotificationsEnabled: follow,
-        criterionAdMailConsentEnabled: criterion,
       }),
     ).toEqual({
       settings: {
         matchConsent: true,
         mailConsent: false,
         topMatchMail: true,
-        summaryMail: false,
+        reportMail: false,
         cadence: "Daily",
       },
-      otherReportMail: other,
     });
   });
 });
 
 describe("noticeVisibility", () => {
   it.each(MATRIX)("shows both consents whatever is drafted (draft M $m, E $e)", ({ m, e }) => {
-    for (const summaryMail of BOTH) {
-      expect(noticeVisibility(draft({ matchConsent: m, mailConsent: e, summaryMail }))).toEqual({
+    for (const reportMail of BOTH) {
+      expect(noticeVisibility(draft({ matchConsent: m, mailConsent: e, reportMail }))).toEqual({
         matchConsent: true,
         mailConsent: true,
         topMatchMail: m && e,
-        summaryMail: m && e,
-        cadence: m && e && summaryMail,
+        reportMail: m && e,
+        cadence: m && e && reportMail,
       });
     }
   });
@@ -119,16 +108,16 @@ describe("planSave", () => {
         matchConsent: true,
         mailConsent: true,
         topMatchMail: false,
-        summaryMail: true,
+        reportMail: true,
         cadence: "Daily",
       },
       PREFS,
-      openLedger(draft({ summaryMail: false })),
+      openLedger(draft({ reportMail: false })),
     );
     expect(plan.map((write) => write.control)).toEqual([
       "preferences",
       "topMatchMail",
-      "summaryMail",
+      "reportMail",
       "cadence",
       "matchConsent",
       "mailConsent",
@@ -149,7 +138,7 @@ const CHAIN_CASES = MATRIX.map(({ savedM, savedE, m, e }) => {
     matchConsent: savedM,
     mailConsent: savedE,
     topMatchMail: false,
-    summaryMail: false,
+    reportMail: false,
   });
   const drafted = draft({ matchConsent: m, mailConsent: e, cadence: "Daily" });
   return { name: `saved M ${savedM} E ${savedE}, draft M ${m} E ${e}`, saved, drafted };
@@ -266,7 +255,7 @@ describe("failureOf", () => {
   });
 
   it("names every unconfirmed write, sent or not, in Granska's order with the first refusal's text", async () => {
-    const saved = draft({ matchConsent: true, topMatchMail: false, summaryMail: false });
+    const saved = draft({ matchConsent: true, topMatchMail: false, reportMail: false });
     const plan = planSave(draft({ mailConsent: true, matchConsent: false }), PREFS, openLedger(saved));
     const run = await runSave(plan, async (write) => ({
       success: false,

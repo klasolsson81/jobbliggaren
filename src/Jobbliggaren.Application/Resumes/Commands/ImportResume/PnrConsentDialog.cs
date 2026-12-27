@@ -9,8 +9,8 @@ namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 /// a data file would decouple the two. Bump ONLY when the dialog copy's material terms change;
 /// existing rows keep the value they were stamped with (write-once aggregate).
 /// Version 1 also covers the sentence about where a number was found, which the dialog shows only when the scan says
-/// that one stands outside the CV's main text (#2556). It tells the user where to look and is no term. Whether it was
-/// shown is stored with the scan's outcome on the same import row (<c>PersonnummerScanOutcome.FoundOutsideText</c>).
+/// that one stands outside the CV's main text (#2556). It tells the user where to look and is no term. Whether the
+/// scan said so is stored with its outcome on the same import row (<c>PersonnummerScanOutcome.FoundOutsideText</c>).
 /// </summary>
 public static class PnrConsentDialog
 {

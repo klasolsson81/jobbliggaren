@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Security.Cryptography;
 using System.Text;
 using DocumentFormat.OpenXml.CustomProperties;
 using DocumentFormat.OpenXml.ExtendedProperties;
@@ -37,7 +36,10 @@ public class DocxTextBesideStoriesTests
     private static byte[] Body(string run) =>
         DocxStoryFixture.Build("<w:p><w:r><w:t>" + CvText + "</w:t></w:r><w:r>" + run + "</w:r></w:p>");
 
-    private static byte[] With(byte[] file, params (string Name, byte[] Content)[] parts)
+    private static byte[] With(byte[] file, params (string Name, byte[] Content)[] parts) =>
+        With(file, CompressionLevel.Optimal, parts);
+
+    private static byte[] With(byte[] file, CompressionLevel level, params (string Name, byte[] Content)[] parts)
     {
         using var stream = new MemoryStream();
         stream.Write(file);
@@ -45,7 +47,7 @@ public class DocxTextBesideStoriesTests
         {
             foreach (var (name, content) in parts)
             {
-                using var part = archive.CreateEntry(name).Open();
+                using var part = archive.CreateEntry(name, level).Open();
                 part.Write(content);
             }
         }
@@ -79,30 +81,26 @@ public class DocxTextBesideStoriesTests
         return file;
     }
 
-    // The same file as Word saves it in its Strict format.
-    private static byte[] Strict(byte[] file)
+    // The object stands in both branches, each with a part of its own.
+    private static byte[] PastedInATextBox()
     {
+        static string Object(string id) => $"<w:object><o:OLEObject Type='Embed' ProgID='PBrush' r:id='{id}'/></w:object>";
+
         using var stream = new MemoryStream();
-        stream.Write(file);
-        using (var archive = new ZipArchive(stream, ZipArchiveMode.Update, leaveOpen: true))
+        stream.Write(Body("<mc:AlternateContent><mc:Choice Requires='wps'><w:drawing><wp:anchor><wp:extent cx='1' cy='1'/>"
+            + Object("rIdA") + "</wp:anchor></w:drawing></mc:Choice><mc:Fallback>" + Object("rIdB")
+            + "</mc:Fallback></mc:AlternateContent>"));
+        using (var document = WordprocessingDocument.Open(stream, isEditable: true))
         {
-            using var part = archive.GetEntry("word/document.xml")!.Open();
-            var xml = Encoding.UTF8.GetString(ReadAll(part));
-            xml.ShouldContain("http://schemas.openxmlformats.org/officeDocument/2006/relationships");
-            part.SetLength(0);
-            part.Write(Encoding.UTF8.GetBytes(xml.Replace(
-                "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
-                "http://purl.oclc.org/ooxml/officeDocument/relationships", StringComparison.Ordinal)));
+            foreach (var id in new[] { "rIdA", "rIdB" })
+            {
+                using var data = new MemoryStream(Compound);
+                document.MainDocumentPart!.AddNewPart<EmbeddedObjectPart>(
+                    "application/vnd.openxmlformats-officedocument.oleObject", id).FeedData(data);
+            }
         }
 
         return stream.ToArray();
-
-        static byte[] ReadAll(Stream part)
-        {
-            using var copy = new MemoryStream();
-            part.CopyTo(copy);
-            return copy.ToArray();
-        }
     }
 
     // How a file from an older Office program starts, and what an object placed in Word is wrapped in.
@@ -214,8 +212,13 @@ public class DocxTextBesideStoriesTests
         ["text longer than is kept in memory"] = () => With("customXml/item1.xml", "<a>" + new string('a', 5_000_000) + "</a>"),
         ["packed text"] = () => With(Cv(), ("customXml/item1.gz", [0x1F, 0x8B, 8, 0])),
         ["object that no story names"] = () => With(Cv(), ("word/embeddings/oleObject1.bin", Compound)),
-        ["workbook larger than an uploaded file may be"] = () => With(Cv(), ("word/embeddings/a.xlsx", Workbook(
-            "x", ("xl/media/image1.png", RandomNumberGenerator.GetBytes(DocxTextBesideStories.MaxPackageBytes))))),
+        // A small file: the workbook is not packed, but the file is.
+        ["workbook larger than an uploaded file may be"] = () => With(Cv(), ("word/embeddings/a.xlsx", With(
+            Workbook("x"), CompressionLevel.NoCompression,
+            ("xl/media/image1.png", new byte[DocxTextBesideStories.MaxPackageBytes])))),
+        ["workbook with more parts than are read"] = () => With(Cv(), ("word/embeddings/a.xlsx", With(
+            Workbook("x"), CompressionLevel.NoCompression,
+            [.. Enumerable.Range(0, DocxTextBesideStories.MaxParts).Select(i => ($"a{i}", Array.Empty<byte>()))]))),
         // A small file: the zeros are packed twice.
         ["workbook that unpacks to more than is read"] = () => With(Cv(), ("word/embeddings/a.xlsx", Workbook(
             "x", ("xl/a.txt", new byte[65 * 1024 * 1024])))),
@@ -254,8 +257,9 @@ public class DocxTextBesideStoriesTests
             "<w:bookmarkStart w:id='1' w:name='__RefHeading___Toc1_" + Number + "'/>"
             + "<w:fldChar w:fldCharType='begin'/><w:instrText> PAGEREF __RefHeading___Toc1_" + Number + " </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["picture pasted from Paint"] = () => WithObject("PBrush", Compound),
+        // Word writes a text box twice.
+        ["picture pasted from Paint in a text box"] = () => PastedInATextBox(),
         ["formula from an older Word"] = () => WithObject("Equation.3", Compound),
-        ["picture pasted from Paint, in the Strict format"] = () => Strict(WithObject("PBrush", Compound)),
         ["picture pasted into a header"] = () => WithObject("Paint.Picture", Compound, "header"),
         // The first bytes of an embedded font are mixed with a random key.
         ["font that starts as XML does"] = () => With(Cv(), ("word/fonts/font1.odttf", "<\u0001\u0002\u0003"u8.ToArray())),
@@ -268,6 +272,14 @@ public class DocxTextBesideStoriesTests
             "customXml/item1.xml",
             $"<p:properties xmlns:p='http://schemas.microsoft.com/office/2006/metadata/properties' xmlns:d='a'><d:_dlc_DocId>CV-{Number}-12</d:_dlc_DocId>"
             + $"<d:_dlc_DocIdUrl><d:Url>https://example.com/?ID=CV-{Number}-12</d:Url></d:_dlc_DocIdUrl></p:properties>"),
+        ["id SharePoint gave the file, in a property"] = () => With(
+            "docProps/custom.xml",
+            "<Properties xmlns='http://schemas.openxmlformats.org/officeDocument/2006/custom-properties'>"
+            + $"<property name='_dlc_DocId'><lpwstr>CV-{Number}-12</lpwstr></property>"
+            + $"<property name='_dlc_DocIdUrl'><lpwstr>https://example.com/?ID=CV-{Number}-12, CV-{Number}-12</lpwstr></property></Properties>"),
+        ["name Word for Mac gave a pasted picture"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> INCLUDEPICTURE \"/var/folders/x/T/com.microsoft.Word/WebArchiveCopyPasteTempFiles/page1image"
+            + Number + "\" \\* MERGEFORMATINET </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["name a program gave a drawing"] = () => Body(
             $"<w:drawing><wp:inline><wp:docPr id='{Number}' name='Bild {Number}'/></wp:inline></w:drawing>"),
         ["address of a picture"] = () => Body(
@@ -334,15 +346,15 @@ public class DocxTextBesideStoriesTests
 
     // The reader has 256 MB. A part of some kilobytes may unpack to millions of short numbers.
     [Theory]
-    [InlineData("notes.txt")]
-    [InlineData("customXml/item1.xml")]
-    public void APartWithAMillionShortNumbers_CostsLittle(string name)
+    [InlineData("notes.txt", "Nr ", "", 10_000_000)]
+    [InlineData("customXml/item1.xml", "<a>", "</a>", 100_000_000)]
+    public void APartWithAMillionShortNumbers_CostsLittle(string name, string start, string end, int most)
     {
-        var file = With(name, "<a>" + string.Concat(Enumerable.Repeat("1a", 1_500_000)) + "</a>");
+        var file = With(name, start + string.Concat(Enumerable.Repeat("1a", 1_500_000)) + end);
         var before = GC.GetAllocatedBytesForCurrentThread();
 
         Read(file).Unread.Any.ShouldBeFalse();
 
-        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(100_000_000);
+        (GC.GetAllocatedBytesForCurrentThread() - before).ShouldBeLessThan(most);
     }
 }

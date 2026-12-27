@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import en from "../../../messages/en";
 import type { UploadOutcome } from "./cv-upload-form";
 import { UploadedFileNotice } from "./uploaded-file-notice";
 
@@ -65,6 +67,30 @@ describe("UploadedFileNotice", () => {
     [waiting(PART, 1), `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte.`],
   ])("says why the file is not stored (%o)", (outcome, text) => {
     render(<UploadedFileNotice file={outcome} />);
+
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    [saved(PAGE), "The file is not saved, because we could not read page 2 in it."],
+    [
+      saved({ pages: [2, 3], hasOtherPart: true }),
+      "The file is not saved, because we could not read pages 2 and 3 and another part of the file.",
+    ],
+    [
+      waiting(PAGE, 1),
+      "We found a personal identity number in the file. Remove it and upload the file again. We could not read page 2, so the file is not saved.",
+    ],
+    [
+      waiting(PAGE_AND_PART, 2),
+      "We found 2 personal identity numbers in the file. Remove them and upload the file again. We could not read page 2 and another part of the file, so it is not saved.",
+    ],
+  ])("says it in English (%o)", (outcome, text) => {
+    render(
+      <NextIntlClientProvider locale="en" messages={en} timeZone="Europe/Stockholm">
+        <UploadedFileNotice file={outcome} />
+      </NextIntlClientProvider>,
+    );
 
     expect(screen.getByText(text)).toBeInTheDocument();
   });

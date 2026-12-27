@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -221,7 +222,9 @@ public class PdfUnreadPagesTests
 
         result.Status.ShouldBe(CvExtractionStatus.NoTextLayer);
         result.RawText.ShouldBeEmpty();
-        result.ScanText.ShouldContain("811218-9876");
+        result.AuxiliaryText.ShouldContain("811218-9876");
+        result.NumbersBesideText.ShouldBeEmpty();
+        CvPersonnummerScan.Find(result, CvFileKind.Pdf).AnyOutsideText.ShouldBeFalse("it stands on the page");
         result.Unread.Any.ShouldBeFalse("a scan is told as a scan, as before");
     }
 
@@ -370,6 +373,14 @@ public class PdfUnreadPagesTests
         var logo = Draw(0, 500, 60, 50, 50);
 
         UnreadInFile([BrokenPicture], (300, logo + icon), (60, logo)).ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void ALogoThatCannotBeMeasured_IsExcused_WhenThePageWithTextAlsoHoldsAStamp()
+    {
+        var logo = Draw(0, 500, 60, 50, 50);
+
+        UnreadInFile([BrokenPicture, OnePixel], stamp: 1, (60, logo), (300, logo)).ShouldBeEmpty();
     }
 
     // A drawing without resources of its own shows what the page has under the name, so the same drawing on both pages

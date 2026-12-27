@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
@@ -59,7 +60,7 @@ public class PdfTextBesidePagesTests
 
     // A CV whose tags stand in a packed object, as every newer PDF writer keeps its small objects.
     private static byte[] WithPackedTags(
-        string alternate, int filling, string inTheCatalog = "", string onThePage = "", string before = "")
+        string alternate, int filling, string inTheCatalog = "", string onThePage = "", string before = "", int chain = 0)
     {
         const string content = "BT /F1 11 Tf 40 700 Td (Anna Andersson) Tj ET";
         var held = Zip($"6 0 <</Alt({alternate})>>" + new string(' ', filling));
@@ -82,17 +83,45 @@ public class PdfTextBesidePagesTests
         }
 
         places[8] = file.Length;
-        var table = string.Concat(Enumerable.Range(0, 9).Select(number => number switch
+        var size = 9 + chain;
+        var table = string.Concat(Enumerable.Range(0, size).Select(number => number switch
         {
             0 => "\0\0\0\0\0",
+            // Each is said to lie in the next one.
+            >= 9 => $"\u0002\0{(char)((number + 1) >> 8)}{(char)((number + 1) & 0xFF)}\0",
             6 => "\u0002\0\0\u0007\0",
             _ => $"\u0001{(char)(places[number] >> 16)}{(char)((places[number] >> 8) & 0xFF)}{(char)(places[number] & 0xFF)}\0",
         }));
         file.Append(CultureInfo.InvariantCulture,
-            $"8 0 obj\n<</Type/XRef/Size 9/W[1 3 1]/Root 1 0 R/Length {table.Length}>>\nstream\n{table}\nendstream\nendobj\n"
+            $"8 0 obj\n<</Type/XRef/Size {size}/W[1 3 1]/Root 1 0 R/Length {table.Length}>>\nstream\n{table}\nendstream\nendobj\n"
             + $"startxref\n{places[8]}\n%%EOF\n");
         return Encoding.Latin1.GetBytes(file.ToString());
     }
+
+    private static string Zeros(int bytes) => string.Concat(Enumerable.Repeat("0 ", bytes / 2));
+
+    // That many references lead to the text, each to the next.
+    private static string Chain(PositionedPdf pdf, int references)
+    {
+        var next = pdf.Object($"<</Alt({Number})>>");
+        for (var i = 1; i < references; i++)
+            next = pdf.Object(next);
+
+        return next;
+    }
+
+    // The file with another line in its table for that object.
+    private static byte[] WithPlace(PositionedPdf pdf, string reference, Func<int, string> line)
+    {
+        var file = Encoding.Latin1.GetString(pdf.ToBytes());
+        var number = int.Parse(reference[..reference.IndexOf(' ')], CultureInfo.InvariantCulture);
+        var at = file.IndexOf("0000000000 65535 f", StringComparison.Ordinal) + 20 * number;
+        var place = int.Parse(file.AsSpan(at, 10), CultureInfo.InvariantCulture);
+        return Encoding.Latin1.GetBytes(file[..at] + line(place) + file[(at + 20)..]);
+    }
+
+    private static byte[] WithoutPlace(PositionedPdf pdf, string reference) =>
+        WithPlace(pdf, reference, _ => "0000000000 00000 f \n");
 
     // A field on the page and in the document's form.
     private static void Field(PositionedPdf pdf, string entries)
@@ -137,8 +166,7 @@ public class PdfTextBesidePagesTests
         ["document metadata"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream($"<x><t>{Number}</t></x>", "/Subtype/XML")}"),
         ["text for a screen reader, in the tags"] = pdf => pdf.Catalog(
             $"/StructTreeRoot {pdf.Object($"<</K[{pdf.Object($"<</S/Figure/K[0]/Alt({Number})>>")}]>>")}"),
-        ["text for a screen reader, on the page"] = pdf =>
-            pdf.Content($"/Span <</ActualText({Number})>> BDC BT /F1 11 Tf 40 500 Td (-) Tj ET EMC"),
+        ["text that eight references lead to"] = pdf => pdf.Catalog("/StructTreeRoot " + Chain(pdf, 8)),
         ["text for a picture, on the page"] = pdf =>
             pdf.Content($"/Figure <</Alt({Number})>> BDC BT /F1 11 Tf 40 500 Td (-) Tj ET EMC"),
         ["text for a screen reader that never ends, on the page"] = pdf =>
@@ -186,6 +214,28 @@ public class PdfTextBesidePagesTests
             $"/Metadata {pdf.Stream(Zip("a"), "/Filter/FlateDecode/DecodeParms<</Predictor 12/Columns 100000000>>")}"),
         ["object larger than is read"] = pdf => pdf.Catalog(
             "/Foo " + pdf.Object("[" + string.Concat(Enumerable.Repeat("0 ", PdfTextBesidePages.MaxObjectBytes / 2)) + "]")),
+        ["object larger than is read, with a word in a string"] = pdf => pdf.Catalog("/Foo " + pdf.Object(
+            "<</T(stream)/U(endobj)/K[" + Zeros(PdfTextBesidePages.MaxObjectBytes) + "]>>")),
+        ["object larger than is read, with a word in a list"] = pdf => pdf.Catalog("/Foo " + pdf.Object(
+            "[stream " + Zeros(PdfTextBesidePages.MaxObjectBytes) + "]")),
+        ["way of packing larger than is read"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream(
+            Zip("a"), "/Filter/FlateDecode/DecodeParms " + pdf.Object("<</K[" + Zeros(PdfTextBesidePages.MaxObjectBytes) + "]>>"))}"),
+        ["text that more references lead to than are followed"] = pdf => pdf.Catalog("/StructTreeRoot " + Chain(pdf, 9)),
+        ["text packed as a picture"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream(
+            "\0\u0001", "/Filter/CCITTFaxDecode/DecodeParms<</K -1/Columns 8/Rows 8>>")}"),
+        ["field with more values than are read"] = pdf => Field(pdf, "/FT/Ch"
+            + "/V[" + string.Concat(Enumerable.Repeat("99 0 R ", PdfTextBesidePages.MaxObjects + 1)) + "(a)]" + Drawn(pdf, "a")),
+        ["field with the same long list many times"] = pdf =>
+        {
+            var list = pdf.Object("[" + Zeros(4000) + "]");
+            Field(pdf, "/FT/Ch/V[" + string.Concat(Enumerable.Repeat(list + " ", 100)) + "(a)]" + Drawn(pdf, "a"));
+        },
+        ["stamp with more states than are read"] = pdf => pdf.Annotation("/Subtype/Stamp/AP<</N<<"
+            + string.Concat(Enumerable.Range(0, PdfTextBesidePages.MaxObjects + 1).Select(i => $"/S{i} 5 0 R")) + ">>>>"),
+        ["stamp with more pictures than are read"] = pdf => pdf.Annotation("/Subtype/Ink/AP<</N " + pdf.Stream(
+            "q Q",
+            "/Type/XObject/Subtype/Form/BBox[0 0 1 1]/Resources<</XObject<<"
+            + string.Concat(Enumerable.Range(0, PdfTextBesidePages.MaxObjects + 1).Select(i => $"/X{i} 5 0 R")) + ">>>>") + ">>"),
         ["note with something after it"] = pdf => pdf.Catalog("/Foo " + pdf.Object($"<</Title({Number})>> x")),
         ["text packed as LZW"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream(new string('\u0080', 4_001), "/Filter/LZWDecode")}"),
         ["long text that many notes hold"] = pdf =>
@@ -239,6 +289,9 @@ public class PdfTextBesidePagesTests
         ["ids a program made, in the metadata"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream(
             $"<x><a>uuid:3f2504e0-4f89-41d3-9a0c-{Number}ab</a><b>xmp.did:F77F1174072068118083{Number}AB</b></x>", "/Subtype/XML")}"),
         ["link"] = pdf => pdf.Annotation("/Subtype/Link/A<</S/URI/URI(https://example.com/anna)>>"),
+        ["metadata with nothing in it"] = pdf => pdf.Catalog($"/Metadata {pdf.Stream("", "/Subtype/XML/Filter/FlateDecode")}"),
+        ["field drawn as nothing"] = pdf => Field(pdf, "/FT/Tx/AP<</N " + pdf.Stream(
+            "", "/Type/XObject/Subtype/Form/BBox[0 0 200 20]/Filter/FlateDecode") + ">>"),
         ["broken note"] = pdf => pdf.Annotation("/Subtype/FreeText/Contents 99 0 R/AP 5"),
     };
 
@@ -298,12 +351,12 @@ public class PdfTextBesidePagesTests
         read.NumbersBesideText.ShouldBe(Number);
     }
 
-    // The table lists the newest copy of the tags, in a packed object. An older one stands in the file as it is.
+    // The text is taken from the copy the table lists.
     [Theory]
     [InlineData("", "", false)]
     [InlineData("/Foo 99 0 R", "", false)]
     [InlineData("", "/ExtGState<</G 99 0 R>>", true)]
-    public void AnOlderCopy_IsNotTakenForTheOneTheTableLists(string inTheCatalog, string onThePage, bool unread)
+    public void ATagIsReadFromTheCopyTheTableLists_OrTheFileIsReported(string inTheCatalog, string onThePage, bool unread)
     {
         var read = PdfPigOpenXmlCvTextExtractor.Extract(
             WithPackedTags(Number, 0, inTheCatalog, onThePage, "6 0 obj\n<</Alt(x)>>\nendobj\n"), CvFileKind.Pdf,
@@ -312,6 +365,139 @@ public class PdfTextBesidePagesTests
         read.RawText.ShouldBe("Anna Andersson");
         read.Unread.HasOtherPart.ShouldBe(unread);
         read.NumbersBesideText.ShouldBe(unread ? string.Empty : Number);
+    }
+
+    // What the file's table does not list is read as the kind of text it is, or the file is reported.
+    private static readonly Dictionary<string, (Func<PositionedPdf, string> Add, bool Unread)> NotListed = new(StringComparer.Ordinal)
+    {
+        ["metadata"] = (pdf => Used(pdf.Stream($"<x><t>{Number}</t></x>", "/Subtype/XML"), "/Metadata ", pdf.Catalog), false),
+        ["form data as XML"] = (
+            pdf => Used(pdf.Stream($"<d><f>{Number}</f></d>"), "/AcroForm<</Fields[]/XFA ", pdf.Catalog, ">>"), false),
+        ["value of a field"] = (pdf => Used(pdf.Stream(Number), "/Subtype/Widget/FT/Tx/V ", Annotate(pdf)), false),
+        ["rich text"] = (
+            pdf => Used(pdf.Object("(<p>70000<b>00001</b></p>)"), "/Subtype/Widget/FT/Tx/RV ", Annotate(pdf)), false),
+        ["attached text file"] = (
+            pdf => Used(pdf.Stream(Number), "/Names<</EmbeddedFiles<</Names[(a)<</F(a)/EF<</F ", pdf.Catalog, ">>>>]>>>>"), true),
+        ["drawing of a field"] = (
+            pdf => Used(Drawing(pdf, Number), "/Subtype/Widget/FT/Tx/AP<</N ", Annotate(pdf), ">>"), true),
+        ["drawing of a stamp"] = (pdf => Used(Drawing(pdf, Number), "/Subtype/Stamp/AP<</N ", Annotate(pdf), ">>"), true),
+        ["object larger than is read"] = (
+            pdf => Used(pdf.Object("[" + Zeros(PdfTextBesidePages.MaxObjectBytes) + "]"), "/Foo ", pdf.Catalog), true),
+    };
+
+    public static TheoryData<string> NotListedCases => [.. NotListed.Keys];
+
+    private static Func<string, PositionedPdf> Annotate(PositionedPdf pdf) => entries => pdf.Annotation(entries);
+
+    private static string Used(string reference, string before, Func<string, PositionedPdf> add, string after = "")
+    {
+        add(before + reference + after);
+        return reference;
+    }
+
+    [Theory]
+    [MemberData(nameof(NotListedCases))]
+    public void AnObjectTheTableDoesNotList_IsReadAsWhatItIs_OrReported(string name)
+    {
+        var (add, unread) = NotListed[name];
+        var pdf = Cv();
+        var file = WithoutPlace(pdf, add(pdf));
+
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Pdf, CancellationToken.None);
+
+        read.RawText.ShouldBe(CvText);
+        read.Unread.HasOtherPart.ShouldBe(unread);
+        read.NumbersBesideText.ShouldBe(unread ? string.Empty : Number);
+    }
+
+    // The library then takes every object of the file apart to find it.
+    [Theory]
+    [InlineData(1_000, false)]
+    [InlineData(PdfTextBesidePages.MaxObjectBytes, true)]
+    public void AnObjectThatIsNotWhereTheTableSays_IsScanned_UnlessTheFileIsMoreThanIsRead(int other, bool unread)
+    {
+        var pdf = Cv();
+        var note = pdf.Object($"<</Alt({Number})>>");
+        pdf.Object("[" + Zeros(other) + "]");
+        pdf.Catalog("/StructTreeRoot " + note);
+
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(
+            WithPlace(pdf, note, place => $"{place + 5:D10} 00000 n \n"), CvFileKind.Pdf, CancellationToken.None);
+
+        read.RawText.ShouldBe(CvText);
+        read.Unread.HasOtherPart.ShouldBe(unread);
+        read.NumbersBesideText.ShouldBe(unread ? string.Empty : Number);
+    }
+
+    // A packed object stands in the file itself, never in another packed one.
+    [Fact]
+    public void PackedObjectsThatAreSaidToLieInEachOther_AreReported() =>
+        PdfPigOpenXmlCvTextExtractor.Extract(
+                WithPackedTags(Number, 0, "/Foo 9 0 R", chain: 50_000), CvFileKind.Pdf, CancellationToken.None)
+            .Unread.HasOtherPart.ShouldBeTrue();
+
+    // 64 000 bytes that unpack to 4 MB, which many entries share.
+    [Fact]
+    public void TextThatUnpacksToMoreThanIsRead_IsUnpackedOnce()
+    {
+        var pdf = Cv();
+        var text = pdf.Stream(string.Concat(Enumerable.Repeat("\u0081a", 32_000)), "/Filter/RunLengthDecode");
+        pdf.Catalog("/K[" + string.Concat(Enumerable.Repeat($"<</EF<</F {text}>>>>", 100)) + "]");
+
+        AllocatedToReport(pdf).ShouldBeLessThan(150_000_000);
+    }
+
+    [Fact]
+    public void AWayOfPackingLargerThanIsRead_IsNotReadByTheLibraryEither()
+    {
+        var pdf = Cv();
+        var filter = pdf.Object("[" + Zeros(PdfTextBesidePages.MaxObjectBytes) + "/FlateDecode]");
+        pdf.Catalog($"/Metadata {pdf.Stream(Zip("a"), "/Filter " + filter)}");
+
+        AllocatedToReport(pdf).ShouldBeLessThan(60_000_000);
+    }
+
+    private static long AllocatedToReport(PositionedPdf pdf)
+    {
+        var file = pdf.ToBytes();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+
+        PdfPigOpenXmlCvTextExtractor.Extract(file, CvFileKind.Pdf, CancellationToken.None).Unread.HasOtherPart.ShouldBeTrue();
+
+        return GC.GetAllocatedBytesForCurrentThread() - before;
+    }
+
+    // The page gives the text for what it shows, so the number stands on the page and not beside it.
+    [Theory]
+    [InlineData("BDC BT /F1 11 Tf 40 500 Td (-) Tj ET EMC", true)]
+    [InlineData("BDC", true)]
+    [InlineData("DP", true)]
+    [InlineData("BDC BT /F1 11 Tf 40 500 Td (-) Tj ET EMC", false)]
+    public void ANumberThePageShowsInAnotherWay_IsScanned_AndNotSaidToStandOutsideTheText(string mark, bool hasText)
+    {
+        var pdf = hasText ? Cv() : new PositionedPdf();
+        pdf.Content($"/Span <</ActualText(811218-9876)>> {(hasText ? mark : "BDC EMC")}");
+
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(pdf.ToBytes(), CvFileKind.Pdf, CancellationToken.None);
+
+        read.RawText.ShouldNotContain("811218");
+        read.NumbersBesideText.ShouldBeEmpty();
+        var found = CvPersonnummerScan.Find(read, CvFileKind.Pdf);
+        found.Matches.Count.ShouldBe(1);
+        found.AnyOutsideText.ShouldBeFalse();
+    }
+
+    // The text is then read a second time, from the top.
+    [Fact]
+    public void ANumberThePageShowsInAnotherWay_IsScanned_WhenThePageDrawsItsHeadingLast()
+    {
+        var pdf = Cv().Content("BT /F1 11 Tf 40 810 Td (PROFIL) Tj ET /Span <</ActualText(811218-9876)>> BDC EMC");
+
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(pdf.ToBytes(), CvFileKind.Pdf, CancellationToken.None);
+
+        read.RawText.ShouldStartWith("PROFIL\n");
+        read.RevisionText.ShouldBe("811218-9876");
+        CvPersonnummerScan.Find(read, CvFileKind.Pdf).AnyOutsideText.ShouldBeFalse();
     }
 
     // Neither object is in the table, and the first one leads to the second.
@@ -342,18 +528,17 @@ public class PdfTextBesidePagesTests
         read.Unread.Any.ShouldBeFalse();
     }
 
-    // An older copy of the page's content is still in the file. Looking for an object the file does not hold makes the
-    // library read the file from its start, and from then on it finds that copy.
+    // The CV's text is taken from the copy the table lists.
     [Fact]
     public void AReferenceToNothing_DoesNotChangeTheText()
     {
-        const string old = "4 0 obj\n<</Length 44>>\nstream\nBT /F1 11 Tf 40 700 Td (Ett helt annat) Tj ET \nendstream\nendobj\n";
+        const string other = "4 0 obj\n<</Length 44>>\nstream\nBT /F1 11 Tf 40 700 Td (Ett helt annat) Tj ET \nendstream\nendobj\n";
         var pdf = Cv();
         pdf.Catalog("/StructTreeRoot 99 0 R");
         var file = Encoding.Latin1.GetString(pdf.ToBytes());
         var table = file.IndexOf("xref\n0 ", StringComparison.Ordinal);
-        file = file.Insert(table, old).Replace(
-            $"startxref\n{table}\n", $"startxref\n{table + old.Length}\n", StringComparison.Ordinal);
+        file = file.Insert(table, other).Replace(
+            $"startxref\n{table}\n", $"startxref\n{table + other.Length}\n", StringComparison.Ordinal);
 
         var read = PdfPigOpenXmlCvTextExtractor.Extract(Encoding.Latin1.GetBytes(file), CvFileKind.Pdf, CancellationToken.None);
 

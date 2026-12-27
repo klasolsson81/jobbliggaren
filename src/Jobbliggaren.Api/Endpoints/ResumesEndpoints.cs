@@ -183,7 +183,7 @@ public static class ResumesEndpoints
             catch (Exception) when (!ct.IsCancellationRequested)
             {
                 // The import above is saved, so a 5xx, which the web reads as "nothing was saved", would be untrue.
-                // Nothing in the file stands in the way, so there is no reason to give. LoggingBehavior has logged it.
+                // Why it failed is not known here, so no reason is given: the review asks again. LoggingBehavior has logged it.
                 return Results.Ok(
                     new ImportOutcomeResponse(
                         import.ParsedResumeId, import.Personnummer,

@@ -55,10 +55,11 @@ public enum CvExtractionStatus
 /// <c>mc:AlternateContent</c>, without its non-breaking hyphens, and with run content outside a
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
-/// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
+/// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365), and after them the runs of digits in
+/// the text that a page's own content gives for what it shows (#2556).
 /// For a PDF <see cref="AuxiliaryText"/> is empty, but for a scan with a stamp or a page number as text, which it
 /// holds (#2556). <see cref="RevisionText"/> is empty for a DOCX
-/// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
+/// whose readings hold the same lines and for a PDF whose readings do and that gives no such text. The personnummer scan reads
 /// all of it through <see cref="ScanText"/>, so the scanned surface is larger than
 /// <see cref="RawText"/> (#1810, #1803). It is CV-PII and must never be logged
 /// (ADR 0074 Invariant 3).

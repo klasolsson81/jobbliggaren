@@ -15,11 +15,11 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// The text a PDF holds beside the text of its pages (#2556): form fields, notes, bookmarks, the document's
-/// properties, the text written for a screen reader, attached text files, and every other string the document leads
+/// properties, the text written for a screen reader, attached text files, and other strings the document leads
 /// to. It is for the personnummer scan alone, so only the digits that may be a personnummer are kept.
 /// <para>A file with text that cannot be read this way is reported as not read in full: a field, a note or a
 /// stamp whose text is only drawn, a digital signature, an attached file that is not text, a damaged object, and
-/// more than the limits below. The file is not trusted, so everything it decides the size of has one.</para>
+/// more than the limits below. The file is not trusted, so what it decides the size of is limited.</para>
 /// </summary>
 internal sealed partial class PdfTextBesidePages
 {
@@ -52,11 +52,14 @@ internal sealed partial class PdfTextBesidePages
 
     private const int MaxReferences = 8;
 
-    // A date is no text. The address of a link is often a phone number, which looks like a personnummer.
+    // They look like a personnummer and are none.
     private static readonly string[] NotText = ["CreationDate", "ModDate", "M", "LastModified", "URI"];
 
     // Where a stream holds text. Any other one is a drawing, a font or a picture.
     private static readonly string[] TextStreams = ["Metadata", "XFA", "JS", "V", "DV", "RV", "RC"];
+
+    // How a stream is packed.
+    private static readonly NameToken[] FilterKeys = [NameToken.Filter, NameToken.F, NameToken.DecodeParms, NameToken.Dp];
 
     // What a reader of the page sees in a field or a note, as its own value. A stamp has none: its Contents are a
     // comment beside the drawing.
@@ -74,11 +77,15 @@ internal sealed partial class PdfTextBesidePages
     private readonly ReadOnlyMemory<byte> _file;
     private readonly CancellationToken _cancellationToken;
     private readonly HashSet<IndirectReference> _seen = [];
-    private readonly HashSet<IndirectReference> _measured = [];
-    private readonly HashSet<IndirectReference> _notInTable = [];
+    private readonly PdfObjectPlaces _objectPlaces;
+    private readonly Dictionary<IndirectReference, bool> _mayRead = [];
+    private readonly HashSet<(IndirectReference Reference, string Key)> _notInTable = [];
+    private readonly HashSet<IndirectReference> _passedBy = [];
     private readonly Dictionary<long, bool> _packedObjects = [];
     private readonly PersonnummerCandidates _numbers = new();
+    private readonly PersonnummerCandidates _shownNumbers = new();
     private bool _mayAskForAny;
+    private bool? _mayReadWholeFile;
     private int _objects;
     private int _readChars;
     private int _decodedBytes;
@@ -89,6 +96,7 @@ internal sealed partial class PdfTextBesidePages
     {
         _document = document;
         _file = file;
+        _objectPlaces = new PdfObjectPlaces(file);
         _scanner = document.Structure.TokenScanner;
         _filters = document.Structure.FilterProvider;
         _places = document.Structure.CrossReferenceTable.ObjectOffsets;
@@ -100,10 +108,14 @@ internal sealed partial class PdfTextBesidePages
     public readonly record struct AnnotatedPage(DictionaryToken Dictionary, double Width, double Height);
 
     /// <summary>The file holds text this class could not read.</summary>
-    public bool HasOtherPart { get => field || _numbers.IsFull; private set; }
+    public bool HasOtherPart { get => field || _numbers.IsFull || _shownNumbers.IsFull; private set; }
 
     /// <summary>The numbers that may be a personnummer, each on a line of its own.</summary>
     public string Numbers => _numbers.Text;
+
+    /// <summary>Those among the text that the pages' own content gives for what it shows (/ActualText). They stand on
+    /// the page, so the user is not told to look beside it.</summary>
+    public string ShownNumbers => _shownNumbers.Text;
 
     /// <summary>What the document leads to. Not before its pages have been read, see <see cref="Fetch"/>.</summary>
     public void ReadDocument()
@@ -117,12 +129,12 @@ internal sealed partial class PdfTextBesidePages
         _mayAskForAny = true;
         Try(() =>
         {
-            foreach (var reference in _notInTable)
-            {
-                if (Get(reference) is { } found)
-                    Walk(found);
-            }
+            foreach (var (reference, key) in _notInTable)
+                Walk(new IndirectReferenceToken(reference), key);
         });
+
+        // An attached file, a field or a note was looked for there, and it is too late to read it.
+        HasOtherPart |= _passedBy.Any(reference => _objectPlaces.Find(reference, out _) != PdfObjectPlaces.Found.Nowhere);
     }
 
     /// <summary>The fields, notes and stamps on a page. Not before every page has been read, see <see cref="Fetch"/>.</summary>
@@ -160,10 +172,10 @@ internal sealed partial class PdfTextBesidePages
 
     private void KeepStrings(DictionaryToken? properties)
     {
-        foreach (var value in properties?.Data.Values ?? [])
+        foreach (var (key, value) in properties?.Data ?? new Dictionary<string, IToken>())
         {
             if (value is StringToken or HexToken)
-                Keep(Text(value));
+                (key == "ActualText" ? _shownNumbers : _numbers).Keep(Text(value));
         }
     }
 
@@ -181,16 +193,16 @@ internal sealed partial class PdfTextBesidePages
         }
     }
 
-    private void Walk(IToken root)
+    private void Walk(IToken root, string rootKey = "")
     {
         // A stack of its own: the file decides how deep its trees are. Each object by itself: a damaged one costs its own
         // text only.
         var left = new Stack<(IToken Token, string Key)>();
-        left.Push((root, string.Empty));
+        left.Push((root, rootKey));
         while (left.TryPop(out var next))
         {
             _cancellationToken.ThrowIfCancellationRequested();
-            if (Resolve(next.Token) is not { } token)
+            if (Resolve(next.Token, next.Key) is not { } token)
                 continue;
 
             if (!MayGoOn())
@@ -240,10 +252,17 @@ internal sealed partial class PdfTextBesidePages
     }
 
     // Null for an object already walked and for a reference to nothing.
-    private IToken? Resolve(IToken token)
+    private IToken? Resolve(IToken token, string key)
     {
         if (token is not IndirectReferenceToken reference)
             return token;
+
+        if (!_mayAskForAny && !_places.ContainsKey(reference.Data))
+        {
+            // It keeps what kind of text it is until it is looked for.
+            _notInTable.Add((reference.Data, key));
+            return null;
+        }
 
         return _seen.Add(reference.Data) && TryGet<IToken>(reference, out var found)
             ? found
@@ -267,13 +286,17 @@ internal sealed partial class PdfTextBesidePages
         if (_mayAskForAny || _places.ContainsKey(reference))
             return Get(reference);
 
-        _notInTable.Add(reference);
+        _passedBy.Add(reference);
         return null;
     }
 
     private IToken? Get(IndirectReference reference)
     {
-        if (_fetchedBytes > MaxFetchedBytes || !MayRead(reference) || !MayUnpackHolderOf(reference))
+        var isListed = _places.TryGetValue(reference, out var place);
+        if (!isListed && _objectPlaces.Find(reference, out _) == PdfObjectPlaces.Found.Nowhere)
+            return null;
+
+        if (_fetchedBytes > MaxFetchedBytes || !MayRead(reference))
         {
             HasOtherPart = true;
             return null;
@@ -282,9 +305,8 @@ internal sealed partial class PdfTextBesidePages
         try
         {
             var found = _scanner.Get(reference);
-            if (_places.TryGetValue(reference, out var place)
-                && (found is null or { Data: OperatorToken }
-                    || (place.Type == XrefEntryType.ObjectStream && found.Position.Type == XrefEntryType.File)))
+            if (found is null or { Data: OperatorToken }
+                || (isListed && place.Type == XrefEntryType.ObjectStream && found.Position.Type == XrefEntryType.File))
             {
                 // Damaged, or an older copy than the one the table lists: a page asked for an object it does not list.
                 HasOtherPart = true;
@@ -305,40 +327,46 @@ internal sealed partial class PdfTextBesidePages
     // The library takes an object apart whole, and keeps it.
     private bool MayRead(IndirectReference reference)
     {
-        if (!_places.TryGetValue(reference, out var place) || place.Type != XrefEntryType.File
-            || place.Value1 < 0 || place.Value1 >= _file.Length || !_measured.Add(reference))
-            return true;
+        if (_mayRead.TryGetValue(reference, out var may))
+            return may;
 
-        var left = _file.Span[(int)place.Value1..];
-        var ahead = left[..Math.Min(left.Length, Math.Max(0, MaxObjectBytes - _objectBytes) + 1)];
-        var end = ahead.IndexOf("endobj"u8);
-        var data = (end < 0 ? ahead : ahead[..end]).IndexOf("stream"u8);
-        _objectBytes += (data, end) switch
-        {
-            ( >= 0, _) => data,
-            (_, >= 0) => end,
-            _ => ahead.Length,
-        };
+        if (!_places.TryGetValue(reference, out var place))
+            may = _objectPlaces.Find(reference, out var found) == PdfObjectPlaces.Found.Once && Measure(found);
+        else if (place.Type == XrefEntryType.ObjectStream)
+            may = MayUnpack(place.Value1);
+        else
+            may = place.Value1 >= 0 && place.Value1 < _file.Length && Measure((int)place.Value1)
+                && (_objectPlaces.StandsAt(reference, place.Value1) || MayReadWholeFile());
+
+        return _mayRead[reference] = may;
+    }
+
+    private bool Measure(int place)
+    {
+        _objectBytes += _objectPlaces.Size(place, Math.Max(0, MaxObjectBytes - _objectBytes));
         return _objectBytes <= MaxObjectBytes;
     }
 
-    // The library unpacks an object that holds others whole, the first time one of them is asked for.
-    private bool MayUnpackHolderOf(IndirectReference reference)
-    {
-        if (!_places.TryGetValue(reference, out var place) || place.Type != XrefEntryType.ObjectStream)
-            return true;
+    // For an object that is not where the table says, the library takes every object of the file apart.
+    private bool MayReadWholeFile() => _mayReadWholeFile ??= _objectPlaces.All()?.All(Measure) ?? false;
 
-        if (_packedObjects.TryGetValue(place.Value1, out var may))
+    // The library unpacks an object that holds others whole, the first time one of them is asked for. It stands in the
+    // file itself, never in another one.
+    private bool MayUnpack(long number)
+    {
+        if (_packedObjects.TryGetValue(number, out var may))
             return may;
 
-        _packedObjects[place.Value1] = false;
-        if (Fetch(new IndirectReference(place.Value1, 0)) is not StreamToken holder)
+        _packedObjects[number] = false;
+        var reference = new IndirectReference(number, 0);
+        if (!_places.TryGetValue(reference, out var place) || place.Type != XrefEntryType.File
+            || Get(reference) is not StreamToken holder)
             return false;
 
         try
         {
             Unpacked(holder, ref _objectBytes, MaxObjectBytes);
-            return _packedObjects[place.Value1] = true;
+            return _packedObjects[number] = true;
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
@@ -354,6 +382,8 @@ internal sealed partial class PdfTextBesidePages
         for (var step = 0; step < MaxReferences && next is IndirectReferenceToken reference; step++)
             next = Fetch(reference.Data);
 
+        // Longer than is followed, or a circle.
+        HasOtherPart |= next is IndirectReferenceToken;
         found = next as T;
         return found is not null && next is not IndirectReferenceToken;
     }
@@ -396,6 +426,9 @@ internal sealed partial class PdfTextBesidePages
 
                 foreach (var part in option is ArrayToken pair ? pair.Data : [option])
                 {
+                    if (!MayGoOn())
+                        yield break;
+
                     if (Text(part) is { } text)
                         yield return text;
                 }
@@ -461,11 +494,19 @@ internal sealed partial class PdfTextBesidePages
     // counts too.
     private ReadOnlyMemory<byte> Unpacked(StreamToken stream, ref int used, int limit)
     {
+        MeasureFilters(stream.StreamDictionary);
         var filters = _filters.GetFilters(stream.StreamDictionary, _scanner);
         var unmeasured = IsLzw(stream.StreamDictionary) ? MaxUnmeasuredLzwBytes : MaxUnmeasuredBytes;
         var bytes = stream.Data;
         for (var i = 0; i < filters.Count; i++)
         {
+            // No program packs text as a picture, and what one unpacks to is not known.
+            if (filters[i] is not (FlateFilter or LzwFilter or AsciiHexDecodeFilter or Ascii85Filter or RunLengthFilter))
+                throw new InvalidDataException("The text is packed as a picture.");
+
+            if (used > limit)
+                throw new InvalidDataException("The file holds more text beside its pages than is read.");
+
             if (RowBytes(stream.StreamDictionary, i) > MaxRowBytes)
                 throw new InvalidDataException("A row of the packed text is longer than is unpacked.");
 
@@ -476,7 +517,7 @@ internal sealed partial class PdfTextBesidePages
                 throw new InvalidDataException("The packed text is larger than is unpacked unmeasured.");
 
             var unpacked = filters[i].Decode(bytes, stream.StreamDictionary, _filters, i);
-            if (filters[i] is FlateFilter && unpacked.Span.SequenceEqual(bytes.Span))
+            if (filters[i] is FlateFilter && !bytes.IsEmpty && unpacked.Span.SequenceEqual(bytes.Span))
                 throw new InvalidDataException("The packed text is broken.");
 
             bytes = unpacked;
@@ -489,6 +530,20 @@ internal sealed partial class PdfTextBesidePages
         return used <= limit
             ? bytes
             : throw new InvalidDataException("The file holds more text beside its pages than is read.");
+    }
+
+    // The library looks up what they refer to by itself.
+    private void MeasureFilters(DictionaryToken stream)
+    {
+        foreach (var key in FilterKeys)
+        {
+            if (!stream.TryGet(key, out var value))
+                continue;
+
+            if (!TryGet<IToken>(value, out var found)
+                || (found is ArrayToken list && !list.Data.All(item => TryGet<IToken>(item, out _))))
+                throw new InvalidDataException("How the text is packed cannot be read.");
+        }
     }
 
     // As the library counts it.

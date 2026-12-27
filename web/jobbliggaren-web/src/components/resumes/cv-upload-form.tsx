@@ -59,6 +59,7 @@ export type UploadOutcome =
       readonly parsedResumeId: string;
       readonly blockReason: string;
       readonly personnummerCount: number;
+      readonly personnummerOutsideText?: boolean;
       readonly canStoreOriginal: boolean;
       readonly unread: UnreadPartsDto;
     };
@@ -88,6 +89,7 @@ function readOutcome(body: unknown): UploadOutcome | null {
       parsedResumeId,
       blockReason: typeof body.blockReason === "string" ? body.blockReason : "",
       personnummerCount: typeof pnr.count === "number" ? pnr.count : 0,
+      personnummerOutsideText: pnr.foundOutsideText === true,
       ...file,
     };
   }
@@ -182,6 +184,7 @@ export function CvUploadForm({
   showHelp = true,
 }: CvUploadFormProps = {}) {
   const t = useTranslations("resumes.upload");
+  const tPersonnummer = useTranslations("resumes.personnummer");
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -202,6 +205,7 @@ export function CvUploadForm({
     file: File;
     parsedResumeId: string;
     count: number;
+    outsideText: boolean;
   } | null>(null);
   const [consentSaving, setConsentSaving] = useState(false);
 
@@ -353,7 +357,12 @@ export function CvUploadForm({
     ) {
       if (!outcome.canStoreOriginal) {
         if (onUploaded && !hasUnreadParts(outcome.unread))
-          setError(t("errorUnreadWithPersonnummer", { found: outcome.personnummerCount }));
+          setError(
+            t("errorUnreadWithPersonnummer", { found: outcome.personnummerCount }) +
+              (outcome.personnummerOutsideText
+                ? ` ${tPersonnummer("outsideText", { count: outcome.personnummerCount })}`
+                : ""),
+          );
         else resolveOutcome(outcome, file.name);
         return;
       }
@@ -361,6 +370,7 @@ export function CvUploadForm({
         file,
         parsedResumeId: outcome.parsedResumeId,
         count: outcome.personnummerCount,
+        outsideText: outcome.personnummerOutsideText === true,
       });
       return;
     }
@@ -397,12 +407,19 @@ export function CvUploadForm({
   // (redan skapade) pending-parsen så att användaren kan ta bort personnumret där.
   function onConsentDecline() {
     if (!consent) return;
-    const { parsedResumeId, count } = consent;
+    const { parsedResumeId, count, outsideText } = consent;
     // The question is asked only about a file that was read whole.
     const file = { canStoreOriginal: true, unread: { pages: [], hasOtherPart: false } };
     setConsent(null);
     resolveOutcome(
-      { kind: "pending", parsedResumeId, blockReason: "PersonnummerPresent", personnummerCount: count, ...file },
+      {
+        kind: "pending",
+        parsedResumeId,
+        blockReason: "PersonnummerPresent",
+        personnummerCount: count,
+        personnummerOutsideText: outsideText,
+        ...file,
+      },
       undefined,
     );
   }
@@ -582,6 +599,7 @@ export function CvUploadForm({
       <PersonnummerConsentDialog
         open={consent !== null}
         count={consent?.count ?? 0}
+        outsideText={consent?.outsideText ?? false}
         saving={consentSaving}
         onConfirm={onConsentConfirm}
         onDecline={onConsentDecline}

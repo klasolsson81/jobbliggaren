@@ -31,6 +31,8 @@ export function PersonnummerWarning({
         <h2 className="jp-pnr-warning__title">{t("personnummer.title")}</h2>
         <p className="jp-pnr-warning__body">
           {t("personnummer.body", { count: personnummer.count })}
+          {personnummer.foundOutsideText &&
+            ` ${t("personnummer.outsideText", { count: personnummer.count })}`}
         </p>
       </div>
     </section>

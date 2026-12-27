@@ -12,6 +12,10 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 internal sealed class PositionedPdf
 {
     private readonly StringBuilder _content = new();
+    private readonly List<string> _objects = [];
+    private readonly StringBuilder _annotations = new();
+    private readonly StringBuilder _catalog = new();
+    private string _trailer = string.Empty;
     private double _y = 780;
 
     /// <summary>Moves on to the next baseline and writes a line there.</summary>
@@ -51,6 +55,42 @@ internal sealed class PositionedPdf
     /// </summary>
     public PositionedPdf Marker(double textX) => Shape(textX - 8.25 - 3, _y + 1.5, 3, 3);
 
+    /// <summary>Content of its own on the page, written as it stands.</summary>
+    public PositionedPdf Content(string operators)
+    {
+        _content.Append(operators).Append('\n');
+        return this;
+    }
+
+    /// <summary>One more object in the file, and the reference to it. The first one is <c>6 0 R</c>.</summary>
+    public string Object(string body)
+    {
+        _objects.Add(body);
+        return $"{5 + _objects.Count} 0 R";
+    }
+
+    public string Stream(string content, string entries = "") =>
+        Object($"<</Length {content.Length}{entries}>>\nstream\n{content}\nendstream");
+
+    /// <summary>A field or a note on the page (#2556).</summary>
+    public PositionedPdf Annotation(string entries, string rectangle = "40 600 240 620")
+    {
+        _annotations.Append(Object($"<</Type/Annot/Rect[{rectangle}]/F 4{entries}>>")).Append(' ');
+        return this;
+    }
+
+    public PositionedPdf Catalog(string entries)
+    {
+        _catalog.Append(entries);
+        return this;
+    }
+
+    public PositionedPdf Properties(string entries)
+    {
+        _trailer = "/Info " + Object($"<<{entries}>>");
+        return this;
+    }
+
     private PositionedPdf Shape(double x, double y, double width, double height)
     {
         _content.Append(CultureInfo.InvariantCulture, $"{x} {y} {width} {height} re f\n");
@@ -62,11 +102,12 @@ internal sealed class PositionedPdf
         var content = _content.ToString();
         string[] objects =
         [
-            "<</Type/Catalog/Pages 2 0 R>>",
+            $"<</Type/Catalog/Pages 2 0 R{_catalog}>>",
             "<</Type/Pages/Kids[3 0 R]/Count 1>>",
-            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>",
+            $"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>/Annots[{_annotations}]>>",
             $"<</Length {content.Length}>>\nstream\n{content}endstream",
             "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+            .. _objects,
         ];
 
         var file = new StringBuilder("%PDF-1.7\n");
@@ -83,8 +124,8 @@ internal sealed class PositionedPdf
             file.Append(CultureInfo.InvariantCulture, $"{offset:D10} 00000 n \n");
 
         file.Append(CultureInfo.InvariantCulture,
-            $"trailer\n<</Size {objects.Length + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF\n");
-        return Encoding.ASCII.GetBytes(file.ToString());
+            $"trailer\n<</Size {objects.Length + 1}/Root 1 0 R{_trailer}>>\nstartxref\n{xref}\n%%EOF\n");
+        return Encoding.Latin1.GetBytes(file.ToString());
     }
 
     private static string Escaped(string text)

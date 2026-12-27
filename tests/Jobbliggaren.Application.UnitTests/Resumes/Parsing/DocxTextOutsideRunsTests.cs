@@ -1,7 +1,7 @@
 using System.IO.Compression;
 using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
-using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Shouldly;
 using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.DocxRevisionMarkup;
@@ -71,6 +71,11 @@ public class DocxTextOutsideRunsTests
 
         FlagCount(Extract(Body, Part("document", Relationships + "diagramData", content))).ShouldBe(flags);
     }
+
+    // #2556: of a drawing only the labels are read as its text. The rest of the part is scanned beside them.
+    [Fact]
+    public void Extract_DocxTextOfADrawingThatIsNoLabel_IsScanned() =>
+        FlagCount(Extract(Body, Part("document", Relationships + "chart", "<c:f>" + Pnr + "</c:f>"))).ShouldBe(1);
 
     public static TheoryData<string, string> TextInsideAStory() => new()
     {
@@ -181,8 +186,7 @@ public class DocxTextOutsideRunsTests
     private static (string Story, string Type, string Content) Part(string story, string type, string content) => (story, type, content);
 
     private static int FlagCount(CvExtractionResult result) =>
-        PersonnummerScanner.Scan(PersonnummerTextNormalizer.Normalize(
-            result.ScanText, PersonnummerGapProfile.ExtractedDocumentText)).Count;
+        CvPersonnummerScan.Find(result, CvFileKind.Docx).Matches.Count;
 
     /// <summary>
     /// A package with a main story, one empty header, and the given parts, each related to the story that shows it.

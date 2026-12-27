@@ -191,7 +191,8 @@ boundary too. "The previous line" is the previous `Completed` line, as above.
 
 Each of these, before anything else is done with the run:
 
-- `personnummerFoundNowCleanAtImport` above zero: a stored file holds a personnummer the import did not flag.
+- `personnummerFoundNowCleanAtImport` above zero: a stored file holds a personnummer the import did not flag. The first run
+  after a change that makes the reader read more of a file (#2556) can show it for files from before the change.
 - `skippedNoKey` or `excludedOwnerMissing` above zero: files without their owner's key or without their owner. The account deletion removes
   keys, files and owner in one transaction, so either number points at a fault in that cascade.
 - `cohort` above the previous line's `cohort`, whatever the size of the rise: the cutoff is fixed, so no later run can hold more

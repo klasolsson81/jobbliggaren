@@ -76,7 +76,11 @@
     "pending": {
       "kicker": "Kräver åtgärd",
       "imported": "Importerad {when}",
-      "heading": "Ditt CV är inläst",
+      "heading": {
+        "Read": "Ditt CV är inläst",
+        "PartlyRead": "Vi kunde inte läsa hela filen",
+        "NoText": "Vi kunde inte läsa CV-texten i filen"
+      },
       "body": "Filen är inte sparad som CV. Granskningen visar varför.",
       "cta": "Öppna granskningen",
       "discard": "Ta bort utkastet",

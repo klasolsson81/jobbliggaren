@@ -88,8 +88,8 @@ public partial class PhoneNumberLayoutsTests
         cvs.Count.ShouldBe(18_711);
     }
 
-    // Without a known heading the unsorted text is the whole CV, and the first 2 000 characters of it are kept. The line
-    // above a period is there. It ended the contact lines before, which took it away.
+    // Without a known heading the unsorted text is the whole CV, and the first 2 000 characters of it are kept, with the
+    // first job. The line above a period ended the contact lines before, which took it away.
     [Fact]
     public void InEveryLongLayout_TheUnsortedTextIsTheBeginningOfTheCv()
     {
@@ -97,7 +97,7 @@ public partial class PhoneNumberLayoutsTests
             .Select(cv => _sut.Segment(cv.Text).Content.Preamble!).ToList();
 
         kept.Count.ShouldBe(1406);
-        kept.ShouldAllBe(text => text.Contains("Testare, Exempel AB") && !text.Contains("körkort"));
+        kept.ShouldAllBe(text => text.Contains($"Testare, {PhoneNumberLayouts.FirstEmployer}\n") && !text.Contains("körkort"));
     }
 
     private static string Outcome(PhoneNumberLayouts.Layout cv, string? after)

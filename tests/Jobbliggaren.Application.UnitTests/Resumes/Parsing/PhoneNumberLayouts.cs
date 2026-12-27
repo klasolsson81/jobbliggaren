@@ -50,9 +50,11 @@ internal static class PhoneNumberLayouts
     private const string JobInYears = "Testare, Exempel AB\n2020 - 2022";
     private const string Referee = "Chef Chefsson, " + RefereesNumber;
 
+    internal const string FirstEmployer = "Exempel AB";
+
     // More than the unsorted text can hold.
-    private static readonly string LongCv = string.Join("\n\n", Enumerable.Repeat(
-        "Testare, Exempel AB\n03-2021 \u2013 08-2024\n" + string.Join('\n', Enumerable.Repeat("Provade och skrev ner vad som hände.", 20)), 4))
+    private static readonly string LongCv = string.Join("\n\n", new[] { FirstEmployer, "Exempel Två AB", "Exempel Tre AB", "Exempel Fyra AB" }.Select(
+        employer => $"Testare, {employer}\n03-2021 \u2013 08-2024\n" + string.Join('\n', Enumerable.Repeat("Provade och skrev ner vad som hände.", 20))))
         + "\nJag har körkort.";
 
     internal const string Link = "linkedin.com/in/testa-testsson";

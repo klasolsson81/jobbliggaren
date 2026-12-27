@@ -263,6 +263,11 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nExempelgatan 1\n412 58 Göteborg\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nSäljare\nExempel AB, 2019 - 2023\nReferens\nAnna Andersson\nEnhetschef\n08-465 004 05\n010-111 11 11\ntesta@example.se\nPrivat: 070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nAnna Andersson\nEnhetschef\n08-465 004 05\nTesta Testsson\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    // Another name below the user's is no title.
+    [InlineData("Testa Testsson\nKonsultchef Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nExempel AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
     // The first address is a referee's, who shares one name with the user.
     [InlineData("Testa Andersson\nlinkedin.com/in/testa-01234567\n\nReferens: Anna Andersson\na.andersson@example.se\n08-465 004 05\n\nMejla mig: testa@example.org", null)]
     [InlineData("Testa Andersson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nt.andersson@example.se\n070-000 00 00", "070-000 00 00")]
@@ -270,6 +275,8 @@ public class HeadingDrivenResumeSegmenterTests
     // An employer's row is no street.
     [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nSäljare Exempel AB 2019-2023\n412 58 Göteborg\n08-465 004 05", null)]
     [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nExempelgatan 1\n412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nSäljare Exempel AB 2019-2023, 412 58 Göteborg\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nExempelgatan 1, 412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
     // Text right below a number that stands apart from the address may say whose it is.
     [InlineData("Testa Testsson\ntesta@example.se\nLgh 0903\n412 58 Göteborg\n\n08-465 004 05\nReferens på Exempel AB\n\nProfil\nVan vid lagarbete.", null)]
     // Only a word for a phone number may stand beside it, on either side.
@@ -381,24 +388,23 @@ public class HeadingDrivenResumeSegmenterTests
         clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
     }
 
-    // However ten digits that pass as a personnummer are grouped, they are never the phone, and the number below them is
-    // read. A first group of three digits can be an area code.
+    // Above the user's number stand ten digits that pass as a personnummer. The number is read.
     [Theory]
     [InlineData("0101019818")]
     [InlineData("0201019817")]
     [InlineData("0001019819")]
     [InlineData("0012249819")]
     [InlineData("0802219816")]
-    public void Segment_DigitsThatPassAsAPersonnummer_AreNeverThePhone_HoweverTheyAreGrouped(string digits)
+    public void Segment_ANumberBelowDigitsThatPassAsAPersonnummer_IsRead(string digits)
     {
         Domain.Privacy.PersonnummerScanner.Scan(digits).Count.ShouldBe(1);
         foreach (var separator in new[] { " ", "-" })
         {
-            // Every way to cut the ten digits: a set bit is a separator after that digit.
+            // A set bit is a separator after that digit. A run written as a phone number is asked as one.
             for (var cuts = 0; cuts < 1 << 9; cuts++)
             {
-                var hasAFirstGroupOfThree = (cuts & 0b111) == 0b100;
-                if (hasAFirstGroupOfThree)
+                var isWrittenAsOne = (cuts & 0b111) == 0b100;
+                if (isWrittenAsOne)
                     continue;
 
                 var written = string.Concat(digits.Select((digit, i) => (cuts & (1 << i)) != 0 ? digit + separator : digit.ToString()));

@@ -138,10 +138,11 @@ internal static partial class ProfileLinkReader
                         || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
                 var isBelowAnother = Next(lines, first, -1) is >= 0 and var above && HoldsAnotherName(lines[above], name);
 
-                // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's.
+                // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
+                // the name they stop at is no title of the user's.
                 var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
                 var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
-                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop);
+                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop && (first == own || !isBelowAnother));
                 first = named >= 0 ? named : isNamed ? first : own;
 
                 // Lines apart from the address, with other text right below them, may belong to that text.
@@ -190,9 +191,11 @@ internal static partial class ProfileLinkReader
                 && Next(lines, above, -1) is >= 0 and var next && HoldsTheName(lines[next], name)));
     }
 
-    // "Säljare Exempel AB 2019-2023" right above a postal address is no street.
+    // "Säljare Exempel AB 2019-2023" in front of a postal address, or right above it, is no street.
     private static bool HoldsAYear(Line line) =>
-        !line.Items.TrueForAll(item => item.IsEmpty || item.IsContactText) && !IsADate(line) && Year().IsMatch(line.Text);
+        !IsADate(line) && line.Items.Exists(item => !item.IsEmpty && (item.IsContactText
+            ? item.Links.Count == 0 && Year().IsMatch(item.Text) && !Array.Exists(item.Words, PreambleResidue.CarriesContactSpan)
+            : Year().IsMatch(line.Text)));
 
     private static bool IsBlank(Line line) => string.IsNullOrWhiteSpace(line.Text);
 

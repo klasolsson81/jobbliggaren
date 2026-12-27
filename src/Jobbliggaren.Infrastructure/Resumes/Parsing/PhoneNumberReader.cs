@@ -225,9 +225,9 @@ internal static partial class PhoneNumberReader
         var isInternational = run.StartsWith('+');
         var isWithZeros = !isInternational && digits.StartsWith("00", StringComparison.Ordinal);
 
-        // A date of birth and what follows it, however it is grouped. A first group of three digits is an area code.
-        var hasAnAreaCode = groups[0].Length == 3 && !isInternational && !isWithZeros;
-        if (!hasAnAreaCode && PersonnummerScanner.ScanWithGaps(digits).Count > 0)
+        // A run written as a phone number is asked as one.
+        var isWrittenAsOne = groups[0].Length == 3 && !isInternational && !isWithZeros;
+        if (!isWrittenAsOne && PersonnummerScanner.ScanWithGaps(digits).Count > 0)
             return none;
 
         if (isInternational || isWithZeros)

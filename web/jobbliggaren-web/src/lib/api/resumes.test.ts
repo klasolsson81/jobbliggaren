@@ -248,6 +248,8 @@ describe("getCvProposalSource (#2369)", () => {
       isSaved: true,
       hasOccupationProposals: true,
       hasSkillProposals: false,
+      canStoreOriginal: false,
+      unread: { pages: [2], hasOtherPart: false },
     };
     const fetchMock = vi
       .fn()

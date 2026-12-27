@@ -43,13 +43,15 @@ type UploadErrorKey =
  * CV-pivot 5c). `promoted` = CV:t skapades direkt (auto-promote). `pending` = parsen stannade
  * för granskning; `blockReason` bär VARFÖR (copy/telemetri, aldrig ruttning), och för
  * `PersonnummerPresent` bär `personnummerCount` samtyckesdialogens antal (aldrig ett råvärde).
- * `unread` is what the server could not read of the file: such a file is not stored (#2556).
+ * `canStoreOriginal` is false for a file the server never stores, because it could not read all of it. `unread` names
+ * the pages when it knows them (#2556).
  */
 export type UploadOutcome =
   | {
       readonly kind: "promoted";
       readonly resumeId: string;
       readonly parsedResumeId: string;
+      readonly canStoreOriginal: boolean;
       readonly unread: UnreadPartsDto;
     }
   | {
@@ -57,6 +59,7 @@ export type UploadOutcome =
       readonly parsedResumeId: string;
       readonly blockReason: string;
       readonly personnummerCount: number;
+      readonly canStoreOriginal: boolean;
       readonly unread: UnreadPartsDto;
     };
 
@@ -73,10 +76,10 @@ function readOutcome(body: unknown): UploadOutcome | null {
   const parsedResumeId =
     typeof body.parsedResumeId === "string" ? body.parsedResumeId : null;
   if (!parsedResumeId) return null;
-  const unread = readUnread(body);
+  const file = { canStoreOriginal: body.canStoreOriginal !== false, unread: readUnread(body) };
 
   if (body.outcome === "Promoted" && typeof body.resumeId === "string") {
-    return { kind: "promoted", resumeId: body.resumeId, parsedResumeId, unread };
+    return { kind: "promoted", resumeId: body.resumeId, parsedResumeId, ...file };
   }
   if (body.outcome === "LeftPending") {
     const pnr = isRecord(body.personnummer) ? body.personnummer : {};
@@ -85,16 +88,10 @@ function readOutcome(body: unknown): UploadOutcome | null {
       parsedResumeId,
       blockReason: typeof body.blockReason === "string" ? body.blockReason : "",
       personnummerCount: typeof pnr.count === "number" ? pnr.count : 0,
-      unread,
+      ...file,
     };
   }
   return null;
-}
-
-/** Whether the server may store this file as an original. Only an explicit `false` turns the
- * question off. */
-function canStoreOriginal(body: unknown): boolean {
-  return !isRecord(body) || body.canStoreOriginal !== false;
 }
 
 /** What the server could not read of the file (#2556). Anything unexpected counts as read. */
@@ -354,8 +351,9 @@ export function CvUploadForm({
       outcome.blockReason === "PersonnummerPresent" &&
       outcome.personnummerCount > 0
     ) {
-      if (!canStoreOriginal(result.body)) {
-        if (onUploaded && !hasUnreadParts(outcome.unread)) setError(t("errorUnreadWithPersonnummer"));
+      if (!outcome.canStoreOriginal) {
+        if (onUploaded && !hasUnreadParts(outcome.unread))
+          setError(t("errorUnreadWithPersonnummer", { found: outcome.personnummerCount }));
         else resolveOutcome(outcome, file.name);
         return;
       }
@@ -401,10 +399,10 @@ export function CvUploadForm({
     if (!consent) return;
     const { parsedResumeId, count } = consent;
     // The question is asked only about a file that was read whole.
-    const unread = { pages: [], hasOtherPart: false };
+    const file = { canStoreOriginal: true, unread: { pages: [], hasOtherPart: false } };
     setConsent(null);
     resolveOutcome(
-      { kind: "pending", parsedResumeId, blockReason: "PersonnummerPresent", personnummerCount: count, unread },
+      { kind: "pending", parsedResumeId, blockReason: "PersonnummerPresent", personnummerCount: count, ...file },
       undefined,
     );
   }

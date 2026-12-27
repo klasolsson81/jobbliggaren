@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.Common.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Commands.ImportResume;
 using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Mediator;
@@ -65,6 +66,8 @@ public sealed class GetCvProposalSourceQueryHandler(
                 Id = p.Id.Value,
                 p.SourceFileName,
                 p.Status,
+                p.Confidence,
+                IsStored = db.ResumeFiles.Any(f => f.JobSeekerId == jobSeekerId && f.ParsedResumeId == p.Id),
                 Occupations = EF.Property<List<ProposedOccupation>>(p, "_occupationProposals"),
                 Skills = EF.Property<List<ProposedSkill>>(p, "_skillProposals"),
             })
@@ -77,10 +80,16 @@ public sealed class GetCvProposalSourceQueryHandler(
                 p.SourceFileName,
                 p.Status == ParsedResumeStatus.Promoted,
                 p.Occupations.Any(ProposableOccupations.MayPropose),
-                p.Skills.Any(s => !neverProposedSkills.Contains(s.ConceptId))))
+                p.Skills.Any(s => !neverProposedSkills.Contains(s.ConceptId)),
+                p.IsStored || WasReadWhole(p.Confidence),
+                UnreadPartsDto.From(p.Confidence.Unread)))
             .ToList();
 
         return sources.FirstOrDefault(s => s.IsSaved || s.HasOccupationProposals || s.HasSkillProposals)
             ?? sources.FirstOrDefault();
     }
+
+    private static bool WasReadWhole(ParseConfidence confidence) =>
+        !confidence.Unread.Any
+        && confidence.Fallback is not (ParseFallbackReason.ScannedImageNoText or ParseFallbackReason.ExtractionFailed);
 }

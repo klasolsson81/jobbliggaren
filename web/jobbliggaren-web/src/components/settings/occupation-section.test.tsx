@@ -58,6 +58,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               parsedResumeId: "parsed-uploaded",
               blockReason: "ParseNotConfident",
               personnummerCount: 0,
+              canStoreOriginal: true,
               unread: { pages: [], hasOtherPart: false },
             },
             "cv.pdf"
@@ -74,6 +75,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               kind: "promoted",
               resumeId: "resume-1",
               parsedResumeId: "parsed-promoted",
+              canStoreOriginal: false,
               unread: { pages: [2], hasOtherPart: false },
             },
             "cv.pdf"
@@ -423,6 +425,7 @@ describe("OccupationSection — CV-förslag pre-addas som chips", () => {
     // Det är rätt beteende, så vakten mäter vad UPPLADDNINGEN gjorde: räknaren får inte
     // röra sig efter den, för det vore återfallet.
     const cvCallsBeforeUpload = cvSuggestMock.mock.calls.length;
+    const region = screen.getAllByRole("status").find((status) => status.childElementCount === 0)!;
     await user.click(
       screen.getByRole("button", { name: "Ladda upp promoted (stub)" })
     );
@@ -432,9 +435,14 @@ describe("OccupationSection — CV-förslag pre-addas som chips", () => {
     );
     expect(cvSuggestMock.mock.calls.length).toBe(cvCallsBeforeUpload);
     // #2556: its page 2 was not read, so the file is not stored, and the settings never open the review that says so.
-    expect(
-      screen.getByText("Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den."),
-    ).toBeInTheDocument();
+    // The region was there before the text, so a screen reader announces it.
+    expect(region).toHaveTextContent("Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den.");
+
+    // The corrected file is uploaded in the same place, and then nothing more is said.
+    await user.click(screen.getByRole("button", { name: "Ladda upp CV" }));
+    await user.click(screen.getByRole("button", { name: "Ladda upp (stub)" }));
+    expect(region).toBeEmptyDOMElement();
+    expect(screen.queryByRole("button", { name: "Ladda upp CV" })).toBeNull();
   });
 
   it("dialog-läget (autoSuggestFromCv=false) har en knapp som triggar CV-förslaget", async () => {
@@ -736,6 +744,10 @@ describe("OccupationSection — 'Välj alla yrkesgrupper'", () => {
 
 // #2198 — the structured occupation search in the picker's one box.
 describe("OccupationSection — yrkessök (#2198)", () => {
+  // The section also has an empty region for the notice about an uploaded file.
+  const searchStatus = () =>
+    within(screen.getByRole("group", { name: "Lägg till yrken" })).getByRole("status");
+
   // Fields holding the fixtures' real groups, so chips resolve to their group labels.
   const realFields: ReadonlyArray<TaxonomyOccupationField> = [
     {
@@ -777,7 +789,7 @@ describe("OccupationSection — yrkessök (#2198)", () => {
     expect(
       await screen.findByRole("checkbox", { name: IT_GROUP.label }),
     ).toHaveAccessibleDescription("träff på Backend-utvecklare");
-    expect(screen.getByRole("status")).toHaveTextContent("1 träff");
+    expect(searchStatus()).toHaveTextContent("1 träff");
     expect(screen.queryByRole("group", { name: "Yrkesområde" })).toBeNull();
     expect(resolveSearchMock).toHaveBeenCalledTimes(1);
     expect(resolveSearchMock).toHaveBeenCalledWith("backend", expect.any(AbortSignal));
@@ -809,7 +821,7 @@ describe("OccupationSection — yrkessök (#2198)", () => {
     await new Promise((r) => setTimeout(r, 400));
 
     expect(screen.getByRole("group", { name: "Yrkesområde" })).toBeInTheDocument();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(searchStatus().textContent).toBe("");
     expect(resolveSearchMock).not.toHaveBeenCalled();
   });
 
@@ -827,7 +839,7 @@ describe("OccupationSection — yrkessök (#2198)", () => {
 
     await user.type(screen.getByLabelText("Sök yrke"), "ektledare");
 
-    expect(screen.getByRole("status")).toHaveTextContent("Söker…");
+    expect(searchStatus()).toHaveTextContent("Söker…");
     expect(screen.queryByRole("checkbox", { name: IT_GROUP.label })).toBeNull();
     expect(screen.queryByRole("group", { name: "Yrkesområde" })).toBeNull();
   });
@@ -847,7 +859,7 @@ describe("OccupationSection — yrkessök (#2198)", () => {
 
     await openAndType(user, "chaufför");
 
-    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(text));
+    await waitFor(() => expect(searchStatus()).toHaveTextContent(text));
     expect(screen.getByRole("group", { name: "Yrkesområde" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Data\/IT/ })).toBeInTheDocument();
   });

@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Text;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using QuestPDF.Fluent;
@@ -62,8 +63,62 @@ public class PdfUnreadPagesTests
         using var pdf = PdfDocument.Open(Pdf(pages));
         pdf.NumberOfPages.ShouldBe(pages.Length, "each part of the fixture is one page");
         return PdfUnreadPages.Of(
-            [.. pdf.GetPages().Select(page => PdfUnreadPages.Measure(page, ContentOrderTextExtractor.GetText(page)))]);
+            [.. pdf.GetPages().Select(page =>
+                PdfUnreadPages.Measure(page, ContentOrderTextExtractor.GetText(page), pdf.Structure.TokenScanner))]);
     }
+
+    // Pages written as they stand: what a page shows below the given text, with the pictures it names. A picture
+    // without a width is one the library cannot give.
+    private const string BrokenPicture = "/Height 1/BitsPerComponent 8/ColorSpace/DeviceGray";
+    private const string OnePixel = "/Width 1" + BrokenPicture;
+
+    private static IReadOnlyList<int> UnreadInFile(string[] pictures, params (int Characters, string Shown)[] pages) =>
+        UnreadInFile(pictures, stamp: null, pages);
+
+    private static IReadOnlyList<int> UnreadInFile(
+        string[] pictures, int? stamp, params (int Characters, string Shown)[] pages)
+    {
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(File(pictures, stamp, pages), CvFileKind.Pdf, CancellationToken.None);
+        read.Status.ShouldBe(CvExtractionStatus.Extracted);
+        read.RawText.Count(character => !char.IsWhiteSpace(character)).ShouldBe(pages.Sum(page => page.Characters));
+        return read.Unread.Pages;
+    }
+
+    // The picture numbered by the stamp lies over the last page as a note does.
+    private static byte[] File(string[] pictures, int? stamp, (int Characters, string Shown)[] pages)
+    {
+        var first = 4 + pages.Length * 2;
+        var names = string.Concat(pictures.Select((_, index) => $"/P{index} {first + index} 0 R"));
+        var objects = new List<string>
+        {
+            "<</Type/Catalog/Pages 2 0 R>>",
+            $"<</Type/Pages/Count {pages.Length}/Kids[{string.Join(' ', pages.Select((_, index) => $"{4 + index * 2} 0 R"))}]>>",
+            "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+        };
+        foreach (var (characters, shown) in pages)
+        {
+            var lines = Enumerable.Range(0, characters).Chunk(50)
+                .Select((line, index) => $"BT /F1 11 Tf 40 {780 - index * 14} Td ({new string('a', line.Length)}) Tj ET");
+            var content = string.Join('\n', lines) + "\n" + shown;
+            objects.Add("<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Contents " + (objects.Count + 2) + " 0 R"
+                + $"/Resources<</Font<</F1 3 0 R>>/XObject<<{names}>>>>"
+                + (stamp is null || objects.Count + 2 < first - 1 ? ">>" : "/Annots[<</Type/Annot/Subtype/Stamp/F 4"
+                    + $"/Rect[0 0 595 842]/AP<</N {first + pictures.Length} 0 R>>>>]>>"));
+            objects.Add($"<</Length {content.Length}>>\nstream\n{content}\nendstream");
+        }
+
+        objects.AddRange(pictures.Select((entries, index) =>
+            $"<</Type/XObject/Subtype/Image/Length 4{entries}>>\nstream\n{index:D4}\nendstream"));
+        if (stamp is not null)
+            objects.Add("<</Type/XObject/Subtype/Form/BBox[0 0 595 842]/Length 35"
+                + $"/Resources<</XObject<<{names}>>>>>>\nstream\n{$"q 595 0 0 842 0 0 cm /P{stamp} Do Q",-35}\nendstream");
+        return Encoding.Latin1.GetBytes("%PDF-1.7\n"
+            + string.Concat(objects.Select((body, index) => $"{index + 1} 0 obj\n{body}\nendobj\n"))
+            + $"trailer\n<</Size {objects.Count + 1}/Root 1 0 R>>\n%%EOF\n");
+    }
+
+    private static string Draw(int picture, int left, int bottom, int width, int height) =>
+        $"q {width} 0 0 {height} {left} {bottom} cm /P{picture} Do Q\n";
 
     private static void Text(IContainer page, params string[] lines) =>
         page.Padding(40).Column(column =>
@@ -236,11 +291,65 @@ public class PdfUnreadPagesTests
             .Count.ShouldBe(unread ? 1 : 0);
     }
 
-    // With no measure of its pictures, a page counts as unread only when it has no more text than a heading.
+    // The text of the other pages is still read.
     [Theory]
-    [InlineData(39, true)]
-    [InlineData(40, false)]
-    public void APageWhosePicturesCannotBeMeasured_IsUnreadWithoutText(int characters, bool unread) =>
-        PdfUnreadPages.Of([new PdfUnreadPages.PageParts(1, characters, Pictures: null, Drawings: 0)])
+    [InlineData(1, true)]
+    [InlineData(199, true)]
+    [InlineData(200, false)]
+    public void APageWhosePicturesCannotBeMeasured_IsUnreadWithLittleText(int characters, bool unread) =>
+        UnreadInFile([BrokenPicture], (300, ""), (characters, Draw(0, 500, 60, 50, 50)))
             .Count.ShouldBe(unread ? 1 : 0);
+
+    // Both pages name every picture of the file, and only those they draw count.
+    [Fact]
+    public void ABrokenPictureOfTheDesign_IsNoUnreadPage_AndAnotherBesideItIs()
+    {
+        var logo = Draw(0, 500, 60, 50, 50);
+        var other = Draw(1, 400, 60, 50, 50);
+
+        UnreadInFile([BrokenPicture, OnePixel], (300, logo), (60, logo)).ShouldBeEmpty();
+        UnreadInFile([BrokenPicture, OnePixel], (300, logo), (60, logo + other)).ShouldBe([2]);
+        UnreadInFile([BrokenPicture, BrokenPicture], (300, logo), (60, other)).ShouldBe([2]);
+    }
+
+    // The logo of page 1 is excused on page 2 too, but not a scan that lies there as a stamp.
+    [Fact]
+    public void AScanInAStamp_BesideALogoThatCannotBeMeasured_IsUnread()
+    {
+        var logo = Draw(0, 500, 60, 50, 50);
+
+        UnreadInFile([BrokenPicture, OnePixel], stamp: null, (300, logo), (60, logo)).ShouldBeEmpty();
+        UnreadInFile([BrokenPicture, OnePixel], stamp: 1, (300, logo), (60, logo)).ShouldBe([2]);
+    }
+
+    // 140 squares of the same picture, and the same page cut into as many different ones.
+    [Fact]
+    public void ABackgroundOfTiles_IsNoUnreadPage_AndScansInManyPiecesAre()
+    {
+        string Squares(Func<int, int> picture) => string.Concat(Enumerable.Range(0, 140).Select(index =>
+            Draw(picture(index), index % 10 * 60, index / 10 * 61, 60, 61)));
+
+        UnreadInFile([OnePixel], (300, Squares(_ => 0)), (120, Squares(_ => 0))).ShouldBeEmpty();
+        UnreadInFile([.. Enumerable.Repeat(OnePixel, 140)], (300, ""), (120, Squares(index => index))).ShouldBe([2]);
+    }
+
+    // A frame that only cuts what is shown is no drawn shape.
+    [Fact]
+    public void ClipPaths_AreNoShapes()
+    {
+        string Frames(string paint) => string.Concat(Enumerable.Range(0, 240).Select(index =>
+            $"q {index % 60 * 9} {index / 60 * 20} 5 5 re {paint} Q\n"));
+
+        UnreadInFile([], (300, ""), (0, Frames("W n"))).ShouldBeEmpty();
+        UnreadInFile([], (300, ""), (0, Frames("f"))).ShouldBe([2]);
+        UnreadInFile([], (300, ""), (0, Frames("W f"))).ShouldBe([2]);
+    }
+
+    // 3.5 x 4.5 cm, 5 x 2 cm and 3 x 3 cm.
+    [Theory]
+    [InlineData(99, 128)]
+    [InlineData(142, 57)]
+    [InlineData(85, 85)]
+    public void ALastPageWithOneLineAndASmallPicture_IsRead(int width, int height) =>
+        UnreadInFile([OnePixel], (300, ""), (27, Draw(0, 40, 400, width, height))).ShouldBeEmpty();
 }

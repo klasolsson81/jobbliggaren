@@ -293,6 +293,9 @@ export const cvProposalSourceResponseSchema = z
     isSaved: z.boolean(),
     hasOccupationProposals: z.boolean(),
     hasSkillProposals: z.boolean(),
+    /** False when the file is not stored because the reader could not read all of it (#2556). */
+    canStoreOriginal: z.boolean().default(true),
+    unread: unreadPartsDtoSchema,
   })
   .nullable();
 export type CvProposalSource = NonNullable<

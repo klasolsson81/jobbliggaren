@@ -72,8 +72,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/",
 }));
 
-const { pendingUpload, READ_WHOLE } = vi.hoisted(() => ({
-  READ_WHOLE: { pages: [], hasOtherPart: false },
+const { pendingUpload, READ_WHOLE, PAGE_2_UNREAD } = vi.hoisted(() => ({
+  READ_WHOLE: { canStoreOriginal: true, unread: { pages: [], hasOtherPart: false } },
+  PAGE_2_UNREAD: { canStoreOriginal: false, unread: { pages: [2], hasOtherPart: false } },
   pendingUpload: {
     current: null as ((outcome: UploadOutcome, fileName?: string) => void) | null,
   },
@@ -100,7 +101,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
         type="button"
         onClick={() =>
           onUploaded(
-            { kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", unread: READ_WHOLE },
+            { kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", ...READ_WHOLE },
             "anna-cv.pdf",
           )
         }
@@ -116,7 +117,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               parsedResumeId: "p-2",
               blockReason: "PersonnummerPresent",
               personnummerCount: 1,
-              unread: READ_WHOLE,
+              ...READ_WHOLE,
             },
             "anna-cv.pdf",
           )
@@ -132,7 +133,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               kind: "promoted",
               resumeId: "r-3",
               parsedResumeId: "p-3",
-              unread: { pages: [2], hasOtherPart: false },
+              ...PAGE_2_UNREAD,
             },
             "anna-cv.pdf",
           )
@@ -149,7 +150,7 @@ vi.mock("@/components/resumes/cv-upload-form", () => ({
               parsedResumeId: "p-4",
               blockReason: "PersonnummerPresent",
               personnummerCount: 1,
-              unread: { pages: [2], hasOtherPart: false },
+              ...PAGE_2_UNREAD,
             },
             "anna-cv.pdf",
           )
@@ -303,6 +304,44 @@ describe("MatchSetupRailModal — a file that was not stored (#2556)", () => {
 
     expect(screen.getByText(NOT_SAVED)).toBeInTheDocument();
   });
+
+  // A screen reader announces a change in a region it already knows, not a region that arrives with its text.
+  it("says it on the step the user is on when the upload ends, in a region that was there before", async () => {
+    const user = userEvent.setup();
+    renderModal();
+    const finishUpload = pendingUpload.current!;
+    await goTo(user, "Orter");
+    const region = within(screen.getByRole("group", { name: "Orter" })).getAllByRole("status")[0]!;
+    expect(region).toBeEmptyDOMElement();
+
+    await act(async () =>
+      finishUpload({ kind: "promoted", resumeId: "r-3", parsedResumeId: "p-3", ...PAGE_2_UNREAD }, "anna-cv.pdf"),
+    );
+
+    expect(region).toHaveTextContent(NOT_SAVED);
+  });
+
+  it("says so for a scan, where no page is named", async () => {
+    renderModal();
+
+    await act(async () =>
+      pendingUpload.current!(
+        {
+          kind: "pending",
+          parsedResumeId: "p-5",
+          blockReason: "ParseNotConfident",
+          personnummerCount: 0,
+          canStoreOriginal: false,
+          unread: { pages: [], hasOtherPart: false },
+        },
+        "skannat.pdf",
+      ),
+    );
+
+    expect(
+      screen.getByText("Filen är inte sparad, eftersom vi inte kunde läsa hela filen."),
+    ).toBeInTheDocument();
+  });
 });
 
 describe("MatchSetupRailModal — förslagskällan efter uppladdning", () => {
@@ -364,6 +403,7 @@ function source(over: Partial<CvProposalSource> = {}): CvProposalSource {
     isSaved: true,
     hasOccupationProposals: true,
     hasSkillProposals: true,
+    ...READ_WHOLE,
     ...over,
   };
 }
@@ -410,6 +450,15 @@ describe("MatchSetupRailModal — a CV uploaded outside this opening (#2369)", (
     await waitFor(() => expect(chip("Docker")).toBeInTheDocument());
     expect(screen.getByText("Förslagen kommer från ditt CV.")).toBeInTheDocument();
     expect(skillSuggestMock).toHaveBeenCalledWith("p-0");
+  });
+
+  it("says each time it is opened that the file is not saved, when a page was not read (#2556)", () => {
+    renderModal({ cvProposalSource: source(PAGE_2_UNREAD) });
+
+    const title = screen.getByText("CV sparat: tidigare.pdf");
+    expect(within(title.parentElement!).getByRole("status")).toHaveTextContent(
+      "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 i den.",
+    );
   });
 
   it("calls a CV that waits for review uploaded, not saved", () => {
@@ -530,7 +579,7 @@ describe("MatchSetupRailModal — another CV uploaded over the first (#2369)", (
     await user.click(screen.getByRole("button", { name: "Ladda upp ett annat CV" }));
     const finishUpload = pendingUpload.current!;
     await goTo(user, step);
-    return () => act(async () => finishUpload({ kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", unread: READ_WHOLE }, "anna-cv.pdf"));
+    return () => act(async () => finishUpload({ kind: "promoted", resumeId: "r-1", parsedResumeId: "p-1", ...READ_WHOLE }, "anna-cv.pdf"));
   }
 
   it("proposes from the new CV in the step that is open when the upload finishes", async () => {

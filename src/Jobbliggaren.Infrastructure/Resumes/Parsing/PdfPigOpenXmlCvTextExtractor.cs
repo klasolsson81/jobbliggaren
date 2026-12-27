@@ -111,10 +111,12 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
-                // A scan may lie on the page as a stamp.
-                var part = PdfUnreadPages.Measure(page, pageText);
+                // A scan may lie on the page as a stamp. One beside pictures that cannot be measured is not excused by them.
+                var part = PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner);
                 var stamps = beside.Read(page);
-                parts.Add(part with { Pictures = part.Pictures is { } pictures ? [.. pictures, .. stamps] : null });
+                parts.Add(part.Pictures is { } pictures
+                    ? part with { Pictures = [.. pictures, .. stamps] }
+                    : part with { Placed = stamps.Count > 0 ? null : part.Placed });
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)

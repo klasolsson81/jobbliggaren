@@ -12,7 +12,7 @@ const PARSED_ID = "11111111-1111-4111-8111-111111111111";
 const RESUME_ID = "22222222-2222-4222-8222-222222222222";
 
 /** Sammansatt utfall (CV-pivot 5c): BFF:ens ImportOutcomeResponse-shape. */
-function promotedResponse() {
+function promotedResponse(file: object = {}) {
   return new Response(
     JSON.stringify({
       parsedResumeId: PARSED_ID,
@@ -20,6 +20,7 @@ function promotedResponse() {
       resumeId: RESUME_ID,
       blockReason: null,
       personnummer: { found: false, count: 0, kinds: [] },
+      ...file,
     }),
     { status: 201, headers: { "content-type": "application/json" } }
   );
@@ -300,10 +301,33 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
 
     await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
     expect(onUploaded).toHaveBeenCalledWith(
-      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, unread: { pages: [], hasOtherPart: false } },
+      {
+        kind: "promoted",
+        resumeId: RESUME_ID,
+        parsedResumeId: PARSED_ID,
+        canStoreOriginal: true,
+        unread: { pages: [], hasOtherPart: false },
+      },
       "cv.pdf"
     );
     expect(pushMock).not.toHaveBeenCalled();
+  });
+
+  it("hands on what the server could not read of a CV that was saved (#2556)", async () => {
+    const user = userEvent.setup();
+    const onUploaded = vi.fn();
+    const file = { canStoreOriginal: false, unread: { pages: [2], hasOtherPart: false } };
+    global.fetch = vi.fn().mockResolvedValue(promotedResponse(file));
+
+    render(<CvUploadForm onUploaded={onUploaded} />);
+    await selectFile(fileInput());
+    await submit(user);
+
+    await waitFor(() => expect(onUploaded).toHaveBeenCalledTimes(1));
+    expect(onUploaded).toHaveBeenCalledWith(
+      { kind: "promoted", resumeId: RESUME_ID, parsedResumeId: PARSED_ID, ...file },
+      "cv.pdf"
+    );
   });
 
   it("autoUpload: filval laddar upp direkt utan submit-klick (ingen submit-rad)", async () => {
@@ -326,6 +350,7 @@ describe("CvUploadForm — utfalls-baserad ruttning (CV-pivot 5c)", () => {
         parsedResumeId: PARSED_ID,
         blockReason: "ParseNotConfident",
         personnummerCount: 0,
+        canStoreOriginal: false,
         unread: { pages: [], hasOtherPart: false },
       },
       "cv.pdf"
@@ -401,6 +426,7 @@ describe("CvUploadForm — personnummer-samtycket (ADR 0114, 5b B6)", () => {
           parsedResumeId: PARSED_ID,
           blockReason: "PersonnummerPresent",
           personnummerCount: 1,
+          canStoreOriginal: false,
           unread,
         },
         "cv.pdf",

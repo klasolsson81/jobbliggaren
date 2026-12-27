@@ -76,7 +76,11 @@
     "pending": {
       "kicker": "Needs action",
       "imported": "Imported {when}",
-      "heading": "Your CV has been read",
+      "heading": {
+        "Read": "Your CV has been read",
+        "PartlyRead": "We could not read the whole file",
+        "NoText": "We could not read the CV text in the file"
+      },
       "body": "The file is not saved as a CV. The review shows why.",
       "cta": "Open the review",
       "discard": "Remove draft",

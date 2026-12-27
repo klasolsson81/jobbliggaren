@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { createTranslator } from "next-intl";
+import enPages from "../../../../../messages/en/pages.json";
 import svPages from "../../../../../messages/sv/pages.json";
 import type { PendingParsedResumeResult } from "@/lib/api/resumes";
 import type { ApiResult } from "@/lib/dto/_helpers";
+import { pendingCvReadingSchema } from "@/lib/dto/parsed-resume";
 import type { GetResumesResult } from "@/lib/dto/resumes";
 import CvListPage from "./page";
 
@@ -23,11 +25,13 @@ const getServerSession = vi.fn();
 const getResumes = vi.fn<() => Promise<ResumeListResult>>();
 const getLatestPendingParsedResume = vi.fn<() => Promise<PendingParsedResumeResult>>();
 
+const language = vi.hoisted((): { locale: "sv" | "en" } => ({ locale: "sv" }));
+
 vi.mock("next-intl/server", () => ({
   getTranslations: async (namespace?: string) =>
     createTranslator({
-      locale: "sv",
-      messages: { pages: svPages },
+      locale: language.locale,
+      messages: { pages: language.locale === "en" ? enPages : svPages },
       namespace: namespace as "pages" | undefined,
     }),
   getFormatter: async () => ({
@@ -66,9 +70,11 @@ const PENDING = {
   sourceFileName: "cv.pdf",
   uploadedAt: "2026-07-28T09:00:00Z",
   gaps: null,
+  reading: "Read" as const,
 };
 
 beforeEach(() => {
+  language.locale = "sv";
   redirect.mockClear();
   getServerSession.mockReset();
   getResumes.mockReset();
@@ -381,5 +387,30 @@ describe("/cv — the heading outline skips no level (WCAG 1.3.1, #1383)", () =>
     render(await CvListPage());
     expect(firstSkip(outline())).toBeNull();
     expect(screen.getByRole("heading", { level: 1, name: "CV" })).toBeInTheDocument();
+  });
+});
+
+describe("/cv — the pending card says how much of the file could be read (#2556)", () => {
+  it.each([
+    ["sv", "Read", "Ditt CV är inläst"],
+    ["sv", "PartlyRead", "Vi kunde inte läsa hela filen"],
+    ["sv", "NoText", "Vi kunde inte läsa CV-texten i filen"],
+    ["en", "Read", "Your CV has been read"],
+    ["en", "PartlyRead", "We could not read the whole file"],
+    ["en", "NoText", "We could not read the CV text in the file"],
+  ] as const)("%s, %s: %s", async (locale, reading, heading) => {
+    language.locale = locale;
+    getResumes.mockResolvedValue(emptyList());
+    getLatestPendingParsedResume.mockResolvedValue({ kind: "ok", data: { ...PENDING, reading } });
+
+    render(await CvListPage());
+
+    expect(screen.getByRole("heading", { level: 2, name: heading })).toBeInTheDocument();
+  });
+
+  it("has a heading for every value, in both languages", () => {
+    for (const pages of [svPages, enPages]) {
+      expect(Object.keys(pages.cv.pending.heading)).toEqual(pendingCvReadingSchema.options);
+    }
   });
 });

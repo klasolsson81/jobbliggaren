@@ -288,6 +288,30 @@ internal static class WordListLayouts
         let entry = Write("R, E|P", 0, education, known, 1, "", false)
         select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
 
+    /// <summary>A list below an entry whose period is written in a form that dates no line.</summary>
+    internal static IEnumerable<Layout> PeriodsInOtherForms() =>
+        from education in Each(false, true)
+        from known in Each(true, false)
+        from form in Each("R, E (#)", "R - E (#)", "R|E|(#)", "R, E|(#)", "# R, E", "#: R, E", "R, E|#, T", "R, E|#, heltid", "R, E 2023", "R, E (2023)", "R, E|Sommaren 2019", "R, E|2020 till 2023")
+        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023") : Each("")
+        from text in education ? Courses : Duties
+        where text.StartsWith('*')
+        from second in Each("R, E|P", "R|E|P", "R|E")
+        from items in second == "R|E" ? Each(3) : Each(0)
+        let above = Write(form.Replace("Sommaren", "?", StringComparison.Ordinal).Replace("#", "?", StringComparison.Ordinal), 0, education, known, 0, text, true, limit: 0)
+        let below = Write(second, items, education, known, 1, "", false)
+        let written = form.Contains("Sommaren", StringComparison.Ordinal) ? "Sommaren" : period
+        select new Layout(
+            education, above.Body.Replace("?", written, StringComparison.Ordinal) + "||" + below.Body,
+            [
+                above.Entry with
+                {
+                    Period = form.Contains('#', StringComparison.Ordinal) ? period : form.Contains("2023", StringComparison.Ordinal) && !form.Contains("till", StringComparison.Ordinal) ? "2023" : null,
+                    Lines = [.. above.Entry.Lines.Select(line => line.Replace("?", written, StringComparison.Ordinal))],
+                },
+                below.Entry,
+            ]);
+
     /// <summary>A list below an entry with a line that is no item among or below its items: the entry's text, or an
     /// undated entry over its own.</summary>
     internal static IEnumerable<Layout> ListsWithOtherLines() =>
@@ -302,6 +326,19 @@ internal static class WordListLayouts
         select own.Below is { } undated
             ? new Layout(education, above.Body + "||" + undated.Body, [above.Entry, undated.Entry])
             : new Layout(education, above.Body + "||" + last.Body, [above.Entry, last.Entry]);
+
+    /// <summary>The same lists below an entry whose period is written in a form that dates no line.</summary>
+    internal static IEnumerable<Layout> ListsWithOtherLinesBelowAPeriodInAnotherForm() =>
+        from layout in ListsWithOtherLines()
+        let above = layout.Entries[0]
+        let dated = $"{above.Role}, {above.Employer}|{above.Period}||"
+        where layout.Body.StartsWith(dated, StringComparison.Ordinal)
+        from form in Each("R, E (P)", "R, E|(P)", "P R, E", "R, E|P, heltid", "R, E 2023", "R, E|Sommaren 2019")
+        let header = form.Replace("R", above.Role, StringComparison.Ordinal).Replace("E", above.Employer, StringComparison.Ordinal).Replace("P", above.Period, StringComparison.Ordinal)
+        let period = form.Contains('P', StringComparison.Ordinal) ? above.Period : form.EndsWith("2023", StringComparison.Ordinal) ? "2023" : null
+        select new Layout(
+            layout.IsEducation, header + "||" + layout.Body[dated.Length..],
+            [above with { Period = period, Lines = [.. header.Split('|'), .. above.Text] }, .. layout.Entries[1..]]);
 
     private static readonly string[] TextsWithALine =
         [.. from items in Each("*Testade betalflöden|*Byggde testmiljö#", "*Testade betalflöden#|*Byggde testmiljö", "*Kassa|*Lager#", "Arbetsuppgifter:|*Testade betalflöden|*Byggde testmiljö#")
@@ -358,6 +395,25 @@ internal static class WordListLayouts
         select new Layout(
             education, $"{line}|{header}||{text}",
             [new Entry(form[0] == 'R' ? role : "-", form.Contains('E', StringComparison.Ordinal) ? employer : "-", "2020 - 2023", lines, [line, .. lines], 0)]);
+
+    /// <summary>A job or an education that names no employer or school, with its period in a form that dates no line, over
+    /// its tasks or over two undated entries; and one with its period below it over a list with another line.</summary>
+    internal static IEnumerable<Layout> PeriodsWithoutAnEmployer() =>
+        from education in Each(false, true)
+        from form in Each("R (#)", "# R", "#: R", "R|(#)", "R # vid sidan av studier", "R sommaren 2019", "R (HT15 - VT18)", "R (2023)", "R|#, heltid", "R, Göteborg (#)", "R, heltid (#)", "R|Göteborg (#)", "R|2020 - 2023", "R, Göteborg|2020 - 2023")
+        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023", "2020–2023") : Each("")
+        let header = form.Replace("R", education ? "Civilekonom" : "Frilansfotograf", StringComparison.Ordinal).Replace("#", period, StringComparison.Ordinal)
+        from text in (form.EndsWith("|2020 - 2023", StringComparison.Ordinal) ? [] : (education ? Courses : Duties).Where(text => text.StartsWith('*')).Concat(UndatedPairs(education)))
+            .Concat(TextsWithALine.Where(text => text.StartsWith('*')))
+        select new Layout(education, $"{header}||{text}", [new Entry(education ? "Civilekonom" : "Frilansfotograf", "-", null, TextOf(text), TextOf(text), 0)]);
+
+    private static string[] TextOf(string text) =>
+        UndatedPairs(false).Concat(UndatedPairs(true)).Contains(text) ? []
+            : [.. text.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimStart('*'))];
+
+    private static string[] UndatedPairs(bool education) =>
+        education ? ["*Gymnasieexamen|*Provgymnasiet", "*Gymnasieexamen|*Provgymnasiet||*Tekniskt basår|*Provskolan"]
+            : ["*Säljare|*Provhuset", "*Säljare|*Provhuset||*Kassör|*Betahuset"];
 
     /// <summary>Two entries whose names stand on one line with a middle dot, over a list each.</summary>
     internal static IEnumerable<Layout> DottedHeaders() =>

@@ -148,9 +148,16 @@ internal sealed partial class HeadingDrivenResumeSegmenter
         if (texts.Any(text => vocabulary.Dotted.HoldsAnEmployer(text, isParagraph)))
             return true;
 
-        // A title that holds a date is no name: such an entry was split inside its period.
-        return isDated && header.Count > 0 && vocabulary.Dotted.NamesOneThing(header[0])
-            && own.All(entry => !Builds(entry, ParsedSectionKind.Experience) || DottedHeader.HoldsADate(entry.Fields.Title!));
+        // A title that holds a date is no name: such an entry was split inside its period. The title is asked as the header
+        // is written, because "Exempel Cars (2015–2023)" over a line about the company is still the employer's own block (#2465).
+        return isDated && header.Count > 0 && vocabulary.Dotted.NamesOneThing(header[0]) && own.All(IsNoJobAsWritten);
+
+        bool IsNoJobAsWritten(OccurrenceEntry entry)
+        {
+            var (title, organization) = EntryFields(entry.Entry, period: null, vocabulary);
+            return !Builds(new EntryReading(title, organization, entry.Fields.Period), ParsedSectionKind.Experience)
+                || DottedHeader.HoldsADate(title!);
+        }
     }
 
     // A block that no entry could be built from holds a line that names an employer and no known role. Without a

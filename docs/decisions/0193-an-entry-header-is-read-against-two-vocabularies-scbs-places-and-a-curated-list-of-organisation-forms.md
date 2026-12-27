@@ -438,3 +438,25 @@ What is stored as text is the line as the user wrote it. No boundary rule knows 
 - Not read: a degree with a subject beside a bare year where the school is written first ("Exempels universitet · Kandidatexamen i historia 2018"). What a year leaves behind can look like a subject.
 - Not read: a dotted header below a sentence in the same block where it is the first header there, or in the same block as an entry that can be built.
 - A job with no date and no dot, in the same block below a dotted one, is that job's text, as it is without the dot.
+
+## Amendment 2026-12-27 (#2465) — a header is read without its period
+
+Additive. Every example is invented.
+
+**Cause.** `Testledare, Exempel AB (2020 - 2023)` was saved with the title "Testledare, Exempel AB (2020" and the employer "2023)": the dash inside the period was read as the dash between a role and an employer. `2020 - 2023 Testledare, Exempel AB` had its period in the title. Only a period that ended the line, or stood on a line of its own without brackets, was taken off before the header was split.
+
+**The rule** (`EntryHeader.WithPeriodLast`). The period is read first, as before. Then the header line and the description are read from the entry's lines with that text, and nothing else, moved:
+
+1. A line that is only the period in brackets is read as a period line, so it is neither an employer nor text.
+2. On the entry's first line, the period in brackets is moved last, also with a colon, a comma or a full stop after it. A comma goes before it, so that "Mars (2020 - 2023)" is not the month. It stays when a letter or a figure follows ("Konsult, Studio (2005 - 2010) Design").
+3. A period that opens the first line is moved last when a word with a capital letter follows. A bare year is not, because it can be part of a name ("2000 Provare AB"); one in brackets is.
+
+4. Where only the dash in the period split the header ("Frilansfotograf (2020 - 2023)"), the line below was the entry's text and stays its text. It is the employer or the school only when a vocabulary knows it. An employer no vocabulary knows ("Testledare (2020 - 2023)" over "Provhuset") is therefore left in the description, and the user fills it in.
+
+The roles below an unknown employer's own block ("Exempel Cars (2015–2023)" over a line about the company) are still not split at their middle dot: that question is asked of the header as it is written.
+
+No new form of a period is read, and the verbatim block (`RawText`), the period and the user's own sections are unchanged.
+
+**What it changes** (2026-12-27, invented CVs, every layout weighted equally). In 5 610 layouts of a header with its period in these forms and in others, no role, employer, period or text that was right is lost. Nor is any in 4 950 layouts of a role alone, or a degree alone, over a line. A CV whose only employer was a piece of the period ("2023)") or the role itself was saved before and is now held back for the user to fill in: 2 420 of the 4 950. A second date at the end of a header line is in no saved field, with the brackets after it: "Testare, Prov AB 2019" under "(2020 - 2023)", and "2017 - 2019 (vikariat)" in "Exempel AB (2020 - 2023)" over "Testare 2017 - 2019 (vikariat)". The same lines without brackets around the first period lose it too, and the entry's verbatim block holds it.
+
+**Read as before.** `Testledare, Exempel AB (2020/01 - 2023/06)`, "sedan 2020", `(2020 - 2023, heltid)`, `Testledare (2020 - 2023) på Exempel AB`, `2023 Testledare, Exempel AB`, a role above "Exempel AB (2020 - 2023)", which reads as it does without the brackets, and a header with a middle dot and its period in brackets.

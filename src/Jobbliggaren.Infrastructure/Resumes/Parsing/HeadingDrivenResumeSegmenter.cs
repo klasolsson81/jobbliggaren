@@ -477,14 +477,16 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         Entry Entry, EntryReading Fields, string Heading, int RoutedEntriesBefore);
 
     private static string? DescriptionOf(OccurrenceEntry entry) => EntryDescription.Text(
-        entry.Entry.Text, entry.Fields.Title, entry.Fields.Organization, entry.Entry.Above, entry.Entry.BelowTexts);
+        string.Join('\n', EntryHeader.WithPeriodLast(entry.Entry.Lines, entry.Fields.Period)),
+        entry.Fields.Title, entry.Fields.Organization, entry.Entry.Above, entry.Entry.BelowTexts);
 
     private readonly record struct EntryReading(string? Title, string? Organization, string? Period);
 
     private static EntryReading ReadFields(Entry entry, EntryVocabulary vocabulary)
     {
-        var (title, organization) = EntryFields(entry, vocabulary);
-        return new EntryReading(title, organization, ExtractPeriod(entry, vocabulary));
+        var period = ExtractPeriod(entry, vocabulary);
+        var (title, organization) = EntryFields(entry, period, vocabulary);
+        return new EntryReading(title, organization, period);
     }
 
     private static TypedEntryParse TypedEntries(
@@ -840,19 +842,35 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     // An entry's two fields, without the list mark a field's line was written with (#2347,
     // senior-cto-advisor 2026-11-30).
-    private static (string? Title, string? Organization) EntryFields(Entry entry, EntryVocabulary vocabulary)
+    private static (string? Title, string? Organization) EntryFields(Entry entry, string? period, EntryVocabulary vocabulary)
     {
-        var (title, organization) = SplitTitleOrganization(entry, vocabulary);
+        var lines = EntryHeader.WithPeriodLast(entry.Lines, period);
+        var (title, organization) = SplitTitleOrganization(entry with { Lines = lines }, vocabulary);
+        if (title is not null && IsATextLineBelowARoleAlone(organization, entry.Lines, lines, vocabulary))
+            organization = null;
+
         return (WithoutListMark(title), WithoutListMark(organization));
     }
 
-    /// <summary>The employer or school of the entry these lines give, or null when that entry has not both its names or
-    /// cannot be saved (#2465).</summary>
-    internal static string? EmployerOfASavedEntry(
+    // "Frilansfotograf (2020 - 2023)" over "Testade betalflöden" (#2465): only the dash in the period split the header, so
+    // the line below it is the entry's text, and is its employer only where a vocabulary says so.
+    private static bool IsATextLineBelowARoleAlone(
+        string? organization, IReadOnlyList<string> asWritten, IReadOnlyList<string> lines, EntryVocabulary vocabulary) =>
+        organization is not null
+        && lines.Count > 1
+        && organization == lines[1].Trim()
+        && CvLineShapes.TryReadEntryFields(asWritten[0], out _, out _, out _)
+        && !CvLineShapes.TryReadEntryFields(lines[0], out _, out _, out _)
+        && !IsOrganisationLineByVocabulary(organization, vocabulary)
+        && !vocabulary.IsSchool(organization);
+
+    /// <summary>The role and employer, or the degree and school, of the entry these lines give, or null when it has not both
+    /// or cannot be saved (#2465).</summary>
+    internal static (string Title, string Organization)? NamesOfASavedEntry(
         IReadOnlyList<CvLine> lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
     {
         var fields = ReadFields(ToEntry(lines), vocabulary);
-        return Builds(fields, kind) ? fields.Organization : null;
+        return Builds(fields, kind) ? (fields.Title!, fields.Organization!) : null;
     }
 
     private static string? WithoutListMark(string? field) =>

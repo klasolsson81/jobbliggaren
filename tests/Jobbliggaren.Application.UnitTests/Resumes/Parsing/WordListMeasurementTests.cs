@@ -10,10 +10,20 @@ using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.WordListLayouts;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
+/// Runs alone in this test project. It takes every core, and its own time limit is not met beside another measurement that does.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class WordListMeasurement
+{
+    public const string Name = "WordListMeasurement";
+}
+
+/// <summary>
 /// #2465, ADR 0192 D19: how many invented sections read better and worse when Word says which lines are list items.
 /// Each section is read twice, with that knowledge and without it. Without it a section reads as it did before the rule.
 /// A number that moves is a change of the rule, and the ADR's table moves with it.
 /// </summary>
+[Collection(WordListMeasurement.Name)]
 public partial class WordListMeasurementTests
 {
     // Every section, for the numbers in the ADR: 1. Here every 23rd of the 845 608. Both answers stand below.
@@ -193,6 +203,45 @@ public partial class WordListMeasurementTests
             "a word in no field: 0",
         ]);
 
+    // A list over a line that is no item is not taken here. With it, 120 more of the jobs below would read better and 480 of
+    // these would lose an undated job.
+    [Fact]
+    public void Segment_ListsWithOtherLinesBelowAPeriodInAnotherForm_ReadAsCounted() =>
+        Measure(ListsWithOtherLinesBelowAPeriodInAnotherForm()).ShouldBe(
+        [
+            "Jobs: 17568",
+            "better: 12",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 1824",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsBelowARoleAloneWithItsPeriodInAnotherForm_ReadAsCounted() =>
+        Measure(PeriodsWithoutAnEmployer()).ShouldBe(
+        [
+            "Jobs: 1026",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 936",
+            "better: 0",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The 2 are a false entry made of two courses, over degrees whose school is not read beside a dot and a period in brackets.
     [Fact]
     public void Segment_ListsBelowDottedHeaders_ReadAsCounted() =>
         Measure(DottedHeaders()).ShouldBe(
@@ -205,11 +254,45 @@ public partial class WordListMeasurementTests
             "a word in no field: 0",
             "Educations: 2256",
             "better: 906",
+            "saved before, held back now: 2",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The undated entry written as list items directly below is limit 1. The entry above is read right in every one of them,
+    // so none is left without an entry that is right. Before its title was read without its period, 88 jobs and 55
+    // educations were.
+    [Fact]
+    public void Segment_ListsBelowAPeriodInAnotherForm_ReadAsCounted()
+    {
+        Measure(PeriodsInOtherForms()).ShouldBe(
+        [
+            "Jobs: 1560",
+            "better: 700",
+            "a right field lost under limit 1: 160",
+            "of them in a CV that is saved: 160",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 1200",
+            "better: 300",
+            "a right field lost under limit 1: 100",
+            "of them in a CV that is saved: 100",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",
             "a word in no field: 0",
         ]);
+
+        var lost = PeriodsInOtherForms()
+            .Select(layout => (Layout: layout, Before: Read(layout, withTheList: false), After: Read(layout, withTheList: true)))
+            .Where(read => Lost(read.Layout, read.Before, read.After).Count > 0)
+            .ToLookup(read => read.Layout.IsEducation, read => SavedARightEntry(read.Layout, read.After));
+        (lost[false].Count(), lost[false].Count(right => !right), lost[true].Count(), lost[true].Count(right => !right))
+            .ShouldBe((160, 0, 100, 0));
+    }
 
     // Lines a hostile file can hold in any number. When the rule looked for a dated line above every group of items the
     // time grew with the square of the length: minutes for the four forms without a date. The first two still form such a

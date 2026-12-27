@@ -123,6 +123,7 @@ public class DocxTextOutsideRunsTests
         var result = Extract(Body, Part("document", Relationships + "diagramData", Paragraphs(Pnr) + "<a:p>"));
 
         result.RawText.ShouldBe("Anna Andersson");
+        result.Unread.HasOtherPart.ShouldBeTrue();
         FlagCount(result).ShouldBe(1);
     }
 

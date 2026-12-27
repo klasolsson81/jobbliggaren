@@ -13,6 +13,7 @@ import {
 import { CvReviewPanel } from "@/components/resumes/cv-review-panel";
 import { CvLanguageChoice } from "@/components/resumes/cv-language-choice";
 import { CvPreamble } from "@/components/resumes/cv-preamble";
+import { CvUnreadParts } from "@/components/resumes/cv-unread-parts";
 import { findMasterVersion } from "@/lib/resumes/content-utils";
 import type { Metadata } from "next";
 import { notFoundMetadata } from "@/lib/metadata/not-found-title";
@@ -157,6 +158,8 @@ export default async function CanonicalCvReviewPage({
           <ChevronLeft size={16} aria-hidden="true" />
           <span>{t("cv.backLink")}</span>
         </Link>
+
+        <CvUnreadParts unread={resume.unread} />
 
         {/* The hero carries the page's identity; the CV's name stands in the panel's identity row
             and says which CV. The preamble notice (#1060) comes from the content the page already

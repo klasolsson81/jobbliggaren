@@ -40,6 +40,27 @@ public static class CvDocxFixtures
         return stream.ToArray();
     }
 
+    /// <summary>A DOCX whose main text is empty and whose page header holds one line.</summary>
+    public static byte[] BuildDocxWithOnlyAHeader(string headerText)
+    {
+        using var stream = new MemoryStream();
+        using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document))
+        {
+            var mainPart = document.AddMainDocumentPart();
+            var headerPart = mainPart.AddNewPart<HeaderPart>();
+            headerPart.Header = new Header(new Paragraph(new Run(new Text(headerText))));
+            mainPart.Document = new Document(new Body(
+                new Paragraph(),
+                new SectionProperties(new HeaderReference
+                {
+                    Type = HeaderFooterValues.Default,
+                    Id = mainPart.GetIdOfPart(headerPart),
+                })));
+        }
+
+        return stream.ToArray();
+    }
+
     /// <summary>
     /// A Swedish developer CV carrying the headings the heading-driven segmenter keys on, so the
     /// parse is confident enough for auto-promote and the deterministic derivers have both an

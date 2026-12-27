@@ -6,6 +6,7 @@ using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Files;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using NSubstitute;
 using Shouldly;
@@ -228,6 +229,34 @@ public class GetParsedResumeQueryHandlerTests
 
         result.ShouldNotBeNull();
         result.BlockReason.ShouldBeNull();
+    }
+
+    // The question is asked for this import: the owner's other import has its file, and that is another file.
+    [Fact]
+    public async Task Handle_ShouldReportHasOriginal_ForTheImportWhoseFileIsStoredOnly()
+    {
+        var db = CreateHydratedDb(CleanContent());
+        var withFile = await SeedHydratedAsync(db, CleanContent());
+        // The user said no to storing a file with a personnummer in it.
+        var withoutFile = ParsedResume.Create(
+            withFile.JobSeekerId, "CV_Anna.pdf", "application/pdf", ResumeLanguage.Sv,
+            CleanContent(), "raw text 811218-9876", withFile.Confidence,
+            PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876")), [],
+            FakeDateTimeProvider.Default).Value;
+        db.ParsedResumes.Add(withoutFile);
+        db.ResumeFiles.Add(ResumeFile.CaptureOriginal(
+            withFile.JobSeekerId, withFile.Id, [1, 2, 3], "application/pdf", "CV_Anna.pdf", byteSize: 3,
+            pnrFlagged: false, pnrConsentAt: null, pnrConsentDialogVersion: null, FakeDateTimeProvider.Default).Value);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+        var sut = CreateSut(db);
+
+        var stored = await sut.Handle(
+            new GetParsedResumeQuery(withFile.Id.Value), TestContext.Current.CancellationToken);
+        var notStored = await sut.Handle(
+            new GetParsedResumeQuery(withoutFile.Id.Value), TestContext.Current.CancellationToken);
+
+        stored.ShouldNotBeNull().HasOriginal.ShouldBeTrue();
+        notStored.ShouldNotBeNull().HasOriginal.ShouldBeFalse();
     }
 
     [Fact]

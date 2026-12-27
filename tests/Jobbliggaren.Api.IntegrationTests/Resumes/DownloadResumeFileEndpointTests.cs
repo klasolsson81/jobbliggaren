@@ -33,24 +33,9 @@ public class DownloadResumeFileEndpointTests(ApiFactory factory)
     private readonly ApiFactory _factory = factory;
     private readonly HttpClient _client = factory.CreateClient();
 
-    // A non-trivial PDF body: the "%PDF-1.7" magic prefix (CvFileSignature resolves Pdf) followed by
-    // high, non-digit bytes so the import personnummer body-scan is clean → the original IS captured
-    // (PR-9a captures only body-scan-clean uploads). Byte-equality on this buffer is a meaningful
-    // round-trip assertion (pin 1).
-    private static readonly byte[] OriginalPdfBytes = BuildPdf();
-
-    private static byte[] BuildPdf()
-    {
-        var bytes = new byte[48];
-        // "%PDF-1.7"
-        bytes[0] = 0x25; bytes[1] = 0x50; bytes[2] = 0x44; bytes[3] = 0x46;
-        bytes[4] = 0x2D; bytes[5] = 0x31; bytes[6] = 0x2E; bytes[7] = 0x37;
-        // High bytes (>= 0x80) — never ASCII digits, so no personnummer can form in the body.
-        for (var i = 8; i < bytes.Length; i++)
-            bytes[i] = (byte)(0x80 + (i * 7 % 0x40));
-
-        return bytes;
-    }
+    // A readable PDF without a personnummer: the import stores the original of such a file. It is no
+    // complete CV, so the parse stays in staging, where the tests promote or download it.
+    private static readonly byte[] OriginalPdfBytes = CvPdfFixtures.ReadableButNoCompleteCv;
 
     // The staging arm is keyed on the ParsedResumeId the import response already returns, so these
     // tests no longer resolve a ResumeFileId out of the DbContext at all — the id under test is the

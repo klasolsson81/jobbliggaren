@@ -113,6 +113,21 @@ public static class CvPdfFixtures
     ];
 
     /// <summary>
+    /// A PDF the reader gets text from. Its only job names no employer, so the import leaves it for review and does not
+    /// save it as a CV. Generated once, so a test can compare what it uploaded with what comes back.
+    /// </summary>
+    public static byte[] ReadableButNoCompleteCv => LazyReadableButNoCompleteCv.Value;
+
+    private static readonly Lazy<byte[]> LazyReadableButNoCompleteCv =
+        new(() => HeadingsInPlace(
+        [
+            "Anna Andersson", "anna@example.com",
+            "ARBETSLIVSERFARENHET", "Backend-utvecklare",
+            "UTBILDNING", "Civilingenjör - Exempelhögskolan", "2015 - 2020",
+            "KOMPETENSER", "C#, PostgreSQL",
+        ]));
+
+    /// <summary>
     /// Every line in its slot, emitted top to bottom: the stream order is the page order.
     /// <paramref name="alsoHeading"/> is set in the headings' size as well.
     /// </summary>
@@ -153,6 +168,35 @@ public static class CvPdfFixtures
                 }
             });
         });
+
+    /// <summary>One page that holds a picture and no text layer, as a scanner writes it.</summary>
+    public static byte[] ScannedPage() =>
+        Render(layers => layers.PrimaryLayer().Image(Placeholders.Image(400, 560)));
+
+    /// <summary>
+    /// <paramref name="lines"/> as <see cref="HeadingsInPlace"/> sets them, and a second page that is one picture:
+    /// a typed CV with a scanned certificate last (#2556).
+    /// </summary>
+    public static byte[] WithAScannedLastPage(IReadOnlyList<string> lines) =>
+        QuestDocument.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(40f);
+                page.DefaultTextStyle(t => t.FontSize(10));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in lines)
+                        Slot(col, line, Headings.Contains(line));
+                });
+            });
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Content().Image(Placeholders.Image(400, 560)).FitUnproportionally();
+            });
+        }).GeneratePdf();
 
     private static void Slot(ColumnDescriptor col, string line, bool isHeading)
     {

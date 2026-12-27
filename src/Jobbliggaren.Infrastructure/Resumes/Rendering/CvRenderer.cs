@@ -38,7 +38,7 @@ internal sealed class CvRenderer : ICvRenderer
         ArgumentNullException.ThrowIfNull(options);
         cancellationToken.ThrowIfCancellationRequested();
 
-        var model = CvDocumentModel.From(parsedResume.Content);
+        var model = CvDocumentModel.From(parsedResume.Content, parsedResume.LinksToShow());
         var labels = CvRenderStrings.For(parsedResume.DetectedLanguage);
 
         var document = Document.Create(container =>

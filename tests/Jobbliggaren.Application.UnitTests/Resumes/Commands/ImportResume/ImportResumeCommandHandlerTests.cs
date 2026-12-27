@@ -14,8 +14,8 @@ using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Taxonomy;
+using Jobbliggaren.TestSupport;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute;
 using Shouldly;
 using static Jobbliggaren.Application.UnitTests.Resumes.Parsing.DocxRevisionMarkup;
@@ -312,6 +312,7 @@ public class ImportResumeCommandHandlerTests
         var result = await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue(); // the parse artifact itself still persists (flagged)
+        result.Value.CanStoreOriginal.ShouldBeTrue("the file may be stored, once the user has said yes");
         db.ParsedResumes.Local.ShouldHaveSingleItem();
         db.ResumeFiles.Local.ShouldBeEmpty();
         db.AuditLogEntries.Local.ShouldBeEmpty();
@@ -909,6 +910,7 @@ public class ImportResumeCommandHandlerTests
         added.Content.Experience.ShouldBeEmpty();
         // The segmenter is never invoked when there is no usable text.
         _segmenter.DidNotReceive().Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>());
+        ShouldHoldNoOriginal(db, result.Value);
     }
 
     [Fact]
@@ -924,6 +926,100 @@ public class ImportResumeCommandHandlerTests
         result.Value.Confidence.Overall.ShouldBe(OverallConfidenceLevel.Failed.ToString());
         result.Value.Confidence.Fallback.ShouldBe(ParseFallbackReason.ExtractionFailed.ToString());
         db.ParsedResumes.Local.ShouldHaveSingleItem();
+        ShouldHoldNoOriginal(db, result.Value);
+    }
+
+    // The scan text is not empty here, and the status is what decides.
+    [Fact]
+    public async Task Handle_DocxOfAPictureWithAlternativeText_StoresNoOriginal()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        var docx = DocxStoryFixture.Build(Para(
+            "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Bild\" descr=\"Sida ett av ett CV\"/></wp:inline></w:drawing></w:r>"));
+        var extraction = (await new InProcessCvFileReader()
+            .ReadAsync(docx, CvFileKind.Docx, TestContext.Current.CancellationToken)).Extraction;
+        extraction.Status.ShouldBe(CvExtractionStatus.Empty);
+        extraction.ScanText.Trim().ShouldBe("Sida ett av ett CV");
+
+        var result = await CreateSutWithTheRealExtractor(db).Handle(DocxCommand(docx), CancellationToken.None);
+
+        result.Value.Personnummer.Found.ShouldBeFalse();
+        db.ParsedResumes.Local.ShouldHaveSingleItem();
+        ShouldHoldNoOriginal(db, result.Value);
+    }
+
+    [Fact]
+    public async Task Handle_UnreadMainTextWithAPersonnummerInTheHeader_StoresNoOriginal_EvenWithAcknowledge()
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        var docx = DocxStoryFixture.Build("<w:p/>", DocxStoryFixture.Paragraph("header", "811218-9876"));
+
+        var result = await CreateSutWithTheRealExtractor(db).Handle(
+            DocxCommand(docx) with { PersonnummerAcknowledged = true }, CancellationToken.None);
+
+        result.Value.Personnummer.Found.ShouldBeTrue();
+        ShouldHoldNoOriginal(db, result.Value);
+        db.AuditLogEntries.Local.ShouldBeEmpty();
+    }
+
+    // A status added later enters this loop and meets the handler's throw, so it has to be decided on.
+    [Fact]
+    public async Task Handle_EveryStatusTheReaderCanGive_StoresAnOriginalOnlyForAFileThatWasRead()
+    {
+        foreach (var status in Enum.GetValues<CvExtractionStatus>())
+        {
+            var db = TestAppDbContextFactory.Create();
+            await SeedJobSeekerAsync(db);
+            StubExtractor(status == CvExtractionStatus.Extracted ? "Anna Andersson" : string.Empty, status);
+            StubSegmenter(ConfidentSegmentation(experienceTitle: null));
+
+            await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
+
+            db.ResumeFiles.Local.Count.ShouldBe(status == CvExtractionStatus.Extracted ? 1 : 0, status.ToString());
+        }
+    }
+
+    public static TheoryData<int[], bool, string, bool> PartlyReadFiles() => new()
+    {
+        { [2], false, "Anna Andersson", false },
+        { [], true, "Anna Andersson", false },
+        { [2, 3], false, "Anna Andersson 811218-9876", false },
+        { [2, 3], false, "Anna Andersson 811218-9876", true },
+    };
+
+    // #2556: no path stores a file the reader did not read all of, an acknowledged one included.
+    [Theory]
+    [MemberData(nameof(PartlyReadFiles))]
+    public async Task Handle_AFileWithAnUnreadPart_IsParsedAndNotStored(
+        int[] pages, bool hasOtherPart, string text, bool acknowledged)
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubReader(new CvExtractionResult(text, CvExtractionStatus.Extracted, string.Empty, string.Empty)
+        {
+            Unread = new UnreadParts(pages, hasOtherPart),
+        });
+        StubSegmenter(ConfidentSegmentation(experienceTitle: null));
+
+        var result = await CreateSut(db).Handle(
+            PdfCommand() with { PersonnummerAcknowledged = acknowledged }, CancellationToken.None);
+
+        ShouldHoldNoOriginal(db, result.Value);
+        db.AuditLogEntries.Local.ShouldBeEmpty();
+        result.Value.Confidence.Unread.Pages.ShouldBe(pages);
+        result.Value.Confidence.Unread.HasOtherPart.ShouldBe(hasOtherPart);
+        var saved = db.ParsedResumes.Local.ShouldHaveSingleItem().Confidence;
+        saved.Overall.ShouldBe(ConfidentSegmentation(experienceTitle: null).Confidence.Overall);
+        saved.Unread.Pages.ShouldBe(pages);
+    }
+
+    private void ShouldHoldNoOriginal(Infrastructure.Persistence.AppDbContext db, ImportResumeResponse response)
+    {
+        response.CanStoreOriginal.ShouldBeFalse();
+        db.ResumeFiles.Local.ShouldBeEmpty();
+        _sealer.DidNotReceiveWithAnyArgs().Seal(default);
     }
 
     // ===============================================================
@@ -1007,7 +1103,7 @@ public class ImportResumeCommandHandlerTests
     // ===============================================================
 
     private ImportResumeCommandHandler CreateSutWithTheRealExtractor(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, FakeDateTimeProvider.Default, new CvFileReader(NullLogger<CvFileReader>.Instance),
+        new(db, _currentUser, FakeDateTimeProvider.Default, new InProcessCvFileReader(),
             _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId,
             _requestContext);
 

@@ -51,11 +51,24 @@ export const sectionConfidenceDtoSchema = z.object({
 });
 export type SectionConfidenceDto = z.infer<typeof sectionConfidenceDtoSchema>;
 
+/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, or that
+ * some part of a Word file was skipped. An answer from before the field lacks the key, and then every
+ * part counts as read. */
+export const unreadPartsDtoSchema = z
+  .object({
+    pages: z.array(z.number().int().positive()),
+    hasOtherPart: z.boolean(),
+  })
+  .nullish()
+  .transform((v) => v ?? { pages: [], hasOtherPart: false });
+export type UnreadPartsDto = z.infer<typeof unreadPartsDtoSchema>;
+
 export const parseConfidenceDtoSchema = z.object({
   overall: overallConfidenceLevelSchema,
   /** Fallback-orsak (`None`/`ExtractionFailed`/`NoSectionsDetected`/… ). Öppen sträng. */
   fallback: z.string(),
   sections: z.array(sectionConfidenceDtoSchema),
+  unread: unreadPartsDtoSchema,
 });
 export type ParseConfidenceDto = z.infer<typeof parseConfidenceDtoSchema>;
 
@@ -102,6 +115,10 @@ export const importOutcomeResponseSchema = z.object({
   outcome: z.enum(["Promoted", "LeftPending"]),
   resumeId: z.string().nullable(),
   blockReason: autoPromoteBlockReasonSchema.nullable(),
+  unread: unreadPartsDtoSchema,
+  /** False for a file the reader did not read all of: it is never stored, so the web does not ask
+   * whether to store it. True when an older backend leaves the key out. */
+  canStoreOriginal: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type ImportOutcomeResponse = z.infer<typeof importOutcomeResponseSchema>;
 
@@ -110,6 +127,9 @@ export const parsedContactDtoSchema = z.object({
   email: z.string().nullable(),
   phone: z.string().nullable(),
   location: z.string().nullable(),
+  /** The profile links, each as the user wrote it (#2356). Text, never an address to
+   * open. nullish: an answer from before the field lacks the key. */
+  links: z.array(z.string()).nullish(),
 });
 export type ParsedContactDto = z.infer<typeof parsedContactDtoSchema>;
 
@@ -204,6 +224,9 @@ export const parsedResumeDetailDtoSchema = z.object({
     .transform((v) => v ?? null),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Whether the uploaded file is stored. An answer without the key comes from a backend from before
+   * the field; the page then offers the file, and the preview says itself if there is none. */
+  hasOriginal: z.boolean().nullish().transform((v) => v ?? true),
 });
 export type ParsedResumeDetailDto = z.infer<typeof parsedResumeDetailDtoSchema>;
 

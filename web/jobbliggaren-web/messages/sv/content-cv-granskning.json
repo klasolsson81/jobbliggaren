@@ -4,7 +4,7 @@
     "description": "Hur Jobbliggarens CV-granskning fungerar: helt regelstyrd, ingen AI. Fyra omdömen med citerade bevis, inget hemligt betyg, och förbättringsförslag du själv arbetar in."
   },
   "title": "Så granskar vi ditt CV",
-  "updated": "Senast uppdaterad: 2026-11-29",
+  "updated": "Senast uppdaterad: 2026-12-26",
   "intro": "Jobbliggaren granskar ditt CV med fasta regler, utan AI, och visar exakt var i texten varje omdöme kommer ifrån. Här förklarar vi hur granskningen går till och hur förbättringsförslagen ges.",
   "deterministic": {
     "heading": "Helt regelstyrt, ingen AI",
@@ -97,7 +97,7 @@
   "personnummer": {
     "heading": "Personnummer och integritet",
     "paragraphs": [
-      "Om ditt CV innehåller personnummer eller samordningsnummer flaggar vi det och ber dig ta bort det innan du går vidare. Vi ber dig aldrig lägga till det. Själva numret visas aldrig, varken i gränssnittet eller i loggar.",
+      "Om vi hittar ett personnummer eller samordningsnummer i ditt CV flaggar vi det och ber dig ta bort det innan du går vidare. Vi ber dig aldrig lägga till det. Själva numret visas aldrig, varken i gränssnittet eller i loggar.",
       "Ditt CV-innehåll krypteras, läses bara på vår server och skickas aldrig till någon AI. Du kan radera ditt CV och ditt konto när du vill."
     ],
     "exampleLabel": "Exempel",
@@ -124,7 +124,7 @@
       "Varje omdöme har bevis ur ditt CV.",
       "Vi hittar aldrig på meriter du inte har skrivit.",
       "Vi skriver aldrig om ditt CV i tysthet.",
-      "Personnummer flaggas alltid och visas aldrig.",
+      "Ett personnummer vi hittar i CV-texten flaggas alltid och visas aldrig.",
       "Inget hemligt betyg, bara omdömen du kan följa.",
       "Reglerna är versionerade och spårbara."
     ]

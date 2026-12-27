@@ -57,6 +57,9 @@ public sealed record CvReviewContext(
     // RawText (honest capability, as Layout).
     IReadOnlyList<LinearSection>? FreeSectionSpans)
 {
+    /// <summary>The parts of the source file the reader did not read (#2556). None on the canonical arm.</summary>
+    public UnreadParts Unread { get; init; } = UnreadParts.None;
+
     /// <summary>
     /// The staging adapter: the parsed CV reviews against its own raw extraction —
     /// <c>RawText</c> stays the pre-promote citation substrate (ADR 0093 §D8), the
@@ -98,7 +101,10 @@ public sealed record CvReviewContext(
             parsed.SourceContentType,
             parsed.Confidence.Fallback,
             parsed.LayoutMetrics,
-            FreeSectionSpans: null);
+            FreeSectionSpans: null)
+        {
+            Unread = parsed.Confidence.Unread,
+        };
     }
 
     /// <summary>
@@ -154,7 +160,7 @@ public sealed record CvReviewContext(
                 // reason only, no quote.
                 content.Preamble),
             linearized.Text,
-            MapSectionKinds(linearized.Sections),
+            MapSectionKinds(linearized.Sections, content.PersonalInfo.HasContactField()),
             language,
             PersonnummerScanOutcome.None,
             SourceFileName: null,
@@ -167,10 +173,13 @@ public sealed record CvReviewContext(
 
     // Standard linear sections map onto the parse-section vocabulary D6 verdicts on;
     // Custom sections have no standard-heading claim to make and are deliberately
-    // excluded (their headings are the user's own).
-    private static List<ParsedSectionKind> MapSectionKinds(IReadOnlyList<LinearSection> sections) =>
+    // excluded (their headings are the user's own). A contact block of profile links
+    // alone is no contact section: B1 asks for a way to reach the person (#2356).
+    private static List<ParsedSectionKind> MapSectionKinds(
+        IReadOnlyList<LinearSection> sections, bool hasContactField) =>
         sections
-            .Where(s => s.Kind != LinearSectionKind.Custom)
+            .Where(s => s.Kind != LinearSectionKind.Custom
+                && (s.Kind != LinearSectionKind.Contact || hasContactField))
             .Select(s => s.Kind switch
             {
                 LinearSectionKind.Contact => ParsedSectionKind.Contact,

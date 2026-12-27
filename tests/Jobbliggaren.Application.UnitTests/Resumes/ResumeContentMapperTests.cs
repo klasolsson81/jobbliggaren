@@ -254,7 +254,7 @@ public class ResumeContentMapperTests
     public void ToDto_ThenToDomain_ThenToDto_IsLossless_OverEveryFieldIncludingTheSuperset()
     {
         var content = new ResumeContent(
-            new PersonalInfo("Anna Andersson", "anna@example.com", "0701234567", "Stockholm"),
+            new PersonalInfo("Anna Andersson", "anna@example.com", "0701234567", "Stockholm", ["LinkedIn: testa-testsson"]),
             experiences:
             [
                 new Experience("Beta AB", "Backend-utvecklare",
@@ -309,7 +309,7 @@ public class ResumeContentMapperTests
         // silently dropped by ToDto (= a field the personnummer guard never scans on the
         // apply path) fails HERE regardless of what ToDomain does.
         var content = new ResumeContent(
-            new PersonalInfo("Anna Andersson", "anna@example.com", "0701234567", "Stockholm"),
+            new PersonalInfo("Anna Andersson", "anna@example.com", "0701234567", "Stockholm", ["LinkedIn: testa-testsson"]),
             experiences:
             [
                 new Experience("Beta AB", "Backend-utvecklare",
@@ -331,7 +331,7 @@ public class ResumeContentMapperTests
             preamble: "Erfaren backend-utvecklare med tio år i betalbranschen.");
 
         var expected = new ResumeContentDto(
-            new PersonalInfoDto("Anna Andersson", "anna@example.com", "0701234567", "Stockholm"),
+            new PersonalInfoDto("Anna Andersson", "anna@example.com", "0701234567", "Stockholm", ["LinkedIn: testa-testsson"]),
             Experiences:
             [
                 new ExperienceDto("Beta AB", "Backend-utvecklare",

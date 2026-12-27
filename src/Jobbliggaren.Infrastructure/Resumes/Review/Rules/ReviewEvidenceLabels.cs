@@ -42,4 +42,19 @@ internal static class ReviewEvidenceLabels
         _ => throw new ArgumentOutOfRangeException(
             nameof(reason), reason, "New ParseFallbackReason has no Swedish label. Add it to ReviewEvidenceLabels."),
     };
+
+    /// <summary>What B4 says about the unread parts of a file. Only a PDF has page numbers.</summary>
+    public static string UnreadIsNotChecked(UnreadParts unread) =>
+        $"{UnreadSubject(unread)} kunde inte läsas och är inte {(unread.Pages.Count > 1 ? "kontrollerade" : "kontrollerad")}.";
+
+    /// <summary>What D1 says about them.</summary>
+    public static string UnreadByAnAts(UnreadParts unread) =>
+        $"{UnreadSubject(unread)} kunde inte läsas. Ett ATS kan troligen inte heller läsa {(unread.Pages.Count > 1 ? "dem" : "den")}.";
+
+    private static string UnreadSubject(UnreadParts unread) => unread.Pages.Count switch
+    {
+        0 => "En del av filen",
+        1 => $"Sida {unread.Pages[0]} i filen",
+        _ => $"Sidorna {string.Join(", ", unread.Pages.SkipLast(1))} och {unread.Pages[^1]} i filen",
+    };
 }

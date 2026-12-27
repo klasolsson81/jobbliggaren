@@ -37,6 +37,8 @@ namespace Jobbliggaren.Application.Resumes.Queries.GetParsedResume;
 /// file needs without uploading it again. Never routed on (CLAUDE.md §5 — the endpoint routes
 /// on the outcome TYPE, not on a reason string).</para>
 /// </param>
+/// <param name="HasOriginal">Whether the uploaded file is stored: asked of the file store, never inferred from
+/// the parse.</param>
 public sealed record ParsedResumeDetailDto(
     Guid Id,
     string Status,
@@ -48,7 +50,8 @@ public sealed record ParsedResumeDetailDto(
     IReadOnlyList<OccupationProposalDto> OccupationProposals,
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
-    string? BlockReason);
+    string? BlockReason,
+    bool HasOriginal);
 
 /// <summary>The loosely parsed CV content — best-effort, often partial; never synthesised.
 /// <para>Personnummer-egress contract: only <see cref="Preamble"/> is rendered inline on the
@@ -106,7 +109,10 @@ public sealed record ParsedSectionDto(
 /// parser does not invent one (ADR 0071).</summary>
 public sealed record ParsedSectionEntryDto(string? Title, IReadOnlyList<string> Lines);
 
-public sealed record ParsedContactDto(string? FullName, string? Email, string? Phone, string? Location);
+/// <param name="Links">The profile links, each as the user wrote it. Empty when the import holds a
+/// personnummer (#2356), as <see cref="ParsedContentDto.Preamble"/> is null then.</param>
+public sealed record ParsedContactDto(
+    string? FullName, string? Email, string? Phone, string? Location, IReadOnlyList<string> Links);
 
 /// <summary>One experience entry — best-effort structured fields plus the verbatim entry
 /// text. <c>Period</c> is the raw parsed string (e.g. "2021–2024"), never a guessed date: the

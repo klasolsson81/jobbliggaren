@@ -580,6 +580,7 @@ public class DottedHeaderTests
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB norra distriktet / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun hemtjänsten / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun avdelning nord / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
+    [InlineData("Arbetsgivare: Exempels kommun hemtjänsten", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Exempel frisör i Kista AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Utbildning och kurser", "Systemutvecklare · Exempel Utbildning AB / 2015 – 2017", "Systemutvecklare | Exempel Utbildning AB | 2015 – 2017 | -")]
     [InlineData("Utvalda uppdrag", "Testledare · Nordprov AB / 2021 – 2022", "Testledare | Nordprov AB | 2021 – 2022 | -")]

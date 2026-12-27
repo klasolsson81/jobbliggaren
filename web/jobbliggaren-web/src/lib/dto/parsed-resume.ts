@@ -261,6 +261,10 @@ export const parsedGapSummarySchema = z.object({
 });
 export type ParsedGapSummary = z.infer<typeof parsedGapSummarySchema>;
 
+/** How much of the file could be read (#2556), as the backend's `PendingCvReading` names it. The card on /cv has a
+ * heading for each, `pages.cv.pending.heading.*`. */
+export const pendingCvReadingSchema = z.enum(["Read", "PartlyRead", "NoText"]);
+
 export const pendingParsedResumeSummarySchema = z.object({
   id: z.string(),
   sourceFileName: z.string(),
@@ -276,6 +280,8 @@ export const pendingParsedResumeSummarySchema = z.object({
   gaps: parsedGapSummarySchema
     .nullish()
     .transform((v) => v ?? null),
+  /** A missing or unknown value never says that the CV was read. */
+  reading: pendingCvReadingSchema.catch("PartlyRead"),
 });
 export type PendingParsedResumeSummary = z.infer<
   typeof pendingParsedResumeSummarySchema

@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 /// <summary>
-/// #2420: the shipped lexicon's v10 and v11 words that decide whether a header writes the employer or the school first, and the
+/// #2420, #2574: the shipped lexicon's v10 to v12 words that decide which side of a header is which, and the
 /// loader's refusals for a word that could never match.
 /// </summary>
 public class CvHeaderOrderWordsTests
@@ -65,6 +65,72 @@ public class CvHeaderOrderWordsTests
     public void IsSchool_ReadsAUniversityOrHogskolaByItsName(string item, bool expected) =>
         Lexicon.IsSchool(item).ShouldBe(expected);
 
+    // The town stands for the place vocabulary, which the segmenter's own tests read.
+    private static bool IsPlace(string text) => text is "Göteborg" or "Upplands Väsby";
+
+    [Theory]
+    [InlineData("Kandidatexamen", true)]
+    [InlineData("Filosofie kandidatexamen", true)]
+    [InlineData("Naturvetenskapligt program", true)]
+    [InlineData("Kandidatexamen i historia", true)]
+    [InlineData("Bachelor of Science", true)]
+    [InlineData("Ekonomi", false)]
+    [InlineData("Programmering 1", false)]
+    [InlineData("Kandidatexamen 180 hp", false)]
+    [InlineData("Kandidatexamen VT", false)]
+    [InlineData("Kandidatexamen juni", false)]
+    [InlineData("Kandidatexamen maj/juni", false)]
+    [InlineData("Kandidatexamen hösttermin", false)]
+    [InlineData("Kandidatexamen klar", false)]
+    [InlineData("Kandidatexamen (heltid)", false)]
+    [InlineData("Kandidatexamen Upplands Väsby", false)]
+    [InlineData("Kandidatexamen i juni", false)]
+    [InlineData("Kandidatexamen i Göteborg", false)]
+    [InlineData("Kandidatexamen i historia VT", false)]
+    [InlineData("Utbildning på heltid", false)]
+    [InlineData("", false)]
+    public void IsDegreeName_IsTheDegreeAndNothingMore(string field, bool expected) =>
+        Lexicon.IsDegreeName(field, IsPlace, besideAYear: false).ShouldBe(expected);
+
+    [Fact]
+    public void IsDegreeName_BesideAYear_TakesNoSubject()
+    {
+        Lexicon.IsDegreeName("Examen i höst", IsPlace, besideAYear: true).ShouldBeFalse();
+        Lexicon.IsDegreeName("Kandidatexamen", IsPlace, besideAYear: true).ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("Exempeluniversitetet", true)]
+    [InlineData("Exempels universitet", true)]
+    [InlineData("Handelshögskolan vid Exempels universitet", true)]
+    [InlineData("Högskolan i Göteborg", true)]
+    [InlineData("Högskolan Göteborg", true)]
+    [InlineData("Exempeluniversitetet juni", false)]
+    [InlineData("Exempeluniversitetet 06/", false)]
+    [InlineData("Exempeluniversitetet 180 hp", false)]
+    [InlineData("Exempeluniversitetet VT", false)]
+    [InlineData("Exempeluniversitetet (Heltid)", false)]
+    [InlineData("180 hp Exempels universitet", false)]
+    [InlineData("Exempelgymnasiet", false)]
+    [InlineData("", false)]
+    public void IsSchoolName_IsTheSchoolAndNothingMore(string field, bool expected) =>
+        Lexicon.IsSchoolName(field, IsPlace).ShouldBe(expected);
+
+    [Theory]
+    [InlineData("Exempel AB", true)]
+    [InlineData("Exempel AB (publ)", true)]
+    [InlineData("AB Exempel", true)]
+    [InlineData("Region Skåne", true)]
+    [InlineData("Västra Götalandsregionen", true)]
+    [InlineData("AB Exempel sommaren", false)]
+    [InlineData("Region Skåne sommaren", false)]
+    [InlineData("Region Skåne juni-augusti", false)]
+    [InlineData("Exempel AB (Heltid)", false)]
+    [InlineData("AB", false)]
+    [InlineData("", false)]
+    public void IsOrganisationName_IsTheNameAndNothingMore(string field, bool expected) =>
+        Lexicon.IsOrganisationName(field).ShouldBe(expected);
+
     [Fact]
     public void ShippedSchoolForms_AreNoOrganisationForms() =>
         Lexicon.IsOrganisation("Exempels universitet").ShouldBeFalse();
@@ -78,6 +144,7 @@ public class CvHeaderOrderWordsTests
         Lexicon.SchoolSuffixes.Count.ShouldBe(5);
         Lexicon.SchoolEndings.Count.ShouldBe(2);
         Lexicon.StudyEndings.Count.ShouldBe(13);
+        Lexicon.SubjectPrepositions.Count.ShouldBe(4);
     }
 
     [Theory]

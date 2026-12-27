@@ -1,0 +1,279 @@
+namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
+
+/// <summary>
+/// #2465, ADR 0192 D19: invented sections with a Word list, and what each was written to say. In a body '|' ends a
+/// line, '*' opens a list item and an empty line is a paragraph that gives a blank line.
+///
+/// <para>A header form names its lines in letters: R the role or degree, E the employer or school, P the period, T a
+/// known town, X a town no vocabulary knows, C the country, H a scope and U a unit.</para>
+/// </summary>
+internal static class WordListLayouts
+{
+    /// <param name="Text">The lines of the entry's text.</param>
+    /// <param name="Lines">Every line written for the entry.</param>
+    /// <param name="Limit">The limit in ADR 0192 the entry can stand under, or 0.</param>
+    internal sealed record Entry(string Role, string Employer, string? Period, string[] Text, string[] Lines, int Limit);
+
+    internal sealed record Layout(bool IsEducation, string Body, Entry[] Entries);
+
+    private static readonly string[] JobForms =
+    [
+        "R, E|P", "R, E P", "R|E|P", "R|E, T|P", "R|E P", "R|E, T P", "R|E|T|P", "P|R, E", "P|R|E", "P|R|E, T", "R P|E",
+        "R P|E, T", "R|P|E, T", "R|P|E", "R, E", "R|E", "E, T|R|P", "E|R|P", "R - E|P", "R|U, E|P", "R|U|E|P", "R|E, U|P",
+        "R|E|U|P", "R|E - T|P", "R|E|T, C|P", "R|E|T, C P", "E|R", "R|E, X|P", "R|E, X", "R|E|T P", "R|E|H|T|P",
+        "E, T P|R", "E P|R",
+    ];
+
+    private static readonly string[] EducationForms =
+    [
+        "R, E|P", "R, E P", "R|E|P", "R|E, T|P", "R|E P", "P|R, E", "P|R|E", "R P|E", "R, E", "R|E", "R|E, T", "E|R",
+        "R|E - T|P", "R|E|T, C|P", "R|E, X", "R|E, X|P", "R|E - T", "R, E|T P", "R|E|T P", "E, T P|R", "E P|R",
+    ];
+
+    private static readonly string[] Duties =
+    [
+        "", "*Budget", "*Testade betalflöden", "*Testade betalflöden|*Byggde testmiljö", "*Budget|*Personal|*Inköp",
+        "*Testade betalflöden, Swish|*Byggde testmiljö", "*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden varje dag.",
+        "Testade system åt kunder", "Ansvar för hela kedjan, från krav till leverans.|*Budget|*Personal",
+        "*Testade betalflöden|*Testade kort, Swish", "*Kundservice|*Kassa, lager", "*Rapporter|*Excel, Word",
+        "*Kassa, lager|*Excel, Word", "*Rapporter|*Excel, Word|*Inköp", "*Rapporter|*Personal|*Excel, Word",
+        "*Testade betalflöden.|*Byggde testmiljö.", "Arbetsuppgifter:|*Testade betalflöden|*Byggde testmiljö",
+    ];
+
+    private static readonly string[] Courses =
+    [
+        "", "*Kurs i handel", "*Kurs i handel|*Kurs i juridik", "*Statistik, Juridik", "Läste även på halvfart.",
+        "*Kurs i handel|*Kurs i juridik|Läste även på halvfart.", "*Läste på halvfart.",
+        "*Läste på halvfart.|*Skrev en uppsats om handel.", "*Uppsats om handel 2015", "*Kurs i handel|*Excel, Word",
+        "*Kurs i handel|*Bokföring, lön", "*Kurs i handel|*Kurs i juridik, Excel", "Innehåll:|*Kurs i handel|*Kurs i juridik",
+    ];
+
+    // The second entry has other tasks than the first, so a line that ends up in the wrong entry shows.
+    private static readonly (string First, string Second)[] InTheSecond =
+    [
+        ("Testade", "Skrev"), ("Byggde", "Ledde"), ("Budget", "Lager"), ("Personal", "Kassa"), ("handel", "etik"),
+        ("juridik", "logik"), ("Statistik", "Metod"),
+    ];
+
+    private static readonly string[] Roles = ["Testledare", "Säljare"], Degrees = ["Civilekonom", "Gymnasieexamen"];
+    private static readonly string[] Employers = ["Exempel AB", "Prov AB"], UnknownEmployers = ["Exempelbutiken", "Provhuset"];
+    private static readonly string[] Schools = ["Exempeluniversitetet", "Provuniversitetet"], UnknownSchools = ["Exempelskolan", "Provgymnasiet"];
+    private static readonly string[] Periods = ["2020 - 2023", "2015 - 2018"], Towns = ["Göteborg", "Malmö"];
+    private static readonly string[] UnknownTowns = ["Exempelby", "Provstad"], Units = ["Team Väst", "Team Öst"];
+
+    /// <summary>Two entries in every pair of forms. In a pair of one form any of the header lines can be list items, in
+    /// a pair of two forms none, the first or all.</summary>
+    internal static IEnumerable<Layout> Pairs()
+    {
+        foreach (var education in Each(false, true))
+        {
+            var forms = education ? EducationForms : JobForms;
+            var seen = new HashSet<string>();
+            foreach (var layout in from first in forms from second in forms from layout in Pairs(education, first, second) select layout)
+            {
+                if (layout.Body.Contains('*', StringComparison.Ordinal) && seen.Add(layout.Body))
+                    yield return layout;
+            }
+        }
+    }
+
+    private static IEnumerable<Layout> Pairs(bool education, string first, string second)
+    {
+        var all = (1 << first.Split('|').Length) - 1;
+        var allBelow = (1 << second.Split('|').Length) - 1;
+        return
+            from known in Each(true, false)
+            from items in first == second ? Enumerable.Range(0, all + 1) : Each(0, 1, all).Distinct()
+            from itemsBelow in first == second ? Each(items) : Each(0, allBelow)
+            from text in education ? Courses : Duties
+            where first == second || text.Split('|').All(line => line.Length == 0 || line[0] == '*')
+            from textApart in text.Length > 0 ? Each(false, true) : Each(false)
+            from entriesApart in Each(false, true)
+            let above = Write(first, items, education, known, 0, text, textApart)
+            let below = Write(second, itemsBelow, education, known, 1, InTheSecond.Aggregate(text, (line, word) => line.Replace(word.First, word.Second, StringComparison.Ordinal)), textApart)
+            select new Layout(education, above.Body + (entriesApart ? "||" : "|") + below.Body, [above.Entry, below.Entry]);
+    }
+
+    // One entry in a form, with those of its header lines as list items whose bits are set.
+    private static (string Body, Entry Entry) Write(
+        string form, int items, bool education, bool known, int place, string text, bool textApart, int? limit = null)
+    {
+        var role = (education ? Degrees : Roles)[place];
+        var employer = (education ? known ? Schools : UnknownSchools : known ? Employers : UnknownEmployers)[place];
+        var lines = form.Split('|');
+        var written = lines.Select(Line).ToArray();
+        var employerLine = lines.Where(line => line[0] == 'E')
+            .Select(line => Line(line.Replace(" P", "", StringComparison.Ordinal))).FirstOrDefault(employer);
+        string[] ownText = text.Length > 0 ? [.. text.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(line => line.TrimStart('*'))] : [];
+        var body = string.Join('|', written.Select((line, i) => ((items >> i) & 1) == 1 ? "*" + line : line));
+        var period = form.Contains('P', StringComparison.Ordinal) ? Periods[place] : null;
+        return (
+            text.Length > 0 ? body + (textApart ? "||" : "|") + text : body,
+            new Entry(role, employerLine, period, ownText, [.. written, .. ownText], limit ?? (period is null ? 1 : 0)));
+
+        string Line(string line) => string.Concat(line.Select(letter => letter switch
+        {
+            'R' => role,
+            'E' => employer,
+            'P' => Periods[place],
+            'T' => Towns[place],
+            'X' => UnknownTowns[place],
+            'C' => "Sverige",
+            'H' => "Heltid",
+            'U' => Units[place],
+            _ => letter.ToString(),
+        }));
+    }
+
+    /// <summary>The layouts the reads of #2465 found, that <see cref="Pairs()"/> does not hold.</summary>
+    internal static IEnumerable<Layout> Found() =>
+        Each(false, true).SelectMany(education =>
+            DetailsBeforeThePeriod(education)
+                .Concat(HeadersThatEndInAMark(education))
+                .Concat(PeriodsWithShortYears(education))
+                .Concat(PeriodFirst(education))
+                .Concat(TwoOrders(education))
+                .Concat(UnitsUnderTheRole(education))
+                .Concat(PeriodsInTheText(education)));
+
+    private static readonly (string Lines, int Limit)[] JobDetails =
+    [
+        ("Omfattning: Heltid|Avdelning: Nord", 0), ("Heltid|Avdelning: Nord", 0), ("Omfattning: Heltid|Team Väst", 0),
+        ("Avdelning Nord|Kassa, lager och kundservice", 0), ("Kassa, lager och kundservice", 0), ("Kund: Team Väst, Prov AB", 0),
+        ("Heltid", 0), ("Heltid, Göteborg", 0), ("Heltid - Göteborg", 0), ("Göteborg, Sverige", 0), ("Deltid, 50 %", 0),
+        ("Heltid, Distans", 4), ("Oslo, Norge", 4), ("Avdelning Nord|Heltid", 4), ("Avdelning Nord|Heltid, Göteborg", 4),
+    ];
+
+    private static readonly (string Lines, int Limit)[] EducationDetails =
+    [
+        ("Program: Samhällsvetenskap|Inriktning: Ekonomi", 0), ("Samhällsprogrammet|Inriktning: Ekonomi", 0),
+        ("Samhällsprogrammet|240 hp, heltid", 0), ("240 hp, heltid", 0), ("Samhällsprogrammet, inriktning ekonomi", 0),
+        ("Distans", 0), ("Distans, Göteborg", 0), ("Distans - Göteborg", 0),
+        ("Samhällsprogrammet, Ekonomi", 4), ("Samhällsprogrammet|Inriktning ekonomi", 4), ("Samhällsprogrammet|Distans, Göteborg", 4),
+    ];
+
+    // A role and its employer over details of the entry, and the period last, first or at the end of the details.
+    private static IEnumerable<Layout> DetailsBeforeThePeriod(bool education) =>
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "P|R, E")
+        from text in Each("", Text(education))
+        from textApart in text.Length > 0 ? Each(false, true) : Each(false)
+        from detail in education ? EducationDetails : JobDetails
+        from form in first == "P|R, E" ? Each($"R|E|P|{detail.Lines}") : Each($"R|E|{detail.Lines}|P", $"R|E|{detail.Lines} P")
+        from below in Each("", Text(education))
+        let above = Write(first, 0, education, known, 0, text, textApart)
+        let entry = WriteWithDetails(form, detail.Lines, detail.Limit, education, known, below)
+        select new Layout(education, above.Body + "||" + entry.Body, [above.Entry, entry.Entry]);
+
+    // The details are written as they stand: their capitals are no letters of a form.
+    private static (string Body, Entry Entry) WriteWithDetails(
+        string form, string details, int limit, bool education, bool known, string text)
+    {
+        var (body, entry) = Write(form.Replace(details, "#", StringComparison.Ordinal), 3, education, known, 1, text, textApart: false, limit);
+        return (body.Replace("#", details, StringComparison.Ordinal),
+            entry with { Lines = [.. entry.Lines.SelectMany(line => line.Replace("#", details, StringComparison.Ordinal).Split('|'))] });
+    }
+
+    // An undated entry with its header as a plain line over a list.
+    private static IEnumerable<Layout> HeadersThatEndInAMark(bool education) =>
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "P|R, E")
+        from mark in Each("", ".", ",", ":")
+        from form in Each("R, E", "R hos E", "R på E", "R - E", "R")
+        from text in education ? Courses : Duties
+        where form == "R" || text.Contains('*', StringComparison.Ordinal)
+        let above = Write(first, 0, education, known, 0, "", false)
+        let entry = Write(form == "R" ? $"R{mark}|E" : form + mark, form == "R" ? 2 : 0, education, known, 1, text, false)
+        select new Layout(education, above.Body + "||" + entry.Body, [above.Entry, entry.Entry]);
+
+    private static readonly string[] OtherPeriods =
+    [
+        "06/15 - 08/18", "15-18", "15/16", "09 - 12", "09/10 - 11/12", "150601-180630", "201506-201806", "Sommaren 15", "Sommaren -15",
+        "Sommaren 2015", "Hösten 15 - våren 18", "HT15 - VT18", "HT 2015 - VT 2018", "aug 15 - jun 18", "feb-aug -15", "jan 15 till mars 18",
+        "juni 2015 till augusti 2018", "2015 till 2018", "1 juni 2015 - 31 aug 2018", "2015", "2015 -", "2015 - 2018", "(2015 - 2018)", "2015/2016",
+    ];
+
+    // An entry as items with its period in a form the date patterns read or not.
+    private static IEnumerable<Layout> PeriodsWithShortYears(bool education) =>
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "P|R, E")
+        from period in OtherPeriods
+        from fields in Each("*R|*E|*#", "*R|*E|*#|*A|*B", "*R|*E|*A|*B|*#", "*R|*E|*A|*B|*D|*#", "*R, E|*#", "*#|*R|*E")
+        let above = Write(first, 0, education, known, 0, "", false)
+        let entry = Write("R|E", 3, education, known, 1, "", false, limit: 0)
+        let written = fields.Replace("*R", "*" + entry.Entry.Role, StringComparison.Ordinal)
+            .Replace("*E", "*" + entry.Entry.Employer, StringComparison.Ordinal)
+            .Replace(", E", ", " + entry.Entry.Employer, StringComparison.Ordinal)
+            .Replace("*A", education ? "*Kurs i etik" : "*Skrev testfall", StringComparison.Ordinal)
+            .Replace("*B", education ? "*Kurs i logik" : "*Ledde möten", StringComparison.Ordinal)
+            .Replace("*D", education ? "*Kurs i media" : "*Skötte lagret", StringComparison.Ordinal)
+            .Replace("#", period, StringComparison.Ordinal)
+        select new Layout(education, above.Body + "||" + written, [above.Entry, entry.Entry with { Lines = [.. written.Split('|').Select(line => line[1..])] }]);
+
+    // The period on the line above the header, which ends in a year or a mark or names the employer alone.
+    private static IEnumerable<Layout> PeriodFirst(bool education) =>
+        from known in Each(true, false)
+        from text in Each("", Text(education).Split('|')[0], Text(education))
+        from textApart in text.Length > 0 ? Each(false, true) : Each(false)
+        from entriesApart in Each(false, true)
+        from form in Each("P|R, E", "P|R, E 2010", "P|R, E.", "P|R, E:", "P|R, E,", "P|R hos E", "P|R på E.", "P|R", "P|E, T", "R|P|E, T", "R|P|E", "R|E|P", "P|R|E")
+        from items in form[0] == 'R' ? Each(0, 1) : Each(0)
+        from below in Each("", Text(education), education ? "Läste på halvfart." : "Kassa, lager och kundservice")
+        let above = Write("P|R, E", 0, education, known, 0, text, textApart)
+        let entry = Write(form, items, education, known, 1, InTheSecond.Aggregate(below, (line, word) => line.Replace(word.First, word.Second, StringComparison.Ordinal)), false)
+        where (above.Body + entry.Body).Contains('*', StringComparison.Ordinal)
+        select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
+
+    // The role below its employer in the first entry and above it in the second, a header that ends in a year, and one
+    // that ends in an abbreviation.
+    private static IEnumerable<Layout> TwoOrders(bool education) =>
+        from known in Each(true, false)
+        from first in Each("E, T P|R", "E P|R", "E - T P|R", "E, U P|R", "R P|E", "R, kök m.m. P|E", "R, E|P", "R, E P", "R|E|P")
+        from firstItems in first.Contains("|E", StringComparison.Ordinal) || first.EndsWith("|R", StringComparison.Ordinal) ? Each(0, 2) : Each(0)
+        from text in Each("", Text(education), Text(education).Replace("|", ".|", StringComparison.Ordinal) + ".")
+        from second in Each("R|E, T|P", "R|E, T P", "R|E|P", "R|E 2010|P", "R, E|P", "R, E 2010|P", "E, T|P", "R|E, U|P")
+        from secondItems in second.StartsWith("R|", StringComparison.Ordinal) ? Each(0, 1) : Each(0)
+        from below in Each("", Text(education))
+        let above = Write(first, firstItems, education, known, 0, text, false)
+        let entry = Write(
+            second, secondItems, education, known, 1,
+            InTheSecond.Aggregate(below, (line, word) => line.Replace(word.First, word.Second, StringComparison.Ordinal)), false,
+            limit: second == "R|E, U|P" && secondItems == 1 ? 3 : null)
+        where (above.Body + entry.Body).Contains('*', StringComparison.Ordinal)
+        select new Layout(
+            education, above.Body + "|" + entry.Body,
+            [first.Contains("m.m.", StringComparison.Ordinal) ? above.Entry with { Role = above.Entry.Role + ", kök m.m." } : above.Entry, entry.Entry]);
+
+    // A role over its scope or its unit, as items above the employer.
+    private static IEnumerable<Layout> UnitsUnderTheRole(bool education) =>
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "R|E|P")
+        from form in Each("R|U|E|P", "R|U|E, T|P", "R|H|U, E|P", "R|H|U|E|P", "R|H|E, U|P", "R|U|E P")
+        from below in Each("", Text(education))
+        let above = Write(first, 0, education, known, 0, "", false)
+        let entry = Write(form, 3, education, known, 1, below, false, limit: 3)
+        select new Layout(education, above.Body + "||" + entry.Body, [above.Entry, entry.Entry]);
+
+    // An assignment, a placement or an exchange with a period of its own among the tasks.
+    private static IEnumerable<Layout> PeriodsInTheText(bool education) =>
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "R|E|P", "P|R, E")
+        from line in education
+            ? Each("LIA, Exempelkliniken", "Testgymnasiet, Kista", "Utbytesstudier, London", "Praktik hos Betaskolan")
+            : Each("Uppdrag, Provmyndigheten", "Uppdrag hos Provmyndigheten", "Föräldraledig, heltid")
+        from period in Each(" 2021 - 2022", "|2021 - 2022")
+        from item in Each("*", "")
+        from tasksBelow in Each(false, true)
+        from textApart in Each(false, true)
+        from entriesApart in Each(false, true)
+        let above = Write(
+            first, 0, education, known, 0,
+            $"{Text(education)}|{item}{line}{period.Replace("|", "|" + item, StringComparison.Ordinal)}" + (tasksBelow ? "|*Budget" : ""), textApart, limit: 5)
+        let entry = Write("R, E|P", 0, education, known, 1, "", false)
+        select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
+
+    private static string Text(bool education) =>
+        education ? "*Kurs i handel|*Kurs i juridik" : "*Testade betalflöden|*Byggde testmiljö";
+
+    private static T[] Each<T>(params T[] items) => items;
+}

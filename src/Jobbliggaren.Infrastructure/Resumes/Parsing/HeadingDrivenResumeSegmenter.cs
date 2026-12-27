@@ -745,9 +745,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
             var leadingLines = LeadingLabelLines(run);
             var rest = run.GetRange(leadingLines, run.Count - leadingLines);
-            if (kind == ParsedSectionKind.Education
-                && EntryBoundaries.FirstEntryStart(rest, excludedName, vocabulary) is null
-                && EducationRuns.SentencesAboveTheHeader(rest, excludedName, vocabulary) is { } sentences)
+            if (EntryBoundaries.FirstEntryStart(rest, excludedName, vocabulary) is null
+                && SentencesAboveTheHeader(rest, kind, excludedName, vocabulary) is { } sentences)
             {
                 leadingLines += sentences;
                 rest = rest.GetRange(sentences, rest.Count - sentences);
@@ -779,9 +778,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             }
 
             var start = EntryBoundaries.FirstEntryStart(run, excludedName, vocabulary)
-                ?? (kind == ParsedSectionKind.Education
-                    ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
-                    : null);
+                ?? SentencesAboveTheHeader(run, kind, excludedName, vocabulary);
             var above = Math.Max(start ?? 0, LeadingLabelLines(run));
             var own = run.GetRange(above, run.Count - above);
             if (above > 0 && entries.Count == 0)
@@ -797,6 +794,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
         return new TypedSplit([.. entries.Select(e => e.Build())], lead);
     }
+
+    private static int? SentencesAboveTheHeader(
+        List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary) =>
+        kind == ParsedSectionKind.Education
+            ? EducationRuns.SentencesAboveTheHeader(run, excludedName, vocabulary)
+            : JobRuns.SentencesAboveTheHeader(run, excludedName, vocabulary);
 
     // The lines a run opens with that lie in a label's scope (#2345, ADR 0195 D6).
     private static int LeadingLabelLines(List<CvLine> run)

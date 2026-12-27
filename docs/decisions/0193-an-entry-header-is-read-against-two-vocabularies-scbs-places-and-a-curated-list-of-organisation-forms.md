@@ -438,3 +438,37 @@ What is stored as text is the line as the user wrote it. No boundary rule knows 
 - Not read: a degree with a subject beside a bare year where the school is written first ("Exempels universitet · Kandidatexamen i historia 2018"). What a year leaves behind can look like a subject.
 - Not read: a dotted header below a sentence in the same block where it is the first header there, or in the same block as an entry that can be built.
 - A job with no date and no dot, in the same block below a dotted one, is that job's text, as it is without the dot.
+
+## Amendment 2026-12-27 (#2556) — a sentence above a job's header is not its title, where the vocabularies know the role and the employer
+
+Additive. It replaces one sentence of ADR 0194's amendment of 2026-12-25 (#2358): "A job's run is read as before." Every example is invented.
+
+"Ledde testarbetet." above "Testledare" / "Prov AB" / "2017 – 2020" was saved as the job's title, with "Testledare" as the employer, or held the CV back. The title feeds the occupation proposal and the matching. Under an education heading such sentences were already set aside (#2358).
+
+**The education's rule is not enough for a job.** It takes the sentences off when any readable header stands below them. A job's title can end in a full stop too, and it can stand above an employer, a town or a department and a period. Read by that rule, "Ansvarig för test och kvalitet." above "Prov AB" / "Stockholm" / "2017 – 2020" lost its title, and "Testledare - Exempelskolan." was dropped, with its period given to the next job. Nothing in the first line tells a title from a sentence, so the lines below must say it.
+
+**The rule** (`JobRuns`). The sentences a run opens with, as ADR 0194 defines them, are set aside when no entry can be read with them in place, one can be read directly below them, and:
+
+- the role and the employer of that entry are both known: one is the name of an occupation (`OccupationTitles`, without a leading form of employment or seniority), the other names one organisation or school and nothing else, or an organisation and its town,
+- none of the sentences is itself the name of an occupation ("Personlig assistent."), a university or a högskola ("Högskolan i Exempelstad.", read as the employer with its mark), a header split by a dash or a bar ("Testledare - Exempelskolan."), or a line with a middle dot,
+- where a period stands directly below them ("2017 – 2020" / "Testledare - Prov AB"), the last of them cannot be split into two fields by any separator, and no dated line stands directly below the header, because the period may then be the sentence's and the header the next job's.
+
+Sentences above the section's first job are the section's text. Above a later one, after a blank line, they are that job's description, as D3's rules 2 and 3 say.
+
+**Measured** (`SentencesAboveAJobMeasurementTests`, every CV, each field on its own). 47,880 CVs, with none, one or two sentences or one without a full stop, five titles of which one is known and three end in a full stop, seven employers of which three are known, and 19 orders of the lines. The rule can help only where both names are known, so the numbers show that nothing else moves, not how common the case is:
+
+| | before | now |
+|---|---|---|
+| titles and employers that are right in a saved CV | 122,649 | 123,408 |
+| CVs with more of them right | | 276 |
+| CVs where one that was right no longer is | | 0 |
+| CVs with a wrong one more | | 0 |
+| CVs held back that are now saved | | 39 |
+| CVs saved that are now held back | | 0 |
+
+**Known limits.** Each is a row in `JobRunsTests`.
+
+- Not read: a sentence that does not end in a full stop, a question mark or an exclamation mark ("Ledde testarbetet i två projekt"), nor any sentence above such a line.
+- Not read: sentences above an employer no vocabulary knows, in either order ("Testledare" / "Exempel Cars", "Exempel Cars" / "Testledare"), or a role none knows ("Dataövningsansvarig" / "Prov AB"). Where the unknown employer stands first, today's reading has the employer right and the sentence as the title. Setting the sentence aside would swap the two names.
+- A title that ends in a full stop is read as before. The exception is one no vocabulary knows above a known employer and a known role ("Ansvarig för test och kvalitet." / "Prov AB" / "Testledare" / "2017 – 2020"): the known role is then the title. So is an employer above a role and a client ("Exempels kommun." / "Testledare" / "Prov AB"), which was read as the title before.
+- Not read: sentences above a period, a header and the next period with no text between them.

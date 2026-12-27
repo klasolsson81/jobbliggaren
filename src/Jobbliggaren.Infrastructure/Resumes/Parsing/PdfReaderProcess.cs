@@ -6,18 +6,25 @@ using Jobbliggaren.Domain.Resumes.Parsing;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// The body of <c>Jobbliggaren.PdfReader</c>: one CV file, PDF or DOCX, on standard input, one reading on standard output,
-/// then the process ends (#2538). It gets no configuration, no connection string and no key.
-/// <see cref="CvFileReader"/> starts it and sets its limits.
+/// The body of <c>Jobbliggaren.PdfReader</c>: one CV file, PDF or DOCX, on standard input, one reading on standard
+/// output, then the process ends (#2538). The text is segmented here too, so what that costs has the same bounds
+/// (#2556). It gets no configuration, no connection string and no key. <see cref="CvFileReader"/> starts it and sets
+/// its limits.
 /// </summary>
 public static class PdfReaderProcess
 {
     internal const int OutOfMemoryExitCode = 3;
 
+    internal const int SegmenterFailedExitCode = 4;
+
     /// <summary>Sent before the file is read, so the host can tell a reader that never ran from a file it refused.</summary>
     internal const byte Started = 1;
 
-    public static int Run(CvFileKind kind)
+    public static int Run(CvFileKind kind) =>
+        Run(kind, () => new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load()));
+
+    /// <summary>For a test: a reader with another segmenter.</summary>
+    public static int Run(CvFileKind kind, Func<IResumeSegmenter> segmenter)
     {
         // PdfPig and the extractor catch exceptions broadly and go on with what they have, running out of memory
         // included. What they then return is a part of the document, so one such exception anywhere refuses the file.
@@ -27,6 +34,9 @@ public static class PdfReaderProcess
 
         OfferToBeKilledFirst();
         EndWithoutTheHost();
+
+        // Loads its lexicons while the file is read, so that they cost a real CV little time.
+        var loading = Task.Run(segmenter);
 
         try
         {
@@ -42,12 +52,7 @@ public static class PdfReaderProcess
                 file = buffer.ToArray();
             }
 
-            var extraction = PdfPigOpenXmlCvTextExtractor.Extract(file, kind, CancellationToken.None);
-            // Nobody uses the layout of a refused file, and scanning it could reach a limit before the reason is sent (#2584).
-            var layout = extraction.Status is CvExtractionStatus.TooManyPages or CvExtractionStatus.TooDemanding
-                ? LayoutOfARefusedFile(kind, file.Length)
-                : PdfPigCvLayoutAnalyzer.Analyze(file, kind, CancellationToken.None);
-            var reading = new CvFileReading(extraction, layout);
+            var reading = Read(file, kind, () => loading.GetAwaiter().GetResult(), CancellationToken.None);
 
             using var answer = new MemoryStream();
             PdfReaderAnswer.Write(answer, reading);
@@ -61,7 +66,38 @@ public static class PdfReaderProcess
         {
             return OutOfMemoryExitCode;
         }
+        catch (SegmenterFailedException)
+        {
+            return ranOutOfMemory ? OutOfMemoryExitCode : SegmenterFailedExitCode;
+        }
     }
+
+    internal static CvFileReading Read(
+        ReadOnlyMemory<byte> file, CvFileKind kind, Func<IResumeSegmenter> segmenter, CancellationToken cancellationToken)
+    {
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken);
+        // Nobody uses the layout of a refused file, and scanning it could reach a limit before the reason is sent (#2584).
+        var layout = extraction.Status is CvExtractionStatus.TooManyPages or CvExtractionStatus.TooDemanding
+            ? LayoutOfARefusedFile(kind, file.Length)
+            : PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken);
+        return new CvFileReading(
+            extraction, layout, CvFileReading.HoldsText(extraction) ? Segment(extraction, segmenter) : null);
+    }
+
+    // The exception may quote the CV, so nothing of it is kept.
+    private static ResumeSegmentationResult Segment(CvExtractionResult extraction, Func<IResumeSegmenter> segmenter)
+    {
+        try
+        {
+            return segmenter().Segment(extraction.RawText, extraction.Provenance);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            throw new SegmenterFailedException();
+        }
+    }
+
+    private sealed class SegmenterFailedException : Exception;
 
     internal static CvLayoutMetrics LayoutOfARefusedFile(CvFileKind kind, int bytes) =>
         kind == CvFileKind.Pdf ? CvLayoutMetrics.Failed(bytes) : CvLayoutMetrics.NotApplicable(bytes);

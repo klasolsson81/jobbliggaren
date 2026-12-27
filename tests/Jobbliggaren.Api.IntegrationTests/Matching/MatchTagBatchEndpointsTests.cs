@@ -55,8 +55,7 @@ public class MatchTagBatchEndpointsTests(ApiFactory factory)
                 Occupations: new(occupationGroups, []),
                 Skills: new([]),
                 Locations: new(regions, [], false),
-                EmploymentTypes: new(employmentTypes),
-                Experience: new(null)),
+                EmploymentTypes: new(employmentTypes)),
             ct);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }

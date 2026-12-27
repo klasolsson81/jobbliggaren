@@ -32,7 +32,10 @@ COPY src/Jobbliggaren.PdfReader/Jobbliggaren.PdfReader.csproj src/Jobbliggaren.P
 COPY src/Jobbliggaren.Migrate.Provisioning/Jobbliggaren.Migrate.Provisioning.csproj src/Jobbliggaren.Migrate.Provisioning/
 COPY src/Jobbliggaren.Migrate/Jobbliggaren.Migrate.csproj src/Jobbliggaren.Migrate/
 
-RUN dotnet restore src/Jobbliggaren.Migrate/Jobbliggaren.Migrate.csproj
+# #2556: `replay-cv-import` starts the CV reader for every stored original, on one CPU. ReadyToRun, as in the API's image.
+RUN dotnet restore src/Jobbliggaren.Migrate/Jobbliggaren.Migrate.csproj \
+    --use-current-runtime \
+    /p:PublishReadyToRun=true
 
 COPY src/Jobbliggaren.Domain/ src/Jobbliggaren.Domain/
 COPY src/Jobbliggaren.Application/ src/Jobbliggaren.Application/
@@ -45,6 +48,9 @@ RUN --mount=type=secret,id=sixlabors_license,required=true dotnet publish src/Jo
     -c Release \
     -o /app/publish \
     --no-restore \
+    --use-current-runtime \
+    --self-contained false \
+    /p:PublishReadyToRun=true \
     /p:UseAppHost=false \
     /p:SixLaborsLicenseFile=/run/secrets/sixlabors_license
 

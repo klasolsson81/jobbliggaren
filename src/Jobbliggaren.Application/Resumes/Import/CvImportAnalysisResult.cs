@@ -1,5 +1,6 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -28,8 +29,11 @@ public sealed class CvImportAnalysisResult(
     /// recorded a failed confidence instead.</summary>
     public bool Segmented { get; } = segmented;
 
+    /// <summary>Why the import refuses the text itself, or null. Nothing is derived from a refused text (#2556).</summary>
+    public DomainError? Refusal { get; private init; }
+
     /// <summary>The personnummer the scan found in the file's own text, each as often as
-    /// <see cref="CvPersonnummerScan"/> counts it. A file name is not part of the
+    /// <see cref="CvPersonnummerScan"/> counts it, or else in the sections. A file name is not part of the
     /// analysis; the import scans it separately.</summary>
     public IReadOnlyList<PersonnummerMatch> BodyPersonnummerMatches { get; } = bodyPersonnummerMatches;
 
@@ -52,6 +56,17 @@ public sealed class CvImportAnalysisResult(
 
     /// <summary>The file's page geometry and size, read with the text. It carries no CV text.</summary>
     public CvLayoutMetrics Layout { get; } = layout;
+
+    internal static CvImportAnalysisResult Refused(
+        CvExtractionResult extraction,
+        IReadOnlyList<PersonnummerMatch> bodyPersonnummerMatches,
+        CvLayoutMetrics layout,
+        DomainError refusal) =>
+        new(extraction, segmented: false, bodyPersonnummerMatches, ParsedResumeContent.Empty, ResumeLanguage.Sv,
+            ParseConfidence.Failed(ParseFallbackReason.ExtractionFailed), [], [], declaredSkillsProposed: false, layout)
+        {
+            Refusal = refusal,
+        };
 
     public override string ToString() => nameof(CvImportAnalysisResult);
 }

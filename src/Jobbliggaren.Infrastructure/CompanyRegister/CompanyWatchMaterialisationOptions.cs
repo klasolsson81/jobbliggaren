@@ -47,33 +47,26 @@ public sealed class CompanyWatchMaterialisationOptions
     public bool Enabled { get; set; } = true;
 
     /// <summary>
-    /// Cron for the recurring materialisation (UTC). Default daily 05:30.
+    /// Cron for the full recompute (UTC). Default every hour, at minute 40.
     ///
     /// <para>
-    /// <b>Daily, although the register only changes weekly</b> — because the cadence must cover BOTH
-    /// inputs, and they move at different rates. The register moves on
-    /// <c>ScbRegister:SyncCadenceCron</c> (Saturday 06:00 UTC), so a daily job picks up
-    /// a completed sync the morning after it finishes. But the SAVED CRITERIA move whenever
-    /// a user creates or edits one, which is continuous — and a criterion created on a Monday would
-    /// wait until the following weekend under a weekly cadence, showing "not known yet" for six days.
-    /// Daily bounds that to under 24 h, and <see cref="SweepCron"/> bounds it to one tick; this cron
-    /// is the floor underneath that sweep, not a substitute for it.
+    /// <b>Hourly, because the member set depends on the ads</b> (ADR 0216, #2643). A member is a register
+    /// company that matches the criterion and has an Active ad. The register moves weekly and a saved
+    /// criterion is picked up by <see cref="SweepCron"/>, but ads arrive every ten minutes, and nothing else
+    /// adds a company whose first Active ad has just arrived. This interval is how long such a company can be
+    /// missing from a watch's numbers. It is never missing from the nightly scan's result: the scan reads no
+    /// further than the set reaches (<c>ICompanyWatchCriterionAdScan</c>).
     /// </para>
     ///
     /// <para>
-    /// 05:30 UTC sits after <c>parsed-resume-retention</c> (05:15) and 30 minutes before the digest
-    /// window (06:00), so a morning digest and a morning page load both read a set refreshed the same
-    /// night. It is clear of the 02:00-05:00 UTC DB-contention window the SCB cadence was moved out of
-    /// (#708 PR 2). The 15-minute lead-in is shorter than the house's usual 30, which the measured
-    /// runtime affords: resolving and writing the widest bound-legal criterion is tens of
-    /// milliseconds at either bound, so the whole run is seconds at any plausible corpus size. The
-    /// figures live in the dated reports and never here -
-    /// <c>docs/reviews/2026-09-06-1681-membership-measurement.md</c> for the 1 000 bound and
-    /// <c>docs/reviews/2026-09-08-1706-bound-rederivation.md</c> for 2 500.
+    /// <b>Minute 40, so that the evening's run comes before the scan at 22:55 Swedish time</b>
+    /// (<c>CompanyWatchCriterionScan:CadenceCron</c>). The scan reads up to where the last recompute saw the
+    /// ads, so the 22:40 run is what lets a nightly report carry that day's ads. Sweden's offset from UTC is a
+    /// whole number of hours, so minute 40 holds all year. Move one of the two and the other must follow.
     /// </para>
     /// </summary>
     [Required]
-    public string CadenceCron { get; set; } = "30 5 * * *";
+    public string CadenceCron { get; set; } = "40 * * * *";
 
     /// <summary>
     /// #1681 clause (ii) — cron for the RECONCILING SWEEP (UTC), the run that makes a user's own
@@ -81,7 +74,7 @@ public sealed class CompanyWatchMaterialisationOptions
     ///
     /// <para>
     /// <b>Two crons because there are two change-reasons, not two cadences of one job.</b>
-    /// <see cref="CadenceCron"/> exists because the REGISTER moved — external input, weekly, and the
+    /// <see cref="CadenceCron"/> exists because the REGISTER or the ADS moved — external input, and the
     /// accuracy enforcement point M-D6 was moved onto. This one exists because a PREDICATE moved —
     /// user input, continuous. They would not move together if either were re-derived.
     /// </para>
@@ -97,7 +90,7 @@ public sealed class CompanyWatchMaterialisationOptions
     /// </para>
     ///
     /// <para>
-    /// A tick that collides with the nightly run simply waits for it — both jobs hold the SAME
+    /// A tick that collides with the full run simply waits for it — both jobs hold the SAME
     /// distributed lock (see <c>CompanyWatchCriterionMaterialisationWorker</c>) — and loses no work:
     /// the sweep is stateless and the next tick re-derives the same candidate set from committed
     /// state.
@@ -107,42 +100,23 @@ public sealed class CompanyWatchMaterialisationOptions
     public string SweepCron { get; set; } = "* * * * *";
 
     /// <summary>
-    /// #1681 clause (ii) — how many stale criteria ONE sweep tick resolves. Default 50.
+    /// #1681 clause (ii) — how many stale criteria ONE sweep tick resolves. Default 25.
     ///
     /// <para>
-    /// <b>COMPUTED from the measurement, not chosen — and RE-COMPUTED whenever
-    /// <c>CompanyWatchCriterionMember.MaxPerCriterion</c> moves, because both of its terms are
-    /// functions of the member count</b> (security-auditor, 2026-09-08: this value does not inherit
-    /// across a bound change). The constraint is that a tick's work stay far below its own interval,
-    /// so a backlog drains across ticks instead of a tick overrunning the next. Re-computed for the
-    /// 2 500 bound in <c>docs/reviews/2026-09-08-1706-bound-rederivation.md</c>, which carries both
-    /// arithmetics side by side: a tick's 50 criteria take <b>under a tenth</b> of the 60 s interval at
-    /// the new bound, as they did at the old one. That is why 50 SURVIVES the re-derivation rather
-    /// than being inherited through it — the per-criterion cost was re-measured, not assumed.
+    /// <b>Computed, between two limits</b> (ADR 0216, <c>docs/reviews/2026-12-27-2643-bound-rederivation.md</c>).
+    /// From above: a tick of the most expensive criterion the form can build must fit in the
+    /// <see cref="SweepCron"/> interval, and 25 of them take about half of it. From below: it stays over
+    /// <c>CompanyWatchCriterion.MaxPerUser</c> (20), so ONE user editing every watch she owns can never fill a
+    /// batch and delay another user's create past the following tick.
     /// </para>
     ///
     /// <para>
-    /// ⚠ <b>That figure ADDS two terms taken on different instruments</b> (dotnet-architect,
-    /// 2026-09-08, on the report this one reads beside): the replace half is a p95 on a throwaway
-    /// fixture and the selection half a p50 against dev, so each cell is a composed estimate rather
-    /// than a quantile. The conclusion is insensitive to that — the headroom is an order of magnitude
-    /// — but the reading is not a p95 of the tick and must not be quoted as one.
-    /// </para>
-    ///
-    /// <para>
-    /// A second property falls out and is worth naming: 50 is 2,5x
-    /// <c>CompanyWatchCriterion.MaxPerUser</c> (20), so ONE user editing every watch she owns can
-    /// never fill a batch and can never delay another user's create past the following tick.
-    /// </para>
-    ///
-    /// <para>
-    /// ⚠ <b>This value and <see cref="SweepCron"/> are one decision</b>, exactly as
-    /// <see cref="MaxReadAgeHours"/> and <see cref="CadenceCron"/> are: change the interval and the
-    /// arithmetic above must be re-run against the new period.
+    /// ⚠ <b>This value and <see cref="SweepCron"/> are one decision</b>: change the interval, the candidate
+    /// query or the breadth gate, and measure again.
     /// </para>
     /// </summary>
     [Range(1, 10_000)]
-    public int SweepBatchSize { get; set; } = 50;
+    public int SweepBatchSize { get; set; } = 25;
 
     /// <summary>
     /// Criteria loaded per page. Large enough that the page count stays trivial at any plausible
@@ -184,14 +158,11 @@ public sealed class CompanyWatchMaterialisationOptions
     /// </para>
     ///
     /// <para>
-    /// <b>DERIVED from <see cref="CadenceCron"/>, not chosen.</b> At the default daily cadence a
-    /// single missed write is a transient failure that the next run repairs, so a bound of one day
-    /// would fire on ordinary noise. Three consecutive daily misses is not noise — it is a criterion
-    /// the job cannot process, and nothing about waiting longer will fix it. Hence 72 h = 3 cadence
-    /// periods. ⚠ <b>The two values are one decision:</b> if <see cref="CadenceCron"/> moves, this
-    /// must be re-derived against the new period, which is why they sit in the same options section
-    /// rather than one being a constant somewhere else. A cron cannot be turned into a period without
-    /// a parser, and this project takes no dependency on one for a bound a human sets deliberately.
+    /// <b>Three days, although the recompute is hourly.</b> The bound is for a criterion the job cannot
+    /// process, not for a run that was missed. A stopped Worker or a failed deploy can last a weekend, and
+    /// until it is repaired a number that is a day old says more than "not known yet"; a criterion that has
+    /// failed for three days will not succeed by waiting. The ads themselves are read live, so what ages is only
+    /// which companies the set holds. ⚠ It must stay well above <see cref="CadenceCron"/>'s period.
     /// </para>
     ///
     /// <para>

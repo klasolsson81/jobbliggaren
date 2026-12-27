@@ -305,6 +305,28 @@ public class AutoPromoteEntryRouterTests
         saved.Sections.Select(s => s.Heading).ShouldBe(["Utbildning", "Anställningar"]);
     }
 
+    // PdfReaderAnswer refuses a negative offset, and the router holds on its own: a stored content is routed too.
+    [Fact]
+    public void Route_AnOffsetOutsideTheSection_PutsTheEntryAtTheNearestEnd()
+    {
+        ParsedExperience Job(string title, int offset) =>
+            new(title, null, null, title + "\nFotograferade bröllop.", SectionHeading: Experience, RoutedEntriesBefore: offset);
+
+        var content = new ParsedResumeContent(
+            new ParsedContact(null, "testa@example.com", null, null),
+            experience:
+            [
+                new ParsedExperience("Testledare", "Kund Ett AB", "2020 – 2023", "Testledare — Kund Ett AB\n2020 – 2023",
+                    SectionHeading: Experience),
+                Job("Frilansande fotograf", -1),
+                Job("Frilansande skribent", int.MaxValue),
+            ],
+            sections: [new ParsedSection(Experience, [new ParsedSectionEntry(null, ["Ett urval."])])]);
+
+        AutoPromoteEntryRouter.Route(content).Sections.ShouldHaveSingleItem().Entries.Select(e => e.Lines[0])
+            .ShouldBe(["Frilansande fotograf", "Ett urval.", "Frilansande skribent"]);
+    }
+
     [Fact]
     public void Route_AnOffsetPastTheSectionsEnd_IsDeclaredUnreachable_AndTheEntryIsAppendedNotLost()
     {

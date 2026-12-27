@@ -71,8 +71,8 @@ public sealed record CvExtractionResult(
     string RevisionText)
 {
     /// <summary>Per-line geometry of <see cref="RawText"/> for a PDF the extractor could measure, and the list
-    /// items of a DOCX that has any; <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it at import; it is never
-    /// persisted.</summary>
+    /// items of a DOCX that has any; <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it in the reader
+    /// process, and the host always gets <see cref="CvTextProvenance.None"/>. It is never persisted.</summary>
     public CvTextProvenance Provenance { get; init; } = CvTextProvenance.None;
 
     /// <summary>The parts of the file the reader knows it did not read, neither as text nor for the personnummer

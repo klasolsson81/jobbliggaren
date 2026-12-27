@@ -18,5 +18,6 @@ export ASPNETCORE_ENVIRONMENT=Development
 dotnet test --solution "$root/Jobbliggaren.sln" -c Release --results-directory "$artifacts/raw" \
   -- --coverage --coverage-output-format cobertura
 
-expected=$(grep -cE '^Project.*"tests\\.*\.csproj"' "$root/Jobbliggaren.sln")
+# StubCvReader is a program the tests start, with no tests of its own.
+expected=$(grep -E '^Project.*"tests\\.*\.csproj"' "$root/Jobbliggaren.sln" | grep -vc 'StubCvReader\.csproj"')
 bash "$root/scripts/coverage-report.sh" "$expected"

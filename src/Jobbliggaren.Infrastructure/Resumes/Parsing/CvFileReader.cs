@@ -152,6 +152,10 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
             return reading;
         }
 
+        // The segmenter threw. A fault of ours too.
+        if (answer is not null && process.ExitCode == PdfReaderProcess.SegmenterFailedExitCode && !deadline.IsCancellationRequested)
+            throw new InvalidOperationException("The CV's text could not be segmented.");
+
         // Ended by the kernel, which does so when the container is out of memory. The reader's own heap limit ends it
         // with another code, so this says nothing about the file either (#2554).
         if (answer is not null && process.ExitCode == KilledExitCode && !deadline.IsCancellationRequested)
@@ -165,7 +169,8 @@ internal sealed partial class CvFileReader(ILogger<CvFileReader> logger) : ICvFi
                 timedOut ? CvExtractionStatus.TimedOut : CvExtractionStatus.ReaderStopped,
                 string.Empty,
                 string.Empty),
-            PdfReaderProcess.LayoutOfARefusedFile(kind, file.Length));
+            PdfReaderProcess.LayoutOfARefusedFile(kind, file.Length),
+            segmentation: null);
     }
 
     private static ProcessStartInfo StartInfo(string readerPath, CvFileKind kind)

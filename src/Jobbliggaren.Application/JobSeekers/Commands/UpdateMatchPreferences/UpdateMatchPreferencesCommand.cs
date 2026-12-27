@@ -21,8 +21,7 @@ public sealed record UpdateMatchPreferencesCommand(
     OccupationsPartInput? Occupations = null,
     SkillsPartInput? Skills = null,
     LocationsPartInput? Locations = null,
-    EmploymentTypesPartInput? EmploymentTypes = null,
-    ExperiencePartInput? Experience = null)
+    EmploymentTypesPartInput? EmploymentTypes = null)
     : ICommand<Result>, IAuthenticatedRequest, IReplayOnConcurrencyConflict;
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -44,8 +43,3 @@ public sealed record LocationsPartInput(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 public sealed record EmploymentTypesPartInput(
     [property: JsonRequired] IReadOnlyList<string> PreferredEmploymentTypes);
-
-/// <summary><c>null</c> clears the stated years; the member itself must be present.</summary>
-[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
-public sealed record ExperiencePartInput(
-    [property: JsonRequired] int? ExperienceYears);

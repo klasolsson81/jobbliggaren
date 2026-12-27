@@ -89,21 +89,20 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns(userId);
 
-        var reader = Substitute.For<ICvFileReader>();
-        reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<CvFileReading>(new CvFileReading(
-                new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty),
-                CvLayoutMetrics.NotApplicable(UploadBytes.Length))));
-
-        var segmenter = Substitute.For<IResumeSegmenter>();
-        segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
+        var segmentation = new ResumeSegmentationResult(
             new ParsedResumeContent(
                 new ParsedContact("Anna Andersson", "anna@example.com", "070-1234567", null)),
             ResumeLanguage.Sv,
             ParseConfidence.FromSections(
             [
                 new SectionConfidence(ParsedSectionKind.Contact, SectionConfidenceLevel.Confident, []),
-            ])));
+            ]));
+        var reader = Substitute.For<ICvFileReader>();
+        reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
+            .Returns(new ValueTask<CvFileReading>(new CvFileReading(
+                new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty),
+                CvLayoutMetrics.NotApplicable(UploadBytes.Length),
+                segmentation)));
 
         var deriver = Substitute.For<IOccupationCodeDeriver>();
         var experienceDeriver = Substitute.For<IOccupationExperienceDeriver>();
@@ -125,7 +124,6 @@ public class PnrConsentCaptureEncryptionTests(WorkerTestFixture fixture)
             currentUser,
             scope.ServiceProvider.GetRequiredService<IDateTimeProvider>(),
             reader,
-            segmenter,
             deriver,
             experienceDeriver,
             skillResolver,

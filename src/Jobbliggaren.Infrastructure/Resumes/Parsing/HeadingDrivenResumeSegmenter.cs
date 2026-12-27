@@ -69,9 +69,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var email = FirstEmail(rawText);
         var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
             .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
+        var others = headings.Where(IsOfOthers).ToList();
         var phone = PhoneNumberReader.First(
-            string.Join('\n', lines),
-            ProfileLinkReader.OwnLines(ContactBlocks(preamble, contactBlocks, headings), email, NameAtTheTop(preamble), _lexicon, _places));
+            lines,
+            FirstLineOfOthers(lines, others),
+            ProfileLinkReader.OwnLines(
+                ContactBlocks(preamble, contactBlocks, headings), others.Select(heading => LinesUnder(lines, headings, heading)),
+                email, NameAtTheTop(preamble) ?? NameUnderAContactHeading(contactBlocks, headings, email), _lexicon, _places));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
@@ -333,10 +337,41 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             ? [[.. preamble, .. first], .. rest]
             : [preamble, .. contactBlocks];
 
+    // The headings under which a phone number is an employer's, a school's or a referee's.
+    private static bool IsOfOthers(DetectedHeading heading) =>
+        heading is { Kind: ParsedSectionKind.Experience or ParsedSectionKind.Education } or { FreeId: "referenser" };
+
+    // The first of those headings, or the first line with a period, which stands in a job or an education under a heading that
+    // is not known.
+    private static int FirstLineOfOthers(string[] lines, List<DetectedHeading> others)
+    {
+        var end = others is [var first, ..] ? first.Line : lines.Length;
+        var period = Array.FindIndex(lines, 0, end, line => DatePatterns.DateRange().IsMatch(line));
+        return period < 0 ? end : period;
+    }
+
+    private static List<string> LinesUnder(string[] lines, IReadOnlyList<DetectedHeading> headings, DetectedHeading heading)
+    {
+        var next = headings.FirstOrDefault(other => other.Line > heading.Line, new DetectedHeading { Line = lines.Length });
+        return [.. lines[(heading.Line + 1)..next.Line]];
+    }
+
     // The name on one of the CV's first two lines. Further down a name may be a referee's.
     private string? NameAtTheTop(List<string> preamble) =>
         DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
             [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
+
+    // In a CV with no name at the top: the one under the first contact heading, when the CV's own address is made of it. Right
+    // below the references it is a referee's.
+    private string? NameUnderAContactHeading(
+        List<List<string>> contactBlocks, IReadOnlyList<DetectedHeading> headings, string? email)
+    {
+        var at = headings.TakeWhile(heading => heading.Kind != ParsedSectionKind.Contact).Count();
+        if (email is null || contactBlocks is not [var first, ..] || (at > 0 && headings[at - 1].FreeId == "referenser"))
+            return null;
+
+        return DetectName(first, []) is { } name && ProfileLinkReader.IsMadeOf(email, name) ? name : null;
+    }
 
     // ── Field extraction ────────────────────────────────────────────────
 

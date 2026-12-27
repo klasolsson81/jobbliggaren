@@ -111,67 +111,110 @@ internal static partial class ProfileLinkReader
     /// right above it, or the e-mail address is made of it and is the first of them.
     /// </summary>
     /// <param name="blocks">The lines above the first heading, and those under each contact heading.</param>
+    /// <param name="blocksOfOthers">The lines under each heading over jobs, educations or references. The user's own can stand
+    /// last among them, when they are a column beside the others.</param>
     /// <param name="ownEmail">The CV's own e-mail address.</param>
     /// <param name="name">The name on one of the CV's first two lines, if it has one there.</param>
     /// <param name="lexicon">The parsing lexicon.</param>
     /// <param name="places">The place lexicon.</param>
     internal static IEnumerable<OwnPart> OwnLines(
-        IEnumerable<IReadOnlyList<string>> blocks, string? ownEmail, string? name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+        IEnumerable<IReadOnlyList<string>> blocks, IEnumerable<IReadOnlyList<string>> blocksOfOthers, string? ownEmail, string? name,
+        CvParsingLexiconData lexicon, CvPlaceLexicon places)
     {
         ArgumentNullException.ThrowIfNull(blocks);
+        ArgumentNullException.ThrowIfNull(blocksOfOthers);
 
         if (name is null)
             yield break;
 
-        var isTop = true;
-        foreach (var block in blocks)
+        var all = blocks.Select((block, index) => (block, kind: index == 0 ? BlockKind.Top : BlockKind.Contact))
+            .Concat(blocksOfOthers.Select(block => (block, kind: BlockKind.Other)));
+        foreach (var (block, kind) in all)
         {
-            var lines = block.Select(line => ReadLine(line, lexicon, places)).ToArray();
-            var own = OwnLine(lines, ownEmail, hasOwnLine: false);
-
-            // Above the first heading a phone number right below the name needs no e-mail address.
-            if (own < 0 && isTop)
-                own = OwnLine(lines, ownEmail: null, hasOwnLine: false);
-
-            if (own >= 0 && !HoldsAnotherName(lines[own], name))
-            {
-                var (first, last) = PhoneNumberReader.EndsTheContactPart(lines[own].Text)
-                    ? (own, own)
-                    : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
-                        || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
-                var above = Next(lines, first, -1);
-                var isBelowAnother = above >= 0 && NamesAnother(lines[above], name, lexicon);
-
-                // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
-                // the name they stop at is no title of the user's. Above an address made of the user's name it can be
-                // one, and so can the user's own role at a company.
-                var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
-                var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
-                var isBelowARole = named < 0 && holdsTheAddress && isTop && isBelowAnother && first < own
-                    && IsMadeOf(ownEmail!, name) && IsARoleAtACompany(lines[above], lexicon, places);
-                var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
-                    && (!isBelowAnother || isBelowARole || (first == own && IsMadeOf(ownEmail!, name))));
-                first = named >= 0 ? named : isNamed ? first : own;
-
-                // Lines apart from the address, with other text right below them, may belong to that text.
-                if (last + 1 < lines.Length && !IsBlank(lines[last]))
-                {
-                    var blank = Array.FindLastIndex(lines, last, last - own + 1, IsBlank);
-                    last = blank < 0 ? last : blank;
-                }
-
-                if (isNamed || (holdsTheAddress && !isBelowAnother && IsMadeOf(ownEmail!, name)))
-                {
-                    var texts = block.Take(own).Append(OwnItems(lines[own], ownEmail)).Concat(block.Skip(own + 1))
-                        .Select(line => IsAPostalAddress(line, places) ? "x" + line : line);
-                    yield return new OwnPart(
-                        [.. texts], first, last,
-                        isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
-                }
-            }
-
-            isTop = false;
+            if (OwnPartOf(block, kind, ownEmail, name, lexicon, places) is { } part)
+                yield return part;
         }
+    }
+
+    /// <summary>Where a block of lines stands.</summary>
+    private enum BlockKind
+    {
+        /// <summary>Above the first heading, or right below it when it is a contact heading.</summary>
+        Top,
+
+        /// <summary>Under a contact heading further down.</summary>
+        Contact,
+
+        /// <summary>Under a heading over jobs, educations or references.</summary>
+        Other,
+    }
+
+    private static OwnPart? OwnPartOf(
+        IReadOnlyList<string> block, BlockKind kind, string? ownEmail, string name, CvParsingLexiconData lexicon, CvPlaceLexicon places)
+    {
+        // Among others' lines nothing but the CV's own address says that the user's begin.
+        if (kind == BlockKind.Other && (ownEmail is null || !block.Any(line => line.Contains(ownEmail, StringComparison.Ordinal))))
+            return null;
+
+        var isTop = kind == BlockKind.Top;
+        var lines = block.Select(line => ReadLine(line, lexicon, places)).ToArray();
+        var own = OwnLine(lines, ownEmail, hasOwnLine: false);
+
+        // Above the first heading a phone number right below the name needs no e-mail address.
+        if (own < 0 && isTop)
+            own = OwnLine(lines, ownEmail: null, hasOwnLine: false);
+
+        if (own < 0 || HoldsAnotherName(lines[own], name))
+            return null;
+
+        var (first, last) = PhoneNumberReader.EndsTheContactPart(lines[own].Text)
+            ? (own, own)
+            : ContactPart(lines, own, ownEmail, line => HoldsAnotherName(line, name)
+                || HoldsAYear(line) || PhoneNumberReader.EndsTheContactPart(line.Text));
+        var above = Next(lines, first, -1);
+        var isBelowAnother = above >= 0 && NamesAnother(lines[above], name, lexicon);
+
+        // Up to the user's name and no further. Lines that do not reach it may be a referee's or an employer's, and
+        // the name they stop at is no title of the user's. Above an address made of the user's name it can be
+        // one, and so can the user's own role at a company.
+        var holdsTheAddress = ownEmail is not null && lines[own].Emails.Contains(ownEmail);
+        var isMadeOfTheName = holdsTheAddress && IsMadeOf(ownEmail!, name);
+        var named = Array.FindLastIndex(lines, own, own - first + 1, line => HoldsTheName(line, name));
+        var isBelowARole = named < 0 && isMadeOfTheName && isTop && isBelowAnother && first < own
+            && IsARoleAtACompany(lines[above], lexicon, places);
+        var isNamed = named >= 0 || IsRightBelow(lines, first, name, holdsTheAddress && isTop
+            && (!isBelowAnother || isBelowARole || (first == own && isMadeOfTheName)));
+        if (!isNamed && (isBelowAnother || !isMadeOfTheName))
+            return null;
+
+        first = named >= 0 ? named : isNamed ? first : FirstAboveTheAddress(lines, first, own, kind);
+
+        // Lines apart from the address, with other text right below them, may belong to that text.
+        if (last + 1 < lines.Length && !IsBlank(lines[last]))
+        {
+            var blank = Array.FindLastIndex(lines, last, last - own + 1, IsBlank);
+            last = blank < 0 ? last : blank;
+        }
+
+        var texts = block.Take(own).Append(OwnItems(lines[own], ownEmail)).Concat(block.Skip(own + 1))
+            .Select(line => IsAPostalAddress(line, places) ? "x" + line : line);
+        return new OwnPart(
+            [.. texts], first, last,
+            isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
+    }
+
+    // The first of the contact lines right above an address made of the user's name, when nothing but a contact heading
+    // stands above them. Below other text they may belong to it, and then it is the address itself.
+    private static int FirstAboveTheAddress(Line[] lines, int first, int own, BlockKind kind)
+    {
+        if (kind != BlockKind.Contact)
+            return own;
+
+        var start = own;
+        while (start > first && !IsBlank(lines[start - 1]))
+            start--;
+
+        return Next(lines, start, -1) < 0 ? start : own;
     }
 
     // "412 58 Göteborg" is no rest of the number above, and "222 22 Privat" may be.
@@ -292,7 +335,7 @@ internal static partial class ProfileLinkReader
 
     // "testa.testsson@", "ttestsson@", "testa85@": the letters are one of the names, and at most the initials of the
     // others. Another person may share one of the names ("testa.andersson@", "a.testsson@").
-    private static bool IsMadeOf(string email, string name)
+    internal static bool IsMadeOf(string email, string name)
     {
         var letters = string.Concat(Letters().Matches(Plain(email[..email.IndexOf('@', StringComparison.Ordinal)])).Select(word => word.Value));
         var (hasAName, initials) = (false, string.Empty);
@@ -567,7 +610,8 @@ internal static partial class ProfileLinkReader
 
     /// <summary>Whether the word is a number, an address or a word for a contact detail, a service or a site.</summary>
     internal static bool IsAContactWord(string word) =>
-        !word.Any(char.IsLetter) || PartOfAnAddress().IsMatch(word) || IsCaption(word);
+        !word.Any(char.IsLetter) || IsCaption(word) || ContactPatterns.Email().IsMatch(word)
+        || (Address().Match(InlineSeparators.TrimGlue(word)) is { Success: true } address && IsListed(address.Groups["top"].Value.ToLowerInvariant()));
 
     /// <summary>Whether the text is only a word for a service or a site ("LinkedIn").</summary>
     internal static bool IsServiceCaption(string text) => IsCaption(text) && !IsDetailCaption(text);

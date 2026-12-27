@@ -300,8 +300,8 @@ public class HeadingDrivenResumeSegmenterTests
     // Every kind of line break ends a number.
     [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\f412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
     [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\u2028412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
-    // A first run that is no part of anything else is taken wherever it stands, as before.
-    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    // Below the first job a number is read only from the user's own contact lines: this one may be anybody's.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", null)]
     // Below digits that cannot be read as one number, a number under another heading may be anybody's.
     [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", null)]
     public void Segment_AfterADigitRunThatIsNoPhoneNumber_OnlyTheContactPartIsRead(string cv, string? expected) =>

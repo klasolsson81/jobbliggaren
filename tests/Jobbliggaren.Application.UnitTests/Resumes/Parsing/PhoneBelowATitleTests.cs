@@ -106,6 +106,10 @@ public class PhoneBelowATitleTests
     public void Segment_ANumberNamedAsAMobileNumberBelowTheAddress_IsKept(string title) =>
         Phone($"Testa Testsson\n{title}\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00").ShouldBe("070-000 00 00");
 
+    [Fact]
+    public void Segment_ANumberNamedAsAMobileNumberWithoutAColon_IsKept() =>
+        Phone("Testa Testsson\nSäljare på Exempel AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob 070-000 00 00").ShouldBe("070-000 00 00");
+
     // Known limits: nothing says that a number without a label below the title is the company's, or the name at the top an
     // agent's. The first of them is read, also where another number was read before. So it is below a title without a company.
     [Theory]
@@ -117,14 +121,13 @@ public class PhoneBelowATitleTests
     [InlineData("Anna Andersson\nKonsultchef, Exempel Bemanning AB\n08-465 004 05\n010-111 11 11\nanna.andersson@example.se\n\nTesta Testsson\nSäljare\n070-000 00 00\ntesta@example.se")]
     public void Segment_ANumberWithoutALabelBelowTheTitle_IsTakenForTheUsers(string cv) => Phone(cv).ShouldBe("08-465 004 05");
 
-    // The referee's number: in 1,410 of them the user has no number, and in 60 the user's own is refused for what it looks
-    // like, as before. How the rules before this one read the same layouts was counted outside this repository.
+    // No referee's number is read. How the rules before this one read the same layouts was counted outside this repository.
     [Fact]
     public void InEveryLayoutWithACompanyInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithACompany(), Phone)
-            .ShouldBe(["1470 × another's", "1860 × no number of the CV", "73850 × none", "28270 × the user's own"]);
+            .ShouldBe(["1770 × no number of the CV", "76260 × none", "27420 × the user's own"]);
 
-    // Another's number is read only where a word stands between the two, so that the first one is whole by itself.
+    // Another's number is read where a word or a plus sign stands between the two, so that the first one is whole by itself.
     [Fact]
     public void InEveryLayoutWithAnotherInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithAnother(), Phone)

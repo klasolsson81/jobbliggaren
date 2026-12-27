@@ -272,8 +272,7 @@ public class CriterionMatchingAdCountApiTests(ApiFactory factory)
                 Occupations: new(new[] { group }, []),
                 Skills: new(Array.Empty<string>()),
                 Locations: new(new[] { region }, [], false),
-                EmploymentTypes: new(Array.Empty<string>()),
-                Experience: new(null)),
+                EmploymentTypes: new(Array.Empty<string>())),
             ct);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }

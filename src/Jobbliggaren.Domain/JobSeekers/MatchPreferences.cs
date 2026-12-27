@@ -7,16 +7,16 @@ namespace Jobbliggaren.Domain.JobSeekers;
 /// <summary>
 /// Value object — a job-seeker's STATED job-search preferences (Fas 4 STEG F4-12,
 /// ADR 0076 + 2026-06-19 + 2026-06-21 amendments + ADR 0079 STEG 3). Holds the desired
-/// occupation-groups (ssyk-level-4), regions, municipalities, employment-types, the
-/// CONFIRMED skill set, and the stated years of experience the user is looking with.
+/// occupation-groups (ssyk-level-4) with the years stated for each, regions, municipalities,
+/// employment-types and the CONFIRMED skill set.
 /// The concept-id lists feed the deterministic match score (F4-13+): each maps straight
 /// onto a <c>CandidateMatchProfile</c> dimension. <see cref="PreferredMunicipalities"/>
 /// is the finer-grained location granularity that folds into the same location ("ort")
 /// dimension as <see cref="PreferredRegions"/> (Spår 3, ADR 0076-amendment 2026-06-21).
 /// <see cref="PreferredSkills"/> is the trusted capability source for the skill dimension
 /// (ADR 0079 Beslut 1, Klas-override: CV-seeded but user-editable — the scorer re-sources
-/// from here in STEG 3 PR-D). <see cref="ExperienceYears"/> is stored + surfaced only,
-/// never scored in this STEG (ADR 0079 Beslut 1 / Beslut 7). NO AI/LLM (ADR 0071).
+/// from here in STEG 3 PR-D). <see cref="PreferredOccupationExperience"/> is stored + surfaced
+/// only, never scored (ADR 0079 Beslut 7). NO AI/LLM (ADR 0071).
 ///
 /// <para>
 /// <b>Mirrors <see cref="SearchCriteria"/> (ADR 0042 Beslut B) for the multi-value
@@ -75,20 +75,10 @@ public sealed record MatchPreferences
     // reports NotAssessed downstream (the scorer re-sources from here in STEG 3 PR-D).
     public IReadOnlyList<string> PreferredSkills { get; private init; } = [];
 
-    // STEG 3 (ADR 0079 Beslut 1; Klas product decision 2026-06-22 = single profile-level
-    // field) — the user's STATED total years of professional experience. Nullable:
-    // null = "not stated" (honest); 0 = "stated as zero" (a new graduate) — distinct.
-    // STORED + SURFACED only; it does NOT influence the match grade or sort in this STEG.
-    // There is no ad-side seniority signal yet (ADR 0079 Beslut 7 / TD-B) and a hardcoded
-    // "years ≥ required" threshold would break Goodhart / CLAUDE.md §5. Named
-    // ExperienceYears (never *Score/*Value/*Rank) — a preference INPUT, never a
-    // match-result magnitude (Goodhart guard).
-    public int? ExperienceYears { get; private init; }
-
-    // ADR 0079-amendment 2026-06-23 — per-occupation experience overlay. A SPARSE overlay
-    // on PreferredOccupationGroups: an optional ~years
-    // annotation per preferred occupation group, keyed by concept-id (subset invariant in
-    // Create). Appended last so the jsonb-key write order stays a purely additive extension.
+    // ADR 0079-amendment 2026-06-23 — per-occupation experience overlay, and the only years of
+    // experience a profile holds (#2516, ADR 0147). A SPARSE overlay on
+    // PreferredOccupationGroups: an optional ~years annotation per preferred occupation group,
+    // keyed by concept-id (subset invariant in Create). Appended last so the jsonb-key write order stays a purely additive extension.
     // STORED + SURFACED only, never scored (Beslut 7 / TD-B). Empty = honest "no
     // per-occupation years stated". See OccupationExperience for the value-object contract.
     public IReadOnlyList<OccupationExperience> PreferredOccupationExperience { get; private init; } = [];
@@ -123,7 +113,6 @@ public sealed record MatchPreferences
         IEnumerable<string>? preferredEmploymentTypes,
         IEnumerable<string>? preferredMunicipalities = null,
         IEnumerable<string>? preferredSkills = null,
-        int? experienceYears = null,
         IEnumerable<OccupationExperience>? preferredOccupationExperience = null,
         bool preferredRemote = false)
     {
@@ -173,13 +162,6 @@ public sealed record MatchPreferences
         if (error is not null)
             return Result.Failure<MatchPreferences>(error);
 
-        // STEG 3 (ADR 0079) — experience is a single nullable scalar (not a list).
-        // null = not stated; 0..MaxExperienceYears is the believed human range.
-        if (experienceYears is { } years && (years < 0 || years > MaxExperienceYears))
-            return Result.Failure<MatchPreferences>(DomainError.Validation(
-                "MatchPreferences.ExperienceYearsOutOfRange",
-                $"Antal års erfarenhet måste vara mellan 0 och {MaxExperienceYears}."));
-
         // ADR 0079-amendment — the per-occupation overlay protects its own coherence
         // (Evans 2003 kap. 5; DDD invariants live in the VO, not the handler): cap, valid
         // concept-id format, at-most-one-per-group, years in range, and the subset rule
@@ -197,7 +179,6 @@ public sealed record MatchPreferences
             PreferredEmploymentTypes = normEmploymentTypes,
             PreferredMunicipalities = normMunicipalities,
             PreferredSkills = normSkills,
-            ExperienceYears = experienceYears,
             PreferredOccupationExperience = normOccupationExperience,
             PreferredRemote = preferredRemote,
         });
@@ -223,12 +204,11 @@ public sealed record MatchPreferences
     public Result<MatchPreferences> WithOccupations(
         IEnumerable<string> groups, IEnumerable<OccupationExperience> experience) =>
         Create(groups, PreferredRegions, PreferredEmploymentTypes, PreferredMunicipalities,
-            PreferredSkills, ExperienceYears, experience, PreferredRemote);
+            PreferredSkills, experience, PreferredRemote);
 
     public Result<MatchPreferences> WithSkills(IEnumerable<string> skills) =>
         Create(PreferredOccupationGroups, PreferredRegions, PreferredEmploymentTypes,
-            PreferredMunicipalities, skills, ExperienceYears, PreferredOccupationExperience,
-            PreferredRemote);
+            PreferredMunicipalities, skills, PreferredOccupationExperience, PreferredRemote);
 
     /// <summary>
     /// Replaces regions, municipalities and the distans preference as one part: a region write
@@ -237,16 +217,11 @@ public sealed record MatchPreferences
     public Result<MatchPreferences> WithLocations(
         IEnumerable<string> regions, IEnumerable<string> municipalities, bool remote) =>
         Create(PreferredOccupationGroups, regions, PreferredEmploymentTypes, municipalities,
-            PreferredSkills, ExperienceYears, PreferredOccupationExperience, remote);
+            PreferredSkills, PreferredOccupationExperience, remote);
 
     public Result<MatchPreferences> WithEmploymentTypes(IEnumerable<string> types) =>
         Create(PreferredOccupationGroups, PreferredRegions, types, PreferredMunicipalities,
-            PreferredSkills, ExperienceYears, PreferredOccupationExperience, PreferredRemote);
-
-    public Result<MatchPreferences> WithExperienceYears(int? years) =>
-        Create(PreferredOccupationGroups, PreferredRegions, PreferredEmploymentTypes,
-            PreferredMunicipalities, PreferredSkills, years, PreferredOccupationExperience,
-            PreferredRemote);
+            PreferredSkills, PreferredOccupationExperience, PreferredRemote);
 
     private static DomainError? ValidateConceptList(
         string[] values,
@@ -344,9 +319,9 @@ public sealed record MatchPreferences
     // default REFERENCE equality → jsonb-dedupe/value-comparison would never match.
     // Lists are already normalized (sorted+distinct ordinal) in Create → sequence
     // comparison is deterministic. Canonical dimension order: OccupationGroups,
-    // Regions, EmploymentTypes, Municipalities, Skills (each appended last), then the
-    // ExperienceYears scalar. EVERY member MUST appear in both Equals and GetHashCode
-    // or EF change-tracking / jsonb-equality silently breaks (the documented footgun).
+    // Regions, EmploymentTypes, Municipalities, Skills, OccupationExperience, Remote (each
+    // appended last). EVERY member MUST appear in both Equals and GetHashCode or EF
+    // change-tracking / jsonb-equality silently breaks (the documented footgun).
     public bool Equals(MatchPreferences? other)
     {
         if (other is null)
@@ -359,7 +334,6 @@ public sealed record MatchPreferences
             && PreferredEmploymentTypes.SequenceEqual(other.PreferredEmploymentTypes, StringComparer.Ordinal)
             && PreferredMunicipalities.SequenceEqual(other.PreferredMunicipalities, StringComparer.Ordinal)
             && PreferredSkills.SequenceEqual(other.PreferredSkills, StringComparer.Ordinal)
-            && ExperienceYears == other.ExperienceYears
             // OccupationExperience is a record → SequenceEqual uses its structural equality
             // (both lists are normalized sorted-by-ConceptId in Create → deterministic).
             && PreferredOccupationExperience.SequenceEqual(other.PreferredOccupationExperience)
@@ -381,7 +355,6 @@ public sealed record MatchPreferences
             hash.Add(m, StringComparer.Ordinal);
         foreach (var s in PreferredSkills)
             hash.Add(s, StringComparer.Ordinal);
-        hash.Add(ExperienceYears);
         foreach (var oe in PreferredOccupationExperience)
             hash.Add(oe);
         hash.Add(PreferredRemote);

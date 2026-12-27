@@ -22,7 +22,7 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateMatchPref
 // so "sets nothing" is asserted on the tracked aggregate itself.
 public class UpdateMatchPreferencesCommandHandlerTests
 {
-    public enum Part { Occupations, Skills, Locations, EmploymentTypes, Experience }
+    public enum Part { Occupations, Skills, Locations, EmploymentTypes }
 
     private static readonly FakeDateTimeProvider SeedClock = FakeDateTimeProvider.Default;
 
@@ -53,7 +53,6 @@ public class UpdateMatchPreferencesCommandHandlerTests
             nameof(MatchPreferences.PreferredRemote),
         ],
         [Part.EmploymentTypes] = [nameof(MatchPreferences.PreferredEmploymentTypes)],
-        [Part.Experience] = [nameof(MatchPreferences.ExperienceYears)],
     };
 
     // What the New* parts below write, as the stored VO holds it. Every value differs from Seeded's.
@@ -66,10 +65,9 @@ public class UpdateMatchPreferencesCommandHandlerTests
         [nameof(MatchPreferences.PreferredMunicipalities)] = ["kn_z"],
         [nameof(MatchPreferences.PreferredRemote)] = [false],
         [nameof(MatchPreferences.PreferredEmploymentTypes)] = ["et_z"],
-        [nameof(MatchPreferences.ExperienceYears)] = [12],
     };
 
-    // All eight fields away from their defaults, built by the domain factory.
+    // All seven fields away from their defaults, built by the domain factory.
     private static MatchPreferences Seeded() =>
         MatchPreferences.Create(
             preferredOccupationGroups: ["grp_a", "grp_b"],
@@ -77,7 +75,6 @@ public class UpdateMatchPreferencesCommandHandlerTests
             preferredEmploymentTypes: ["et_a"],
             preferredMunicipalities: ["kn_a"],
             preferredSkills: ["sk_a", "sk_b"],
-            experienceYears: 7,
             preferredOccupationExperience:
             [
                 new OccupationExperience("grp_a", 4),
@@ -96,15 +93,12 @@ public class UpdateMatchPreferencesCommandHandlerTests
 
     private static EmploymentTypesPartInput NewEmploymentTypes() => new(PreferredEmploymentTypes: ["et_z"]);
 
-    private static ExperiencePartInput NewExperience() => new(ExperienceYears: 12);
-
     private static UpdateMatchPreferencesCommand OnlyPart(Part part) => part switch
     {
         Part.Occupations => new UpdateMatchPreferencesCommand(Occupations: NewOccupations()),
         Part.Skills => new UpdateMatchPreferencesCommand(Skills: NewSkills()),
         Part.Locations => new UpdateMatchPreferencesCommand(Locations: NewLocations()),
         Part.EmploymentTypes => new UpdateMatchPreferencesCommand(EmploymentTypes: NewEmploymentTypes()),
-        Part.Experience => new UpdateMatchPreferencesCommand(Experience: NewExperience()),
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
     };
 
@@ -135,7 +129,6 @@ public class UpdateMatchPreferencesCommandHandlerTests
     [InlineData(Part.Skills)]
     [InlineData(Part.Locations)]
     [InlineData(Part.EmploymentTypes)]
-    [InlineData(Part.Experience)]
     public async Task Handle_WithOnePart_ReplacesThatPart_AndLeavesTheOtherFieldsAsSeeded(Part part)
     {
         var db = await SeedAsync();
@@ -161,9 +154,8 @@ public class UpdateMatchPreferencesCommandHandlerTests
         stored.UpdatedAt.ShouldBe(HandlerClock.UtcNow);
     }
 
-    // The setup rail's four parts, with no experience part, must keep the stated years.
     [Fact]
-    public async Task Handle_WithTheRailsFourParts_KeepsTheStoredExperienceYears()
+    public async Task Handle_WithEveryPart_ReplacesAllSevenFields()
     {
         var db = await SeedAsync();
         var command = new UpdateMatchPreferencesCommand(
@@ -175,35 +167,12 @@ public class UpdateMatchPreferencesCommandHandlerTests
         var result = await Handler(db).Handle(command, CancellationToken.None);
 
         result.IsSuccess.ShouldBeTrue();
-        var stored = Stored(db).MatchPreferences;
-        stored.ExperienceYears.ShouldBe(7);
-        stored.PreferredOccupationGroups.ShouldBe(["grp_c"]);
-        stored.PreferredSkills.ShouldBe(["sk_z"]);
-        stored.PreferredRegions.ShouldBe(["reg_z"]);
-        stored.PreferredEmploymentTypes.ShouldBe(["et_z"]);
-    }
-
-    [Fact]
-    public async Task Handle_WithEveryPart_ReplacesAllEightFields()
-    {
-        var db = await SeedAsync();
-        var command = new UpdateMatchPreferencesCommand(
-            Occupations: NewOccupations(),
-            Skills: NewSkills(),
-            Locations: NewLocations(),
-            EmploymentTypes: NewEmploymentTypes(),
-            Experience: NewExperience());
-
-        var result = await Handler(db).Handle(command, CancellationToken.None);
-
-        result.IsSuccess.ShouldBeTrue();
         Stored(db).MatchPreferences.ShouldBe(MatchPreferences.Create(
             preferredOccupationGroups: ["grp_c"],
             preferredRegions: ["reg_z"],
             preferredEmploymentTypes: ["et_z"],
             preferredMunicipalities: ["kn_z"],
             preferredSkills: ["sk_z"],
-            experienceYears: 12,
             preferredOccupationExperience: [new OccupationExperience("grp_c", 2)],
             preferredRemote: false).Value);
     }
@@ -216,7 +185,6 @@ public class UpdateMatchPreferencesCommandHandlerTests
     [InlineData(Part.Skills)]
     [InlineData(Part.Locations)]
     [InlineData(Part.EmploymentTypes)]
-    [InlineData(Part.Experience)]
     public async Task Handle_WithOrphanYearsBesideAValidPart_ReturnsTheFailure_AndSetsNothing(Part valid)
     {
         var db = await SeedAsync();
@@ -248,8 +216,7 @@ public class UpdateMatchPreferencesCommandHandlerTests
                 ]),
             Skills: NewSkills(),
             Locations: NewLocations(),
-            EmploymentTypes: NewEmploymentTypes(),
-            Experience: NewExperience());
+            EmploymentTypes: NewEmploymentTypes());
 
         var result = await Handler(db).Handle(command, CancellationToken.None);
 
@@ -324,18 +291,6 @@ public class UpdateMatchPreferencesCommandHandlerTests
 
         result.IsSuccess.ShouldBeTrue();
         Stored(db).MatchPreferences.PreferredRemote.ShouldBeTrue();
-    }
-
-    [Fact]
-    public async Task Handle_WithExperienceYearsNull_ClearsTheYears()
-    {
-        var db = await SeedAsync();
-        var command = new UpdateMatchPreferencesCommand(Experience: new ExperiencePartInput(ExperienceYears: null));
-
-        var result = await Handler(db).Handle(command, CancellationToken.None);
-
-        result.IsSuccess.ShouldBeTrue();
-        Stored(db).MatchPreferences.ExperienceYears.ShouldBeNull();
     }
 
     // The seeker vanishes from under an authenticated request when the account's soft delete

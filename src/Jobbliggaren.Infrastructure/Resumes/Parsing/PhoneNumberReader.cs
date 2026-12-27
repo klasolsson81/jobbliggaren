@@ -50,7 +50,7 @@ internal static partial class PhoneNumberReader
             }
 
             // "070/000 00 00" is not read, and its second half is no number.
-            if (GoesOnAfterAMark(text, run.Index))
+            if (IsSecondHalfAfterAMark(text, run))
             {
                 (hasPassedOne, passedNumberEnd) = (true, run.Index + run.Length);
                 continue;
@@ -79,7 +79,8 @@ internal static partial class PhoneNumberReader
             var own = parts.SelectMany(NumbersIn).ToList();
             var mayBeOwn = passedNumberEnd < 0
                 ? own.Count == 0
-                : own.TrueForAll(one => one is null) && StandsInTheSameLines(text[passedNumberEnd..run.Index], parts);
+                : own.TrueForAll(one => one is null) && IsWholeByItself(number)
+                    && StandsInTheSameLines(text[passedNumberEnd..run.Index], parts);
             return number is not null && (mayBeOwn || own.Exists(one => one is not null && Digits(one) == Digits(number)))
                 ? number
                 : own.Find(one => one is not null);
@@ -96,9 +97,27 @@ internal static partial class PhoneNumberReader
             ownParts.Where(part => part.Title is null || text.Contains(part.Title, StringComparison.Ordinal));
     }
 
-    // Whether digits and a slash or a full stop stand right in front of the run.
-    private static bool GoesOnAfterAMark(string text, int start) =>
-        start > 1 && text[start - 1] is '/' or '.' && char.IsAsciiDigit(text[start - 2]);
+    // Whether digits and a slash, a full stop or a comma stand in front of the run, on its line, and it is too short or too
+    // long to be a number of its own: "070/000 00 00", "(070) / 000 00 00". "1990/070-000 00 00" holds a whole one.
+    private static bool IsSecondHalfAfterAMark(string text, Match run)
+    {
+        var mark = LastBeforeTheGap(text, run.Index);
+        return mark > 0 && text[mark] is '/' or '.' or ',' && LastBeforeTheGap(text, mark) is >= 0 and var digit
+            && char.IsAsciiDigit(text[digit]) && !IsWhole(run.Value.Split('\n')[0]);
+
+        static int LastBeforeTheGap(string text, int at)
+        {
+            do
+                at--;
+            while (at >= 0 && text[at] is ' ' or '\t' or '\u00a0' or '(' or ')');
+
+            return at;
+        }
+    }
+
+    // Whether the number has a length that one can have, and its digits are no personnummer.
+    private static bool IsWholeByItself(string? number) =>
+        number is not null && IsWhole(number) && PersonnummerScanner.ScanWithGaps(Digits(number)).Count == 0;
 
     // The first number below the user's own address, with nothing but contact details between the two.
     private static string? BelowTheAddress(string text, IEnumerable<ProfileLinkReader.OwnPart> parts)
@@ -109,8 +128,8 @@ internal static partial class PhoneNumberReader
         var rest = text[(at + address.Length)..];
         var covered = string.Join('\n', rest.Split('\n').Select(Covered));
         if (ContactPatterns.PhoneOverLines().Matches(rest).FirstOrDefault(run => ContactPatterns.IsPhoneShaped(run.Value)) is not { } first
-            || GoesOnAfterAMark(rest, first.Index) || rest.AsSpan(0, first.Index).Contains('@') || !StandsInTheSameLines(rest[..first.Index], [])
-            || rest[..first.Index].Split('\n').Any(EndsTheContactPart))
+            || IsSecondHalfAfterAMark(rest, first) || rest.AsSpan(0, first.Index).Contains('@') || !StandsInTheSameLines(rest[..first.Index], [])
+            || rest[..first.Index].Split('\n').Any(EndsTheContactPart) || !EndsItsItem(covered, first))
         {
             return null;
         }
@@ -118,6 +137,20 @@ internal static partial class PhoneNumberReader
         return covered.AsSpan(first.Index, first.Length).ContainsAny(Refused) ? BrokenNumber(covered, first)
             : IsWhole(first.Value) ? first.Value.Trim() : null;
     }
+
+    // "08-465 004 05 Chef Chefsson" names whose it is. Only contact details and words for them may stand after it.
+    private static bool EndsItsItem(string covered, Match run)
+    {
+        var after = FirstItem(covered[(run.Index + run.Length)..].Split('\n')[0]);
+        return ProfileLinkReader.IsPhoneCaption(Bare(after))
+            || after.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).All(ProfileLinkReader.IsAContactWord);
+    }
+
+    /// <summary>Whether a number goes on over a line break into digits that are neither its end nor a number of their own.</summary>
+    internal static bool RunsIntoOtherDigits(string text) =>
+        ContactPatterns.PhoneOverLines().Matches(text)
+            .Select(run => run.Value.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            .Any(parts => parts.Length > 1 && !Array.TrueForAll(parts, IsWhole) && !(parts.Length == 2 && Joined(parts[0], parts[1]) is not null));
 
     private static string? AddressIn(IEnumerable<ProfileLinkReader.OwnPart> parts) =>
         parts.SelectMany(part => part.Lines.Take(part.Last + 1).Skip(part.First))

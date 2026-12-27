@@ -59,12 +59,51 @@ public class PhoneBelowTheFirstJobTests
     // A job at the user's own name, in a CV without an address.
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTesta Testsson\n08-465 004 05\n2020 - 2022", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTesta Testsson\nTel: 08-465 004 05\n\nUtbildning\nExempelgymnasiet", null)]
+    [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nUtbildning\nTesta Testsson\n08-465 004 05", null)]
     // Below the user's address: another address, other text, a period, and a number with other digits beside it.
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nchef@example.com\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\nA.Andersson\n08-465 004 05", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n01-2020 - 02-2021\n08-465 004 05\nTel: 010-111 11 11", null)]
     [InlineData("Testa Testsson\nSäljare\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-000 00 00 1985", null)]
     public void Segment_BelowTheFirstJob_ReadsOnlyTheUsersOwnContactLines(string cv, string? expected) => Phone(cv).ShouldBe(expected);
+
+    // The number may be a contact person's.
+    [Theory]
+    // No name at the top: a contact person above another job, below the references, or on the heading's own line.
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n\n2017 - 2019\nSäljare, Exempel Två AB")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n\nSäljare, Exempel Två AB\n2017 - 2019")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n\nUtbildning\nExempelgymnasiet")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nReferenser\nExempel AB\n\nSpråk\nSvenska\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt: Chef Chefsson\nchef@example.org\n08-465 004 05")]
+    [InlineData("Erfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\nChef Chefsson\nchef@example.org\n08-465 004 05\n1985")]
+    // The address of an employer, a school or a referee who shares one of the user's names.
+    [InlineData("Testa Testsson\n\nErfarenhet\nVerkstaden i Göteborg\ntestsson@example.org\n08-465 004 05\n2020 - 2022")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\ntestsson@example.org\n08-465 004 05\n2017 - 2019\nSäljare, Exempel Två AB")]
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n\ntestsson@example.org\n08-465 004 05\n\nUtbildning\nExempelgymnasiet")]
+    [InlineData("Testa Testsson\n\nReferenser\ntestsson@example.org\n08-465 004 05")]
+    // The name stands after the number.
+    [InlineData("Testa Testsson\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nKontakt\ntesta@example.org\n08-465 004 05 Chef Chefsson")]
+    // Under other headings above the first job.
+    [InlineData("Testa Testsson\ntesta@example.org\n\nUppdrag\nKonsult hos Exempel AB, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nProjekt\nExempel AB, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nKurser\nExempel AB, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    [InlineData("Testa Testsson\ntesta@example.org\n\nIdeellt engagemang\nExempelföreningen, 08-465 004 05\n\nErfarenhet\nTestare, Exempel AB")]
+    public void Segment_ANumberThatMayBeAContactPersons_IsNotRead(string cv) => Phone(cv).ShouldBeNull();
+
+    [Theory]
+    // After a number that cannot be read: a date without marks, half a number, and one more digit than a number has.
+    [InlineData("+358 40 111 1111\n412 58 Hägersten\ntesta@example.org\n02031985", null)]
+    [InlineData("+358 40 111 1111\n850312\nMobil: 070-111 11\ntesta@example.org", null)]
+    // The second half of a number, with a gap or a bracket at the mark.
+    [InlineData("070 / 000 00 00\ntesta@example.org", null)]
+    [InlineData("070/ 000 00 00\ntesta@example.org", null)]
+    [InlineData("(070)/000 00 00\ntesta@example.org", null)]
+    [InlineData("070, 000 00 00\ntesta@example.org", null)]
+    // A whole number after a mark is one of its own.
+    [InlineData("1990/070-000 00 00\ntesta@example.org", "070-000 00 00")]
+    [InlineData("Exempelgatan 1, 070-000 00 00\ntesta@example.org", "070-000 00 00")]
+    public void Segment_DigitsThatAreNoWholeNumber_AreNotRead(string lines, string? expected) =>
+        Phone($"Testa Testsson\n{lines}\n\nReferenser\nChef Chefsson, 08-465 004 05").ShouldBe(expected);
 
     [Theory]
     // The first number may be cut off, so it is not read, and the next one stands in the same lines.
@@ -94,11 +133,11 @@ public class PhoneBelowTheFirstJobTests
                 "unknown heading, number above another address: 2809 × none, 41 × the user's own",
                 "no other number, its address: 1404 × none, 1446 × the user's own",
                 "no other number, another address: 2850 × none",
-                "no other number, name under the heading: 1404 × none, 1446 × the user's own",
+                "no other number, name under the heading: 1701 × none, 1149 × the user's own",
                 "no other number, name and another address under the heading: 2850 × none",
                 "last under references, below its address: 2850 × none",
                 "last under references, above its address: 2850 × none",
-                "last under an education, below its address: 1404 × none, 1446 × the user's own",
+                "last under an education, below its address: 1492 × none, 1358 × the user's own",
                 "last under an education, above its address: 2809 × none, 41 × the user's own",
                 "last under an education, blank line, above its address: 2809 × none, 41 × the user's own",
                 "last under an education, below another address: 2850 × none",

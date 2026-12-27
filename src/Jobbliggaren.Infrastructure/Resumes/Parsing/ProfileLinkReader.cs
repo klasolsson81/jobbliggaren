@@ -111,24 +111,24 @@ internal static partial class ProfileLinkReader
     /// right above it, or the e-mail address is made of it and is the first of them.
     /// </summary>
     /// <param name="blocks">The lines above the first heading, and those under each contact heading.</param>
-    /// <param name="blocksOfOthers">The lines under each heading over jobs, educations or references. The user's own can stand
-    /// last among them, when they are a column beside the others.</param>
+    /// <param name="lastOfOthers">The lines under the last heading over jobs, educations, references and the like. The user's
+    /// own can stand last among them, when they are a column beside the others.</param>
     /// <param name="ownEmail">The CV's own e-mail address.</param>
     /// <param name="name">The name on one of the CV's first two lines, if it has one there.</param>
     /// <param name="lexicon">The parsing lexicon.</param>
     /// <param name="places">The place lexicon.</param>
     internal static IEnumerable<OwnPart> OwnLines(
-        IEnumerable<IReadOnlyList<string>> blocks, IEnumerable<IReadOnlyList<string>> blocksOfOthers, string? ownEmail, string? name,
+        IEnumerable<IReadOnlyList<string>> blocks, IReadOnlyList<string> lastOfOthers, string? ownEmail, string? name,
         CvParsingLexiconData lexicon, CvPlaceLexicon places)
     {
         ArgumentNullException.ThrowIfNull(blocks);
-        ArgumentNullException.ThrowIfNull(blocksOfOthers);
+        ArgumentNullException.ThrowIfNull(lastOfOthers);
 
         if (name is null)
             yield break;
 
         var all = blocks.Select((block, index) => (block, kind: index == 0 ? BlockKind.Top : BlockKind.Contact))
-            .Concat(blocksOfOthers.Select(block => (block, kind: BlockKind.Other)));
+            .Append((block: lastOfOthers, kind: BlockKind.Other));
         foreach (var (block, kind) in all)
         {
             if (OwnPartOf(block, kind, ownEmail, name, lexicon, places) is { } part)
@@ -145,7 +145,7 @@ internal static partial class ProfileLinkReader
         /// <summary>Under a contact heading further down.</summary>
         Contact,
 
-        /// <summary>Under a heading over jobs, educations or references.</summary>
+        /// <summary>Under the last heading over jobs, educations, references and the like.</summary>
         Other,
     }
 
@@ -188,6 +188,8 @@ internal static partial class ProfileLinkReader
             return null;
 
         first = named >= 0 ? named : isNamed ? first : FirstAboveTheAddress(lines, first, own, kind);
+        if (kind == BlockKind.Other && !StandsLastAndApart(block, first, last, isNamed))
+            return null;
 
         // Lines apart from the address, with other text right below them, may belong to that text.
         if (last + 1 < lines.Length && !IsBlank(lines[last]))
@@ -202,6 +204,12 @@ internal static partial class ProfileLinkReader
             [.. texts], first, last,
             isBelowARole ? string.Join('\n', block.Take(above + 1).Skip(Next(lines, above, -1))) : null);
     }
+
+    // Whether no job or education goes on below the lines, and none right above them holds them: a person at an employer or a
+    // school may share one of the user's names.
+    private static bool StandsLastAndApart(IReadOnlyList<string> block, int first, int last, bool isNamed) =>
+        !block.Skip(last + 1).Any(line => DatePatterns.DateRange().IsMatch(line))
+        && (isNamed || (first > 0 && (string.IsNullOrWhiteSpace(block[first - 1]) || DatePatterns.DateRange().IsMatch(block[first - 1]))));
 
     // The first of the contact lines right above an address made of the user's name, when nothing but a contact heading
     // stands above them. Below other text they may belong to it, and then it is the address itself.

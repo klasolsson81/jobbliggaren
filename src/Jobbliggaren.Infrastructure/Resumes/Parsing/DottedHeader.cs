@@ -118,9 +118,10 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
         if (line.Length > MaxLineLength)
             return false;
 
+        // "Exempel AB Säljavdelningen" has the form of a department and holds the employer.
         var isPlace = IsPlaceOrUnit;
-        var names = (isParagraph ? Names(line) : Items(line)).Where(name => !isPlace(name));
         var holds = HoldsAnEmployersName;
+        var names = (isParagraph ? Names(line) : Items(line)).Where(name => holds(name) || !isPlace(name));
         return isParagraph || HoldsADot(line) ? names.Take(1).Any(holds) : names.Any(holds);
     }
 
@@ -134,20 +135,24 @@ internal readonly partial struct DottedHeader(CvParsingLexiconData lexicon, CvPl
             return false;
 
         var isPlace = IsPlaceOrUnit;
-        var fields = Items(line).Where(item => !isPlace(item));
-        return (HoldsADot(line) ? fields.Take(1) : fields).Any(IsWrittenAsAnEmployer);
+        var isWritten = IsWrittenAsAnEmployer;
+        var fields = Items(line).Where(item => isWritten(item) || !isPlace(item));
+        return (HoldsADot(line) ? fields.Take(1) : fields).Any(isWritten);
     }
 
-    // The field opens with an employer's name, or holds one and is written as a name: "Exempel Konsult i Kista AB",
-    // "Konsultuppdrag via Exempel AB". A sentence has other words in lower case ("Skötte driften åt Nordprov AB").
-    // The last word is not asked, because it can be the form of the name ("Exempels kommun").
+    // The field is an employer's name, alone or before a preposition ("Exempel AB i Kista"), or it holds one and is
+    // written as a name: "Exempel Konsult i Kista AB", "Konsultuppdrag via Exempel AB". A sentence has other words
+    // in lower case ("Skötte driften åt Nordprov AB"). The last word is not asked, because it can be the form of
+    // the name ("Exempels kommun"), and nor is such a form right after a name ("Exempels kommun Hemtjänst").
     private bool IsWrittenAsAnEmployer(string field)
     {
         if (Names(field) is [var first, ..] && EmployerFirst.NamesOneOrganisation(first))
             return true;
 
         var words = field.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-        return words[..^1].All(word => word.Length <= LongestSmallWord || !char.IsLower(word[0]))
+        var forms = lexicon.OrganisationSuffixes;
+        return Enumerable.Range(0, words.Length - 1).All(at => words[at].Length <= LongestSmallWord || !char.IsLower(words[at][0])
+                || (at > 0 && !char.IsLower(words[at - 1][0]) && forms.Contains(words[at])))
             && HoldsAnEmployersName(field);
     }
 

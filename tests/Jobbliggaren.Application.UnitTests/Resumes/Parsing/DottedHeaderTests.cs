@@ -315,6 +315,13 @@ public class DottedHeaderTests
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Kista, Exempel AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Arbetsgivare: Exempel AB, Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
     [InlineData("Montör · Nordprov AB / 2020 – 2023 / Olika befattningar, Exempel AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    // The employer with its department or a part of the town, and no comma.
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB försäljning / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB Säljavdelningen / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Arkitektkontoret Exempel AB / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun Socialförvaltningen / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels kommun Hemtjänst / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempels stad Kista / Distriktschef · Region Dalarna / 2017 – 2020 / Säljare · Region Dalarna / 2015 – 2017")]
     // A line below a dotted job that is dated or named as a job of its own.
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov 201601–201912")]
     [InlineData("Montör · Exempel AB / 2020 – 2023 / Skötte driften. / Receptionist, Nordprov 20160101–20191231")]
@@ -448,6 +455,17 @@ public class DottedHeaderTests
     [InlineData("Konsultuppdrag via Exempel Konsult AB")]
     [InlineData("Konsultuppdrag via Exempels kommun")]
     [InlineData("Konsultuppdrag via Exempel Konsult AB:")]
+    // An employer with its department, and one whose name begins as a department does.
+    [InlineData("Exempel AB norra Säljavdelningen")]
+    [InlineData("Exempel AB norra Säljavdelningen / 2015 – 2023")]
+    [InlineData("Exempel AB Säljavdelningen (2015–2023)")]
+    [InlineData("Arkitektkontoret Exempel AB (2015–2023)")]
+    [InlineData("Exempel AB Säljavdelningen")]
+    [InlineData("Exempel AB Säljavdelningen / 2015 – 2023")]
+    [InlineData("Exempels kommun Socialförvaltningen")]
+    [InlineData("Exempels kommun Socialförvaltningen / 2015 – 2023")]
+    [InlineData("Arkitektkontoret Exempel AB")]
+    [InlineData("Arkitektkontoret Exempel AB / 2015 – 2023")]
     public void Segment_JobsBelowAnEmployersOwnBlock_AreReadWithoutTheDot(string employer)
     {
         foreach (var below in new[]
@@ -488,6 +506,8 @@ public class DottedHeaderTests
 
     // Nor does a sentence or a customer in the job's own text.
     [Theory]
+    [InlineData("Samarbete med kommun och region")]
+    [InlineData("Exempel AB driver butiker")]
     [InlineData("Skötte driften åt Nordprov AB")]
     [InlineData("Exempel AB är en detaljhandelskedja med 40 butiker.")]
     [InlineData("Installerade elcentraler, belysning och larm i Kista")]
@@ -541,7 +561,8 @@ public class DottedHeaderTests
     // Accepted and known: what stands above says too little to stop the job below it. The first is as easily a
     // role the vocabulary lacks ("Lärare · Exempels kommun"), the next two a role and an employer it lacks. A
     // heading in a job's own block is that job's text, and one no list knows does not stop a company. A name with a
-    // word in lower case and a preposition in it has the form of a sentence that names a customer.
+    // word in lower case and a preposition in it has the form of a sentence that names a customer, and so has a
+    // name with such words behind it on a line inside a job's block.
     [Theory]
     [InlineData("Olika befattningar · Exempel AB / 2015 – 2023", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Lärare · Exempels kommun / 2015 – 2018", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
@@ -550,6 +571,9 @@ public class DottedHeaderTests
     [InlineData("Montör, Nordprov AB / 2018 – 2023 / Skötte driften. / Utbildning och kurser", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
     [InlineData("Montör, Nordprov AB / 2018 – 2023 // Utbildning och kurser / Undersköterska, Exempel Vård AB / 2009 – 2011", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
     [InlineData("Konsultuppdrag och tjänster via Exempel AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
+    [InlineData("Montör, Nordprov AB / 2018 – 2023 / Utbildning och kurser / • Truckkort", "Civilingenjör · Exempels tekniska högskola / 2012 – 2017", "Civilingenjör | Exempels tekniska högskola | 2012 – 2017 | -")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB med kontor i Kista / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
+    [InlineData("Montör · Nordprov AB / 2020 – 2023 / Exempel AB norra distriktet / Distriktschef · Region Dalarna / 2017 – 2020", "Säljare · Region Dalarna / 2015 – 2017", "Säljare | Region Dalarna | 2015 – 2017 | -")]
     [InlineData("Exempel frisör i Kista AB", "Testledare · Nordprov AB / 2019 – 2023", "Testledare | Nordprov AB | 2019 – 2023 | -")]
     [InlineData("Utbildning och kurser", "Systemutvecklare · Exempel Utbildning AB / 2015 – 2017", "Systemutvecklare | Exempel Utbildning AB | 2015 – 2017 | -")]
     [InlineData("Utvalda uppdrag", "Testledare · Nordprov AB / 2021 – 2022", "Testledare | Nordprov AB | 2021 – 2022 | -")]

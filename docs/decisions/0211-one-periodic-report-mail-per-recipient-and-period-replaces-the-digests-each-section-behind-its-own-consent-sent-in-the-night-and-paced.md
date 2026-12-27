@@ -244,3 +244,5 @@ An ad can stand in two reports when the row that told when the last report was s
 Rejected: **letting the switch of the Toppmatch mail decide** whether Top is listed. It would mail a list to accounts whose consent names only the
 mail sent right away, and take the list from whoever turns those mails off. Rejected too: **one lock for both jobs**, since the report's run would then
 hold back a mail that is promised within fifteen minutes.
+
+**Two policy texts share version 2026-12-27.** #2599 changed the privacy policy earlier the same day. Klas decided to release this PR the same day: "släpp idag" (2026-12-27). `security-auditor` graded it Minor (GDPR Art. 5(2)): every visitor is shown the text in force and the consents carry their own stamps, so no data subject's right is affected. The texts are told apart by `TermsAcceptance.AcceptedAt` against the time this release went live, as in ADR 0164 D8; a stamp from while the release was going out counts as the earlier text. The times are kept in the processing register. A third policy text on the same day is not covered.

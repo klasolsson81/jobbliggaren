@@ -385,7 +385,7 @@ function notificationSettingOutcome(
     case "conflict":
       // The page is out of date: read again, it shows the switch that is off, which "try again" alone never would.
       for (const path of revalidate) revalidatePath(path);
-      return { success: false, error: ts(`${copy}.errors.saveFailed`) };
+      return { success: false, error: ts(`${copy}.errors.saveFailed`), conflict: true };
     default:
       return { success: false, error: ts(`${copy}.errors.saveFailed`) };
   }

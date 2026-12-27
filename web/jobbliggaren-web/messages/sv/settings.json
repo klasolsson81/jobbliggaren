@@ -10,7 +10,9 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>."
+    "matchOffWhere": "Du stänger av bevakningen av nya annonser under <matchning>Matchning</matchning>.",
+    "notSavedReportOff": "Ändringen sparades inte. Rapporten är av.",
+    "notSavedMailOff": "Ändringen sparades inte. E-postnotiser är av."
   },
   "notificationMailConsent": {
     "toggleLabel": "Få e-postnotiser",

@@ -560,22 +560,53 @@ describe.each([
     expect(toggle(name)).toHaveAttribute("aria-checked", "false");
   });
 
-  // Another tab turned it off: the yes is refused, and the page read again shows the switch that is off.
-  it("a yes refused because it is off elsewhere leaves only that switch, off", async () => {
+  // Another tab turned it off: the yes is refused, and the page read again shows the switch that is off. The control the
+  // user stood on is gone with its message, so that switch takes both.
+  it.each([
+    [FOLLOW, followConsentMock],
+    [CRITERION, criterionConsentMock],
+  ])("a yes to %s refused because it is off elsewhere moves focus to it, and it says why", async (name, consentMock) => {
     const yes = held();
-    followConsentMock.mockReturnValue(yes.promise);
+    consentMock.mockReturnValue(yes.promise);
+    const user = userEvent.setup();
+    const { reread } = renderSection(withAbove(true));
+
+    toggle(name).focus();
+    await user.keyboard(" ");
+    const status = within(unitOf(toggle(above))).getByRole("status");
+    expect(status).toBeEmptyDOMElement();
+    // In a browser the page read again is rendered after the write has settled.
+    await act(async () => yes.settle({ success: false, error: "nej", conflict: true }));
+    reread(withAbove(false));
+
+    expect(toggle(above)).toHaveAttribute("aria-checked", "false");
+    expect(maybeToggle(name)).not.toBeInTheDocument();
+    expect(toggle(above)).toHaveFocus();
+    // The same region, so it was there to announce the change of its text.
+    expect(within(unitOf(toggle(above))).getByRole("status")).toBe(status);
+    expect(status).toHaveTextContent(
+      above === MAIL ? "Ändringen sparades inte. E-postnotiser är av." : "Ändringen sparades inte. Rapporten är av.",
+    );
+    expect(screen.queryByText("nej")).not.toBeInTheDocument();
+
+    await user.keyboard(" ");
+    reread(withAbove(true));
+    expect(screen.queryByText(/sparades inte/)).not.toBeInTheDocument();
+  });
+
+  // The server also answers so when a write lost to others at the same time. The switch still stands, so it says it.
+  it("a yes refused with the switches still on is told at its own switch, and never later at the one above", async () => {
+    followConsentMock.mockResolvedValue({ success: false, error: "nej", conflict: true });
     const user = userEvent.setup();
     const { reread } = renderSection(withAbove(true));
 
     await user.click(toggle(FOLLOW));
-    await act(async () => {
-      yes.settle({ success: false, error: "nej" });
-      reread(withAbove(false));
-    });
+    expect(await within(unitOf(toggle(FOLLOW))).findByRole("alert")).toHaveTextContent("nej");
+    expect(toggle(FOLLOW)).toHaveFocus();
 
-    expect(toggle(above)).toHaveAttribute("aria-checked", "false");
-    expect(maybeToggle(FOLLOW)).not.toBeInTheDocument();
-    expect(screen.queryByText("nej")).not.toBeInTheDocument();
+    await user.click(toggle(above));
+    reread(withAbove(false));
+    expect(screen.queryByText(/sparades inte/)).not.toBeInTheDocument();
   });
 
   it("a refusal leaves both as they were", async () => {

@@ -245,6 +245,47 @@ for (const { what, above, file, route, body } of [
   });
 }
 
+// Turned off in another tab while this page still shows it on: the yes is refused, and its switch is gone from the page
+// read again. Focus and the reason are at the switch that is off, and the reason goes with the next change.
+for (const { above, file, off, why } of [
+  { above: REPORT, file: "report", off: "periodicReportMailEnabled", why: "Ändringen sparades inte. Rapporten är av." },
+  { above: MAIL, file: "email", off: "notificationMailConsentEnabled", why: "Ändringen sparades inte. E-postnotiser är av." },
+] as const) {
+  for (const name of [FOLLOW, CRITERION]) {
+    test(`a yes to ${name} by keyboard, refused since ${above} is off elsewhere, moves focus to that switch and says why`, async ({ page }) => {
+      await open(page, { ...ALL_ON, ...NO_WATCH_CONSENTS });
+      const status = emailCard(page).getByRole("status");
+      harness.notificationSettings = { ...harness.notificationSettings, [off]: false };
+
+      // An alert is announced as soon as it is inserted, however soon it goes.
+      await emailCard(page).evaluate((card) => {
+        new MutationObserver(() => {
+          if (card.querySelector('[role="alert"]')) card.setAttribute("data-alerted", "");
+        }).observe(card, { subtree: true, childList: true });
+      });
+
+      await switchNamed(page, name).focus();
+      await page.keyboard.press("Space");
+
+      await expect(status.filter({ hasText: why })).toHaveCount(1);
+      await expect(emailCard(page)).not.toHaveAttribute("data-alerted");
+      await expect(switchNamed(page, name)).toHaveCount(0);
+      await expect(switchNamed(page, above)).toBeFocused();
+      await expect(switchNamed(page, above)).toHaveAttribute("aria-checked", "false");
+      if (name === FOLLOW) {
+        await shot(page, `${file}-refused-yes-1280`);
+        await page.setViewportSize({ width: 375, height: 667 });
+        await shot(page, `${file}-refused-yes-375`);
+      }
+
+      await page.keyboard.press("Space");
+      await expect(page.getByText(/^Sparat \d{2}:\d{2}$/)).toBeVisible();
+      await expect(page.getByText(why)).toHaveCount(0);
+      await expect(switchNamed(page, name)).toHaveAttribute("aria-checked", "false");
+    });
+  }
+}
+
 // Klas, 2026-12-26: off, the report shows none of what it governs; on, its contents and how often it comes.
 test("the report off and on again by keyboard keeps every choice, across a reload", async ({ page }) => {
   await open(page, { ...ALL_ON, ...NO_WATCH_CONSENTS, matchSummaryMailEnabled: false, digestCadence: "Daily" });

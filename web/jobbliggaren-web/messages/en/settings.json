@@ -10,7 +10,9 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>."
+    "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>.",
+    "notSavedReportOff": "The change was not saved. The report is off.",
+    "notSavedMailOff": "The change was not saved. Email notifications are off."
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",

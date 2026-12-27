@@ -176,7 +176,11 @@ describe.each([
   it("says it was not saved and reads the page again", async () => {
     api.mockResolvedValue({ kind: "conflict" });
 
-    expect(await action({ enabled: true })).toEqual({ success: false, error: `${copy}.errors.saveFailed` });
+    expect(await action({ enabled: true })).toEqual({
+      success: false,
+      error: `${copy}.errors.saveFailed`,
+      conflict: true,
+    });
     expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor/notiser"]]);
   });
 });

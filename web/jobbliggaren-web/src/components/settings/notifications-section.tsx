@@ -4,7 +4,7 @@
 // own transition, reverts a refused one, shows each outcome under the control that saved, and moves
 // focus when a change removes the focused control. None of that runs in a Server Component.
 
-import { useId, useRef, useTransition } from "react";
+import { useId, useMemo, useRef, useTransition } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { DigestCadence } from "@/lib/dto/me";
@@ -107,8 +107,6 @@ export function NotificationsSection({
     criterion: useTransition(),
     cadence: useTransition(),
   };
-  const focus = useFocusKeeper(Object.values(saves).some(([saving]) => saving));
-
   // Each unit's ref stands alone: the compiler lint reads any object holding a ref as a ref.
   const mailUnit = useRef<HTMLDivElement>(null);
   const topUnit = useRef<HTMLDivElement>(null);
@@ -119,6 +117,8 @@ export function NotificationsSection({
   const followUnit = useRef<HTMLDivElement>(null);
   const criterionUnit = useRef<HTMLDivElement>(null);
   const cadenceUnit = useRef<HTMLDivElement>(null);
+  const unitsAbove = useMemo(() => [reportUnit, mailUnit], []);
+  const focus = useFocusKeeper(Object.values(saves).some(([saving]) => saving), unitsAbove);
 
   const mail = useControlWrite(
     initialMailConsentEnabled,
@@ -163,6 +163,19 @@ export function NotificationsSection({
     for (const consent of [follow, criterion]) {
       if (!consent.saving && consent.differsFromStored) consent.showStored();
     }
+  }
+
+  // A yes the server refused because e-mail or the report was turned off elsewhere: its switch is gone from the page read
+  // again, so the switch that is off says it. The refusal is remembered until that read is rendered, or until the user
+  // turns one of the two themself.
+  for (const consent of [follow, criterion]) {
+    if (!consent.conflict) continue;
+    const turnedHere = mail.saving || report.saving;
+    if (partsShown && !turnedHere) continue;
+    consent.forgetConflict();
+    if (turnedHere) continue;
+    if (mail.value) report.tell(t("notices.notSavedReportOff"));
+    else mail.tell(t("notices.notSavedMailOff"));
   }
 
   const matchMailsShown = mail.value && matchConsent;

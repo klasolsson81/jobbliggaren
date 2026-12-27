@@ -753,3 +753,6 @@ and are pinned in `legally-bound-copy.test.ts`.
 [ADR 0164](./0164-one-switch-pauses-every-notification-mail-and-one-switch-per-mail-type-pauses-that-mail-pauses-inside-the-consents-never-a-consent-or-a-withdrawal.md), Amendment 2026-12-27. Turning e-mail or the report off withdraws the two consents, so nothing is left to say while their switches are not shown. `.mailOffLine`, `.reportOffLine` and `.withdrawLabel` in
 `settings.followedCompanyNotifications` and `settings.criterionAdMailConsent`, and `settings.notices.withdraw`, are removed, and no text replaces them. The consents' own texts are unchanged. What happens when a switch is turned off is said by the
 privacy policy.
+
+**A refused yes** (409) to row 8 or 22 is told by the switch that is off, where its receipt stands and until its next change, since the page read again no longer shows the row: `settings.notices.notSavedReportOff`, sv "Ändringen sparades inte. Rapporten är av.",
+and `settings.notices.notSavedMailOff`, sv "Ändringen sparades inte. E-postnotiser är av."

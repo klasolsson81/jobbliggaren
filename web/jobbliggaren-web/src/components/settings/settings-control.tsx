@@ -3,13 +3,15 @@
 // "use client": hooks that hold a control's value, its write and the focus it may lose, shared by the cards of
 // /mina-sidor that save one value per control (#1391, #2107, #2402).
 
-import { type FocusEvent, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type RefObject, type TransitionStartFunction, startTransition, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import { Outcome, type WriteOutcome } from "./write-outcome";
 
 /** A switch, or the checked option of a segment: the control a unit's write started from. */
 const UNIT_CONTROL = '[role="switch"], [role="radiogroup"] button[aria-checked="true"]';
+
+const NONE_ABOVE: ReadonlyArray<UnitRef> = [];
 
 /** One control with its receipt or refusal (#1391). */
 export type UnitRef = RefObject<HTMLDivElement | null>;
@@ -22,6 +24,11 @@ export interface ControlWrite<T> {
   /** Whether the page's last read says otherwise, and the way back to what it says. */
   readonly differsFromStored: boolean;
   readonly showStored: () => void;
+  /** Whether the last write was refused because of what is saved now, until `forgetConflict`. */
+  readonly conflict: boolean;
+  readonly forgetConflict: () => void;
+  /** Shows a text where the receipt stands, until this control's next write. */
+  readonly tell: (notice: string) => void;
 }
 
 export function SwitchUnit({
@@ -75,11 +82,13 @@ export function useControlWrite<T>(
     setState({ value: initial, stored: initial });
   }
   const { outcome, clear, land } = useShownOutcome(shown);
+  const [conflict, setConflict] = useState(false);
 
   function change(next: T) {
     const previous = value;
     focus.started(unit);
     clear();
+    setConflict(false);
     setState((current) => ({ ...current, value: next }));
     startSave(async () => {
       const result = await send(next);
@@ -88,8 +97,15 @@ export function useControlWrite<T>(
         return;
       }
       focus.reverted(unit);
-      setState((current) => ({ ...current, value: current.stored === stored ? previous : current.stored }));
-      land({ ok: false, error: result.error });
+      const refuse = () => {
+        setState((current) => ({ ...current, value: current.stored === stored ? previous : current.stored }));
+        land({ ok: false, error: result.error });
+        setConflict(result.conflict === true);
+      };
+      // The page is being read again and may no longer show this control. As a transition the refusal is rendered with
+      // that read, so "try again" is never announced for a control that is about to go.
+      if (result.conflict) startTransition(refuse);
+      else refuse();
     });
   }
 
@@ -100,6 +116,9 @@ export function useControlWrite<T>(
     change,
     differsFromStored: value !== stored,
     showStored: () => setState((current) => ({ ...current, value: current.stored })),
+    conflict,
+    forgetConflict: () => setConflict(false),
+    tell: (notice) => land({ ok: null, notice }),
   };
 }
 
@@ -132,8 +151,11 @@ export interface FocusKeeper {
  * it, or, when that switch cannot take focus yet, to it once the writes settle. Once every write has
  * settled, focus goes back to the control whose write started last (#1391). Either way only when
  * focus sits on <body>, so a user who has moved on keeps their place.
+ *
+ * `above` are the units that govern the others, nearest first. When the unit focus should go to is gone too, as after a
+ * page read again because of a change made elsewhere, focus goes to the first of them that still stands.
  */
-export function useFocusKeeper(pending: boolean): FocusKeeper {
+export function useFocusKeeper(pending: boolean, above: ReadonlyArray<UnitRef> = NONE_ABOVE): FocusKeeper {
   const returnTo = useRef<UnitRef | null>(null);
   const cause = useRef<UnitRef | null>(null);
   const focused = useRef<Element | null>(null);
@@ -144,7 +166,7 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
     focused.current = null;
     const unit = cause.current;
     if (unit === null || !focusIsLost()) return;
-    const control = controlOf(unit);
+    const control = standingControl(unit, above);
     control?.focus();
     if (control !== null && document.activeElement !== control) returnTo.current = unit;
   });
@@ -154,8 +176,8 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
     const unit = returnTo.current;
     returnTo.current = null;
     if (unit === null || !focusIsLost()) return;
-    controlOf(unit)?.focus();
-  }, [pending]);
+    standingControl(unit, above)?.focus();
+  }, [pending, above]);
 
   return {
     onFocus: (event) => {
@@ -169,6 +191,14 @@ export function useFocusKeeper(pending: boolean): FocusKeeper {
       cause.current = unit;
     },
   };
+}
+
+function standingControl(unit: UnitRef, above: ReadonlyArray<UnitRef>): HTMLElement | null {
+  for (const candidate of [unit, ...above]) {
+    const control = controlOf(candidate);
+    if (control !== null) return control;
+  }
+  return null;
 }
 
 function controlOf(unit: UnitRef): HTMLElement | null {

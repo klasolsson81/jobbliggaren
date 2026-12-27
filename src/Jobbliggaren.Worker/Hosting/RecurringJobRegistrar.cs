@@ -24,6 +24,7 @@ namespace Jobbliggaren.Worker.Hosting;
 /// Cron-tider är UTC (Hangfire-default). Schedule (CTO-rond 2026-05-13 punkt 8
 /// + architect-design 2026-05-23 retention):
 ///   */10 *  — sync-platsbanken-stream (10-min cron, overlap-window 15 min)
+///   40 *    — materialise-company-watch-criteria (kriterium -> org.nr med aktiv annons, ADR 0139/0216; EGEN options-sektion)
 ///   2-59/5  — background-matching (per-user matching scan + Toppmatch mail, ADR 0080 Vag 4, ADR 0161)
 ///   02:00   — sync-platsbanken-snapshot (daglig fullbackfill mot stream-drift)
 ///   03:00   — audit-log-retention (atomisk partition-DDL, &lt; 100ms typiskt)
@@ -33,7 +34,6 @@ namespace Jobbliggaren.Worker.Hosting;
 ///   04:30   — purge-stale-raw-payloads (30-min padding efter hard-delete)
 ///   05:00   — backfill-field-encryption (30-min padding efter purge)
 ///   05:05   — ended-ad-match-retention (deletes matches whose ad has ended, ADR 0208)
-///   05:30   — materialise-company-watch-criteria (kriterium -> org.nr, ADR 0139; EGEN options-sektion)
 ///
 /// Three jobs follow Swedish time instead, daylight saving included, because a user reads their result as "tonight"
 /// (#1665, ADR 0211):
@@ -200,8 +200,8 @@ public sealed partial class RecurringJobRegistrar(
             scbOptions.Value.SyncCadenceCron);
 
         // #1681 (ADR 0139) — materialisera kriterium → org.nr ur läsvägen. Config-driven cron
-        // (CompanyWatchMaterialisation:CadenceCron; default dagligen 05:30 UTC — efter
-        // parsed-resume-retention 05:15).
+        // (CompanyWatchMaterialisation:CadenceCron; default varje timme, minut 40, så att 22:40-körningen
+        // ligger före Branschbevakningens nattscan 22:55 svensk tid, ADR 0216).
         //
         // EGEN options-sektion, och det är själva poängen (security-auditor Major 3, 2026-09-06):
         // den närliggande designen — räkna om medlemskapet i slutet av en registersynk — knyter
@@ -220,8 +220,8 @@ public sealed partial class RecurringJobRegistrar(
 
         // #1681 clause (ii) — the reconciling sweep. Its own cron
         // (CompanyWatchMaterialisation:SweepCron, default minutely) and its own job id, because it
-        // answers a DIFFERENT change-reason than the registration above: the register moved (weekly,
-        // external) versus a predicate moved (continuous, the user). Same options section, because
+        // answers a DIFFERENT change-reason than the registration above: the register or the ads moved
+        // (external) versus a predicate moved (continuous, the user). Same options section, because
         // the two cadences constrain one another — SweepBatchSize is derived from SweepCron's
         // interval.
         //

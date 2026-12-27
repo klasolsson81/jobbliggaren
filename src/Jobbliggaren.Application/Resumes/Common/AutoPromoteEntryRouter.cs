@@ -149,10 +149,10 @@ internal static class AutoPromoteEntryRouter
             if (matches.Count == 1)
             {
                 var at = matches[0];
-                // An offset past the section's end cannot arise, because one producer writes both in one
-                // pass; were it to, the entry is appended rather than lost.
-                var position = Math.Min(entry.RoutedEntriesBefore + movedInto[at], existing[at].Entries.Count);
-                existing[at].Entries.Insert(position, entry.Entry);
+                // An offset outside the section cannot arise, because one producer writes both in one
+                // pass; were it to, the entry is put at the nearest end rather than lost.
+                var position = Math.Clamp((long)entry.RoutedEntriesBefore + movedInto[at], 0, existing[at].Entries.Count);
+                existing[at].Entries.Insert((int)position, entry.Entry);
                 movedInto[at]++;
                 continue;
             }

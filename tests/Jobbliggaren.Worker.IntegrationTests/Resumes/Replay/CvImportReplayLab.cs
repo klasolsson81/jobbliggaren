@@ -80,7 +80,12 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
     /// <summary>A CV whose skills section is read and resolves, with the sentinel in its profile.</summary>
     internal static byte[] CvWithSkills { get; } = CvPdfFixtures.HeadingsInPlace(
         [.. CvPdfFixtures.DeveloperThenWarehouseCv.SelectMany(line =>
-            line == "PROFIL" ? new[] { line, $"Projektkod {Sentinel}." } : [line])]);
+            line switch
+            {
+                "PROFIL" => new[] { line, $"Projektkod {Sentinel}." },
+                "Docker" => [line, Sentinel],
+                _ => [line],
+            })]);
 
     /// <summary>The same CV without its skills section: nothing to read there, at import or now.</summary>
     internal static byte[] CvWithoutSkills { get; } = CvPdfFixtures.HeadingsInPlace(
@@ -216,7 +221,6 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
             currentUser,
             clock,
             chain.GetRequiredService<ICvFileReader>(),
-            chain.GetRequiredService<IResumeSegmenter>(),
             deriver,
             new OccupationExperienceDeriver(deriver, clock),
             chain.GetRequiredService<ISkillResolver>(),

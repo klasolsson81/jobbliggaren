@@ -20,7 +20,8 @@ public static class CvImportReplayPolicy
     public const int Floor = 10;
 
     /// <summary>
-    /// The time one file gets. Cooperative: the extractor honours the token, the segmenter takes none.
+    /// The time one file gets. Reading and segmenting it happen in the reader process, which is ended at its own, shorter
+    /// deadline and when this one fires (#2556). What follows honours the token cooperatively.
     /// </summary>
     public static readonly TimeSpan PerFileLimit = TimeSpan.FromSeconds(60);
 

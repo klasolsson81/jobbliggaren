@@ -36,11 +36,19 @@ namespace Jobbliggaren.Application.CompanyWatches.Abstractions;
 /// that is not <see cref="CriterionMaterialisationState.Materialised"/> carries no ids, and the scan must not
 /// read it as "nothing new" — that would advance the watermark over a window nobody read.
 /// </para>
+///
+/// <para>
+/// <b>The read stops where the member set does</b> (ADR 0216). The set holds the companies that had an Active ad
+/// when it was computed, so for an ad ingested after that the read cannot tell "not a match" from "not looked at
+/// yet". The answer therefore says how far it is complete, <see cref="MaterialisedNewAdIds.ReadThrough"/>, and the
+/// scan advances to that instant and no further; a later ad is read once the next recompute has seen it.
+/// </para>
 /// </summary>
 public interface ICompanyWatchCriterionAdScan
 {
     /// <summary>
-    /// The criterion's ACTIVE member-company ads with <c>sinceExclusive &lt; created_at &lt;= untilInclusive</c>,
+    /// The criterion's ACTIVE member-company ads with <c>sinceExclusive &lt; created_at &lt;= ReadThrough</c>, where
+    /// <see cref="MaterialisedNewAdIds.ReadThrough"/> is at most <paramref name="untilInclusive"/>,
     /// ordered by <c>created_at</c>, then id. <paramref name="fingerprint"/> is the predicate the criterion has
     /// NOW; a member set written for another predicate answers
     /// <see cref="CriterionMaterialisationState.NotMaterialised"/>, as does one older than the read age.
@@ -55,27 +63,30 @@ public interface ICompanyWatchCriterionAdScan
 }
 
 /// <summary>
-/// ADR 0175 D2 — the scan window's ad ids, or the reason there are none. <see cref="Ids"/> is non-null exactly
-/// under <see cref="CriterionMaterialisationState.Materialised"/>; an empty list there is an honest "nothing
-/// new". There is no refused arm: the read is bounded by its window, not by a set cap.
+/// ADR 0175 D2 — the scan window's ad ids, or the reason there are none. <see cref="Ids"/> and
+/// <see cref="ReadThrough"/> are non-null exactly under
+/// <see cref="CriterionMaterialisationState.Materialised"/>; an empty list there is an honest "nothing new" up to
+/// <see cref="ReadThrough"/>, which may lie before the window even starts: then nothing was read. There is no
+/// refused arm: the read is bounded by its window, not by a set cap.
 /// </summary>
 public sealed record MaterialisedNewAdIds(
-    CriterionMaterialisationState State, IReadOnlyList<JobAdId>? Ids)
+    CriterionMaterialisationState State, IReadOnlyList<JobAdId>? Ids, DateTimeOffset? ReadThrough)
 {
     public IReadOnlyList<JobAdId>? Ids { get; } =
         (State == CriterionMaterialisationState.Materialised) == (Ids is not null)
+        && (Ids is null) == (ReadThrough is null)
             ? Ids
             : throw new ArgumentException(
-                "En id-mängd finns exakt när materialiseringen är gjord: utan den vore en tom mängd ett "
-                + "påhittat \"inget nytt\" som flyttar vattenmärket.",
+                "En id-mängd, och hur långt den gäller, finns exakt när materialiseringen är gjord: utan "
+                + "den vore en tom mängd ett påhittat \"inget nytt\" som flyttar vattenmärket.",
                 nameof(Ids));
 
-    public static MaterialisedNewAdIds Resolved(IReadOnlyList<JobAdId> ids) =>
-        new(CriterionMaterialisationState.Materialised, ids);
+    public static MaterialisedNewAdIds Resolved(IReadOnlyList<JobAdId> ids, DateTimeOffset readThrough) =>
+        new(CriterionMaterialisationState.Materialised, ids, readThrough);
 
     public static MaterialisedNewAdIds TooBroad { get; } =
-        new(CriterionMaterialisationState.TooBroad, null);
+        new(CriterionMaterialisationState.TooBroad, null, null);
 
     public static MaterialisedNewAdIds NotMaterialised { get; } =
-        new(CriterionMaterialisationState.NotMaterialised, null);
+        new(CriterionMaterialisationState.NotMaterialised, null, null);
 }

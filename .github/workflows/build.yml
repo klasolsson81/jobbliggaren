@@ -1259,6 +1259,19 @@ jobs:
         if: matrix.name == 'caddy' && needs.scope.outputs[matrix.area] == 'true'
         run: bash deploy/caddy/edge-modes.test.sh jobbliggaren-caddy:ci
 
+      # The API and the replay start the CV reader from the published files, and no test does (#2556). Its answer on
+      # invented CVs has to hold their sections, and one with about as much text as a saved CV may hold has to fit in
+      # production's limits. The replay has one processor (deploy/docker-compose.yml).
+      - name: CV reader (${{ matrix.name }})
+        if: (matrix.name == 'api' || matrix.name == 'migrate') && needs.scope.outputs[matrix.area] == 'true'
+        run: bash .github/scripts/cv-reader-in-image.sh jobbliggaren-${{ matrix.name }}:ci ${{ matrix.name == 'migrate' && '--cpus 1' || '' }}
+
+      # The API program loads and runs its start from the Release ReadyToRun image as far as its own check of Redis.
+      # That it serves requests is not proven here (#2651).
+      - name: API start (${{ matrix.name }})
+        if: matrix.name == 'api' && needs.scope.outputs[matrix.area] == 'true'
+        run: bash .github/scripts/api-start-in-image.sh jobbliggaren-api:ci
+
       - name: Trivy ${{ matrix.name }}
         if: needs.scope.outputs[matrix.area] == 'true'
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0

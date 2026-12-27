@@ -716,7 +716,8 @@ services:
   # DOTNET_DbgEnableMiniDump or DOTNET_EnableCrashReport, ever: a dump of this process would hold the
   # master key and several users' documents. The box's core_pattern discards cores today, but that
   # is the host's setting and not this file's. `memswap_limit == mem_limit` for the same reason as
-  # above. `cpus` bounds a file the per-file time limit cannot stop: that limit is cooperative.
+  # above. `cpus` bounds what the per-file time limit cannot stop: reading and segmenting a file end at the
+  # reader's own deadline, and for what follows that limit is cooperative.
   cv-import-replay:
     image: ghcr.io/klasolsson81/jobbliggaren-migrate:applied
     pull_policy: never

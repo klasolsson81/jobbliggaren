@@ -435,3 +435,7 @@ Measured 2026-12-26 on invented CVs, every layout weighted equally, so these are
 - **Leave a drawn list alone when its first item holds two fields with a small second letter** ("Kassa, lager"). Refused: such an item is most often a duty. Nothing in the form tells it from "Kock - egen firma".
 - **Write "• " into the text.** Refused: `RawText` is the user's text, a numbered list would get a mark it does not have, and a heading written as a list item is no longer found. Written before every item it made 220 of 336 layouts with headings in a list worse.
 - **Leave out the blank line above a list, in the reader.** Refused: 274 of 3 360 layouts worse. An education has no description, so the list text under one reached no saved field. It also puts the question of which entry a line belongs to in the extractor.
+
+## Amendment 2026-12-27 (#2556) — the provenance stays in the reader process
+
+Changes D4 on transport. The process that extracts the text now also segments it (ADR 0197, Amendment 2026-12-27), so the provenance is read where it is made and is no part of what that process returns. In the host `CvExtractionResult.Provenance` is `None`. `ExtractionProvenanceStaysAtImportTests` allows two folders, `Application/Resumes/Abstractions` and `Infrastructure/Resumes/Parsing`, and refuses the type that writes the answer.

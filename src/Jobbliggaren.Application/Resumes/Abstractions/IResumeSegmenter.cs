@@ -5,7 +5,8 @@ namespace Jobbliggaren.Application.Resumes.Abstractions;
 /// per-section parse confidence + detected language (F4-8, NO AI/LLM). A pure
 /// string-algorithm port: it takes the raw extracted text and is testable without any
 /// binary PDF/DOCX fixture (CLAUDE.md §2.4 — the split from <see cref="ICvFileReader"/>
-/// exists precisely so the segmentation logic is unit-testable on a plain string).
+/// exists precisely so the segmentation logic is unit-testable on a plain string). Only the reader process calls it,
+/// so that what a text costs is bounded (#2556): a host gets the sections with <see cref="CvFileReading"/>.
 /// </summary>
 public interface IResumeSegmenter
 {

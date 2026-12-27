@@ -1,16 +1,32 @@
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Ardalis.SmartEnum;
 using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
+using Jobbliggaren.Infrastructure.Security;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// How the reader process hands its reading over. Text travels as its own UTF-16 units and numbers as
-/// their own bits, so what comes out is what went in, a lone surrogate included.
+/// their own bits, so what comes out is what went in, a lone surrogate included. The sections travel as the JSON they
+/// are stored as, where a lone surrogate is replaced. The line provenance stays in the reader, where the segmenter has
+/// read it: no one else does.
 /// </summary>
 internal static class PdfReaderAnswer
 {
+    private static readonly JsonSerializerOptions Sections = new(EncryptedFieldRegistry.ContentJsonOptions)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+        Converters = { new JsonStringEnumConverter(namingPolicy: null, allowIntegerValues: false) },
+    };
+
     public static void Write(Stream output, CvFileReading reading)
     {
         using var writer = new BinaryWriter(output, Encoding.UTF8, leaveOpen: true);
@@ -22,15 +38,6 @@ internal static class PdfReaderAnswer
         WriteText(writer, extraction.RevisionText);
         writer.Write(extraction.RereadLength);
         WriteText(writer, extraction.NumbersBesideText);
-        writer.Write(extraction.Provenance.LineCount);
-        for (var line = 0; line < extraction.Provenance.LineCount; line++)
-        {
-            var provenance = extraction.Provenance[line];
-            WriteOptional(writer, provenance.FirstSegmentLength, writer.Write);
-            WriteOptional(writer, provenance.Left, writer.Write);
-            WriteOptional(writer, provenance.SpaceWidth, writer.Write);
-            writer.Write(provenance.IsListItem);
-        }
 
         var layout = reading.Layout;
         writer.Write(extraction.Unread.Pages.Count);
@@ -42,16 +49,24 @@ internal static class PdfReaderAnswer
         WriteOptional(writer, layout.PageCount, writer.Write);
         WriteOptional(writer, layout.MinMarginPoints, writer.Write);
         writer.Write(layout.FontRuns is not null);
-        if (layout.FontRuns is null)
+        if (layout.FontRuns is not null)
+        {
+            writer.Write(layout.FontRuns.Count);
+            foreach (var run in layout.FontRuns)
+            {
+                WriteText(writer, run.FontName);
+                writer.Write(run.PointSize);
+                writer.Write(run.LetterCount);
+            }
+        }
+
+        writer.Write(reading.Segmentation is not null);
+        if (reading.Segmentation is null)
             return;
 
-        writer.Write(layout.FontRuns.Count);
-        foreach (var run in layout.FontRuns)
-        {
-            WriteText(writer, run.FontName);
-            writer.Write(run.PointSize);
-            writer.Write(run.LetterCount);
-        }
+        WriteText(writer, reading.Segmentation.DetectedLanguage.Name);
+        WriteJson(writer, reading.Segmentation.Content);
+        WriteJson(writer, reading.Segmentation.Confidence);
     }
 
     /// <summary>
@@ -71,16 +86,6 @@ internal static class PdfReaderAnswer
             var revisionText = ReadText(reader);
             var rereadLength = reader.ReadInt32();
             var numbersBesideText = ReadText(reader);
-            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 4)];
-            for (var line = 0; line < lines.Length; line++)
-            {
-                lines[line] = new CvLineProvenance(
-                    ReadOptional(reader, reader.ReadInt32),
-                    ReadOptional(reader, reader.ReadDouble),
-                    ReadOptional(reader, reader.ReadDouble),
-                    reader.ReadBoolean());
-            }
-
             var unreadPages = new int[ReadCount(reader, smallestItem: sizeof(int))];
             for (var page = 0; page < unreadPages.Length; page++)
                 unreadPages[page] = reader.ReadInt32();
@@ -98,6 +103,13 @@ internal static class PdfReaderAnswer
                     fontRuns.Add(new CvFontRun(ReadText(reader), reader.ReadInt32(), reader.ReadInt64()));
             }
 
+            if (stream.Position > PdfReaderLimits.ReadingBytes || stream.Length - stream.Position > PdfReaderLimits.SectionsBytes)
+                return null;
+
+            var segmentation = reader.ReadBoolean()
+                ? ReadSegmentation(reader, ResumeLanguage.FromName(ReadText(reader)))
+                : null;
+
             if (stream.Position != stream.Length || !Enum.IsDefined(status) || !Enum.IsDefined(geometry)
                 || unreadPages.Any(page => page < 1) || rereadLength < 0 || rereadLength > revisionText.Length)
                 return null;
@@ -108,13 +120,53 @@ internal static class PdfReaderAnswer
                     RereadLength = rereadLength,
                     NumbersBesideText = numbersBesideText,
                     Unread = new UnreadParts(unreadPages, hasOtherUnreadPart),
-                    Provenance = lines.Length == 0 ? CvTextProvenance.None : CvTextProvenance.For(rawText, lines),
                 },
-                new CvLayoutMetrics(geometry, fileSizeBytes, pageCount, minMargin, fontRuns));
+                new CvLayoutMetrics(geometry, fileSizeBytes, pageCount, minMargin, fontRuns),
+                segmentation);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or FormatException or ArgumentException
+            or JsonException or SmartEnumNotFoundException)
         {
             return null;
+        }
+    }
+
+    private static ResumeSegmentationResult ReadSegmentation(BinaryReader reader, ResumeLanguage language)
+    {
+        var content = ReadJson<ParsedResumeContent>(reader);
+        if (content.Experience.Any(e => e.RoutedEntriesBefore < 0) || content.Education.Any(e => e.RoutedEntriesBefore < 0))
+            throw new InvalidDataException("An entry in the answer stands before the start of its section.");
+
+        return new(content, language, ReadJson<ParseConfidence>(reader));
+    }
+
+    private static void WriteJson<T>(BinaryWriter writer, T value)
+    {
+        var json = JsonSerializer.SerializeToUtf8Bytes(value, Sections);
+        writer.Write(json.Length);
+        writer.Write(json);
+    }
+
+    private static T ReadJson<T>(BinaryReader reader)
+        where T : class
+    {
+        var json = reader.ReadBytes(ReadCount(reader, smallestItem: 1));
+        ThrowIfAListHoldsNull(json);
+        return JsonSerializer.Deserialize<T>(json, Sections)
+            ?? throw new InvalidDataException("A part of the answer is empty.");
+    }
+
+    // The one null the serializer lets through where the type allows none.
+    private static void ThrowIfAListHoldsNull(ReadOnlySpan<byte> json)
+    {
+        var tokens = new Utf8JsonReader(json);
+        var previous = JsonTokenType.None;
+        while (tokens.Read())
+        {
+            if (tokens.TokenType == JsonTokenType.Null && previous != JsonTokenType.PropertyName)
+                throw new InvalidDataException("A list in the answer holds nothing where it should hold something.");
+
+            previous = tokens.TokenType;
         }
     }
 

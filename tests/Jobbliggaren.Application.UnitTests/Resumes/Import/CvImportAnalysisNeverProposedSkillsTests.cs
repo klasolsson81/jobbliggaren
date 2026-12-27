@@ -183,7 +183,7 @@ public class CvImportAnalysisNeverProposedSkillsTests
             .Returns(new ValueTask<OccupationDerivationResult>(new OccupationDerivationResult(string.Empty, [])));
 
         var analysis = new CvImportAnalysis(
-            new InProcessCvFileReader(), CvParsingLexiconFixture.Segmenter(), deriver, Resolver.Value,
+            new InProcessCvFileReader(CvParsingLexiconFixture.Segmenter()), deriver, Resolver.Value,
             NeverProposed.Value, CvParsingLexiconFixture.Port());
 
         return analysis.AnalyzeAsync(Docx(lines), CvFileKind.Docx, CancellationToken.None);

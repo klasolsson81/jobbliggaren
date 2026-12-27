@@ -985,6 +985,16 @@ Additive. It adds one name to the list of the Amendment above and changes no rul
 - **The name of the class.** `OccupationsThatTellAnAffiliation` is now `NeverProposedOccupations`, because health is no affiliation.
 - **The boundary.** The proposal-rule digest has moved, which declares the occupation boundary. The keys are still five. No run is allowed by this section.
 
+## Amendment 2026-12-27 (#2556): the reader process segments the text
+
+Changes D2, D5 and what the Consequences say of the per-file limit. The process that opens the file (#2538) now also segments its text and returns the sections with it, so what a text costs to segment has the same limits of time and memory as what the file costs to read. `CvImportAnalysis` takes `ICvFileReader` where D2 names `ICvTextExtractor` and `IResumeSegmenter`, and no host registers a segmenter.
+
+- **The order.** D2 has the personnummer scan before the segmenter. The segmenter now runs first in clock time, in a process that stores, shows and logs nothing. What holds is the order ADR 0074 Invariant 1 protects: in the host, the scan comes before anything of the reading is used, shown, derived from or stored.
+- **The sections are scanned too.** They reach the host as data of their own, which nothing but the reader ties to the text. When the text scan finds nothing, every string of the content and of the confidence evidence is scanned, and a hit counts as a personnummer found, never as a refusal. When the text scan finds some, its count stands.
+- **An answer is whole or it is none.** A cut, oversized or malformed answer, and one with an empty part, is refused as a file whose reader stopped.
+- **A text over `CvSize` is refused before anything is derived from it**, with the error `ParsedResume.Create` gives.
+- **The replay (D5).** The reader's own deadline ends a file's reading and segmenting, and the per-file limit ends the reader when it fires first. Only what follows is cooperative. A file whose reader reached its deadline is `TimedOut`, and one whose reader stopped, that has too many pages (`TooManyPages`), more text than the reader takes (`TooDemanding`) or a text over `CvSize` is `FailedAnalysis`. The import stores nothing of these five, so they are not processed files.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

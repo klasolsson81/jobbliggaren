@@ -156,7 +156,7 @@ public static class ResumesEndpoints
             await using (var upload = file.OpenReadStream())
                 await upload.ReadExactlyAsync(fileBytes, ct);
 
-            // ── Import (txn 1): extract → personnummer guard → segment → capture the original
+            // ── Import (txn 1): read and segment in the reader process → personnummer guard → capture the original
             // (consented iff the body is flagged AND acknowledged) → persist the PendingReview
             // parse. The response carries the PII-free personnummer finding the FE needs to
             // decide whether to raise the consent dialog.

@@ -30,8 +30,11 @@ public partial class ProfileLinkChangesNothingElseTests
         faults.GroupBy(result => result.Fault)
             .Select(kind => $"{kind.Count()} × {kind.Key}: {string.Join(" ¦ ", kind.Take(3).Select(result => result.Cv.ReplaceLineEndings("⏎")))}")
             .ShouldBeEmpty();
-        results.Count.ShouldBeGreaterThan(299_000);
-        results.Sum(result => result.Links).ShouldBeGreaterThan(133_000); // just under the count, so a layout that stops being read shows
+
+        // Exact, so a layout that stops being read shows.
+        results.Count.ShouldBe(299_250);
+        results.Count(result => result.Links > 0).ShouldBe(86_757);
+        results.Sum(result => result.Links).ShouldBe(133_457);
     }
 
     private static string? Fault(ParsedResumeContent before, ParsedResumeContent after)

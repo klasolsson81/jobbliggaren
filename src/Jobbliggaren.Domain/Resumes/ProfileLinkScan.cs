@@ -7,8 +7,8 @@ namespace Jobbliggaren.Domain.Resumes;
 /// The one check for a personnummer in a profile link (#2356, ADR 0215). The import's reader and the
 /// guard on every write both ask here, so neither can let through what the other refuses.
 ///
-/// <para>It is wide on purpose. An address can hide a mark behind an escape, or an escape of an escape.
-/// Refusing a link that held no personnummer costs little: the import treats it as text.</para>
+/// <para>It is wide on purpose. Refusing a link that held no personnummer costs little: the import treats
+/// it as text.</para>
 /// </summary>
 public static class ProfileLinkScan
 {
@@ -54,8 +54,7 @@ public static class ProfileLinkScan
         return [];
     }
 
-    // Digit groups with anything but a letter between them are read together, every run of whole groups
-    // that holds as many digits as a personnummer.
+    // Only runs of whole digit groups are tried.
     private static PersonnummerKind? KindIn(string text)
     {
         var groups = new List<string>();

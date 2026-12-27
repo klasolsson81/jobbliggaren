@@ -189,6 +189,55 @@ public class DocxListSegmentationTests
             ("Säljare", "Prov AB", "2015 - 2018", null),
         ]);
 
+    // Sentences alone are the job's text without the rule, and the list below them is still the job's (ADR 0192 D19 rule 1).
+    [Theory]
+    [InlineData("*Skötte kassan|*Packade varor", "Säljare, Provhuset", "Provhuset")]
+    [InlineData("*Kassa|*Lager", null, null)]
+    [InlineData("*Skötte kassan|*Packade varor", "Säljare, Prov AB", "Prov AB")]
+    public void ExtractAndSegment_AListBelowAListOfSentences_IsTheTextOfTheJobAbove(string list, string? header, string? employer)
+    {
+        const string sentences = "*Testade betalflöden.|*Byggde testmiljö.|Arbetade nära kunden.";
+        var text = $"{sentences}|{list}".Replace("*", "", StringComparison.Ordinal).Replace('|', '\n');
+
+        Jobs($"Testledare, Exempel AB|2020 - 2023||{sentences}||{list}" + (header is null ? "" : $"|{header}|2015 - 2018")).ShouldBe(
+            [("Testledare", "Exempel AB", "2020 - 2023", text), .. header is null ? [] : new (string?, string?, string?, string?)[] { ("Säljare", employer, "2015 - 2018", null) }]);
+    }
+
+    // The CV would be held back: a name of the job above is longer than one that can be saved.
+    [Fact]
+    public void ExtractAndSegment_AListWithALineUnderAJobThatCannotBeSaved_StaysAJob()
+    {
+        const string sentence = "Under min tid på företaget arbetade jag med test av betalflöden åt flera kunder, med ansvar för planering, genomförande och uppföljning av testerna, och jag samarbetade varje vecka med utvecklare, kravställare och förvaltning i tre olika team.";
+
+        Jobs($"2020 - 2023|Exempel AB - {sentence}||*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden").ShouldBe(
+        [
+            (sentence, "Exempel AB", "2020 - 2023", null),
+            ("Testade betalflöden", "Byggde testmiljö", null, "Arbetade nära kunden"),
+        ]);
+    }
+
+    // The first item is a job on one line by its form.
+    [Theory]
+    [InlineData("Blandade uppdrag - egen firma", "Blandade uppdrag", "egen firma")]
+    [InlineData("Blandade uppdrag, egen firma", "Blandade uppdrag", "egen firma")]
+    [InlineData("Blandade uppdrag hos familjer", "Blandade uppdrag", "familjer")]
+    [InlineData("Testade kort, swish och kontanter", "Testade kort", "swish och kontanter")]
+    public void ExtractAndSegment_AListWithALineWhoseFirstItemHoldsTwoFields_StaysAJob(string item, string title, string employer) =>
+        Jobs($"Testledare, Exempel AB|2020 - 2023||*{item}|*Lagade mat|Heltid").ShouldBe(
+            [("Testledare", "Exempel AB", "2020 - 2023", null), (title, employer, null, "Lagade mat\nHeltid")]);
+
+    // ADR 0193 can read a section with a middle dot twice, and one in a detail is enough for the rule not to be asked.
+    [Fact]
+    public void ExtractAndSegment_AListWithALineThatHoldsAMiddleDot_IsLeftAsItWas() =>
+        Jobs("Testledare, Exempel AB|2020 - 2023||*Testade betalflöden|*Byggde testmiljö|Verktyg: Excel · SAP").ShouldBe(
+            [("Testledare", "Exempel AB", "2020 - 2023", null), ("Testade betalflöden", "Byggde testmiljö", null, "Verktyg: Excel · SAP")]);
+
+    // The CV's own name is Anna Andersson. Without it the employer would open the entry, and the role above it be left out.
+    [Fact]
+    public void ExtractAndSegment_AListWithALineUnderAnEmployerWithTheCvsOwnName_IsThatJobsText() =>
+        Jobs("Konsultuppdrag:|Anna Andersson AB, Göteborg|2020 - 2023||*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden").ShouldBe(
+            [("Konsultuppdrag:", "Anna Andersson AB, Göteborg", "2020 - 2023", "Testade betalflöden\nByggde testmiljö\nArbetade nära kunden")]);
+
     // A list over a line is left between two readings of a job, so the list below it is asked as on its own.
     [Fact]
     public void ExtractAndSegment_AnUndatedJobAsItemsBelowAListWithALine_StaysAJob() =>
@@ -1010,6 +1059,9 @@ public class DocxListSegmentationTests
     [InlineData("worse", "a role that ends as a verb does, over a task", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Fairtrade ambassadör|Arbetade i butik",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Fairtrade ambassadör | Arbetade i butik | - | -]",
         "[Testledare | Exempel AB | 2020 - 2023 | Fairtrade ambassadör / Arbetade i butik]")]
+    [InlineData("worse", "the same with its employer as the third item", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Blandade uppdrag|*Sålde kläder|*Prov AB|Heltid",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Blandade uppdrag | Sålde kläder | - | Prov AB / Heltid]",
+        "[Testledare | Exempel AB | 2020 - 2023 | Blandade uppdrag / Sålde kläder / Prov AB / Heltid]")]
     public void ExtractAndSegment_AListWhoseFormDoesNotShowWhatItIs_ReadsAsPinned(
         string than, string shape, string heading, string body, string withoutTheList, string expected)
     {

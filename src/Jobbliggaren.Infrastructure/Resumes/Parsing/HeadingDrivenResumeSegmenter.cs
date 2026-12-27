@@ -533,7 +533,10 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         foreach (var group in split.Lead)
             Route(group);
 
-        foreach (var entry in split.Entries)
+        var lastPeriodFirst = kind == ParsedSectionKind.Education
+            ? split.Entries.ToList().FindLastIndex(entry => EducationRuns.OpensWithAPeriod(entry.Source, vocabulary))
+            : -1;
+        foreach (var (i, entry) in split.Entries.Index())
         {
             if (kind != ParsedSectionKind.Education)
             {
@@ -548,7 +551,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (entry.Above.Count > 0)
                 Route(entry.Above);
 
-            var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
+            var aPeriodOpensARunBelow = i < lastPeriodFirst || entry.Below.Any(run => EducationRuns.OpensWithAPeriod(run, vocabulary));
+            var reading = EducationRuns.Read(entry.Source, entry.Below, aPeriodOpensARunBelow, vocabulary);
             Add(ToEntry(reading.Own, [], reading.Below));
             foreach (var group in reading.Detached)
                 Route(Texts(group));
@@ -846,9 +850,14 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return (WithoutListMark(title), WithoutListMark(organization));
     }
 
-    /// <summary>The two names the field reader finds in these lines, read as one entry (#2465).</summary>
-    internal static (string? Title, string? Organization) EntryNames(
-        IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary) => EntryFields(ToEntry(lines), vocabulary);
+    /// <summary>The employer or school of the entry these lines give, or null when that entry has not both its names or
+    /// cannot be saved (#2465).</summary>
+    internal static string? EmployerOfASavedEntry(
+        IReadOnlyList<CvLine> lines, ParsedSectionKind kind, EntryVocabulary vocabulary)
+    {
+        var fields = ReadFields(ToEntry(lines), vocabulary);
+        return Builds(fields, kind) ? fields.Organization : null;
+    }
 
     private static string? WithoutListMark(string? field) =>
         field is null ? null : NullIfEmpty(CvLineShapes.WithoutLeadMarker(field));

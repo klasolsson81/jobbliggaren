@@ -365,9 +365,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter
 
     private static bool IsBlank(CvLine line) => string.IsNullOrWhiteSpace(line.Text);
 
-    private static bool Builds(OccurrenceEntry entry, ParsedSectionKind kind)
+    private static bool Builds(OccurrenceEntry entry, ParsedSectionKind kind) => Builds(entry.Fields, kind);
+
+    private static bool Builds(EntryReading fields, ParsedSectionKind kind)
     {
-        var (title, organization, period) = entry.Fields;
+        var (title, organization, period) = fields;
         return title is not null && organization is not null
             && (kind == ParsedSectionKind.Education
                 ? ResumeEntryBuildability.Validate(new Education(organization, title, null, null, period))

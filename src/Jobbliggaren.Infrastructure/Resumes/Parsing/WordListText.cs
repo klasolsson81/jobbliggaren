@@ -28,7 +28,7 @@ internal static partial class WordListText
 
         var result = new List<List<CvLine>>(runs.Count);
         var entryTakesText = false;
-        var entryNamesBoth = false;
+        var entryIsAJob = false;
         var headerAbove = false;
         var periodFirst = false;
         foreach (var run in runs)
@@ -39,17 +39,18 @@ internal static partial class WordListText
                 continue;
             }
 
-            // A list set apart below this one can be the next entry, as it can below an undated one.
-            if (entryTakesText && entryNamesBoth && IsATaskListOverALine(run, kind, vocabulary))
-            {
-                result.Add([.. run.Select(AsText)]);
-                entryTakesText = false;
-                continue;
-            }
-
+            // Sentences alone are the entry's already, and say nothing about the list after them.
             if (EntryBoundaries.IsProseRun(run))
             {
                 result.Add(run);
+                continue;
+            }
+
+            // A list set apart below this one can be the next entry, as it can below an undated one.
+            if (entryTakesText && entryIsAJob && IsATaskListOverALine(run, kind, vocabulary))
+            {
+                result.Add([.. run.Select(AsText)]);
+                entryTakesText = false;
                 continue;
             }
 
@@ -66,8 +67,8 @@ internal static partial class WordListText
             }
 
             entryTakesText = TakesText(run);
-            entryNamesBoth = entryTakesText && !IsReadTwice(run)
-                && NamesARoleAndItsEmployer(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
+            entryIsAJob = !CanBeReadTwice(run)
+                && IsAJobThatIsSaved(run.GetRange(opening, run.Count - opening), kind, excludedName, vocabulary);
             headerAbove = entryTakesText || run.Exists(line => !line.IsListItem);
         }
 
@@ -87,13 +88,15 @@ internal static partial class WordListText
     // A job's tasks with a line among or below them that is no item, whatever it says. An undated job as items can stand
     // over any line, so the first item and the line below it must both open as a task does: a role or an employer that
     // happens to look so has the other one below it, and that is a name. A line above the items can be an undated job's
-    // header whatever mark ends it, "Kock - egen firma.", so the run opens with an item.
+    // header whatever mark ends it, "Kock - egen firma.", so the run opens with an item. That item can be such a header
+    // too, "Blandade uppdrag - egen firma", so it is one field.
     private static bool IsATaskListOverALine(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
         kind != ParsedSectionKind.Education
         && run is [{ IsListItem: true } first, var second, ..]
         && UndatedItems(run, vocabulary) is not null
         && OpensAsATask(first, vocabulary)
         && OpensAsATask(second, vocabulary)
+        && !SplitsIntoFields(first)
         && !NamesAnOrganisation(first, vocabulary)
         && run.TrueForAll(line => line.IsListItem || !(CanHeadAnEntry(line, vocabulary) || NamesAnOrganisation(line, vocabulary)))
         && !HoldsARoleOverItsEmployer(run);
@@ -303,19 +306,20 @@ internal static partial class WordListText
         run.Exists(line => EntryBoundaries.IsDated(line.Text))
         && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
 
-    // A section with a middle dot is read a second time with a dash for it (#2574), and the second reading is kept only
-    // when nothing else has moved. A rule that asks for the two names answers differently then, so it is not asked while the
-    // section is read twice. A CV whose dotted names cannot be read so is read a third time as it stands, and there it is.
-    private static bool IsReadTwice(List<CvLine> run) => run[0].Row >= 0;
+    // A section that holds a middle dot anywhere can be read a second time with a dash for it (#2574), and the second reading
+    // is kept only when nothing else has moved. A rule that asks for the two names could answer differently then, so it is
+    // not asked in such a section, read twice or not. A CV whose dotted names cannot be read so is read once more as it
+    // stands, and there it is asked.
+    private static bool CanBeReadTwice(List<CvLine> run) => run[0].Row >= 0;
 
-    // The entry the run gives has both names, and a line above that entry is none of them: "Konsultuppdrag:" over "Exempel AB,
-    // Göteborg". "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
-    // is no employer. Without an employer the job cannot be saved, and the list can be all that is.
-    private static bool NamesARoleAndItsEmployer(
+    // The entry the run gives has both names and can be saved, and a line above that entry is none of them: "Konsultuppdrag:"
+    // over "Exempel AB, Göteborg". "Frilansfotograf" over "2018 - 2023" has one, and "Göteborg" or "heltid" after a comma
+    // is no employer. A job that cannot be saved leaves the list, which can be all that is.
+    private static bool IsAJobThatIsSaved(
         List<CvLine> run, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
         var above = HeadingDrivenResumeSegmenter.LinesAboveTheEntry(run, kind, excludedName, vocabulary);
-        return HeadingDrivenResumeSegmenter.EntryNames(run.GetRange(above, run.Count - above), vocabulary) is ({ Length: > 0 }, { Length: > 0 } employer)
+        return HeadingDrivenResumeSegmenter.EmployerOfASavedEntry(run.GetRange(above, run.Count - above), kind, vocabulary) is { } employer
             && !char.IsLower(employer[0])
             && !vocabulary.IsPlace(employer);
     }

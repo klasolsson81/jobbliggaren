@@ -23,16 +23,17 @@ internal static partial class EducationRuns
 
     /// <summary>
     /// Reads one education's lines and the runs below it. What follows the first line or run that is not
-    /// the education's may belong to that one instead, so it is detached with it.
+    /// the education's may belong to that one instead, so it is detached with it. A run further down that opens with a
+    /// period (<paramref name="aPeriodOpensARunBelow"/>) shows that the periods can stand above.
     /// </summary>
     internal static Reading Read(
-        IReadOnlyList<CvLine> lines, IReadOnlyList<IReadOnlyList<CvLine>> below, EntryVocabulary vocabulary)
+        IReadOnlyList<CvLine> lines, IReadOnlyList<IReadOnlyList<CvLine>> below, bool aPeriodOpensARunBelow, EntryVocabulary vocabulary)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(below);
 
         // The lines below a period that is a list item may be the next education's, so they are detached.
-        if (PeriodItem(lines, vocabulary) is { } item)
+        if (!aPeriodOpensARunBelow && PeriodItem(lines, vocabulary) is { } item)
         {
             var period = lines[item] with { Text = CvLineShapes.WithoutLeadMarker(lines[item].Text) };
             var rest = lines.Skip(item + 1).ToList();
@@ -51,6 +52,11 @@ internal static partial class EducationRuns
         return new Reading(lines, [.. below.Take(attached)], [.. below.Skip(attached)]);
     }
 
+    /// <summary>The run's first line holds a year and is no degree with its school. "HT09 - VT12" splits as two names do.</summary>
+    internal static bool OpensWithAPeriod(IReadOnlyList<CvLine> run, EntryVocabulary vocabulary) =>
+        run.Count > 0 && HoldsAYear(run[0].Text)
+        && (!NamesADegreeAndItsSchool(run[0], vocabulary) || HoldsAYear(run[0].Text.Split(" - ")[0].Split(',')[0]));
+
     /// <summary>
     /// The educations of a run written as a list, one dated item each ("• Degree, School, 2015 – 2018") or one
     /// item over its period, or null when the run is not such a list. <see cref="EntryBoundaries.Split"/> takes no
@@ -63,9 +69,10 @@ internal static partial class EducationRuns
         ArgumentNullException.ThrowIfNull(run);
 
         var starts = new List<int>();
+        var periodsCanStandAbove = PeriodsCanStandAbove(run, vocabulary);
         for (var i = 0; i < run.Count; i++)
         {
-            if (IsListedHeader(run, i, excludedName, vocabulary) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
+            if (IsListedHeader(run, i, periodsCanStandAbove, excludedName, vocabulary) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
                 starts.Add(i);
         }
 
@@ -202,14 +209,15 @@ internal static partial class EducationRuns
     private static bool CouldBeHeaderLine(CvLine line) =>
         !line.InLabelScope && !EntryBoundaries.IsProseLine(line.Text);
 
-    private static bool IsListedHeader(IReadOnlyList<CvLine> run, int i, string? excludedName, EntryVocabulary vocabulary)
+    private static bool IsListedHeader(
+        IReadOnlyList<CvLine> run, int i, bool periodsCanStandAbove, string? excludedName, EntryVocabulary vocabulary)
     {
         var line = run[i];
         if (line.InLabelScope || !CvLineShapes.IsMarkerLed(line.Text))
             return false;
 
         var header = CvLineShapes.WithoutLeadMarker(line.Text);
-        var period = i + 1 < run.Count && IsWholePeriod(run[i + 1]) && !HoldsAYear(header) && NamesADegreeAndItsSchool(line, vocabulary)
+        var period = !periodsCanStandAbove && i + 1 < run.Count && IsWholePeriod(run[i + 1]) && !HoldsAYear(header) && NamesADegreeAndItsSchool(line, vocabulary)
             ? " " + CvLineShapes.WithoutLeadMarker(run[i + 1].Text)
             : "";
         return EntryBoundaries.IsDatedHeader(line with { Text = header + period }, excludedName);
@@ -227,25 +235,48 @@ internal static partial class EducationRuns
         return header + 1 < texts.Length
             && CvLineShapes.IsMarkerLed(texts[header + 1])
             && IsWholePeriod(lines[header + 1])
+            && !PeriodsCanStandAbove(lines, vocabulary)
             && !texts.Take(header + 1).Any(HoldsAYear)
             && (header > 0 ? ReadsAsEducation(lines[header]) : NamesADegreeAndItsSchool(lines[header], vocabulary))
                 ? header + 1
                 : null;
     }
 
+    // Read from the top, a list where each period stands above its education and the first has none has the lines of a list
+    // where each stands below and the last has none: "Provgymnasiet, Kista" / "2012 - 2015" / "Naturvetenskap" /
+    // "2009 - 2012" / "Samhällskunskap". So no period is taken from below where two lines hold a year, or an undated
+    // education stands below the one that does, unless the last line is a period or an education with its own.
+    private static bool PeriodsCanStandAbove(IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
+    {
+        var last = CvLineShapes.WithoutLeadMarker(lines[^1].Text).Trim();
+        if (DatePatterns.IsDateOnlyLine(last) || (WordListText.HoldsAPeriod(last) && NamesADegreeAndItsSchool(lines[^1], vocabulary)))
+            return false;
+
+        return lines.Count(line => HoldsAYear(line.Text)) > 1
+            || lines.SkipWhile(line => !HoldsAYear(line.Text)).Skip(1).Any(ReadsAsEducation);
+    }
+
     // Two fields, the second with a capital letter. No field is asked to be a degree or a school a vocabulary knows. What is
-    // refused is a first field that is known as a school or an organisation, a second that is a known town, and a second that
-    // lists things: "Kurser i Excel, Word och PowerPoint".
+    // refused is a first field that is known as a school or an organisation, and a second that is a known town, a known
+    // organisation that is no school ("LIA, Exempel AB"), or lists things: "Kurser i Excel, Word och PowerPoint".
     private static bool NamesADegreeAndItsSchool(CvLine line, EntryVocabulary vocabulary) =>
         ReadsAsEducation(line)
         && CvLineShapes.TryReadEntryFields(CvLineShapes.WithoutLeadMarker(line.Text), out var first, out var second, out _)
         && !vocabulary.IsSchool(first)
         && !vocabulary.IsOrganisation(first)
         && !vocabulary.IsPlace(second)
-        && (!JoiningWord().IsMatch(second) || vocabulary.IsSchool(second));
+        && second.Split(',')[0] is var name
+        && (vocabulary.IsSchool(name) || !(vocabulary.IsOrganisation(name) || ListsThings(second, vocabulary)));
 
-    [GeneratedRegex(@" (?:och|samt|&) ", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // "Word och PowerPoint", "Word/PowerPoint" and "Word, PowerPoint". "Exempelskolan, Göteborg" is a school and its town.
+    private static bool ListsThings(string field, EntryVocabulary vocabulary) =>
+        JoiningWord().IsMatch(field) || (NameAfterAComma().IsMatch(field) && !vocabulary.IsCommaPlaceLine(field));
+
+    [GeneratedRegex(@" (?:och|samt|and|&) |/", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex JoiningWord();
+
+    [GeneratedRegex(@", ?\p{Lu}", RegexOptions.CultureInvariant)]
+    private static partial Regex NameAfterAComma();
 
     // "(2015)", "2015/2018", "HT12 - VT15" and "15-18" too, which end no line as a date does.
     private static bool HoldsAYear(string text) =>

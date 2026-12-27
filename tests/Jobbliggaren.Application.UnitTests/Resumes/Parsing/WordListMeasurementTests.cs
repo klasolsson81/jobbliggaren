@@ -182,6 +182,48 @@ public partial class WordListMeasurementTests
         ]);
 
     [Fact]
+    public void Segment_ListsBelowAListOfSentences_ReadAsCounted() =>
+        Measure(ListsBelowSentences()).ShouldBe(
+        [
+            "Jobs: 2400",
+            "better: 1728",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    // The mark is in the text here, so there is no reading without it to compare with. ADR 0194 holds main's counts.
+    [Fact]
+    public void Segment_EducationsOverTheirPeriods_ReadAsCounted()
+    {
+        Counted(EducationsOverAPeriodItem()).ShouldBe("432 layouts: 1080 right, 0 wrong, 0 false entries, 8 held back");
+        Counted(ListsOfEducationsOverTheirPeriods()).ShouldBe("1536 layouts: 4540 right, 0 wrong, 0 false entries, 0 held back");
+        Counted(DatedEducationsAroundAnItemOverItsPeriod(EducationItems())).ShouldBe("336 layouts: 2036 right, 22 wrong, 0 false entries, 0 held back");
+        Counted(DatedEducationsAroundAnItemOverItsPeriod(ItemsThatFormRefuses())).ShouldBe("264 layouts: 1056 right, 0 wrong, 88 false entries, 8 held back");
+        Counted(DatedEducationsAroundAnItemOverItsPeriod(ItemsThatReadAsAnEducation())).ShouldBe("96 layouts: 480 right, 0 wrong, 64 false entries, 0 held back");
+        Counted(PeriodsAboveTheirEducations().DistinctBy(layout => layout.Body)).ShouldBe("616 layouts: 1232 right, 28 wrong, 0 false entries, 0 held back");
+    }
+
+    // Degrees, schools and periods.
+    private string Counted(IEnumerable<Layout> layouts)
+    {
+        var results = layouts.Select(layout => (Layout: layout, Reading: Read(layout, withTheList: false))).ToList();
+        var fields = results
+            .SelectMany(result => result.Layout.Entries.Select(written => (Written: written, Read:
+                result.Reading.Entries.FirstOrDefault(read => read.Role == written.Role) ?? result.Reading.Entries.FirstOrDefault(read => read.Employer == written.Employer))))
+            .SelectMany(pair => new (string? Read, string? Written)[]
+            {
+                (pair.Read?.Role, pair.Written.Role), (pair.Read?.Employer, pair.Written.Employer), (pair.Read?.Period, pair.Written.Period),
+            })
+            .Where(field => field.Read is not null).ToList();
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{results.Count} layouts: {fields.Count(field => field.Read == field.Written)} right, {fields.Count(field => field.Read != field.Written)} wrong, "
+                + $"{results.Sum(result => FalseEntries(result.Layout, result.Reading))} false entries, {results.Count(result => !IsSaved(result.Reading))} held back");
+    }
+
+    [Fact]
     public void Segment_ListsBelowDottedHeaders_ReadAsCounted() =>
         Measure(DottedHeaders()).ShouldBe(
         [

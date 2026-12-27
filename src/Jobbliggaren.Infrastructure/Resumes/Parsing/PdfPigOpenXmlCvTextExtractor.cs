@@ -110,7 +110,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
-                parts.Add(PdfUnreadPages.Measure(page, pageText));
+                parts.Add(PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner));
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)

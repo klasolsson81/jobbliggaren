@@ -44,7 +44,6 @@ import {
   type UploadOutcome,
 } from "@/components/resumes/cv-upload-form";
 import { UploadedFileNotice } from "@/components/resumes/uploaded-file-notice";
-import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 import { OccupationSection } from "./occupation-section";
 import { SkillSection } from "./skill-section";
 import { RegionMunicipalityCascade } from "./region-municipality-cascade";
@@ -361,6 +360,11 @@ export function MatchSetupRailModal({
   // read begun for the CV before it see that its answer is no longer wanted.
   const [cvVersion, setCvVersion] = useState(0);
   const cvVersionRef = useRef(0);
+  // The step the user is on when an upload ends, which is where its notice stands.
+  const stepRef = useRef(step);
+  useEffect(() => {
+    stepRef.current = step;
+  }, [step]);
   // The upload form shown under the plate, for a user who wants another CV than the one found.
   const [replacingCv, setReplacingCv] = useState(false);
   const cvPlateRef = useRef<HTMLParagraphElement | null>(null);
@@ -598,7 +602,7 @@ export function MatchSetupRailModal({
   const nothingRead =
     cv?.proposals?.occupations === "none" && cv.proposals.skills === "none";
 
-  const fileNotStored = cv?.upload !== undefined && hasUnreadParts(cv.upload.outcome.unread);
+  const fileNotStored = cv?.upload !== undefined && !cv.upload.outcome.canStoreOriginal;
 
   function openReplaceCv() {
     setReplacingCv(true);
@@ -625,7 +629,7 @@ export function MatchSetupRailModal({
       fileName: fileName ?? null,
       isSaved: outcome.kind === "promoted",
       proposals: null,
-      upload: { outcome, step },
+      upload: { outcome, step: stepRef.current },
     });
     setReplacingCv(false);
     // The form that held focus is gone. On the other steps there is no plate, and focus stays.
@@ -1022,6 +1026,17 @@ export function MatchSetupRailModal({
 
               <div key={step} className="jp-wizard__body">
                 <section role="group" aria-label={currentTitle(step)}>
+                  {/* In place before an upload ends. The Start step says it on the CV's own plate. */}
+                  {step !== STEP_START && (
+                    <div role="status">
+                      {cv?.upload?.step === step && (
+                        <UploadedFileNotice
+                          outcome={cv.upload.outcome}
+                          className="mb-4 max-w-[68ch] text-body-sm text-text-primary"
+                        />
+                      )}
+                    </div>
+                  )}
                   {step === STEP_START && (
                     <div className="jp-wizard__start">
                       <div className="jp-wizard__pitch">
@@ -1201,7 +1216,6 @@ export function MatchSetupRailModal({
                           if (isCurrentCv()) setAdded((prev) => ({ ...prev, occupations }));
                         }}
                         onCvUploaded={handleCvUploaded}
-                        cvUploadedHere={cv?.upload?.step === STEP_YRKEN ? cv.upload.outcome : undefined}
                       />
                     </>
                   )}

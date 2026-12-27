@@ -1,6 +1,11 @@
 using System.Collections;
+using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
 using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Graphics.Operations;
+using UglyToad.PdfPig.Tokenization.Scanner;
+using UglyToad.PdfPig.Tokens;
 
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
@@ -18,6 +23,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// </list>
 /// A picture that also stands on a page with text is a part of the design and is not counted, and neither are shapes
 /// in the same number as on such a page.
+/// <para>A page whose pictures cannot be measured is unread when it has fewer than <see cref="FewCharacters"/>
+/// characters, unless everything it draws by reference also stands on a page with text.</para>
 /// <para>A blank page is read. So is a page with both text and a large picture: a scan with a text layer
 /// looks the same as a CV on a picture background, and what the picture shows is not known. A picture is measured
 /// whole, also where the page shows only a part of it.</para>
@@ -35,29 +42,43 @@ internal static class PdfUnreadPages
     private const int Rows = 84;
 
     // The largest pictures of a page are compared with those of other pages, so a page of many costs no more than this.
+    // One that is drawn many times counts once.
     private const int MaxCompared = 50;
     private const int MaxComparedBytes = 20_000_000;
 
     /// <summary>What one page holds. <paramref name="Pictures"/> is null when they could not be measured.</summary>
-    internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings);
+    internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
+    {
+        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known.</summary>
+        public IReadOnlySet<IndirectReference>? Placed { get; init; }
+    }
 
     /// <summary>A picture on a page. <paramref name="Id"/> tells the same picture on another page, and is null for
     /// the pictures that are not compared.</summary>
     internal sealed record PagePicture(string? Id, BitArray Cells);
 
     /// <summary><paramref name="pageText"/> is the page's own text.</summary>
-    internal static PageParts Measure(Page page, string? pageText)
+    internal static PageParts Measure(Page page, string? pageText, IPdfTokenScanner objects)
     {
         var characters = pageText?.Count(character => !char.IsWhiteSpace(character)) ?? 0;
         // A frame that only cuts what is shown is no shape.
-        var drawings = page.Paths.Count(path => !path.IsClipping && (path.IsFilled || path.IsStroked));
+        var drawings = page.Paths.Count(path => path.IsFilled || path.IsStroked);
+        return new PageParts(page.Number, characters, OrNull(() => PicturesOn(page)), drawings)
+        {
+            Placed = OrNull(() => PlacedOn(page, objects)),
+        };
+    }
+
+    private static T? OrNull<T>(Func<T?> read)
+        where T : class
+    {
         try
         {
-            return new PageParts(page.Number, characters, PicturesOn(page), drawings);
+            return read();
         }
         catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
         {
-            return new PageParts(page.Number, characters, Pictures: null, drawings);
+            return null;
         }
     }
 
@@ -67,6 +88,7 @@ internal static class PdfUnreadPages
         var withText = pages.Where(page => page.Characters >= FewCharacters).ToList();
         var designPictures = withText.SelectMany(page => page.Pictures ?? []).Select(picture => picture.Id).OfType<string>()
             .ToHashSet(StringComparer.Ordinal);
+        var designPlaced = withText.SelectMany(page => page.Placed ?? new HashSet<IndirectReference>()).ToHashSet();
         var designDrawings = withText.Select(page => page.Drawings).ToHashSet();
 
         return [.. pages.Where(IsUnread).Select(page => page.Number)];
@@ -79,11 +101,11 @@ internal static class PdfUnreadPages
             if (page.Characters == 0 && page.Drawings >= ManyDrawings && !designDrawings.Contains(page.Drawings))
                 return true;
 
-            var hasLittleMoreThanAHeading = page.Characters < HeadingCharacters;
-            return page.Pictures is null
-                ? hasLittleMoreThanAHeading
-                : Cover(page.Pictures.Where(picture => picture.Id is null || !designPictures.Contains(picture.Id)))
-                    >= (hasLittleMoreThanAHeading ? PictureShareOfABarePage : PictureShare);
+            if (page.Pictures is null)
+                return page.Placed is not { Count: > 0 } placed || !placed.IsSubsetOf(designPlaced);
+
+            return Cover(page.Pictures.Where(picture => picture.Id is null || !designPictures.Contains(picture.Id)))
+                >= (page.Characters < HeadingCharacters ? PictureShareOfABarePage : PictureShare);
         }
     }
 
@@ -108,33 +130,65 @@ internal static class PdfUnreadPages
     private static List<PagePicture> PicturesOn(Page page)
     {
         var byId = new Dictionary<string, BitArray>(StringComparer.Ordinal);
-        var others = new BitArray(Columns * Rows);
-        var hasOthers = false;
-        var compared = 0;
-        var comparedBytes = 0;
+        // The library gives the same memory each time a picture is drawn, so a repeated one is not read again.
+        var byMemory = new Dictionary<ReadOnlyMemory<byte>, BitArray>();
+        BitArray? others = null;
+        var comparedBytes = 0L;
 
         foreach (var (picture, box) in page.GetImages().Select(picture => (picture, Box: On(page, picture)))
             .OrderByDescending(shown => shown.Box.Area))
         {
-            if (++compared > MaxCompared || (comparedBytes += picture.RawBytes.Length) > MaxComparedBytes)
-            {
-                // No later picture is compared either.
-                compared = MaxCompared;
-                hasOthers = true;
-                Fill(others, box);
-                continue;
-            }
-
-            var id = Convert.ToHexString(SHA256.HashData(picture.RawBytes));
-            if (!byId.TryGetValue(id, out var cells))
-                byId.Add(id, cells = new BitArray(Columns * Rows));
+            if (!byMemory.TryGetValue(picture.RawMemory, out var cells))
+                byMemory.Add(picture.RawMemory, cells = CellsOf(picture.RawMemory));
             Fill(cells, box);
         }
 
         List<PagePicture> pictures = [.. byId.Select(entry => new PagePicture(entry.Key, entry.Value))];
-        if (hasOthers)
+        if (others is not null)
             pictures.Add(new PagePicture(null, others));
         return pictures;
+
+        BitArray CellsOf(ReadOnlyMemory<byte> picture)
+        {
+            if (comparedBytes + picture.Length > MaxComparedBytes)
+                return others ??= new BitArray(Columns * Rows);
+
+            comparedBytes += picture.Length;
+            var id = Convert.ToHexString(SHA256.HashData(picture.Span));
+            if (byId.TryGetValue(id, out var known))
+                return known;
+
+            if (byId.Count == MaxCompared)
+                return others ??= new BitArray(Columns * Rows);
+
+            byId.Add(id, known = new BitArray(Columns * Rows));
+            return known;
+        }
+    }
+
+    private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects)
+    {
+        if (!TryGet(page.Dictionary, NameToken.Resources, out var resources)
+            || !TryGet(resources, NameToken.Xobject, out var named))
+            return null;
+
+        var placed = new HashSet<IndirectReference>();
+        foreach (var operation in page.Operations.OfType<InvokeNamedXObject>())
+        {
+            if (!named.TryGet(operation.Name, out var value) || value is not IndirectReferenceToken reference)
+                return null;
+            placed.Add(reference.Data);
+        }
+
+        return placed;
+
+        bool TryGet(DictionaryToken from, NameToken name, [NotNullWhen(true)] out DictionaryToken? found)
+        {
+            found = from.TryGet(name, out var value)
+                ? (value is IndirectReferenceToken reference ? objects.Get(reference.Data)?.Data : value) as DictionaryToken
+                : null;
+            return found is not null;
+        }
     }
 
     private readonly record struct Share(double Left, double Right, double Bottom, double Top)

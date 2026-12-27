@@ -84,11 +84,10 @@ interface OccupationSectionProps {
   readonly onSuggestionsAdded?: (conceptIds: ReadonlyArray<string>) => void;
   /**
    * A CV was uploaded inside this section. A host that takes it owns the CV: it hands back the new
-   * `parsedResumeId` with a new key, and the section then proposes as it mounts.
+   * `parsedResumeId` with a new key, and the section then proposes as it mounts. It also says if the
+   * file was not stored.
    */
   readonly onCvUploaded?: (outcome: UploadOutcome, fileName?: string) => void;
-  /** The CV uploaded inside this section, for such a host: the section says if its file was not stored. */
-  readonly cvUploadedHere?: UploadOutcome;
   /**
    * exp-per-occ (ADR 0079-amendment PR-4): erfarenhets-overlayn (draft) per
    * yrkesgrupp-concept-id. `null` = angiven men ej specificerad / tomt fält,
@@ -140,7 +139,6 @@ export function OccupationSection({
   suggestionsSettled = false,
   onSuggestionsAdded,
   onCvUploaded,
-  cvUploadedHere,
   experienceByConceptId,
   onExperienceChange,
   onSeedExperience,
@@ -185,7 +183,6 @@ export function OccupationSection({
   // parsedResumeId-prop tar fortfarande företräde).
   const [uploadOpen, setUploadOpen] = useState(false);
   const [localUpload, setLocalUpload] = useState<UploadOutcome | null>(null);
-  const uploaded = cvUploadedHere ?? localUpload;
 
   function runCvSuggest(explicitParsedId?: string) {
     // Prioritet: ett just inline-uppladdat CV (explicit) → welcome-flödets prop →
@@ -347,13 +344,23 @@ export function OccupationSection({
       {/* CV-förslagets honest states (pending/noCv/noRole/error/unauthorized).
           "candidates" renderas INTE här (de blev chips ovan via pre-add). I
           dialogen finns en knapp som triggar; i wizarden kör autoSuggest. */}
-      {uploaded && (
-        <div role="status">
+      <div role="status">
+        {localUpload && (
           <UploadedFileNotice
-            outcome={uploaded}
+            outcome={localUpload}
             className="mt-3 max-w-[68ch] text-body-sm text-text-primary"
           />
-        </div>
+        )}
+      </div>
+      {/* The notice may ask for the file again, and the button in "noCv" is gone once a CV has been read. */}
+      {localUpload?.canStoreOriginal === false && !uploadOpen && (
+        <button
+          type="button"
+          className="jp-occpicker__cta mt-3 self-start"
+          onClick={() => setUploadOpen(true)}
+        >
+          {t("matchPrefs.occupation.uploadCv")}
+        </button>
       )}
       <CvSuggestStatus
         result={cvResult}

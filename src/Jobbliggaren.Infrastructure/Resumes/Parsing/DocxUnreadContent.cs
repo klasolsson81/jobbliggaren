@@ -39,6 +39,8 @@ internal sealed class DocxUnreadContent(bool countsPictures)
     private const string VmlNamespace = "urn:schemas-microsoft-com:vml";
     private const string OfficeNamespace = "urn:schemas-microsoft-com:office:office";
 
+    private const string RelationshipsNamespace = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+
     private const double EmusPerTwip = 635;
 
     private static readonly Section A4 = new(Width: 11906, Height: 16838);
@@ -59,6 +61,11 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
     // Since the last section ended.
     private readonly List<Drawing> _shown = [];
+
+    private readonly HashSet<string> _holdNoDocument = new(StringComparer.Ordinal);
+
+    /// <summary>The relationships to the parts that hold a pasted picture or a formula in a format of its own.</summary>
+    public IReadOnlySet<string> HoldNoDocument => _holdNoDocument;
 
     /// <summary>The story shows something that was not read.</summary>
     public bool Any { get; private set; }
@@ -158,7 +165,10 @@ internal sealed class DocxUnreadContent(bool countsPictures)
 
             // The picture that shows it is measured as any other.
             case (OfficeNamespace, "OLEObject"):
-                Any |= !NoDocument.Contains(reader.GetAttribute("ProgID"));
+                if (!NoDocument.Contains(reader.GetAttribute("ProgID")))
+                    Any = true;
+                else if (reader.GetAttribute("id", RelationshipsNamespace) is { } part)
+                    _holdNoDocument.Add(part);
                 break;
 
             case (CompatibilityNamespace, "AlternateContent") when !reader.IsEmptyElement:

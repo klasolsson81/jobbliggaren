@@ -113,13 +113,38 @@ public class CvImportAnalysisTests
         (await AnalyzeAsync()).BodyPersonnummerMatches.Count.ShouldBe(Counted[form].Count);
     }
 
+    // #2556: where the user finds the number. One that the CV's own text also holds is found there.
+    [Theory]
+    [InlineData(CvFileKind.Pdf, "Anna", "", "", Pnr, 1, true)]
+    [InlineData(CvFileKind.Pdf, "Anna " + Pnr, "", "", Pnr, 1, false)]
+    [InlineData(CvFileKind.Pdf, "Anna 19" + Pnr, "", "", Pnr, 1, false)]
+    [InlineData(CvFileKind.Pdf, "Anna " + Pnr, "", "", "701063-2391", 2, true)]
+    [InlineData(CvFileKind.Pdf, "Anna", "", Pnr, "", 1, false)]
+    [InlineData(CvFileKind.Pdf, "", Pnr, "", "", 1, false)]
+    [InlineData(CvFileKind.Docx, "Anna", Pnr, "", "", 1, true)]
+    [InlineData(CvFileKind.Docx, "Anna", "", Pnr, "", 1, true)]
+    [InlineData(CvFileKind.Docx, "Anna " + Pnr, "", Pnr, Pnr, 1, false)]
+    [InlineData(CvFileKind.Docx, "Anna", "", "", "", 0, false)]
+    public async Task APersonnummerBesideTheText_IsCountedOnce_AndSaidToStandThere(
+        CvFileKind kind, string text, string auxiliary, string revision, string beside, int count, bool outside)
+    {
+        Extracts(new CvExtractionResult(text, CvExtractionStatus.Extracted, auxiliary, revision) { NumbersBesideText = beside });
+        _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(new ResumeSegmentationResult(
+            ParsedResumeContent.Empty, ResumeLanguage.Sv, ParseConfidence.FromSections([])));
+
+        var result = await AnalyzeAsync(kind);
+
+        result.BodyPersonnummerMatches.Count.ShouldBe(count);
+        result.PersonnummerOutsideText.ShouldBe(outside);
+    }
+
     private void Extracts(CvExtractionResult extraction) =>
         _reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
             .Returns(new ValueTask<CvFileReading>(new CvFileReading(extraction, CvLayoutMetrics.NotApplicable(1))));
 
-    private ValueTask<CvImportAnalysisResult> AnalyzeAsync() =>
+    private ValueTask<CvImportAnalysisResult> AnalyzeAsync(CvFileKind kind = CvFileKind.Pdf) =>
         new CvImportAnalysis(
                 _reader, _segmenter, _deriver, Substitute.For<ISkillResolver>(),
                 NeverProposedSkillConceptsLoader.Load(), CvParsingLexiconFixture.Port())
-            .AnalyzeAsync(new byte[] { 1 }, CvFileKind.Pdf, CancellationToken.None);
+            .AnalyzeAsync(new byte[] { 1 }, kind, CancellationToken.None);
 }

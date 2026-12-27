@@ -44,17 +44,23 @@ internal static class ReviewEvidenceLabels
     };
 
     /// <summary>What B4 says about the unread parts of a file. Only a PDF has page numbers.</summary>
-    public static string UnreadIsNotChecked(UnreadParts unread) =>
-        $"{UnreadSubject(unread)} kunde inte läsas och är inte {(unread.Pages.Count > 1 ? "kontrollerade" : "kontrollerad")}.";
-
-    /// <summary>What D1 says about them.</summary>
-    public static string UnreadByAnAts(UnreadParts unread) =>
-        $"{UnreadSubject(unread)} kunde inte läsas. Ett ATS kan troligen inte heller läsa {(unread.Pages.Count > 1 ? "dem" : "den")}.";
-
-    private static string UnreadSubject(UnreadParts unread) => unread.Pages.Count switch
+    public static string UnreadIsNotChecked(UnreadParts unread) => unread switch
     {
-        0 => "En del av filen",
-        1 => $"Sida {unread.Pages[0]} i filen",
-        _ => $"Sidorna {string.Join(", ", unread.Pages.SkipLast(1))} och {unread.Pages[^1]} i filen",
+        { Pages.Count: 0 } => "En del av filen kunde inte läsas och är inte kontrollerad.",
+        { HasOtherPart: true } => $"{Pages(unread)} och en annan del av filen kunde inte läsas och är inte kontrollerade.",
+        _ => $"{Pages(unread)} i filen kunde inte läsas och är inte {(unread.Pages.Count > 1 ? "kontrollerade" : "kontrollerad")}.",
     };
+
+    /// <summary>What D1 says about them. A part without a page number may be a signature or an attached file, which no
+    /// ATS looks for the CV in.</summary>
+    public static string UnreadByAnAts(UnreadParts unread) => unread.Pages.Count switch
+    {
+        0 => "En del av filen kunde inte läsas. Hör den till CV:ts text kan ett ATS troligen inte heller läsa den.",
+        1 => $"{Pages(unread)} i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa den.",
+        _ => $"{Pages(unread)} i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.",
+    };
+
+    private static string Pages(UnreadParts unread) => unread.Pages.Count == 1
+        ? $"Sida {unread.Pages[0]}"
+        : $"Sidorna {string.Join(", ", unread.Pages.SkipLast(1))} och {unread.Pages[^1]}";
 }

@@ -51,8 +51,8 @@ export const sectionConfidenceDtoSchema = z.object({
 });
 export type SectionConfidenceDto = z.infer<typeof sectionConfidenceDtoSchema>;
 
-/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, or that
- * some part of a Word file was skipped. An answer from before the field lacks the key, and then every
+/** The parts of the uploaded file that the reader did not read (#2556): a PDF's page numbers, and whether
+ * some other part of a PDF or Word file was skipped. An answer from before the field lacks the key, and then every
  * part counts as read. */
 export const unreadPartsDtoSchema = z
   .object({
@@ -78,6 +78,8 @@ export const personnummerScanDtoSchema = z.object({
   found: z.boolean(),
   count: z.number().int().nonnegative(),
   kinds: z.array(z.string()),
+  /** One of them does not stand in the CV's own text (#2556). An answer from before the field lacks the key. */
+  foundOutsideText: z.boolean().nullish().transform((v) => v ?? false),
 });
 export type PersonnummerScanDto = z.infer<typeof personnummerScanDtoSchema>;
 

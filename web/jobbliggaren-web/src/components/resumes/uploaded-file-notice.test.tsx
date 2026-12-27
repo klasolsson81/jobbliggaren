@@ -21,7 +21,10 @@ const waiting = (unread: UploadOutcome["unread"], personnummerCount: number): Up
 const PAGE = { pages: [2], hasOtherPart: false };
 const PAGES = { pages: [2, 3, 5], hasOtherPart: false };
 const PART = { pages: [], hasOtherPart: true };
+const PAGE_AND_PART = { pages: [2], hasOtherPart: true };
 const NO_PART_NAMED = { pages: [], hasOtherPart: false };
+const outsideText = (subject: string) =>
+  `${subject} inte i CV:ts egen text. Det kan stå i sidhuvudet, i en kommentar, i en spårad ändring, i ett formulärfält, i en bifogad fil eller i filens egenskaper.`;
 const FOUND = "Vi hittade ett personnummer i filen. Ta bort det och ladda upp filen igen.";
 
 describe("UploadedFileNotice", () => {
@@ -37,6 +40,19 @@ describe("UploadedFileNotice", () => {
     [
       waiting(PAGE, 2),
       "Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa sida 2, så filen sparas inte.",
+    ],
+    [saved(PAGE_AND_PART), "Filen är inte sparad, eftersom vi inte kunde läsa sida 2 och en annan del av den."],
+    [
+      waiting(PAGE_AND_PART, 1),
+      `${FOUND} Vi kunde inte läsa sida 2 och en annan del av den, så filen sparas inte.`,
+    ],
+    [
+      { ...waiting(PAGE, 1), personnummerOutsideText: true },
+      `${FOUND} Vi kunde inte läsa sida 2, så filen sparas inte. ${outsideText("Personnumret står")}`,
+    ],
+    [
+      { ...waiting(PART, 2), personnummerOutsideText: true },
+      `Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte. ${outsideText("Minst ett av personnumren står")}`,
     ],
     [waiting(PART, 1), `${FOUND} Vi kunde inte läsa hela filen, så den sparas inte.`],
   ])("says why the file is not stored (%o)", (outcome, text) => {

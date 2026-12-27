@@ -1,4 +1,5 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
@@ -28,8 +29,8 @@ public sealed record ParseConfidenceDto(
     IReadOnlyList<SectionConfidenceDto> Sections,
     UnreadPartsDto Unread);
 
-/// <summary>The parts of the file the reader did not read (#2556): a PDF's page numbers, or that some part of a
-/// Word file was skipped. Numbers only.</summary>
+/// <summary>The parts of the file the reader did not read (#2556): a PDF's page numbers, and whether some other
+/// part of a PDF or Word file was skipped. Numbers only.</summary>
 public sealed record UnreadPartsDto(IReadOnlyList<int> Pages, bool HasOtherPart)
 {
     public static UnreadPartsDto From(UnreadParts unread) => new(unread.Pages, unread.HasOtherPart);
@@ -41,9 +42,14 @@ public sealed record SectionConfidenceDto(
     string Level,
     IReadOnlyList<string> Evidence);
 
-/// <summary>PII-safe personnummer-scan summary — count + kinds, never a raw value
-/// (ADR 0074 Invariant 1).</summary>
+/// <summary>PII-safe personnummer-scan summary: count, kinds and whether one stands outside the CV's own text (#2556),
+/// never a raw value (ADR 0074 Invariant 1).</summary>
 public sealed record PersonnummerScanDto(
     bool Found,
     int Count,
-    IReadOnlyList<string> Kinds);
+    IReadOnlyList<string> Kinds,
+    bool FoundOutsideText)
+{
+    public static PersonnummerScanDto From(PersonnummerScanOutcome outcome) =>
+        new(outcome.Found, outcome.Count, [.. outcome.Kinds.Select(kind => kind.ToString())], outcome.FoundOutsideText);
+}

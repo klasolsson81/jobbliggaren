@@ -100,7 +100,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
             var measuredWhole = true;
             // #2556: what each page shows, to tell the pages that show something without giving text.
             var parts = new List<PdfUnreadPages.PageParts>();
-            var beside = PdfTextBesidePages.Of(document, cancellationToken);
+            var beside = new PdfTextBesidePages(document, file.Length, cancellationToken);
+            var annotated = new List<PdfTextBesidePages.AnnotatedPage>();
 
             foreach (var page in document.GetPages())
             {
@@ -111,12 +112,9 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 // Content-order extraction reconstructs reading order with spacing
                 // (raw page.Text concatenates glyphs without reliable spaces).
                 var pageText = ContentOrderTextExtractor.GetText(page);
-                // A scan may lie on the page as a stamp. One beside pictures that cannot be measured is not excused by them.
-                var part = PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner);
-                var stamps = beside.Read(page);
-                parts.Add(part.Pictures is { } pictures
-                    ? part with { Pictures = [.. pictures, .. stamps] }
-                    : part with { Placed = stamps.Count > 0 ? null : part.Placed });
+                parts.Add(PdfUnreadPages.Measure(page, pageText, document.Structure.TokenScanner));
+                beside.ReadMarkedContent(page);
+                annotated.Add(new PdfTextBesidePages.AnnotatedPage(page.Dictionary, page.Width, page.Height));
                 if (!string.IsNullOrEmpty(pageText))
                 {
                     if (pageText.Length >= MaxOutputChars - stream.Length)
@@ -132,6 +130,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 }
             }
 
+            // After the pages: looking up an object the file does not hold changes how the library finds the others.
+            for (var i = 0; i < annotated.Count; i++)
+                parts[i] = parts[i].With(beside.ReadAnnotations(annotated[i]));
+            beside.ReadDocument();
+
             var text = Normalize(stream.ToString());
 
             if (text.Length == 0)
@@ -142,8 +145,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
                     document.NumberOfPages > 0
                         ? CvExtractionStatus.NoTextLayer
                         : CvExtractionStatus.Empty,
-                    AuxiliaryText: beside.TextNotIn(string.Empty),
-                    RevisionText: string.Empty);
+                    AuxiliaryText: string.Empty,
+                    RevisionText: string.Empty)
+                {
+                    NumbersBesideText = beside.Numbers,
+                };
             }
 
             var joined = measuredWhole ? TryJoinWraps(text, streamLines) : null;
@@ -161,12 +167,13 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 {
                     RawText = string.Empty,
                     Status = CvExtractionStatus.NoTextLayer,
-                    AuxiliaryText = (read.RawText + "\n" + beside.TextNotIn(read.RawText)).TrimEnd('\n'),
+                    AuxiliaryText = read.RawText,
+                    NumbersBesideText = beside.Numbers,
                     Provenance = CvTextProvenance.None,
                 }
                 : read with
                 {
-                    AuxiliaryText = beside.TextNotIn(read.RawText),
+                    NumbersBesideText = beside.Numbers,
                     Unread = new UnreadParts(PdfUnreadPages.Of(parts), beside.HasOtherPart),
                 };
         }
@@ -379,6 +386,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 new StoryReader(mainStory, mainRevision, aside, listItems) { Unread = unread }.Read(reader, cancellationToken);
             }
 
+            package.HoldNoDocument[entry] = unread.HoldNoDocument;
             var (stories, drawings, styles) = RelatedParts(package, mainPartUri, entry, budget, cancellationToken);
             var otherRevision = new RevisionRooms();
             var otherStories = ReadOtherStories(package, stories, budget, otherRevision, aside, cancellationToken);
@@ -394,7 +402,8 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 : DocxListStyles.None;
             // A budget of its own: what the CV's text left over does not decide whether the rest is read.
             var beside = DocxTextBesideStories.Of(
-                archive, package.PartsRead, HardenedXmlSettings(), new ByteBudget(MaxUncompressedBytes), cancellationToken);
+                archive, package.PartsRead, package.WithoutDocument, HardenedXmlSettings(), new ByteBudget(MaxUncompressedBytes),
+                cancellationToken);
             return Finalize(mainStory, otherStories, mainRevision, otherRevision, listItems, listStyles, beside) with
             {
                 Unread = new UnreadParts([], package.HasUnreadPart || unread.Any || beside.HasUnreadPart),
@@ -462,6 +471,11 @@ internal static class PdfPigOpenXmlCvTextExtractor
         // The main text and the other stories. Of a drawing only the labels are read.
         public HashSet<ZipArchiveEntry> PartsRead { get; } = [];
 
+        // For each story the relationships to a pasted picture or a formula, and the parts they lead to (#2556).
+        public Dictionary<ZipArchiveEntry, IReadOnlySet<string>> HoldNoDocument { get; } = [];
+
+        public HashSet<ZipArchiveEntry> WithoutDocument { get; } = [];
+
         public ZipArchiveEntry? Part(Uri partUri)
         {
             var name = EntryName(partUri);
@@ -485,6 +499,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         var stories = new List<StoryPart>();
         var drawings = new List<StoryPart>();
         StoryPart? styles = null;
+        var holdNoDocument = package.Part(partUri) is { } source ? package.HoldNoDocument.GetValueOrDefault(source) : null;
         var relationships = package.Part(System.IO.Packaging.PackUriHelper.GetRelationshipPartUri(partUri));
         if (relationships is null)
             return (stories, drawings, styles);
@@ -509,6 +524,10 @@ internal static class PdfPigOpenXmlCvTextExtractor
 
                 var type = reader.GetAttribute("Type") ?? string.Empty;
                 package.HasUnreadPart |= stories.Count >= MaxOtherStories && OtherStoryRelationshipTypes.Contains(type);
+                if (holdNoDocument?.Contains(reader.GetAttribute("Id") ?? string.Empty) == true
+                    && Target(package, partUri, reader) is { } withoutDocument)
+                    package.WithoutDocument.Add(withoutDocument.Entry);
+
                 if (DrawingRelationshipTypes.Contains(type))
                 {
                     if (Target(package, partUri, reader) is { } drawing)
@@ -609,6 +628,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
                 var unread = new DocxUnreadContent(countsPictures: false);
                 new StoryReader(builder, revision, aside) { Unread = unread }.Read(reader, cancellationToken);
                 package.HasUnreadPart |= unread.Any;
+                package.HoldNoDocument[story.Entry] = unread.HoldNoDocument;
             }
             catch (Exception ex) when (ex is not (OperationCanceledException or TextTooLongException))
             {
@@ -680,14 +700,14 @@ internal static class PdfPigOpenXmlCvTextExtractor
         var text = Normalize(story);
         var stories = Normalize(otherStories.ToString());
         var revisions = string.Join('\n', mainRevision.Rooms().Concat(otherRevision.Rooms()).Where(room => room.Length > 0));
-        var numbers = beside.TextNotIn(string.Join('\n', text, stories, revisions));
         return new CvExtractionResult(
             text,
             text.Length == 0 ? CvExtractionStatus.Empty : CvExtractionStatus.Extracted,
-            numbers.Length == 0 ? stories : (stories + "\n" + numbers).TrimStart('\n'),
+            stories,
             revisions)
         {
             Provenance = listItems.Provenance(story, text, listStyles),
+            NumbersBesideText = beside.Numbers,
         };
     }
 

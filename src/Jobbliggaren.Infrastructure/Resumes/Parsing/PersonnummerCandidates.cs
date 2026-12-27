@@ -19,25 +19,25 @@ internal sealed partial class PersonnummerCandidates
     /// <summary>The text held more numbers than are kept.</summary>
     public bool IsFull { get; private set; }
 
-    /// <summary>The numbers <paramref name="text"/> does not hold, each on a line of its own, so a number the file
-    /// shows twice is counted once. A number that is only a part of a longer one there is not held by it: the scan
-    /// does not find it there.</summary>
-    public string NotIn(string text)
-    {
-        var held = Digits().Matches(text).Select(match => match.Value.TrimEnd()).ToHashSet(StringComparer.Ordinal);
-        return string.Join('\n', _numbers.Where(number => !held.Contains(number)));
-    }
+    /// <summary>The numbers, each once and on a line of its own.</summary>
+    public string Text => string.Join('\n', _numbers);
 
     public void Keep(string? value)
     {
         // The address of a link again, which some programs write as its text too, and the number of the template Word
         // made the file from. Both can look like a personnummer.
-        if (value is null || PhoneLink().IsMatch(value) || TemplateNumber().IsMatch(value))
+        if (IsFull || value is not { Length: >= DigitsInPersonnummer }
+            || PhoneLink().IsMatch(value) || TemplateNumber().IsMatch(value))
             return;
 
-        foreach (Match match in Digits().Matches(value))
+        // One at a time: a text may hold millions of them.
+        var text = MadeId().Replace(value, " x ");
+        foreach (var match in Digits().EnumerateMatches(text))
         {
-            var number = match.Value.TrimEnd();
+            if (match.Length < DigitsInPersonnummer)
+                continue;
+
+            var number = text.Substring(match.Index, match.Length).TrimEnd();
             if (number.Count(IsDigit) < DigitsInPersonnummer || !_numbers.Add(number))
                 continue;
 
@@ -58,6 +58,12 @@ internal sealed partial class PersonnummerCandidates
     // (PersonnummerTextNormalizer), from the first digit on. What stands beside the run is no digit.
     [GeneratedRegex(@"\d[\d\p{Zs}\t\p{Cf}+\p{Pd}\u2212]*", RegexOptions.CultureInvariant)]
     private static partial Regex Digits();
+
+    // An id a program made: a GUID, or 32 hex digits or more in a row. A part of it may look like a personnummer.
+    [GeneratedRegex(
+        "(?<![0-9A-Fa-f])(?=[0-9-]{0,35}[A-Fa-f])(?:[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}|[0-9A-Fa-f]{32,})(?![0-9A-Fa-f])",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex MadeId();
 
     [GeneratedRegex(@"\Atel:[+\d().-]+\z", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex PhoneLink();

@@ -492,7 +492,7 @@ describe("MatchSetupRailModal — a CV uploaded outside this opening (#2369)", (
     expect(skillSuggestMock).toHaveBeenCalledWith("p-0");
   });
 
-  it("says each time it is opened that the file is not saved, when a page was not read (#2556)", () => {
+  it("says on its first page, each time it is opened, that the file is not saved, when a page was not read (#2556)", () => {
     renderModal({ cvProposalSource: source(PAGE_2_UNREAD) });
 
     const title = screen.getByText("CV sparat: tidigare.pdf");

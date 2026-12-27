@@ -17,15 +17,17 @@ public sealed record PersonnummerScanOutcome
     // told to use this ctor for round-trip deserialization. #426: foundInFileName is a
     // trailing bool, so an outcome persisted before this slice carries no key for it and
     // STJ supplies the parameter default (false) — additive, back-compat, no migration
-    // (jsonb missing-key → CLR default; the safe value, never a false alarm).
+    // (jsonb missing-key → CLR default; the safe value, never a false alarm). #2556: foundOutsideText the same way.
     [JsonConstructor]
     private PersonnummerScanOutcome(
-        bool found, int count, IReadOnlyList<PersonnummerKind> kinds, bool foundInFileName)
+        bool found, int count, IReadOnlyList<PersonnummerKind> kinds, bool foundInFileName,
+        bool foundOutsideText = false)
     {
         Found = found;
         Count = count;
         Kinds = kinds;
         FoundInFileName = foundInFileName;
+        FoundOutsideText = foundOutsideText;
     }
 
     /// <summary>True if at least one personnummer/samordningsnummer was detected in the CV
@@ -56,6 +58,11 @@ public sealed record PersonnummerScanOutcome
     /// </summary>
     public bool FoundInFileName { get; }
 
+    /// <summary>True if at least one of the BODY detections stands outside the CV's own text (#2556): in a header, a
+    /// comment, a form field, an attached file or the file's properties. The user is told, because the number may not
+    /// be visible on the page. An outcome persisted before #2556 has false here, which only leaves the hint out.</summary>
+    public bool FoundOutsideText { get; }
+
     /// <summary>The clean outcome — nothing detected, in body or filename.</summary>
     public static PersonnummerScanOutcome None { get; } = new(false, 0, [], false);
 
@@ -65,11 +72,12 @@ public sealed record PersonnummerScanOutcome
     /// survive (no PII, no reconstruction surface). <paramref name="foundInFileName"/> (#426)
     /// carries the SEPARATE filename-scan result as a bool; it never contributes to
     /// <see cref="Found"/>/<see cref="Count"/>/<see cref="Kinds"/> (those stay body-exclusive).
+    /// <paramref name="foundOutsideText"/> counts only together with a body match.
     /// When the body is clean AND the filename flag is false, the shared <see cref="None"/>
     /// singleton is returned.
     /// </summary>
     public static PersonnummerScanOutcome FromMatches(
-        IReadOnlyList<PersonnummerMatch> matches, bool foundInFileName = false)
+        IReadOnlyList<PersonnummerMatch> matches, bool foundInFileName = false, bool foundOutsideText = false)
     {
         var hasBody = matches is not null && matches.Count > 0;
         if (!hasBody && !foundInFileName)
@@ -86,6 +94,6 @@ public sealed record PersonnummerScanOutcome
             : (IReadOnlyList<PersonnummerKind>)[];
 
         return new PersonnummerScanOutcome(
-            hasBody, hasBody ? matches!.Count : 0, kinds, foundInFileName);
+            hasBody, hasBody ? matches!.Count : 0, kinds, foundInFileName, hasBody && foundOutsideText);
     }
 }

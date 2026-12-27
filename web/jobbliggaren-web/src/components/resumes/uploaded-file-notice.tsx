@@ -9,6 +9,7 @@ export interface UploadedFile {
   readonly canStoreOriginal: boolean;
   readonly unread: UnreadPartsDto;
   readonly personnummerCount?: number;
+  readonly personnummerOutsideText?: boolean;
 }
 
 /**
@@ -25,8 +26,9 @@ export function UploadedFileNotice({
   readonly className?: string;
 }) {
   const t = useTranslations("resumes.upload");
+  const tPersonnummer = useTranslations("resumes.personnummer");
   const locale = useLocale();
-  const { pages } = file.unread;
+  const { pages, hasOtherPart } = file.unread;
 
   if (file.canStoreOriginal) return null;
 
@@ -38,8 +40,12 @@ export function UploadedFileNotice({
             found,
             count: pages.length,
             pages: listPages(pages, locale),
+            hasOtherPart: String(hasOtherPart),
           })
         : t(found > 0 ? "personnummerAndUnreadPart" : "fileNotSavedPart", { found })}
+      {found > 0 &&
+        file.personnummerOutsideText &&
+        ` ${tPersonnummer("outsideText", { count: found })}`}
     </p>
   );
 }

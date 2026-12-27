@@ -1273,11 +1273,12 @@ public class CvReviewEngineTests
     }
 
     [Theory]
-    [InlineData(new[] { 2 }, "Sida 2 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa den.")]
-    [InlineData(new[] { 2, 3 }, "Sidorna 2 och 3 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.")]
-    public async Task ReviewAsync_ShouldWarnD1AndNameThePages_WhenAPageWasNotRead(int[] pages, string observation)
+    [InlineData(new[] { 2 }, false, "Sida 2 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa den.")]
+    [InlineData(new[] { 2, 3 }, true, "Sidorna 2 och 3 i filen kunde inte läsas. Ett ATS kan troligen inte heller läsa dem.")]
+    [InlineData(new int[0], true, "En del av filen kunde inte läsas. Hör den till CV:ts text kan ett ATS troligen inte heller läsa den.")]
+    public async Task ReviewAsync_ShouldWarnD1AndNameThePart_WhenAPartWasNotRead(int[] pages, bool otherPart, string observation)
     {
-        var partlyRead = ConfidentConfidence() with { Unread = new UnreadParts(pages, HasOtherPart: false) };
+        var partlyRead = ConfidentConfidence() with { Unread = new UnreadParts(pages, otherPart) };
 
         var d1 = Verdict(await ReviewAsync(Resume(confidence: partlyRead), RenderProfile.Ats), "D1");
 

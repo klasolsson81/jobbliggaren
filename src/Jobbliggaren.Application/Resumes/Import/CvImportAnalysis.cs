@@ -32,11 +32,11 @@ public sealed class CvImportAnalysis(
         var reading = await reader.ReadAsync(fileBytes, kind, cancellationToken);
         var extraction = reading.Extraction;
 
-        // Personnummer guard on the extracted text, a DOCX's other stories and tracked changes and a
-        // PDF's stream-order lines included (ADR 0074 Invariant 1). The normalizer bridges
+        // Personnummer guard on the extracted text, a DOCX's other stories and tracked changes, a
+        // PDF's stream-order lines and the numbers beside the text included (ADR 0074 Invariant 1). The normalizer bridges
         // spaced/OCR-gapped forms on a transient scan copy only; the text that is segmented and stored is
         // the original, un-normalized extraction.
-        var bodyPersonnummerMatches = CvPersonnummerScan.Find(extraction);
+        var bodyPersonnummer = CvPersonnummerScan.Find(extraction, kind);
 
         // Segment the original text, or record a Failed confidence when extraction yielded no usable
         // text (OQ5).
@@ -97,8 +97,11 @@ public sealed class CvImportAnalysis(
             .ToList();
 
         return new CvImportAnalysisResult(
-            extraction, segmented, bodyPersonnummerMatches, content, language, confidence, candidates, skillProposals,
-            declaredSkillsProposed, reading.Layout);
+            extraction, segmented, bodyPersonnummer.Matches, content, language, confidence, candidates, skillProposals,
+            declaredSkillsProposed, reading.Layout)
+        {
+            PersonnummerOutsideText = bodyPersonnummer.AnyOutsideText,
+        };
 
         bool MayPropose(ResolvedSkill skill) => !neverProposedSkills.Contains(skill.ConceptId);
     }

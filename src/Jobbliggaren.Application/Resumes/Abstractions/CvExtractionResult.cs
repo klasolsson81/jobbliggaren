@@ -56,12 +56,11 @@ public enum CvExtractionStatus
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
 /// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
-/// For a PDF <see cref="AuxiliaryText"/> holds the runs of digits, long enough to be a personnummer, in its fields,
-/// notes, bookmarks, properties and text for a screen reader; for a scan also the stamp or page number on it
-/// (#2556). <see cref="RevisionText"/> is empty for a DOCX
+/// For a PDF <see cref="AuxiliaryText"/> is empty, but for a scan with a stamp or a page number as text, which it
+/// holds (#2556). <see cref="RevisionText"/> is empty for a DOCX
 /// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
-/// all three through <see cref="ScanText"/>, so the scanned surface is larger than
-/// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged
+/// all of it through <see cref="ScanText"/>, so the scanned surface is larger than
+/// <see cref="RawText"/> (#1810, #1803). It is CV-PII and must never be logged
 /// (ADR 0074 Invariant 3).
 /// </summary>
 public sealed record CvExtractionResult(
@@ -79,15 +78,26 @@ public sealed record CvExtractionResult(
     /// scan (#2556). The text it did read is here in full.</summary>
     public UnreadParts Unread { get; init; } = UnreadParts.None;
 
+    /// <summary>The runs of digits, long enough to be a personnummer, that the file holds beside its text, each once
+    /// and on a line of its own (#2556): in a PDF its fields, notes, bookmarks, properties, attached text files and the
+    /// text for a screen reader; in a DOCX its properties, the data in its other parts and what its markup does not
+    /// show. Read by the personnummer scan alone.</summary>
+    public string NumbersBesideText { get; init; } = string.Empty;
+
     /// <summary>What the personnummer scan reads: <see cref="RawText"/>, then
-    /// <see cref="AuxiliaryText"/>, then <see cref="RevisionText"/>, each that is not empty on a
-    /// line of its own, so no candidate spans a seam.</summary>
+    /// <see cref="AuxiliaryText"/>, then <see cref="RevisionText"/>, then <see cref="NumbersBesideText"/>, each that is
+    /// not empty on a line of its own, so no candidate spans a seam.</summary>
     public string ScanText =>
         RawText
         + (AuxiliaryText.Length == 0 ? string.Empty : "\n" + AuxiliaryText)
-        + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText);
+        + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText)
+        + (NumbersBesideText.Length == 0 ? string.Empty : "\n" + NumbersBesideText);
 
-    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start; its length when
-    /// there are none.</summary>
-    public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;
+    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start, and after them the
+    /// numbers beside the text; its length when there are neither.</summary>
+    public int FurtherReadingsStart => RawText.Length + (AuxiliaryText.Length == 0 ? 0 : 1 + AuxiliaryText.Length);
+
+    /// <summary>Where in <see cref="ScanText"/> the numbers beside the text start; its length when there are
+    /// none.</summary>
+    public int NumbersBesideTextStart => ScanText.Length - NumbersBesideText.Length;
 }

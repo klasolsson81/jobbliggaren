@@ -35,6 +35,8 @@ interface PersonnummerConsentDialogProps {
   open: boolean;
   /** The count from the PII-free finding — copy names it, never the value. */
   count: number;
+  /** One of them does not stand in the CV's own text (#2556). It tells where to look and is no part of the terms. */
+  outsideText: boolean;
   /** Saving = the acknowledge re-POST is in flight. */
   saving: boolean;
   /** Distinct affirmative act: the user consents to durable storage of the original file. */
@@ -46,6 +48,7 @@ interface PersonnummerConsentDialogProps {
 export function PersonnummerConsentDialog({
   open,
   count,
+  outsideText,
   saving,
   onConfirm,
   onDecline,
@@ -66,7 +69,10 @@ export function PersonnummerConsentDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("title")}</DialogTitle>
-          <DialogDescription>{t("finding", { count })}</DialogDescription>
+          <DialogDescription>
+            {t("finding", { count })}
+            {outsideText && ` ${tNavigation("personnummer.outsideText", { count })}`}
+          </DialogDescription>
         </DialogHeader>
 
         {/* The second paragraph carries the consent terms (what is stored, that it is

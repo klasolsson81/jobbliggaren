@@ -15,10 +15,10 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <summary>
 /// The text a PDF holds beside the text of its pages (#2556): form fields, notes, bookmarks, the document's
 /// properties, the text written for a screen reader, attached text files, and every other string the document leads
-/// to. It is for the personnummer scan alone, so only the digits that may be a personnummer are kept, each run of
-/// them on a line of its own.
+/// to. It is for the personnummer scan alone, so only the digits that may be a personnummer are kept.
 /// <para>A file with text that cannot be read this way is reported as not read in full: a field, a note or a
-/// stamp whose text is only drawn, a digital signature, and an attached file that is not text.</para>
+/// stamp whose text is only drawn, a digital signature, an attached file that is not text, a damaged object, and
+/// more than the limits below. The file is not trusted, so everything it decides the size of has one.</para>
 /// </summary>
 internal sealed partial class PdfTextBesidePages
 {
@@ -28,8 +28,20 @@ internal sealed partial class PdfTextBesidePages
     // All streams together. A small file may unpack to more than the reader has memory for.
     internal const int MaxDecodedBytes = 4_000_000;
 
-    // A stream packed in another way than Flate cannot be measured first, so only a small one is unpacked.
+    // A stream packed in another way than Flate cannot be measured first, so only a small one is unpacked. LZW packs
+    // some thousand times, the others at most 64.
     private const int MaxUnmeasuredBytes = 64_000;
+    private const int MaxUnmeasuredLzwBytes = 4_000;
+
+    // The packed objects that hold other objects, unpacked. Their content becomes many times as large in memory.
+    internal const int MaxPackedObjectBytes = 4_000_000;
+
+    // The library copies a stream each time it is asked for, and reads the whole file for an object that is not where
+    // the file says. Each stream of a file is asked for once or twice, and a file is at most 10 MB.
+    internal const long MaxFetchedBytes = 64_000_000;
+
+    // Every string that is looked at. A small file may lead to the same long one many times.
+    internal const int MaxReadChars = 16_000_000;
 
     // How deep a drawn appearance may hold another one. Acrobat's own stamps use three.
     private const int MaxFormDepth = 6;
@@ -53,47 +65,75 @@ internal sealed partial class PdfTextBesidePages
 
     private readonly IPdfTokenScanner _scanner;
     private readonly ILookupFilterProvider _filters;
+    private readonly IReadOnlyDictionary<IndirectReference, XrefLocation> _places;
+    private readonly PdfDocument _document;
+    private readonly int _fileBytes;
     private readonly CancellationToken _cancellationToken;
     private readonly HashSet<IndirectReference> _seen = [];
+    private readonly Dictionary<long, bool> _packedObjects = [];
     private readonly PersonnummerCandidates _numbers = new();
     private int _objects;
+    private int _readChars;
     private int _decodedBytes;
+    private int _packedObjectBytes;
+    private long _fetchedBytes;
 
-    private PdfTextBesidePages(PdfDocument document, CancellationToken cancellationToken)
+    public PdfTextBesidePages(PdfDocument document, int fileBytes, CancellationToken cancellationToken)
     {
+        _document = document;
+        _fileBytes = fileBytes;
         _scanner = document.Structure.TokenScanner;
         _filters = document.Structure.FilterProvider;
+        _places = document.Structure.CrossReferenceTable.ObjectOffsets;
         _cancellationToken = cancellationToken;
     }
+
+    /// <summary>What is left of a page when its text has been read.</summary>
+    public readonly record struct AnnotatedPage(DictionaryToken Dictionary, double Width, double Height);
 
     /// <summary>The file holds text this class could not read.</summary>
     public bool HasOtherPart { get => field || _numbers.IsFull; private set; }
 
-    /// <summary>The numbers <paramref name="pageText"/>, which the scan reads anyway, does not hold.</summary>
-    public string TextNotIn(string pageText) => _numbers.NotIn(pageText);
+    /// <summary>The numbers that may be a personnummer, each on a line of its own.</summary>
+    public string Numbers => _numbers.Text;
 
-    /// <summary>What the document holds outside its pages. <see cref="Read"/> adds each page's own.</summary>
-    public static PdfTextBesidePages Of(PdfDocument document, CancellationToken cancellationToken)
+    /// <summary>What the document leads to. Not before its pages have been read, see <see cref="Fetch"/>.</summary>
+    public void ReadDocument()
     {
-        var beside = new PdfTextBesidePages(document, cancellationToken);
-        beside.Try(() => beside.Walk(document.Structure.Catalog.CatalogDictionary));
-        beside.Try(() =>
+        Try(() => Walk(_document.Structure.Catalog.CatalogDictionary));
+        Try(() =>
         {
-            if (document.Information.DocumentInformationDictionary is { } properties)
-                beside.Walk(properties);
+            if (_document.Information.DocumentInformationDictionary is { } properties)
+                Walk(properties);
         });
-        return beside;
     }
 
-    /// <summary>Adds what <paramref name="page"/> holds beside its own text.</summary>
-    /// <returns>The pictures in the notes and stamps on it.</returns>
-    public IReadOnlyList<PdfUnreadPages.PagePicture> Read(Page page)
+    /// <summary>The fields, notes and stamps on a page. Not before every page has been read, see <see cref="Fetch"/>.</summary>
+    /// <returns>The pictures in them.</returns>
+    public IReadOnlyList<PdfUnreadPages.PagePicture> ReadAnnotations(AnnotatedPage page)
     {
         var pictures = new List<PdfUnreadPages.PagePicture>();
-        Try(() => ReadMarkedContent(page));
         Try(() => ReadAnnotations(page, pictures));
         return pictures;
     }
+
+    /// <summary>The text for a screen reader that is written in the page's own content.</summary>
+    public void ReadMarkedContent(Page page) => Try(() =>
+    {
+        var left = new Stack<MarkedContentElement>(page.GetMarkedContents());
+        while (left.TryPop(out var element))
+        {
+            // Its own properties: the library looks for the alternate description under another name than the format has.
+            foreach (var value in element.Properties.Data.Values)
+            {
+                if (value is StringToken or HexToken)
+                    Keep(Text(value));
+            }
+
+            foreach (var child in element.Children)
+                left.Push(child);
+        }
+    });
 
     // A broken field or note never makes the file unreadable: the pages' own text was read.
     private void Try(Action read)
@@ -111,7 +151,8 @@ internal sealed partial class PdfTextBesidePages
 
     private void Walk(IToken root)
     {
-        // A stack of its own: the file decides how deep its trees are.
+        // A stack of its own: the file decides how deep its trees are. Each object by itself: a damaged one costs its own
+        // text only.
         var left = new Stack<(IToken Token, string Key)>();
         left.Push((root, string.Empty));
         while (left.TryPop(out var next))
@@ -120,11 +161,8 @@ internal sealed partial class PdfTextBesidePages
             if (Resolve(next.Token) is not { } token)
                 continue;
 
-            if (++_objects > MaxObjects)
-            {
-                HasOtherPart = true;
+            if (!MayGoOn())
                 return;
-            }
 
             switch (token)
             {
@@ -180,13 +218,75 @@ internal sealed partial class PdfTextBesidePages
             : null;
     }
 
+    private bool MayGoOn()
+    {
+        if (++_objects <= MaxObjects)
+            return true;
+
+        HasOtherPart = true;
+        return false;
+    }
+
+    // Null for an object that is missing, damaged or past a limit. The last two are reported. Asking for one that the
+    // file does not hold makes the library search the file, and from then on it may find an older copy of another one.
+    private IToken? Fetch(IndirectReference reference)
+    {
+        if (_fetchedBytes > MaxFetchedBytes || !MayUnpackHolderOf(reference))
+        {
+            HasOtherPart = true;
+            return null;
+        }
+
+        try
+        {
+            var token = _scanner.Get(reference)?.Data;
+            _fetchedBytes += token switch
+            {
+                StreamToken stream => stream.Data.Length,
+                null when _places.ContainsKey(reference) => _fileBytes,
+                _ => 0,
+            };
+            return token;
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            _fetchedBytes += _fileBytes;
+            HasOtherPart = true;
+            return null;
+        }
+    }
+
+    // The library unpacks an object that holds others whole, the first time one of them is asked for.
+    private bool MayUnpackHolderOf(IndirectReference reference)
+    {
+        if (!_places.TryGetValue(reference, out var place) || place.Type != XrefEntryType.ObjectStream)
+            return true;
+
+        if (_packedObjects.TryGetValue(place.Value1, out var may))
+            return may;
+
+        _packedObjects[place.Value1] = false;
+        if (Fetch(new IndirectReference(place.Value1, 0)) is not StreamToken holder)
+            return false;
+
+        try
+        {
+            Unpacked(holder, ref _packedObjectBytes, MaxPackedObjectBytes);
+            return _packedObjects[place.Value1] = true;
+        }
+        catch (Exception ex) when (ex is not (OperationCanceledException or OutOfMemoryException))
+        {
+            return false;
+        }
+    }
+
     // A reference may lead to another one, and in a broken file back to itself.
     private bool TryGet<T>(IToken token, [NotNullWhen(true)] out T? found)
         where T : class, IToken
     {
         IToken? next = token;
         for (var step = 0; step < MaxReferences && next is IndirectReferenceToken reference; step++)
-            next = _scanner.Get(reference.Data)?.Data;
+            next = Fetch(reference.Data);
 
         found = next as T;
         return found is not null && next is not IndirectReferenceToken;
@@ -222,6 +322,9 @@ internal sealed partial class PdfTextBesidePages
         {
             foreach (var item in list.Data)
             {
+                if (!MayGoOn())
+                    yield break;
+
                 if (!TryGet<IToken>(item, out var option))
                     continue;
 
@@ -238,15 +341,27 @@ internal sealed partial class PdfTextBesidePages
         }
     }
 
-    private string? Text(IToken token) => token switch
+    private string? Text(IToken token)
     {
-        // The library has decoded it, UTF-8 left aside.
-        StringToken text when !text.Data.StartsWith("\u00EF\u00BB\u00BF", StringComparison.Ordinal) => text.Data,
-        StringToken text => Text(text.GetBytes()),
-        HexToken hex => Text(hex.Bytes),
-        StreamToken stream => Decoded(stream),
-        _ => null,
-    };
+        _readChars += token switch
+        {
+            StringToken text => text.Data.Length,
+            HexToken hex => hex.Bytes.Length,
+            _ => 0,
+        };
+        if (_readChars > MaxReadChars)
+            throw new InvalidDataException("The file leads to more text beside its pages than is read.");
+
+        return token switch
+        {
+            // The library has decoded it, UTF-8 left aside.
+            StringToken text when !text.Data.StartsWith("\u00EF\u00BB\u00BF", StringComparison.Ordinal) => text.Data,
+            StringToken text => Text(text.GetBytes()),
+            HexToken hex => Text(hex.Bytes),
+            StreamToken stream => Decoded(stream),
+            _ => null,
+        };
+    }
 
     // In the encoding the first bytes tell, or else UTF-8, or else the one a PDF has for its strings.
     private static string Text(ReadOnlySpan<byte> bytes, bool onlyUnicode = false)
@@ -272,68 +387,66 @@ internal sealed partial class PdfTextBesidePages
         }
     }
 
-    private string Decoded(StreamToken stream, bool onlyUnicode = false)
+    private string Decoded(StreamToken stream, bool onlyUnicode = false) =>
+        Text(Unpacked(stream, ref _decodedBytes, MaxDecodedBytes).Span, onlyUnicode);
+
+    // Step by step, as the library does it, but no step is taken before its size is known. Throws past the limit, and
+    // on data that is broken: there the library hands over the packed bytes as they are. What was unpacked in vain
+    // counts too.
+    private ReadOnlyMemory<byte> Unpacked(StreamToken stream, ref int used, int limit)
     {
-        _decodedBytes += DecodedSize(stream, MaxDecodedBytes - _decodedBytes);
-        if (_decodedBytes > MaxDecodedBytes)
+        var filters = _filters.GetFilters(stream.StreamDictionary, _scanner);
+        var unmeasured = IsLzw(stream.StreamDictionary) ? MaxUnmeasuredLzwBytes : MaxUnmeasuredBytes;
+        var bytes = stream.Data;
+        for (var i = 0; i < filters.Count; i++)
         {
-            _decodedBytes = MaxDecodedBytes;
-            throw new InvalidDataException("The file holds more text beside its pages than is read.");
+            if (filters[i] is FlateFilter)
+                Measure(bytes, ref used, limit);
+            else if (bytes.Length > unmeasured)
+                throw new InvalidDataException("The packed text is larger than is unpacked unmeasured.");
+
+            var unpacked = filters[i].Decode(bytes, stream.StreamDictionary, _filters, i);
+            if (filters[i] is FlateFilter && unpacked.Span.SequenceEqual(bytes.Span))
+                throw new InvalidDataException("The packed text is broken.");
+
+            bytes = unpacked;
         }
 
-        return Text(stream.Decode(_filters, _scanner).Span, onlyUnicode);
+        if (!filters.Any(filter => filter is FlateFilter))
+            used += bytes.Length;
+
+        return used <= limit
+            ? bytes
+            : throw new InvalidDataException("The file holds more text beside its pages than is read.");
     }
 
-    // The library unpacks a stream whole, so its size is counted first, up to one byte over the limit.
-    private int DecodedSize(StreamToken stream, int limit)
+    private bool IsLzw(DictionaryToken stream)
     {
-        var filter = stream.StreamDictionary.TryGet(NameToken.Filter, out var value) && TryGet<IToken>(value, out var found)
-            ? found
-            : null;
-        if (filter is ArrayToken list)
-            filter = list.Data switch { [] => null, [var only] when TryGet<NameToken>(only, out var name) => name, _ => list };
+        if (!stream.TryGet(NameToken.Filter, out var value) && !stream.TryGet(NameToken.F, out value))
+            return false;
 
-        if (filter is null)
-            return stream.Data.Length;
-
-        if (filter is not NameToken { Data: "FlateDecode" or "Fl" })
-            return stream.Data.Length <= MaxUnmeasuredBytes ? stream.Data.Length : limit + 1;
-
-        var size = 0;
-        try
-        {
-            // The two bytes before the packed data are a header.
-            using var unpacked = new DeflateStream(
-                new MemoryStream(stream.Data.Length > 2 ? stream.Data[2..].ToArray() : []), CompressionMode.Decompress);
-            var buffer = new byte[81_920];
-            for (var read = 1; read > 0 && size <= limit; size += read)
-            {
-                _cancellationToken.ThrowIfCancellationRequested();
-                read = unpacked.Read(buffer);
-            }
-        }
-        catch (InvalidDataException)
-        {
-            // Broken data ends here for the library too.
-        }
-
-        return size;
+        return TryGet<IToken>(value, out var filter)
+            && (filter is ArrayToken list ? list.Data : [filter]).Any(item =>
+                TryGet<NameToken>(item, out var name) && name.Data.StartsWith("LZW", StringComparison.Ordinal));
     }
 
-    private void ReadMarkedContent(Page page)
+    private void Measure(ReadOnlyMemory<byte> packed, ref int used, int limit)
     {
-        var left = new Stack<MarkedContentElement>(page.GetMarkedContents());
-        while (left.TryPop(out var element))
+        // The two bytes before the packed data are a header.
+        using var unpacked = new DeflateStream(
+            new MemoryStream(packed.Length > 2 ? packed[2..].ToArray() : []), CompressionMode.Decompress);
+        var buffer = new byte[81_920];
+        for (var read = 1; read > 0; used += read)
         {
-            Keep(element.ActualText);
-            Keep(element.AlternateDescription);
-            Keep(element.ExpandedForm);
-            foreach (var child in element.Children)
-                left.Push(child);
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (used > limit)
+                throw new InvalidDataException("The file holds more text beside its pages than is read.");
+
+            read = unpacked.Read(buffer);
         }
     }
 
-    private void ReadAnnotations(Page page, List<PdfUnreadPages.PagePicture> pictures)
+    private void ReadAnnotations(AnnotatedPage page, List<PdfUnreadPages.PagePicture> pictures)
     {
         if (!page.Dictionary.TryGet(NameToken.Annots, out var value)
             || !TryGet<ArrayToken>(value, out var annotations))
@@ -341,6 +454,9 @@ internal sealed partial class PdfTextBesidePages
 
         foreach (var item in annotations.Data)
         {
+            if (!MayGoOn())
+                return;
+
             if (!TryGet<DictionaryToken>(item, out var annotation))
                 continue;
 
@@ -353,12 +469,12 @@ internal sealed partial class PdfTextBesidePages
     }
 
     // One that does not say where it is counts as the whole page.
-    private PdfUnreadPages.PagePicture PlaceOf(Page page, DictionaryToken annotation) =>
+    private PdfUnreadPages.PagePicture PlaceOf(AnnotatedPage page, DictionaryToken annotation) =>
         annotation.TryGet(NameToken.Rect, out var value)
         && TryGet<ArrayToken>(value, out var rectangle)
         && rectangle.Data is [NumericToken left, NumericToken bottom, NumericToken right, NumericToken top]
-            ? PdfUnreadPages.PictureAt(page, left.Double, right.Double, bottom.Double, top.Double)
-            : PdfUnreadPages.PictureAt(page, 0, page.Width, 0, page.Height);
+            ? PdfUnreadPages.PictureAt(page.Width, page.Height, left.Double, right.Double, bottom.Double, top.Double)
+            : PdfUnreadPages.PictureAt(page.Width, page.Height, 0, page.Width, 0, page.Height);
 
     // The value of a field may stand on the field its widget belongs to.
     private bool ShowsItsOwnText(DictionaryToken annotation)
@@ -407,6 +523,9 @@ internal sealed partial class PdfTextBesidePages
         {
             foreach (var item in states.Data.Values)
             {
+                if (!MayGoOn())
+                    return (true, true);
+
                 if (!TryGet<StreamToken>(item, out var state))
                     continue;
 
@@ -421,11 +540,11 @@ internal sealed partial class PdfTextBesidePages
     private (bool Text, bool Picture) Drawn(StreamToken drawing, int depth)
     {
         _cancellationToken.ThrowIfCancellationRequested();
-        if (depth > MaxFormDepth || ++_objects > MaxObjects)
+        if (depth > MaxFormDepth || !MayGoOn())
             return (true, true);
 
         var content = Decoded(drawing);
-        var text = ShowText().IsMatch(EmptyText().Replace(content, string.Empty));
+        var text = ShowText().IsMatch(Replaced(EmptyText(), content, string.Empty));
         var picture = InlinePicture().IsMatch(content);
         if (!drawing.StreamDictionary.TryGet(Key("Resources"), out var value)
             || !TryGet<DictionaryToken>(value, out var resources)
@@ -435,6 +554,9 @@ internal sealed partial class PdfTextBesidePages
 
         foreach (var item in objects.Data.Values)
         {
+            if (!MayGoOn())
+                return (true, true);
+
             if (!TryGet<StreamToken>(item, out var inner))
                 continue;
 
@@ -465,9 +587,23 @@ internal sealed partial class PdfTextBesidePages
             HasOtherPart = true;
 
         // A number may go on through a change of font, but not into the next paragraph or element.
-        Keep(WebUtility.HtmlDecode(Tag().Replace(FontTag().Replace(markup, string.Empty), "\n")));
-        foreach (Match tag in Tag().Matches(markup))
-            Keep(WebUtility.HtmlDecode(tag.Value));
+        Keep(WebUtility.HtmlDecode(Replaced(Tag(), Replaced(FontTag(), markup, string.Empty), "\n")));
+        foreach (var tag in Tag().EnumerateMatches(markup))
+            Keep(WebUtility.HtmlDecode(markup.Substring(tag.Index, tag.Length)));
+    }
+
+    // Regex.Replace keeps every match until it is done, and a text may hold a million.
+    private static string Replaced(Regex pattern, string text, string with)
+    {
+        var replaced = new StringBuilder(text.Length);
+        var start = 0;
+        foreach (var match in pattern.EnumerateMatches(text))
+        {
+            replaced.Append(text, start, match.Index - start).Append(with);
+            start = match.Index + match.Length;
+        }
+
+        return start == 0 ? text : replaced.Append(text, start, text.Length - start).ToString();
     }
 
     private void Keep(string? value) => _numbers.Keep(value);

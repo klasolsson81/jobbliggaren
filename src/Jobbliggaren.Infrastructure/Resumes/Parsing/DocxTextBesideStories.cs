@@ -20,6 +20,9 @@ internal sealed partial class DocxTextBesideStories
     // A workbook in the file is a package of its own. One inside that one is not read.
     private const int MaxDepth = 1;
 
+    // As much as an uploaded file may hold. The bytes also bound how many parts the package can list.
+    internal const int MaxPackageBytes = 10 * 1024 * 1024;
+
     private const string WordNamespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 
     private const string StrictWordNamespace = "http://purl.oclc.org/ooxml/wordprocessingml/main";
@@ -58,18 +61,24 @@ internal sealed partial class DocxTextBesideStories
     private static readonly FrozenSet<string> FormattingParts = FrozenSet.Create(
         StringComparer.OrdinalIgnoreCase, "styles.xml", "stylesWithEffects.xml", "fontTable.xml", "webSettings.xml");
 
-    // Pictures, fonts, sound and film. A printer's settings are the one ".bin" that is no data.
+    // Pictures, fonts, sound and film.
     private static readonly FrozenSet<string> MediaExtensions = FrozenSet.Create(
         StringComparer.OrdinalIgnoreCase, ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".tif", ".tiff", ".emf", ".wmf",
-        ".wdp", ".webp", ".ico", ".heic", ".odttf", ".ttf", ".otf", ".fntdata", ".wav", ".mp3", ".m4a", ".mp4", ".mov", ".avi", ".bin");
+        ".wdp", ".webp", ".ico", ".heic", ".odttf", ".ttf", ".otf", ".fntdata", ".wav", ".mp3", ".m4a", ".mp4", ".mov", ".avi");
 
     private readonly PersonnummerCandidates _numbers = new();
+    private readonly IReadOnlySet<ZipArchiveEntry> _alreadyRead;
+    private readonly IReadOnlySet<ZipArchiveEntry> _holdNoDocument;
     private readonly XmlReaderSettings _settings;
     private readonly ByteBudget _budget;
     private readonly CancellationToken _cancellationToken;
 
-    private DocxTextBesideStories(XmlReaderSettings settings, ByteBudget budget, CancellationToken cancellationToken)
+    private DocxTextBesideStories(
+        IReadOnlySet<ZipArchiveEntry> alreadyRead, IReadOnlySet<ZipArchiveEntry> holdNoDocument, XmlReaderSettings settings,
+        ByteBudget budget, CancellationToken cancellationToken)
     {
+        _alreadyRead = alreadyRead;
+        _holdNoDocument = holdNoDocument;
         _settings = settings;
         _budget = budget;
         _cancellationToken = cancellationToken;
@@ -78,25 +87,26 @@ internal sealed partial class DocxTextBesideStories
     /// <summary>A part could not be read.</summary>
     public bool HasUnreadPart { get; private set; }
 
-    /// <summary>The numbers that <paramref name="text"/>, which the scan reads anyway, does not hold.</summary>
-    public string TextNotIn(string text) => _numbers.NotIn(text);
+    /// <summary>The numbers that may be a personnummer, each on a line of its own.</summary>
+    public string Numbers => _numbers.Text;
 
     /// <param name="archive">The Word file.</param>
     /// <param name="alreadyRead">The parts read as the CV's stories.</param>
+    /// <param name="holdNoDocument">Pasted pictures and formulas in a format of their own, see <see cref="DocxUnreadContent"/>.</param>
     /// <param name="settings">Hardened: the file is not trusted.</param>
     /// <param name="budget">What all the parts together may unpack to.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     public static DocxTextBesideStories Of(
-        ZipArchive archive, IReadOnlySet<ZipArchiveEntry> alreadyRead, XmlReaderSettings settings, ByteBudget budget,
-        CancellationToken cancellationToken)
+        ZipArchive archive, IReadOnlySet<ZipArchiveEntry> alreadyRead, IReadOnlySet<ZipArchiveEntry> holdNoDocument,
+        XmlReaderSettings settings, ByteBudget budget, CancellationToken cancellationToken)
     {
-        var beside = new DocxTextBesideStories(settings, budget, cancellationToken);
-        beside.Read(archive.Entries, alreadyRead, depth: 0);
+        var beside = new DocxTextBesideStories(alreadyRead, holdNoDocument, settings, budget, cancellationToken);
+        beside.Read(archive.Entries, depth: 0);
         beside.HasUnreadPart |= beside._numbers.IsFull;
         return beside;
     }
 
-    private void Read(IEnumerable<ZipArchiveEntry> parts, IReadOnlySet<ZipArchiveEntry> alreadyRead, int depth)
+    private void Read(IEnumerable<ZipArchiveEntry> parts, int depth)
     {
         foreach (var part in parts)
         {
@@ -106,14 +116,16 @@ internal sealed partial class DocxTextBesideStories
                 switch (KindOf(part))
                 {
                     case Kind.Xml:
-                        ReadXml(part, alreadyRead.Contains(part));
+                        ReadXml(part, _alreadyRead.Contains(part));
                         break;
                     case Kind.Other:
                         ReadBytes(part);
                         break;
                     case Kind.Package when depth < MaxDepth:
-                        using (var inner = new ZipArchive(Capped(part), ZipArchiveMode.Read))
-                            Read(inner.Entries, alreadyRead, depth + 1);
+                        using (var inner = new ZipArchive(Capped(part, MaxPackageBytes), ZipArchiveMode.Read))
+                            Read(inner.Entries, depth + 1);
+                        break;
+                    case Kind.Binary when _holdNoDocument.Contains(part):
                         break;
                     case Kind.Package or Kind.Binary:
                         HasUnreadPart = true;
@@ -136,10 +148,14 @@ internal sealed partial class DocxTextBesideStories
         Binary,
     }
 
-    // By the first bytes: a part may have any name. The relationships hold addresses and names of parts.
+    // By the first bytes: a part may have any name. The relationships hold addresses and names of parts. A picture or a
+    // font goes by its name: the first bytes of an embedded font are scrambled and may be those of anything. A drawing
+    // in SVG is XML, and its text is read.
     private Kind KindOf(ZipArchiveEntry part)
     {
-        if (part.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
+        if (part.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)
+            || (part.FullName.StartsWith("word/media/", StringComparison.OrdinalIgnoreCase) && !IsSvg(part))
+            || MediaExtensions.Contains(Path.GetExtension(part.Name)))
             return Kind.Media;
 
         Span<byte> first = stackalloc byte[4];
@@ -153,23 +169,24 @@ internal sealed partial class DocxTextBesideStories
                 or [(byte)'I', (byte)'I', 0x2A, 0] or [(byte)'M', (byte)'M', 0, 0x2A] or [1, 0, 0, 0] => Kind.Media,
             [(byte)'<', ..] or [0xEF, 0xBB, ..] or [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] => Kind.Xml,
             [(byte)'P', (byte)'K', ..] => Kind.Package,
-            // An older Office file, and what a workbook in Excel's binary format consists of.
-            [0xD0, 0xCF, ..] => Kind.Binary,
+            // An older Office file, and what a workbook in Excel's binary format consists of. A PDF and a gzip are packed.
+            [0xD0, 0xCF, ..] or [(byte)'%', (byte)'P', (byte)'D', (byte)'F'] or [0x1F, 0x8B, ..] => Kind.Binary,
             _ when part.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) => Kind.Xml,
-            _ when part.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
-                && !part.Name.StartsWith("printerSettings", StringComparison.OrdinalIgnoreCase) => Kind.Binary,
-            _ when MediaExtensions.Contains(Path.GetExtension(part.Name)) => Kind.Media,
+            _ when part.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) =>
+                part.Name.StartsWith("printerSettings", StringComparison.OrdinalIgnoreCase) ? Kind.Media : Kind.Binary,
             _ => Kind.Other,
         };
     }
 
-    // A drawing in SVG is a picture, and a picture is not read.
+    // A drawing in SVG is a picture, and what a picture shows is not read.
     private static bool IsWithoutText(ZipArchiveEntry part) =>
         FormattingParts.Contains(part.Name)
         || part.Name.StartsWith("theme", StringComparison.OrdinalIgnoreCase)
-        || part.Name.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+        || IsSvg(part);
 
-    private ByteCappedReadStream Capped(ZipArchiveEntry part) => new(part.Open(), _budget);
+    private static bool IsSvg(ZipArchiveEntry part) => part.Name.EndsWith(".svg", StringComparison.OrdinalIgnoreCase);
+
+    private ByteCappedReadStream Capped(ZipArchiveEntry part, long limit = long.MaxValue) => new(part.Open(), _budget, limit);
 
     // A part of no known kind, such as a plain text. It is not kept in memory, whatever its length.
     private void ReadBytes(ZipArchiveEntry part)
@@ -182,7 +199,7 @@ internal sealed partial class DocxTextBesideStories
             if (value is (>= '0' and <= '9') or ' ' or '\t' or '-' or '+' && run.Length < PersonnummerCandidates.MaxKeptChars)
                 run.Append((char)value);
             // Every other byte of a text in UTF-16.
-            else if (value != 0)
+            else if (value != 0 && run.Length > 0)
                 Keep(run);
         }
 
@@ -247,9 +264,10 @@ internal sealed partial class DocxTextBesideStories
         KeepCode(code);
     }
 
-    // The addresses of the file's links once more, and the points of a drawing by hand.
+    // The addresses of the file's links once more, the points of a drawing by hand, and the id SharePoint gave the file.
     private static bool IsSkipped(XmlReader reader) =>
-        reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace };
+        reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace }
+            or { LocalName: "_dlc_DocId" or "_dlc_DocIdUrl" };
 
     private static bool IsWord(XmlReader reader) => reader.NamespaceURI is WordNamespace or StrictWordNamespace;
 
@@ -281,6 +299,7 @@ internal sealed partial class DocxTextBesideStories
 
         var element = reader.LocalName;
         var office = IsOffice(reader);
+        var id = element is "docPr" or "cNvPr" ? reader.GetAttribute("id") : null;
         while (reader.MoveToNextAttribute())
         {
             // A namespace is an address or an id.
@@ -289,6 +308,10 @@ internal sealed partial class DocxTextBesideStories
 
             // The program made this name, and may have put a long number in it. Nobody can type one that starts so.
             if (element == "bookmarkStart" && reader.Value.StartsWith('_'))
+                continue;
+
+            // So did it here: "Picture 1234567890" on the drawing with that id.
+            if (id is { Length: > 0 } && reader.LocalName == "name" && reader.Value.EndsWith(" " + id, StringComparison.Ordinal))
                 continue;
 
             if (element == "fldSimple" && reader.LocalName == "instr")
@@ -301,7 +324,10 @@ internal sealed partial class DocxTextBesideStories
         reader.MoveToElement();
     }
 
-    // In the code of a field: the address of a link, and a bookmark the program named.
-    [GeneratedRegex("""HYPERLINK\s+"[^"]*"|\b_\w+""", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    // In the code of a field: the address of a link or a picture, a bookmark the program named, and when a program for
+    // references wrote its record.
+    [GeneratedRegex(
+        """HYPERLINK\s+"[^"]*"|"(?:[a-z]+://|mailto:|tel:)[^"]*"|\b_\w+|\btimestamp="\d+""" + "\"",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
     private static partial Regex AddressOrMadeName();
 }

@@ -189,6 +189,8 @@ describe("getParsedResume", () => {
     if (result.kind === "ok") {
       expect(result.data.id).toBe(VALID_ID);
       expect(result.data.personnummer.found).toBe(false);
+      // The answer is from before the field.
+      expect(result.data.personnummer.foundOutsideText).toBe(false);
     }
     const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
     expect(url).toBe(`http://test-backend/api/v1/resumes/parsed/${VALID_ID}`);
@@ -260,6 +262,23 @@ describe("getCvProposalSource (#2369)", () => {
     expect(await getCvProposalSource()).toEqual({ kind: "ok", data: source });
     expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/api/v1/resumes/parsed/proposal-source");
     expect(await getCvProposalSource()).toEqual({ kind: "ok", data: null });
+  });
+
+  it("counts the file as read whole when the answer is from before the two fields", async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce(
+      jsonResponse({
+        parsedResumeId: VALID_ID,
+        sourceFileName: "cv.pdf",
+        isSaved: true,
+        hasOccupationProposals: true,
+        hasSkillProposals: false,
+      }),
+    );
+
+    expect(await getCvProposalSource()).toMatchObject({
+      kind: "ok",
+      data: { canStoreOriginal: true, unread: { pages: [], hasOtherPart: false } },
+    });
   });
 
   it("is an error, never an empty source, when the shape is wrong or the backend is away", async () => {

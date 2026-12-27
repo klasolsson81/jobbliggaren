@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.Resumes;
@@ -294,6 +295,7 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         var personnummer = json.GetProperty("personnummer");
         personnummer.GetProperty("found").GetBoolean().ShouldBeTrue();
         personnummer.GetProperty("count").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+        personnummer.GetProperty("foundOutsideText").GetBoolean().ShouldBeFalse();
 
         // Auto-promote stays pending on the personnummer (never lifts — 5b B3/B4).
         json.GetProperty("outcome").GetString().ShouldBe("LeftPending");
@@ -335,27 +337,37 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         (await ReviewSaysItHasAnOriginalAsync(parsedId, ct)).ShouldBeTrue();
     }
 
-    // #2556 — the pages of this file do not show the number, but the file that would be kept holds it.
+    // #2556 — the CV's text does not show the number, but the file that would be kept holds it.
     [Theory]
-    [InlineData(null, false)]
-    [InlineData(true, true)]
-    public async Task POST_import_pnr_beside_the_pages_of_a_pdf_is_found_and_the_file_needs_consent(
-        bool? acknowledged, bool stored)
+    [InlineData("cv.pdf", null, false)]
+    [InlineData("cv.pdf", true, true)]
+    [InlineData("cv.docx", null, false)]
+    [InlineData("cv.docx", true, true)]
+    public async Task POST_import_pnr_beside_the_text_is_found_and_the_file_needs_consent(
+        string fileName, bool? acknowledged, bool stored)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
-        using var form = FileForm(
-            CvPdfFixtures.WithTitle(CvPdfFixtures.DeveloperThenWarehouseCv, $"CV {ValidPersonnummer}"),
-            "cv.pdf", CvPdfFixtures.ContentType, acknowledged, name: null);
+        using var form = fileName == "cv.pdf"
+            ? FileForm(
+                CvPdfFixtures.WithTitle(CvPdfFixtures.DeveloperThenWarehouseCv, $"CV {ValidPersonnummer}"),
+                fileName, CvPdfFixtures.ContentType, acknowledged, name: null)
+            : FileForm(
+                CvDocxFixtures.WithTitle(CvDocxFixtures.ConfidentSwedishDeveloperCv(), $"CV {ValidPersonnummer}"),
+                fileName, DocxContentType, acknowledged, name: null);
 
         var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
         json.GetProperty("personnummer").GetProperty("count").GetInt32().ShouldBe(1);
+        json.GetProperty("personnummer").GetProperty("foundOutsideText").GetBoolean().ShouldBeTrue();
         json.GetProperty("blockReason").GetString().ShouldBe("PersonnummerPresent");
         json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
-        (await OriginalFileCapturedAsync(json.GetProperty("parsedResumeId").GetString()!, ct)).ShouldBe(stored);
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBe(stored);
+        (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct))
+            .GetProperty("personnummer").GetProperty("foundOutsideText").GetBoolean().ShouldBeTrue();
     }
 
     // #2358 — a line too long for any field is left out of the saved CV (ADR 0194, known limits). The CV is
@@ -392,8 +404,10 @@ public class ImportResumeEndpointTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         await AuthenticateAsync(ct);
+        using var logs = new CapturingLoggerProvider();
         using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
         {
+            services.AddSingleton<ILoggerProvider>(logs);
             services.RemoveAll<IResumeReviewReconciler>();
             services.AddScoped<IResumeReviewReconciler, FailingReconciler>();
         }));
@@ -411,6 +425,10 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         json.GetProperty("outcome").GetString().ShouldBe("LeftPending");
         json.GetProperty("blockReason").ValueKind.ShouldBe(JsonValueKind.Null);
         json.GetProperty("resumeId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // The answer hides the failure from the user, so the log is where it is seen.
+        logs.Logs.ShouldContain(log =>
+            log.Level >= LogLevel.Error && log.Message.Contains("AutoPromoteParsedResumeCommand", StringComparison.Ordinal));
 
         // What the answer rests on: the draft can be opened, its file is stored, and no CV was saved.
         var parsedId = json.GetProperty("parsedResumeId").GetString()!;

@@ -5,7 +5,7 @@ using Shouldly;
 namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
-/// #1810, #1803 — <c>CvExtractionResult.AuxiliaryText</c> and <c>RevisionText</c> are read by the personnummer
+/// #1810, #1803, #2556 — <c>CvExtractionResult.AuxiliaryText</c>, <c>RevisionText</c> and <c>NumbersBesideText</c> are read by the personnummer
 /// scan alone, through <c>ScanText</c> (ADR 0074 Amendment 2026-09-23). Segmentation and persistence read
 /// <c>RawText</c>; a second reader would carry a header's text, or text a tracked change deleted, where the review
 /// never shows it.
@@ -14,17 +14,17 @@ public class ScanOnlyExtractionChannelTests
 {
     private const string ResultFile = "Jobbliggaren.Application/Resumes/Abstractions/CvExtractionResult.cs";
 
-    // #2538: writes both to the reader process's answer and reads them back into the same two fields.
+    // #2538: writes them to the reader process's answer and reads them back into the same fields.
     private const string Codec = "Jobbliggaren.Infrastructure/Resumes/Parsing/PdfReaderAnswer.cs";
 
-    private static readonly Regex MemberAccess = new(@"\.(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
+    private static readonly Regex MemberAccess = new(@"\.(AuxiliaryText|RevisionText|NumbersBesideText)\b", RegexOptions.Compiled);
 
-    // The two together give the further readings' text, so the scan alone reads them.
-    private static readonly Regex ScanAccess = new(@"\.(ScanText|FurtherReadingsStart)\b", RegexOptions.Compiled);
+    // Together they give the text of each part, so the scan alone reads them.
+    private static readonly Regex ScanAccess = new(@"\.(ScanText|FurtherReadingsStart|NumbersBesideTextStart)\b", RegexOptions.Compiled);
 
     private const string Scan = "Jobbliggaren.Application/Resumes/Import/CvPersonnummerScan.cs";
 
-    private static readonly Regex AnyMention = new(@"\b(AuxiliaryText|RevisionText)\b", RegexOptions.Compiled);
+    private static readonly Regex AnyMention = new(@"\b(AuxiliaryText|RevisionText|NumbersBesideText)\b", RegexOptions.Compiled);
 
     [Fact]
     public void No_production_code_reads_the_scan_only_channels_by_member_access()
@@ -36,7 +36,7 @@ public class ScanOnlyExtractionChannelTests
                 readers.Add(relative + ": " + match.Value);
         }
 
-        readers.ShouldBe([Codec + ": .AuxiliaryText", Codec + ": .RevisionText"], ignoreOrder: true);
+        readers.ShouldBe([Codec + ": .AuxiliaryText", Codec + ": .RevisionText", Codec + ": .NumbersBesideText"], ignoreOrder: true);
     }
 
     [Fact]
@@ -45,23 +45,29 @@ public class ScanOnlyExtractionChannelTests
         var readers = SourceFiles()
             .SelectMany(file => ScanAccess.Matches(StripComments(file.Text)).Select(match => file.Relative + ": " + match.Value));
 
-        readers.ShouldBe([Scan + ": .ScanText", Scan + ": .FurtherReadingsStart"], ignoreOrder: true);
+        readers.ShouldBe(
+            [Scan + ": .ScanText", Scan + ": .FurtherReadingsStart", Scan + ": .NumbersBesideTextStart"], ignoreOrder: true);
     }
 
     [Fact]
-    public void The_result_type_mentions_the_scan_only_channels_only_in_its_declaration_and_the_scans_two_members()
+    public void The_result_type_mentions_the_scan_only_channels_only_in_its_declaration_and_the_scans_own_members()
     {
         var text = StripComments(File.ReadAllText(Path.Combine(SourceRoot(), ResultFile)));
         var scanText = Regex.Match(text, @"public string ScanText =>[^;]*;", RegexOptions.Singleline);
         scanText.Success.ShouldBeTrue("ScanText saknas i CvExtractionResult.");
         AnyMention.Count(scanText.Value).ShouldBeGreaterThan(0);
 
-        // #2465: a position in ScanText, and no text.
-        const string Start = "public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;";
-        text.ShouldContain(Start);
+        // #2465, #2556: positions in ScanText, and no text.
+        string[] starts =
+        [
+            "public int FurtherReadingsStart => RawText.Length + (AuxiliaryText.Length == 0 ? 0 : 1 + AuxiliaryText.Length);",
+            "public int NumbersBesideTextStart => ScanText.Length - NumbersBesideText.Length;",
+        ];
+        starts.ShouldAllBe(start => text.Contains(start, StringComparison.Ordinal));
 
-        var rest = text.Remove(scanText.Index, scanText.Length)
-            .Replace(Start, string.Empty, StringComparison.Ordinal)
+        var rest = starts.Aggregate(text.Remove(scanText.Index, scanText.Length), (left, start) =>
+                left.Replace(start, string.Empty, StringComparison.Ordinal))
+            .Replace("public string NumbersBesideText { get; init; }", string.Empty, StringComparison.Ordinal)
             .Replace("string AuxiliaryText,", string.Empty, StringComparison.Ordinal)
             .Replace("string RevisionText)", string.Empty, StringComparison.Ordinal);
 

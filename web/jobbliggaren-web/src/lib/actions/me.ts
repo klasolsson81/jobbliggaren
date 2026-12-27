@@ -25,7 +25,10 @@ import {
   updateCriterionAdMailConsent,
   updateDigestCadence,
   updateFollowedCompanyNotificationConsent,
+  updateGoodMatchReportMail,
+  updateTopMatchReportMail,
   updateMatchSummaryMail,
+  updatePeriodicReportMail,
   updateNotificationConsent,
   updateNotificationFeedCriterionAds,
   updateNotificationFeedFollowedAds,
@@ -48,10 +51,16 @@ import {
   type UpdateNotificationMailConsentInput,
   makeUpdateCriterionAdMailConsentSchema,
   type UpdateCriterionAdMailConsentInput,
+  makeUpdateGoodMatchReportMailSchema,
+  type UpdateGoodMatchReportMailInput,
+  makeUpdateTopMatchReportMailSchema,
+  type UpdateTopMatchReportMailInput,
   makeUpdateTopMatchMailSchema,
   type UpdateTopMatchMailInput,
   makeUpdateMatchSummaryMailSchema,
+  makeUpdatePeriodicReportMailSchema,
   type UpdateMatchSummaryMailInput,
+  type UpdatePeriodicReportMailInput,
   makeUpdateNotificationFeedMatchesSchema,
   type UpdateNotificationFeedMatchesInput,
   makeUpdateNotificationFeedFollowedAdsSchema,
@@ -184,7 +193,8 @@ export async function updateDigestCadenceAction(
  * #2413 — saves the e-mail consent, the channel every notification mail passes through. Switching it
  * on is consent (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the
  * consent stamping, and neither direction writes row 7, row 8, the mail types or the cadence. Carries
- * only `{ enabled }`.
+ * `{ enabled }` and the version of the text the caller showed, never one filled in here: a yes under the
+ * version the backend knows also turns the good matches on (#1665, ADR 0203).
  */
 export async function updateNotificationMailConsentAction(
   input: UpdateNotificationMailConsentInput
@@ -196,7 +206,7 @@ export async function updateNotificationMailConsentAction(
     return { success: false, error: ts("notificationMailConsent.errors.invalidInput") };
   }
 
-  const result = await updateNotificationMailConsent({ enabled: parsed.data.enabled });
+  const result = await updateNotificationMailConsent(parsed.data);
   return notificationSettingOutcome(result, ts, "notificationMailConsent", [MINA_SIDOR_HREF.notiser]);
 }
 
@@ -217,6 +227,42 @@ export async function updateCriterionAdMailConsentAction(
 
   const result = await updateCriterionAdMailConsent({ enabled: parsed.data.enabled });
   return notificationSettingOutcome(result, ts, "criterionAdMailConsent", [MINA_SIDOR_HREF.notiser]);
+}
+
+/**
+ * #1665 — whether the report lists the good matches, with title and employer. Switching it on is consent, switching it
+ * off withdraws it; the Domain stamps both. Its failures read as the background-match copy, which names no purpose.
+ */
+export async function updateGoodMatchReportMailAction(
+  input: UpdateGoodMatchReportMailInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdateGoodMatchReportMailSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+  }
+
+  const result = await updateGoodMatchReportMail({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+}
+
+/**
+ * #1665 — whether the report lists the top matches, with title and employer. Switching it on is consent, switching it
+ * off withdraws it; the Domain stamps both. Its failures read as the background-match copy, which names no purpose.
+ */
+export async function updateTopMatchReportMailAction(
+  input: UpdateTopMatchReportMailInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdateTopMatchReportMailSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+  }
+
+  const result = await updateTopMatchReportMail({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
 /** ADR 0164 (#2107) — the Toppmatch mail on or off. Carries only `{ enabled }`. */
@@ -246,6 +292,21 @@ export async function updateMatchSummaryMailAction(
   }
 
   const result = await updateMatchSummaryMail({ enabled: parsed.data.enabled });
+  return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
+}
+
+/** #1665 — the periodic report on or off. Carries only `{ enabled }`. */
+export async function updatePeriodicReportMailAction(
+  input: UpdatePeriodicReportMailInput
+): Promise<ActionResult> {
+  const ts = await getTranslations("settings");
+  const t = await getTranslations("validation");
+  const parsed = makeUpdatePeriodicReportMailSchema(t).safeParse(input);
+  if (!parsed.success) {
+    return { success: false, error: ts("backgroundMatch.errors.invalidInput") };
+  }
+
+  const result = await updatePeriodicReportMail({ enabled: parsed.data.enabled });
   return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 

@@ -4,8 +4,8 @@ using Jobbliggaren.Application.PeriodicReport;
 namespace Jobbliggaren.Worker.Hosting;
 
 /// <summary>
-/// The Hangfire wrapper of <see cref="PeriodicReportJob"/> (#1665, ADR 0211). One lock for every run, because the job
-/// must be the only claimer of its rows. No Hangfire retry: the committed rows are the queue and the next minute's run
+/// The Hangfire wrapper of <see cref="PeriodicReportJob"/> (#1665, ADR 0211). One lock for every run, because no two
+/// runs may claim the same rows. No Hangfire retry: the committed rows are the queue and the next minute's run
 /// takes what is left. The lock wait stays under the one-minute schedule.
 /// </summary>
 public sealed class PeriodicReportWorker(PeriodicReportJob job)

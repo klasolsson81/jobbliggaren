@@ -5,6 +5,7 @@ using Jobbliggaren.Application.JobSeekers.Commands.UpdateNotificationConsent;
 using Jobbliggaren.Application.Matching.Abstractions;
 using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
 using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Matching;
@@ -14,6 +15,7 @@ using Jobbliggaren.TestSupport;
 using Jobbliggaren.Worker.Hosting;
 using Jobbliggaren.Worker.IntegrationTests.Common;
 using Jobbliggaren.Worker.IntegrationTests.Hosting;
+using Jobbliggaren.Worker.IntegrationTests.PeriodicReport;
 using Mediator;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -302,6 +304,59 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         MailsTo(sender, user).Count.ShouldBe(1);
     }
 
+    // #1665 (ADR 0211 D4). The report mails an evening ad as a followed company's. The reader consents to matching the next
+    // morning, and the first scan reads the ad again. It is not mailed a second time while the follow consent stands.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RunAsync_AnAdTheReportMailedAsAFollowedCompanys_IsNotMailedAgainAsATopMatch(bool followConsentStands)
+    {
+        await PeriodicReportRig.EmptyTheQueueAsync(fixture);
+        var report = PeriodicReportRig.MondayNightAfter(new DateTimeOffset(2031, 5, 7, 0, 0, 0, TimeSpan.Zero));
+        var user = await RegisterAsync(Mine, report.AddDays(-2), matching: false);
+        var mailed = await SaveAsync(ImportTopAd(Mine, report.AddHours(-4)));
+        await FollowedCompanyHitAsync(user, mailed, report.AddHours(-2));
+        var sender = Substitute.For<IEmailSender>();
+        (await PeriodicReportRig.RunAsync(fixture, sender, report, Ct)).ShouldBe(1);
+        PeriodicReportRig.ReportsTo(sender, user.Email).ShouldHaveSingleItem()
+            .FollowedCompanies.ShouldNotBeNull().Count.Total.ShouldBe(1);
+
+        await SetConsentAsync(user, enabled: true, report.AddHours(7));
+        if (!followConsentStands)
+            await SetFollowConsentAsync(user, enabled: false, report.AddHours(7));
+        var scan = CronMinuteField.NextAfter(Cron, report.AddHours(7));
+        var fresh = await SaveAsync(ImportTopAd(Mine, scan.AddMinutes(-3)));
+        await RunAtAsync(scan, sender);
+
+        MailsTo(sender, user).ShouldHaveSingleItem().Items.Select(item => item.JobAdId)
+            .ShouldBe(followConsentStands ? [fresh.Value] : [mailed.Value, fresh.Value], ignoreOrder: true);
+        var match = (await MatchesAsync(user, mailed)).ShouldHaveSingleItem();
+        match.Grade.ShouldBe(NotifiableMatchGrade.Top);
+        match.NotificationStatus.ShouldBe(followConsentStands ? NotificationStatus.Pending : NotificationStatus.Sent);
+    }
+
+    private async Task FollowedCompanyHitAsync(Recipient user, JobAdId ad, DateTimeOffset at)
+    {
+        await SetFollowConsentAsync(user, enabled: true, at);
+        var orgNr = "55" + Random.Shared.Next(100_000_000).ToString("D8", System.Globalization.CultureInfo.InvariantCulture);
+        var clock = new FixedClock(at);
+        var watch = CompanyWatch.Follow(user.UserId, OrganizationNumber.Create(orgNr).Value, clock).Value;
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.CompanyWatches.Add(watch);
+        db.FollowedCompanyAdHits.Add(FollowedCompanyAdHit.Create(user.UserId, ad, watch.Id, clock).Value);
+        await db.SaveChangesAsync(Ct);
+    }
+
+    private async Task SetFollowConsentAsync(Recipient user, bool enabled, DateTimeOffset at)
+    {
+        using var scope = fixture.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        (await db.JobSeekers.SingleAsync(seeker => seeker.UserId == user.UserId, Ct))
+            .UpdateFollowedCompanyNotificationConsent(enabled, new FixedClock(at));
+        await db.SaveChangesAsync(Ct);
+    }
+
     private async Task ArchiveAsync(JobAdId id, DateTimeOffset at)
     {
         using var scope = fixture.Services.CreateScope();
@@ -374,7 +429,8 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
         DateTimeOffset at,
         bool statesRegion = true,
         bool statesEmployment = true,
-        bool ticksDistans = false)
+        bool ticksDistans = false,
+        bool matching = true)
     {
         using var scope = fixture.Services.CreateScope();
         var sp = scope.ServiceProvider;
@@ -392,7 +448,8 @@ public sealed class BackgroundMatchingJobTopMatchMailTests(WorkerTestFixture fix
             preferredRemote: ticksDistans);
         preferences.IsSuccess.ShouldBeTrue();
         seeker.UpdateMatchPreferences(preferences.Value, clock);
-        seeker.UpdateNotificationConsent(enabled: true, clock);
+        if (matching)
+            seeker.UpdateNotificationConsent(enabled: true, clock);
         seeker.UpdateNotificationMailConsent(enabled: true, clock);
 
         var db = sp.GetRequiredService<AppDbContext>();

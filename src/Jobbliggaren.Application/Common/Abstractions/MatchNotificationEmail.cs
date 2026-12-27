@@ -14,8 +14,8 @@ public sealed record MatchNotificationItem(
     string GradeLabel);
 
 /// <summary>
-/// The content of a Toppmatch mail (ADR 0080, ADR 0161): one or more Top matches, all of them listed. Strong matches
-/// are a section of <see cref="PeriodicReportEmail"/> (ADR 0211).
+/// The content of a Toppmatch mail (ADR 0080, ADR 0161): one or more Top matches, all of them listed. Strong and
+/// Good matches are a section of <see cref="PeriodicReportEmail"/> (ADR 0211).
 /// <para>
 /// <b>Icke-PII per konstruktion:</b> <see cref="IEmailSender.SendMatchNotificationEmailAsync"/>
 /// tar mottagar-adressen som ett SEPARAT argument — denna typ bär den ALDRIG (eller annan PII).

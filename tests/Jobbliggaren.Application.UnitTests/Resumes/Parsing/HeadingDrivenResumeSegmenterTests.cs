@@ -261,7 +261,7 @@ public class HeadingDrivenResumeSegmenterTests
     // The contact lines do not grow up to a number whose owner stands higher up, and not past the user's name.
     [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nAnna Andersson\nEnhetschef\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nExempelgatan 1\n412 58 Göteborg\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
-    [InlineData("Testa Testsson\nSäljare\nExempel AB, 2019 - 2023\nReferens\nAnna Andersson\nEnhetschef\n08-465 004 05\n010-111 11 11\ntesta@example.se\nPrivat: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nSäljare\nExempel AB, 2019 - 2023\nReferens\nAnna Andersson\nEnhetschef\n08-465 004 05\n010-111 11 11\ntesta@example.se\nPrivat: 070-000 00 00", null)]
     [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nAnna Andersson\nEnhetschef\n08-465 004 05\nTesta Testsson\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
     // Another name below the user's is no title.
     [InlineData("Testa Testsson\nKonsultchef Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
@@ -302,8 +302,8 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\u2028412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
     // A first run that is no part of anything else is taken wherever it stands, as before.
     [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
-    // A run too long to be a number was passed by before, and the search still goes on.
-    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    // Below digits that cannot be read as one number, a number under another heading may be anybody's.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", null)]
     public void Segment_AfterADigitRunThatIsNoPhoneNumber_OnlyTheContactPartIsRead(string cv, string? expected) =>
         _sut.Segment(cv).Content.Contact.Phone.ShouldBe(expected);
 

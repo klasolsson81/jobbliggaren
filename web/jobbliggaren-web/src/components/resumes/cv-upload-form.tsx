@@ -13,6 +13,7 @@ import { FileText, Upload } from "lucide-react";
 import { BrandSpinner } from "@/components/brand/brand-spinner";
 import { PersonnummerConsentDialog } from "@/components/resumes/personnummer-consent-dialog";
 import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
+import { isPdf, personnummerPlace } from "@/lib/resumes/personnummer-place";
 import { hasUnreadParts } from "@/lib/resumes/unread-parts";
 
 /** Paritet med BFF:ens + backendens golv (10 MiB). */
@@ -60,6 +61,7 @@ export type UploadOutcome =
       readonly blockReason: string;
       readonly personnummerCount: number;
       readonly personnummerOutsideText?: boolean;
+      readonly isPdf?: boolean;
       readonly canStoreOriginal: boolean;
       readonly unread: UnreadPartsDto;
     };
@@ -72,7 +74,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Läser det sammansatta utfallet ur BFF-svaret. Returnerar null vid oväntad shape
  * (→ generisk fel-copy). Alla lästa fält är PII-fria. */
-function readOutcome(body: unknown): UploadOutcome | null {
+function readOutcome(body: unknown, fileName: string): UploadOutcome | null {
   if (!isRecord(body)) return null;
   const parsedResumeId =
     typeof body.parsedResumeId === "string" ? body.parsedResumeId : null;
@@ -90,6 +92,7 @@ function readOutcome(body: unknown): UploadOutcome | null {
       blockReason: typeof body.blockReason === "string" ? body.blockReason : "",
       personnummerCount: typeof pnr.count === "number" ? pnr.count : 0,
       personnummerOutsideText: pnr.foundOutsideText === true,
+      isPdf: isPdf(fileName),
       ...file,
     };
   }
@@ -317,7 +320,7 @@ export function CvUploadForm({
     if (!result) return;
     if (handleErrorStatus(result.status, result.body)) return;
 
-    const outcome = readOutcome(result.body);
+    const outcome = readOutcome(result.body, file.name);
     if (!outcome) {
       setError(t("errorGeneric"));
       return;
@@ -360,7 +363,7 @@ export function CvUploadForm({
           setError(
             t("errorUnreadWithPersonnummer", { found: outcome.personnummerCount }) +
               (outcome.personnummerOutsideText
-                ? ` ${tPersonnummer("outsideText", { count: outcome.personnummerCount })}`
+                ? ` ${personnummerPlace(tPersonnummer, outcome.personnummerCount, outcome.isPdf === true)}`
                 : ""),
           );
         else resolveOutcome(outcome, file.name);
@@ -394,7 +397,7 @@ export function CvUploadForm({
       setConsent(null);
       if (!result) return;
       if (handleErrorStatus(result.status, result.body)) return;
-      const outcome = readOutcome(result.body);
+      const outcome = readOutcome(result.body, file.name);
       if (!outcome) {
         setError(t("errorGeneric"));
         return;
@@ -408,6 +411,7 @@ export function CvUploadForm({
   function onConsentDecline() {
     if (!consent) return;
     const { parsedResumeId, count, outsideText } = consent;
+    const inPdf = isPdf(consent.file.name);
     // The question is asked only about a file that was read whole.
     const file = { canStoreOriginal: true, unread: { pages: [], hasOtherPart: false } };
     setConsent(null);
@@ -418,6 +422,7 @@ export function CvUploadForm({
         blockReason: "PersonnummerPresent",
         personnummerCount: count,
         personnummerOutsideText: outsideText,
+        isPdf: inPdf,
         ...file,
       },
       undefined,
@@ -600,6 +605,7 @@ export function CvUploadForm({
         open={consent !== null}
         count={consent?.count ?? 0}
         outsideText={consent?.outsideText ?? false}
+        isPdf={isPdf(consent?.file.name ?? "")}
         saving={consentSaving}
         onConfirm={onConsentConfirm}
         onDecline={onConsentDecline}

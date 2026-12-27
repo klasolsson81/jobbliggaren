@@ -218,7 +218,8 @@
     "regionLabel": "Personnummer hittat i ditt CV",
     "title": "Ta bort personnummer",
     "body": "Vi hittade {count, plural, one {# förekomst} other {# förekomster}} av det som ser ut som personnummer.",
-    "outsideText": "{count, plural, one {Personnumret står} other {Minst ett av personnumren står}} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper."
+    "outsideText": "{count, plural, one {Personnumret står} other {Minst ett av personnumren står}} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper.",
+    "earlierVersion": "Det kan också finnas kvar från en tidigare version av filen. Exportera då CV:t som en ny PDF."
   },
   "contentForm": {
     "personalInfoLabel": "Personuppgifter",

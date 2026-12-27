@@ -218,7 +218,8 @@
     "regionLabel": "Personal identity number found in your CV",
     "title": "Remove personal identity number",
     "body": "We found {count, plural, one {# occurrence} other {# occurrences}} of what looks like a personal identity number.",
-    "outsideText": "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} outside the CV's main text. It may, for example, be in the header or footer, a form field, a comment, a tracked change or the file's properties."
+    "outsideText": "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} outside the CV's main text. It may, for example, be in the header or footer, a form field, a comment, a tracked change or the file's properties.",
+    "earlierVersion": "It may also remain from an earlier version of the file. In that case, export the CV as a new PDF."
   },
   "contentForm": {
     "personalInfoLabel": "Personal details",

@@ -202,7 +202,7 @@ export default async function CvReviewPage({ params, searchParams }: Props) {
 
         {/* Kompletterar blocket ovan, upprepar det inte: det säger VILKEN grind som föll,
             den här säger hur många förekomster scannern hittade. */}
-        <PersonnummerWarning personnummer={parsed.personnummer} />
+        <PersonnummerWarning personnummer={parsed.personnummer} fileName={parsed.sourceFileName} />
 
         <ParseSummary
           confidence={parsed.confidence}

@@ -2,6 +2,7 @@
 
 import { useLocale, useTranslations } from "next-intl";
 import type { UnreadPartsDto } from "@/lib/dto/parsed-resume";
+import { personnummerPlace } from "@/lib/resumes/personnummer-place";
 import { listPages } from "@/lib/resumes/unread-parts";
 
 /** What the notice needs to know of a file. The outcome of an upload holds it. */
@@ -10,6 +11,7 @@ export interface UploadedFile {
   readonly unread: UnreadPartsDto;
   readonly personnummerCount?: number;
   readonly personnummerOutsideText?: boolean;
+  readonly isPdf?: boolean;
 }
 
 /**
@@ -45,7 +47,7 @@ export function UploadedFileNotice({
         : t(found > 0 ? "personnummerAndUnreadPart" : "fileNotSavedPart", { found })}
       {found > 0 &&
         file.personnummerOutsideText &&
-        ` ${tPersonnummer("outsideText", { count: found })}`}
+        ` ${personnummerPlace(tPersonnummer, found, file.isPdf === true)}`}
     </p>
   );
 }

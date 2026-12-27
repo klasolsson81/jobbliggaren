@@ -61,6 +61,10 @@ describe("UploadedFileNotice", () => {
       `${FOUND} Vi kunde inte läsa sida 2, så filen sparas inte. ${outsideText("Personnumret står")}`,
     ],
     [
+      { ...waiting(PAGE, 1), personnummerOutsideText: true, isPdf: true },
+      `${FOUND} Vi kunde inte läsa sida 2, så filen sparas inte. ${outsideText("Personnumret står")} Det kan också finnas kvar från en tidigare version av filen. Exportera då CV:t som en ny PDF.`,
+    ],
+    [
       { ...waiting(PART, 2), personnummerOutsideText: true },
       `Vi hittade 2 personnummer i filen. Ta bort dem och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte. ${outsideText("Minst ett av personnumren står")}`,
     ],

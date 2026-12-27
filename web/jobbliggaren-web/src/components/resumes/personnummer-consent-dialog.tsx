@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useId } from "react";
 import { useTranslations } from "next-intl";
 import informationStyles from "@/components/information/information.module.css";
+import { personnummerPlace } from "@/lib/resumes/personnummer-place";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,7 +24,9 @@ import {
  * ändras materiellt (villkoren, inte en stavfix) MÅSTE backend-konstanten bumpas i samma
  * PR: stämpeln namnger villkoren användaren godkände. Version 1 omfattar också meningen om var ett
  * nummer hittades (resumes.personnummer.outsideText, #2556). Den visas bara när servern säger att ett
- * står utanför CV:ts huvudtext, och är inget villkor.
+ * står utanför CV:ts huvudtext, och är inget villkor. Detsamma gäller meningarna om en tidigare version av
+ * filen (resumes.personnummer.earlierVersion), som visas efter den för en PDF: de säger var numret kan finnas
+ * och hur det tas bort, inte vad användaren godkänner.
  *
  * B6-kraven copyn uppfyller: (i) den NAMNGER fyndet utan att rendera värdet (bara att ett
  * personnummer hittades) · (ii) den säger exakt vad som samtyckes till — varaktig,
@@ -39,6 +42,8 @@ interface PersonnummerConsentDialogProps {
   count: number;
   /** One of them was found outside the CV's main text (#2556). The sentence it adds tells where to look. */
   outsideText: boolean;
+  /** The file is a PDF, where a number can remain from an earlier version of the file. */
+  isPdf: boolean;
   /** Saving = the acknowledge re-POST is in flight. */
   saving: boolean;
   /** Distinct affirmative act: the user consents to durable storage of the original file. */
@@ -51,12 +56,14 @@ export function PersonnummerConsentDialog({
   open,
   count,
   outsideText,
+  isPdf,
   saving,
   onConfirm,
   onDecline,
 }: PersonnummerConsentDialogProps) {
   const t = useTranslations("resumes.consent");
   const tNavigation = useTranslations("resumes");
+  const tPersonnummer = useTranslations("resumes.personnummer");
   const hintId = useId();
 
   return (
@@ -73,7 +80,7 @@ export function PersonnummerConsentDialog({
           <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
             {t("finding", { count })}
-            {outsideText && ` ${tNavigation("personnummer.outsideText", { count })}`}
+            {outsideText && ` ${personnummerPlace(tPersonnummer, count, isPdf)}`}
           </DialogDescription>
         </DialogHeader>
 

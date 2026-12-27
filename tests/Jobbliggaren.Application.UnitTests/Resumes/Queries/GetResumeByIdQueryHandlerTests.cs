@@ -3,7 +3,9 @@ using Jobbliggaren.Application.Common.Auditing;
 using Jobbliggaren.Application.Resumes.Queries.GetResumeById;
 using Jobbliggaren.Application.UnitTests.Common;
 using Jobbliggaren.Domain.JobSeekers;
+using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
+using Jobbliggaren.Domain.Resumes.Parsing;
 using NSubstitute;
 using Shouldly;
 
@@ -108,6 +110,41 @@ public class GetResumeByIdQueryHandlerTests
 
         result.ShouldNotBeNull();
         result.Language.ShouldBe(language);
+    }
+
+    /// <summary>#2556: the unread pages stand on the import, which Promote() soft-deletes and the retention job purges
+    /// 30 days later. After that the CV loads as one whose every page was read.</summary>
+    [Fact]
+    public async Task Handle_WhenOwned_NamesTheImportsUnreadPages_UntilTheImportIsPurged()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var content = new ResumeContent(new PersonalInfo("Klas Olsson", null, null, null));
+        var db = TestAppDbContextFactory.Create(new FakeContentHydrationInterceptor(resumeContent: content));
+        var seeker = JobSeeker.Register(_userId, TermsAcceptance.AcceptCurrent(FakeDateTimeProvider.Default), FakeDateTimeProvider.Default).Value;
+        db.JobSeekers.Add(seeker);
+        var parsed = ParseConfidence.FromSections([new SectionConfidence(ParsedSectionKind.Contact, SectionConfidenceLevel.Confident, [])]);
+        var partlyRead = parsed with { Unread = new UnreadParts([2, 3], HasOtherPart: false) };
+        var import = ParsedResume.Create(
+            seeker.Id, "cv.pdf", "application/pdf", ResumeLanguage.Sv, ParsedResumeContent.Empty, "Klas Olsson",
+            partlyRead,
+            PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
+        db.ParsedResumes.Add(import);
+        var resume = Resume.CreateFromParsed(
+            seeker.Id, "Importerat CV", content, import.Id, ResumeLanguage.Sv, FakeDateTimeProvider.Default).Value;
+        db.Resumes.Add(resume);
+        import.Promote(FakeDateTimeProvider.Default).IsSuccess.ShouldBeTrue();
+        await db.SaveChangesAsync(ct);
+        var handler = new GetResumeByIdQueryHandler(db, _currentUser, Substitute.For<IFailedAccessLogger>());
+
+        (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull()
+            .Unread.Pages.ShouldBe([2, 3]);
+
+        db.ParsedResumes.Remove(import);
+        await db.SaveChangesAsync(ct);
+
+        var after = (await handler.Handle(new GetResumeByIdQuery(resume.Id.Value), ct)).ShouldNotBeNull().Unread;
+        after.Pages.ShouldBeEmpty();
+        after.HasOtherPart.ShouldBeFalse();
     }
 
     [Fact]

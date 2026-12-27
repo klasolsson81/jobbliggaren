@@ -47,10 +47,8 @@ public class HeadingDrivenResumeSegmenterTests
     {
         var result = _sut.Segment(SidebarOrderCv);
 
-        // Today PhoneRegex is @"\+?\d[\d\s()\-]{5,}\d" — "any digit run with separators" — and
-        // FirstPhone takes the FIRST match in document order. "2005 - nu" has too few digits,
-        // but "2001 - 2004" is eight digits and wins over the actual phone number. The user then
-        // sees a date range where their mobile should be, which reads as "phone not found".
+        // "Any digit run with separators" would take the first period in the text: "2001 - 2004" is eight digits. The
+        // user would see it where their mobile number should be, which reads as "phone not found".
         result.Content.Contact.Phone.ShouldBe("070-123 45 67");
     }
 
@@ -99,6 +97,357 @@ public class HeadingDrivenResumeSegmenterTests
         result.Content.Contact.Phone.ShouldBe(expected);
     }
 
+    // #2556: the pattern ran on over a line break, so the digits of the line below were saved in the phone
+    // field, and a number that grew past 15 digits that way was not read at all.
+    [Theory]
+    [InlineData("070-000 00 00\n412 58 Göteborg", "070-000 00 00")]
+    [InlineData("070-000 00 00\n\n412 58 Göteborg", "070-000 00 00")]
+    [InlineData("08-000 00 00\n2019 - 2023", "08-000 00 00")]
+    [InlineData("0046 70 000 00 00\n412 58 Göteborg", "0046 70 000 00 00")]
+    [InlineData("070-000 00 00\n08-000 00 00", "070-000 00 00")]
+    [InlineData("Lgh 0903\n412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Lgh 0903\n412 58 Göteborg", null)]
+    // A mobile number broken over two lines: whole when the line below holds just the digits that are missing, and
+    // never cut off.
+    [InlineData("070-000 00\n00", "070-000 00 00")]
+    [InlineData("Telefon: 070-000 00\n00\nGöteborg", "070-000 00 00")]
+    [InlineData("070-000\n00 00", "070-000 00 00")]
+    [InlineData("+46 70 000\n00 00", "+46 70 000 00 00")]
+    [InlineData("+46 70 000 00\n00", "+46 70 000 00 00")]
+    [InlineData("0046 70 000\n00 00", "0046 70 000 00 00")]
+    [InlineData("070-000 00\n412 58 Göteborg", null)]
+    [InlineData("070-000 00\n2019 - 2023", null)]
+    [InlineData("070-000 00\n0000", null)]
+    [InlineData("070-000 00\n00 | testa@example.org", "070-000 00 00")]
+    [InlineData("070-000 00\n00 1985", null)]
+    [InlineData("070-000 00\n412 58 Göteborg\n08-000 00 00", "08-000 00 00")]
+    // More text after the second half: a mobile number has one length, and a landline number has several.
+    [InlineData("070-000 00\n00 Göteborg", "070-000 00 00")]
+    [InlineData("08-000 00\n00 Göteborg", null)]
+    // Broken right after the first group.
+    [InlineData("070-\n000 00 00", "070-000 00 00")]
+    [InlineData("08-\n222 22 22", null)]
+    [InlineData("08-222\n412 58", null)]
+    // What stands on one line is what the user wrote, and a landline can have eight digits.
+    [InlineData("070-000 00", "070-000 00")]
+    [InlineData("08-000 00\n00", "08-000 00 00")]
+    public void Segment_APhoneNumber_IsReadInsideOneLine(string lines, string? expected)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBe(expected);
+    }
+
+    // #2556: digits that are part of something else. The next number is taken, also on the same line.
+    [Theory]
+    // A link and an e-mail address. A number after a slash, or right in front of an address, is a number.
+    [InlineData("linkedin.com/in/testa-0701740605", null)]
+    [InlineData("https://www.linkedin.com/in/testa-0701740605/ | 070-000 00 00", "070-000 00 00")]
+    [InlineData("linkedin.com/in/testa-0701740605\n08-465 004 05", "08-465 004 05")]
+    [InlineData("example.se/?id=0701740605", null)]
+    [InlineData("LinkedIn: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Mobil: testa-0701740605", "0701740605")]
+    [InlineData("testa-0701740605@example.se", null)]
+    [InlineData("www.example.se/070-0000000", "070-0000000")]
+    [InlineData("linkedin.com/in/testa/070-000 00 00", "070-000 00 00")]
+    [InlineData("www.example.se/Tel:070-0000000", "070-0000000")]
+    [InlineData("testa@example.se/Mobil:070-0000000", "070-0000000")]
+    [InlineData("070-0000000testa@example.se", "070-0000000")]
+    [InlineData("Tel-070-000 00 00", "070-000 00 00")]
+    // A personnummer.
+    [InlineData("Personnummer: 010101-9818", null)]
+    [InlineData("Personnummer: 010101 -9818\n070-000 00 00", "070-000 00 00")]
+    [InlineData("010101-9818, 070-000 00 00", "070-000 00 00")]
+    [InlineData("20010101-9818 070-000 00 00", "070-000 00 00")]
+    // Known limit: ten digits in a row that pass as a personnummer are one, also when they are a phone number.
+    [InlineData("Mobil: 0101019818", null)]
+    // The dates of a period, and a date of birth.
+    [InlineData("2021-05 - 2024-08", null)]
+    [InlineData("2021-05 \u2013 2024-08 070-000 00 00", null)]
+    [InlineData("01 2020 - 02 2021", null)]
+    [InlineData("2021-05-03 - 2024-08-01", null)]
+    [InlineData("1985-01-02 070-000 00 00", null)]
+    [InlineData("Född: 02-03-1985", null)]
+    [InlineData("Född: 02-03-1985\n070-000 00 00", "070-000 00 00")]
+    [InlineData("02 03 1985 070-000 00 00", null)]
+    [InlineData("02\u201003\u20101985\n070-000 00 00", "070-000 00 00")]
+    [InlineData("2021\u201105 \u2013 2024\u201108", null)]
+    [InlineData("2021-05 -- 2024-08", null)]
+    [InlineData("2020 01 - 2021 05", null)]
+    [InlineData("01-2020 \u2013 2021\n070-000 00 00", null)]
+    [InlineData("05-21 - 08-24", null)]
+    [InlineData("21-05-03 \u2013 24-08-01", null)]
+    // Digits that no year can be told from: they are read as before.
+    [InlineData("08-12 34 - 56", "08-12 34 - 56")]
+    [InlineData("08-2019 050", "08-2019 050")]
+    [InlineData("070-2020 05 12", "070-2020 05 12")]
+    [InlineData("08-12 2019 30", "08-12 2019 30")]
+    [InlineData("0101 2020", "0101 2020")]
+    [InlineData("070-000 11 11 1985", "070-000 11 11 1985")]
+    [InlineData("070-000 11 11 2019 - 2023", null)]
+    // Cells of a table row.
+    [InlineData("Telefon\t070-000 00 00\tGöteborg", "070-000 00 00")]
+    [InlineData("2021-05 - 2024-08\t070-000 00 00", null)]
+    public void Segment_DigitsThatArePartOfSomethingElse_AreNoPhoneNumber(string lines, string? expected)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBe(expected);
+    }
+
+    // #2556: when the first run is something else, the next number counts only in the contact part. Further down
+    // it is a job's or a referee's, and somebody else's number is worse than none.
+    [Theory]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nErfarenhet\nTestare, Exempel AB\n2020 \u2013 2022\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n2021-05 - 2024-08\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n010101-9818\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nLgh 0903\n412 58 Göteborg\n\nReferenser\nChef Chefsson, 08-465 004 05", null)]
+    // A number and a postal code under a heading for referees: as one value on main, and no part of it now.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nReferenser\nChef Chefsson\n08-465 004 05\n412 58 Göteborg", null)]
+    // Under a contact heading below the refused run.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nReferenser\nChef Chefsson, 08-465 004 05\n\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    // Nothing says whose number it is.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nReferenser\nChef Chefsson, 08-465 004 05\n\nKontakt\n070-000 00 00", null)]
+    // The contact part comes last, and a referee's number that ran together with the next line stands above it.
+    [InlineData("Testa Testsson\n\nReferenser\nChef Chefsson, Exempel AB\n08-465 004 05\n010-111 11 11\n\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    // Two numbers of the user's own below each other: the first, and not the referee's.
+    [InlineData("Testa Testsson\n070-000 00 00\n08-000 00 00\n\nReferenser\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    // The two halves of a number do not meet over a heading.
+    [InlineData("Testa Testsson\n070-000 00\nKontakt\n00\ntesta@example.se\n\nProfil\n412 58", "070-000 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n070-000 00\nKontakt\n00\ntesta@example.se", null)]
+    // Without a known heading: the lines that stand together with the CV's own address.
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n070-000 00 00\n\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\n070-000 00 00\n412 58 Göteborg\n\ntesta@example.se\n\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05\n\ntesta@example.se", null)]
+    // An empty line between the contact rows. Another person's rows hold a name too, and end the contact part.
+    [InlineData("Testa Testsson\n\ntesta@example.se\n\n070-000 00 00\n\n412 58 Göteborg\n\nTestare, Exempel AB", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\n\n070-000 00 00\n412 58 Göteborg\n\nTestare, Exempel AB", "070-000 00 00")]
+    [InlineData("Testa Testsson\n\nTestare\n\n070-000 00 00\n412 58 Göteborg\n\ntesta@example.se", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\n\n412 58 Göteborg\n2020\n\nChef Chefsson\n08-465 004 05\n412 58 Göteborg", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n\n08-465 004 05\n412 58 Göteborg\nChef Chefsson", null)]
+    // A heading that is not known does not end the lines above the first known one.
+    [InlineData("Testa Testsson\ntesta@example.se\nErfarenheter\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferens: Chef Chefsson, 08-465 004 05\nUtbildning\nExempelgymnasiet", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n\nJobb\n2021-05 - 2024-08\nSäljare, Exempel AB\n\nReferens\nChef Chefsson, 08-465 004 05\n\nSpråk\nSvenska", null)]
+    // The text of a PDF: no known heading and no empty line.
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nMontör, Exempel AB\n2019 - 2023\nChef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\n412 58 Göteborg\nMontör, Exempel AB\n2021-05 - 2024-08\nChef Chefsson, 08-465 004 05", "070-000 00 00")]
+    // A contact heading inside a job or under a referee.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nArbetslivserfarenhet\nSäljare, Exempel AB\n2021-05 - 2024-08\n\nKontakt: Chef Chefsson, 08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n\nArbetslivserfarenhet\nSäljare, Exempel AB\n2021-05 - 2024-08\n\nReferenser\nChef Chefsson, Exempel AB\nKontaktuppgifter:\n08-465 004 05", null)]
+    // The only address is a referee's.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nKarriär\nSäljare, Exempel AB, 2019 - 2023\n\nChef Chefsson, Exempel AB\nchef@example.se\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\n\nReferenser\nKontakt\nchef@example.se\n08-465 004 05", null)]
+    // A number that ran into the next line above the user's own was passed by, and still is.
+    [InlineData("Testa Testsson\nSäljare\nErfarenheter\nExempel AB, växel 08-465 004 05\n2019 - 2023\nUtbildning\nExempelgymnasiet\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    // The number that was read before is the user's own, so it stays.
+    [InlineData("Testa Testsson\ntesta@example.se\n08-000 00 00\n08-111 11 11\nMobil: 070-000 00 00\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // On the line with the address the contact details end at an item that is something else.
+    [InlineData("Testa Testsson\ntesta@example.se | Referens | 08-465 004 05\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson, testa@example.se, linkedin.com/in/testa-01234567, säljare hos Exempel, 08-465 004 05\n412 58 Göteborg", null)]
+    [InlineData("Testa Testsson | Undersköterska | testa@example.se | 070-000 00 00\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    [InlineData("Testa Testsson\nTelefon | 070-000 00 00 | E-post | testa@example.se\nlinkedin.com/in/testa-01234567\n412 58 Göteborg", "070-000 00 00")]
+    // The referee shares a name with the user.
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nReferens hos Exempel\ntesta.chefsson@example.se\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nTestare Testsson\ntestsson@example.se\n08-465 004 05", null)]
+    // A label alone on its line.
+    [InlineData("Testa Testsson\ntesta@example.se\nReferens:\n08-465 004 05\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nTelefon:\n070-000 00 00\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // The contact lines end at a period and at a number that is named as something else.
+    [InlineData("Testa Testsson\ntesta@example.se\n01-2020 - 02-2021\n08-465 004 05\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nReferens: 08-465 004 05\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nUndersköterska\nhej@example.se\n070-000 00 00\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // The contact lines do not grow up to a number whose owner stands higher up, and not past the user's name.
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nAnna Andersson\nEnhetschef\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nExempelgatan 1\n412 58 Göteborg\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nSäljare\nExempel AB, 2019 - 2023\nReferens\nAnna Andersson\nEnhetschef\n08-465 004 05\n010-111 11 11\ntesta@example.se\nPrivat: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nAnna Andersson\nEnhetschef\n08-465 004 05\nTesta Testsson\ntesta@example.se\n070-000 00 00", "070-000 00 00")]
+    // Another name below the user's is no title.
+    [InlineData("Testa Testsson\nKonsultchef Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nSäljare\nKarriär\nSäljare, Exempel AB\n2021-05 - 2024-08\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\nKontakt\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nlinkedin.com/in/testa-01234567\nKarriär\nSäljare på Exempel AB i många år.\nReferenspersoner\nTesta Testsson\nAnna Andersson\n08-465 004 05\ntesta@example.se\n070-000 00 00", null)]
+    [InlineData("Testa Testsson\nExempel AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nKonsultchef Anna Andersson\nanna.andersson@example.org\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\nAnna Andersson – Konsultchef\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nKonsultchef - Anna Andersson\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nAnna Andersson (konsultchef)\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nExempel Bygg och Anläggning AB\n08-465 004 05\n070-000 00 00\ntesta@example.se\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\nExempel Bygg och Anläggning AB\n08-465 004 05\n010-111 11 11\ntesta@example.se\nMob: 070-000 00 00", "070-000 00 00")]
+    // A title is, also with a dash in it, and one written like a name right above the user's own address.
+    [InlineData("Testa Testsson\nSystemutvecklare – backend\n070-000 00 00\n412 58 Göteborg\ntesta@example.se", "070-000 00 00")]
+    [InlineData("Testa Testsson\nSoftware Engineer\ntesta@example.se\n070-000 00 00\n412 58 Göteborg", "070-000 00 00")]
+    // The first address is a referee's, who shares one name with the user.
+    [InlineData("Testa Andersson\nlinkedin.com/in/testa-01234567\n\nReferens: Anna Andersson\na.andersson@example.se\n08-465 004 05\n\nMejla mig: testa@example.org", null)]
+    [InlineData("Testa Andersson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nt.andersson@example.se\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Bo Testsson\nlinkedin.com/in/testa-01234567\nSäljare på Exempel AB i många år.\nbo.testsson@example.se\n070-000 00 00", "070-000 00 00")]
+    // An employer's row is no street.
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nSäljare Exempel AB 2019-2023\n412 58 Göteborg\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nExempelgatan 1\n412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nSäljare Exempel AB 2019-2023, 412 58 Göteborg\n08-465 004 05", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nExempelgatan 1, 412 58 Göteborg\n070-000 00 00", "070-000 00 00")]
+    // Text right below a number that stands apart from the address may say whose it is.
+    [InlineData("Testa Testsson\ntesta@example.se\nLgh 0903\n412 58 Göteborg\n\n08-465 004 05\nReferens på Exempel AB\n\nProfil\nVan vid lagarbete.", null)]
+    // Only a word for a phone number may stand beside it, on either side.
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\nLänk: 012345678\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n070-000 00 00 (mobil)\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // A number that is named as something else ends the lines, also on the line with the address.
+    [InlineData("Testa Testsson\ntesta@example.se\nReferens: 08-465 004 05\n010-111 11 11\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\ntesta@example.se, Referens: 08-465 004 05\n010-111 11 11\n\nProfil\nVan vid lagarbete.", null)]
+    // The name stands right above the lines, with a title after it.
+    [InlineData("Testa Testsson, Undersköterska\nhej@example.se\n070-000 00 00\n412 58 Göteborg\n\nProfil\nVan vid lagarbete.", "070-000 00 00")]
+    // Every kind of line break ends a number.
+    [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\f412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    [InlineData("Testa Testsson\ntesta@example.se\n070-000 00 00\u2028412 58 Göteborg\n\nProfil\nVan vid lagarbete.", null)]
+    // A first run that is no part of anything else is taken wherever it stands, as before.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    // A run too long to be a number was passed by before, and the search still goes on.
+    [InlineData("Testa Testsson\ntesta@example.se\n\nErfarenhet\nTestare, Exempel AB\n0123456789012\n2020 - 2022\n\nÖvrigt\n070-000 00 00", "070-000 00 00")]
+    public void Segment_AfterADigitRunThatIsNoPhoneNumber_OnlyTheContactPartIsRead(string cv, string? expected) =>
+        _sut.Segment(cv).Content.Contact.Phone.ShouldBe(expected);
+
+    // Half a number, a date or the end of a user name is never saved.
+    [Theory]
+    [InlineData("070-000\n00 00", "070-000 00 00")]
+    [InlineData("070-000 00\n00", "070-000 00 00")]
+    [InlineData("+46\n70 000 00 00", "+46 70 000 00 00")]
+    [InlineData("+46 70\n000 00 00", "+46 70 000 00 00")]
+    [InlineData("+46 70 000\n00 00", "+46 70 000 00 00")]
+    [InlineData("+46 70 000 00\n00", "+46 70 000 00 00")]
+    [InlineData("0046 70 000\n00 00", "0046 70 000 00 00")]
+    [InlineData("070-000 00\n00\n412 58 Göteborg", "070-000 00 00")]
+    [InlineData("08-000\n00 00", "08-000 00 00")]
+    [InlineData("+46 8 000 00\n00", "+46 8 000 00 00")]
+    [InlineData("0500-12 34\n56", "0500-12 34 56")]
+    // Eight, nine and ten digits are all a landline number, so nothing says where this one ends.
+    [InlineData("08-000 000\n00", null)]
+    [InlineData("+46 8 000 000\n00", null)]
+    [InlineData("+47 22 22 22 22 08-222\n22 22", null)]
+    [InlineData("0045 20 00 00 00 08-\n222 22 22", null)]
+    [InlineData("0045 20 00 00 00\n070-000 00 00", "0045 20 00 00 00")]
+    [InlineData("Lgh 0903\n412 58 Göteborg", null)]
+    [InlineData("Lgh 0903\n412 58", null)]
+    [InlineData("08-000 00 00\n412 58 Göteborg", "08-000 00 00")]
+    [InlineData("Född: 02-03-1985\n070-000 00 00", "070-000 00 00")]
+    [InlineData("Född 02-03-1985\n070-000 00 00", null)]
+    [InlineData("1985-01-02\n070-000 00 00", "070-000 00 00")]
+    [InlineData("01-2020 \u2013 2021\n070-000 00 00", null)]
+    [InlineData("02 03 1985\n08-000 00 00\nMobil: 070-000 00 00", "070-000 00 00")]
+    [InlineData("LinkedIn\ntesta-012345678\n070-000 00 00", null)]
+    [InlineData("LinkedIn\n012345678\n070-000 00 00", "070-000 00 00")]
+    [InlineData("LinkedIn testa-012345678\n070-000 00 00", null)]
+    public void Segment_ARunThatGoesOnInTheNextLine_IsAWholeNumberOrNone(string lines, string? expected) =>
+        _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid lagarbete.").Content.Contact.Phone.ShouldBe(expected);
+
+    // #2556: without a known heading the unsorted text is made of the whole CV. A number that is not read stays there.
+    [Fact]
+    public void Segment_ANumberOutsideTheContactPart_StaysInTheUnsortedText()
+    {
+        var result = _sut.Segment(
+            "Testa Testsson\ntesta@example.se\nlinkedin.com/in/testa-01234567\n\nChef Chefsson, 08-465 004 05");
+
+        result.Content.Contact.Phone.ShouldBeNull();
+        result.Content.Preamble.ShouldNotBeNull().ShouldContain("Chef Chefsson, 08-465 004 05");
+    }
+
+    // Where the digits go that are no phone number.
+    [Theory]
+    [InlineData("Personnummer: 010101-9818\nJobbar natt", "Jobbar natt")]
+    [InlineData("linkedin.com/company/testa-0701740605", "linkedin.com/company/testa-0701740605")]
+    // A number that was cut off is in no field, so it stays in the text.
+    [InlineData("070-000 00\n412 58\nJobbar natt", "070-000 00\n412 58\nJobbar natt")]
+    // The dates stay, and the lines above them too: they no longer count as the end of the contact block.
+    [InlineData("Montör på lager\n01 2020 - 02 2021", "Montör på lager\n01 2020 - 02 2021")]
+    [InlineData("Född: 02-03-1985", "Född: 02-03-1985")]
+    public void Segment_DigitsThatAreNoPhoneNumber_StayInTheUnsortedText_ExceptAPersonnummer(string lines, string unsorted)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{lines}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBeNull();
+        result.Content.Preamble.ShouldBe(unsorted);
+    }
+
+    // The work grows with the length of the line, not with its square. The clock is generous: one pass takes a
+    // fraction of it, and one search for dates per number took minutes.
+    [Theory]
+    [InlineData("070-000 00 00 x ")]
+    [InlineData("0222222/")]
+    [InlineData("0222222,")]
+    [InlineData("070-000 00 x ")]
+    public void Segment_ALineWithManyNumbers_IsReadInOnePass(string repeated)
+    {
+        var line = string.Concat(Enumerable.Repeat(repeated, 250_000 / repeated.Length));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        _sut.Segment($"linkedin.com/company/testa-01234567\n{line}");
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
+    // Only the end of the line above a number is looked at.
+    [Fact]
+    public void Segment_ALineOfDigitsAboveTheUsersNumber_IsReadInOnePass()
+    {
+        var cv = $"Testa Testsson\nlinkedin.com/in/testa-01234567\n{string.Concat(Enumerable.Repeat("0 ", 125_000))}x\n"
+            + "070-000 00 00 | testa@example.se";
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
+        _sut.Segment(cv).Content.Contact.Phone.ShouldBe("070-000 00 00");
+
+        clock.Elapsed.ShouldBeLessThan(TimeSpan.FromSeconds(60));
+    }
+
+    // Above the user's number stand ten digits that pass as a personnummer. The number is read.
+    [Theory]
+    [InlineData("0101019818")]
+    [InlineData("0201019817")]
+    [InlineData("0001019819")]
+    [InlineData("0012249819")]
+    [InlineData("0802219816")]
+    public void Segment_ANumberBelowDigitsThatPassAsAPersonnummer_IsRead(string digits)
+    {
+        Domain.Privacy.PersonnummerScanner.Scan(digits).Count.ShouldBe(1);
+        foreach (var separator in new[] { " ", "-" })
+        {
+            // A set bit is a separator after that digit. A run written as a phone number is asked as one.
+            for (var cuts = 0; cuts < 1 << 9; cuts++)
+            {
+                var isWrittenAsOne = (cuts & 0b111) == 0b100;
+                if (isWrittenAsOne)
+                    continue;
+
+                var written = string.Concat(digits.Select((digit, i) => (cuts & (1 << i)) != 0 ? digit + separator : digit.ToString()));
+                var phone = _sut.Segment($"Testa Testsson\ntesta@example.se\n{written}\n070-000 00 00\n\nProfil\nVan vid lagarbete.").Content.Contact.Phone;
+
+                phone.ShouldBe("070-000 00 00", written);
+            }
+        }
+    }
+
+    // A number that stays does not take a personnummer with it: the item goes, as it did before.
+    [Fact]
+    public void Subtract_AnItemWithANumberAndAPersonnummer_DoesNotStay()
+    {
+        var residue = PreambleResidue.Subtract(
+            ["010101-9818", "Tel: 08-465 004 05", "010101-9818 tel: 08-465 004 05"],
+            CvParsingLexiconFixture.Load(), CvParsingLexiconFixture.Places(), keepsPhoneNumbers: true);
+
+        residue.Select(line => line.Consumed).ShouldBe([true, false, true]);
+    }
+
+    // #2556: the period is no phone number, so it must stand in the unsorted text and not disappear.
+    [Theory]
+    [InlineData("01 2020 - 02 2021")]
+    [InlineData("Period: 01-2020 \u2013 02-2021")]
+    public void Segment_APeriodThatIsNoPhoneNumber_StaysInTheUnsortedText(string line)
+    {
+        var result = _sut.Segment($"Testa Testsson\ntesta@example.se\n{line}\n\nProfil\nVan vid att arbeta i lag.");
+
+        result.Content.Contact.Phone.ShouldBeNull();
+        result.Content.Preamble.ShouldNotBeNull().ShouldContain(line);
+    }
+
     [Fact]
     public void Segment_DateRangeFollowedByEmployerText_IsNotMistakenForTheName()
     {
@@ -113,7 +462,7 @@ public class HeadingDrivenResumeSegmenterTests
         // (and would refuse it on the token band too — it has four).
         //
         // What is still worth pinning is the OUTCOME: a period-and-employer line above the name must
-        // never become the name. Neither PhoneRegex nor DatePatterns participates in name detection
+        // never become the name. Neither the phone pattern nor DatePatterns participates in name detection
         // any more, so touching either cannot break this test — the digit rule can, and
         // ContactPatternsPersonNameTests pins that directly.
         var cv =

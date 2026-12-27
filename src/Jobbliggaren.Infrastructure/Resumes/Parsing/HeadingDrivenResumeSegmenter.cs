@@ -64,14 +64,18 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
+        var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
+            .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
+        var phone = PhoneNumberReader.First(
+            string.Join('\n', lines),
+            ProfileLinkReader.OwnLines(ContactBlocks(preamble, contactBlocks, headings), email, NameAtTheTop(preamble), _lexicon, _places));
 
         // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
         // other field and no line changes because a link was read.
         var links = !ReadsProfileLinks ? ProfileLinkReader.Reading.None(preamble.Count) : ProfileLinkReader.Read(
             preamble,
-            [.. segments.Where(s => s.Kind == ParsedSectionKind.Contact).Select(s => s.BodyLines.Select(l => l.Text).ToList())],
+            contactBlocks,
             headings.Count > 0, email, _lexicon, _places);
-        var phone = FirstPhone(rawText);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -82,7 +86,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // After subtraction the surviving fragment is just "Anna Andersson", and the name is found.
         // The ordering is therefore not a preference: reading the RAW preamble here would also leak
         // the name into the carrier, which is the thing the carrier must not contain.
-        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places);
+        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places, keepsPhoneNumbers: phone is null);
         var fullName = DetectName(PreambleResidue.NameCandidates(residue), blocks);
 
         // #815: Location was `null` here, hardcoded — city extraction did not exist, so every CV
@@ -307,6 +311,19 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
+    // The blocks a contact line can stand in. A contact heading right below the name opens no block of its own: the name
+    // tells whose lines they are.
+    private static IEnumerable<IReadOnlyList<string>> ContactBlocks(
+        List<string> preamble, List<List<string>> contactBlocks, IReadOnlyList<DetectedHeading> headings) =>
+        headings is [{ Kind: ParsedSectionKind.Contact }, ..] && contactBlocks is [var first, .. var rest]
+            ? [[.. preamble, .. first], .. rest]
+            : [preamble, .. contactBlocks];
+
+    // The name on one of the CV's first two lines. Further down a name may be a referee's.
+    private string? NameAtTheTop(List<string> preamble) =>
+        DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
+            [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
+
     // ── Field extraction ────────────────────────────────────────────────
 
     private static string? SectionText(
@@ -385,28 +402,12 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return match.Success ? match.Value : null;
     }
 
-    // #844: the digit-count guard moved to ContactPatterns WITH its pattern. A pattern and its guard
-    // are one recogniser; sharing only the regex would let PreambleResidue subtract things this
-    // segmenter does not call a phone.
-    private static bool IsPhoneShaped(string candidate) => ContactPatterns.IsPhoneShaped(candidate);
-
-    private static string? FirstPhone(string text)
-    {
-        foreach (Match candidate in PhoneRegex().Matches(text))
-        {
-            if (IsPhoneShaped(candidate.Value))
-                return candidate.Value.Trim();
-        }
-
-        return null;
-    }
-
     // #898: LooksLikePhone and LooksLikeDatePeriod lived here to keep a phone line and a period line
     // ("2021 - 2024 Volvo AB") out of the NAME field — the only thing that ever asked them. The
     // recogniser refuses any candidate carrying a digit, which is a superset of both shapes, so
     // keeping them would be two guards that cannot change an outcome. The shapes themselves are
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
-    // owners, still read by FirstPhone and by the entry parsers below.
+    // owners, still read by PhoneNumberReader and by the entry parsers below.
 
     private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
     {
@@ -1295,8 +1296,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // second copy is how a recognition rule grows two homes that disagree (8b.4b, Blocker B1).
     // Local aliases keep every existing call site unchanged.
     private static Regex EmailRegex() => ContactPatterns.Email();
-
-    private static Regex PhoneRegex() => ContactPatterns.Phone();
 
     private static Regex DateRangeRegex() => DatePatterns.DateRange();
 

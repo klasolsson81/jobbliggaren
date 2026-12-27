@@ -12,6 +12,7 @@ function confidence(overall: OverallConfidenceLevel): ParseConfidenceDto {
     overall,
     fallback: "None",
     sections: [],
+    unread: { pages: [], hasOtherPart: false },
   };
 }
 

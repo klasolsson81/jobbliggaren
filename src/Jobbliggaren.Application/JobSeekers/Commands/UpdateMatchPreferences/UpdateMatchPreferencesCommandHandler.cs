@@ -96,8 +96,5 @@ public sealed class UpdateMatchPreferencesCommandHandler(
 
         if (command.EmploymentTypes is { } employmentTypes)
             yield return p => p.WithEmploymentTypes(employmentTypes.PreferredEmploymentTypes);
-
-        if (command.Experience is { } experience)
-            yield return p => p.WithExperienceYears(experience.ExperienceYears);
     }
 }

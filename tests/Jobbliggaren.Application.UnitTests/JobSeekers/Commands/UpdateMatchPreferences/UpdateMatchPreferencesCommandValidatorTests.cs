@@ -16,7 +16,7 @@ namespace Jobbliggaren.Application.UnitTests.JobSeekers.Commands.UpdateMatchPref
 // MatchPreferencesContractParityTests pins which members carry the attribute.
 public class UpdateMatchPreferencesCommandValidatorTests
 {
-    public enum Part { Occupations, Skills, Locations, EmploymentTypes, Experience }
+    public enum Part { Occupations, Skills, Locations, EmploymentTypes }
 
     public enum ConceptList { OccupationGroups, Skills, Regions, Municipalities, EmploymentTypes }
 
@@ -35,8 +35,6 @@ public class UpdateMatchPreferencesCommandValidatorTests
                 PreferredRegions: ["reg_a"], PreferredMunicipalities: ["kn_a"], PreferredRemote: true)),
         Part.EmploymentTypes => new UpdateMatchPreferencesCommand(
             EmploymentTypes: new EmploymentTypesPartInput(PreferredEmploymentTypes: ["et_a"])),
-        Part.Experience => new UpdateMatchPreferencesCommand(
-            Experience: new ExperiencePartInput(ExperienceYears: 5)),
         _ => throw new ArgumentOutOfRangeException(nameof(part), part, null),
     };
 
@@ -96,7 +94,6 @@ public class UpdateMatchPreferencesCommandValidatorTests
     [InlineData(Part.Skills)]
     [InlineData(Part.Locations)]
     [InlineData(Part.EmploymentTypes)]
-    [InlineData(Part.Experience)]
     public void Validate_WithOneValidPart_Passes(Part part)
     {
         var result = _validator.Validate(OnlyPart(part));
@@ -111,8 +108,7 @@ public class UpdateMatchPreferencesCommandValidatorTests
             Occupations: OnlyPart(Part.Occupations).Occupations,
             Skills: OnlyPart(Part.Skills).Skills,
             Locations: OnlyPart(Part.Locations).Locations,
-            EmploymentTypes: OnlyPart(Part.EmploymentTypes).EmploymentTypes,
-            Experience: OnlyPart(Part.Experience).Experience);
+            EmploymentTypes: OnlyPart(Part.EmploymentTypes).EmploymentTypes);
 
         _validator.Validate(command).IsValid.ShouldBeTrue();
     }
@@ -246,30 +242,5 @@ public class UpdateMatchPreferencesCommandValidatorTests
     public void Validate_WithAYearsEntryInRangeOrNotStated_Passes(int? years)
     {
         _validator.Validate(WithYears([new OccupationExperienceInput("grp_a", years)])).IsValid.ShouldBeTrue();
-    }
-
-    [Theory]
-    [InlineData(-1)]
-    [InlineData(MatchPreferences.MaxExperienceYears + 1)]
-    [InlineData(1000)]
-    public void Validate_WithExperienceYearsOutOfRange_IsInvalid(int years)
-    {
-        var result = _validator.Validate(
-            new UpdateMatchPreferencesCommand(Experience: new ExperiencePartInput(ExperienceYears: years)));
-
-        ShouldFailOn(result, nameof(ExperiencePartInput.ExperienceYears));
-    }
-
-    // null clears the stated years; 0 is a stated zero, distinct from null.
-    [Theory]
-    [InlineData(0)]
-    [InlineData(MatchPreferences.MaxExperienceYears)]
-    [InlineData(null)]
-    public void Validate_WithExperienceYearsInRangeOrNull_Passes(int? years)
-    {
-        var result = _validator.Validate(
-            new UpdateMatchPreferencesCommand(Experience: new ExperiencePartInput(ExperienceYears: years)));
-
-        result.IsValid.ShouldBeTrue();
     }
 }

@@ -2,10 +2,13 @@ using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Json;
 using Jobbliggaren.Application.Resumes.Abstractions;
 using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Resumes.Parsing;
+using Jobbliggaren.StubCvReader;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using QuestPDF.Fluent;
@@ -16,6 +19,7 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 
 // #2538: what reading one CV file may cost, and that the reader process returns what the extractor and the
 // layout analyser return in this one.
+[Collection("CvReaderProcess")]
 public sealed class CvFileReaderTests : IDisposable
 {
     // For every test that is not about time, so that a machine slow to start a process does not fail it. It covers the
@@ -41,8 +45,8 @@ public sealed class CvFileReaderTests : IDisposable
         var extraction = PdfPigOpenXmlCvTextExtractor.Extract(pdf, CvFileKind.Pdf, Ct);
         extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
         extraction.RawText.ShouldContain("Göteborg");
-        extraction.Provenance.LineCount.ShouldBeGreaterThan(0);
         ShouldBeTheSame(reading.Extraction, extraction);
+        ShouldBeTheSame(reading.Segmentation, CvParsingLexiconFixture.Segmenter().Segment(extraction.RawText, extraction.Provenance));
         ShouldBeTheSame(reading.Layout, PdfPigCvLayoutAnalyzer.Analyze(pdf, CvFileKind.Pdf, Ct));
     }
 
@@ -67,7 +71,29 @@ public sealed class CvFileReaderTests : IDisposable
         extraction.AuxiliaryText.ShouldBe("Sidhuvud");
         extraction.RevisionText.ShouldNotBeEmpty();
         ShouldBeTheSame(reading.Extraction, extraction);
+        ShouldBeTheSame(reading.Segmentation, CvParsingLexiconFixture.Segmenter().Segment(extraction.RawText, extraction.Provenance));
         reading.Layout.ShouldBe(CvLayoutMetrics.NotApplicable(docx.Length));
+    }
+
+    // The segmenter reads which lines are items of a Word list. It gets that in the reader process, and nobody after it does.
+    [Fact]
+    public async Task ReadAsync_AWordList_IsSegmentedWithItsLinesProvenance_WhichStaysInTheReader()
+    {
+        static string Item(string text) =>
+            $"<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr><w:r><w:t>{text}</w:t></w:r></w:p>";
+        var docx = Word(package => Part(package, "word/document.xml", Body(
+            Paragraph("Erfarenhet") + Paragraph("Testledare, Exempel AB") + Paragraph("2020 - 2023") + Paragraph(" ")
+            + Item("Testade betalflöden") + Item("Byggde testmiljö") + Paragraph("Testare, Prov AB") + Paragraph("2017 - 2020")
+            + Paragraph(" ") + Item("Skrev testfall") + Item("Ledde ett team"))));
+
+        var reading = await _reader.ReadAsync(docx, CvFileKind.Docx, Ct);
+
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(docx, CvFileKind.Docx, Ct);
+        var segmenter = CvParsingLexiconFixture.Segmenter();
+        ShouldBeTheSame(reading.Segmentation, segmenter.Segment(extraction.RawText, extraction.Provenance));
+        JsonSerializer.Serialize(reading.Segmentation).ShouldNotBe(
+            JsonSerializer.Serialize(segmenter.Segment(extraction.RawText, CvTextProvenance.None)));
+        reading.Extraction.Provenance.ShouldBeSameAs(CvTextProvenance.None);
     }
 
     // The header is what the personnummer scan would miss.
@@ -150,6 +176,104 @@ public sealed class CvFileReaderTests : IDisposable
         ShouldBeRefused(
             await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
             CvExtractionStatus.TimedOut, CvLayoutMetrics.Failed(pdf.Length));
+    }
+
+    // #2556: a segmenter that never answers, on one line of text, so that the segmenter is reached long before the
+    // deadline. What the segmenter does with a text is no part of what the reader has read by then, so the file is
+    // refused and not kept without its sections.
+    [Fact]
+    public async Task ReadAsync_WhenTheSegmenterNeverAnswers_IsRefusedAtTheDeadline()
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeSpan.FromSeconds(5), StubReader);
+        var docx = Word(package => Part(package, "word/document.xml", Body(Paragraph("Anna Andersson"))));
+        var clock = Stopwatch.StartNew();
+
+        var reading = await reader.ReadAsync(docx, CvFileKind.Docx, Ct);
+
+        // No upper limit: on a busy machine the reader waits for its turn. Without the host's deadline the reader would
+        // end itself, and the file would be ReaderStopped.
+        clock.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(5));
+        ShouldBeRefused(reading, CvExtractionStatus.TimedOut, CvLayoutMetrics.NotApplicable(docx.Length));
+    }
+
+    [Fact]
+    public async Task ReadAsync_OfTheLargestText_IsReadAndSegmented()
+    {
+        var reading = await _reader.ReadAsync(OfTheLargestText(), CvFileKind.Docx, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        reading.Extraction.RawText.Length.ShouldBeInRange(990_000, 1_000_000);
+        reading.Segmentation.ShouldNotBeNull().Content.Experience.ShouldNotBeEmpty();
+    }
+
+    // The most text and the most lines a saved CV may hold, in the time and memory production gives.
+    [Theory]
+    [InlineData(CvFileKind.Pdf)]
+    [InlineData(CvFileKind.Docx)]
+    public async Task ReadAsync_TheLargestCvThatCanBeSaved_IsReadInTheTimeProductionGives(CvFileKind kind)
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance);
+
+        var reading = await reader.ReadAsync(OfTheLargestCv(kind), kind, Ct);
+
+        reading.Extraction.Status.ShouldBe(CvExtractionStatus.Extracted);
+        var size = CvSize.Of(reading.Extraction.RawText);
+        size.Validate().IsSuccess.ShouldBeTrue();
+        size.Characters.ShouldBeGreaterThan(190_000);
+        size.Lines.ShouldBeGreaterThan(9_800);
+        reading.Segmentation.ShouldNotBeNull().Content.Experience.ShouldNotBeEmpty();
+    }
+
+    private static byte[] OfTheLargestCv(CvFileKind kind)
+    {
+        const int Pages = 50;
+        string[] job = ["Kock, Exempelbolaget AB", "2019 - 2024", "Lagade mat och bakade", "Planerade alla menyer"];
+        string[] page = ["Arbetslivserfarenhet", .. Enumerable.Repeat(job, 49).SelectMany(lines => lines)];
+        return kind == CvFileKind.Pdf
+            ? OnePage($"BT /F1 3 Tf 4 TL 40 820 Td {string.Concat(page.Select(line => $"({line}) Tj T* "))}ET", Pages)
+            : Word(package => Part(package, "word/document.xml", Body(
+                string.Concat(Enumerable.Repeat(string.Concat(page.Select(Paragraph)), Pages)))));
+    }
+
+    // A bug in the segmenter says nothing about the file, and its exception may quote the CV.
+    [Fact]
+    public async Task ReadAsync_WhenTheSegmenterThrows_IsAFaultThatQuotesNothing()
+    {
+        var log = new CapturingLogger<CvFileReader>();
+        using var reader = new CvFileReader(log, TimeForASlowStart, StubReader);
+
+        var fault = await Should.ThrowAsync<InvalidOperationException>(async () => await reader.ReadAsync(
+            Word(package => Part(package, "word/document.xml", Body(Paragraph(StubCvReaderProgram.Throws + " Anna Andersson")))),
+            CvFileKind.Docx, Ct));
+
+        fault.ToString().ShouldNotContain("Anna");
+        fault.Message.ShouldContain("segmented");
+        log.Records.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public async Task ReadAsync_WhenTheSegmenterHidesThatTheMemoryRanOut_IsRefused()
+    {
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeForASlowStart, StubReader);
+        var docx = Word(package => Part(package, "word/document.xml", Body(Paragraph(StubCvReaderProgram.RunsOutOfMemory))));
+
+        ShouldBeRefused(
+            await reader.ReadAsync(docx, CvFileKind.Docx, Ct),
+            CvExtractionStatus.ReaderStopped, CvLayoutMetrics.NotApplicable(docx.Length));
+    }
+
+    private static string StubReader => Path.Combine(AppContext.BaseDirectory, "Jobbliggaren.StubCvReader.dll");
+
+    private static string Paragraph(string text) => $"<w:p><w:r><w:t xml:space=\"preserve\">{text}</w:t></w:r></w:p>";
+
+    // An ordinary CV's lines, repeated to just under the longest text the reader gives.
+    private static byte[] OfTheLargestText()
+    {
+        string[] job = ["Systemutvecklare, Exempelbolaget AB", "2019 - 2024", "Ansvarade för drift och förvaltning av system.", " "];
+        var entry = string.Concat(job.Select(Paragraph));
+        var jobs = 995_000 / job.Sum(line => line.Length + 1);
+        return Word(package => Part(package, "word/document.xml", Body(
+            Paragraph("Anna Andersson") + Paragraph("Erfarenhet") + string.Concat(Enumerable.Repeat(entry, jobs)))));
     }
 
     [Fact]
@@ -368,11 +492,12 @@ public sealed class CvFileReaderTests : IDisposable
         var reading = new CvFileReading(
             new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
             {
-                Provenance = CvTextProvenance.For(
-                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured, new CvLineProvenance(null, null, null, IsListItem: true)]),
+                RereadLength = 3,
+                NumbersBesideText = "7000000001",
                 Unread = new UnreadParts([2, 7], HasOtherPart: true),
             },
-            CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]));
+            CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]),
+            Sections());
 
         using var answer = new MemoryStream();
         PdfReaderAnswer.Write(answer, reading);
@@ -380,6 +505,7 @@ public sealed class CvFileReaderTests : IDisposable
 
         ShouldBeTheSame(read.Extraction, reading.Extraction);
         ShouldBeTheSame(read.Layout, reading.Layout);
+        ShouldBeTheSame(read.Segmentation, reading.Segmentation);
     }
 
     [Fact]
@@ -388,7 +514,8 @@ public sealed class CvFileReaderTests : IDisposable
         using var answer = new MemoryStream();
         PdfReaderAnswer.Write(answer, new CvFileReading(
             new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, string.Empty),
-            CvLayoutMetrics.Failed(1)));
+            CvLayoutMetrics.Failed(1),
+            Sections()));
         var bytes = answer.ToArray();
 
         for (var length = 0; length < bytes.Length; length++)
@@ -409,7 +536,22 @@ public sealed class CvFileReaderTests : IDisposable
             {
                 Unread = new UnreadParts([0], HasOtherPart: false),
             },
-            CvLayoutMetrics.Failed(1)));
+            CvLayoutMetrics.Failed(1),
+            Sections()));
+
+        PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
+    }
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(7)]
+    public void Answer_WhoseRereadTextIsNotAPartOfTheFurtherReadings_IsNoReading(int length)
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, "ändrat") { RereadLength = length },
+            CvLayoutMetrics.Failed(1),
+            Sections()));
 
         PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
     }
@@ -419,7 +561,94 @@ public sealed class CvFileReaderTests : IDisposable
         reading.Extraction.Status.ShouldBe(reason);
         reading.Extraction.RawText.ShouldBeEmpty();
         reading.Layout.ShouldBe(layout);
+        reading.Segmentation.ShouldBeNull();
     }
+
+    // #2556: a reader taken over by a file must not be able to fill this process's memory with what it answers.
+    [Theory]
+    [InlineData(1, 7_000_000, true)]
+    [InlineData(1, 9_000_000, false)]
+    [InlineData(3_500_000, 1_000, true)]
+    [InlineData(5_000_000, 1_000, false)]
+    public void Answer_WithMoreThanAReadingOrItsSectionsMayTake_IsNoReading(int text, int sections, bool isAReading)
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult(new string('a', text), CvExtractionStatus.Extracted, string.Empty, string.Empty),
+            CvLayoutMetrics.Failed(1),
+            new ResumeSegmentationResult(
+                new ParsedResumeContent(new ParsedContact(null, null, null, null)) { Profile = new string('a', sections) },
+                ResumeLanguage.Sv,
+                ParseConfidence.FromSections([]))));
+
+        (PdfReaderAnswer.TryRead(answer.ToArray()) is not null).ShouldBe(isAReading);
+    }
+
+    // #2556: sections the types do not allow would fail far from here, as a server error.
+    [Theory]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null}}""", true)]
+    [InlineData("{}", false)]
+    [InlineData("null", false)]
+    [InlineData("[]", false)]
+    [InlineData("""{"contact":null}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"skills":[null]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":["C#",null]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":null}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":"Kock","routedEntriesBefore":0}]}""", true)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":"Kock","routedEntriesBefore":-1}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"education":[{"institution":null,"degree":"Kock","period":null,"rawText":"Kock","routedEntriesBefore":-1}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"profile":"cut""", false)]
+    public void Answer_WithSectionsThatAreNotWhole_IsNoReading(string content, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.UTF8.GetBytes(content))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData("""{"overall":"Degraded","sections":[],"fallback":"None"}""", true)]
+    [InlineData("""{"overall":"Certain","sections":[],"fallback":"None"}""", false)]
+    [InlineData("""{"overall":1,"sections":[],"fallback":"None"}""", false)]
+    public void Answer_WithAConfidenceNoReaderGives_IsNoReading(string confidence, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"overall\"", Encoding.UTF8.GetBytes(confidence))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData("Anna", true)]
+    [InlineData("Ann\u00ff", false)]
+    public void Answer_WithBytesThatAreNoText_IsNoReading(string name, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.Latin1.GetBytes(
+            """{"contact":{"fullName":"NAME","email":null,"phone":null,"location":null}}""".Replace("NAME", name, StringComparison.Ordinal)))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(70, false)]
+    public void Answer_NestedDeeperThanSectionsAre_IsNoReading(int depth, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.UTF8.GetBytes(
+            """{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"other":DEEP}"""
+                .Replace("DEEP", new string('[', depth) + new string(']', depth), StringComparison.Ordinal))))
+            is not null).ShouldBe(isAReading);
+
+    // The answer with one of its two JSON parts, the one that begins like this, replaced.
+    private static byte[] AnswerWith(string part, byte[] other)
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, string.Empty),
+            CvLayoutMetrics.Failed(1),
+            Sections()));
+        var bytes = answer.ToArray();
+        var start = bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(part));
+        var length = BitConverter.ToInt32(bytes, start - sizeof(int));
+        return
+            [.. bytes[..(start - sizeof(int))], .. BitConverter.GetBytes(other.Length), .. other, .. bytes[(start + length)..]];
+    }
+
+    private static ResumeSegmentationResult Sections() => new(
+        new ParsedResumeContent(
+            new ParsedContact("Åsa \"Anna\" Öberg", "anna@example.com", "070-1234567", null),
+            experience: [new ParsedExperience("Kock", "Exempelbolaget & Co", "2020–2024", "Kock\n• Lagade <mat>\u00a0\u2028")]),
+        ResumeLanguage.En,
+        ParseConfidence.FromSections([new SectionConfidence(ParsedSectionKind.Contact, SectionConfidenceLevel.Confident, ["e-post"])]));
+
+    private static void ShouldBeTheSame(ResumeSegmentationResult? actual, ResumeSegmentationResult? expected) =>
+        JsonSerializer.Serialize(actual.ShouldNotBeNull()).ShouldBe(JsonSerializer.Serialize(expected.ShouldNotBeNull()));
 
     private static void ShouldBeTheSame(CvExtractionResult actual, CvExtractionResult expected)
     {
@@ -427,11 +656,10 @@ public sealed class CvFileReaderTests : IDisposable
         string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
         actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
         actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.RereadLength.ShouldBe(expected.RereadLength);
+        actual.NumbersBesideText.ShouldBe(expected.NumbersBesideText);
         actual.Unread.Pages.ShouldBe(expected.Unread.Pages);
         actual.Unread.HasOtherPart.ShouldBe(expected.Unread.HasOtherPart);
-        actual.Provenance.LineCount.ShouldBe(expected.Provenance.LineCount);
-        for (var line = 0; line < expected.Provenance.LineCount; line++)
-            actual.Provenance[line].ShouldBe(expected.Provenance[line]);
     }
 
     private static void ShouldBeTheSame(CvLayoutMetrics actual, CvLayoutMetrics expected)

@@ -26,6 +26,8 @@ using Jobbliggaren.Application.Resumes.Rendering.Queries.RenderResume;
 using Jobbliggaren.Application.Resumes.Review.Queries.ReviewParsedResume;
 using Jobbliggaren.Application.Resumes.Review.Queries.ReviewResume;
 using Jobbliggaren.Application.Resumes.Sections.Queries.GetCvSectionSuggestions;
+using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.Resumes;
 using Mediator;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -146,11 +148,15 @@ public static class ResumesEndpoints
             if (string.IsNullOrWhiteSpace(nameOverride))
                 nameOverride = null;
 
+            // Before the import, so that a refused name leaves nothing saved.
+            if (nameOverride is { Length: > Resume.MaxNameLength })
+                return DomainError.Validation("Resume.NameTooLong", "Namn får vara max 200 tecken.").ToProblemResult();
+
             var fileBytes = new byte[file.Length];
             await using (var upload = file.OpenReadStream())
                 await upload.ReadExactlyAsync(fileBytes, ct);
 
-            // ── Import (txn 1): extract → personnummer guard → segment → capture the original
+            // ── Import (txn 1): read and segment in the reader process → personnummer guard → capture the original
             // (consented iff the body is flagged AND acknowledged) → persist the PendingReview
             // parse. The response carries the PII-free personnummer finding the FE needs to
             // decide whether to raise the consent dialog.
@@ -166,11 +172,25 @@ public static class ResumesEndpoints
             // ── Auto-promote (txn 2, ALWAYS — R4: the import-without-promote onboarding flow is
             // retired; every upload attempts "spara direkt"). Two sends in the endpoint, two
             // UnitOfWork (5a CTO-bind §3): a LeftPending fails before any mutation, so its save
-            // is a no-op and the parse stays PendingReview for the review flow; a crash between
-            // the two degrades gracefully to that same flow. Routing is on the outcome TYPE
-            // (status + Outcome discriminator), never the block-reason string (CLAUDE.md §5).
-            var autoPromoteResult = await mediator.Send(
-                new AutoPromoteParsedResumeCommand(import.ParsedResumeId, nameOverride), ct);
+            // is a no-op and the parse stays PendingReview for the review flow. Routing is on the
+            // outcome TYPE (status + Outcome discriminator), never the block-reason string (CLAUDE.md §5).
+            Result<AutoPromoteOutcome> autoPromoteResult;
+            try
+            {
+                autoPromoteResult = await mediator.Send(
+                    new AutoPromoteParsedResumeCommand(import.ParsedResumeId, nameOverride), ct);
+            }
+            catch (Exception) when (!ct.IsCancellationRequested)
+            {
+                // The import above is saved, so a 5xx, which the web reads as "nothing was saved", would be untrue.
+                // Why it failed is not known here, so no reason is given: the review asks again. LoggingBehavior has logged it.
+                return Results.Ok(
+                    new ImportOutcomeResponse(
+                        import.ParsedResumeId, import.Personnummer,
+                        nameof(AutoPromoteOutcome.LeftPending), ResumeId: null, BlockReason: null,
+                        import.CanStoreOriginal, import.Confidence.Unread));
+            }
+
             if (autoPromoteResult.IsFailure)
                 return autoPromoteResult.Error.ToProblemResult();
 
@@ -567,9 +587,10 @@ public static class ResumesEndpoints
     // personnummer finding (the consent-dialog trigger — count/kinds/bool, never a value), plus
     // the auto-promote disposition. Outcome is the TYPE discriminator ("Promoted"/"LeftPending")
     // the FE routes on together with the status code; BlockReason is copy/telemetry only
-    // (CLAUDE.md §5 — never routed on). ResumeId is set iff Promoted (201); BlockReason iff
-    // LeftPending (200). CanStoreOriginal is false for a file the reader did not read all of: it is
-    // never stored, so the web does not ask whether to store it. Unread names its unread pages, by number only.
+    // (CLAUDE.md §5 — never routed on). ResumeId is set iff Promoted (201); BlockReason
+    // only when LeftPending (200), and not when the automatic save itself failed. CanStoreOriginal is false for a
+    // file the reader did not read all of: it is never stored, so the web does not ask whether to store it. Unread
+    // names its unread pages, by number only.
     private sealed record ImportOutcomeResponse(
         Guid ParsedResumeId,
         PersonnummerScanDto Personnummer,

@@ -19,7 +19,8 @@ public sealed record PendingParsedResumeSummaryDto(
     // import (ADR 0059), projected plainly like the fields above (this query still
     // never decrypts CV-PII). Null for pre-PR-8 imports: "not computed", the card
     // renders without a meter rather than guessing.
-    ParsedGapSummaryDto? Gaps);
+    ParsedGapSummaryDto? Gaps,
+    PendingCvReading Reading);
 
 /// <summary>
 /// Mirror of the Domain <c>ParsedGapSummary</c> presence flags (Fas 4b PR-8, CTO-bind

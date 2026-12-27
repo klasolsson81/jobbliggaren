@@ -1,4 +1,7 @@
+using Jobbliggaren.Application.Resumes.Abstractions;
+using Jobbliggaren.Application.Resumes.Import;
 using Jobbliggaren.Application.Resumes.Replay;
+using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Shouldly;
 
@@ -55,6 +58,34 @@ public class CvImportReplayClassifierTests
         outcome.SkillsSection.ShouldBe(CvImportReplaySkillsSection.NoUsableText);
         outcome.SkillProposalsNonEmpty.ShouldBeFalse();
         outcome.OccupationProposalsNonEmpty.ShouldBeFalse();
+    }
+
+    // #2556: the import stores nothing of these, so counting them as files without usable text would read as a section
+    // this release lost.
+    [Theory]
+    [InlineData(CvExtractionStatus.TimedOut, CvImportReplayFileStage.TimedOut)]
+    [InlineData(CvExtractionStatus.ReaderStopped, CvImportReplayFileStage.FailedAnalysis)]
+    [InlineData(CvExtractionStatus.TooManyPages, CvImportReplayFileStage.FailedAnalysis)]
+    [InlineData(CvExtractionStatus.TooDemanding, CvImportReplayFileStage.FailedAnalysis)]
+    public void Classify_AFileTheImportRefuses_IsNotProcessed(CvExtractionStatus status, CvImportReplayFileStage expected)
+    {
+        var outcome = CvImportReplayClassifier.Classify(
+            ReplayTestData.Analysis(skillsLevel: null, segmented: false, unread: status));
+
+        outcome.ShouldBe(CvImportReplayFileOutcome.NotProcessed(expected));
+    }
+
+    [Fact]
+    public void Classify_ATextLongerThanACvMayBe_IsNotProcessed()
+    {
+        var refused = CvImportAnalysisResult.Refused(
+            new CvExtractionResult("Anna", CvExtractionStatus.Extracted, string.Empty, string.Empty),
+            [],
+            CvLayoutMetrics.NotApplicable(1),
+            DomainError.Validation("Resume.TooLong", "CV:t är för långt."));
+
+        CvImportReplayClassifier.Classify(refused)
+            .ShouldBe(CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis));
     }
 
     [Theory]

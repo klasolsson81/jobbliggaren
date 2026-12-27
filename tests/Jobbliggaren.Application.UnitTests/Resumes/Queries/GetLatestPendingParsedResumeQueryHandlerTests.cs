@@ -283,4 +283,33 @@ public class GetLatestPendingParsedResumeQueryHandlerTests
         result.ShouldNotBeNull();
         result.Gaps.ShouldBeNull();
     }
+
+    // #2556: the card on /cv says that the CV was read only when it was.
+    [Theory]
+    [InlineData(ParseFallbackReason.None, false, PendingCvReading.Read)]
+    [InlineData(ParseFallbackReason.NoSectionsDetected, false, PendingCvReading.Read)]
+    [InlineData(ParseFallbackReason.None, true, PendingCvReading.PartlyRead)]
+    [InlineData(ParseFallbackReason.NoSectionsDetected, true, PendingCvReading.PartlyRead)]
+    [InlineData(ParseFallbackReason.ScannedImageNoText, false, PendingCvReading.NoText)]
+    [InlineData(ParseFallbackReason.ExtractionFailed, false, PendingCvReading.NoText)]
+    public async Task Handle_SaysHowMuchOfTheFileCouldBeRead(
+        ParseFallbackReason fallback, bool hasUnreadPage, PendingCvReading expected)
+    {
+        var db = TestAppDbContextFactory.Create();
+        var seeker = await SeedSeekerAsync(db, _userId);
+        var confidence = new ParseConfidence(OverallConfidenceLevel.Degraded, [], fallback)
+        {
+            Unread = hasUnreadPage ? new UnreadParts([2], HasOtherPart: false) : UnreadParts.None,
+        };
+        db.ParsedResumes.Add(ParsedResume.Create(
+            seeker.Id, "CV_Anna.pdf", "application/pdf", ResumeLanguage.Sv,
+            ParsedResumeContent.Empty, "raw", confidence,
+            PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value);
+        await db.SaveChangesAsync(TestContext.Current.CancellationToken);
+
+        var result = await CreateSut(db).Handle(
+            new GetLatestPendingParsedResumeQuery(), TestContext.Current.CancellationToken);
+
+        result.ShouldNotBeNull().Reading.ShouldBe(expected);
+    }
 }

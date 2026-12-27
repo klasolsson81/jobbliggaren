@@ -8,7 +8,7 @@
 #   scripts/ci-tests.sh parts                     how many coverage reports all parts write
 #
 # NOTHING CAN FALL BETWEEN THE PARTS. `fast` is every test project in the solution except the
-# two named here, and `api-3` is every namespace the other two do not name. A new project or
+# two named here and StubCvReader, a program the tests start, and `api-3` is every namespace the other two do not name. A new project or
 # namespace therefore lands somewhere without an edit. A part that runs zero tests fails.
 #
 # To rebalance: each part's `test-results-*` artifact holds a CTRF report with a duration per test.
@@ -21,7 +21,7 @@ readonly API_1=(JobAds)
 readonly API_2=(Auth Admin Matching Sessions)
 
 mapfile -t fast < <(grep -oE '"tests\\[^"]*\.csproj"' Jobbliggaren.sln | tr -d '"\r' \
-  | grep -vE '\\Jobbliggaren\.(Api|Worker)\.IntegrationTests\.csproj$')
+  | grep -vE '\\Jobbliggaren\.((Api|Worker)\.IntegrationTests|StubCvReader)\.csproj$')
 [ "${#fast[@]}" -gt 0 ] || { echo "::error::no fast test project found in Jobbliggaren.sln" >&2; exit 1; }
 
 # A namespace and everything under it, never a sibling that merely shares the prefix.

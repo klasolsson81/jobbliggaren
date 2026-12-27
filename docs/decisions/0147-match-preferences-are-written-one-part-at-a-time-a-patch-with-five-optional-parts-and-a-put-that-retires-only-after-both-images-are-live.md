@@ -417,3 +417,16 @@ them for the occupations left (D2).
 A stored general number is never copied to an occupation: the user did not say which one it was about.
 Measured in production on 2026-12-23, totals only: 6 profiles hold a general number, 55 hold years for an
 occupation, and 2 hold both.
+
+## Delivery amendment — 2026-12-27 (step 2 of the amendment above, #2516)
+
+- **The part is gone.** The PATCH has four optional parts. A request that still carries `experience` is a 400
+  and writes nothing, since the command disallows unmapped members. `GET /me/profile` no longer returns
+  `experienceYears`, and `MatchPreferences` no longer has the value.
+- **The stored numbers are deleted** by the migration `RemoveGeneralExperienceYears`, which removes the
+  `ExperienceYears` key from `job_seekers.match_preferences` and no other key. It cannot be undone. The years
+  stated for an occupation (`PreferredOccupationExperience`) are not touched.
+- **A leftover key is harmless.** During a release a container of the previous version can still write it. The
+  reader skips it, whatever it holds, and the next write of the column leaves it out.
+- `MaxExperienceYears` stays: it bounds the years of an occupation.
+- Because the release is the deletion, Klas's yes is given before the merge and recorded in the PR.

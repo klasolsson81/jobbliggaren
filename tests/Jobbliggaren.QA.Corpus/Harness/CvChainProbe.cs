@@ -84,7 +84,7 @@ internal static class CvChainProbe
     private static readonly IResumeSegmenter RealSegmenter =
         new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvPlaceLexiconLoader.Load());
 
-    private static readonly ICvFileReader RealReader = new InProcessCvFileReader();
+    private static readonly ICvFileReader RealReader = new InProcessCvFileReader(RealSegmenter);
     private static readonly INeverProposedSkillConcepts RealNeverProposedSkills = NeverProposedSkillConceptsLoader.Load();
     private static readonly ICvParsingLexicon RealLexicon = new CvParsingLexiconProvider(CvParsingLexiconLoader.Load());
 
@@ -220,7 +220,7 @@ internal static class CvChainProbe
         sealer.Seal(Arg.Any<ReadOnlyMemory<byte>>()).Returns(ci => ci.Arg<ReadOnlyMemory<byte>>().ToArray());
 
         var handler = new ImportResumeCommandHandler(
-            db, currentUser, clock, RealReader, RealSegmenter,
+            db, currentUser, clock, RealReader,
             occupationDeriver, experienceDeriver, skillResolver, RealNeverProposedSkills, RealLexicon, sealer,
             Substitute.For<ICorrelationIdProvider>(), Substitute.For<IRequestContextProvider>());
 

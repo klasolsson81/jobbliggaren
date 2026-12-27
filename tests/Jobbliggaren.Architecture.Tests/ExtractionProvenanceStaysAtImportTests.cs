@@ -7,8 +7,8 @@ namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
 /// #2353: the extractor's per-line geometry (<c>CvTextProvenance</c>, <c>CvLineProvenance</c>) is
-/// CV-derived and exists at import only. The extractor builds it, the import hands it on and the
-/// segmenter reads it. Code anywhere else naming the types could persist, log or return it.
+/// CV-derived and exists in the reader process only (#2556): the extractor builds it and the segmenter reads it there.
+/// Code anywhere else naming the types could persist, log or return it.
 /// </summary>
 public class ExtractionProvenanceStaysAtImportTests
 {
@@ -17,12 +17,11 @@ public class ExtractionProvenanceStaysAtImportTests
     private static readonly string[] AllowedFolders =
     [
         "Jobbliggaren.Application/Resumes/Abstractions/",
-        "Jobbliggaren.Application/Resumes/Import/",
         "Jobbliggaren.Infrastructure/Resumes/Parsing/",
     ];
 
     [Fact]
-    public void Only_the_extraction_port_the_import_and_the_parser_name_the_provenance_types()
+    public void Only_the_extraction_port_and_the_parser_name_the_provenance_types()
     {
         var outside = new List<string>();
         var inside = 0;
@@ -49,17 +48,16 @@ public class ExtractionProvenanceStaysAtImportTests
     ];
 
     private static readonly string[] Owners =
-        ["CvImportAnalysis", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
+        ["PdfReaderProcess", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
 
     private static readonly string[] AllowedNamespaces =
     [
         "Jobbliggaren.Application.Resumes.Abstractions",
-        "Jobbliggaren.Application.Resumes.Import",
         "Jobbliggaren.Infrastructure.Resumes.Parsing",
     ];
 
     [Fact]
-    public void Only_the_extraction_port_the_import_and_the_parser_reference_the_provenance_types_in_IL()
+    public void Only_the_extraction_port_and_the_parser_reference_the_provenance_types_in_IL()
     {
         var referencing = new List<TypeDefinition>();
         foreach (var assembly in ProductionAssemblies.All)
@@ -70,6 +68,7 @@ public class ExtractionProvenanceStaysAtImportTests
 
         var names = referencing.Select(type => type.Name).Distinct(StringComparer.Ordinal).ToList();
         Owners.ShouldBeSubsetOf(names);
+        names.ShouldNotContain("PdfReaderAnswer");
         referencing.Where(type => !AllowedNamespaces.Contains(type.Namespace))
             .Select(type => type.FullName).Distinct(StringComparer.Ordinal).ShouldBeEmpty();
     }

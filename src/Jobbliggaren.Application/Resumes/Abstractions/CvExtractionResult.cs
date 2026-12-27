@@ -55,11 +55,13 @@ public enum CvExtractionStatus
 /// <c>mc:AlternateContent</c>, without its non-breaking hyphens, and with run content outside a
 /// paragraph running on into the next one.
 /// For a PDF it holds the lines that reading every page in the content stream's order gives and
-/// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365).
-/// <see cref="AuxiliaryText"/> is empty for a PDF with a text of its own; for a scan it is the stamp or page number on it (#2556). <see cref="RevisionText"/> is empty for a DOCX
-/// whose readings hold the same lines and for a PDF whose two readings hold the same lines. The personnummer scan reads
-/// all three through <see cref="ScanText"/>, so the scanned surface is larger than
-/// <see cref="RawText"/> (#1810, #1803). All three are CV-PII and must never be logged
+/// <see cref="RawText"/>, where a page is read top to bottom, does not hold (#2365), and after them the runs of digits in
+/// the text that a page's own content gives for what it shows (#2556).
+/// For a PDF <see cref="AuxiliaryText"/> is empty, but for a scan with a stamp or a page number as text, which it
+/// holds (#2556). <see cref="RevisionText"/> is empty for a DOCX
+/// whose readings hold the same lines and for a PDF whose readings do and that gives no such text. The personnummer scan reads
+/// all of it through <see cref="ScanText"/>, so the scanned surface is larger than
+/// <see cref="RawText"/> (#1810, #1803). It is CV-PII and must never be logged
 /// (ADR 0074 Invariant 3).
 /// </summary>
 public sealed record CvExtractionResult(
@@ -69,23 +71,43 @@ public sealed record CvExtractionResult(
     string RevisionText)
 {
     /// <summary>Per-line geometry of <see cref="RawText"/> for a PDF the extractor could measure, and the list
-    /// items of a DOCX that has any; <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it at import; it is never
-    /// persisted.</summary>
+    /// items of a DOCX that has any; <see cref="CvTextProvenance.None"/> otherwise. The segmenter reads it in the reader
+    /// process, and the host always gets <see cref="CvTextProvenance.None"/>. It is never persisted.</summary>
     public CvTextProvenance Provenance { get; init; } = CvTextProvenance.None;
 
     /// <summary>The parts of the file the reader knows it did not read, neither as text nor for the personnummer
     /// scan (#2556). The text it did read is here in full.</summary>
     public UnreadParts Unread { get; init; } = UnreadParts.None;
 
+    /// <summary>How much of a DOCX's <see cref="RevisionText"/>, from its start, is the main text read again (#2556).
+    /// After it stands what a tracked change took away, and the further readings of the headers, notes and comments. A
+    /// PDF's is its pages read again, all of it, and has no number here.</summary>
+    public int RereadLength { get; init; }
+
+    /// <summary>The runs of digits, long enough to be a personnummer, that the file holds beside its text, each once
+    /// and on a line of its own (#2556): in a PDF its fields, notes, bookmarks, properties, attached text files and the
+    /// text for a screen reader; in a DOCX its properties, the data in its other parts and what its markup does not
+    /// show. Read by the personnummer scan alone.</summary>
+    public string NumbersBesideText { get; init; } = string.Empty;
+
     /// <summary>What the personnummer scan reads: <see cref="RawText"/>, then
-    /// <see cref="AuxiliaryText"/>, then <see cref="RevisionText"/>, each that is not empty on a
-    /// line of its own, so no candidate spans a seam.</summary>
+    /// <see cref="AuxiliaryText"/>, then <see cref="RevisionText"/>, then <see cref="NumbersBesideText"/>, each that is
+    /// not empty on a line of its own, so no candidate spans a seam.</summary>
     public string ScanText =>
         RawText
         + (AuxiliaryText.Length == 0 ? string.Empty : "\n" + AuxiliaryText)
-        + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText);
+        + (RevisionText.Length == 0 ? string.Empty : "\n" + RevisionText)
+        + (NumbersBesideText.Length == 0 ? string.Empty : "\n" + NumbersBesideText);
 
-    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start; its length when
-    /// there are none.</summary>
-    public int FurtherReadingsStart => ScanText.Length - RevisionText.Length;
+    /// <summary>Where in <see cref="ScanText"/> the further readings of the same lines start, and after them the
+    /// numbers beside the text; its length when there are neither.</summary>
+    public int FurtherReadingsStart => RawText.Length + (AuxiliaryText.Length == 0 ? 0 : 1 + AuxiliaryText.Length);
+
+    /// <summary>Where in <see cref="ScanText"/> a DOCX's main text read again ends; where the further readings start
+    /// when there is none.</summary>
+    public int RereadEnd => FurtherReadingsStart + (RereadLength == 0 ? 0 : 1 + RereadLength);
+
+    /// <summary>Where in <see cref="ScanText"/> the numbers beside the text start; its length when there are
+    /// none.</summary>
+    public int NumbersBesideTextStart => ScanText.Length - NumbersBesideText.Length;
 }

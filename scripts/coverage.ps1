@@ -22,7 +22,8 @@ dotnet test --solution (Join-Path $root 'Jobbliggaren.sln') -c Release --results
   -- --coverage --coverage-output-format cobertura
 if ($LASTEXITCODE -ne 0) { throw "dotnet test failed: $LASTEXITCODE" }
 
-$expected = @(Select-String -Path (Join-Path $root 'Jobbliggaren.sln') -Pattern '^Project.*"tests\\.*\.csproj"').Count
+# StubCvReader is a program the tests start, with no tests of its own.
+$expected = @(Select-String -Path (Join-Path $root 'Jobbliggaren.sln') -Pattern '^Project.*"tests\\(?!.*StubCvReader\.csproj).*\.csproj"').Count
 $actual = @(Get-ChildItem -LiteralPath $raw -Filter '*.cobertura.xml' -File).Count
 if ($expected -eq 0 -or $actual -ne $expected) {
   throw "Expected $expected coverage reports, found $actual"

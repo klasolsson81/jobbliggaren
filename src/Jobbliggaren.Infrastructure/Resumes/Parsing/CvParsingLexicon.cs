@@ -8,9 +8,9 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// The loaded CV-parsing lexicon (F4-8, ADR 0071/0074 — NO AI/LLM): immutable reference data, built
-/// once by <see cref="CvParsingLexiconLoader"/> and injected into every consumer. There is exactly
-/// ONE instance (a DI singleton registered from an already-loaded value), so the segmenter's
-/// RECOGNITION and the port's section-id RESOLUTION are provably reading the same data.
+/// once by <see cref="CvParsingLexiconLoader"/> and injected into every consumer. A host
+/// has one instance (a DI singleton registered from an already-loaded value), and the reader process, where the segmenter
+/// runs, loads its own from the same embedded file, so RECOGNITION and the port's section-id RESOLUTION read the same data.
 /// </summary>
 internal sealed record CvParsingLexiconData(
     int Version,

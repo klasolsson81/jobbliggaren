@@ -19,8 +19,8 @@ public sealed class UpdateMatchPreferencesCommandValidator
     {
         RuleFor(c => c)
             .Must(c => c.Occupations is not null || c.Skills is not null || c.Locations is not null
-                || c.EmploymentTypes is not null || c.Experience is not null)
-            .WithMessage("Minst en del (yrken, kompetenser, orter, anställningsformer eller erfarenhet) måste anges.");
+                || c.EmploymentTypes is not null)
+            .WithMessage("Minst en del (yrken, kompetenser, orter eller anställningsformer) måste anges.");
 
         When(c => c.Occupations is not null, () =>
         {
@@ -59,11 +59,6 @@ public sealed class UpdateMatchPreferencesCommandValidator
             ConceptList(c => c.EmploymentTypes!.PreferredEmploymentTypes,
                 "anställningsformer",
                 "Anställningsform måste vara en giltig JobTech concept-id (1-32 tecken, alfanumeriskt + _-)."));
-
-        RuleFor(c => c.Experience!.ExperienceYears!.Value)
-            .InclusiveBetween(0, MatchPreferences.MaxExperienceYears)
-            .When(c => c.Experience?.ExperienceYears is not null)
-            .WithMessage($"Antal års erfarenhet måste vara mellan 0 och {MatchPreferences.MaxExperienceYears}.");
     }
 
     // A present part's list is required: an explicit JSON null passes JsonRequired, and [] is the

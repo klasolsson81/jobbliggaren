@@ -1,6 +1,7 @@
 using System.Data;
 using Jobbliggaren.Application.Common;
 using Jobbliggaren.Application.CompanyWatches.Abstractions;
+using Jobbliggaren.Application.Matching.Jobs.BackgroundMatching;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.CompanyWatches;
 using Jobbliggaren.Domain.JobAds;
@@ -423,6 +424,13 @@ internal sealed class CompanyWatchBrowseQuery(
     /// LATERAL), narrowed to <c>sinceExclusive &lt; created_at &lt;= untilInclusive</c> and with no LIMIT.
     ///
     /// <para>
+    /// <b>The window also ends where the member set does</b> (ADR 0216): <c>@ingest_settle</c> before
+    /// <c>materialised_at</c>. The set holds the companies that had an Active ad when it was computed, so an
+    /// ad ingested later may belong to a company that is not in it yet, and reading past that instant would
+    /// report the ad as absent and never look again.
+    /// </para>
+    ///
+    /// <para>
     /// <c>created_at</c> has no index, so it is a residual filter over the criterion's member ads and the
     /// statement's cost grows with that ad history. That is derived rather than measured, acceptable at the
     /// criterion's bound, and the EXPLAIN pin in <c>CompanyWatchBrowseQueryPlanTests</c> keeps the plan's
@@ -443,6 +451,7 @@ internal sealed class CompanyWatchBrowseQuery(
         + " AND "
         + MaterialisedGate
         + " AND j.created_at > @since_exclusive AND j.created_at <= @until_inclusive"
+        + " AND j.created_at <= m.materialised_at - @ingest_settle"
         + """
         ) a ON true
         WHERE m.criterion_id = @criterion_id
@@ -553,7 +562,7 @@ internal sealed class CompanyWatchBrowseQuery(
         // 2026-09-06). A row whose fingerprint does not match was computed from a predicate the user
         // has since edited, and that is true of a REFUSAL as much as of a count: checking the state
         // first would mean a user who NARROWED a too-broad watch kept being told it is too broad
-        // until the next nightly run. The write side stamps the fingerprint on the TooBroad path
+        // until the next full run. The write side stamps the fingerprint on the TooBroad path
         // precisely so this read can see such an edit; checking state first threw that away.
         if (!string.Equals(storedFingerprint, fingerprint.Value, StringComparison.Ordinal))
             return MaterialisedAdCount.NotMaterialised;
@@ -677,15 +686,19 @@ internal sealed class CompanyWatchBrowseQuery(
         if (state != MaterialisationState.Materialised.ToString())
             return MaterialisedNewAdIds.NotMaterialised;
 
+        // The statement's own two upper bounds, so the caller advances no further than was read.
+        var membersReachTo = materialisedAt - BackgroundMatchingJob.IngestSettleWindow;
+        var readThrough = membersReachTo < untilInclusive ? membersReachTo : untilInclusive;
+
         var ids = new List<JobAdId>();
         if (await reader.IsDBNullAsync(3, cancellationToken).ConfigureAwait(false))
-            return MaterialisedNewAdIds.Resolved(ids);
+            return MaterialisedNewAdIds.Resolved(ids, readThrough);
 
         ids.Add(new JobAdId(reader.GetGuid(3)));
         while (await reader.ReadAsync(cancellationToken).ConfigureAwait(false))
             ids.Add(new JobAdId(reader.GetGuid(3)));
 
-        return MaterialisedNewAdIds.Resolved(ids);
+        return MaterialisedNewAdIds.Resolved(ids, readThrough);
     }
 
     /// <summary>
@@ -722,6 +735,7 @@ internal sealed class CompanyWatchBrowseQuery(
         BindMaterialisedGate(cmd, criterionId, fingerprint, minMaterialisedAt);
         cmd.Parameters.AddWithValue("@since_exclusive", NpgsqlDbType.TimestampTz, sinceExclusive.ToUniversalTime());
         cmd.Parameters.AddWithValue("@until_inclusive", NpgsqlDbType.TimestampTz, untilInclusive.ToUniversalTime());
+        cmd.Parameters.AddWithValue("@ingest_settle", NpgsqlDbType.Interval, BackgroundMatchingJob.IngestSettleWindow);
         return cmd;
     }
 
@@ -791,7 +805,8 @@ internal sealed class CompanyWatchBrowseQuery(
     /// <summary>
     /// Binds the ad-side status. Separate from <see cref="BindPredicate"/> because that routine is
     /// shared with the three register-only statements, none of which has an <c>@ad_status</c>
-    /// placeholder.
+    /// placeholder. <see cref="CompanyWatchCriterionMemberStore"/> binds through it too, so the member set
+    /// and the reads over it mean the same thing by an Active ad.
     ///
     /// <para>
     /// The value comes from <c>JobAdStatus.Active</c>, not a literal (5 magic strings):
@@ -799,7 +814,7 @@ internal sealed class CompanyWatchBrowseQuery(
     /// drift apart without the type itself changing.
     /// </para>
     /// </summary>
-    private static void BindAdStatus(NpgsqlCommand cmd) =>
+    internal static void BindAdStatus(NpgsqlCommand cmd) =>
         cmd.Parameters.AddWithValue("@ad_status", NpgsqlDbType.Text, JobAdStatus.Active.Value);
 
     // Bound as UTC: Npgsql refuses a timestamptz parameter carrying another offset.

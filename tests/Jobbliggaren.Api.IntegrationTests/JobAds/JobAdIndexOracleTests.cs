@@ -214,6 +214,23 @@ public class JobAdIndexOracleTests(ApiFactory factory)
     }
 
     /// <summary>
+    /// #2643: the index a Branschbevakning's list reads, by ADR 0216. The bound and the rate limit of that list were
+    /// both measured with it in place, so without it they rest on nothing.
+    /// </summary>
+    [Fact]
+    public async Task EmployerStatusIndex_ExistsPredicateFreeBtreeOverEmployerThenStatus()
+    {
+        var def = await ReadIndexDefAsync(
+            "ix_job_ads_organization_number_status", TestContext.Current.CancellationToken);
+
+        def.ShouldNotBeNull(
+            "ix_job_ads_organization_number_status is missing: the list of Branschbevakningar then reads every "
+            + "archived ad of its companies from the table. See ADR 0216.");
+        def.ShouldEndWith("USING btree (organization_number, status)", Case.Sensitive,
+            "The employer comes first, status is a key column, and there is no predicate (#821 Q2).");
+    }
+
+    /// <summary>
     /// #1546 — the employer-name trigram index, pinned on the same terms as the five above and for the
     /// same reason: its KEY is an expression (<c>lower(company_name)</c>), which is outside EF's fluent
     /// reach, so <c>AppDbContextModelSnapshot</c> does not know it exists and nothing in the build would

@@ -15,6 +15,8 @@ public sealed class CompanyWatchCriterionScanOptions
     /// <summary>
     /// Swedish time. The default, 22:55, follows the follow scan's 22:25 slot and its 1 800-second lock wait and
     /// precedes the periodic report's window at midnight (ADR 0211), so a nightly report can carry the same day's ads.
+    /// It also follows the member recompute at 22:40, and the scan reads no ad newer than that run saw (ADR 0216): move one
+    /// and the other must follow.
     /// <c>[Required]</c> rejects only an empty value; a malformed cron
     /// fails at Worker boot in <c>AddOrUpdate</c>.
     /// </summary>

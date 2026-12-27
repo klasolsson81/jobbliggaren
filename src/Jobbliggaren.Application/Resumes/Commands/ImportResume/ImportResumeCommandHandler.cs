@@ -19,9 +19,9 @@ namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 
 /// <summary>
 /// F4-8 import/parse orchestration (thin handler — the Infrastructure ports do the
-/// heavy lifting). Flow (ADR 0074): resolve file kind (MIME + magic bytes) → extract →
-/// normalize a transient scan-copy → run the personnummer guard on the extracted text BEFORE
-/// persist (Invariant 1) → segment → derive an SSYK proposal (F4-3, user confirms
+/// heavy lifting). Flow (ADR 0074): resolve file kind (MIME + magic bytes) → read the file, which gives its text and
+/// the text's sections → run the personnummer guard over both BEFORE anything of them is used or
+/// persisted (Invariant 1) → derive an SSYK proposal (F4-3, user confirms
 /// later) → construct the aggregate → capture the original file as a Form C-sealed
 /// <see cref="ResumeFile"/> when the body scan is clean OR the user acknowledged the
 /// flagged storage (Fas 4b PR-9a, ADR 0100; consent path CV-pivot 5b, DPIA #659
@@ -34,7 +34,6 @@ public sealed class ImportResumeCommandHandler(
     ICurrentUser currentUser,
     IDateTimeProvider clock,
     ICvFileReader reader,
-    IResumeSegmenter segmenter,
     IOccupationCodeDeriver occupationDeriver,
     IOccupationExperienceDeriver occupationExperienceDeriver,
     ISkillResolver skillResolver,
@@ -77,11 +76,11 @@ public sealed class ImportResumeCommandHandler(
                 "Resume.UnsupportedFileFormat",
                 "Filformatet stöds inte. Ladda upp en PDF- eller Word-fil (DOCX)."));
 
-        // 1. The chain from the bytes to what the CV proposes: extract, personnummer scan of the text,
-        //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
+        // 1. The chain from the bytes to what the CV proposes: read, personnummer scan,
+        //    occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
-                reader, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
+                reader, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
             .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;
@@ -94,6 +93,8 @@ public sealed class ImportResumeCommandHandler(
         //     and never sees a part of the CV presented as the whole.
         if (RefusalOf(extraction.Status) is { } refusal)
             return Result.Failure<ImportResumeResponse>(refusal);
+        if (analysis.Refusal is { } tooLong)
+            return Result.Failure<ImportResumeResponse>(tooLong);
 
         // 1b. Non-PII page geometry, read in the same pass (Fas 4b PR-6b). A DOCX, corrupt or scanned file
         //     yields NotApplicable/Failed metrics with the file size known, so the geometry criteria
@@ -113,7 +114,8 @@ public sealed class ImportResumeCommandHandler(
         var fileNameScanCopy = PersonnummerTextNormalizer.Normalize(command.FileName, PersonnummerGapProfile.ExtractedDocumentText);
         var foundInFileName = PersonnummerScanner.Scan(fileNameScanCopy).Count > 0;
 
-        var personnummer = PersonnummerScanOutcome.FromMatches(analysis.BodyPersonnummerMatches, foundInFileName);
+        var personnummer = PersonnummerScanOutcome.FromMatches(
+            analysis.BodyPersonnummerMatches, foundInFileName, analysis.PersonnummerOutsideText);
 
         // 3. Per-occupation experience attribution (ADR 0079-amendment, exp-per-occ PR-2): a
         //     SEPARATE pass (the union derivation in CvImportAnalysis untouched — OCP) re-derives each EXPERIENCE
@@ -262,10 +264,7 @@ public sealed class ImportResumeCommandHandler(
             sections,
             UnreadPartsDto.From(parsed.Confidence.Unread));
 
-        var personnummer = new PersonnummerScanDto(
-            parsed.Personnummer.Found,
-            parsed.Personnummer.Count,
-            parsed.Personnummer.Kinds.Select(k => k.ToString()).ToList());
+        var personnummer = PersonnummerScanDto.From(parsed.Personnummer);
 
         return new ImportResumeResponse(
             parsed.Id.Value,

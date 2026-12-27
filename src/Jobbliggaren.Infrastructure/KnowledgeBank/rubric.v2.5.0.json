@@ -262,7 +262,7 @@
       "atsFailSignal": "Personnummer angivet — auto-fail",
       "visualPassSignal": "Samma",
       "visualFailSignal": "Samma",
-      "passCriterion": "Kontrollen hittar inget personnummer eller samordningsnummer i texten eller filnamnet."
+      "passCriterion": "Kontrollen hittar inget personnummer eller samordningsnummer i filen eller filnamnet."
     },
     {
       "id": "B5",

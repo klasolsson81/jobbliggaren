@@ -3,9 +3,9 @@ using Jobbliggaren.Application.Resumes.Abstractions;
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// <see cref="ICvParsingLexicon"/> over the loaded lexicon (Fas 4b 8b.4a). Stateless singleton: it
-/// holds the SAME <see cref="CvParsingLexiconData"/> instance the segmenter holds (one DI-registered
-/// value, loaded once at host build), so RECOGNITION and section-id RESOLUTION cannot disagree.
+/// <see cref="ICvParsingLexicon"/> over the loaded lexicon (Fas 4b 8b.4a). Stateless singleton: its
+/// <see cref="CvParsingLexiconData"/> comes from the embedded file the segmenter's comes from in the reader process, so
+/// RECOGNITION and section-id RESOLUTION cannot disagree.
 /// </summary>
 internal sealed class CvParsingLexiconProvider(CvParsingLexiconData lexicon) : ICvParsingLexicon
 {

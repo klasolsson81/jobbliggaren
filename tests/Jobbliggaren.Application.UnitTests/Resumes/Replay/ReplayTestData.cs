@@ -30,7 +30,8 @@ internal static class ReplayTestData
         int occupationCandidates = 0,
         bool segmented = true,
         string rawText = "Anna Andersson\nKompetenser\nC#",
-        bool personnummerInText = false)
+        bool personnummerInText = false,
+        CvExtractionStatus unread = CvExtractionStatus.NoTextLayer)
     {
         var sections = skillsLevel is { } level
             ? new List<SectionConfidence> { new(ParsedSectionKind.Skills, level, []) }
@@ -39,7 +40,7 @@ internal static class ReplayTestData
         return new CvImportAnalysisResult(
             segmented
                 ? new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty)
-                : new CvExtractionResult(string.Empty, CvExtractionStatus.NoTextLayer, string.Empty, string.Empty),
+                : new CvExtractionResult(string.Empty, unread, string.Empty, string.Empty),
             segmented,
             personnummerInText ? PersonnummerScanner.Scan(SyntheticPersonnummer) : [],
             ParsedResumeContent.Empty,

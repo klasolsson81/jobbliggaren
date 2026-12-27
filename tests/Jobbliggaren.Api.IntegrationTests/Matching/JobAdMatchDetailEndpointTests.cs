@@ -95,8 +95,7 @@ public class JobAdMatchDetailEndpointTests(ApiFactory factory)
                 Occupations: new(occupationGroups, []),
                 Skills: new(skills ?? []),
                 Locations: new(regions, [], false),
-                EmploymentTypes: new(employmentTypes),
-                Experience: new(null)),
+                EmploymentTypes: new(employmentTypes)),
             ct);
         response.StatusCode.ShouldBe(HttpStatusCode.NoContent);
     }

@@ -44,9 +44,16 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 /// </summary>
 [Collection("Worker")]
 [Trait("Category", "SmokeTest")]
-public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixture)
+public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixture) : IAsyncDisposable
 {
     private readonly WorkerTestFixture _fixture = fixture;
+
+    // The ads the seeds below add. The collection shares one database.
+    public async ValueTask DisposeAsync()
+    {
+        await MemberAds.DeleteAsync(_fixture.Services, CancellationToken.None);
+        GC.SuppressFinalize(this);
+    }
 
     // The criterion scan's run instant on night 1 (03:55 UTC), and the follow scan's slot before it.
     private static readonly DateTimeOffset Now = new(2026, 6, 15, 3, 55, 0, TimeSpan.Zero);
@@ -535,8 +542,81 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
     private sealed record World(
         Guid UserId, CompanyWatchCriterionId CriterionId, string OrgNr, string Sni, string SecondSni);
 
+    // ADR 0216 — a member is a company with an Active ad, so the set can only answer for ads the recompute has
+    // seen. These three run on the system clock's day: the read refuses a member set older than its age bound.
+
+    [Fact]
+    public async Task Run_AnAdIngestedAfterTheRecompute_IsLeftForTheNextNight_AlsoForAFirstTimeAdvertiser()
+    {
+        var night = DateTimeOffset.UtcNow;
+        var recompute = night.AddMinutes(-15);
+        var w = await WorldAsync(materialise: false, createdAt: night.AddDays(-30));
+        var firstTimer = UniqueOrgNr();
+        await SeedRegisterCompanyAsync(firstTimer, [w.Sni]);
+        var before = await SeedAdAsync(w.OrgNr, night.AddHours(-2));
+        await MaterialiseAsync(recompute);
+        var memberAfter = await SeedAdAsync(w.OrgNr, night.AddMinutes(-10));
+        var firstTimerAfter = await SeedAdAsync(firstTimer, night.AddMinutes(-9));
+
+        await RunAsync(night);
+
+        (await HitsAsync(w.UserId)).Select(h => h.JobAdId).ShouldBe([before]);
+        var criterion = await CriterionAsync(w.CriterionId);
+        criterion.LastScanOutcome.ShouldBe(CompanyWatchCriterionScanOutcome.Scanned);
+        criterion.ScannedThrough!.Value.ShouldBe(
+            recompute - BackgroundMatchingJob.IngestSettleWindow, TimeSpan.FromMilliseconds(1));
+
+        await MaterialiseAsync(recompute.AddDays(1));
+        await RunAsync(night.AddDays(1));
+
+        (await HitsAsync(w.UserId)).Select(h => h.JobAdId)
+            .ShouldBe([before, memberAfter, firstTimerAfter], ignoreOrder: true);
+    }
+
+    [Fact]
+    public async Task Run_AnAdInsideTheSettleWindowOfTheRecompute_IsLeftForTheNextNight()
+    {
+        // An ad is stamped before its transaction commits, so one stamped just before the recompute may not have
+        // been visible to it.
+        var night = DateTimeOffset.UtcNow;
+        var recompute = night.AddMinutes(-15);
+        var w = await WorldAsync(materialise: false, createdAt: night.AddDays(-30));
+        await MaterialiseAsync(recompute);
+        var settling = await SeedAdAsync(w.OrgNr, recompute - BackgroundMatchingJob.IngestSettleWindow / 2);
+
+        await RunAsync(night);
+        (await HitsAsync(w.UserId)).ShouldBeEmpty();
+
+        await MaterialiseAsync(recompute.AddDays(1));
+        await RunAsync(night.AddDays(1));
+        (await HitsAsync(w.UserId)).Select(h => h.JobAdId).ShouldBe([settling]);
+    }
+
+    [Fact]
+    public async Task Run_WhenNoRecomputeHasRunSinceTheLastScan_RecordsNothing_AndMissesNothing()
+    {
+        var night = DateTimeOffset.UtcNow;
+        var w = await WorldAsync(materialise: false, createdAt: night.AddDays(-30));
+        await MaterialiseAsync(night.AddMinutes(-15));
+        await RunAsync(night);
+        var night1 = await CriterionAsync(w.CriterionId);
+        var ad = await SeedAdAsync(w.OrgNr, night.AddHours(5));
+
+        await RunAsync(night.AddDays(1));
+
+        (await HitsAsync(w.UserId)).ShouldBeEmpty();
+        var night2 = await CriterionAsync(w.CriterionId);
+        night2.LastScanOutcome.ShouldBe(night1.LastScanOutcome);
+        night2.ScannedThrough.ShouldBe(night1.ScannedThrough);
+
+        await MaterialiseAsync(night.AddDays(2).AddMinutes(-15));
+        await RunAsync(night.AddDays(2));
+        (await HitsAsync(w.UserId)).Select(h => h.JobAdId).ShouldBe([ad]);
+    }
+
     // A user with a live account, one register company carrying two SNI codes of this test's own, and one
-    // criterion on the first code, materialised by the real job unless told not to.
+    // criterion on the first code, materialised by the real job unless told not to. The company already has an
+    // Active ad from before every window here, which is what makes it a member (ADR 0216).
     private async Task<World> WorldAsync(
         bool materialise = true,
         bool tooBroad = false,
@@ -547,6 +627,7 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
         var secondSni = UniqueSni();
         var orgNr = UniqueOrgNr();
         await SeedRegisterCompanyAsync(orgNr, [sni, secondSni]);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, Ct, orgNr);
         if (tooBroad)
             await SeedRegisterRangeAsync(CompanyWatchCriterionMember.MaxPerCriterion + 1, sni);
 
@@ -597,6 +678,20 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
     {
         using var scope = _fixture.Services.CreateScope();
         await scope.ServiceProvider.GetRequiredService<ICompanyWatchCriterionMaterialiser>().MaterialiseAsync(Ct);
+    }
+
+    // The production recompute at a chosen instant: only the clock differs from the graph's.
+    private async Task MaterialiseAsync(DateTimeOffset at)
+    {
+        using var scope = _fixture.Services.CreateScope();
+        var sp = scope.ServiceProvider;
+        await new CompanyWatchCriterionMaterialiser(
+            sp.GetRequiredService<AppDbContext>(),
+            sp.GetRequiredService<CompanyWatchCriterionMemberStore>(),
+            new FixedClock(at),
+            Microsoft.Extensions.Options.Options.Create(new CompanyWatchMaterialisationOptions()),
+            sp.GetRequiredService<ILoggerFactory>().CreateLogger<CompanyWatchCriterionMaterialiser>())
+            .MaterialiseAsync(Ct);
     }
 
     private async Task RunFollowScanAsync(DateTimeOffset at)
@@ -760,7 +855,7 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
             [orgNr, "Bolag " + orgNr, Kommun, sni], Ct);
     }
 
-    // Enough legal-entity companies on one SNI code to put a criterion over the breadth gate. The third digit is
+    // Enough advertising legal-entity companies on one SNI code to put a criterion over the breadth gate. The third digit is
     // 8, so no generated org.nr is personnummer-shaped, and the key space is disjoint from UniqueOrgNr's. Each
     // call takes the next two-digit block (from 10, clear of the "5580…" rows the materialisation tests seed), and
     // a row that already exists fails the insert: a skipped one leaves the criterion under the gate (#2195).
@@ -780,6 +875,7 @@ public class CompanyWatchCriterionScanJobIntegrationTests(WorkerTestFixture fixt
             FROM generate_series(1, {3}) i;
             """,
             [prefix, Kommun, sni, count], Ct);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, Ct, prefix);
     }
 
     // ─────────────────────────── Reading back

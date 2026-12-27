@@ -51,7 +51,7 @@ public sealed class CvImportAnalysis(
             var segmentation = segmenter.Segment(extraction.RawText, extraction.Provenance);
             content = segmentation.Content;
             language = segmentation.DetectedLanguage;
-            confidence = segmentation.Confidence;
+            confidence = segmentation.Confidence with { Unread = extraction.Unread };
         }
         else
         {

@@ -40,6 +40,7 @@ const CONFIDENCE: ParseConfidenceDto = {
   overall: "Confident",
   fallback: "None",
   sections: [],
+  unread: { pages: [], hasOtherPart: false },
 };
 
 function makeContent(overrides: Partial<ParsedContentDto> = {}): ParsedContentDto {

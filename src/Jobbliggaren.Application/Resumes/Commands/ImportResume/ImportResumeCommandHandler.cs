@@ -167,7 +167,7 @@ public sealed class ImportResumeCommandHandler(
         var parsed = created.Value;
 
         // 6. Original-file capture (Fas 4b PR-9a, ADR 0093 §D5/ADR 0100 — P1 "filen är helig",
-        //    DPIA M-F1/M-F5). Only a file whose main text the reader handed over is captured. Of
+        //    DPIA M-F1/M-F5). Only a file the reader read all of is captured (#2556). Of
         //    those, a body-scan-clean upload is always captured; a personnummer-flagged
         //    upload is captured ONLY with the user's acknowledge (CV-pivot 5b, DPIA §7
         //    Beslut 2(c) — the FE consent dialog re-POSTs the file with the flag). Flagged
@@ -186,7 +186,7 @@ public sealed class ImportResumeCommandHandler(
         //    sealer/seal exception, which precedes everything) can never leave a parsed row
         //    persisted without its captured original.
         ResumeFile? capturedFile = null;
-        var canStoreOriginal = extraction.Status == CvExtractionStatus.Extracted;
+        var canStoreOriginal = extraction.Status == CvExtractionStatus.Extracted && !extraction.Unread.Any;
         if (canStoreOriginal && (!personnummer.Found || command.PersonnummerAcknowledged))
         {
             var sealedContent = sealer.Seal(command.FileBytes);
@@ -259,7 +259,8 @@ public sealed class ImportResumeCommandHandler(
             parsed.Confidence.Overall.ToString(),
             parsed.Confidence.RequiresManualReview,
             parsed.Confidence.Fallback.ToString(),
-            sections);
+            sections,
+            UnreadPartsDto.From(parsed.Confidence.Unread));
 
         var personnummer = new PersonnummerScanDto(
             parsed.Personnummer.Found,

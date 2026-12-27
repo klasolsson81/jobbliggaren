@@ -164,6 +164,70 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         parsed.GetProperty("hasOriginal").GetBoolean().ShouldBeFalse();
     }
 
+    // #2556: a typed CV with a scanned certificate last is saved as a CV, its file is not, and the saved CV names the
+    // page until its import is purged.
+    [Fact]
+    public async Task POST_import_pdf_with_a_scanned_last_page_saves_the_cv_names_the_page_and_stores_no_file()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(
+            CvPdfFixtures.WithAScannedLastPage(CvPdfFixtures.DeveloperThenWarehouseCv), "cv.pdf", CvPdfFixtures.ContentType);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Created);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        UnreadPages(json).ShouldBe([2]);
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+
+        var saved = $"/api/v1/resumes/{json.GetProperty("resumeId").GetString()}";
+        UnreadPages(await _client.GetFromJsonAsync<JsonElement>(saved, ct)).ShouldBe([2]);
+
+        // What ParsedResumeRetentionJob does 30 days after the CV was saved.
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var importId = new ParsedResumeId(Guid.Parse(parsedId));
+            (await scope.ServiceProvider.GetRequiredService<AppDbContext>().ParsedResumes
+                .IgnoreQueryFilters().Where(p => p.Id == importId).ExecuteDeleteAsync(ct)).ShouldBe(1);
+        }
+
+        UnreadPages(await _client.GetFromJsonAsync<JsonElement>(saved, ct)).ShouldBeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task POST_import_pdf_with_a_scanned_last_page_and_a_pnr_is_never_stored(bool acknowledged)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(
+            CvPdfFixtures.WithAScannedLastPage([$"Personnummer: {ValidPersonnummer}", .. CvPdfFixtures.DeveloperThenWarehouseCv]),
+            "cv.pdf", CvPdfFixtures.ContentType, acknowledged, name: null);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("blockReason").GetString().ShouldBe("PersonnummerPresent");
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeFalse();
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeFalse();
+        var parsed = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct);
+        UnreadPages(parsed.GetProperty("confidence")).ShouldBe([2]);
+    }
+
+    private static int[] UnreadPages(JsonElement json)
+    {
+        var unread = json.GetProperty("unread");
+        unread.EnumerateObject().Select(property => property.Name).ShouldBe(["pages", "hasOtherPart"], ignoreOrder: true);
+        unread.GetProperty("hasOtherPart").GetBoolean().ShouldBeFalse();
+        return [.. unread.GetProperty("pages").EnumerateArray().Select(page => page.GetInt32())];
+    }
+
     private async Task<bool> ReviewSaysItHasAnOriginalAsync(string parsedResumeId, CancellationToken ct) =>
         (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedResumeId}", ct))
             .GetProperty("hasOriginal").GetBoolean();

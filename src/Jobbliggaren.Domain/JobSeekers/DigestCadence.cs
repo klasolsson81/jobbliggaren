@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Jobbliggaren.Domain.JobSeekers;
 
 /// <summary>
-/// ADR 0080 Vag 4 — how often a consenting user's accumulated Strong-match digest is sent
+/// ADR 0080 Vag 4 — how often a consenting user's periodic report is sent
 /// (Top matches are always direct, regardless of cadence). The C# default
 /// parameter on <see cref="Preferences"/> is <see cref="Weekly"/> (the gentler civic
 /// default; matches the existing WeeklySummary mental model). Klas product decision

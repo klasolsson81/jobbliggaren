@@ -23,13 +23,14 @@ namespace Jobbliggaren.Domain.Matching;
 /// <para>
 /// <b>Routing (ADR 0080 D4, Klas 2026-06-24):</b> <see cref="Top"/> = direct (notified the
 /// same scan run); <see cref="Strong"/> = the periodic report (capped, user cadence default Weekly);
-/// <see cref="Good"/> = in-app count only (no email). Serialized by NAME.
+/// <see cref="Good"/> = a list of its own in that report once the user has chosen it, otherwise a number (#1665, ADR
+/// 0211 D5). Serialized by NAME.
 /// </para>
 /// </summary>
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum NotifiableMatchGrade
 {
-    /// <summary>"Bra match" — surfaced in the in-app count only, never emailed.</summary>
+    /// <summary>"Bra match" — listed in the (capped) periodic report only when the user has chosen it.</summary>
     Good,
 
     /// <summary>"Stark match" — accumulates into the (capped) periodic report.</summary>

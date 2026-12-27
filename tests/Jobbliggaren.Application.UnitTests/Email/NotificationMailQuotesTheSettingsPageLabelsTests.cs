@@ -14,14 +14,16 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
     private static readonly Regex Quoted = new("”(?<label>[^”]*)”", RegexOptions.CultureInvariant);
 
     // F-V9 (#2413): the keys of every label a mail quotes. The e-mail consent is named in the state form, unquoted
-    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report one per section.
+    // (security-auditor's "både" ruling), so each mail quotes only the labels of its own switches, the report its own and one per part.
     public static TheoryData<string, string[]> MailsAndTheLabelKeysTheyQuote => new()
     {
         { "MatchNotification", ["backgroundMatch.topMatchLabel"] },
         {
             "PeriodicReport",
             [
-                "backgroundMatch.summaryLabel", "followedCompanyNotifications.toggleLabel",
+                "reportMail.toggleLabel", "backgroundMatch.topInReportLabel",
+                "backgroundMatch.summaryLabel", "backgroundMatch.goodInReportLabel",
+                "followedCompanyNotifications.toggleLabel",
                 "criterionAdMailConsent.toggleLabel",
             ]
         },
@@ -64,7 +66,12 @@ public class NotificationMailQuotesTheSettingsPageLabelsTests
             BaseUrl,
             new PeriodicReportEmail(
                 new MatchReportContent(
-                    [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 50)),
+                    new MatchReportList(
+                        [new PeriodicReportAdItem("Undersköterska", "Epsilon AB")], new PeriodicReportCount(1, 10)),
+                    new MatchReportList(
+                        [new PeriodicReportAdItem("Backend-utvecklare", "Acme AB")], new PeriodicReportCount(1, 10)),
+                    new MatchReportList(
+                        [new PeriodicReportAdItem("Systemutvecklare", "Delta AB")], new PeriodicReportCount(1, 10))),
                 new FollowedCompanyReportContent(
                     [new PeriodicReportAdItem("Frontend-utvecklare", "Beta AB")],
                     new PeriodicReportCount(1, 100),

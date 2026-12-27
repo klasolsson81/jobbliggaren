@@ -10,6 +10,9 @@ M1–M8 and the binding in-block list, `docs/reviews/2026-12-14-2413-form-cto.md
 (F-K1–F-K4, F-V1–F-V9, N-1–N-4, `…-form-dotnet-architect.md`) · `db-migration-writer` (findings 1–3 on the migration, `docs/reviews/2026-12-15-2413-db-migration-writer.md`).
 **Amended by [ADR 0208](./0208-withdrawing-the-background-match-consent-deletes-the-stored-matches-and-a-new-grant-refills-seven-days-without-mailing-an-ad-twice.md) (2026-12-23, #2138):** for the background-match consent, a new grant after a withdrawal stamps `NotificationConsentAt` anew (rule 3 of its stamps). The other two consents keep their first stamp.
 **Amended by its own Amendment 2026-12-24 (#1665):** D7's block [3], states 1, 3, 4 and 7, the pin P and the status line. With e-mail off, a consent that is on is a line with its own button, not a switch.
+**Amended by its own Amendment 2026-12-26 (#1665):** D9 (ii) is used, and a new grant of the e-mail consent may also write the choice of Good matches.
+**Amended by its own Amendment 2026-12-26 (b) (#1665):** D7: the report is one switch, and its contents and cadence show under it.
+**Amended by its own Amendment 2026-12-26 (c) (#1665):** the same for the choice of Top matches in the report.
 **Amends:** ADR 0164, per the part-by-part table in "Amendments to other ADRs" (D1 for mail, D3, D5, D6, D8's texts, D10, and the Negative section; D2, D4, D7 and D9 stand) ·
 ADR 0161's Amendment 2026-10-11 (#2107), whose gate sentence is no longer true · ADR 0144 Decision 4: rows 7 and 14 as now signed and a new row 21 · ADR 0080 Beslut 5 (local-only;
 the amendment text is in this ADR, D10) · ADR 0199 D12, the page-form statements this change replaces. Each stays as the record, carries one header line that points here and gets
@@ -520,3 +523,32 @@ The rule, in `security-auditor`'s words (condition K18 for row 22), which also r
 > Whenever the e-mail consent or this consent is on, this consent is visible on `/mina-sidor/notiser` and can be withdrawn there in one act, without turning anything else on and never disabled
 > by another control. While the e-mail consent is on, that is the switch with text T1. While it is off, a line with its own button is enough. The same applies to the followed-company consent
 > (row 8). While both the e-mail consent and this consent are off, nothing about it needs to be shown.
+
+## Amendment 2026-12-26 (#1665) — D9 (ii) is used for the Good matches in the report
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26. `security-auditor`, 2026-12-26: a list of Good matches has the same purpose as the Strong ones, but the e-mail consent's text promised only their number, so it needs form (ii).
+
+- **The switch** is "Bra matchningar i rapporten" (row 23 of ADR 0144), `false` when absent, with its own three keys, gate, command and audit event.
+- **The e-mail command now also writes those keys**, in one case: the e-mail consent goes from off to on, the client sends the version of the text that names a list of Good matches, and the user has not
+  turned the switch off themself. Then the switch goes on and is stamped with the same time. In every other case, the off direction included, the command writes its own keys and nothing else. This is the one exception to
+  "a consent writes its own keys only", and `JobSeeker` stays the only place that writes them.
+- **The evidence** is the audit event: the text version, when it is one the server knows, and whether the switch was turned on.
+- While e-mail is off, the switch is not shown and has no line of its own. Nothing can be mailed on it alone.
+
+## Amendment 2026-12-26 (b) (#1665) — D7 with the report as one switch
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (b). With E = the e-mail consent, M = the matching consent and R = the report's switch, the card holds, in this order:
+
+- **E**, always, with the line about Matchning just below its text when M is on too. **Toppmatchningar**, when E ∧ M. **Rapporten**, when E.
+- Under Rapporten, when E ∧ R: the group "Innehåll" with Starka and Bra matchningar (also M), row 8 and row 22, and then "Hur ofta". With nothing on under "Innehåll", the line under "Hur ofta" says that no report is sent.
+- When row 8 or row 22 is on and its switch is not shown, its line with the button "Stäng av". With E off it says that e-mail is off, with only R off that the report is. The button
+  withdraws its own consent alone, is never locked by the write of R, and then moves focus to the switch that hides the parts.
+
+This replaces the groups [2] to [4] and their headings in the Amendment 2026-12-24, whose rule about withdrawal now reads: "While the switch is not shown, because e-mail or the report is off, a line with its own
+button is enough." Row 23 has no line: nothing can be mailed on it while either is off.
+
+## Amendment 2026-12-26 (c) (#1665) — the Top matches in the report
+
+[ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (c). Everything the Amendment 2026-12-26 says of the choice of Good matches holds for the choice of Top matches (row 24 of ADR 0144): form (ii), three keys, gate, command
+and audit event of its own, and turned on by a new grant of the e-mail consent under the same conditions, whether or not the Toppmatch mail is on. The audit event of that grant says for each of the two whether it was
+turned on. The switch stands first under "Innehåll". The Toppmatch mail's switch is labelled "Toppmatchningar direkt", in the page and in that mail's footer.

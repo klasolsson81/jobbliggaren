@@ -75,11 +75,18 @@ export const jobSeekerProfileSchema = z.object({
   notificationMailConsentEnabled: z.boolean().default(false),
   // #1665: the Branschbevakning mail consent (Art. 6(1)(a)/7, default OFF). A missing key reads as no consent.
   criterionAdMailConsentEnabled: z.boolean().default(false),
+  // #1665: whether the report lists the good matches (default OFF). A missing key reads as not chosen.
+  goodMatchReportMailEnabled: z.boolean().default(false),
+  // #1665: whether the report lists the top matches (default OFF). A missing key reads as not chosen.
+  topMatchReportMailEnabled: z.boolean().default(false),
   // ADR 0164 (#2107): the Toppmatch and summary pauses, `true` = on (the default for every user).
   // Not consents: each only stops mails the consents already cover. The backend always projects
   // them → required keys.
   topMatchMailEnabled: z.boolean(),
   matchSummaryMailEnabled: z.boolean(),
+  // #1665: the whole periodic report, `true` = on (the default for every user). A pause like the two above. An API that
+  // does not know it yet sends no key, and it pauses nothing, so a missing key reads as on.
+  periodicReportMailEnabled: z.boolean().default(true),
   // ADR 0188 (#2265): whether the junior quick link shows in the /jobb hero, `true` = shown (the default for every
   // user). The backend always projects it → required key.
   juniorQuickLinkEnabled: z.boolean(),

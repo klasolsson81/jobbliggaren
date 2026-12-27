@@ -46,6 +46,9 @@ internal static class QuestPdfCvRenderer
     /// </summary>
     private const float WordDefaultParagraphSpacingPoints = 8f;
 
+    private const string Dash = " - ";
+    private const string MiddleDot = " · ";
+
     /// <summary>The plainest possible chronological CV: one column, headings, blocks in document
     /// order. The point of this mechanic is its ORDINARINESS — if the entry collapse reproduces
     /// here, the defect is a property of the container, not of exotic layout.</summary>
@@ -56,6 +59,20 @@ internal static class QuestPdfCvRenderer
             Section(col, m.Headings.Profile, m.ProfileLines);
             Experience(col, m);
             Education(col, m);
+            Section(col, m.Headings.Skills, m.Skills);
+            Section(col, m.Headings.Languages, m.Languages);
+            Section(col, m.Headings.UnknownProjects, m.ProjectLines);
+        }));
+
+    /// <summary>#2574: <see cref="SingleColumn"/> with a middle dot between the two names of every header
+    /// line. PDF text carries no blank line, so the entry boundaries rest on those lines.</summary>
+    internal static byte[] SingleColumnMiddleDot(CvModel m) =>
+        Render(page => page.Content().Column(col =>
+        {
+            Identity(col, m);
+            Section(col, m.Headings.Profile, m.ProfileLines);
+            Experience(col, m, MiddleDot);
+            Education(col, m, MiddleDot);
             Section(col, m.Headings.Skills, m.Skills);
             Section(col, m.Headings.Languages, m.Languages);
             Section(col, m.Headings.UnknownProjects, m.ProjectLines);
@@ -793,26 +810,26 @@ internal static class QuestPdfCvRenderer
             col.Item().Text(line);
     }
 
-    private static void Experience(ColumnDescriptor col, CvModel m)
+    private static void Experience(ColumnDescriptor col, CvModel m, string separator = Dash)
     {
         col.Item().Text(m.Headings.Experience);
         foreach (var e in m.Employments)
-            EmploymentLines(col, e);
+            EmploymentLines(col, e, separator);
     }
 
-    private static void EmploymentLines(ColumnDescriptor col, EmploymentBlock e)
+    private static void EmploymentLines(ColumnDescriptor col, EmploymentBlock e, string separator = Dash)
     {
-        col.Item().Text($"{e.Role} - {e.Marker}");
+        col.Item().Text(e.Role + separator + e.Marker);
         col.Item().Text(e.Period);
         col.Item().Text(e.Bullet);
     }
 
-    private static void Education(ColumnDescriptor col, CvModel m)
+    private static void Education(ColumnDescriptor col, CvModel m, string separator = Dash)
     {
         col.Item().Text(m.Headings.Education);
         foreach (var e in m.Educations)
         {
-            col.Item().Text($"{e.Degree} - {e.Marker}");
+            col.Item().Text(e.Degree + separator + e.Marker);
             col.Item().Text(e.Period);
             if (e.Detail is { } detail)
                 col.Item().Text(detail);

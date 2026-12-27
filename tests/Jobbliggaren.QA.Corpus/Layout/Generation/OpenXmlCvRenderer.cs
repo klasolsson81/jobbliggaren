@@ -32,6 +32,9 @@ namespace Jobbliggaren.QA.Corpus.Layout.Generation;
 /// </summary>
 internal static class OpenXmlCvRenderer
 {
+    private const string Dash = " - ";
+    private const string MiddleDot = " · ";
+
     /// <summary>A Word table, one row per job, PERIOD cell before ROLE cell — the label-first
     /// shape a two-column Word template produces. No blank paragraphs.
     /// <para>UNTIL #1060 β-1 the cell order made <c>SplitTitleOrganization</c> read Title as null,
@@ -39,13 +42,13 @@ internal static class OpenXmlCvRenderer
     /// line instead.</para></summary>
     internal static byte[] TableLabelFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
+            UseTable: true, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash, WordList: false));
 
     /// <summary>The invisibility probe: identical content and order, NO table at all. Paired with
     /// <see cref="TableLabelFirstNoBlanks"/>, whose extracted text this must equal.</summary>
     internal static byte[] FlatLabelFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: false, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
+            UseTable: false, BlankSeparators: false, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash, WordList: false));
 
     /// <summary>The one-variable twin of <see cref="TableLabelFirstNoBlanks"/>: same body, only
     /// <c>&lt;w:p&gt;&lt;w:pPr /&gt;&lt;/w:p&gt;</c> separators added. This is the arm that isolates
@@ -58,7 +61,7 @@ internal static class OpenXmlCvRenderer
     /// the blank-line isolator it was authored to be; only its verdict moved.</para></summary>
     internal static byte[] TableLabelFirstWithBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash, WordList: false));
 
     /// <summary>The PROMOTE-level control: blank separators AND role-first header lines. Measured
     /// 2026-07-26 to return 5/5 experiences and 3/3 educations with title, organization and period
@@ -69,7 +72,7 @@ internal static class OpenXmlCvRenderer
     internal static byte[] RoleFirstWithBlanks(CvModel m) => Build(m, RoleFirstWithBlanksGrid);
 
     private static readonly GridCoordinate RoleFirstWithBlanksGrid = new(
-        UseTable: true, BlankSeparators: true, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, WordList: false);
+        UseTable: true, BlankSeparators: true, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash, WordList: false);
 
     /// <summary>The fourth cell of the <c>useTable: true</c> 2×2 over (header order × blank
     /// separators), which the other three above already occupy. It exists to answer ONE question
@@ -85,12 +88,13 @@ internal static class OpenXmlCvRenderer
     /// twenty-second measurement.</para></summary>
     internal static byte[] RoleFirstNoBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, WordList: false));
+            UseTable: true, BlankSeparators: false, RoleFirst: true, CompanyFirst: false, DescriptionParagraph: false, Separator: Dash, WordList: false));
 
-    /// <summary>The COST arm for #1060 β-1, and the only arm in the corpus that authors its
-    /// field-bearing line COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
+    /// <summary>The COST arm for #1060 β-1, which authors its field-bearing line
+    /// COMPANY-first (<c>"Klarna AB - Senior backend-utvecklare"</c>). A
     /// one-variable step from <see cref="TableLabelFirstWithBlanks"/>: same container, same blank
-    /// separators, same period-first cell order — only the within-line order inverted.
+    /// separators, same period-first cell order — only the within-line order inverted. The middle-dot
+    /// table arm of #2574 is company-first as well.
     ///
     /// <para>It exists because β-1 moved a population from an honest block to a promote whose two
     /// slots are SWAPPED, and that cost was published nowhere: every other arm writes
@@ -104,7 +108,7 @@ internal static class OpenXmlCvRenderer
     /// direction "the numbers are right and the content is wrong".</para></summary>
     internal static byte[] CompanyFirstHeaderWithBlanks(CvModel m) =>
         Build(m, new GridCoordinate(
-            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: true, DescriptionParagraph: false, WordList: false));
+            UseTable: true, BlankSeparators: true, RoleFirst: false, CompanyFirst: true, DescriptionParagraph: false, Separator: Dash, WordList: false));
 
     /// <summary>The IRREDUCIBLE arm (#1060 D3(β-3)): every axis held at
     /// <see cref="RoleFirstWithBlanks"/>'s coordinate — the corpus's clean promote control, 5/5
@@ -172,14 +176,29 @@ internal static class OpenXmlCvRenderer
     internal static byte[] RoleFirstWithBlanksAndWordList(CvModel m) =>
         Build(m, RoleFirstWithBlanksGrid with { DescriptionParagraph = true, WordList = true });
 
+    /// <summary>#2574: <see cref="RoleFirstWithBlanks"/> with ONE axis moved: a middle dot between the
+    /// two names of every header line, which is what the product's own export writes.</summary>
+    internal static byte[] RoleFirstMiddleDotWithBlanks(CvModel m) =>
+        Build(m, RoleFirstWithBlanksGrid with { Separator = MiddleDot });
+
+    /// <summary>#2574: <see cref="RoleFirstNoBlanks"/> with the middle dot, so the entry boundaries are
+    /// read from the dotted lines and from nothing else.</summary>
+    internal static byte[] RoleFirstMiddleDotNoBlanks(CvModel m) =>
+        Build(m, RoleFirstWithBlanksGrid with { BlankSeparators = false, Separator = MiddleDot });
+
+    /// <summary>#2574: <see cref="CompanyFirstHeaderWithBlanks"/> with the middle dot.</summary>
+    internal static byte[] CompanyFirstMiddleDotWithBlanks(CvModel m) =>
+        Build(m, RoleFirstWithBlanksGrid with { RoleFirst = false, CompanyFirst = true, Separator = MiddleDot });
+
     // NO DEFAULT on any axis, deliberately: every call site states its full grid coordinate, which
     // is what keeps each arm a checkable one-variable step from its control.
     private readonly record struct GridCoordinate(
-        bool UseTable, bool BlankSeparators, bool RoleFirst, bool CompanyFirst, bool DescriptionParagraph, bool WordList);
+        bool UseTable, bool BlankSeparators, bool RoleFirst, bool CompanyFirst, bool DescriptionParagraph,
+        string Separator, bool WordList);
 
     private static byte[] Build(CvModel m, GridCoordinate grid)
     {
-        var (useTable, blankSeparators, roleFirst, companyFirst, descriptionParagraph, wordList) = grid;
+        var (useTable, blankSeparators, roleFirst, companyFirst, descriptionParagraph, separator, wordList) = grid;
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(
             stream, DocumentFormat.OpenXml.WordprocessingDocumentType.Document))
@@ -226,7 +245,7 @@ internal static class OpenXmlCvRenderer
 
             foreach (var e in m.Employments)
             {
-                var pair = companyFirst ? $"{e.Marker} - {e.Role}" : $"{e.Role} - {e.Marker}";
+                var pair = companyFirst ? e.Marker + separator + e.Role : e.Role + separator + e.Marker;
                 var header = roleFirst ? pair : e.Period;
                 var second = roleFirst ? e.Period : pair;
 
@@ -304,7 +323,7 @@ internal static class OpenXmlCvRenderer
             Blank();
             foreach (var e in m.Educations)
             {
-                var eduPair = companyFirst ? $"{e.Marker} - {e.Degree}" : $"{e.Degree} - {e.Marker}";
+                var eduPair = companyFirst ? e.Marker + separator + e.Degree : e.Degree + separator + e.Marker;
                 Line(roleFirst ? eduPair : e.Period);
                 Line(roleFirst ? e.Period : eduPair);
                 Blank();

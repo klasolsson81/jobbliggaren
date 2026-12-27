@@ -46,34 +46,18 @@ namespace Jobbliggaren.Worker.Hosting;
 /// </para>
 ///
 /// <para>
-/// <b>The two acquisition waits differ, and the difference is derived from each job's own cadence
-/// — not inherited.</b> The timeout is the ACQUISITION wait, not the hold time. Measured, a full
-/// run is seconds (docs/reviews/2026-09-06-1681-membership-measurement.md).
+/// <b>The two acquisition waits differ, because each follows from its own job's interval.</b> The timeout is
+/// the ACQUISITION wait, not the hold time, and Hangfire's filter acquires the lock ON THE WORKER THREAD: a
+/// blocked run occupies a worker for the whole wait. Offered concurrency is wait ÷ interval, so a wait longer
+/// than the interval lets blocked runs pile up until the pool (<c>WorkerCount = 4</c>) is gone and the Worker
+/// stops running EVERYTHING — account hard-delete, the retention jobs, ingest.
 /// </para>
 ///
 /// <para>
-/// <see cref="RunAsync"/> keeps <b>15 minutes</b>: it arrives once a day, so a duplicate that waits
-/// that long is evidence something is genuinely wrong rather than merely slow, and nothing is queuing
-/// behind it.
-/// </para>
-///
-/// <para>
-/// <see cref="SweepAsync"/> takes <b>30 seconds — HALF its own arrival interval</b>, and a wait
-/// longer than the interval is the defect that value exists to avoid. Hangfire's filter acquires the
-/// lock ON THE WORKER THREAD, so a blocked tick occupies a worker for the whole wait while the
-/// scheduler keeps enqueueing one per minute. Offered concurrency is wait ÷ interval; at 15 minutes
-/// that is 15 against <c>WorkerCount = 4</c>, so roughly four minutes of held lock exhausts the pool
-/// and the Worker stops running EVERYTHING — account hard-delete, the retention jobs, ingest. The
-/// repo already carries this rule in the opposite direction: <c>SyncPlatsbankenStreamWorker</c> uses
-/// 540 s under a 600 s cron precisely so a hung run is skipped rather than queued. 30 s is also ten
-/// times the sweep's own bounded hold (<c>SweepBatchSize</c> x ~60 ms = ~3 s), so a tick that cannot
-/// acquire within it is contending with the nightly run, not with itself.
-/// </para>
-///
-/// <para>
-/// The wait must also stay ABOVE the nightly run's measured hold, so an ordinary night does not
-/// collide at all. Both constraints are satisfiable at today's measurement (a full run is seconds),
-/// and the arithmetic — not a rounded guess — is what sets 30.
+/// <see cref="RunAsync"/> takes <b>15 minutes</b>, a quarter of its hour. <see cref="SweepAsync"/> takes
+/// <b>30 seconds</b>, half its minute. The sweep's wait must also stay ABOVE the full run's hold, so that an
+/// ordinary run does not fail a tick; the figures are in
+/// <c>docs/reviews/2026-12-27-2643-bound-rederivation.md</c>.
 /// </para>
 /// </summary>
 public sealed class CompanyWatchCriterionMaterialisationWorker(
@@ -101,14 +85,15 @@ public sealed class CompanyWatchCriterionMaterialisationWorker(
     private const int SweepLockWaitSeconds = 30;
 
     /// <summary>
-    /// The nightly full recompute. <b>Hangfire's DEFAULT retry is kept, deliberately — the opposite
+    /// The hourly full recompute. <b>Hangfire's DEFAULT retry is kept, deliberately — the opposite
     /// call to <see cref="ScbCompanyRegisterSyncWorker"/>'s <c>AutomaticRetry(Attempts = 0)</c>, and
     /// the contrast is the reasoning.</b> That job suppresses retries because each attempt spends
     /// a metered external quota against a third party again, so a retry storm is expensive and
     /// visible to SCB. This job makes no external call, costs seconds, and is idempotent by
     /// construction (every criterion is fully recomputed and REPLACED, never appended), so a retry is
-    /// cheap and strictly reduces staleness. Suppressing retries here would buy nothing and would turn
-    /// a transient DB blip into a full day of stale membership.
+    /// cheap and strictly reduces staleness. It matters most at 22:40 Swedish time: the nightly scan at
+    /// 22:55 reads no further than the last successful run, so without a retry a transient DB blip there
+    /// would hold an hour of ads back until the next night (ADR 0216).
     /// </summary>
     [DisableConcurrentExecution(MaterialisationLock, 15 * 60)]
     public Task RunAsync(CancellationToken cancellationToken) =>
@@ -116,34 +101,32 @@ public sealed class CompanyWatchCriterionMaterialisationWorker(
 
     /// <summary>
     /// #1681 clause (ii) — the reconciling sweep that makes a user's OWN edit visible without waiting
-    /// for the nightly run.
+    /// for the full run.
     ///
     /// <para>
     /// <b><c>AutomaticRetry(Attempts = 0)</c>, and here the reasoning inverts against
     /// <see cref="RunAsync"/> directly above.</b> That method keeps Hangfire's retry because its next
-    /// scheduled attempt is up to 24 h away, so a transient blip would otherwise cost a full day of
-    /// staleness. This one runs every minute: <b>the next tick IS the retry</b>, and it re-derives
+    /// scheduled attempt is an hour away. This one runs every minute: <b>the next tick IS the retry</b>, and it re-derives
     /// the same candidate set from committed state, so a Hangfire retry would only duplicate work the
     /// scheduler is about to do anyway — while queueing a retry behind the shared lock that the next
     /// tick then contends with. The sweep is stateless; a lost tick loses nothing.
     /// </para>
     ///
     /// <para>
-    /// ⚠ <b>A tick blocked by the nightly run shows up as a FAILED Hangfire job, and that is benign
+    /// ⚠ <b>A tick blocked by the full run shows up as a FAILED Hangfire job, and that is benign
     /// rather than an incident.</b> <c>DisableConcurrentExecution</c> is a server filter that throws
     /// from <c>OnPerforming</c> — before this method is entered — so no <c>try</c>/<c>catch</c> here
     /// could see it, and with <c>AutomaticRetry(Attempts = 0)</c> the throw is terminal. At the
-    /// measured nightly hold (seconds) that is at most one row per night, and the tick itself loses
-    /// nothing: the next one re-derives the same candidate set. Suppressing it would take a custom
-    /// <c>IElectStateFilter</c> re-electing Failed to Deleted — a class of filter that masks real
-    /// failures when written loosely — bought to tidy one dashboard row a night. Declined
-    /// deliberately (senior-cto-advisor, 2026-09-07).
+    /// measured hold (seconds, under <see cref="SweepLockWaitSeconds"/>) an ordinary run fails no tick, and
+    /// a tick that does fail loses nothing: the next one re-derives the same candidate set. Suppressing it
+    /// would take a custom <c>IElectStateFilter</c> re-electing Failed to Deleted — a class of filter that
+    /// masks real failures when written loosely. Declined deliberately (senior-cto-advisor, 2026-09-07).
     /// </para>
     ///
     /// <para>
-    /// ⚠ <b>Lapse trigger, named because nothing detects it:</b> the day the nightly run's measured
+    /// ⚠ <b>Lapse trigger, named because nothing detects it:</b> the day the full run's measured
     /// hold approaches <c>SweepCron</c>'s interval, the two constraints on
-    /// <see cref="SweepLockWaitSeconds"/> — above the nightly hold, below the tick interval —
+    /// <see cref="SweepLockWaitSeconds"/> — above the full run's hold, below the tick interval —
     /// CONFLICT, and this form is outgrown. What is owed then is the state-election filter above, or
     /// per-criterion locking (the lapse condition on the class docblock). Re-derive; do not simply
     /// raise the number.

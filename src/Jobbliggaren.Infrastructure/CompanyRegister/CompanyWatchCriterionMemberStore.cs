@@ -67,14 +67,14 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
     ///
     /// <para>
     /// ⚠ A candidate the fingerprint dismisses writes nothing, so it is selected again on every tick
-    /// until the nightly run re-stamps it. Its worst case is that run's ≤24 h. Issue #1701 carries the
-    /// change-reason that removes it.
+    /// until the full run re-stamps it, within the hour. Issue #1701 carries the change-reason that
+    /// removes it.
     /// </para>
     ///
     /// <para>
     /// <b>No OFFSET, and that is not an oversight.</b> A criterion this returns and RESOLVES drops out
     /// of the predicate, so an advancing offset would skip rows — the exact inverse of
-    /// <c>CompanyWatchCriterionMaterialiser</c>'s nightly walk, whose OFFSET loop is safe precisely
+    /// <c>CompanyWatchCriterionMaterialiser</c>'s full walk, whose OFFSET loop is safe precisely
     /// because its predicate is not mutated by its own work. Copying that loop here would be the bug.
     /// Each tick takes one capped list and the next tick re-derives.
     /// </para>
@@ -82,7 +82,7 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
     /// <para>
     /// <b>Over-age rows are deliberately NOT selected.</b> The read path's third
     /// <c>NotMaterialised</c> trigger (<see cref="CompanyWatchMaterialisationOptions.MaxReadAgeHours"/>)
-    /// stays the nightly run's business: sweeping it would retry a permanently broken criterion every
+    /// stays the full run's business: sweeping it would retry a permanently broken criterion every
     /// tick forever, with no new information between attempts.
     /// </para>
     /// </summary>
@@ -131,9 +131,19 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
         """;
 
     /// <summary>
-    /// The candidate selection: which ACTIVE register companies match this criterion, bounded by the
-    /// breadth gate. Returns <c>null</c> when the set is larger than
+    /// The candidate selection: which ACTIVE register companies match this criterion AND have an Active
+    /// ad, bounded by the breadth gate. Returns <c>null</c> when the set is larger than
     /// <paramref name="maxMembers"/> — REFUSED, never truncated.
+    ///
+    /// <para>
+    /// <b>Only a company with an Active ad is a candidate</b> (ADR 0216, #2643). Every read of the set
+    /// joins it to Active ads, so a company without one adds nothing to any answer, while it used to
+    /// count against the gate: one industry in one municipality could be refused on companies that never
+    /// advertise. The status is an allow-list, so an Archived or Erased ad does not qualify a company.
+    /// The set is therefore a function of the ads too, which is why the full recompute runs every hour
+    /// and why the nightly scan reads no further than the set reaches
+    /// (<c>ICompanyWatchCriterionAdScan</c>).
+    /// </para>
     ///
     /// <para>
     /// <b>The refusal is STRUCTURAL, not policed</b> — the same mechanism, and the same reasoning, as
@@ -154,8 +164,8 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
     /// </para>
     ///
     /// <para>
-    /// <b>The predicate is <see cref="CompanyWatchBrowseQuery.FromWhere"/> itself, and the bindings
-    /// are its <see cref="CompanyWatchBrowseQuery.BindPredicate"/>.</b> Not a copy: a copy is how the
+    /// <b>The register predicate is <see cref="CompanyWatchBrowseQuery.FromWhere"/> itself, and the
+    /// bindings are its <see cref="CompanyWatchBrowseQuery.BindPredicate"/>.</b> Not a copy: a copy is how the
     /// materialised membership and the live browse come to answer the same question differently, which
     /// is the #1407/#1471 divergence class ADR 0139 exists to close on the OTHER axis (two surfaces,
     /// one source). Sharing the text alone would only be half the guarantee — a statement binding
@@ -178,6 +188,7 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
         cmd.CommandTimeout = CommandTimeoutSeconds;
         cmd.CommandText = CandidatesSql;
         CompanyWatchBrowseQuery.BindPredicate(cmd, criteria);
+        CompanyWatchBrowseQuery.BindAdStatus(cmd);
         cmd.Parameters.AddWithValue("@member_limit", NpgsqlDbType.Integer, maxMembers + 1);
 
         await using var reader = await cmd
@@ -197,11 +208,18 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
         return candidates;
     }
 
+    // EXISTS, so a company with many ads is one row. The outer column is qualified by its table: job_ads
+    // has a column of the same name, and an unqualified one would compare the ad with itself.
     private const string CandidatesSql =
         "SELECT organization_number "
         + CompanyWatchBrowseQuery.FromWhere
         + """
 
+          AND EXISTS (
+                SELECT 1
+                FROM job_ads j
+                WHERE j.organization_number = company_register.organization_number
+                  AND j.status = @ad_status)
         LIMIT @member_limit;
         """;
 
@@ -344,7 +362,7 @@ internal sealed class CompanyWatchCriterionMemberStore(AppDbContext db)
     ///
     /// <para>
     /// <b>Since #1681 clause (ii) these tables have TWO periodic writers, and are no longer read-only
-    /// between nightly runs</b> — the reconciling sweep writes on any minute a user created or edited
+    /// between full runs</b> — the reconciling sweep writes on any minute a user created or edited
     /// a criterion. §3.6's <c>criterion_id</c> condition is unaffected, and the "one writer" condition
     /// still holds in the sense that carries the argument: both writers are the SAME loader going
     /// through the same <c>ReplaceAsync</c>, so there is no second write shape whose statistics could

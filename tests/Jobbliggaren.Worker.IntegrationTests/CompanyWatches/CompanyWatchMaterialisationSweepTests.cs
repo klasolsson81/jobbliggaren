@@ -33,9 +33,16 @@ namespace Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 /// </summary>
 [Collection("Worker")]
 [Trait("Category", "SmokeTest")]
-public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture)
+public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture) : IAsyncDisposable
 {
     private readonly WorkerTestFixture _fixture = fixture;
+
+    // The ads the seeds below add. The collection shares one database.
+    public async ValueTask DisposeAsync()
+    {
+        await MemberAds.DeleteAsync(_fixture.Services, CancellationToken.None);
+        GC.SuppressFinalize(this);
+    }
 
     private static readonly DateTimeOffset TCreate = new(2026, 9, 7, 8, 0, 0, TimeSpan.Zero);
     private static readonly DateTimeOffset TFirstRun = new(2026, 9, 7, 9, 0, 0, TimeSpan.Zero);
@@ -264,7 +271,7 @@ public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture)
         // failing 72 hours after the date it was written — a pin that decays into a false red.
         var ct = TestContext.Current.CancellationToken;
         await ResetAsync(ct);
-        await SeedRegisterAsync(2, ct);
+        await SeedRegisterAsync(2, ct, withAds: false);
         await SeedActiveAdsAsync(OrgNr(2), 3, ct);
 
         // The user creates the watch pointing at kommun 1, where nothing is advertising.
@@ -551,9 +558,10 @@ public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture)
         await db.Database.ExecuteSqlRawAsync("DELETE FROM company_register;", ct);
         await db.Database.ExecuteSqlRawAsync(
             "DELETE FROM job_ads WHERE external_id LIKE 'sweep-ext-%';", ct);
+        await MemberAds.DeleteAsync(_fixture.Services, ct);
     }
 
-    private async Task SeedRegisterAsync(int count, CancellationToken ct)
+    private async Task SeedRegisterAsync(int count, CancellationToken ct, bool withAds = true)
     {
         using var scope = _fixture.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -567,6 +575,9 @@ public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture)
             FROM generate_series(1, {0}) i;
             """,
             [count, SniIt], ct);
+
+        if (withAds)
+            await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "558");
     }
 
     /// <summary>The candidate set the sweep would take this tick, read through the production query.</summary>
@@ -600,6 +611,7 @@ public class CompanyWatchMaterialisationSweepTests(WorkerTestFixture fixture)
             ON CONFLICT (organization_number) DO NOTHING;
             """,
             [count, kommun, SniIt, orgNrOffset], ct);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct, "559");
     }
 
     /// <summary>

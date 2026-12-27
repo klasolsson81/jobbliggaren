@@ -6,6 +6,7 @@ using Jobbliggaren.Infrastructure.CompanyRegister;
 using Jobbliggaren.Infrastructure.CompanyRegister.Purge;
 using Jobbliggaren.Infrastructure.Persistence;
 using Jobbliggaren.Worker.IntegrationTests.Common;
+using Jobbliggaren.Worker.IntegrationTests.CompanyWatches;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Shouldly;
@@ -107,6 +108,7 @@ internal sealed class CompanyRegisterSetLab : IDisposable
     {
         await ExecuteAsync("DELETE FROM company_watch_criteria;", ct);
         await ExecuteAsync("TRUNCATE company_register;", ct);
+        await MemberAds.DeleteAsync(_fixture.Services, ct);
         await ExecuteAsync($"DELETE FROM audit_log WHERE event_type = '{DeletedEventType}';", ct);
     }
 
@@ -205,7 +207,8 @@ internal sealed class CompanyRegisterSetLab : IDisposable
             ct);
     }
 
-    /// <summary>A saved criterion over the dropped rows' municipality, created by the aggregate.</summary>
+    /// <summary>A saved criterion over the dropped rows' municipality, created by the aggregate. Every company gets
+    /// an Active ad, which is what makes it a member (ADR 0216).</summary>
     internal async Task SeedCriterionOverTheDroppedRowsAsync(CancellationToken ct)
     {
         await using var scope = _fixture.Services.CreateAsyncScope();
@@ -216,6 +219,7 @@ internal sealed class CompanyRegisterSetLab : IDisposable
         criterion.IsSuccess.ShouldBeTrue();
         db.CompanyWatchCriteria.Add(criterion.Value);
         await db.SaveChangesAsync(ct);
+        await MemberAds.SeedOnePerCompanyAsync(_fixture.Services, ct);
     }
 
     internal async Task MaterialiseAsync(CancellationToken ct)

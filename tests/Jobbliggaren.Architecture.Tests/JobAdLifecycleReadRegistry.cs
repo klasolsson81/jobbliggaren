@@ -617,6 +617,11 @@ public static class JobAdLifecycleReadRegistry
             "The Art. 17 match runs db.Database.SqlQuery('... FROM job_ads WHERE status <> {erased} ...'); the "
             + "erased exclusion is in the SQL string. (The subsequent re-fetch on the returned ids DOES call "
             + "get_JobAds and IS classified in Sites above.)"),
+        new("Jobbliggaren.Infrastructure.CompanyRegister.CompanyWatchCriterionMemberStore", "SelectCandidatesAsync",
+            "ADR 0216 (#2643) — the member set of a Branschbevakning takes a register company only if it has an Active "
+            + "ad (AND EXISTS (SELECT 1 FROM job_ads j ... AND j.status = @ad_status)) in one raw NpgsqlCommand, so the "
+            + "IL scan sees no get_JobAds site. Lifecycle decision, in words: ActiveOnly, by positive equality bound "
+            + "from JobAdStatus.Active.Value, the same binding the reads over the set use."),
         new("Jobbliggaren.Infrastructure.CompanyRegister.OccupationDivisionProfileStore", "RebuildAsync",
             "#1682 — the occupation x SNI-division profile is ONE raw NpgsqlCommand (INSERT ... SELECT ... FROM "
             + "job_ads j LEFT JOIN company_register r ... WHERE j.status = ANY(@ad_statuses)), so the IL scan sees no "

@@ -981,6 +981,40 @@ public class ImportResumeCommandHandlerTests
         }
     }
 
+    public static TheoryData<int[], bool, string, bool> PartlyReadFiles() => new()
+    {
+        { [2], false, "Anna Andersson", false },
+        { [], true, "Anna Andersson", false },
+        { [2, 3], false, "Anna Andersson 811218-9876", false },
+        { [2, 3], false, "Anna Andersson 811218-9876", true },
+    };
+
+    // #2556: no path stores a file the reader did not read all of, an acknowledged one included.
+    [Theory]
+    [MemberData(nameof(PartlyReadFiles))]
+    public async Task Handle_AFileWithAnUnreadPart_IsParsedAndNotStored(
+        int[] pages, bool hasOtherPart, string text, bool acknowledged)
+    {
+        var db = TestAppDbContextFactory.Create();
+        await SeedJobSeekerAsync(db);
+        StubReader(new CvExtractionResult(text, CvExtractionStatus.Extracted, string.Empty, string.Empty)
+        {
+            Unread = new UnreadParts(pages, hasOtherPart),
+        });
+        StubSegmenter(ConfidentSegmentation(experienceTitle: null));
+
+        var result = await CreateSut(db).Handle(
+            PdfCommand() with { PersonnummerAcknowledged = acknowledged }, CancellationToken.None);
+
+        ShouldHoldNoOriginal(db, result.Value);
+        db.AuditLogEntries.Local.ShouldBeEmpty();
+        result.Value.Confidence.Unread.Pages.ShouldBe(pages);
+        result.Value.Confidence.Unread.HasOtherPart.ShouldBe(hasOtherPart);
+        var saved = db.ParsedResumes.Local.ShouldHaveSingleItem().Confidence;
+        saved.Overall.ShouldBe(ConfidentSegmentation(experienceTitle: null).Confidence.Overall);
+        saved.Unread.Pages.ShouldBe(pages);
+    }
+
     private void ShouldHoldNoOriginal(Infrastructure.Persistence.AppDbContext db, ImportResumeResponse response)
     {
         response.CanStoreOriginal.ShouldBeFalse();

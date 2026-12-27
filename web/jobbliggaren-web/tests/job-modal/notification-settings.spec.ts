@@ -286,6 +286,38 @@ for (const { above, file, off, why } of [
   }
 }
 
+// E-mail governs the report, so it is the reason when both are off.
+test("a yes refused since both e-mail and the report are off elsewhere names e-mail", async ({ page }) => {
+  await open(page, { ...ALL_ON, ...NO_WATCH_CONSENTS });
+  harness.notificationSettings = {
+    ...harness.notificationSettings, notificationMailConsentEnabled: false, periodicReportMailEnabled: false,
+  };
+
+  await switchNamed(page, FOLLOW).focus();
+  await page.keyboard.press("Space");
+
+  await expect(emailCard(page).getByText(/sparades inte/)).toHaveText("Ändringen sparades inte. E-postnotiser är av.");
+  await expect(switchNamed(page, MAIL)).toBeFocused();
+});
+
+// Turned off in another tab and on again before the page was read: the row still stands and keeps the focus.
+test("a yes refused with both on again when the page is read says only that it was not saved", async ({ page }) => {
+  await open(page, { ...ALL_ON, ...NO_WATCH_CONSENTS });
+  harness.refuseNextSettingsWrite = 409;
+
+  await switchNamed(page, FOLLOW).focus();
+  await page.keyboard.press("Space");
+
+  await expect(emailCard(page).getByText(/sparades inte/)).toHaveText("Ändringen sparades inte.");
+  await expect(switchNamed(page, FOLLOW)).toBeFocused();
+  await expect(switchNamed(page, FOLLOW)).toHaveAttribute("aria-checked", "false");
+  await shot(page, "both-on-refused-yes-1280");
+
+  await page.keyboard.press("Space");
+  await expect(switchNamed(page, FOLLOW)).toHaveAttribute("aria-checked", "true");
+  await expect(emailCard(page).getByText(/sparades inte/)).toHaveCount(0);
+});
+
 // Klas, 2026-12-26: off, the report shows none of what it governs; on, its contents and how often it comes.
 test("the report off and on again by keyboard keeps every choice, across a reload", async ({ page }) => {
   await open(page, { ...ALL_ON, ...NO_WATCH_CONSENTS, matchSummaryMailEnabled: false, digestCadence: "Daily" });

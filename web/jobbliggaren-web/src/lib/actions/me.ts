@@ -168,7 +168,9 @@ export async function updateFollowedCompanyNotificationConsentAction(
   const result = await updateFollowedCompanyNotificationConsent({
     enabled: parsed.data.enabled,
   });
-  return notificationSettingOutcome(result, ts, "followedCompanyNotifications", [MINA_SIDOR_HREF.notiser]);
+  return notificationSettingOutcome(
+    result, ts, "followedCompanyNotifications", [MINA_SIDOR_HREF.notiser], parsed.data.enabled,
+  );
 }
 
 /**
@@ -228,7 +230,9 @@ export async function updateCriterionAdMailConsentAction(
   }
 
   const result = await updateCriterionAdMailConsent({ enabled: parsed.data.enabled });
-  return notificationSettingOutcome(result, ts, "criterionAdMailConsent", [MINA_SIDOR_HREF.notiser]);
+  return notificationSettingOutcome(
+    result, ts, "criterionAdMailConsent", [MINA_SIDOR_HREF.notiser], parsed.data.enabled,
+  );
 }
 
 /**
@@ -367,12 +371,14 @@ export async function updateNotificationFeedCriterionAdsAction(
 /**
  * `revalidate`: the pages that render the saved value. Row 7 renders on Matchning and decides what the e-mail page
  * shows; the bell's three switches render in the shell's bell, which reads the feed again itself, so they name none.
+ * `watchConsentYes`: a yes to row 8 or 22, the one write that is refused because of another switch.
  */
 function notificationSettingOutcome(
   result: NotificationSettingResult,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
   copy: "backgroundMatch" | "followedCompanyNotifications" | "criterionAdMailConsent" | "notificationMailConsent",
-  revalidate: ReadonlyArray<string>
+  revalidate: ReadonlyArray<string>,
+  watchConsentYes = false
 ): ActionResult {
   switch (result.kind) {
     case "ok":
@@ -385,7 +391,11 @@ function notificationSettingOutcome(
     case "conflict":
       // The page is out of date: read again, it shows the switch that is off, which "try again" alone never would.
       for (const path of revalidate) revalidatePath(path);
-      return { success: false, error: ts(`${copy}.errors.saveFailed`), conflict: true };
+      // The answer does not say which switch, and the one it was about may be on again: the card names what the page
+      // read again shows.
+      return watchConsentYes
+        ? { success: false, error: ts("notices.notSaved"), conflict: true }
+        : { success: false, error: ts(`${copy}.errors.saveFailed`) };
     default:
       return { success: false, error: ts(`${copy}.errors.saveFailed`) };
   }

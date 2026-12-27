@@ -166,16 +166,13 @@ export function NotificationsSection({
   }
 
   // A yes the server refused because e-mail or the report was turned off elsewhere: its switch is gone from the page read
-  // again, so the switch that is off says it. The refusal is remembered until that read is rendered, or until the user
-  // turns one of the two themself.
+  // again, so the switch that is off says it. Which one comes from that read, never from the refusal, and nothing is said
+  // when the user turned it off themself. While both are on, the refusal stands at its own switch and names no reason.
+  const off = !mail.value ? mail : !report.value ? report : null;
   for (const consent of [follow, criterion]) {
-    if (!consent.conflict) continue;
-    const turnedHere = mail.saving || report.saving;
-    if (partsShown && !turnedHere) continue;
+    if (!consent.conflict || off === null) continue;
     consent.forgetConflict();
-    if (turnedHere) continue;
-    if (mail.value) report.tell(t("notices.notSavedReportOff"));
-    else mail.tell(t("notices.notSavedMailOff"));
+    if (!off.chosenHere) off.tell(t(off === mail ? "notices.notSavedMailOff" : "notices.notSavedReportOff"));
   }
 
   const matchMailsShown = mail.value && matchConsent;

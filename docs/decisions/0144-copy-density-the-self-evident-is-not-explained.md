@@ -755,4 +755,5 @@ and are pinned in `legally-bound-copy.test.ts`.
 privacy policy.
 
 **A refused yes** (409) to row 8 or 22 is told by the switch that is off, where its receipt stands and until its next change, since the page read again no longer shows the row: `settings.notices.notSavedReportOff`, sv "Ändringen sparades inte. Rapporten är av.",
-and `settings.notices.notSavedMailOff`, sv "Ändringen sparades inte. E-postnotiser är av."
+and `settings.notices.notSavedMailOff`, sv "Ändringen sparades inte. E-postnotiser är av.", which is the one when both are off. The reason comes from that read, never from the refusal: with both on again the row stands and says only
+`settings.notices.notSaved`, sv "Ändringen sparades inte." Nothing is said when the user turned the switch off themself.

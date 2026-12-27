@@ -173,14 +173,21 @@ describe.each([
     "settings.criterionAdMailConsent",
   ],
 ])("%s — a refusal because of what is saved now", (_name, action, api, copy) => {
-  it("says it was not saved and reads the page again", async () => {
+  it("a yes was not saved, gives no reason of its own, and reads the page again", async () => {
     api.mockResolvedValue({ kind: "conflict" });
 
     expect(await action({ enabled: true })).toEqual({
       success: false,
-      error: `${copy}.errors.saveFailed`,
+      error: "settings.notices.notSaved",
       conflict: true,
     });
+    expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor/notiser"]]);
+  });
+
+  it("a no is an ordinary refusal, never one that another switch explains", async () => {
+    api.mockResolvedValue({ kind: "conflict" });
+
+    expect(await action({ enabled: false })).toEqual({ success: false, error: `${copy}.errors.saveFailed` });
     expect(revalidatePathMock.mock.calls).toEqual([["/mina-sidor/notiser"]]);
   });
 });

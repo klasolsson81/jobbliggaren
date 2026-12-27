@@ -37,6 +37,7 @@ describe("settings i18n-paritet (sv ↔ en)", () => {
       "notificationMailConsent.errors.saveFailed",
       "notificationMailConsent.errors.tooManyAttempts",
       "notices.matchOffWhere",
+      "notices.notSaved",
       "notices.notSavedReportOff",
       "notices.notSavedMailOff",
       "matchConsent.title",

@@ -174,6 +174,9 @@ function precedes(a: Node, b: Node): boolean {
 }
 
 /** A promise the test settles by hand, so the pending state can be read. */
+/** The refusal of a yes to row 8 or 22 as the action returns it: without a reason. */
+const NOT_SAVED = "Ändringen sparades inte.";
+
 function held() {
   let settle!: (result: ActionResult) => void;
   const promise = new Promise<ActionResult>((resolve) => {
@@ -576,7 +579,7 @@ describe.each([
     const status = within(unitOf(toggle(above))).getByRole("status");
     expect(status).toBeEmptyDOMElement();
     // In a browser the page read again is rendered after the write has settled.
-    await act(async () => yes.settle({ success: false, error: "nej", conflict: true }));
+    await act(async () => yes.settle({ success: false, error: NOT_SAVED, conflict: true }));
     reread(withAbove(false));
 
     expect(toggle(above)).toHaveAttribute("aria-checked", "false");
@@ -587,26 +590,64 @@ describe.each([
     expect(status).toHaveTextContent(
       above === MAIL ? "Ändringen sparades inte. E-postnotiser är av." : "Ändringen sparades inte. Rapporten är av.",
     );
-    expect(screen.queryByText("nej")).not.toBeInTheDocument();
+    expect(screen.getAllByText(/sparades inte/)).toHaveLength(1);
+    expect(within(unitOf(toggle(above))).queryByRole("link")).not.toBeInTheDocument();
 
     await user.keyboard(" ");
     reread(withAbove(true));
     expect(screen.queryByText(/sparades inte/)).not.toBeInTheDocument();
   });
 
-  // The server also answers so when a write lost to others at the same time. The switch still stands, so it says it.
-  it("a yes refused with the switches still on is told at its own switch, and never later at the one above", async () => {
-    followConsentMock.mockResolvedValue({ success: false, error: "nej", conflict: true });
+  // Another tab turned it off and on again before the page was read. The row still stands, so focus stays and it says it.
+  it.each([
+    [FOLLOW, followConsentMock],
+    [CRITERION, criterionConsentMock],
+  ])("a yes to %s refused, with both on again in the page read, says only that, at its own switch", async (name, consentMock) => {
+    consentMock.mockResolvedValue({ success: false, error: NOT_SAVED, conflict: true });
+    const user = userEvent.setup();
+    const { reread } = renderSection(withAbove(true));
+
+    toggle(name).focus();
+    await user.keyboard(" ");
+    reread(withAbove(true));
+
+    expect(await within(unitOf(toggle(name))).findByRole("alert")).toHaveTextContent(/^Ändringen sparades inte\.$/);
+    expect(screen.getAllByText(/sparades inte/)).toHaveLength(1);
+    expect(toggle(name)).toHaveFocus();
+    expect(toggle(name)).toHaveAttribute("aria-checked", "false");
+
+    // The user's own "off" afterwards explains nothing.
+    await user.click(toggle(above));
+    reread(withAbove(false));
+    expect(screen.queryByText(/sparades inte/)).not.toBeInTheDocument();
+  });
+
+  it("says nothing when the user turned it off themself before the refusal came", async () => {
+    const yes = held();
+    followConsentMock.mockReturnValue(yes.promise);
     const user = userEvent.setup();
     const { reread } = renderSection(withAbove(true));
 
     await user.click(toggle(FOLLOW));
-    expect(await within(unitOf(toggle(FOLLOW))).findByRole("alert")).toHaveTextContent("nej");
-    expect(toggle(FOLLOW)).toHaveFocus();
-
     await user.click(toggle(above));
     reread(withAbove(false));
+    await act(async () => yes.settle({ success: false, error: NOT_SAVED, conflict: true }));
+
+    expect(toggle(above)).toHaveAttribute("aria-checked", "false");
     expect(screen.queryByText(/sparades inte/)).not.toBeInTheDocument();
+  });
+
+  it("gives the reason also when the user has turned it on here, and it was then turned off elsewhere", async () => {
+    followConsentMock.mockResolvedValue({ success: false, error: NOT_SAVED, conflict: true });
+    const user = userEvent.setup();
+    const { reread } = renderSection(withAbove(false));
+
+    await user.click(toggle(above));
+    reread(withAbove(true));
+    await user.click(toggle(FOLLOW));
+    reread(withAbove(false));
+
+    expect(within(unitOf(toggle(above))).getByRole("status")).toHaveTextContent(/^Ändringen sparades inte\. .+ är av\.$/);
   });
 
   it("a refusal leaves both as they were", async () => {

@@ -24,6 +24,8 @@ export interface ControlWrite<T> {
   /** Whether the page's last read says otherwise, and the way back to what it says. */
   readonly differsFromStored: boolean;
   readonly showStored: () => void;
+  /** Whether `value` is what the user last set here, not what the page was read with because of a change elsewhere. */
+  readonly chosenHere: boolean;
   /** Whether the last write was refused because of what is saved now, until `forgetConflict`. */
   readonly conflict: boolean;
   readonly forgetConflict: () => void;
@@ -77,9 +79,13 @@ export function useControlWrite<T>(
   unit: UnitRef,
   focus: FocusKeeper,
 ): ControlWrite<T> {
-  const [{ value, stored }, setState] = useState({ value: initial, stored: initial });
+  const [{ value, stored, chosen }, setState] = useState<{ value: T; stored: T; chosen: T | null }>({
+    value: initial,
+    stored: initial,
+    chosen: null,
+  });
   if (stored !== initial) {
-    setState({ value: initial, stored: initial });
+    setState({ value: initial, stored: initial, chosen: chosen === initial ? chosen : null });
   }
   const { outcome, clear, land } = useShownOutcome(shown);
   const [conflict, setConflict] = useState(false);
@@ -89,7 +95,7 @@ export function useControlWrite<T>(
     focus.started(unit);
     clear();
     setConflict(false);
-    setState((current) => ({ ...current, value: next }));
+    setState((current) => ({ ...current, value: next, chosen: next }));
     startSave(async () => {
       const result = await send(next);
       if (result.success) {
@@ -98,7 +104,11 @@ export function useControlWrite<T>(
       }
       focus.reverted(unit);
       const refuse = () => {
-        setState((current) => ({ ...current, value: current.stored === stored ? previous : current.stored }));
+        setState((current) => ({
+          ...current,
+          value: current.stored === stored ? previous : current.stored,
+          chosen: null,
+        }));
         land({ ok: false, error: result.error });
         setConflict(result.conflict === true);
       };
@@ -116,6 +126,7 @@ export function useControlWrite<T>(
     change,
     differsFromStored: value !== stored,
     showStored: () => setState((current) => ({ ...current, value: current.stored })),
+    chosenHere: chosen !== null && value === chosen,
     conflict,
     forgetConflict: () => setConflict(false),
     tell: (notice) => land({ ok: null, notice }),

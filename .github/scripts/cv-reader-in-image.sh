@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Starts the CV reader the way CvFileReader does, in the image that ships, on invented CVs (#2556).
+# Starts the CV reader the way CvFileReader does, in an image built from the Dockerfile that ships, on invented
+# CVs (#2556).
 #
-#   cv-reader-in-image.sh <image>
+#   cv-reader-in-image.sh <image> [docker run options]
 #
 # It fails when the reader does not start, does not answer in 20 s, or answers without the CV's sections.
-# An ordinary CV and the largest one that can be saved (CvSize), each as PDF and DOCX. The times and the
+# An ordinary CV and one with about as much text as a saved CV may hold (CvSize), each as PDF and DOCX. The times and the
 # container's peak memory are printed for whoever changes a limit in PdfReaderLimits.
 set -euo pipefail
 
-image=${1:?usage: cv-reader-in-image.sh <image>}
+image=${1:?usage: cv-reader-in-image.sh <image> [docker run options]}
+shift
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
@@ -19,7 +21,7 @@ out = sys.argv[1]
 job = ["Kock, Exempelbolaget AB", "2019 - 2024"]
 ordinary = ["Anna Andersson", "anna@example.com", "Arbetslivserfarenhet", *job, "Lagade mat och planerade menyer.",
             "Utbildning", "Restaurangprogrammet, Exempelgymnasiet", "2011 - 2014", "Kompetenser", "Matlagning"]
-largest = [*ordinary[:3], *job, *("Lagade mat nummer %d" % (1000 + i) for i in range(9000))]
+largest = [*ordinary[:3], *job, *("Lagade mat nummer %d" % (1000 + i) for i in range(8600))]
 
 
 def pdf(name, lines):
@@ -70,7 +72,7 @@ for file in "$work"/*; do
   kind=Docx
   case $name in *.pdf) kind=Pdf ;; esac
   # CvFileReader's environment and limits, and the container's own memory limit in deploy/docker-compose.yml.
-  report=$(docker run --rm -i --network none --read-only --tmpfs /tmp --memory 1024m --memory-swap 1024m \
+  report=$(docker run --rm -i --network none --read-only --tmpfs /tmp --memory 1024m --memory-swap 1024m "$@" \
     -e DOTNET_GCHeapHardLimit=10000000 -e DOTNET_gcServer=0 -e DOTNET_gcConcurrent=0 \
     -e DOTNET_EnableDiagnostics=0 -e DOTNET_TieredPGO=0 --entrypoint bash "$image" -c '
       started=$(date +%s%N)

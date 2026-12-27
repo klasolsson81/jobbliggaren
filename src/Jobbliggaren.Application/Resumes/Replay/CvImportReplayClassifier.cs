@@ -18,7 +18,8 @@ public static class CvImportReplayClassifier
         // as a section this release lost.
         if (analysis.Extraction.Status == CvExtractionStatus.TimedOut)
             return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.TimedOut);
-        if (analysis.Extraction.Status == CvExtractionStatus.ReaderStopped || analysis.Refusal is not null)
+        if (analysis.Refusal is not null || analysis.Extraction.Status
+                is CvExtractionStatus.ReaderStopped or CvExtractionStatus.TooManyPages or CvExtractionStatus.TooDemanding)
             return CvImportReplayFileOutcome.NotProcessed(CvImportReplayFileStage.FailedAnalysis);
 
         return new CvImportReplayFileOutcome(

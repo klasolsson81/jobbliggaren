@@ -51,6 +51,14 @@ public class CvFileIsReadInItsOwnProcessTests
             .ShouldBe([Chain]);
         Users(called => called.DeclaringType.FullName == Abstractions + "CvFileReading" && called.Name == "get_Segmentation")
             .ShouldBe([Chain, Parsing + "PdfReaderAnswer"], ignoreOrder: true);
+
+        // Nor does anyone reach them past the port.
+        Users(called => called.DeclaringType.FullName == Parsing + "CvFileReader" && called.Name == "ReadAsync")
+            .Except([Parsing + "CvFileReader"], StringComparer.Ordinal).ShouldBeEmpty();
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfReaderAnswer" && called.Name == "TryRead")
+            .ShouldBe([Parsing + "CvFileReader"]);
+        Users(called => called.DeclaringType.FullName == Parsing + "PdfReaderProcess" && called.Name == "Read")
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
     }
 
     private static List<string> Users(Func<MethodReference, bool> wanted)

@@ -54,7 +54,8 @@ internal static class CvPersonnummerScan
     }
 
     /// <summary>
-    /// The personnummer in the sections themselves, each once. The reader returns them beside the text, and nothing but
+    /// The personnummer in the sections themselves. One that stands in several strings counts once, and once more for
+    /// each link that holds it. The reader returns them beside the text, and nothing but
     /// the reader ties the two together, so what is stored and shown is scanned and not only the text it should come
     /// from (#2556). It reads every string there is, a new field's too, and a link the way
     /// <see cref="Common.ResumeContentPersonnummerGuard"/> reads one.

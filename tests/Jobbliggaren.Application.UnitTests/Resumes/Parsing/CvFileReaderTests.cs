@@ -178,18 +178,20 @@ public sealed class CvFileReaderTests : IDisposable
             CvExtractionStatus.TimedOut, CvLayoutMetrics.Failed(pdf.Length));
     }
 
-    // #2556: as much text as the reader lets through, and a segmenter that never answers. What the segmenter does with
-    // a text is no part of what the reader has read by then, so the file is refused and not kept without its sections.
+    // #2556: a segmenter that never answers, on one line of text, so that the segmenter is reached long before the
+    // deadline. What the segmenter does with a text is no part of what the reader has read by then, so the file is
+    // refused and not kept without its sections.
     [Fact]
     public async Task ReadAsync_WhenTheSegmenterNeverAnswers_IsRefusedAtTheDeadline()
     {
         using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeSpan.FromSeconds(5), StubReader);
-        var docx = OfTheLargestText();
+        var docx = Word(package => Part(package, "word/document.xml", Body(Paragraph("Anna Andersson"))));
         var clock = Stopwatch.StartNew();
 
         var reading = await reader.ReadAsync(docx, CvFileKind.Docx, Ct);
 
-        // No upper limit: on a busy machine the reader waits for its turn, and without a deadline it never answers.
+        // No upper limit: on a busy machine the reader waits for its turn. Without the host's deadline the reader would
+        // end itself, and the file would be ReaderStopped.
         clock.Elapsed.ShouldBeGreaterThanOrEqualTo(TimeSpan.FromSeconds(5));
         ShouldBeRefused(reading, CvExtractionStatus.TimedOut, CvLayoutMetrics.NotApplicable(docx.Length));
     }
@@ -592,9 +594,39 @@ public sealed class CvFileReaderTests : IDisposable
     [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"skills":[null]}""", false)]
     [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":["C#",null]}""", false)]
     [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":null}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":"Kock","routedEntriesBefore":0}]}""", true)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null,"rawText":"Kock","routedEntriesBefore":-1}]}""", false)]
+    [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"education":[{"institution":null,"degree":"Kock","period":null,"rawText":"Kock","routedEntriesBefore":-1}]}""", false)]
     [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"experience":[{"title":"Kock","organization":null,"period":null}]}""", false)]
     [InlineData("""{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"profile":"cut""", false)]
-    public void Answer_WithSectionsThatAreNotWhole_IsNoReading(string content, bool isAReading)
+    public void Answer_WithSectionsThatAreNotWhole_IsNoReading(string content, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.UTF8.GetBytes(content))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData("""{"overall":"Degraded","sections":[],"fallback":"None"}""", true)]
+    [InlineData("""{"overall":"Certain","sections":[],"fallback":"None"}""", false)]
+    [InlineData("""{"overall":1,"sections":[],"fallback":"None"}""", false)]
+    public void Answer_WithAConfidenceNoReaderGives_IsNoReading(string confidence, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"overall\"", Encoding.UTF8.GetBytes(confidence))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData("Anna", true)]
+    [InlineData("Ann\u00ff", false)]
+    public void Answer_WithBytesThatAreNoText_IsNoReading(string name, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.Latin1.GetBytes(
+            """{"contact":{"fullName":"NAME","email":null,"phone":null,"location":null}}""".Replace("NAME", name, StringComparison.Ordinal)))) is not null).ShouldBe(isAReading);
+
+    [Theory]
+    [InlineData(60, true)]
+    [InlineData(70, false)]
+    public void Answer_NestedDeeperThanSectionsAre_IsNoReading(int depth, bool isAReading) =>
+        (PdfReaderAnswer.TryRead(AnswerWith("{\"contact\"", Encoding.UTF8.GetBytes(
+            """{"contact":{"fullName":null,"email":null,"phone":null,"location":null},"other":DEEP}"""
+                .Replace("DEEP", new string('[', depth) + new string(']', depth), StringComparison.Ordinal))))
+            is not null).ShouldBe(isAReading);
+
+    // The answer with one of its two JSON parts, the one that begins like this, replaced.
+    private static byte[] AnswerWith(string part, byte[] other)
     {
         using var answer = new MemoryStream();
         PdfReaderAnswer.Write(answer, new CvFileReading(
@@ -602,14 +634,10 @@ public sealed class CvFileReaderTests : IDisposable
             CvLayoutMetrics.Failed(1),
             Sections()));
         var bytes = answer.ToArray();
-        var start = bytes.AsSpan().IndexOf("{\"contact\""u8);
+        var start = bytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(part));
         var length = BitConverter.ToInt32(bytes, start - sizeof(int));
-        var other = Encoding.UTF8.GetBytes(content);
-
-        byte[] changed =
+        return
             [.. bytes[..(start - sizeof(int))], .. BitConverter.GetBytes(other.Length), .. other, .. bytes[(start + length)..]];
-
-        (PdfReaderAnswer.TryRead(changed) is not null).ShouldBe(isAReading);
     }
 
     private static ResumeSegmentationResult Sections() => new(

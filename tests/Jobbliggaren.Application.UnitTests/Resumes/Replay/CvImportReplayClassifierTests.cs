@@ -65,7 +65,9 @@ public class CvImportReplayClassifierTests
     [Theory]
     [InlineData(CvExtractionStatus.TimedOut, CvImportReplayFileStage.TimedOut)]
     [InlineData(CvExtractionStatus.ReaderStopped, CvImportReplayFileStage.FailedAnalysis)]
-    public void Classify_AFileTheReaderDidNotFinish_IsNotProcessed(CvExtractionStatus status, CvImportReplayFileStage expected)
+    [InlineData(CvExtractionStatus.TooManyPages, CvImportReplayFileStage.FailedAnalysis)]
+    [InlineData(CvExtractionStatus.TooDemanding, CvImportReplayFileStage.FailedAnalysis)]
+    public void Classify_AFileTheImportRefuses_IsNotProcessed(CvExtractionStatus status, CvImportReplayFileStage expected)
     {
         var outcome = CvImportReplayClassifier.Classify(
             ReplayTestData.Analysis(skillsLevel: null, segmented: false, unread: status));

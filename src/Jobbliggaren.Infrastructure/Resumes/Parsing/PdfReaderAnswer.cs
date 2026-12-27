@@ -131,8 +131,14 @@ internal static class PdfReaderAnswer
         }
     }
 
-    private static ResumeSegmentationResult ReadSegmentation(BinaryReader reader, ResumeLanguage language) =>
-        new(ReadJson<ParsedResumeContent>(reader), language, ReadJson<ParseConfidence>(reader));
+    private static ResumeSegmentationResult ReadSegmentation(BinaryReader reader, ResumeLanguage language)
+    {
+        var content = ReadJson<ParsedResumeContent>(reader);
+        if (content.Experience.Any(e => e.RoutedEntriesBefore < 0) || content.Education.Any(e => e.RoutedEntriesBefore < 0))
+            throw new InvalidDataException("An entry in the answer stands before the start of its section.");
+
+        return new(content, language, ReadJson<ParseConfidence>(reader));
+    }
 
     private static void WriteJson<T>(BinaryWriter writer, T value)
     {

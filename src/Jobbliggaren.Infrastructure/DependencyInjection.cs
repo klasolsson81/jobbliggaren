@@ -623,8 +623,8 @@ public static class DependencyInjection
     /// all need it, and the Worker registers some of them without the others; a module that owns
     /// its dependency cannot leave one of them with an unresolvable singleton.
     ///
-    /// <para>Idempotence also guarantees a single <c>CvParsingLexiconData</c> instance, so
-    /// recognising a heading and resolving which section it is cannot disagree.</para>
+    /// <para>Idempotence also guarantees a single <c>CvParsingLexiconData</c> instance in a host. The reader process
+    /// recognises the headings with one it loads from the same embedded file.</para>
     ///
     /// <para>The services are registered as constructed instances, not as types. A type
     /// registration would construct them at the first resolve, inside the first request that

@@ -993,7 +993,7 @@ Changes D2, D5 and what the Consequences say of the per-file limit. The process 
 - **The sections are scanned too.** They reach the host as data of their own, which nothing but the reader ties to the text. When the text scan finds nothing, every string of the content and of the confidence evidence is scanned, and a hit counts as a personnummer found, never as a refusal. When the text scan finds some, its count stands.
 - **An answer is whole or it is none.** A cut, oversized or malformed answer, and one with an empty part, is refused as a file whose reader stopped.
 - **A text over `CvSize` is refused before anything is derived from it**, with the error `ParsedResume.Create` gives.
-- **The replay (D5).** The reader's own deadline ends a file's reading and segmenting, and the per-file limit ends the reader when it fires first. Only what follows is cooperative. A file whose reader reached its deadline is `TimedOut`, and one whose reader stopped, or whose text is over `CvSize`, is `FailedAnalysis`: the import stores nothing of them, so they are not processed files without usable text.
+- **The replay (D5).** The reader's own deadline ends a file's reading and segmenting, and the per-file limit ends the reader when it fires first. Only what follows is cooperative. A file whose reader reached its deadline is `TimedOut`, and one whose reader stopped, that has too many pages (`TooManyPages`), more text than the reader takes (`TooDemanding`) or a text over `CvSize` is `FailedAnalysis`. The import stores nothing of these five, so they are not processed files.
 
 ## References
 

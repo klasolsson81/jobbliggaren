@@ -2,7 +2,8 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
 /// What reading one CV file and segmenting its text may cost (#2538). A real CV uses a small part of each; a file
-/// that reaches one is refused whole.
+/// that reaches one is refused whole. <c>.github/scripts/cv-reader-in-image.sh</c> starts the reader with the same heap,
+/// deadline and environment, so a change here is made there too.
 /// </summary>
 internal static class PdfReaderLimits
 {

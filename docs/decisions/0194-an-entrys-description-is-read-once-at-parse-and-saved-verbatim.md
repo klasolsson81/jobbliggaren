@@ -252,6 +252,6 @@ Layout corpus, on `main` at `dd6145c6c` and with this change: the 44 existing ro
 
 **D2.** A list item directly under an undated degree and its school, which holds a whole range and nothing else, is that education's period. It is not repeated in the description. What stands below it in the same run is kept under the heading, word for word: the next item can be the next education. Under a degree or a school alone the period can be another entry's, and is kept as before. A single year, a period with words after it ("2012 - 2015 (distans)") and a school year ("2012/13 - 2014/15") are kept as before: what else the line holds would be in no field.
 
-**D4.** An item over its period, on the next line with or without a mark, counts as a dated item, so `• Civilekonom, Exempelskolan` / `• 2012 - 2015` / `• Gymnasieexamen, Provgymnasiet` / `• 2009 - 2012` is two educations. An item with a year of its own does not: which of the two is its date is not known.
+**D4.** An item over its period, on the next line with or without a mark, counts as a dated item, so `• Civilekonom, Exempelskolan` / `• 2012 - 2015` / `• Gymnasieexamen, Provgymnasiet` / `• 2009 - 2012` is two educations. An item with a year or a period of its own does not, and neither does a header above a period in D2: one of the two dates would be in no field.
 
 **Evidence.** `EducationDetailWrapCorpusTests.PeriodBelowItsListedEducation_IsThatEducations` reads it from a rendered PDF with "•", "-" and no mark on the period. The layout corpus is unchanged.

@@ -90,10 +90,10 @@ internal static partial class WordListText
         && !NamesAnOrganisation(firstItem, vocabulary)
         && run.TrueForAll(line => line.IsListItem || EntryBoundaries.IsProseLine(line.Text));
 
-    // "Testade", "Byggde", "Sålde", "Körde", "Köpte" or "Skötte" before a word in small letters, and not "Kronofogde i",
-    // "Kyrkoherde i" or "Trade marketing manager".
+    // "Testade", "Byggde", "Sålde", "Körde", "Köpte" or "Skötte" before a word in small letters. Roles that end so are left
+    // out: "Kronofogde i", "Kyrkoherde i", "Garde manger", "Trade marketing manager", "Arcade manager", "Upgrade manager".
     [GeneratedRegex(
-        @"^(?:\p{L}{3,}ade|\p{L}+(?:[djlv]de|(?<!fo)gde|(?<!he)rde|[kp]te|ötte)) \p{Ll}",
+        @"^(?:\p{L}{3,}(?<![cç]|gr)ade|\p{L}+(?:[djlv]de|(?<![Ff]o)gde|(?<![Hh]e|[Gg]a)rde|[kp]te|ötte)) \p{Ll}",
         RegexOptions.CultureInvariant)]
     private static partial Regex PastTense();
 
@@ -277,9 +277,12 @@ internal static partial class WordListText
         || (HoldsAPeriodInItsHeader(run) && run.Exists(line => NamesMoreThanAPeriod(line.Text)));
 
     // "Testledare, Exempel AB (2020 - 2023)", "2020 - 2023 Testledare, Exempel AB", "Sommaren 2019" under its header. A
-    // year alone counts only on a first line of two fields: "Kurs i Office 2016" is no period.
+    // range is the entry's wherever it stands. Another form is one below the first line only when it is the whole line:
+    // "Kurs HT15 - VT16" is a detail. A year alone counts only on a first line of two fields: "Kurs i Office 2016".
     private static bool HoldsAPeriodInItsHeader(List<CvLine> run) =>
-        run.Take(EntryFields).Any(line => !EntryBoundaries.IsProseLine(line.Text) && HoldsAPeriod(line.Text))
+        run.Take(EntryFields).Where((line, i) => !EntryBoundaries.IsProseLine(line.Text)
+            && (DatePatterns.DateRange().IsMatch(line.Text)
+                || (HoldsAPeriod(line.Text) && (i == 0 || !NamesMoreThanAPeriod(line.Text))))).Any()
         || (SplitsIntoFields(run[0]) && !EntryBoundaries.IsProseLine(run[0].Text) && DatePatterns.Year().IsMatch(run[0].Text));
 
     // "Sommaren 2019" alone can stand over the entry it dates.

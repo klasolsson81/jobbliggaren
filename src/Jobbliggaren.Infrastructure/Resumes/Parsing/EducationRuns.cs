@@ -215,6 +215,7 @@ internal static class EducationRuns
 
     // The education's period as a list item directly under its degree and school. Under one of the two alone it can be
     // the next education's, and what else the line holds would be in no field.
+    // Nor would the period under "Civilekonom, Exempelskolan (2015-2018)", which has one.
     private static int? PeriodItem(IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
     {
         string[] texts = [.. lines.Select(line => line.Text)];
@@ -225,7 +226,7 @@ internal static class EducationRuns
         return header + 1 < texts.Length
             && CvLineShapes.IsMarkerLed(texts[header + 1])
             && IsWholePeriod(lines[header + 1])
-            && !texts.Take(header + 1).Any(CarriesDate)
+            && !texts.Take(header + 1).Any(text => CarriesDate(text) || DatePatterns.DateRange().IsMatch(text))
             && ReadsAsEducation(lines[header])
                 ? header + 1
                 : null;

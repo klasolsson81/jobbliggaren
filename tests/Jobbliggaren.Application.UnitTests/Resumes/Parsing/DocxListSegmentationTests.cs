@@ -170,6 +170,9 @@ public class DocxListSegmentationTests
     [InlineData("2020 - 2023 Testledare, Exempel AB")]
     [InlineData("Testledare, Exempel AB|Sommaren 2019")]
     [InlineData("Testledare, Exempel AB|2020 till 2023")]
+    [InlineData("Testledare, Exempel AB|HT15 - VT16")]
+    [InlineData("Testledare, Exempel AB HT15 - VT16")]
+    [InlineData("Testledare|Exempel AB (2020 - 2023)")]
     [InlineData("Testledare, Exempel AB|2020 - 2023, Göteborg")]
     [InlineData("*Testledare, Exempel AB (2020 - 2023)")]
     public void ExtractAndSegment_AListUnderAJobWithItsPeriodInAnotherForm_IsThatJobsText(string header)
@@ -401,6 +404,22 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Kyrkoherde i vikariat | Provhuset | - | Jag trivdes]")]
     [InlineData("a role in English over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Trade marketing manager|*Provhuset|Jag trivdes",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Trade marketing manager | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line, Fogde i vikariat", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Fogde i vikariat|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Fogde i vikariat | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line, Herde i vikariat", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Herde i vikariat|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Herde i vikariat | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line, Garde manger", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Garde manger|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Garde manger | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line, Arcade manager", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Arcade manager|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Arcade manager | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line, Upgrade manager", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Upgrade manager|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Upgrade manager | Provhuset | - | Jag trivdes]")]
+    [InlineData("an undated job under an undated one with a course and its terms", "Arbetslivserfarenhet", "Testledare, Exempel AB|Kurs HT15 - VT16||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | - | Kurs HT15 - VT16] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under an undated one with two years in a detail", "Arbetslivserfarenhet", "Testledare, Exempel AB|Projekt 2019 och 2020||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | - | Projekt 2019 och 2020] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under an undated one with a period far below its header", "Arbetslivserfarenhet", "Testledare, Exempel AB|Arbetade med test|Arbetade med drift|Arbetade med stöd|Sommaren 2019||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | - | Arbetade med test / Arbetade med drift / Arbetade med stöd / Sommaren 2019] [Säljare | Provhuset | - | -]")]
     [InlineData("an undated education below a course with its year", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Uppsats om handel 2015||*Gymnasieexamen|*Provgymnasiet",
         "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Uppsats om handel | - | 2015 | -] [Gymnasieexamen | Provgymnasiet | - | -]")]
     [InlineData("a role as one item over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Personlig assistent|hos privat arbetsgivare",

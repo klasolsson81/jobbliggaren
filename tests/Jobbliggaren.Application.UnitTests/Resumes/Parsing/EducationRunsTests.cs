@@ -360,6 +360,8 @@ public class EducationRunsTests
     [Theory]
     [InlineData("Exempeluniversitetet", "• 2012 - 2015", "• Civilekonom", "• 2009 - 2012", "• Ekonom")]
     [InlineData("• Civilekonom, Exempelskolan, 2016", "• 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan (2015-2018)", "• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan (2015-2018)", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet (2012-2015)", "• 2009 - 2012")]
     [InlineData("• Civilekonom, Exempelskolan 2016", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet 2012", "• 2009 - 2012")]
     [InlineData("Civilekonom, Exempelskolan", "• Utbytesår, Exempelhögskolan", "• 2014 - 2015")]
     public void Segment_PeriodItemThatNeedNotBeTheEducationsAbove_IsKeptUnderTheHeading(params string[] lines)

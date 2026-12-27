@@ -243,3 +243,15 @@ Layout corpus, on `main` at `dd6145c6c` and with this change: the 44 existing ro
 *Open* and the 2026-11-29 amendment ask whether the personnummer guard can bridge a line end now that the header and period lines no longer stand between description lines. `security-auditor` ruled on 2026-12-25: it cannot. The guard's gap profile allows spaces and tabs only, no line break in any form was bridged when tried, and none of 30,000 generated CVs gave the guard a hit that the raw text did not have. The mechanism is the same for a job's description, so the question is closed for both.
 
 **Rejected:** attaching the lines above as a job does (D3); a run of list items as the description (D2); a second reflection test for the guard, because the existing one covers the new field.
+
+## Amendment 2026-12-27 (#2465) — a period that is a list item is the education's period
+
+> Additive: it changes D2 and D4 of the 2026-12-25 amendment in the two places named here. Every example is invented.
+
+**Cause.** In `Civilekonom, Exempelskolan` / `• 2012 - 2015` the period was kept under the user's heading and the education was saved without it. So was every education after the first in a list where each stands over its period.
+
+**D2.** A list item directly under an undated degree and its school, which holds a whole range and nothing else, is that education's period. It is not repeated in the description. What stands below it in the same run is kept under the heading, word for word: the next item can be the next education. Under a degree or a school alone the period can be another entry's, and is kept as before. A single year, a period with words after it ("2012 - 2015 (distans)") and a school year ("2012/13 - 2014/15") are kept as before: what else the line holds would be in no field.
+
+**D4.** An item over its period, on the next line with or without a mark, counts as a dated item, so `• Civilekonom, Exempelskolan` / `• 2012 - 2015` / `• Gymnasieexamen, Provgymnasiet` / `• 2009 - 2012` is two educations. An item with a year of its own does not: which of the two is its date is not known.
+
+**Evidence.** `EducationDetailWrapCorpusTests.PeriodBelowItsListedEducation_IsThatEducations` reads it from a rendered PDF with "•", "-" and no mark on the period. The layout corpus is unchanged.

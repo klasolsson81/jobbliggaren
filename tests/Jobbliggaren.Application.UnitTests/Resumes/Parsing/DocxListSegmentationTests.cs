@@ -157,6 +157,57 @@ public class DocxListSegmentationTests
         ]);
     }
 
+    // The period is there, in a form that does not date a line for the boundary rules.
+    [Theory]
+    [InlineData("Testledare, Exempel AB (2020-2023)")]
+    [InlineData("Testledare, Exempel AB (2020 - 2023)")]
+    [InlineData("Testledare, Exempel AB (2020 - nu)")]
+    [InlineData("Testledare, Exempel AB|(2020 - 2023)")]
+    [InlineData("Testledare|Exempel AB|(2020 - 2023)")]
+    [InlineData("Testledare, Exempel AB 2023")]
+    [InlineData("Testledare, Exempel AB (2023)")]
+    [InlineData("2023 Testledare, Exempel AB")]
+    [InlineData("2020 - 2023 Testledare, Exempel AB")]
+    [InlineData("Testledare, Exempel AB|Sommaren 2019")]
+    [InlineData("Testledare, Exempel AB|2020 till 2023")]
+    [InlineData("Testledare, Exempel AB|2020 - 2023, Göteborg")]
+    [InlineData("*Testledare, Exempel AB (2020 - 2023)")]
+    public void ExtractAndSegment_AListUnderAJobWithItsPeriodInAnotherForm_IsThatJobsText(string header)
+    {
+        var jobs = Jobs($"{header}||*Testade betalflöden|*Byggde testmiljö||Säljare, Prov AB|2015 - 2018");
+
+        jobs.Length.ShouldBe(2);
+        jobs[0].Description!.ShouldEndWith("Testade betalflöden\nByggde testmiljö");
+        jobs[1].ShouldBe(("Säljare", "Prov AB", "2015 - 2018", null));
+    }
+
+    [Fact]
+    public void ExtractAndSegment_AListUnderAnEducationWithItsPeriodInBrackets_IsKeptUnderTheUsersHeading()
+    {
+        var content = Read("Utbildning", "Civilekonom, Exempelskolan (2012-2015)||*Kurs i handel|*Kurs i juridik");
+
+        content.Education.ShouldHaveSingleItem().Period.ShouldBe("2012-2015");
+        content.Sections.ShouldHaveSingleItem().Entries.SelectMany(entry => entry.Lines).ShouldBe(["Kurs i handel", "Kurs i juridik"]);
+    }
+
+    // A label or a sentence, a detail of any form and the rest of an item that wrapped onto a line of its own.
+    [Theory]
+    [InlineData("*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden varje dag")]
+    [InlineData("*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden varje dag.")]
+    [InlineData("*Testade betalflöden|*Byggde testmiljö|Verktyg: Azure, Jira")]
+    [InlineData("*Testade betalflöden|*Byggde testmiljö|C#, .NET, Azure")]
+    [InlineData("*Testade betalflöden|åt stora kunder|*Byggde testmiljö")]
+    [InlineData("*Sålde skor|åt stora kunder")]
+    [InlineData("*Körde truck|*Byggde testmiljö|Allt i nära samarbete med kunden.")]
+    [InlineData("Arbetsuppgifter:|*Testade betalflöden|*Byggde testmiljö|Arbetade nära kunden varje dag")]
+    [InlineData("Arbetsuppgifter:|*Kassa|*Lager|Allt i nära samarbete med kunden.")]
+    public void ExtractAndSegment_AListWithALineThatIsNoItem_IsTheTextOfTheJobAbove(string text) =>
+        Jobs($"Testledare, Exempel AB|2020 - 2023||{text}||Säljare, Prov AB|2015 - 2018").ShouldBe(
+        [
+            ("Testledare", "Exempel AB", "2020 - 2023", text.Replace("*", "", StringComparison.Ordinal).Replace('|', '\n')),
+            ("Säljare", "Prov AB", "2015 - 2018", null),
+        ]);
+
     [Fact]
     public void ExtractAndSegment_AWordListUnderAnEducation_IsKeptUnderTheUsersHeading()
     {
@@ -231,9 +282,6 @@ public class DocxListSegmentationTests
     [InlineData("Civilekonom, Exempelskolan|- 2015")]
     [InlineData("Civilekonom, Exempelskolan|- 2012/13 - 2014/15")]
     [InlineData("Civilekonom, Exempelskolan|- 2012 - 2015 (distans)")]
-    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015")]
-    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015|• Gymnasieexamen|• 2009 - 2012")]
-    [InlineData("Civilekonom, Exempelskolan|• 2012 - 2015|Gymnasieexamen|Exempelgymnasiet|• 2009 - 2012")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap|• 2015 - 2018")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap 2015 - 2018")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap, 2015 - 2018")]
@@ -337,6 +385,34 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Butiksbiträde | Betahuset | - | Malmö / Sommaren 2019]")]
     [InlineData("an undated job as items over a sentence", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Säljare|*Provhuset|Jag sålde skor.",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset | - | Jag sålde skor.]")]
+    [InlineData("an undated job of two words as items over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Vikarierande säljare|*Provhuset|Jag sålde skor",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Vikarierande säljare | Provhuset | - | Jag sålde skor]")]
+    [InlineData("an undated employer of two words over its role and a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Röda Korset|*Ideell volontär|Jag sålde skor",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Röda Korset | Ideell volontär | - | Jag sålde skor]")]
+    [InlineData("an undated role as an item over its employer and its list", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Vikarierande säljare|Provhuset|*Sålde skor|*Skötte kassan",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Vikarierande säljare | Provhuset | - | Sålde skor / Skötte kassan]")]
+    [InlineData("an undated role with a colon over its employer and a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Säljare:|*Provhuset|Sålde skor",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare: | Provhuset | - | Sålde skor]")]
+    [InlineData("a role and its employer in small letters over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Personlig assistent|*egen firma|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Personlig assistent | egen firma | - | Jag trivdes]")]
+    [InlineData("a role over a task and a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Volontär i kaféet|*Sålde lotter|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Volontär i kaféet | Sålde lotter | - | Jag trivdes]")]
+    [InlineData("a role that ends as a verb does over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Kyrkoherde i vikariat|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Kyrkoherde i vikariat | Provhuset | - | Jag trivdes]")]
+    [InlineData("a role in English over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Trade marketing manager|*Provhuset|Jag trivdes",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Trade marketing manager | Provhuset | - | Jag trivdes]")]
+    [InlineData("an undated education below a course with its year", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Uppsats om handel 2015||*Gymnasieexamen|*Provgymnasiet",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Uppsats om handel | - | 2015 | -] [Gymnasieexamen | Provgymnasiet | - | -]")]
+    [InlineData("a role as one item over a line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Personlig assistent|hos privat arbetsgivare",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Personlig assistent | hos privat arbetsgivare | - | -]")]
+    [InlineData("an undated education as items over a line", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Tekniskt basår|*Provskolans vuxenutbildning|Läste ekonomi",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Tekniskt basår | Provskolans vuxenutbildning | - | Läste ekonomi]")]
+    [InlineData("an undated job under an undated one with a year in its text", "Arbetslivserfarenhet", "Testledare, Exempel AB|Kurs i Office 2016||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | - | Kurs i Office 2016] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under an undated one with a period in a sentence", "Arbetslivserfarenhet", "Testledare, Exempel AB|Ledde 2019 - 2020 ett team.||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | 2019 - 2020 | Ledde 2019 - 2020 ett team.] [Säljare | Provhuset | - | -]")]
+    [InlineData("an undated job under an undated one with a term on its fifth line", "Arbetslivserfarenhet", "Testledare|Exempel AB|Göteborg|Heltid|Projekt HT15 - VT16||*Säljare|*Provhuset",
+        "[Testledare | Exempel AB | - | Göteborg / Heltid / Projekt HT15 - VT16] [Säljare | Provhuset | - | -]")]
     [InlineData("a job with a colon after its header, over its list", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Säljare - Provhuset:|*Kassa|*Lager",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Provhuset: | - | Kassa / Lager]")]
     [InlineData("a role and its employer over a labelled town", "Arbetslivserfarenhet", "*Testare|*Provhuset|Ort: Göteborg, Sverige|2017 - 2020",
@@ -508,8 +584,6 @@ public class DocxListSegmentationTests
         "[Testledare | Exempelbutiken | 2021 - 2022 | Sommaren 2020 / Testade betalflöden / Byggde testmiljö / Testledning, Provkunden 2021 - 2022]")]
     [InlineData("a school and its period under a degree and its subject", "Utbildning", "Kandidatexamen, ekonomi|*Exempelskolan 2012 - 2015",
         "[Kandidatexamen | ekonomi | 2012 - 2015 | Exempelskolan 2012 - 2015]")]
-    [InlineData("tasks over a sentence, set apart", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Byggde testmiljö|*Skrev testfall|Allt i nära samarbete med kunden.",
-        "[Testledare | Exempel AB | 2020 - 2023 | -] [Byggde testmiljö | Skrev testfall | - | Allt i nära samarbete med kunden.]")]
     [InlineData("a dated course under an undated education", "Utbildning", "Civilekonom, Exempelskolan|*Kurs i juridik 2014 - 2015|*Kurs i handel",
         "[Civilekonom | Exempelskolan | 2014 - 2015 | Kurs i juridik 2014 - 2015 / Kurs i handel]")]
     [InlineData("a job on one line with its period and a colon, over its list", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Säljare, Provhuset 2015-2018:|*Kassa|*Lager",
@@ -600,6 +674,22 @@ public class DocxListSegmentationTests
         "[Testledare | Exempel AB | 2020 - 2023 | Testade betalflöden / Byggde testmiljö / Prov AB, Göteborg]")]
     [InlineData("one task under a label, above the next period", "Arbetslivserfarenhet", "2020 - 2023|Testledare, Exempel AB|Arbetsuppgifter:|*Testade betalflöden|2017 - 2020|Säljare, Provhuset",
         "[Testledare | Exempel AB | 2020 - 2023 | Arbetsuppgifter: / Testade betalflöden / Säljare, Provhuset]")]
+    [InlineData("tasks of one word over a line that is no item", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Kassa|*Lager|Arbetade nära kunden",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Kassa | Lager | - | Arbetade nära kunden]")]
+    [InlineData("a task over an undated role and its employer", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testade betalflöden|Säljare|Provhuset",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Testade betalflöden | Säljare | - | Provhuset]")]
+    [InlineData("a role over its tasks", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Säljare|*Testade betalflöden|*Byggde testmiljö",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Säljare | Testade betalflöden | - | Byggde testmiljö]")]
+    [InlineData("a task over a role and its employer on one line", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testade betalflöden|Säljare hos Prov AB",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Testade betalflöden | Säljare hos Prov AB | - | -]")]
+    [InlineData("an undated job under a sentence with a dash and a year, read as a job", "Arbetslivserfarenhet", "Har arbetat i handel - Mest i Malmö sedan 2019.|Testledare, Exempel AB||*Säljare|*Provhuset",
+        "[Har arbetat i handel | Mest i Malmö sedan 2019. | 2019 | Testledare, Exempel AB] [Säljare | Provhuset | - | -]")]
+    [InlineData("tasks over a line of tools", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Testade betalflöden|*Byggde testmiljö|Java, Azure",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Testade betalflöden | Byggde testmiljö | - | Java, Azure]")]
+    [InlineData("tasks that open with a noun over a line that is no item", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Ansvar för kassan|*Planering av inköp|Arbetade nära kunden",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Ansvar för kassan | Planering av inköp | - | Arbetade nära kunden]")]
+    [InlineData("courses over a line that is no item", "Utbildning", "Civilekonom, Exempelskolan|2012 - 2015||*Kurs i handel|*Kurs i juridik|Läste på distans",
+        "[Civilekonom | Exempelskolan | 2012 - 2015 | -] [Kurs i handel | Kurs i juridik | - | Läste på distans]")]
     [InlineData("a list under a sentence with a dash and a capital letter", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||Ansvar för drift - Azure och nätverk.|*Testade betalflöden|*Byggde testmiljö",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Ansvar för drift | Azure och nätverk. | - | Testade betalflöden / Byggde testmiljö]")]
     [InlineData("a header under its period with a period of its own and words in brackets", "Arbetslivserfarenhet", "2020 - 2023|Testledare, Exempel AB||*Testade betalflöden|*Byggde testmiljö|2017 - 2020|Säljare, Provhuset 2018 - 2019 (vikariat)",

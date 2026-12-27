@@ -305,6 +305,71 @@ public class EducationRunsTests
         content.Experience.ShouldHaveSingleItem();
     }
 
+    // #2465: the period as a list item or a line of its own. What stands below an item can be the next education's, so
+    // it is kept under the heading.
+    [Theory]
+    [InlineData("• Civilekonom, Exempelskolan", "• 2012 - 2015")]
+    [InlineData("- Civilekonom, Exempelskolan", "- 2012 - 2015")]
+    [InlineData("Civilekonom, Exempelskolan", "• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Gymnasieexamen")]
+    [InlineData("• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Gymnasieexamen", "• 2009 - 2012")]
+    [InlineData("Civilekonom, Exempelskolan", "• 2012 - 2015", "Gymnasieexamen", "Exempelgymnasiet", "• 2009 - 2012")]
+    public void Segment_PeriodAsAnItemUnderItsEducation_IsItsPeriodAndNothingElse(params string[] lines)
+    {
+        var content = Read(lines);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015"]);
+        Descriptions(content).ShouldBe([null]);
+        Kept(content).ShouldBe(lines.Length > 2 ? [string.Join("|", lines[2..])] : []);
+    }
+
+    [Fact]
+    public void Segment_ParagraphBelowAnEducationWithItsPeriodAsAnItem_IsItsDescription()
+    {
+        var content = Read(["Civilekonom, Exempelskolan", "• 2012 - 2015"], ["Inriktning mot handel."], Gymnasium);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015", GymnasiumRead]);
+        Descriptions(content).ShouldBe(["Inriktning mot handel.", null]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    [Fact]
+    public void Segment_ParagraphBelowTheItemAfterAnEducationsPeriod_IsKeptUnderTheHeading()
+    {
+        var content = Read(["• Civilekonom, Exempelskolan", "• 2012 - 2015", "• Gymnasieexamen"], ["Inriktning mot handel."]);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015"]);
+        Descriptions(content).ShouldBe([null]);
+        Kept(content).ShouldBe(["• Gymnasieexamen", "Inriktning mot handel."]);
+    }
+
+    [Theory]
+    [InlineData("• 2012 - 2015", "• 2009 - 2012")]
+    [InlineData("2012 - 2015", "2009 - 2012")]
+    [InlineData("- 2012 - 2015", "- 2009 - 2012")]
+    public void Segment_ListOfEducationsOverTheirPeriods_ReadsEach(string first, string second)
+    {
+        var content = Read(["• Civilekonom, Exempelskolan", first, "• Gymnasieexamen, Provgymnasiet", second]);
+
+        Fields(content).ShouldBe(["Civilekonom|Exempelskolan|2012 - 2015", "Gymnasieexamen|Provgymnasiet|2009 - 2012"]);
+        Descriptions(content).ShouldBe([null, null]);
+        content.Sections.ShouldBeEmpty();
+    }
+
+    // The period may be the next one's, or be one of several under a school.
+    [Theory]
+    [InlineData("Exempeluniversitetet", "• 2012 - 2015", "• Civilekonom", "• 2009 - 2012", "• Ekonom")]
+    [InlineData("• Civilekonom, Exempelskolan, 2016", "• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan 2016", "• 2012 - 2015", "• Gymnasieexamen, Provgymnasiet 2012", "• 2009 - 2012")]
+    [InlineData("Civilekonom, Exempelskolan", "• Utbytesår, Exempelhögskolan", "• 2014 - 2015")]
+    public void Segment_PeriodItemThatNeedNotBeTheEducationsAbove_IsKeptUnderTheHeading(params string[] lines)
+    {
+        var content = Read(lines);
+
+        content.Education.ShouldHaveSingleItem().Period.ShouldNotBe("2012 - 2015");
+        Kept(content).ShouldBe([string.Join("|", lines[1..])]);
+    }
+
     // ── What a saved CV holds ──────────────────────────────────────────────────────
 
     [Fact]

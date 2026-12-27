@@ -27,7 +27,7 @@ public partial class WordListMeasurementTests
         string[] everyPair =
         [
             "Jobs: 650500",
-            "better: 174854",
+            "better: 175346",
             "a right field lost under limit 1: 2930",
             "of them in a CV that is saved: 2570",
             "saved before, held back now: 2272",
@@ -46,7 +46,7 @@ public partial class WordListMeasurementTests
         string[] every23rd =
         [
             "Jobs: 28283",
-            "better: 7558",
+            "better: 7581",
             "a right field lost under limit 1: 118",
             "of them in a CV that is saved: 101",
             "saved before, held back now: 106",
@@ -94,6 +94,46 @@ public partial class WordListMeasurementTests
             "a false entry more under limit 3: 20",
             "a false entry more under limit 4: 52",
             "a false entry more under limit 5: 32",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsBelowPeriodsInOtherForms_ReadAsCounted() =>
+        Measure(PeriodsInOtherForms()).ShouldBe(
+        [
+            "Jobs: 1560",
+            "better: 785",
+            "a right field lost under limit 1: 180",
+            "of them in a CV that is saved: 180",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 1200",
+            "better: 300",
+            "a right field lost under limit 1: 100",
+            "of them in a CV that is saved: 100",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+        ]);
+
+    [Fact]
+    public void Segment_ListsWithLinesThatAreNoItems_ReadAsCounted() =>
+        Measure(ListsWithOtherLines()).ShouldBe(
+        [
+            "Jobs: 1344",
+            "better: 90",
+            "saved before, held back now: 0",
+            "saved before with an entry that was right, held back now: 0",
+            "held back before, saved now: 0",
+            "a word in no field: 0",
+            "Educations: 432",
+            "better: 0",
             "saved before, held back now: 0",
             "saved before with an entry that was right, held back now: 0",
             "held back before, saved now: 0",

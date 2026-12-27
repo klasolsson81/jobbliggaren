@@ -30,6 +30,18 @@ internal static class EducationRuns
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(below);
 
+        // The lines below a period that is a list item may be the next education's, so they are detached.
+        if (PeriodItem(lines, vocabulary) is { } item)
+        {
+            var period = lines[item] with { Text = CvLineShapes.WithoutLeadMarker(lines[item].Text) };
+            var rest = lines.Skip(item + 1).ToList();
+            var described = rest.Count > 0 ? 0 : below.TakeWhile(DescribesTheEducationAbove).Count();
+            return new Reading(
+                [.. lines.Take(item), period],
+                [.. below.Take(described)],
+                rest.Count > 0 ? [rest, .. below] : [.. below.Skip(described)]);
+        }
+
         var own = OwnLineCount(lines, vocabulary);
         if (own < lines.Count)
             return new Reading([.. lines.Take(own)], [], [[.. lines.Skip(own)], .. below]);
@@ -39,9 +51,9 @@ internal static class EducationRuns
     }
 
     /// <summary>
-    /// The educations of a run written as a list, one dated item each ("• Degree, School, 2015 – 2018"),
-    /// or null when the run is not such a list. <see cref="EntryBoundaries.Split"/> takes no list item as
-    /// a header, because under a job an item is a detail. The run is refused when anything but a plain
+    /// The educations of a run written as a list, one dated item each ("• Degree, School, 2015 – 2018") or one
+    /// item over its period, or null when the run is not such a list. <see cref="EntryBoundaries.Split"/> takes no
+    /// list item as a header, because under a job an item is a detail. The run is refused when anything but a plain
     /// sentence stands above the first item: an undated degree there may own the items below it.
     /// </summary>
     internal static EntryBoundaries.RunSplit? SplitListed(IReadOnlyList<CvLine> run, string? excludedName)
@@ -51,7 +63,7 @@ internal static class EducationRuns
         var starts = new List<int>();
         for (var i = 0; i < run.Count; i++)
         {
-            if (IsListedHeader(run[i], excludedName) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
+            if (IsListedHeader(run, i, excludedName) && (starts.Count == 0 || run[i].Text[0] == run[starts[0]].Text[0]))
                 starts.Add(i);
         }
 
@@ -188,10 +200,42 @@ internal static class EducationRuns
     private static bool CouldBeHeaderLine(CvLine line) =>
         !line.InLabelScope && !EntryBoundaries.IsProseLine(line.Text);
 
-    private static bool IsListedHeader(CvLine line, string? excludedName) =>
-        !line.InLabelScope
-        && CvLineShapes.IsMarkerLed(line.Text)
-        && EntryBoundaries.IsDatedHeader(line with { Text = CvLineShapes.WithoutLeadMarker(line.Text) }, excludedName);
+    private static bool IsListedHeader(IReadOnlyList<CvLine> run, int i, string? excludedName)
+    {
+        var line = run[i];
+        if (line.InLabelScope || !CvLineShapes.IsMarkerLed(line.Text))
+            return false;
+
+        var header = CvLineShapes.WithoutLeadMarker(line.Text);
+        var period = i + 1 < run.Count && !CarriesDate(header) && IsWholePeriod(run[i + 1])
+            ? " " + CvLineShapes.WithoutLeadMarker(run[i + 1].Text)
+            : "";
+        return EntryBoundaries.IsDatedHeader(line with { Text = header + period }, excludedName);
+    }
+
+    // The education's period as a list item directly under its degree and school. Under one of the two alone it can be
+    // the next education's, and what else the line holds would be in no field.
+    private static int? PeriodItem(IReadOnlyList<CvLine> lines, EntryVocabulary vocabulary)
+    {
+        string[] texts = [.. lines.Select(line => line.Text)];
+        if (texts.Length < 2)
+            return null;
+
+        var header = HeaderEnd(texts, vocabulary);
+        return header + 1 < texts.Length
+            && CvLineShapes.IsMarkerLed(texts[header + 1])
+            && IsWholePeriod(lines[header + 1])
+            && !texts.Take(header + 1).Any(CarriesDate)
+            && ReadsAsEducation(lines[header])
+                ? header + 1
+                : null;
+    }
+
+    private static bool IsWholePeriod(CvLine line)
+    {
+        var text = CvLineShapes.WithoutLeadMarker(line.Text).Trim();
+        return DatePatterns.DateRange().Match(text) is { Success: true } period && period.Length == text.Length;
+    }
 
     private static bool IsPlainSentence(CvLine line) =>
         !line.InLabelScope

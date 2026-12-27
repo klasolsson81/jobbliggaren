@@ -272,6 +272,58 @@ internal static class WordListLayouts
         let entry = Write("R, E|P", 0, education, known, 1, "", false)
         select new Layout(education, above.Body + (entriesApart ? "||" : "|") + entry.Body, [above.Entry, entry.Entry]);
 
+    /// <summary>A list below an entry whose period is written in a form that dates no line.</summary>
+    internal static IEnumerable<Layout> PeriodsInOtherForms() =>
+        from education in Each(false, true)
+        from known in Each(true, false)
+        from form in Each("R, E (#)", "R - E (#)", "R|E|(#)", "R, E|(#)", "# R, E", "#: R, E", "R, E|#, T", "R, E|#, heltid", "R, E 2023", "R, E (2023)", "R, E|Sommaren 2019", "R, E|2020 till 2023")
+        from period in form.Contains('#', StringComparison.Ordinal) ? Each("2020 - 2023", "2020-2023") : Each("")
+        from text in education ? Courses : Duties
+        where text.StartsWith('*')
+        from second in Each("R, E|P", "R|E|P", "R|E")
+        from items in second == "R|E" ? Each(3) : Each(0)
+        let above = Write(form.Replace("Sommaren", "?", StringComparison.Ordinal).Replace("#", "?", StringComparison.Ordinal), 0, education, known, 0, text, true, limit: 0)
+        let below = Write(second, items, education, known, 1, "", false)
+        let written = form.Contains("Sommaren", StringComparison.Ordinal) ? "Sommaren" : period
+        select new Layout(
+            education, above.Body.Replace("?", written, StringComparison.Ordinal) + "||" + below.Body,
+            [
+                above.Entry with
+                {
+                    Period = form.Contains('#', StringComparison.Ordinal) ? period : form.Contains("2023", StringComparison.Ordinal) && !form.Contains("till", StringComparison.Ordinal) ? "2023" : null,
+                    Lines = [.. above.Entry.Lines.Select(line => line.Replace("?", written, StringComparison.Ordinal))],
+                },
+                below.Entry,
+            ]);
+
+    /// <summary>A list below an entry with a line that is no item among or below its items: the entry's text, or an
+    /// undated entry over its own.</summary>
+    internal static IEnumerable<Layout> ListsWithOtherLines() =>
+        from education in Each(false, true)
+        from known in Each(true, false)
+        from first in Each("R, E|P", "R, E P", "P|R, E")
+        from own in (education ? TextsWithALine.Select(text => text.Replace("Testade betalflöden", "Kurs i handel", StringComparison.Ordinal).Replace("Byggde testmiljö", "Kurs i juridik", StringComparison.Ordinal)) : TextsWithALine)
+            .Select(text => (Text: text, Below: ((string Body, Entry Entry)?)null))
+            .Concat(UndatedOverALine(education).Select(entry => (Text: "", Below: ((string Body, Entry Entry)?)entry)))
+        let above = Write(first, 0, education, known, 0, own.Text, true)
+        let last = Write(first, 0, education, known, 1, "", false)
+        select own.Below is { } undated
+            ? new Layout(education, above.Body + "||" + undated.Body, [above.Entry, undated.Entry])
+            : new Layout(education, above.Body + "||" + last.Body, [above.Entry, last.Entry]);
+
+    private static readonly string[] TextsWithALine =
+        [.. from items in Each("*Testade betalflöden|*Byggde testmiljö#", "*Testade betalflöden#|*Byggde testmiljö", "*Kassa|*Lager#", "Arbetsuppgifter:|*Testade betalflöden|*Byggde testmiljö#")
+            from line in Each("Arbetade nära kunden varje dag", "Arbetade nära kunden varje dag.", "Verktyg: Azure, Jira", "C#, .NET, Azure", "Java, Azure", "åt stora kunder")
+            select items.Replace("#", "|" + line, StringComparison.Ordinal)];
+
+    private static IEnumerable<(string Body, Entry Entry)> UndatedOverALine(bool education) =>
+        from role in education ? Each("Gymnasieexamen", "Tekniskt basår", "Kurs i handel") : Each("Säljare", "Vikarierande säljare", "Personlig assistent", "Volontär i kaféet", "Ansvarig för kassan")
+        from employer in education ? Each("Provgymnasiet", "Provskolans vuxenutbildning") : Each("Provhuset", "Röda Korset", "Exempels bageri", "Privat arbetsgivare", "egen firma")
+        from employerFirst in Each(false, true)
+        from line in Each("Jag trivdes.", "Jag trivdes", "Heltid", "heltid")
+        let header = employerFirst ? Each(employer, role) : Each(role, employer)
+        select ($"*{header[0]}|*{header[1]}|{line}", new Entry(header[0], header[1], null, [line], [.. header, line], 1));
+
     private static string Text(bool education) =>
         education ? "*Kurs i handel|*Kurs i juridik" : "*Testade betalflöden|*Byggde testmiljö";
 

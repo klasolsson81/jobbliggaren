@@ -37,6 +37,22 @@ public sealed class EducationDetailWrapCorpusTests
         }
     }
 
+    // #2465: the period as a list item of its own, or as a plain line, below each education.
+    [Theory]
+    [InlineData("• ")]
+    [InlineData("- ")]
+    [InlineData("")]
+    public void PeriodBelowItsListedEducation_IsThatEducations(string periodMark)
+    {
+        var educations = CvModel.Swedish.Educations;
+
+        var content = Read(QuestPdfCvRenderer.BulletedEducationsOverTheirPeriods(CvModel.Swedish, periodMark));
+
+        content.Education.Select(e => (e.Degree, e.Institution, e.Period, e.Description))
+            .ShouldBe(educations.Select(e => ((string?)e.Degree, (string?)e.Marker, (string?)e.Period, (string?)null)));
+        content.Sections.ShouldNotContain(s => s.Heading == CvModel.Swedish.Headings.Education);
+    }
+
     // A known limit (ADR 0194, amendment of 2026-12-25), and the one shape where text can stand under the
     // wrong degree: the second item wraps after its separator, before a capital, back to the left edge, so
     // the page gives no evidence that the line goes on. Its text is kept, none of it is lost.

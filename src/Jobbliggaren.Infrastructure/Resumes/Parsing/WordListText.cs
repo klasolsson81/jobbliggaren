@@ -34,7 +34,7 @@ internal static partial class WordListText
         {
             if (entryTakesText && IsText(run, kind, vocabulary))
             {
-                result.Add([.. run.Select(line => line.IsListItem ? AsText(line) : line)]);
+                result.Add([.. run.Select(AsText)]);
                 continue;
             }
 
@@ -63,17 +63,39 @@ internal static partial class WordListText
         return result;
     }
 
-    // Items, alone or, in a job, under a label or a sentence. A run in a label's scope is prose already and needs no
-    // answer here. Items over a sentence can be a role and its employer, and items under one in an education a school:
-    // "Gymnasium:" over "Provgymnasiet".
+    // Items, alone or, in a job, with lines that are no items: a label or a sentence above them, any detail below the
+    // first of them. A run in a label's scope is prose already and needs no answer here. In an education the other line
+    // can be a degree or its school: "Gymnasium:" over "Provgymnasiet".
     private static bool IsText(List<CvLine> run, ParsedSectionKind kind, EntryVocabulary vocabulary) =>
-        run.All(line => !EntryBoundaries.IsDated(line.Text)
-            && (line.IsListItem || (EntryBoundaries.IsProseLine(line.Text) && !CanHeadAnEntry(line, vocabulary))))
-        && (!run[0].IsListItem || run.All(line => line.IsListItem))
+        run.TrueForAll(line => !EntryBoundaries.IsDated(line.Text))
         && run.FindAll(line => line.IsListItem) is { Count: > 0 } items
         && !OpensAnEntry(items, vocabulary)
-        && (run[0].IsListItem
-            || (kind != ParsedSectionKind.Education && !NamesAnOrganisation(items[0], vocabulary)));
+        && (items.Count == run.Count
+            || (kind != ParsedSectionKind.Education
+                && run.TakeWhile(line => !line.IsListItem).All(line => EntryBoundaries.IsProseLine(line.Text))
+                && run.TrueForAll(line => line.IsListItem || !CanHeadAnEntry(line, vocabulary))
+                && (IsAListUnderSentences(run, items[0], vocabulary)
+                    || (PastTense().IsMatch(items[0].Text) && !HoldsARoleOverItsEmployer(run)))));
+
+    // "Säljare" over "Provhuset", which no vocabulary has to know.
+    private static bool HoldsARoleOverItsEmployer(List<CvLine> run) =>
+        run.Zip(run.Skip(1)).Any(pair => IsOneField(pair.First) && IsOneField(pair.Second));
+
+    private static bool IsOneField(CvLine line) => !line.IsListItem && !EntryBoundaries.IsProseLine(line.Text);
+
+    // An undated role and its employer can stand over any line. They are no list under a label or a sentence, and no role
+    // or employer opens as a task does: "Testade betalflöden".
+    private static bool IsAListUnderSentences(List<CvLine> run, CvLine firstItem, EntryVocabulary vocabulary) =>
+        !run[0].IsListItem
+        && !NamesAnOrganisation(firstItem, vocabulary)
+        && run.TrueForAll(line => line.IsListItem || EntryBoundaries.IsProseLine(line.Text));
+
+    // "Testade", "Byggde", "Sålde", "Körde", "Köpte" or "Skötte" before a word in small letters, and not "Kronofogde i",
+    // "Kyrkoherde i" or "Trade marketing manager".
+    [GeneratedRegex(
+        @"^(?:\p{L}{3,}ade|\p{L}+(?:[djlv]de|(?<!fo)gde|(?<!he)rde|[kp]te|ötte)) \p{Ll}",
+        RegexOptions.CultureInvariant)]
+    private static partial Regex PastTense();
 
     // A header that reads as a sentence by its last mark: "Säljare - Provhuset:", "Säljare, Provhuset 2015 - 2018:" and
     // the role "Vik. adj.".
@@ -251,8 +273,21 @@ internal static partial class WordListText
 
     // Under an undated entry a list can be the next undated entry, so only a dated one is known to take it.
     private static bool TakesText(List<CvLine> run) =>
-        run.Exists(line => EntryBoundaries.IsDated(line.Text))
-        && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text));
+        (run.Exists(line => EntryBoundaries.IsDated(line.Text)) && !run.TrueForAll(line => DatePatterns.IsDateOnlyLine(line.Text)))
+        || (HoldsAPeriodInItsHeader(run) && run.Exists(line => NamesMoreThanAPeriod(line.Text)));
+
+    // "Testledare, Exempel AB (2020 - 2023)", "2020 - 2023 Testledare, Exempel AB", "Sommaren 2019" under its header. A
+    // year alone counts only on a first line of two fields: "Kurs i Office 2016" is no period.
+    private static bool HoldsAPeriodInItsHeader(List<CvLine> run) =>
+        run.Take(EntryFields).Any(line => !EntryBoundaries.IsProseLine(line.Text) && HoldsAPeriod(line.Text))
+        || (SplitsIntoFields(run[0]) && !EntryBoundaries.IsProseLine(run[0].Text) && DatePatterns.Year().IsMatch(run[0].Text));
+
+    // "Sommaren 2019" alone can stand over the entry it dates.
+    private static bool NamesMoreThanAPeriod(string text)
+    {
+        var rest = TermOrShortPeriod().Replace(DatePatterns.DateRange().Replace(text, string.Empty), string.Empty);
+        return DatePatterns.Year().Replace(rest, string.Empty).Any(char.IsUpper);
+    }
 
     // "Testare, Prov AB", or "Testare" over "Prov AB" in either order, or the degree "Fil. kand.", or a period in any item:
     // "2015 - 2018, Malmö", "(2015 - 2018)", "Sommaren 2019" and "HT09 - VT12". A year alone shows one only in an item that

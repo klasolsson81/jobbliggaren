@@ -95,7 +95,7 @@ internal static class PhoneNumberLayouts
     [
         // The contact lines stand between the title and the address, with and without a known heading below.
         (title, part) => $"Testa Testsson\n{title}\n{part}\ntesta@example.org\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
-        (title, part) => $"Testa Testsson\n{title}\n{part}\ntesta@example.org\nKarriär\n{Job}\nReferens\n{Referee}",
+        (title, part) => $"Testa Testsson\n{title}\n{part}\ntesta@example.org\nKarriär\n{JobInYears}\nReferens\n{Referee}",
         (title, part) => $"Testa Testsson\n{title}\ntesta@example.org\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",
         // An address that does not say whose it is, below an employer's number.
         (title, part) => $"Testa Testsson\n{title}\n{RefereesNumber}\n412 58 Göteborg\nhej@example.org\n{part}\n\nErfarenhet\n{Job}",
@@ -112,6 +112,60 @@ internal static class PhoneNumberLayouts
         from cv in CvsWithATitle
         from title in TitlesWithACompany
         select new Layout(cv(title, one.Text + separator + other.Text), Numbers(one, other));
+
+    // Titles with another person, another role or a word for a contact beside the company. None is the user's own title.
+    internal static readonly string[] TitlesWithAnother =
+    [
+        "Säljare, kontakt Anna Andersson, Exempel AB", "Säljare | Kontakt Anna Andersson Exempel AB",
+        "SÄLJARE | KONTAKT ANNA ANDERSSON EXEMPEL AB", "Säljare, Kontaktperson Anna Andersson Exempel AB",
+        "Säljare, Tel Anna Andersson Exempel AB", "Säljare \u2013 Konsultchef Exempel Bemanning AB",
+        "Säljare, Exempel AB (Anna Andersson)", "Säljare hos Anna Andersson, Exempel AB", "Säljare Anna Andersson på Exempel AB",
+        "Säljare nu Anna Andersson på Exempel AB", "Undersköterska, Region Skåne växel", "Säljare, Region Skåne Anna Andersson",
+        "Säljare, Region Skåne ring Anna", "Säljare, Region Kalmar län Anna", "Säljare, Exempel ring Anna AB",
+    ];
+
+    // The other's number, and then each of the user's, below such a title, with a referee's further down.
+    internal static IEnumerable<Layout> BelowATitleWithAnother() =>
+        from title in TitlesWithAnother
+        from item in Items
+        where item.Number is not null
+        from job in Jobs
+        select new Layout($"Testa Testsson\n{title}\n{RefereesNumber}\n{item.Text}\ntesta@example.org\n\nErfarenhet\n{job}\n\nReferenser\n{Referee}", Numbers(item));
+
+    /// <summary>How many of the layouts give the user's own number, another's, none and anything else.</summary>
+    internal static List<string> Counts(IEnumerable<Layout> layouts, Func<string, string?> phoneOf) =>
+        [.. layouts.AsParallel().Select(cv => phoneOf(cv.Text) switch
+            {
+                null => "none",
+                RefereesNumber => "another's",
+                { } phone when cv.OwnNumbers.Contains(phone) => "the user's own",
+                _ => "no number of the CV",
+            }).GroupBy(kind => kind).OrderBy(kind => kind.Key, StringComparer.Ordinal).Select(kind => $"{kind.Count()} × {kind.Key}")];
+
+    private static readonly string[] Jobs = [Job, JobInYears];
+
+    // What can stand in front of the address on its line and begins with a digit, or is one of the other items.
+    private static readonly string[] ItemsBesideTheAddress =
+    [
+        "412 58 Göteborg", "412 58 Göteborg, Sverige", "412 58 Göteborg | Körkort B", "0150 Oslo", "1010 Wien", "00-001 Warszawa",
+        "3D-grafiker", "2 barn", "38 år", "5 års erfarenhet", "1:a linjens support", "12 B Exempelgatan", "1985", "850312", "0000", "22", "5",
+        "Göteborg", "Undersköterska",
+    ];
+
+    private static readonly string[] NumbersAboveTheAddress =
+    [
+        "070-000 00 00", "+46 70 000 00 00", "08-000 000", "08-000 00 00", "031-000 00 00", "+46 8 000 00 00", "+47 000 00 000",
+        "0045 20 00 00 00", "+48 000 000 000", "+358 40 000 0000",
+    ];
+
+    // Each number right above each item, on the address's line and on a line of its own, with and without digits above it.
+    internal static IEnumerable<Layout> AboveWhatStandsBesideTheAddress() =>
+        from number in NumbersAboveTheAddress
+        from item in ItemsBesideTheAddress
+        from separator in (string[])[" | ", "\n"]
+        from above in (string[])["", "linkedin.com/in/testa-01234567\n", "Säljare på Exempel AB\n"]
+        from job in Jobs
+        select new Layout($"Testa Testsson\n{above}{number}\n{item}{separator}testa@example.se\n\nErfarenhet\n{job}\n\nReferenser\n{Referee}", [number]);
 
     private static readonly Func<string, string>[] Cvs =
     [

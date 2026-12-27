@@ -14,7 +14,8 @@ export interface UploadedFile {
 /**
  * Said beside a CV uploaded in the match guide or in the settings, which never open the review (#2556): the file is
  * not stored, because the reader could not read all of it. Renders nothing for a file that was read whole.
- * The host puts it in a live region that is there before the upload.
+ * The host puts it in a live region. That region is there before the upload, but for the first CV on the Start step:
+ * there it comes with the plate, whose title takes focus.
  */
 export function UploadedFileNotice({
   file,

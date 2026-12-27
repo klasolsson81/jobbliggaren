@@ -321,6 +321,46 @@ describe("MatchSetupRailModal — a file that was not stored (#2556)", () => {
     expect(region).toHaveTextContent(NOT_SAVED);
   });
 
+  it("brings the notice into view and leaves the focus where it is", async () => {
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", { configurable: true, value: scrollIntoView });
+    try {
+      const user = userEvent.setup();
+      renderModal();
+      const finishUpload = pendingUpload.current!;
+      await goTo(user, "Orter");
+      const focused = document.activeElement;
+
+      await act(async () => finishUpload({ kind: "promoted", resumeId: "r-3", parsedResumeId: "p-3", ...READ_WHOLE }));
+      expect(scrollIntoView).not.toHaveBeenCalled();
+
+      await act(async () => finishUpload({ kind: "promoted", resumeId: "r-4", parsedResumeId: "p-4", ...PAGE_2_UNREAD }));
+      expect(scrollIntoView).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      expect(scrollIntoView.mock.contexts[0]).toHaveTextContent(NOT_SAVED);
+      expect(document.activeElement).toBe(focused);
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
+    }
+  });
+
+  it("says it on the last page, when the choices were saved before the upload ended", async () => {
+    updateMock.mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    renderModal();
+    const finishUpload = pendingUpload.current!;
+    await goTo(user, "Granska");
+    await user.click(screen.getByRole("button", { name: "Spara dina val" }));
+    const title = await screen.findByRole("heading", { name: "Dina val är sparade" });
+    const region = within(title.parentElement!).getByRole("status");
+    expect(region).toBeEmptyDOMElement();
+
+    await act(async () =>
+      finishUpload({ kind: "promoted", resumeId: "r-3", parsedResumeId: "p-3", ...PAGE_2_UNREAD }, "anna-cv.pdf"),
+    );
+
+    expect(region).toHaveTextContent(NOT_SAVED);
+  });
+
   it("says so for a scan, where no page is named", async () => {
     renderModal();
 

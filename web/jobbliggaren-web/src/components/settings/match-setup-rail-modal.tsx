@@ -370,6 +370,7 @@ export function MatchSetupRailModal({
   // The upload form shown under the plate, for a user who wants another CV than the one found.
   const [replacingCv, setReplacingCv] = useState(false);
   const cvPlateRef = useRef<HTMLParagraphElement | null>(null);
+  const uploadNoticeRef = useRef<HTMLDivElement | null>(null);
   const replaceCvRef = useRef<HTMLDivElement | null>(null);
   const focusAfterCommit = useFocusAfterCommit();
 
@@ -606,6 +607,13 @@ export function MatchSetupRailModal({
 
   const fileNotStored = cv !== null && !cv.file.canStoreOriginal;
 
+  // In place on every step but Start before an upload ends. Start says it on the CV's own plate.
+  const uploadNotice = (className: string) => (
+    <div role="status" ref={uploadNoticeRef}>
+      {cv?.uploadedOn === step && <UploadedFileNotice file={cv.file} className={className} />}
+    </div>
+  );
+
   function openReplaceCv() {
     setReplacingCv(true);
     focusAfterCommit(() => replaceCvRef.current?.querySelector("input"));
@@ -635,8 +643,12 @@ export function MatchSetupRailModal({
       uploadedOn: stepRef.current,
     });
     setReplacingCv(false);
-    // The form that held focus is gone. On the other steps there is no plate, and focus stays.
-    focusAfterCommit(() => cvPlateRef.current);
+    // The form that held focus is gone. On the other steps there is no plate, and focus stays: the notice may stand
+    // above what the user sees, so it is brought into view.
+    focusAfterCommit(() => {
+      if (!outcome.canStoreOriginal) uploadNoticeRef.current?.scrollIntoView?.({ block: "nearest" });
+      return cvPlateRef.current;
+    });
     void readUploadedProposals(outcome.parsedResumeId);
   }
 
@@ -980,6 +992,7 @@ export function MatchSetupRailModal({
                   <DialogDescription className="jp-wizard__done-body">
                     {t("done.body")} {changeElsewhere}
                   </DialogDescription>
+                  {uploadNotice("jp-wizard__done-body mt-4")}
                 </div>
               </div>
               <div className="jp-wizard__foot">
@@ -1029,17 +1042,7 @@ export function MatchSetupRailModal({
 
               <div key={step} className="jp-wizard__body">
                 <section role="group" aria-label={currentTitle(step)}>
-                  {/* In place before an upload ends. The Start step says it on the CV's own plate. */}
-                  {step !== STEP_START && (
-                    <div role="status">
-                      {cv?.uploadedOn === step && (
-                        <UploadedFileNotice
-                          file={cv.file}
-                          className="mb-4 max-w-[68ch] text-body-sm text-text-primary"
-                        />
-                      )}
-                    </div>
-                  )}
+                  {step !== STEP_START && uploadNotice("mb-4 max-w-[68ch] text-body-sm text-text-primary")}
                   {step === STEP_START && (
                     <div className="jp-wizard__start">
                       <div className="jp-wizard__pitch">

@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using UglyToad.PdfPig.Content;
 using UglyToad.PdfPig.Core;
 using UglyToad.PdfPig.Graphics.Operations;
+using UglyToad.PdfPig.Graphics.Operations.InlineImages;
 using UglyToad.PdfPig.Tokenization.Scanner;
 using UglyToad.PdfPig.Tokens;
 
@@ -49,7 +50,8 @@ internal static class PdfUnreadPages
     /// <summary>What one page holds. <paramref name="Pictures"/> is null when they could not be measured.</summary>
     internal sealed record PageParts(int Number, int Characters, IReadOnlyList<PagePicture>? Pictures, int Drawings)
     {
-        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known.</summary>
+        /// <summary>The objects the page draws by reference, its pictures among them. Null when one is not known, and
+        /// when the page also holds a picture that is written in its content.</summary>
         public IReadOnlySet<IndirectReference>? Placed { get; init; }
     }
 
@@ -177,7 +179,8 @@ internal static class PdfUnreadPages
     private static HashSet<IndirectReference>? PlacedOn(Page page, IPdfTokenScanner objects)
     {
         if (!TryGet(page.Dictionary, NameToken.Resources, out var resources)
-            || !TryGet(resources, NameToken.Xobject, out var named))
+            || !TryGet(resources, NameToken.Xobject, out var named)
+            || page.Operations.OfType<EndInlineImage>().Any())
             return null;
 
         var placed = new HashSet<IndirectReference>();

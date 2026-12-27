@@ -76,16 +76,20 @@ public class PdfUnreadPagesTests
         UnreadInFile(pictures, stamp: null, pages);
 
     private static IReadOnlyList<int> UnreadInFile(
-        string[] pictures, int? stamp, params (int Characters, string Shown)[] pages)
+        string[] pictures, int? stamp, params (int Characters, string Shown)[] pages) =>
+        Unread(File(pictures, stamp, pages), pages.Sum(page => page.Characters));
+
+    private static IReadOnlyList<int> Unread(string file, int characters)
     {
-        var read = PdfPigOpenXmlCvTextExtractor.Extract(File(pictures, stamp, pages), CvFileKind.Pdf, CancellationToken.None);
+        var read = PdfPigOpenXmlCvTextExtractor.Extract(
+            Encoding.Latin1.GetBytes(file), CvFileKind.Pdf, CancellationToken.None);
         read.Status.ShouldBe(CvExtractionStatus.Extracted);
-        read.RawText.Count(character => !char.IsWhiteSpace(character)).ShouldBe(pages.Sum(page => page.Characters));
+        read.RawText.Count(character => !char.IsWhiteSpace(character)).ShouldBe(characters);
         return read.Unread.Pages;
     }
 
     // The picture numbered by the stamp lies over the last page as a note does.
-    private static byte[] File(string[] pictures, int? stamp, (int Characters, string Shown)[] pages)
+    private static string File(string[] pictures, int? stamp, (int Characters, string Shown)[] pages)
     {
         var first = 4 + pages.Length * 2;
         var names = string.Concat(pictures.Select((_, index) => $"/P{index} {first + index} 0 R"));
@@ -112,9 +116,9 @@ public class PdfUnreadPagesTests
         if (stamp is not null)
             objects.Add("<</Type/XObject/Subtype/Form/BBox[0 0 595 842]/Length 35"
                 + $"/Resources<</XObject<<{names}>>>>>>\nstream\n{$"q 595 0 0 842 0 0 cm /P{stamp} Do Q",-35}\nendstream");
-        return Encoding.Latin1.GetBytes("%PDF-1.7\n"
+        return "%PDF-1.7\n"
             + string.Concat(objects.Select((body, index) => $"{index + 1} 0 obj\n{body}\nendobj\n"))
-            + $"trailer\n<</Size {objects.Count + 1}/Root 1 0 R>>\n%%EOF\n");
+            + $"trailer\n<</Size {objects.Count + 1}/Root 1 0 R>>\n%%EOF\n";
     }
 
     private static string Draw(int picture, int left, int bottom, int width, int height) =>
@@ -320,6 +324,59 @@ public class PdfUnreadPagesTests
 
         UnreadInFile([BrokenPicture, OnePixel], stamp: null, (300, logo), (60, logo)).ShouldBeEmpty();
         UnreadInFile([BrokenPicture, OnePixel], stamp: 1, (300, logo), (60, logo)).ShouldBe([2]);
+    }
+
+    // Real files write the resources in their own object, and some leave them to the page tree, where they are not
+    // looked up. The picture cannot be measured and stands on both pages.
+    [Theory]
+    [InlineData("on the page", false)]
+    [InlineData("in an object", false)]
+    [InlineData("pictures in an object", false)]
+    [InlineData("on the page tree", true)]
+    public void ABrokenLogo_IsExcused_WhereTheResourcesOfThePageAreFound(string place, bool unread)
+    {
+        const string pictures = "<</P0 8 0 R>>";
+        const string resources = "/Resources<</Font<</F1 3 0 R>>/XObject" + pictures + ">>";
+        var logo = Draw(0, 500, 60, 50, 50);
+        var file = File([BrokenPicture], stamp: null, [(300, logo), (60, logo)]);
+        file.Split(resources).Length.ShouldBe(3, "both pages have their own resources");
+
+        Unread(place switch
+        {
+            "in an object" => file.Replace(resources, "/Resources 9 0 R").Replace(
+                "trailer", "9 0 obj\n" + resources["/Resources".Length..] + "\nendobj\ntrailer"),
+            "pictures in an object" => file.Replace("/XObject" + pictures, "/XObject 9 0 R").Replace(
+                "trailer", "9 0 obj\n" + pictures + "\nendobj\ntrailer"),
+            "on the page tree" => file.Replace(resources, "").Replace("/Type/Pages", "/Type/Pages" + resources),
+            _ => file,
+        }, 360).ShouldBe(unread ? [2] : []);
+    }
+
+    // The logo stands on page 1 too. A picture in the page's own content has no reference to compare.
+    [Fact]
+    public void APictureInThePagesContent_BesideALogoThatCannotBeMeasured_IsUnread()
+    {
+        const string inline = "q 595 0 0 842 0 0 cm BI /W 1 /H 1 /BPC 8 /CS /G ID 0 EI Q\n";
+        var logo = Draw(0, 500, 60, 50, 50);
+
+        UnreadInFile([BrokenPicture], (300, logo), (60, logo + inline)).ShouldBe([2]);
+    }
+
+    // Three pictures of 9 MB in a file of 9 MB: each begins inside the one before and ends where that one ends. Past
+    // 20 MB no more are compared, so the third is not known from page 1.
+    [Theory]
+    [InlineData(3_000_000, false)]
+    [InlineData(9_000_000, true)]
+    public void PicturesOfMoreThan20Megabytes_AreNotAllCompared(int bytes, bool unread)
+    {
+        var background = Draw(0, 0, 0, 595, 842) + Draw(1, 0, 0, 595, 841) + Draw(2, 0, 0, 595, 840);
+        var file = File([OnePixel, OnePixel, OnePixel], stamp: null, [(300, background), (60, background)]);
+        var data = new string('0', bytes);
+        for (var number = 10; number >= 8; number--)
+            data = (number == 8 ? "" : "\n") + $"{number} 0 obj\n<</Type/XObject/Subtype/Image{OnePixel}/Length {data.Length}>>\nstream\n{data}";
+
+        Unread(file[..file.IndexOf("8 0 obj", StringComparison.Ordinal)] + data + "\nendstream\nendobj\ntrailer\n<</Size 11/Root 1 0 R>>\n%%EOF\n", 360)
+            .ShouldBe(unread ? [2] : []);
     }
 
     // 140 squares of the same picture, and the same page cut into as many different ones.

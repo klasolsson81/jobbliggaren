@@ -15,7 +15,9 @@ internal sealed record ProfileLinkVocabulary(
     FrozenSet<string> TopDomains,
     FrozenSet<string> TopDomainsAfterWww,
     FrozenSet<string> Captions,
-    FrozenSet<string> PhoneCaptions)
+    FrozenSet<string> PhoneCaptions,
+    FrozenSet<string> WordsForAnother,
+    FrozenSet<string> WordsBeforeAName)
 {
     /// <summary>Where a service keeps a person's page: a host and the start of the path.</summary>
     internal sealed record ProfileAddress(string Host, string Path);
@@ -37,7 +39,8 @@ internal sealed record ProfileLinkVocabulary(
         if (file is not
             {
                 Version: > 0, ServiceLabels.Count: > 0, SiteLabels.Count: > 0, Addresses.Count: > 0,
-                TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0, PhoneCaptions.Count: > 0
+                TopDomains.Count: > 0, TopDomainsAfterWww.Count: > 0, Captions.Count: > 0, PhoneCaptions.Count: > 0,
+                WordsForAnother.Count: > 0, WordsBeforeAName.Count: > 0
             })
         {
             throw new InvalidOperationException($"{ResourceName} lacks a version or one of its lists.");
@@ -51,7 +54,9 @@ internal sealed record ProfileLinkVocabulary(
             file.TopDomains.ToFrozenSet(StringComparer.Ordinal),
             file.TopDomainsAfterWww.ToFrozenSet(StringComparer.Ordinal),
             file.Captions.Concat(file.PhoneCaptions).ToFrozenSet(StringComparer.Ordinal),
-            file.PhoneCaptions.ToFrozenSet(StringComparer.Ordinal));
+            file.PhoneCaptions.ToFrozenSet(StringComparer.Ordinal),
+            file.WordsForAnother.ToFrozenSet(StringComparer.Ordinal),
+            file.WordsBeforeAName.ToFrozenSet(StringComparer.Ordinal));
     }
 
     private static ProfileAddress ToAddress(string entry)
@@ -70,5 +75,7 @@ internal sealed record ProfileLinkVocabulary(
         IReadOnlyList<string> TopDomains,
         IReadOnlyList<string> TopDomainsAfterWww,
         IReadOnlyList<string> Captions,
-        IReadOnlyList<string> PhoneCaptions);
+        IReadOnlyList<string> PhoneCaptions,
+        IReadOnlyList<string> WordsForAnother,
+        IReadOnlyList<string> WordsBeforeAName);
 }

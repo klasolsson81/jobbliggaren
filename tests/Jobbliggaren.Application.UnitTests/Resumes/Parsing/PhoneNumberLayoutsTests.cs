@@ -42,7 +42,7 @@ public partial class PhoneNumberLayoutsTests
             "1361 × a line break: the referee's -> none",
             "2 × a line break: the referee's -> none, and the CV has none",
             "790 × a line break: the referee's -> the user's own",
-            "9670 × a line break: the user's own -> none",
+            "9600 × a line break: the user's own -> none",
             "1977 × a line break: the user's own -> the user's own",
             "2534 × a line break: the user's own and more -> none",
             "1348 × a line break: the user's own and more -> the user's own",
@@ -55,28 +55,29 @@ public partial class PhoneNumberLayoutsTests
             "2598 × a personnummer: the user's own, like a personnummer -> none",
             "755 × a personnummer: the user's own, like a personnummer -> the user's own",
             "7704 × an address: no number -> none",
-            "6642 × an address: no number -> none, and the CV has none",
+            "6786 × an address: no number -> none, and the CV has none",
             "1350 × an address: no number -> the user's own",
             "30 × an address: the referee's -> none",
             "10 × an address: the referee's -> none, and the CV has none",
-            "30333 × as before, on one line: the user's own",
-            "198 × as before: no number",
+            "30385 × as before, on one line: the user's own",
             "3027 × as before: none",
             "832 × as before: none, and the CV has none",
-            "34670 × as before: the user's own",
-            "270 × as before: the user's own and more",
+            "34688 × as before: the user's own",
             "18 × below the first job: no number -> none, and the CV has none",
-            "7898 × below the first job: the referee's -> none",
+            "7864 × below the first job: the referee's -> none",
             "3072 × below the first job: the referee's -> none, and the CV has none",
-            "8154 × below the first job: the referee's -> the user's own",
+            "8188 × below the first job: the referee's -> the user's own",
             "243 × below the first job: the user's own -> none",
-            "24520 × dates: no number -> none",
+            "24452 × dates: no number -> none",
             "15149 × dates: no number -> none, and the CV has none",
-            "16994 × dates: no number -> the user's own",
+            "17062 × dates: no number -> the user's own",
             "116 × dates: the referee's -> none",
             "48 × dates: the referee's -> none, and the CV has none",
             "54 × dates: the user's own and more -> none",
+            "54 × other digits beside it: no number -> none, and the CV has none",
             "132 × other digits beside it: the referee's -> none",
+            "90 × other digits beside it: the user's own and more -> none",
+            "180 × other digits beside it: the user's own and more -> the user's own",
             "27699 × several of them: no number -> none",
             "6770 × several of them: no number -> none, and the CV has none",
             "15246 × several of them: no number -> the user's own",
@@ -126,6 +127,9 @@ public partial class PhoneNumberLayoutsTests
         // A number that was broken over two lines had its line break in it.
         if (before is not null && after == OnOneLine(before))
             return $"as before, on one line: {now}";
+
+        if (reasons.Count == 0 && was is "the user's own and more" or "no number")
+            reasons.Add("other digits beside it");
 
         return $"{(reasons.Count switch { 0 => "NO REASON", 1 => reasons.Single(), _ => "several of them" })}: {was} -> {now}";
     }

@@ -474,10 +474,11 @@ public class ProfileLinkReaderTests
     {
         var words = ProfileLinkVocabulary.Shipped;
 
-        words.Version.ShouldBe(2);
+        words.Version.ShouldBe(3);
         words.ServiceLabels.Overlaps(words.SiteLabels).ShouldBeFalse();
         words.Captions.Overlaps(words.SiteLabels.Union(words.ServiceLabels)).ShouldBeFalse();
         string[] all = [.. words.ServiceLabels, .. words.SiteLabels, .. words.TopDomains, .. words.TopDomainsAfterWww, .. words.Captions,
+            .. words.WordsForAnother, .. words.WordsBeforeAName,
             .. words.Addresses.Select(a => a.Host + a.Path)];
         all.ShouldAllBe(word => word.Trim() == word && !word.Any(char.IsUpper) && !word.Contains(':'));
         words.TopDomains.ShouldNotContain("net"); // ASP.NET

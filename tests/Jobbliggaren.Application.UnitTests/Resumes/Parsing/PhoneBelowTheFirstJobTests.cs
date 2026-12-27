@@ -152,5 +152,73 @@ public class PhoneBelowTheFirstJobTests
                 "last under an education, no address: 2850 × none",
             ]);
 
+    [Theory]
+    // A heading with a mark or spaces in it, over a job without a period.
+    [InlineData("Säljare\n\n\u2022 Erfarenhet\nTestare\nKontoret\n08-465 004 05", null)]
+    [InlineData("Säljare\n\nE R F A R E N H E T\nTestare\nKontoret\n08-465 004 05", null)]
+    // Under another heading that the import knows: other words on the line, and another name above it.
+    [InlineData("Säljare\n\nÖvrigt\nKontoret 08-465 004 05", null)]
+    [InlineData("Säljare\n\nÖvrigt\nBra att veta\nChef Chefsson\n08-465 004 05", null)]
+    [InlineData("Säljare\n\nKontakt Anna Andersson\n08-465 004 05", null)]
+    // A word before another's name, and a company or somebody else on the line above.
+    [InlineData("Säljare\nRing Anna på 08-465 004 05", null)]
+    [InlineData("Säljare\nMin kontakt Anna Andersson på 08-465 004 05", null)]
+    [InlineData("Säljare\nTel Anna Andersson 08-465 004 05", null)]
+    [InlineData("Säljare\nExempel AB\n08-465 004 05", null)]
+    [InlineData("Säljare, Exempel AB (Anna Andersson)\n08-465 004 05", null)]
+    // The number may end in two places.
+    [InlineData("08-000 00 00 1 2", null)]
+    // The user's own name after such a word, or a title before a word for a phone number.
+    [InlineData("Ring Testa på 070-000 00 00", "070-000 00 00")]
+    [InlineData("Undersköterska Tel: 070-000 00 00", "070-000 00 00")]
+    // Under a contact heading the words above that heading say nothing.
+    [InlineData("Säljare\n\nProfil\nReferenser lämnas\n\nKontakt\n070-000 00 00", "070-000 00 00")]
+    // A job with a period right below the user's own lines.
+    [InlineData("070-000 00 00\nTestare på Kontoret\n2020 - 2022", "070-000 00 00")]
+    [InlineData("Säljare\n\n070-000 00 00\nTestare på Kontoret\n2020 - 2022", "070-000 00 00")]
+    // Other digits on the line.
+    [InlineData("070-000 00 00 412 58 Göteborg", "070-000 00 00")]
+    [InlineData("Lgh 0903 070-000 00 00", "070-000 00 00")]
+    [InlineData("070-000 00 00 - 412 58 Göteborg", "070-000 00 00")]
+    // Where a foreign number ends cannot be told.
+    [InlineData("+47 40 11 11 11 412 58 Göteborg", null)]
+    [InlineData("+47 401 11 111 412 58 Göteborg", null)]
+    [InlineData("+47 40 11 11 11, 412 58 Göteborg", "+47 40 11 11 11")]
+    [InlineData("+47 40 11 11 11", "+47 40 11 11 11")]
+    [InlineData("412 58 Göteborg LinkedIn\ntesta-012345678", null)]
+    public void Segment_ANumberAboveTheFirstJob_IsReadUnlessSomethingSaysThatItIsAnothers(string lines, string? expected) =>
+        Phone($"Testa Testsson\n{lines}\n\nErfarenhet\nTestare, Exempel AB").ShouldBe(expected);
+
+    // The last four stand where nothing says whose the number is.
+    [Fact]
+    public void InEveryLayoutWithAnothersNumberAtTheTop_ItIsReadOnlyWhereNothingSaysWhoseItIs() =>
+        PhoneNumberLayouts.WithAnothersNumberAtTheTop().GroupBy(one => one.Name, one => one.Layout)
+            .Select(cv => string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone)))
+            .ShouldBe([.. Enumerable.Repeat("66 × none", 18), "24 × another's, 42 × none", .. Enumerable.Repeat("30 × another's, 36 × none", 3)]);
+
+    [Fact]
+    public void InEveryLayoutWithOtherWordsAtTheTop_TheUsersOwnNumberIsRead() =>
+        PhoneNumberLayouts.WithOtherWordsAtTheTop().GroupBy(one => one.Name, one => one.Layout)
+            .Select(cv => $"{cv.Key.ReplaceLineEndings("/")}: {string.Join(", ", PhoneNumberLayouts.Counts(cv, Phone))}")
+            .ShouldBe(
+            [
+                "Testa Testsson/Software Engineer/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Software Engineer | .../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Säljare på Exempel AB/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Göteborg .../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson//Profil/Van vid att arbeta i lag.//Kontakt/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson//Profil/Van vid att arbeta i lag.//.../kattis85@example.org: 8 × none, 32 × the user's own",
+                "Testa Testsson//Om mig/Jag har goda referenser från alla mina jobb som säljare.//.../kattis85@example.org: 8 × none, 32 × the user's own",
+                "Testa Testsson/Ring mig på .../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Tel Privat: .../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/KONTAKT OM MIG/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson, .../kattis85@example.org: 6 × none, 34 × the user's own",
+                "T-testa TESTSSON 2/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson//Software Engineer/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Software Engineer, Exempel AB/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Projektledare, IT, Exempel AB/.../kattis85@example.org: 6 × none, 34 × the user's own",
+                "Testa Testsson/Säljare, Exempel AB, Göteborg/.../kattis85@example.org: 6 × none, 34 × the user's own",
+            ]);
+
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
 }

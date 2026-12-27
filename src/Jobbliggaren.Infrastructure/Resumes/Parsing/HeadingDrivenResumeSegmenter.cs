@@ -76,7 +76,8 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             FirstLineOfOthers(lines, others),
             ProfileLinkReader.OwnLines(
                 ContactBlocks(preamble, contactBlocks, headings), LinesUnderTheLast(lines, headings),
-                email, nameAtTheTop, _lexicon, _places))
+                email, nameAtTheTop, _lexicon, _places),
+            new AnothersNumber(lines, headings, nameAtTheTop, _lexicon, _places).MayStandOn)
             ?? (nameAtTheTop is null && FirstContactBlockIsTheUsers(lines, contactBlocks, headings, email)
                 ? PhoneNumberReader.First([.. contactBlocks[0]], contactBlocks[0].Count, [])
                 : null);
@@ -348,10 +349,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
 
     // The first of those headings, or the first line with a period, which stands in a job or an education under a heading that
     // is not known.
-    private static int FirstLineOfOthers(string[] lines, List<DetectedHeading> others)
+    private int FirstLineOfOthers(string[] lines, List<DetectedHeading> others)
     {
         var end = others is [var first, ..] ? first.Line : lines.Length;
-        var period = Array.FindIndex(lines, 0, end, line => DatePatterns.DateRange().IsMatch(line));
+        var period = Array.FindIndex(lines, 0, end, line =>
+            DatePatterns.DateRange().IsMatch(line) || AnothersNumber.IsADecoratedHeadingOfOthers(line, _lexicon));
         return period < 0 ? end : period;
     }
 

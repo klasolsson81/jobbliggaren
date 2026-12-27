@@ -183,7 +183,7 @@ public class HeadingDrivenResumeSegmenterTests
     [InlineData("070-2020 05 12", "070-2020 05 12")]
     [InlineData("08-12 2019 30", "08-12 2019 30")]
     [InlineData("0101 2020", "0101 2020")]
-    [InlineData("070-000 11 11 1985", "070-000 11 11 1985")]
+    [InlineData("070-000 11 11 1985", "070-000 11 11")]
     [InlineData("070-000 11 11 2019 - 2023", null)]
     // Cells of a table row.
     [InlineData("Telefon\t070-000 00 00\tGöteborg", "070-000 00 00")]

@@ -125,13 +125,13 @@ public class PhoneBelowATitleTests
     [Fact]
     public void InEveryLayoutWithACompanyInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithACompany(), Phone)
-            .ShouldBe(["390 × no number of the CV", "77640 × none", "27420 × the user's own"]);
+            .ShouldBe(["77850 × none", "27600 × the user's own"]);
 
-    // Another's number is read where a word or a plus sign stands between the two, so that the first one is whole by itself.
+    // Another's number is read below a title that names somebody else in a way that nothing tells from the user's own.
     [Fact]
     public void InEveryLayoutWithAnotherInTheTitle_TheCountsAreExact() =>
         PhoneNumberLayouts.Counts(PhoneNumberLayouts.BelowATitleWithAnother(), Phone)
-            .ShouldBe(["300 × another's", "300 × none"]);
+            .ShouldBe(["100 × another's", "500 × none"]);
 
     private string? Phone(string cv) => _sut.Segment(cv).Content.Contact.Phone;
 }

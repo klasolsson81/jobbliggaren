@@ -304,8 +304,7 @@ internal static partial class ProfileLinkReader
         if (line.IsTooLong)
             return false;
 
-        var parts = DashOrBracket().Split(line.Text).SelectMany(InlineSeparators.Split).SelectMany(part => WithoutJoiners(part, lexicon))
-            .Select(part => part.Trim()).Where(part => part.Length > 0).ToList();
+        var parts = PartsOf(line.Text, lexicon);
         var header = new DottedHeader(lexicon, places);
         if (parts is not [var role, .. var others] || !header.NamesARole(role, ParsedSectionKind.Experience)
             || ContactPatterns.TryPersonName(role, lexicon.NameParticles, out _))
@@ -320,6 +319,25 @@ internal static partial class ProfileLinkReader
         return others.TrueForAll(part => employers.IsPlace(part)
             || (header.NamesARoleAndItsEmployer($"{bareRole}, {part}") && !HoldsAWordBesideAName(part, lexicon)));
     }
+
+    /// <summary>Whether the line is a company's name and nothing else. "Software Engineer, Exempel AB" is a title.</summary>
+    internal static bool IsOnlyACompany(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
+        PartsOf(line, lexicon) is [var company] && lexicon.IsOrganisation(company) && !OpensWithARole(line, lexicon, places);
+
+    // Whether the first thing on the line is a role the import knows ("Säljare på Exempel AB").
+    private static bool OpensWithARole(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
+        PartsOf(line, lexicon) is [var role, ..] && !ContactPatterns.TryPersonName(role, lexicon.NameParticles, out _)
+        && new DottedHeader(lexicon, places).NamesARole(role, ParsedSectionKind.Experience);
+
+    /// <summary>Whether the line opens with such a role, and holds a person beside it ("Säljare, Exempel AB (Anna Andersson)").</summary>
+    internal static bool NamesAnotherBesideARole(string line, CvParsingLexiconData lexicon, CvPlaceLexicon places) =>
+        !DatePatterns.DateRange().IsMatch(line) && OpensWithARole(line, lexicon, places)
+        && PartsOf(line, lexicon).Skip(1).Any(part => !lexicon.IsOrganisation(part) && !new EmployerFirstHeader(lexicon, places).IsPlace(part)
+            && ContactPatterns.TryPersonName(part, lexicon.NameParticles, out _));
+
+    private static List<string> PartsOf(string line, CvParsingLexiconData lexicon) =>
+        [.. DashOrBracket().Split(line).SelectMany(InlineSeparators.Split).SelectMany(part => WithoutJoiners(part, lexicon))
+            .Select(part => part.Trim()).Where(part => part.Length > 0)];
 
     // "Exempel ring Anna AB", "Kontakt Anna Andersson Exempel AB", "Kontaktperson Anna Andersson Exempel AB": a word in lower
     // case that is longer than "och" and not the last ("Exempels kommun"), or one for a contact or a contact detail.

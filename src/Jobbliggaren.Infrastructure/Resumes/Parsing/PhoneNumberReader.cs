@@ -30,7 +30,10 @@ internal static partial class PhoneNumberReader
     /// <param name="firstOfOthers">The line where the first job, education or reference begins. From there on only the user's
     /// own contact lines are read.</param>
     /// <param name="ownParts">The user's own contact lines. Enumerated only when the first number is not taken.</param>
-    internal static string? First(string[] lines, int firstOfOthers, IEnumerable<ProfileLinkReader.OwnPart> ownParts)
+    /// <param name="mayBeAnothers">Whether something says that a number on the line is another's. It is then read only from the
+    /// user's own contact lines.</param>
+    internal static string? First(
+        string[] lines, int firstOfOthers, IEnumerable<ProfileLinkReader.OwnPart> ownParts, Func<int, bool>? mayBeAnothers = null)
     {
         ArgumentNullException.ThrowIfNull(lines);
         ArgumentNullException.ThrowIfNull(ownParts);
@@ -71,9 +74,15 @@ internal static partial class PhoneNumberReader
                 continue;
             }
 
-            var number = EndsAUserName(text, run.Index) ? null : isRefused ? BrokenNumber(covered, run) : run.Value.Trim();
+            var number = EndsAUserName(text, run.Index) ? null : isRefused ? BrokenNumber(covered, run) : WithoutOtherDigits(run.Value.Trim());
             if (number is not null && !hasPassedOne)
-                return number;
+            {
+                if (mayBeAnothers?.Invoke(text.AsSpan(0, run.Index).Count('\n')) != true)
+                    return number;
+
+                var mine = Own().ToList();
+                return mine.SelectMany(NumbersIn).FirstOrDefault(one => one is not null) ?? BelowTheAddress(text, mine);
+            }
 
             var parts = Own().ToList();
             var own = parts.SelectMany(NumbersIn).ToList();
@@ -122,8 +131,15 @@ internal static partial class PhoneNumberReader
             return false;
 
         var line = text.LastIndexOf('\n', start - 1);
-        return line > 0 && InlineSeparators.Split(text[(text.LastIndexOf('\n', line - 1) + 1)..line]) is [.., var above]
-            && ProfileLinkReader.IsServiceCaption(above.Trim());
+        return line > 0 && EndsInAServiceLabel(text.AsSpan(text.LastIndexOf('\n', line - 1) + 1, line - text.LastIndexOf('\n', line - 1) - 1).TrimEnd());
+    }
+
+    // "070-000 00 00 412 58" is a whole number and a postal code. Null when it cannot be told where the number ends.
+    private static string? WithoutOtherDigits(string run)
+    {
+        var whole = WhiteSpace().Matches(run).Select(space => run[..space.Index].TrimEnd(' ', '-', '\u2010', '\u2011', '\u2012', '\u2013', '\u2014', '\u2015'))
+            .Where(IsWhole).DistinctBy(Digits).ToList();
+        return IsWhole(run) || whole.Count == 0 ? run : whole is [var number] ? number : null;
     }
 
     // Whether the number has a length that one can have, and its digits are no personnummer.
@@ -462,6 +478,13 @@ internal static partial class PhoneNumberReader
                 covered[i] = covered[i] == Cover ? Cover : PersonnummerCover;
         }
 
+        foreach (Match flat in FlatNumber().Matches(line))
+            Hide(covered, flat.Index, flat.Length);
+
+        // A foreign number has no known length, so the postal code would pass as its last digits.
+        foreach (var code in PostalCodeAfterAForeignNumber().Matches(line).Select(match => match.Groups["code"]))
+            Hide(covered, code.Index, code.Length);
+
         foreach (Match dates in Dates().Matches(line))
             Hide(covered, dates.Index, dates.Length);
 
@@ -525,6 +548,14 @@ internal static partial class PhoneNumberReader
     [GeneratedRegex(
         @":\s*(?:/?in/)?(?<name>[A-Za-z][A-Za-z\d\-_]*)", RegexOptions.CultureInvariant)]
     private static partial Regex UserName();
+
+    // "Lgh 0903" in a postal address.
+    [GeneratedRegex(@"\b(?:lgh|lägenhet)\.?\s*(?:nr\.?\s*)?\d{4}(?!\d)", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex FlatNumber();
+
+    // "+47 40 11 11 11 412 58 Göteborg".
+    [GeneratedRegex(@"(?:\+|(?<!\d[ \t\u00a0()\-]{0,3})00)(?!46)[\d \t\u00a0()\-]{8,24}?[ \t\u00a0](?<code>\d{3} \d{2})(?=[ \t\u00a0]+\p{Lu}\p{Ll})", RegexOptions.CultureInvariant)]
+    private static partial Regex PostalCodeAfterAForeignNumber();
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex WhiteSpace();

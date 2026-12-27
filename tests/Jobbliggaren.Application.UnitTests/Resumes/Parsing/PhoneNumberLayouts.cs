@@ -237,6 +237,50 @@ internal static class PhoneNumberLayouts
         from address in (string[])["testa@example.org", "kattis85@example.org", ""]
         select new Layout($"Testa Testsson\nSäljare\n{address}\n{number}\n\n{cv(others)}", []);
 
+    // Another's number above the first known heading over jobs, educations and references.
+    internal static readonly string[] AnothersNumberAtTheTop =
+    [
+        // Something says whose it is.
+        $"Referenspersoner\nChef Chefsson\n{RefereesNumber}", $"Referenser: Chef Chefsson, {RefereesNumber}", $"\u2022 Referenser\nChef Chefsson\n{RefereesNumber}",
+        $"Kontaktperson\nChef Chefsson\n{RefereesNumber}", $"Närmast anhörig: Anna Testsson, {RefereesNumber}", $"Nuvarande arbetsgivare: Exempel AB, växel {RefereesNumber}",
+        $"Profil\nSäljare på Exempel AB, växel {RefereesNumber}", $"Profil\nRing Anna på {RefereesNumber}", $"Övrigt\nChef Chefsson, {RefereesNumber}",
+        $"Övrigt\nChef Chefsson\n{RefereesNumber}", $"Chef Chefsson, {RefereesNumber}", $"\u2022 Erfarenhet\nTestare, Exempel AB\n{RefereesNumber}\n2020 - 2022",
+        $"E R F A R E N H E T\nTestare, Exempel AB {RefereesNumber}\n2020 - 2022", $"Karriär\nTestare, Exempel AB {RefereesNumber}\n2020 - 2022",
+        $"Karriär\nExempel AB\n{RefereesNumber}\n2020 - 2022",
+        $"Chef Chefsson\n{RefereesNumber}", $"Exempel AB\n{RefereesNumber}", $"Karriär\nTestare\n{RefereesNumber}\nProvade och skrev ner vad som hände.\n2020 - 2022",
+        // Nothing does.
+        $"{RefereesNumber}", $"Exempel\n{RefereesNumber}", $"Chefen {RefereesNumber}", $"Profil\nExempel Två\n\n{RefereesNumber}",
+    ];
+
+    internal static IEnumerable<(string Name, Layout Layout)> WithAnothersNumberAtTheTop() =>
+        from others in AnothersNumberAtTheTop
+        from number in NumbersNotRead
+        from address in (string[])["testa@example.org", "kattis85@example.org", ""]
+        from job in Jobs
+        select (others, new Layout($"Testa Testsson\nSäljare\n{address}\n{number}\n\n{others}\n\nErfarenhet\n{job}", []));
+
+    // The user's own number, near words that could name another.
+    internal static readonly Func<string, string>[] CvsWithOtherWordsAtTheTop =
+    [
+        part => $"Testa Testsson\nSoftware Engineer\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSoftware Engineer | {part}\nkattis85@example.org",
+        part => $"Testa Testsson\nSäljare på Exempel AB\n{part}\nkattis85@example.org", part => $"Testa Testsson\nGöteborg {part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nProfil\nVan vid att arbeta i lag.\n\nKontakt\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nProfil\nVan vid att arbeta i lag.\n\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nOm mig\nJag har goda referenser från alla mina jobb som säljare.\n\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\nRing mig på {part}\nkattis85@example.org", part => $"Testa Testsson\nTel Privat: {part}\nkattis85@example.org",
+        part => $"Testa Testsson\nKONTAKT OM MIG\n{part}\nkattis85@example.org", part => $"Testa Testsson, {part}\nkattis85@example.org",
+        part => $"T-testa TESTSSON 2\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\n\nSoftware Engineer\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSoftware Engineer, Exempel AB\n{part}\nkattis85@example.org",
+        part => $"Testa Testsson\nProjektledare, IT, Exempel AB\n{part}\nkattis85@example.org", part => $"Testa Testsson\nSäljare, Exempel AB, Göteborg\n{part}\nkattis85@example.org",
+    ];
+
+    internal static IEnumerable<(string Name, Layout Layout)> WithOtherWordsAtTheTop() =>
+        from cv in CvsWithOtherWordsAtTheTop
+        from item in Items
+        where item.Number is not null
+        from job in Jobs
+        select (cv("..."), new Layout($"{cv(item.Text)}\n\nErfarenhet\n{job}\n\nReferenser\n{Referee}", Numbers(item)));
+
     private static readonly Func<string, string>[] Cvs =
     [
         part => $"{Own}\n{part}\n\nErfarenhet\n{Job}\n\nReferenser\n{Referee}",

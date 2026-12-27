@@ -11,7 +11,7 @@ namespace Jobbliggaren.Api.IntegrationTests.Persistence;
 /// <summary>
 /// ADR 0146 — the xmin token on <c>job_seekers</c>, on REAL Postgres, below the replay: a write
 /// applied to a row read before a withdrawal committed must fail, never rewrite the preferences
-/// document over the withdrawal. One case per writer of the row the token has to stop: the four
+/// document over the withdrawal. One case per writer of the row the token has to stop: the
 /// <c>Preferences</c> writers, and a scan watermark, which writes no preferences at all but is
 /// checked all the same because the token covers the whole row.
 /// </summary>
@@ -27,6 +27,7 @@ public sealed class JobSeekerConcurrencyTokenTests(ApiFactory factory)
         ["UpdateFollowedCompanyNotificationConsent"] =
             (seeker, clock) => seeker.UpdateFollowedCompanyNotificationConsent(true, clock),
         ["UpdateNotificationConsent"] = (seeker, clock) => seeker.UpdateNotificationConsent(true, clock),
+        ["SetPeriodicReportMail"] = (seeker, clock) => seeker.SetPeriodicReportMail(on: false, clock),
         ["AdvanceMatchScan"] = (seeker, clock) => seeker.AdvanceMatchScan(clock.UtcNow, clock),
     };
 

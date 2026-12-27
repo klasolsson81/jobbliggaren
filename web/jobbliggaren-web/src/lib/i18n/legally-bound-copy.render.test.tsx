@@ -9,6 +9,8 @@ vi.mock("@/lib/actions/me", () => ({
   updateNotificationMailConsentAction: vi.fn(),
   updateTopMatchMailAction: vi.fn(),
   updateMatchSummaryMailAction: vi.fn(),
+  updateGoodMatchReportMailAction: vi.fn(),
+  updateTopMatchReportMailAction: vi.fn(),
   updateFollowedCompanyNotificationConsentAction: vi.fn(),
   updateCriterionAdMailConsentAction: vi.fn(),
   updateDigestCadenceAction: vi.fn(),
@@ -23,7 +25,10 @@ function renderEmailCard(locale: "sv" | "en", messages: typeof sv, mailConsent: 
         initialMailConsentEnabled={mailConsent}
         matchConsent
         initialTopMatchEnabled
-        initialSummaryEnabled
+        initialReportEnabled
+        initialStrongInReportEnabled
+        initialTopInReportEnabled
+        initialGoodInReportEnabled
         initialFollowEnabled
         initialCriterionEnabled
         initialCadence="Weekly"
@@ -48,6 +53,20 @@ describe("the e-mail consent's bound text on E-postnotiser (ADR 0144 Decision 4)
     const consent = messages.settings.notificationMailConsent;
     expect(screen.getByRole("switch", { name: consent.toggleLabel })).toHaveAccessibleDescription(
       consent.toggleDescription,
+    );
+  });
+
+  // #1665, rows 23 and 24.
+  it.each(["sv", "en"] as const)("%s: the good and the top matches' switches carry their own bound texts", (locale) => {
+    const messages = { sv, en }[locale];
+    renderEmailCard(locale, messages, true);
+
+    const bound = messages.settings.backgroundMatch;
+    expect(screen.getByRole("switch", { name: bound.goodInReportLabel })).toHaveAccessibleDescription(
+      bound.goodInReportDescription,
+    );
+    expect(screen.getByRole("switch", { name: bound.topInReportLabel })).toHaveAccessibleDescription(
+      bound.topInReportDescription,
     );
   });
 

@@ -173,6 +173,31 @@ public static class CvPdfFixtures
     public static byte[] ScannedPage() =>
         Render(layers => layers.PrimaryLayer().Image(Placeholders.Image(400, 560)));
 
+    /// <summary>
+    /// <paramref name="lines"/> as <see cref="HeadingsInPlace"/> sets them, and a second page that is one picture:
+    /// a typed CV with a scanned certificate last (#2556).
+    /// </summary>
+    public static byte[] WithAScannedLastPage(IReadOnlyList<string> lines) =>
+        QuestDocument.Create(container =>
+        {
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(40f);
+                page.DefaultTextStyle(t => t.FontSize(10));
+                page.Content().Column(col =>
+                {
+                    foreach (var line in lines)
+                        Slot(col, line, Headings.Contains(line));
+                });
+            });
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Content().Image(Placeholders.Image(400, 560)).FitUnproportionally();
+            });
+        }).GeneratePdf();
+
     private static void Slot(ColumnDescriptor col, string line, bool isHeading)
     {
         var text = col.Item().Height(SlotHeightPoints).Text(line);

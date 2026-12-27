@@ -27,9 +27,14 @@ internal static class PdfReaderAnswer
             WriteOptional(writer, provenance.FirstSegmentLength, writer.Write);
             WriteOptional(writer, provenance.Left, writer.Write);
             WriteOptional(writer, provenance.SpaceWidth, writer.Write);
+            writer.Write(provenance.IsListItem);
         }
 
         var layout = reading.Layout;
+        writer.Write(extraction.Unread.Pages.Count);
+        foreach (var page in extraction.Unread.Pages)
+            writer.Write(page);
+        writer.Write(extraction.Unread.HasOtherPart);
         writer.Write((int)layout.GeometryStatus);
         writer.Write(layout.FileSizeBytes);
         WriteOptional(writer, layout.PageCount, writer.Write);
@@ -62,15 +67,20 @@ internal static class PdfReaderAnswer
             var rawText = ReadText(reader);
             var auxiliaryText = ReadText(reader);
             var revisionText = ReadText(reader);
-            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 3)];
+            var lines = new CvLineProvenance[ReadCount(reader, smallestItem: 4)];
             for (var line = 0; line < lines.Length; line++)
             {
                 lines[line] = new CvLineProvenance(
                     ReadOptional(reader, reader.ReadInt32),
                     ReadOptional(reader, reader.ReadDouble),
-                    ReadOptional(reader, reader.ReadDouble));
+                    ReadOptional(reader, reader.ReadDouble),
+                    reader.ReadBoolean());
             }
 
+            var unreadPages = new int[ReadCount(reader, smallestItem: sizeof(int))];
+            for (var page = 0; page < unreadPages.Length; page++)
+                unreadPages[page] = reader.ReadInt32();
+            var hasOtherUnreadPart = reader.ReadBoolean();
             var geometry = (LayoutGeometryStatus)reader.ReadInt32();
             var fileSizeBytes = reader.ReadInt64();
             var pageCount = ReadOptional(reader, reader.ReadInt32);
@@ -84,12 +94,14 @@ internal static class PdfReaderAnswer
                     fontRuns.Add(new CvFontRun(ReadText(reader), reader.ReadInt32(), reader.ReadInt64()));
             }
 
-            if (stream.Position != stream.Length || !Enum.IsDefined(status) || !Enum.IsDefined(geometry))
+            if (stream.Position != stream.Length || !Enum.IsDefined(status) || !Enum.IsDefined(geometry)
+                || unreadPages.Any(page => page < 1))
                 return null;
 
             return new CvFileReading(
                 new CvExtractionResult(rawText, status, auxiliaryText, revisionText)
                 {
+                    Unread = new UnreadParts(unreadPages, hasOtherUnreadPart),
                     Provenance = lines.Length == 0 ? CvTextProvenance.None : CvTextProvenance.For(rawText, lines),
                 },
                 new CvLayoutMetrics(geometry, fileSizeBytes, pageCount, minMargin, fontRuns));

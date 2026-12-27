@@ -104,7 +104,7 @@
 > ./Jobbliggaren.QA.Corpus.exe -class "Jobbliggaren.QA.Corpus.LayoutCorpusReportTests"
 > ```
 >
-> Base commit: `c361605e`.
+> Base commit: `541e38b3`.
 > Deterministic; NO AI/LLM anywhere in the measured chain (ADR 0071).
 
 ## Claim discipline (ADR 0109 §4)
@@ -141,7 +141,7 @@ What this run is NOT, stated up front rather than left for a reader to discover:
 
 ## 0. Instrument integrity
 
-- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-mixed-header-layouts-drawn-marker-wrapped-list`, `pdf-education-details`, `pdf-education-bulleted-list`, `pdf-profile-links`, `docx-profile-links`
+- **byte proofs held:** `pdf-sidebar-emitted-first`, `pdf-interleaved-baseline-fusion`, `pdf-zero-xgap-concat`, `pdf-single-column-sv`, `pdf-single-column-spaced`, `pdf-single-column-intra-block-spaced`, `pdf-single-column-intra-block-spaced-tight-list`, `pdf-sidebar-spaced`, `pdf-mixed-header-layouts-indented-list`, `pdf-mixed-header-layouts-glyph-list`, `pdf-mixed-header-layouts-wrapped-list`, `pdf-roleless-employer-line`, `pdf-degreeless-education-line`, `pdf-single-column-en`, `pdf-nonsequential-decorative`, `pdf-headingless`, `pdf-unknown-heading-after-profile`, `pdf-known-heading-after-profile`, `pdf-decorated-heading-glue`, `pdf-two-page-seam`, `pdf-pnr-bearing`, `docx-table-label-first-no-blanks`, `docx-flat-label-first-no-blanks`, `docx-table-label-first-with-blanks`, `docx-role-first-with-blanks`, `docx-role-first-no-blanks`, `docx-company-first-header`, `docx-irreducible-unattributed-experience`, `docx-intro-above-entries-with-blanks`, `docx-description-paragraph-with-blanks`, `docx-undated-roleonly-entry-with-blanks`, `pdf-inline-section-headings`, `pdf-single-column-slots`, `pdf-headings-emitted-after-body`, `docx-lone-unattributed-experience`, `pdf-lone-degreeless-education-line`, `pdf-skills-heading-lexicon-v9`, `pdf-skills-heading-slash`, `pdf-skills-heading-marked`, `pdf-skills-heading-qualified`, `pdf-skills-heading-numbered`, `pdf-skills-heading-letter-spaced`, `pdf-inline-skills-after-education`, `pdf-mixed-header-layouts-drawn-marker-wrapped-list`, `pdf-education-details`, `pdf-education-bulleted-list`, `pdf-profile-links`, `docx-profile-links`, `docx-word-list-with-blanks`
 - **byte proofs FAILED:** none
 - **crashed:** none
 - **fixture invalid:** none
@@ -181,8 +181,8 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 | 21 | `pdf-pnr-bearing` | gate axis — a personnummer in the CV BODY, which blocks at the parse-level rung | pdf | — | no | no vertical gutter of 15 pt or more exists |
 | 22 | `docx-table-label-first-no-blanks` | (c) table-based Word template — answered as a CONTAINER fact; table-ness is invisible | docx | — | yes | the package contains a w:tbl and no self-closing w:p |
 | 23 | `docx-flat-label-first-no-blanks` | (c) table-based Word template — the twin that proves table-ness is invisible | docx | docx-table-label-first-no-blanks | no | the package contains no w:tbl |
-| 24 | `docx-table-label-first-with-blanks` | (c) table-based Word template — one-variable step | docx | docx-table-label-first-no-blanks | no | blank paragraphs use Word's <w:p><w:pPr /></w:p> form, never the self-closing <w:p /> |
-| 25 | `docx-role-first-with-blanks` | (c) table-based Word template — the arm that exonerates the segmenter | docx | docx-table-label-first-with-blanks | yes | blank paragraphs use Word's <w:p><w:pPr /></w:p> form |
+| 24 | `docx-table-label-first-with-blanks` | (c) table-based Word template — one-variable step | docx | docx-table-label-first-no-blanks | no | blank paragraphs are formatted ones, <w:p><w:pPr /></w:p>, never the self-closing <w:p /> that Word writes for a plain one |
+| 25 | `docx-role-first-with-blanks` | (c) table-based Word template — the arm that exonerates the segmenter | docx | docx-table-label-first-with-blanks | yes | blank paragraphs are formatted ones, <w:p><w:pPr /></w:p> |
 | 26 | `docx-role-first-no-blanks` | (c) table-based Word template — the control that de-confounds the two no-blanks variables | docx | docx-role-first-with-blanks | no | the package contains a w:tbl, no blank-paragraph <w:pPr /> and no self-closing <w:p /> |
 | 27 | `docx-company-first-header` | (c) table-based Word template — the arm that publishes beta-1's cost | docx | docx-table-label-first-with-blanks | no | the employment and education lines are written company/institution-first, in a w:tbl, with the blank separators the one-variable step holds fixed |
 | 28 | `docx-irreducible-unattributed-experience` | (c) table-based Word template — the first arm whose block no upstream fix can build | docx | docx-role-first-with-blanks | no | the employer-less block is present with no separator after its role, in a w:tbl, with role-first employment lines and the blank separators the one-variable step holds fixed |
@@ -206,6 +206,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 | 46 | `pdf-education-bulleted-list` | (b) single-column chronological — #2358: educations written as a list | pdf | pdf-education-details | no | one column with uniform leading; every education is one bulleted line that ends in its period |
 | 47 | `pdf-profile-links` | (b) single-column chronological — #2356: profile links in the contact part | pdf | pdf-single-column-sv | no | one column with uniform leading; the contact row and the second link each stand on a line of their own |
 | 48 | `docx-profile-links` | (c) table-based Word template — #2356: profile links in the contact part | docx | docx-role-first-with-blanks | no | the contact row and the second link are one paragraph each |
+| 49 | `docx-word-list-with-blanks` | (c) table-based Word template — #2465: a Word list below its header block | docx | — | no | a blank paragraph sits between each period and its text, which is a Word list item with no mark and no full stop |
 
 **Mechanics**
 
@@ -232,7 +233,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `pdf-pnr-bearing` — single column carrying a synthetic personnummer in the contact block
 - `docx-table-label-first-no-blanks` — Word table, period cell before role cell, no blank paragraphs
 - `docx-flat-label-first-no-blanks` — identical content and order with NO table — the table-invisibility probe
-- `docx-table-label-first-with-blanks` — the same table body with Word's own blank-paragraph form added — isolates BLANK LINES
+- `docx-table-label-first-with-blanks` — the same table body with formatted empty paragraphs added — isolates BLANK LINES
 - `docx-role-first-with-blanks` — blank paragraphs AND role-first header lines — the PROMOTE-level control
 - `docx-role-first-no-blanks` — role-first header lines with NO blank paragraphs — separates entry-boundary loss from header order
 - `docx-company-first-header` — the field-bearing line written COMPANY-first — the slots come out swapped where no vocabulary knows the employer
@@ -257,6 +258,7 @@ literal "no" on every row forever, which is a decoration rather than a measureme
 - `pdf-education-bulleted-list` — single-column chronological with the educations as a bulleted list, one dated item each
 - `pdf-profile-links` — single-column chronological with the contact details on one row, a profile link in it and one below it
 - `docx-profile-links` — the promote-level Word control with the same contact part
+- `docx-word-list-with-blanks` — the clean promote control with each job's text as a Word list item, without a full stop, below its header block
 
 ## 2. Fidelity verdict
 
@@ -320,6 +322,7 @@ text is published in §2b, not here.
 | 46 | `pdf-education-bulleted-list` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 47 | `pdf-profile-links` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 | 48 | `docx-profile-links` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
+| 49 | `docx-word-list-with-blanks` | **PromotedFaithful** | 5 | 5 | 5 | 5 | 3 | 3 | 3 | — |
 
 ## 2b. Authored blocks and where the promoted CV holds them
 
@@ -392,6 +395,7 @@ read as kept. A row that did not promote is `—` in every count, never `0`.
 | 46 | `pdf-education-bulleted-list` | 10 | 10 | 0 | 0 | 0 | 0 |
 | 47 | `pdf-profile-links` | 10 | 10 | 0 | 0 | 0 | 0 |
 | 48 | `docx-profile-links` | 10 | 10 | 0 | 0 | 0 | 0 |
+| 49 | `docx-word-list-with-blanks` | 8 | 8 | 0 | 0 | 0 | 0 |
 
 One row per block that is not its own field on a promoted row.
 
@@ -847,6 +851,14 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | `docx-profile-links` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
 | `docx-profile-links` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
 | `docx-profile-links` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Employment | Klarna AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Employment | Volvo Cars | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Employment | Västra Götalandsregionen | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Employment | Consid AB | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Employment | Sigma IT | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Education | Chalmers tekniska högskola | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Education | Göteborgs universitet | yes | yes | yes | yes | — | **Survived** |
+| `docx-word-list-with-blanks` | Education | Hvitfeldtska gymnasiet | yes | yes | yes | yes | — | **Survived** |
 
 ## 4. Extraction and form
 
@@ -900,6 +912,7 @@ published one table up, per case, in §2's fidelity verdict. Resolve it there.
 | 46 | `pdf-education-bulleted-list` | yes | Extracted | 1620 | 47 | **0** | yes | Sv | 5 | null |
 | 47 | `pdf-profile-links` | yes | Extracted | 1597 | 47 | **0** | yes | Sv | 5 | null |
 | 48 | `docx-profile-links` | yes | Extracted | 1611 | 61 | **14** | yes | Sv | 5 | null |
+| 49 | `docx-word-list-with-blanks` | yes | Extracted | 1543 | 67 | **19** | yes | Sv | 5 | null |
 
 ### 4b. Product-side observables
 
@@ -958,6 +971,7 @@ reader's inference, never an emitted ratio.
 | 46 | `pdf-education-bulleted-list` | `0671B07012D9` | no | no | `Anna Andersson` |
 | 47 | `pdf-profile-links` | `B73A141B0112` | no | no | `Anna Andersson` |
 | 48 | `docx-profile-links` | `E87F8AFD1A1F` | no | no | `Anna Andersson` |
+| 49 | `docx-word-list-with-blanks` | `1E703110E5A6` | no | no | `Anna Andersson` |
 
 **Twin comparisons** — the only honest sentence this corpus can emit about tables. The
 DOCX extractor has no `w:tbl`/`w:tr`/`w:tc` handling, so a
@@ -1095,6 +1109,7 @@ neither asked the Domain the question. A row whose code could not be READ prints
 | 46 | `pdf-education-bulleted-list` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 47 | `pdf-profile-links` | passed | passed | passed | passed | passed | — | — | — | yes |
 | 48 | `docx-profile-links` | passed | passed | passed | passed | passed | — | — | — | yes |
+| 49 | `docx-word-list-with-blanks` | passed | passed | passed | passed | passed | — | — | — | yes |
 
 **Observed Domain state** (this is aggregate state, NOT a gate verdict). The personnummer
 column prints the AUTHORED declaration and the OBSERVED aggregate flag side by side: if
@@ -1152,6 +1167,7 @@ corpus measures. The value itself is never printed.
 | `pdf-education-bulleted-list` | Confident | no | no | none | no |
 | `pdf-profile-links` | Confident | no | no | none | no |
 | `docx-profile-links` | Confident | no | no | none | no |
+| `docx-word-list-with-blanks` | Confident | no | no | none | no |
 
 ## 6. Section confidence, verbatim
 
@@ -1591,6 +1607,15 @@ authored ground truth beside them. `Confident — heading matched, 1 entries` ne
 - `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
 - `Languages: Confident — heading 'språk' matched; 8 entries`
 
+**`docx-word-list-with-blanks`** — ground truth: 5 employments, 3 educations
+
+- `Contact: Confident — name extracted; email extracted; phone extracted`
+- `Profile: Confident — heading 'profil' matched; summary text present`
+- `Experience: Confident — heading 'arbetslivserfarenhet' matched; 5 entries`
+- `Education: Confident — heading 'utbildning' matched; 3 entries`
+- `Skills: Confident — heading 'tekniska kompetenser' matched; 7 entries`
+- `Languages: Confident — heading 'språk' matched; 8 entries`
+
 ## 7. Cross-section contamination
 
 An authored string turning up in a section that is not its declared home. Measured as
@@ -1886,6 +1911,13 @@ it never over-reports.
 | `docx-profile-links` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
 | `docx-profile-links` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
 | `docx-profile-links` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
+| `docx-word-list-with-blanks` | Languages ← 'PROJEKT (URVAL)' (declared home: projects) |
+| `docx-word-list-with-blanks` | Languages ← 'Jobbliggaren - deterministisk CV-granskare i…' (declared home: projects) |
+| `docx-word-list-with-blanks` | Languages ← 'Kartkollen - öppen data om kommunala beslut' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-word-list-with-blanks` | Languages ← 'byggd på PostGIS.' — a FRAGMENT of the authored project line 'Kartkollen - öppen data om kommunala beslut,…' (the list parser atomised it) |
+| `docx-word-list-with-blanks` | Languages ← 'Turlistan - reseplanerare för kollektivtrafi…' (declared home: projects) |
+| `docx-word-list-with-blanks` | Languages ← 'Bokhyllan - katalogtjänst för folkbiblioteke…' (declared home: projects) |
+| `docx-word-list-with-blanks` | Skills ← '.NET' — a FRAGMENT of the authored project line 'Jobbliggaren - deterministisk CV-granskare i…' (the list parser atomised it) |
 
 ## 8. Pin P7 (unknown heading) and pin P5 (English non-difference)
 

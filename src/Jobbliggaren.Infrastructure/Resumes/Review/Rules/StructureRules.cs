@@ -271,6 +271,11 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         // have been scanned (a Word file's header), so the reason names the main text.
         var mainTextWasRead = context.ParseFallback
             is not (ParseFallbackReason.ScannedImageNoText or ParseFallbackReason.ExtractionFailed);
+        var unread = !mainTextWasRead
+            ? "CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad."
+            : context.Unread.Any
+                ? ReviewEvidenceLabels.UnreadIsNotChecked(context.Unread)
+                : null;
 
         // #426 (defense-in-depth): the body is clean but the FILENAME carries a personnummer.
         // A Warn, not a Fail — a filename personnummer never reaches the canonical Resume, so it
@@ -279,16 +284,13 @@ internal sealed class B4PersonnummerRule : ICriterionRule
         if (outcome.FoundInFileName)
         {
             return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Warn,
-                ReviewText.Cite(ReviewText.Structural(mainTextWasRead
-                    ? "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). Inget personnummer hittat i själva CV-texten."
-                    : "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.")));
+                ReviewText.Cite(ReviewText.Structural(
+                    "Personnummer i filnamnet. Byt filnamn före användning (IMY-rekommendation). "
+                    + (unread ?? "Inget personnummer hittat i själva CV-texten."))));
         }
 
-        if (!mainTextWasRead)
-        {
-            return CvCriterionVerdict.NotAssessed("B4", category, NotAssessedKind.InsufficientData,
-                "CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
-        }
+        if (unread is not null)
+            return CvCriterionVerdict.NotAssessed("B4", category, NotAssessedKind.InsufficientData, unread);
 
         return CvCriterionVerdict.Assessed("B4", category, CriterionVerdict.Pass,
             ReviewText.Cite(ReviewText.Structural("Inget personnummer hittat i CV-texten.")));

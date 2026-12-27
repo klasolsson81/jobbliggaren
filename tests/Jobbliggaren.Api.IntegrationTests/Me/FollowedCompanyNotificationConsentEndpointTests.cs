@@ -49,6 +49,10 @@ public class FollowedCompanyNotificationConsentEndpointTests(ApiFactory factory)
         _client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", sessionId);
 
+        // This consent is refused while e-mail is off (WatchMailConsentsEndpointTests).
+        (await _client.PutAsJsonAsync("/api/v1/me/notification-mail-consent", new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
         // The user-id behind the session — needed for the direct-row Art. 7 evidence check.
         var me = await _client.GetFromJsonAsync<JsonElement>("/api/v1/me", ct);
         return Guid.Parse(me.GetProperty("userId").GetString()!);

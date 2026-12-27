@@ -121,13 +121,14 @@ public class GetMyProfileQueryHandlerTests
     // stays false — the two consents are separate GDPR Art. 6/7 purposes (ADR 0087 D5), and the
     // projection must not conflate them.
     [Fact]
-    public async Task Handle_WhenFollowedCompanyConsentEnabledOnly_ProjectsFollowTrue_AndBackgroundFalse()
+    public async Task Handle_WhenFollowedCompanyConsentEnabledWithoutTheMatchConsent_ProjectsFollowTrue_AndBackgroundFalse()
     {
         var userId = Guid.NewGuid();
         var db = TestAppDbContextFactory.Create();
 
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(FakeDateTimeProvider.Default), FakeDateTimeProvider.Default).Value;
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, FakeDateTimeProvider.Default);
+        seeker.UpdateNotificationMailConsent(enabled: true, FakeDateTimeProvider.Default);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, FakeDateTimeProvider.Default).IsSuccess.ShouldBeTrue();
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(CancellationToken.None);
 
@@ -237,10 +238,10 @@ public class GetMyProfileQueryHandlerTests
         result.BackgroundMatchNotificationsEnabled.ShouldBe(matchConsent);
     }
 
-    // #1665 — the Branschbevakning mail consent projects its own flag, whatever the e-mail consent is.
+    // #1665 — the Branschbevakning mail consent projects its own flag. It cannot stand without the e-mail consent.
     [Theory]
+    [InlineData(false, false)]
     [InlineData(false, true)]
-    [InlineData(true, false)]
     [InlineData(true, true)]
     public async Task Handle_ProjectsTheCriterionAdMailConsentsOwnFlag(bool granted, bool mailConsent)
     {
@@ -249,7 +250,7 @@ public class GetMyProfileQueryHandlerTests
         var clock = FakeDateTimeProvider.Default;
         var seeker = JobSeeker.Register(userId, TermsAcceptance.AcceptCurrent(clock), clock).Value;
         seeker.UpdateNotificationMailConsent(mailConsent, clock);
-        seeker.UpdateCriterionAdMailConsent(granted, clock);
+        seeker.UpdateCriterionAdMailConsent(granted, clock).IsSuccess.ShouldBeTrue();
         db.JobSeekers.Add(seeker);
         await db.SaveChangesAsync(CancellationToken.None);
 

@@ -139,9 +139,9 @@ public class UpdateTopMatchReportMailCommandHandlerTests
         var db = TestAppDbContextFactory.Create();
         var seeker = await SeedSeekerAsync(db, _userId);
         seeker.UpdateNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0);
-        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         seeker.UpdateNotificationMailConsent(enabled: true, ClockT0);
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: true, ClockT0).IsSuccess.ShouldBeTrue();
+        seeker.UpdateFollowedCompanyNotificationConsent(enabled: false, ClockT1);
         seeker.UpdateTopMatchReportMail(enabled: !enabled, ClockT0);
         seeker.SetTopMatchMail(on: false, ClockT1);
         seeker.SetDigestCadence(DigestCadence.Daily, ClockT1).IsSuccess.ShouldBeTrue();

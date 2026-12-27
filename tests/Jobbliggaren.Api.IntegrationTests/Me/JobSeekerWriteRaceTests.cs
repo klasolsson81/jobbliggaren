@@ -125,6 +125,8 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(FollowPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var granted = await ReadSeekerAsync(userId, ct);
@@ -231,12 +233,14 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
     }
 
     // #1665 — the withdrawal of the Branschbevakning mail consent commits while the e-mail consent's save is held. The
-    // re-run lays only its own consent over the withdrawal, so granting one consent never restores the other.
+    // re-run lays only its own consent over the withdrawal, so a yes to one consent never restores the other.
     [Fact]
     public async Task A_criterion_ad_mail_withdrawal_committed_inside_a_mail_consent_save_stands_and_the_mail_consent_still_lands()
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(CriterionConsentPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         var granted = await ReadSeekerAsync(userId, ct);
@@ -273,8 +277,6 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         {
             CriterionAdMailConsentEnabled = false,
             CriterionAdMailConsentWithdrawnAt = rightAfterWithdrawal.CriterionAdMailConsentWithdrawnAt,
-            NotificationMailConsentEnabled = true,
-            NotificationMailConsentAt = stored.NotificationMailConsentAt,
         });
 
         (await ReadAuditEntriesAsync(granted.Id.Value, ct))
@@ -285,27 +287,20 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
                 ignoreOrder: true);
     }
 
-    // #1665 — with the report off its consents are withdrawn beside its switch, so both writes can be under way at once. The
-    // re-run lays only the pause over the withdrawal.
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_criterion_ad_mail_withdrawal_committed_inside_a_report_switch_save_stands_and_the_switch_still_lands(
-        bool turnsTheReportOn)
+    // #1665 — the report's "off" withdraws the consent too, so both writes can be under way at once. The re-run finds
+    // nothing left to withdraw: the first withdrawal keeps its stamp, and the audit row of the switch claims none.
+    [Fact]
+    public async Task A_criterion_ad_mail_withdrawal_committed_inside_a_report_switch_save_stands_and_the_switch_still_lands()
     {
         var ct = TestContext.Current.CancellationToken;
         var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await _client.PutAsJsonAsync(CriterionConsentPath, new { enabled = true }, ct))
             .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        if (turnsTheReportOn)
-        {
-            (await _client.PutAsJsonAsync(PeriodicReportMailPath, new { enabled = false }, ct))
-                .StatusCode.ShouldBe(HttpStatusCode.NoContent);
-        }
-
-        var before = (await ReadSeekerAsync(userId, ct)).Preferences;
-        before.CriterionAdMailConsentEnabled.ShouldBeTrue();
-        (before.PeriodicReportMailOffAt is null).ShouldBe(!turnsTheReportOn);
+        var before = await ReadSeekerAsync(userId, ct);
+        before.Preferences.CriterionAdMailConsentEnabled.ShouldBeTrue();
+        before.Preferences.PeriodicReportMailOffAt.ShouldBeNull();
 
         HttpStatusCode? withdrawalStatus = null;
         Preferences? rightAfterWithdrawal = null;
@@ -318,7 +313,7 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         HttpResponseMessage switchSave;
         try
         {
-            switchSave = await _client.PutAsJsonAsync(PeriodicReportMailPath, new { enabled = turnsTheReportOn }, ct);
+            switchSave = await _client.PutAsJsonAsync(PeriodicReportMailPath, new { enabled = false }, ct);
         }
         finally
         {
@@ -332,8 +327,99 @@ public class JobSeekerWriteRaceTests(ApiFactory factory)
         rightAfterWithdrawal.CriterionAdMailConsentWithdrawnAt.ShouldNotBeNull();
 
         var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
-        (stored.PeriodicReportMailOffAt is null).ShouldBe(turnsTheReportOn);
+        stored.PeriodicReportMailOffAt.ShouldNotBeNull();
         stored.ShouldBe(rightAfterWithdrawal with { PeriodicReportMailOffAt = stored.PeriodicReportMailOffAt });
+        using var audited = JsonDocument.Parse((await ReadAuditEntriesAsync(before.Id.Value, ct))
+            .Single(a => a.EventType == "JobSeeker.PeriodicReportMailUpdated").Payload!);
+        audited.RootElement.GetProperty("criterionAdMailConsentWithdrawn").GetBoolean().ShouldBeFalse();
+    }
+
+    public static TheoryData<string, string> EveryConsentAndTheSwitchesItEndsWith()
+    {
+        var cases = new TheoryData<string, string>();
+        foreach (var consent in new[] { FollowPath, CriterionConsentPath })
+            foreach (var above in new[] { MailConsentPath, PeriodicReportMailPath })
+                cases.Add(consent, above);
+        return cases;
+    }
+
+    private static bool Stands(Preferences preferences, string consentPath) => consentPath == FollowPath
+        ? preferences.FollowedCompanyNotificationsEnabled
+        : preferences.CriterionAdMailConsentEnabled;
+
+    // #1665 — "off" commits while a yes is held. The re-run decides on the fresh row, so the yes is refused and no consent
+    // stands under a switch that is off.
+    [Theory]
+    [MemberData(nameof(EveryConsentAndTheSwitchesItEndsWith))]
+    public async Task A_yes_that_loses_the_race_to_an_off_is_refused(string consentPath, string abovePath)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpStatusCode? offStatus = null;
+        Preferences? rightAfterOff = null;
+        _factory.JobSeekerSaveRace.Arm(userId, times: 1, async raceCt =>
+        {
+            offStatus = (await _competitor.PutAsJsonAsync(abovePath, new { enabled = false }, raceCt)).StatusCode;
+            rightAfterOff = (await ReadSeekerAsync(userId, raceCt)).Preferences;
+        });
+        HttpResponseMessage yes;
+        try
+        {
+            yes = await _client.PutAsJsonAsync(consentPath, new { enabled = true }, ct);
+        }
+        finally
+        {
+            _factory.JobSeekerSaveRace.Disarm();
+        }
+
+        _factory.JobSeekerSaveRace.Fired.ShouldBe(1);
+        offStatus.ShouldBe(HttpStatusCode.NoContent);
+        yes.StatusCode.ShouldBe(HttpStatusCode.Conflict);
+        var stored = (await ReadSeekerAsync(userId, ct)).Preferences;
+        stored.ShouldBe(rightAfterOff);
+        Stands(stored, consentPath).ShouldBeFalse();
+    }
+
+    // The other way round: a yes commits while "off" is held, and the re-run withdraws the consent it did not see before.
+    [Theory]
+    [MemberData(nameof(EveryConsentAndTheSwitchesItEndsWith))]
+    public async Task An_off_that_loses_the_race_to_a_yes_withdraws_it(string consentPath, string abovePath)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var userId = await AuthenticateAsync(ct);
+        (await _client.PutAsJsonAsync(MailConsentPath, new { enabled = true }, ct))
+            .StatusCode.ShouldBe(HttpStatusCode.NoContent);
+
+        HttpStatusCode? yesStatus = null;
+        Preferences? rightAfterYes = null;
+        _factory.JobSeekerSaveRace.Arm(userId, times: 1, async raceCt =>
+        {
+            yesStatus = (await _competitor.PutAsJsonAsync(consentPath, new { enabled = true }, raceCt)).StatusCode;
+            rightAfterYes = (await ReadSeekerAsync(userId, raceCt)).Preferences;
+        });
+        HttpResponseMessage off;
+        try
+        {
+            off = await _client.PutAsJsonAsync(abovePath, new { enabled = false }, ct);
+        }
+        finally
+        {
+            _factory.JobSeekerSaveRace.Disarm();
+        }
+
+        _factory.JobSeekerSaveRace.Fired.ShouldBe(1);
+        yesStatus.ShouldBe(HttpStatusCode.NoContent);
+        off.StatusCode.ShouldBe(HttpStatusCode.NoContent);
+        Stands(rightAfterYes.ShouldNotBeNull(), consentPath).ShouldBeTrue();
+        var stored = await ReadSeekerAsync(userId, ct);
+        Stands(stored.Preferences, consentPath).ShouldBeFalse();
+        var last = (await ReadAuditEntriesAsync(stored.Id.Value, ct))[^1];
+        using var audited = JsonDocument.Parse(last.Payload.ShouldNotBeNull());
+        audited.RootElement.GetProperty("followedCompanyConsentWithdrawn").GetBoolean().ShouldBe(consentPath == FollowPath);
+        audited.RootElement.GetProperty("criterionAdMailConsentWithdrawn").GetBoolean().ShouldBe(consentPath != FollowPath);
     }
 
     // #1665 — a grant of e-mail that would turn the Good and the Top matches on is held while another write commits. The re-run decides

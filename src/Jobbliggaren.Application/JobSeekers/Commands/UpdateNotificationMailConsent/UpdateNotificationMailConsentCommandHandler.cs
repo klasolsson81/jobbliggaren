@@ -31,11 +31,12 @@ public sealed class UpdateNotificationMailConsentCommandHandler(
                 DomainError.NotFound("JobSeeker", currentUser.UserId.Value));
 
         var turnedOn = default(ReportMatchesTurnedOn);
+        var withdrawn = default(WatchMailConsentsWithdrawn);
         if (command.Enabled && command.TextCoversTheReport)
             turnedOn = jobSeeker.GrantNotificationMailConsentCoveringTheReport(clock);
         else
-            jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
+            withdrawn = jobSeeker.UpdateNotificationMailConsent(command.Enabled, clock);
 
-        return Result.Success(new NotificationMailConsentOutcome(jobSeeker.Id.Value, turnedOn));
+        return Result.Success(new NotificationMailConsentOutcome(jobSeeker.Id.Value, turnedOn, withdrawn));
     }
 }

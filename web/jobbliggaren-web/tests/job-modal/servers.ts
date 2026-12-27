@@ -757,6 +757,19 @@ export async function startHarness(informationFlows = false, applicationCopies =
           goodMatchReportMailEnabled: !harness.goodMatchesTurnedOff,
           topMatchReportMailEnabled: !harness.topMatchesTurnedOff,
         };
+      // ADR 0164, as the API does it: e-mail or the report off withdraws the two consents that work only through the
+      // report, and a yes to either is refused while one of them is off.
+      const reportIsOff = !harness.notificationSettings.notificationMailConsentEnabled
+        || !harness.notificationSettings.periodicReportMailEnabled;
+      if ((setting === "followedCompanyNotificationsEnabled" || setting === "criterionAdMailConsentEnabled")
+        && value === true && reportIsOff)
+        return json(409, { title: "Conflict", status: 409 });
+      if ((setting === "notificationMailConsentEnabled" || setting === "periodicReportMailEnabled") && value !== true)
+        harness.notificationSettings = {
+          ...harness.notificationSettings,
+          followedCompanyNotificationsEnabled: false,
+          criterionAdMailConsentEnabled: false,
+        };
       if (setting === "goodMatchReportMailEnabled") harness.goodMatchesTurnedOff = value !== true;
       if (setting === "topMatchReportMailEnabled") harness.topMatchesTurnedOff = value !== true;
       harness.notificationSettings = { ...harness.notificationSettings, [setting]: value };

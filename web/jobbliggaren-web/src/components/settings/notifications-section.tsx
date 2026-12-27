@@ -23,14 +23,7 @@ import { MATCH_SETTINGS_HREF } from "@/lib/nav/match-settings-href";
 import { TEXT_LINK } from "@/components/auth/mail-link";
 import { Segment, type SegmentOption } from "@/components/ui/segment";
 import { Outcome } from "./write-outcome";
-import {
-  type ControlWrite,
-  SwitchUnit,
-  WithdrawUnit,
-  joinIds,
-  useControlWrite,
-  useFocusKeeper,
-} from "./settings-control";
+import { SwitchUnit, joinIds, useControlWrite, useFocusKeeper } from "./settings-control";
 
 interface NotificationsSectionProps {
   /** The saved e-mail consent (#2413; default off, Art. 6(1)(a)/7), the channel every notification mail passes through. */
@@ -41,7 +34,7 @@ interface NotificationsSectionProps {
    */
   readonly matchConsent: boolean;
   readonly initialTopMatchEnabled: boolean;
-  /** Whether the report is sent at all (ADR 0164, #1665). A pause: the choices and consents under it keep their values. */
+  /** Whether the report is sent at all (ADR 0164, #1665). The match choices under it keep their values. */
   readonly initialReportEnabled: boolean;
   /** Whether the report lists the top matches (row 24, #1665). The first yes to e-mail turns it on (ADR 0203). */
   readonly initialTopInReportEnabled: boolean;
@@ -66,14 +59,13 @@ interface NotificationsSectionProps {
  * write. Every other switch renders only while it is on (ADR 0203, Amendment 2026-12-24), and the matches' switches only
  * while the matching consent is on too, with one passive line naming where matching is turned off.
  *
- * While e-mail or the report is off, a consent of row 8 or 22 that is on is one line with a button that withdraws it,
- * since a withdrawal may not take turning something on first (GDPR Art. 7(3)). The top and the good matches need no line:
- * nothing is mailed on those choices alone.
+ * Turning e-mail or the report off withdraws the consents of rows 8 and 22 in the same save, so neither can stand while
+ * its switch is not shown (ADR 0164, GDPR Art. 7(3)), and both are off when the switch above them is on again.
  *
  * A yes to e-mail is sent with the version of the text it was given under, since that text decides whether the yes covers
  * the top and the good matches in the report (#1665).
  *
- * Hidden controls are unmounted and keep their saved values. One write per control, each carrying only its own value.
+ * Hidden controls are unmounted, and the others keep their saved values. One write per control, each carrying only its own value.
  */
 export function NotificationsSection({
   initialMailConsentEnabled,
@@ -99,9 +91,7 @@ export function NotificationsSection({
     strongError: `${id}-strong-error`,
     goodError: `${id}-good-error`,
     followError: `${id}-follow-error`,
-    followLine: `${id}-follow-line`,
     criterionError: `${id}-criterion-error`,
-    criterionLine: `${id}-criterion-line`,
     cadenceHint: `${id}-cadence-hint`,
     cadenceError: `${id}-cadence-error`,
   };
@@ -149,8 +139,6 @@ export function NotificationsSection({
     focus,
   );
   const partsShown = mail.value && report.value;
-  // With both off, the e-mail switch is the one that stands in the way.
-  const offLine = mail.value ? "reportOffLine" : "mailOffLine";
 
   const follow = useControlWrite(
     initialFollowEnabled,
@@ -169,10 +157,12 @@ export function NotificationsSection({
     focus,
   );
 
-  // The line goes with its consent, so focus goes to the switch that hides the parts.
-  function withdraw(consent: ControlWrite<boolean>) {
-    consent.change(false);
-    focus.started(mail.value ? reportUnit : mailUnit);
+  // A yes saved just before the report or all e-mail was turned off ended with it, and the reads between may never have
+  // been rendered. What the page was last read with is then what holds.
+  if (!partsShown && !mail.saving && !report.saving) {
+    for (const consent of [follow, criterion]) {
+      if (!consent.saving && consent.differsFromStored) consent.showStored();
+    }
   }
 
   const matchMailsShown = mail.value && matchConsent;
@@ -225,38 +215,6 @@ export function NotificationsSection({
   // With every choice under Innehåll off, the report has nothing to send however often it is set to come.
   const reportHasContent =
     (matchConsent && (topInReport.value || strong.value || good.value)) || follow.value || criterion.value;
-
-  // The report's own consents, one line each: under Rapporten while e-mail is on, and on their own while it is off.
-  const withdrawLines = (className: string) => (
-    <>
-      {(follow.value || follow.saving) && (
-        <WithdrawUnit
-          className={className}
-          write={follow}
-          unitRef={followUnit}
-          textId={ids.followLine}
-          errorId={ids.followError}
-          text={t(`followedCompanyNotifications.${offLine}`)}
-          action={t("notices.withdraw")}
-          actionLabel={t("followedCompanyNotifications.withdrawLabel")}
-          onWithdraw={() => withdraw(follow)}
-        />
-      )}
-      {(criterion.value || criterion.saving) && (
-        <WithdrawUnit
-          className={className}
-          write={criterion}
-          unitRef={criterionUnit}
-          textId={ids.criterionLine}
-          errorId={ids.criterionError}
-          text={t(`criterionAdMailConsent.${offLine}`)}
-          action={t("notices.withdraw")}
-          actionLabel={t("criterionAdMailConsent.withdrawLabel")}
-          onWithdraw={() => withdraw(criterion)}
-        />
-      )}
-    </>
-  );
 
   return (
     <section className="jp-card" onFocus={focus.onFocus}>
@@ -371,11 +329,8 @@ export function NotificationsSection({
               </div>
             </div>
           )}
-          {!report.value && withdrawLines("jp-settings-control")}
         </div>
       )}
-
-      {!mail.value && withdrawLines("jp-settings-group jp-settings-control")}
     </section>
   );
 }

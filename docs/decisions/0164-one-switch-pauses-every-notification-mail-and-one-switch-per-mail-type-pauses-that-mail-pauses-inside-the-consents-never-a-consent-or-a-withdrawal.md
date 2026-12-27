@@ -443,3 +443,22 @@ Row 7 is not affected: its switch always renders, on Matchning (ADR 0199 D12).
 
 [ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-26 (b). `PeriodicReportMailOffAt` is a pause of the same kind as D2's type pauses: a nullable stamp, `null` when on, written by its own command on `me-write`, and it writes no consent and no
 withdrawal. It covers a mail with four parts, so it stands in the gate of each part. `MatchSummaryMailOffAt` keeps its name and now pauses the Strong matches in the report alone.
+
+## Amendment 2026-12-27 (#1665) — a consent that works only through the report ends with it
+
+Klas, 2026-12-27, on the lines with "Stäng av" that stood under a switch that was off: "Det är onödigt brus, som inte är tillåtet i appen. En toogle i rapporten är ett samtycke!" `security-auditor` signed the model the same day. The rule:
+
+> A consent that works only through the report ends with it. Choices inside the e-mail consent are paused.
+
+1. **"Rapporten" off, or "Få e-postnotiser" off, withdraws row 8 and row 22** (the consents to mail about followed companies and about Branschbevakningar), each with its own withdrawal stamp, in the same save as the switch. A
+   repeated "off" withdraws what still stands. The match choices (Top, Strong, Good), the cadence, the Toppmatch mail and the matching consent are not touched.
+2. **"On" restores neither.** Each is off until the user turns it on, which is a new consent with a new stamp.
+3. **A yes to either is refused (409) while e-mail or the report is off.** A no always goes through. A yes and an "off" at the same time are settled by the row's concurrency token and the replay of ADR 0146: whichever comes second
+   decides on the row as the first left it, so no consent stands under a switch that is off.
+4. **A new yes to row 8 has a new stamp**, as row 22 has had from the start, and only ads found after it are mailed ([ADR 0211](./0211-one-periodic-report-mail-per-recipient-and-period-replaces-the-digests-each-section-behind-its-own-consent-sent-in-the-night-and-paced.md), Amendment 2026-12-27).
+5. **The evidence** is the audit event of the switch: `followedCompanyConsentWithdrawn` and `criterionAdMailConsentWithdrawn` in `JobSeeker.PeriodicReportMailUpdated` and `JobSeeker.NotificationMailConsentUpdated`.
+6. **`PUT /me/periodic-report-mail` is a consent write** and has moved from `me-write` to `consent-write`, which is now 28 tokens with one back every 3 seconds (ADR 0203 D4).
+7. **The rows from before the rule** are ended by the migration `WithdrawWatchMailConsentsWhileTheReportIsOff`, with its own time as the withdrawal stamp and no audit row, since the service ended them and not the user. It stops no mail: the gates were closed for those rows already.
+
+This replaces the Amendment 2026-12-24 (V2 for rows 8 and 22): neither consent can stand while its switch is not shown, so there is nothing to show or withdraw (GDPR Art. 7(3)). It also replaces what the Amendment 2026-12-26 says about the
+report's switch writing no withdrawal. The type pauses of D2 still write none.

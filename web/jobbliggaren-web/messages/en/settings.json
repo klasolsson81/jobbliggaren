@@ -10,8 +10,7 @@
     "languageEnglish": "English"
   },
   "notices": {
-    "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>.",
-    "withdraw": "Turn off"
+    "matchOffWhere": "You turn off the watch for new job ads under <matchning>Matching</matchning>."
   },
   "notificationMailConsent": {
     "toggleLabel": "Get email notifications",
@@ -55,9 +54,6 @@
   "followedCompanyNotifications": {
     "toggleLabel": "Companies you follow",
     "toggleDescription": "New ads from companies you follow always appear in the app. Turning this on means you consent to us also emailing them to you. You can withdraw your consent at any time by turning this off.",
-    "mailOffLine": "You have said yes to emails about new ads from companies you follow. They are not sent while email notifications are off.",
-    "reportOffLine": "You have said yes to emails about new ads from companies you follow. They are not sent while the report is off.",
-    "withdrawLabel": "Turn off emails about companies you follow",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",
@@ -68,9 +64,6 @@
   "criterionAdMailConsent": {
     "toggleLabel": "Industry watches",
     "toggleDescription": "New ads from your industry watches appear in the app. Turning this on means you consent to us also emailing them to you in the report, with the ad's title and the employer's name. You only get ads that we find after you have turned it on. You can withdraw your consent at any time by turning this off.",
-    "mailOffLine": "You have said yes to emails about new ads from your industry watches. They are not sent while email notifications are off.",
-    "reportOffLine": "You have said yes to emails about new ads from your industry watches. They are not sent while the report is off.",
-    "withdrawLabel": "Turn off emails about industry watches",
     "errors": {
       "notLoggedIn": "You are no longer signed in. Sign in and try again.",
       "invalidInput": "Invalid input.",

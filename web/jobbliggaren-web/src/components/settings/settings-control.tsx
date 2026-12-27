@@ -3,9 +3,8 @@
 // "use client": hooks that hold a control's value, its write and the focus it may lose, shared by the cards of
 // /mina-sidor that save one value per control (#1391, #2107, #2402).
 
-import { type FocusEvent, type ReactNode, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
+import { type FocusEvent, type RefObject, type TransitionStartFunction, useEffect, useRef, useState } from "react";
 import type { ActionResult } from "@/lib/actions/_action-result";
-import { Button } from "@/components/ui/button";
 import { ToggleRow } from "@/components/ui/toggle-row";
 import { Outcome, type WriteOutcome } from "./write-outcome";
 
@@ -20,6 +19,9 @@ export interface ControlWrite<T> {
   readonly saving: boolean;
   readonly outcome: WriteOutcome | null;
   readonly change: (next: T) => void;
+  /** Whether the page's last read says otherwise, and the way back to what it says. */
+  readonly differsFromStored: boolean;
+  readonly showStored: () => void;
 }
 
 export function SwitchUnit({
@@ -48,69 +50,6 @@ export function SwitchUnit({
         describedBy={joinIds(write.outcome?.ok === false && errorId)}
       />
       <Outcome id={errorId} outcome={write.outcome} />
-    </div>
-  );
-}
-
-/** The text unchanged, with each hyphenated word held on one line: a browser breaks "e-postnotiser" after "e-". */
-function keepHyphenatedWords(text: string): ReactNode[] {
-  return text.split(/(\S+-\S+)/).map((part, i) =>
-    i % 2 === 0 ? part : (
-      <span key={i} className="whitespace-nowrap">
-        {part}
-      </span>
-    ),
-  );
-}
-
-/**
- * A consent that is on while its switch is not shown: one line and the button that withdraws it. It stands until the
- * withdrawal is saved, so a refused one is told here.
- */
-export function WithdrawUnit({
-  write,
-  unitRef,
-  textId,
-  errorId,
-  text,
-  action,
-  actionLabel,
-  onWithdraw,
-  className,
-}: {
-  write: ControlWrite<boolean>;
-  unitRef: UnitRef;
-  textId: string;
-  errorId: string;
-  text: string;
-  action: string;
-  /** The button's name, which opens with `action` (2.5.3). */
-  actionLabel: string;
-  onWithdraw: () => void;
-  className: string;
-}) {
-  const refused = write.outcome?.ok === false;
-  return (
-    <div ref={unitRef} className={className}>
-      <div className="jp-settings-withdraw">
-        <p id={textId} className="jp-settings-withdraw__text">
-          {keepHyphenatedWords(text)}
-        </p>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          aria-label={actionLabel}
-          aria-describedby={joinIds(textId, refused && errorId)}
-          aria-disabled={write.saving || undefined}
-          onClick={() => {
-            if (!write.saving) onWithdraw();
-          }}
-        >
-          {action}
-        </Button>
-      </div>
-      {refused && <Outcome id={errorId} outcome={write.outcome} />}
     </div>
   );
 }
@@ -154,7 +93,14 @@ export function useControlWrite<T>(
     });
   }
 
-  return { value, saving, outcome, change };
+  return {
+    value,
+    saving,
+    outcome,
+    change,
+    differsFromStored: value !== stored,
+    showStored: () => setState((current) => ({ ...current, value: current.stored })),
+  };
 }
 
 /** A control's receipt or refusal (design M8). */

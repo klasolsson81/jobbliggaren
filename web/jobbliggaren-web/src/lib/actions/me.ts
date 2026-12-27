@@ -22,6 +22,7 @@ import { MINA_SIDOR_HREF } from "@/lib/nav/mina-sidor-hrefs";
 import { parseResponse, type ApiResult } from "@/lib/dto/_helpers";
 import { boundChallengeSchema, reissuedSessionSchema } from "@/lib/dto/reauth";
 import {
+  type NotificationSettingResult,
   updateCriterionAdMailConsent,
   updateDigestCadence,
   updateFollowedCompanyNotificationConsent,
@@ -192,7 +193,8 @@ export async function updateDigestCadenceAction(
 /**
  * #2413 — saves the e-mail consent, the channel every notification mail passes through. Switching it
  * on is consent (Art. 6(1)(a)/7), switching it off withdraws it (Art. 7(3)); the Domain owns the
- * consent stamping, and neither direction writes row 7, row 8, the mail types or the cadence. Carries
+ * consent stamping. Switching it off also withdraws the consents of rows 8 and 22 (ADR 0164); neither
+ * direction writes row 7, the mail types or the cadence. Carries
  * `{ enabled }` and the version of the text the caller showed, never one filled in here: a yes under the
  * version the backend knows also turns the good matches on (#1665, ADR 0203).
  */
@@ -295,7 +297,7 @@ export async function updateMatchSummaryMailAction(
   return notificationSettingOutcome(result, ts, "backgroundMatch", [MINA_SIDOR_HREF.notiser]);
 }
 
-/** #1665 — the periodic report on or off. Carries only `{ enabled }`. */
+/** #1665 — the periodic report on or off. Off also withdraws the consents of rows 8 and 22. Carries only `{ enabled }`. */
 export async function updatePeriodicReportMailAction(
   input: UpdatePeriodicReportMailInput
 ): Promise<ActionResult> {
@@ -367,7 +369,7 @@ export async function updateNotificationFeedCriterionAdsAction(
  * shows; the bell's three switches render in the shell's bell, which reads the feed again itself, so they name none.
  */
 function notificationSettingOutcome(
-  result: ApiResult<void>,
+  result: NotificationSettingResult,
   ts: Awaited<ReturnType<typeof getTranslations<"settings">>>,
   copy: "backgroundMatch" | "followedCompanyNotifications" | "criterionAdMailConsent" | "notificationMailConsent",
   revalidate: ReadonlyArray<string>
@@ -380,6 +382,10 @@ function notificationSettingOutcome(
       return { success: false, error: ts(`${copy}.errors.notLoggedIn`) };
     case "rateLimited":
       return { success: false, error: ts(`${copy}.errors.tooManyAttempts`) };
+    case "conflict":
+      // The page is out of date: read again, it shows the switch that is off, which "try again" alone never would.
+      for (const path of revalidate) revalidatePath(path);
+      return { success: false, error: ts(`${copy}.errors.saveFailed`) };
     default:
       return { success: false, error: ts(`${copy}.errors.saveFailed`) };
   }

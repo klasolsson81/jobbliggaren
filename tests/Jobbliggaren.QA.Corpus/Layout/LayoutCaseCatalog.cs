@@ -114,7 +114,7 @@ public static class LayoutCaseCatalog
     private static readonly string[] HeaderSeparators =
         [" — ", " – ", " - ", ", ", " | ", " @ ", " at ", " på ", " hos "];
 
-    // Word's blank-paragraph form, in either serialization the SDK writes.
+    // The formatted empty paragraph, which gives a blank line, in either serialization the SDK writes.
     private static bool HasBlankParagraphForm(string xml) =>
         xml.Contains("<w:pPr />", StringComparison.Ordinal) || xml.Contains("<w:pPr/>", StringComparison.Ordinal);
 
@@ -478,7 +478,7 @@ public static class LayoutCaseCatalog
             ProjectHeadingRendered: UnknownProjectHeading),
 
         new("docx-table-label-first-with-blanks",
-            "the same table body with Word's own blank-paragraph form added — isolates BLANK LINES",
+            "the same table body with formatted empty paragraphs added — isolates BLANK LINES",
             "(c) table-based Word template — one-variable step",
             "docx", "cv.docx", Docx, OpenXmlCvRenderer.TableLabelFirstWithBlanks, CvModel.Swedish,
             p =>
@@ -486,13 +486,13 @@ public static class LayoutCaseCatalog
                 var xml = p.DocxDocumentXml();
                 p.Require(xml.Contains("<w:pPr />", StringComparison.Ordinal)
                           || xml.Contains("<w:pPr/>", StringComparison.Ordinal),
-                    "expected Word's blank-paragraph form <w:p><w:pPr /></w:p>");
+                    "expected the formatted empty paragraph <w:p><w:pPr /></w:p>");
                 p.Require(!xml.Contains("<w:p />", StringComparison.Ordinal)
                           && !xml.Contains("<w:p/>", StringComparison.Ordinal),
                     "found a SELF-CLOSING w:p, which raises no EndElement and therefore emits no "
                     + "newline — this arm would silently measure a fiction");
             },
-            "blank paragraphs use Word's <w:p><w:pPr /></w:p> form, never the self-closing <w:p />",
+            "blank paragraphs are formatted ones, <w:p><w:pPr /></w:p>, never the self-closing <w:p /> that Word writes for a plain one",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "docx-table-label-first-no-blanks",
             ProjectHeadingRendered: UnknownProjectHeading),
@@ -506,12 +506,12 @@ public static class LayoutCaseCatalog
                 var xml = p.DocxDocumentXml();
                 p.Require(xml.Contains("<w:pPr />", StringComparison.Ordinal)
                           || xml.Contains("<w:pPr/>", StringComparison.Ordinal),
-                    "expected Word's blank-paragraph form");
+                    "expected the formatted empty paragraph");
                 p.Require(!xml.Contains("<w:p />", StringComparison.Ordinal)
                           && !xml.Contains("<w:p/>", StringComparison.Ordinal),
                     "found a self-closing w:p, which emits no newline");
             },
-            "blank paragraphs use Word's <w:p><w:pPr /></w:p> form",
+            "blank paragraphs are formatted ones, <w:p><w:pPr /></w:p>",
             SpikeMeasuredExtractSegment: true,
             OneVariableStepFrom: "docx-table-label-first-with-blanks",
             ProjectHeadingRendered: UnknownProjectHeading),
@@ -530,7 +530,7 @@ public static class LayoutCaseCatalog
                 p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
                 p.Require(!xml.Contains("<w:pPr />", StringComparison.Ordinal)
                           && !xml.Contains("<w:pPr/>", StringComparison.Ordinal),
-                    "found Word's blank-paragraph form — this arm authors NO blank separators, and "
+                    "found a formatted empty paragraph — this arm authors NO blank separators, and "
                     + "a blank line here would make it a duplicate of docx-role-first-with-blanks");
                 p.Require(!xml.Contains("<w:p />", StringComparison.Ordinal)
                           && !xml.Contains("<w:p/>", StringComparison.Ordinal),
@@ -571,7 +571,7 @@ public static class LayoutCaseCatalog
                 // two axes and its verdict would be unattributable.
                 p.Require(xml.Contains("<w:pPr />", StringComparison.Ordinal)
                           || xml.Contains("<w:pPr/>", StringComparison.Ordinal),
-                    "expected Word's blank-paragraph form — this arm HOLDS blank separators fixed");
+                    "expected the formatted empty paragraph — this arm HOLDS blank separators fixed");
             },
             "the employment and education lines are written company/institution-first, in a w:tbl, "
             + "with the blank separators the one-variable step holds fixed",
@@ -643,14 +643,14 @@ public static class LayoutCaseCatalog
                         + "an irreducible one");
                 }
                 // Variables HELD FIXED, so the one-variable claim is checkable rather than
-                // asserted: role-first header order, a w:tbl, and Word's blank-paragraph form.
+                // asserted: role-first header order, a w:tbl, and the formatted empty paragraph.
                 p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
                 p.Require(
                     xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
                     "expected the employment lines role-first, as the control renders them");
                 p.Require(xml.Contains("<w:pPr />", StringComparison.Ordinal)
                           || xml.Contains("<w:pPr/>", StringComparison.Ordinal),
-                    "expected Word's blank-paragraph form — the step holds blank separators fixed");
+                    "expected the formatted empty paragraph — the step holds blank separators fixed");
             },
             "the employer-less block is present with no separator after its role, in a w:tbl, with "
             + "role-first employment lines and the blank separators the one-variable step holds fixed",
@@ -679,7 +679,7 @@ public static class LayoutCaseCatalog
                 p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
                 p.Require(xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
                     "expected the employment lines role-first, as the control renders them");
-                p.Require(HasBlankParagraphForm(xml), "expected Word's blank-paragraph form — the step holds blank separators fixed");
+                p.Require(HasBlankParagraphForm(xml), "expected the formatted empty paragraph — the step holds blank separators fixed");
             },
             "the intro is present and carries no header separator, in a w:tbl, with role-first "
             + "employment lines and the blank separators the one-variable step holds fixed",
@@ -742,7 +742,7 @@ public static class LayoutCaseCatalog
                 p.Require(xml.Contains("<w:tbl>", StringComparison.Ordinal), "expected a w:tbl element");
                 p.Require(xml.Contains("Senior backend-utvecklare - Klarna AB", StringComparison.Ordinal),
                     "expected the employment lines role-first, as the control renders them");
-                p.Require(HasBlankParagraphForm(xml), "expected Word's blank-paragraph form — the step holds blank separators fixed");
+                p.Require(HasBlankParagraphForm(xml), "expected the formatted empty paragraph — the step holds blank separators fixed");
             },
             "the undated block is present with no separator and no digit, in a w:tbl, with role-first "
             + "employment lines and the blank separators the one-variable step holds fixed",
@@ -977,6 +977,34 @@ public static class LayoutCaseCatalog
             "the contact row and the second link are one paragraph each",
             SpikeMeasuredExtractSegment: false,
             OneVariableStepFrom: "docx-role-first-with-blanks",
+            ProjectHeadingRendered: UnknownProjectHeading),
+
+        // #2465: each employment's text as a Word list item after a blank paragraph. Two things move from
+        // docx-description-paragraph-with-blanks, the list and the full stop, so no one-variable step is declared.
+        new("docx-word-list-with-blanks",
+            "the clean promote control with each job's text as a Word list item, without a full stop, below its header block",
+            "(c) table-based Word template — #2465: a Word list below its header block",
+            "docx", "cv.docx", Docx, OpenXmlCvRenderer.RoleFirstWithBlanksAndWordList, CvModel.SwedishWithoutFullStops,
+            p =>
+            {
+                var xml = p.DocxDocumentXml();
+                foreach (var e in CvModel.SwedishWithoutFullStops.Employments)
+                {
+                    p.Require(
+                        System.Text.RegularExpressions.Regex.IsMatch(xml,
+                            System.Text.RegularExpressions.Regex.Escape(e.Period)
+                            + "</w:t></w:r></w:p><w:p><w:pPr ?/></w:p>"
+                            + "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\" ?/><w:numId w:val=\"1\" ?/></w:numPr></w:pPr><w:r><w:t>"
+                            + System.Text.RegularExpressions.Regex.Escape(e.Bullet) + "</w:t>"),
+                        $"expected one blank paragraph between the period '{e.Period}' and its list item");
+                }
+
+                p.Require(!xml.Contains('•', StringComparison.Ordinal), "expected no list mark in the text");
+            },
+            "a blank paragraph sits between each period and its text, which is a Word list item with no mark "
+            + "and no full stop",
+            SpikeMeasuredExtractSegment: false,
+            OneVariableStepFrom: null,
             ProjectHeadingRendered: UnknownProjectHeading),
     ];
 

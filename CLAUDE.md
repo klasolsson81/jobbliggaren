@@ -124,7 +124,8 @@ Everything a session reads is sent to Anthropic. When the task needs it:
 
 ### 9.3 Model and effort
 
-Choose per task, never by habit. Use aliases. Read the usage first: the plan varies.
+Choose by what the task needs, never by habit. Use aliases. Do not read the usage: it is
+never a reason for a smaller model, fewer children or a skipped check.
 
 | Task | Class | Effort |
 |---|---|---|
@@ -133,11 +134,10 @@ Choose per task, never by habit. Use aliases. Read the usage first: the plan var
 | Implementation with a clear spec | `sonnet` | medium |
 | Main session, ordinary multi-step work | `opus` | medium |
 | Hard bug, architecture, auth, personal data, migration | `opus` | high |
-| Larger than one sitting, and only if the plan includes it | `fable` | medium |
+| Larger than one sitting | `fable` | medium |
 
 A child cannot get a higher model or effort than its parent. If the issue has work
-from the `high` row, the main session starts on `high`. When the quota is low, take
-fewer children and a smaller class before you skip a check.
+from the `high` row, the main session starts on `high`.
 
 ### 9.4 Cleaning up
 

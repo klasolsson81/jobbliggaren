@@ -203,6 +203,12 @@ public class DocxListSegmentationTests
             [("Testledare", "Exempel AB", "2020 - 2023", text), .. header is null ? [] : new (string?, string?, string?, string?)[] { ("Säljare", employer, "2015 - 2018", null) }]);
     }
 
+    // Under an undated job a list can be the next undated job, though the one above has both its names.
+    [Fact]
+    public void ExtractAndSegment_AListWithALineUnderAnUndatedJobWithBothNames_StaysAJob() =>
+        Jobs("Säljare, Provhuset||*Sålde skor|*Körde truck|Heltid").ShouldBe(
+            [("Säljare", "Provhuset", null, null), ("Sålde skor", "Körde truck", null, "Heltid")]);
+
     // The CV would be held back: a name of the job above is longer than one that can be saved.
     [Fact]
     public void ExtractAndSegment_AListWithALineUnderAJobThatCannotBeSaved_StaysAJob()
@@ -334,6 +340,9 @@ public class DocxListSegmentationTests
     [InlineData("Civilekonom, Exempelskolan|- 2015")]
     [InlineData("Civilekonom, Exempelskolan|- 2012/13 - 2014/15")]
     [InlineData("Civilekonom, Exempelskolan|- 2012 - 2015 (distans)")]
+    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015")]
+    [InlineData("• Civilekonom, Exempelskolan|• 2012 - 2015|• Gymnasieexamen|• 2009 - 2012")]
+    [InlineData("Civilekonom, Exempelskolan|• 2012 - 2015|Gymnasieexamen|Exempelgymnasiet|• 2009 - 2012")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap|• 2015 - 2018")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap 2015 - 2018")]
     [InlineData("• Civilekonom, Exempelskolan|• Exempeluniversitetet, Systemvetenskap, 2015 - 2018")]
@@ -1062,6 +1071,12 @@ public class DocxListSegmentationTests
     [InlineData("worse", "the same with its employer as the third item", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Blandade uppdrag|*Sålde kläder|*Prov AB|Heltid",
         "[Testledare | Exempel AB | 2020 - 2023 | -] [Blandade uppdrag | Sålde kläder | - | Prov AB / Heltid]",
         "[Testledare | Exempel AB | 2020 - 2023 | Blandade uppdrag / Sålde kläder / Prov AB / Heltid]")]
+    [InlineData("worse", "the same with its employer as a plain line below three items", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Blandade uppdrag|*Sålde kläder|*Lagade mat|Provhuset",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Blandade uppdrag | Sålde kläder | - | Lagade mat / Provhuset]",
+        "[Testledare | Exempel AB | 2020 - 2023 | Blandade uppdrag / Sålde kläder / Lagade mat / Provhuset]")]
+    [InlineData("worse", "the same with its employer below a plain task line that ends in a full stop", "Arbetslivserfarenhet", "Testledare, Exempel AB|2020 - 2023||*Blandade uppdrag|Sålde kläder.|Provhuset",
+        "[Testledare | Exempel AB | 2020 - 2023 | -] [Blandade uppdrag | - | - | Sålde kläder. / Provhuset]",
+        "[Testledare | Exempel AB | 2020 - 2023 | Blandade uppdrag / Sålde kläder. / Provhuset]")]
     public void ExtractAndSegment_AListWhoseFormDoesNotShowWhatItIs_ReadsAsPinned(
         string than, string shape, string heading, string body, string withoutTheList, string expected)
     {

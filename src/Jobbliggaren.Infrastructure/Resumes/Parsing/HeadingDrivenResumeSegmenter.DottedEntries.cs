@@ -346,12 +346,11 @@ internal sealed partial class HeadingDrivenResumeSegmenter
                 .Select(entry => (entry.Fields, string.Join(',', entry.Entry.Source.Select(line => line.Row)), entry.Entry.RawText));
     }
 
-    // The entry with its dots as the user wrote them. Its fields are already read. Only a line with a dot was changed for
-    // the second reading: a list mark that was read off a period stays off, or the period would be described too (#2465).
+    // The entry with its own lines as the user wrote them. Its fields are already read.
     private static OccurrenceEntry AsWritten(OccurrenceEntry entry, CvLine[] lines) => entry with
     {
         Entry = ToEntry(
-            [.. entry.Entry.Source.Select(line => lines[line.Row].Text.Trim() is var text && DottedHeader.HoldsADot(text) ? line with { Text = text } : line)],
+            [.. entry.Entry.Source.Select(line => line with { Text = lines[line.Row].Text.Trim() })],
             entry.Entry.Above,
             entry.Entry.Below),
     };

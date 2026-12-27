@@ -337,7 +337,7 @@ internal static partial class WordListText
             && (IsRoleOverItsEmployer(items[0], items[1], vocabulary)
                 || vocabulary.EmployerFirst.TryReadStacked([items[0].Text, items[1].Text], out _, out _)));
 
-    internal static bool HoldsAPeriod(string text) =>
+    private static bool HoldsAPeriod(string text) =>
         DatePatterns.DateRange().IsMatch(text)
         || TermOrShortPeriod().IsMatch(text)
         || DatePatterns.Year().Count(text) > 1

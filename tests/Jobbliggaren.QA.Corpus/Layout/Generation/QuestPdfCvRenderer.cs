@@ -140,12 +140,7 @@ internal static class QuestPdfCvRenderer
 
     /// <summary>#2358: <see cref="SingleColumn"/> with the educations written as a bulleted list, one
     /// dated item each, and any detail line below its item.</summary>
-    internal static byte[] BulletedEducations(CvModel m) => BulletedEducations(m, periodMark: null);
-
-    /// <summary>#2465: the same list with each period on a line of its own below its item, after that mark.</summary>
-    internal static byte[] BulletedEducationsOverTheirPeriods(CvModel m, string periodMark) => BulletedEducations(m, periodMark);
-
-    private static byte[] BulletedEducations(CvModel m, string? periodMark) =>
+    internal static byte[] BulletedEducations(CvModel m) =>
         Render(page => page.Content().Column(col =>
         {
             Identity(col, m);
@@ -154,9 +149,7 @@ internal static class QuestPdfCvRenderer
             col.Item().Text(m.Headings.Education);
             foreach (var e in m.Educations)
             {
-                col.Item().Text(periodMark is null ? BulletedEducationLine(e) : $"• {e.Degree} - {e.Marker}");
-                if (periodMark is not null)
-                    col.Item().Text(periodMark + e.Period);
+                col.Item().Text(BulletedEducationLine(e));
                 if (e.Detail is { } detail)
                     col.Item().Text(detail);
             }

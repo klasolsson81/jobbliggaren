@@ -533,10 +533,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         foreach (var group in split.Lead)
             Route(group);
 
-        var lastPeriodFirst = kind == ParsedSectionKind.Education
-            ? split.Entries.ToList().FindLastIndex(entry => EducationRuns.OpensWithAPeriod(entry.Source, vocabulary))
-            : -1;
-        foreach (var (i, entry) in split.Entries.Index())
+        foreach (var entry in split.Entries)
         {
             if (kind != ParsedSectionKind.Education)
             {
@@ -551,8 +548,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             if (entry.Above.Count > 0)
                 Route(entry.Above);
 
-            var aPeriodOpensARunBelow = i < lastPeriodFirst || entry.Below.Any(run => EducationRuns.OpensWithAPeriod(run, vocabulary));
-            var reading = EducationRuns.Read(entry.Source, entry.Below, aPeriodOpensARunBelow, vocabulary);
+            var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
             Add(ToEntry(reading.Own, [], reading.Below));
             foreach (var group in reading.Detached)
                 Route(Texts(group));
@@ -758,7 +754,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
             }
 
             var split = EntryBoundaries.Split(rest, excludedName, vocabulary)
-                ?? (kind == ParsedSectionKind.Education ? EducationRuns.SplitListed(rest, excludedName, vocabulary) : null);
+                ?? (kind == ParsedSectionKind.Education ? EducationRuns.SplitListed(rest, excludedName) : null);
             var leadLines = leadingLines + (split?.Lead.Count ?? 0);
             if (leadLines > 0)
                 lead.Add(Texts(run.Take(leadLines)));

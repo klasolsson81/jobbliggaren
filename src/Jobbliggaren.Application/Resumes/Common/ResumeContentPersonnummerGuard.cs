@@ -2,6 +2,7 @@ using System.Text;
 using Jobbliggaren.Application.Resumes.Queries;
 using Jobbliggaren.Domain.Common;
 using Jobbliggaren.Domain.Privacy;
+using Jobbliggaren.Domain.Resumes;
 
 namespace Jobbliggaren.Application.Resumes.Common;
 
@@ -57,7 +58,11 @@ internal static class ResumeContentPersonnummerGuard
     public static PersonnummerScanOutcome Scan(ResumeContentDto content, bool foundInFileName = false)
     {
         var scanCopy = PersonnummerTextNormalizer.Normalize(CollectFreeText(content), PersonnummerGapProfile.ExtractedDocumentText);
-        return PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan(scanCopy), foundInFileName);
+
+        // #2356: a link is an address, not running text, and has a scan of its own that the import's reader
+        // asks too.
+        var inLinks = (content.PersonalInfo?.Links ?? []).SelectMany(link => ProfileLinkScan.FindPersonnummer(link ?? string.Empty));
+        return PersonnummerScanOutcome.FromMatches([.. PersonnummerScanner.Scan(scanCopy), .. inLinks], foundInFileName);
     }
 
     /// <summary>
@@ -69,7 +74,7 @@ internal static class ResumeContentPersonnummerGuard
     /// ADR 0095 D-E, mandatory: a personnummer typed into any of these must be flagged). Order is
     /// irrelevant — the scanner only flags. The superset collections (top-level AND nested) are
     /// optional on the transport (a pre-superset or partial client omits them → null); each is
-    /// null-guarded.
+    /// null-guarded. The profile links are the one field that is not here: <see cref="Scan"/> reads them.
     /// </summary>
     private static string CollectFreeText(ResumeContentDto content)
     {

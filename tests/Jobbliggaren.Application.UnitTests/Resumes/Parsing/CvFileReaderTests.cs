@@ -18,7 +18,12 @@ namespace Jobbliggaren.Application.UnitTests.Resumes.Parsing;
 // layout analyser return in this one.
 public sealed class CvFileReaderTests : IDisposable
 {
-    private readonly CvFileReader _reader = new(NullLogger<CvFileReader>.Instance);
+    // For every test that is not about time, so that a machine slow to start a process does not fail it. It covers the
+    // start only: once started, a reader ends itself after the production deadline and five seconds, whatever the
+    // host was given.
+    private static readonly TimeSpan TimeForASlowStart = PdfReaderLimits.Deadline * 10;
+
+    private readonly CvFileReader _reader = new(NullLogger<CvFileReader>.Instance, TimeForASlowStart);
 
     static CvFileReaderTests() => QuestPDF.Settings.License = LicenseType.Community;
 
@@ -127,9 +132,7 @@ public sealed class CvFileReaderTests : IDisposable
             ? OnePage(OverTheHeapLimit())
             : OnePage(new string(' ', 400_000_000));
 
-        // A slow machine must reach the heap limit first, not the deadline.
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline * 10);
-        var reading = await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
+        var reading = await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
 
         ShouldBeRefused(reading, CvExtractionStatus.ReaderStopped, CvLayoutMetrics.Failed(pdf.Length));
     }
@@ -153,7 +156,7 @@ public sealed class CvFileReaderTests : IDisposable
     public async Task ReadAsync_WhenTheReaderCannotStart_IsAFaultAndNotARefusedFile()
     {
         var missing = Path.Combine(AppContext.BaseDirectory, "no-such-reader.dll");
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, missing);
+        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeForASlowStart, missing);
 
         await Should.ThrowAsync<InvalidOperationException>(
             async () => await reader.ReadAsync(Cv(pages: 1), CvFileKind.Pdf, Ct));
@@ -170,7 +173,7 @@ public sealed class CvFileReaderTests : IDisposable
         {
             // A path of its own, so the test finds its own reader among those of other tests.
             var path = Path.Combine(folder, CvFileReader.ReaderAssembly);
-            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline, path);
+            using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, TimeForASlowStart, path);
             var reading = reader.ReadAsync(Cv(pages: 50), CvFileKind.Pdf, Ct).AsTask();
 
             using var process = Process.GetProcesses().Single(candidate => CommandLineOf(candidate).Contains(path, StringComparison.Ordinal));
@@ -296,10 +299,9 @@ public sealed class CvFileReaderTests : IDisposable
     public async Task ReadAsync_APdfOverFiftyPagesAndOverTheHeapLimit_IsRefusedForItsPages()
     {
         var pdf = OnePage(OverTheHeapLimit(), pages: 51);
-        using var reader = new CvFileReader(NullLogger<CvFileReader>.Instance, PdfReaderLimits.Deadline * 10);
 
         ShouldBeRefused(
-            await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
+            await _reader.ReadAsync(pdf, CvFileKind.Pdf, Ct),
             CvExtractionStatus.TooManyPages, CvLayoutMetrics.Failed(pdf.Length));
     }
 
@@ -333,7 +335,7 @@ public sealed class CvFileReaderTests : IDisposable
         int pages, CvExtractionStatus status)
     {
         var log = new CapturingLogger<CvFileReader>();
-        using var reader = new CvFileReader(log);
+        using var reader = new CvFileReader(log, TimeForASlowStart);
         var pdf = Cv(pages);
 
         await reader.ReadAsync(pdf, CvFileKind.Pdf, Ct);
@@ -362,12 +364,13 @@ public sealed class CvFileReaderTests : IDisposable
     [Fact]
     public void Answer_CarriesEveryPartUnchanged_ALoneSurrogateIncluded()
     {
-        const string RawText = "Å\uD800\nrad två";
+        const string RawText = "Å\uD800\nrad två\nrad tre";
         var reading = new CvFileReading(
             new CvExtractionResult(RawText, CvExtractionStatus.Extracted, "sidhuvud", "ändrat")
             {
                 Provenance = CvTextProvenance.For(
-                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured]),
+                    RawText, [new CvLineProvenance(7, 72.1, null), CvLineProvenance.Unmeasured, new CvLineProvenance(null, null, null, IsListItem: true)]),
+                Unread = new UnreadParts([2, 7], HasOtherPart: true),
             },
             CvLayoutMetrics.Analyzed(1234, 2, null, [new CvFontRun("ABCDEF+Lato", 11, 5_000_000_000)]));
 
@@ -397,6 +400,20 @@ public sealed class CvFileReaderTests : IDisposable
         PdfReaderAnswer.TryRead(bytes).ShouldBeNull();
     }
 
+    [Fact]
+    public void Answer_WithAnUnreadPageNoPdfHas_IsNoReading()
+    {
+        using var answer = new MemoryStream();
+        PdfReaderAnswer.Write(answer, new CvFileReading(
+            new CvExtractionResult("text", CvExtractionStatus.Extracted, string.Empty, string.Empty)
+            {
+                Unread = new UnreadParts([0], HasOtherPart: false),
+            },
+            CvLayoutMetrics.Failed(1)));
+
+        PdfReaderAnswer.TryRead(answer.ToArray()).ShouldBeNull();
+    }
+
     private static void ShouldBeRefused(CvFileReading reading, CvExtractionStatus reason, CvLayoutMetrics layout)
     {
         reading.Extraction.Status.ShouldBe(reason);
@@ -410,6 +427,8 @@ public sealed class CvFileReaderTests : IDisposable
         string.Equals(actual.RawText, expected.RawText, StringComparison.Ordinal).ShouldBeTrue();
         actual.AuxiliaryText.ShouldBe(expected.AuxiliaryText);
         actual.RevisionText.ShouldBe(expected.RevisionText);
+        actual.Unread.Pages.ShouldBe(expected.Unread.Pages);
+        actual.Unread.HasOtherPart.ShouldBe(expected.Unread.HasOtherPart);
         actual.Provenance.LineCount.ShouldBe(expected.Provenance.LineCount);
         for (var line = 0; line < expected.Provenance.LineCount; line++)
             actual.Provenance[line].ShouldBe(expected.Provenance[line]);

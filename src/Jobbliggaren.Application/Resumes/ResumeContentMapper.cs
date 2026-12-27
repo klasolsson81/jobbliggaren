@@ -18,7 +18,8 @@ internal static class ResumeContentMapper
             dto.PersonalInfo.FullName,
             dto.PersonalInfo.Email,
             dto.PersonalInfo.Phone,
-            dto.PersonalInfo.Location);
+            dto.PersonalInfo.Location,
+            dto.PersonalInfo.Links);
 
         var experiences = dto.Experiences.Select(ToExperience).ToList();
 
@@ -90,7 +91,8 @@ internal static class ResumeContentMapper
                 content.PersonalInfo.FullName,
                 content.PersonalInfo.Email,
                 content.PersonalInfo.Phone,
-                content.PersonalInfo.Location),
+                content.PersonalInfo.Location,
+                content.PersonalInfo.Links),
             content.Experiences
                 .Select(e => new ExperienceDto(
                     e.Company, e.Role, e.StartDate, e.EndDate, e.Description, e.RawPeriod))

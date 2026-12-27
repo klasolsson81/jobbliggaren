@@ -504,6 +504,15 @@ describe("parsedResumeDetailDtoSchema.blockReason (#1060)", () => {
     ).toBe(false);
   });
 
+  it("reads hasOriginal, and offers the file when an older backend leaves the key out", () => {
+    const read = (extra: object) =>
+      parsedResumeDetailDtoSchema.parse({ ...base, ...extra }).hasOriginal;
+
+    expect(read({ hasOriginal: false })).toBe(false);
+    expect(read({ hasOriginal: true })).toBe(true);
+    expect(read({})).toBe(true);
+  });
+
   it("är EN mängd, delad med importsvaret — inte två uppräkningar som kan glida isär", () => {
     expect(autoPromoteBlockReasonSchema.options).toEqual([
       "PersonnummerPresent",

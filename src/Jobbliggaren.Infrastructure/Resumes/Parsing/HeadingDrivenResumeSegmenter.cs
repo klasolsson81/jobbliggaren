@@ -41,6 +41,13 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // #2353: what an entry header is read against, built once from the two vocabularies above.
     private readonly EntryVocabulary _vocabulary = new(lexicon, places);
 
+    /// <summary>Off only in the test that compares a CV read with the middle dot and without it (#2574).</summary>
+    internal bool ReadsDottedHeaders { get; init; } = true;
+
+    /// <summary>False gives the parse as it was before #2356. The tests compare with it: reading a link may
+    /// change nothing else.</summary>
+    internal bool ReadsProfileLinks { get; init; } = true;
+
     /// <summary>Segments text that carries no extractor provenance.</summary>
     public ResumeSegmentationResult Segment(string rawText) => Segment(rawText, CvTextProvenance.None);
 
@@ -60,7 +67,18 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         var language = DetectLanguage(rawText);
 
         var email = FirstEmail(rawText);
-        var phone = FirstPhone(rawText);
+        var contactBlocks = segments.Where(s => s.Kind == ParsedSectionKind.Contact)
+            .Select(s => s.BodyLines.Select(l => l.Text).ToList()).ToList();
+        var phone = PhoneNumberReader.First(
+            string.Join('\n', lines),
+            ProfileLinkReader.OwnLines(ContactBlocks(preamble, contactBlocks, headings), email, NameAtTheTop(preamble), _lexicon, _places));
+
+        // #2356 (ADR 0215): the profile links are copied. Nothing below reads the text without them, so no
+        // other field and no line changes because a link was read.
+        var links = !ReadsProfileLinks ? ProfileLinkReader.Reading.None(preamble.Count) : ProfileLinkReader.Read(
+            preamble,
+            contactBlocks,
+            headings.Count > 0, email, _lexicon, _places);
 
         // #844: the residue runs BEFORE DetectName, and DetectName reads the RESIDUE.
         //
@@ -71,7 +89,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // After subtraction the surviving fragment is just "Anna Andersson", and the name is found.
         // The ordering is therefore not a preference: reading the RAW preamble here would also leak
         // the name into the carrier, which is the thing the carrier must not contain.
-        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places);
+        var residue = PreambleResidue.Subtract(preamble, _lexicon, _places, keepsPhoneNumbers: phone is null);
         var fullName = DetectName(PreambleResidue.NameCandidates(residue), blocks);
 
         // #815: Location was `null` here, hardcoded — city extraction did not exist, so every CV
@@ -85,7 +103,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // so both read the same stacked name off it (#2347).
         var location = ContactLocationExtractor.Extract(rawText, preamble, ContactBlockLines(blocks), _lexicon, _places);
 
-        var contact = new ParsedContact(fullName, email, phone, location);
+        var contact = new ParsedContact(fullName, email, phone, location, links.Links);
 
         // #844: the carrier. Text the CV wrote above its first heading that no contact extractor
         // claimed — verbatim and UNCLASSIFIED. The engine does not call it a profile: shape cannot
@@ -98,13 +116,32 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // subtraction cannot empty the residue — and the first design papered over that by deleting the
         // line DetectName GUESSED was the name. That guess deleted a job title on one common layout and
         // the first line of the user's summary on another. Position can do what identity cannot.
-        var preambleText = PreambleResidue.ToText(residue, out var droppedLineCount);
+        //
+        // #2356: an item that is nothing but a stored link leaves the carrier here, after the end of the
+        // contact block is settled.
+        var carried = residue.Select((line, i) => line with
+        {
+            Before = ProfileLinkReader.WithoutStoredLinks(line.Before, links.ByLine[i]),
+            After = ProfileLinkReader.WithoutStoredLinks(line.After, links.ByLine[i]),
+        }).ToList();
+        var preambleText = PreambleResidue.ToText(carried, out var droppedLineCount);
 
         var profileText = SectionText(blocks, ParsedSectionKind.Profile);
-        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary);
-        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary);
-        var experiences = ParseExperiences(experienceParse.Entries, _vocabulary);
-        var educations = ParseEducations(educationParse.Entries, _vocabulary);
+        var experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, ReadsDottedHeaders);
+        var educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, ReadsDottedHeaders);
+        if ((experienceParse.ReadsADot || educationParse.ReadsADot)
+            && (LeavesADotInAName(experienceParse.Entries, ParsedSectionKind.Experience)
+                || LeavesADotInAName(educationParse.Entries, ParsedSectionKind.Education)
+                // The entries past the limit are stored nowhere. Unread, their lines are kept as text (#2574).
+                || (experienceParse.ReadsADot && experienceParse.Entries.Count > MaxEntries)
+                || (educationParse.ReadsADot && educationParse.Entries.Count > MaxEntries)))
+        {
+            experienceParse = TypedEntries(segments, ParsedSectionKind.Experience, fullName, _vocabulary, readsDots: false);
+            educationParse = TypedEntries(segments, ParsedSectionKind.Education, fullName, _vocabulary, readsDots: false);
+        }
+
+        var experiences = ParseExperiences(experienceParse.Entries);
+        var educations = ParseEducations(educationParse.Entries);
         var skillsParse = ParseList(blocks, ParsedSectionKind.Skills, MaxSkills);
         var languagesParse = ParseList(blocks, ParsedSectionKind.Languages, MaxLanguages);
 
@@ -288,6 +325,19 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return lines.Take(firstHeading).ToList();
     }
 
+    // The blocks a contact line can stand in. A contact heading right below the name opens no block of its own: the name
+    // tells whose lines they are.
+    private static IEnumerable<IReadOnlyList<string>> ContactBlocks(
+        List<string> preamble, List<List<string>> contactBlocks, IReadOnlyList<DetectedHeading> headings) =>
+        headings is [{ Kind: ParsedSectionKind.Contact }, ..] && contactBlocks is [var first, .. var rest]
+            ? [[.. preamble, .. first], .. rest]
+            : [preamble, .. contactBlocks];
+
+    // The name on one of the CV's first two lines. Further down a name may be a referee's.
+    private string? NameAtTheTop(List<string> preamble) =>
+        DetectName(PreambleResidue.NameCandidates(PreambleResidue.Subtract(
+            [.. preamble.Where(line => !string.IsNullOrWhiteSpace(line)).Take(2)], _lexicon, _places)), []);
+
     // ── Field extraction ────────────────────────────────────────────────
 
     private static string? SectionText(
@@ -366,41 +416,24 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return match.Success ? match.Value : null;
     }
 
-    // #844: the digit-count guard moved to ContactPatterns WITH its pattern. A pattern and its guard
-    // are one recogniser; sharing only the regex would let PreambleResidue subtract things this
-    // segmenter does not call a phone.
-    private static bool IsPhoneShaped(string candidate) => ContactPatterns.IsPhoneShaped(candidate);
-
-    private static string? FirstPhone(string text)
-    {
-        foreach (Match candidate in PhoneRegex().Matches(text))
-        {
-            if (IsPhoneShaped(candidate.Value))
-                return candidate.Value.Trim();
-        }
-
-        return null;
-    }
-
     // #898: LooksLikePhone and LooksLikeDatePeriod lived here to keep a phone line and a period line
     // ("2021 - 2024 Volvo AB") out of the NAME field — the only thing that ever asked them. The
     // recogniser refuses any candidate carrying a digit, which is a superset of both shapes, so
     // keeping them would be two guards that cannot change an outcome. The shapes themselves are
     // untouched: ContactPatterns.Phone/IsPhoneShaped and DatePatterns.DateRange are still the single
-    // owners, still read by FirstPhone and by the entry parsers below.
+    // owners, still read by PhoneNumberReader and by the entry parsers below.
 
-    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedExperience> ParseExperiences(IReadOnlyList<OccurrenceEntry> entries)
     {
         var result = new List<ParsedExperience>();
-        foreach (var (entry, heading, routedBefore) in entries)
+        foreach (var parsed in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
 
-            var (title, organization) = EntryFields(entry, vocabulary);
+            var (entry, (title, organization, period), heading, routedBefore) = parsed;
             result.Add(new ParsedExperience(
-                title, organization, ExtractPeriod(entry, vocabulary), entry.RawText,
-                EntryDescription.Text(entry.Text, title, organization, entry.Above, entry.BelowTexts),
+                title, organization, period, entry.RawText, DescriptionOf(parsed),
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore));
         }
@@ -408,20 +441,20 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         return result;
     }
 
-    private static List<ParsedEducation> ParseEducations(IReadOnlyList<OccurrenceEntry> entries, EntryVocabulary vocabulary)
+    private static List<ParsedEducation> ParseEducations(IReadOnlyList<OccurrenceEntry> entries)
     {
         var result = new List<ParsedEducation>();
-        foreach (var (entry, heading, routedBefore) in entries)
+        foreach (var parsed in entries)
         {
             if (result.Count >= MaxEntries)
                 break;
 
-            var (degree, institution) = EntryFields(entry, vocabulary);
+            var (entry, (degree, institution, period), heading, routedBefore) = parsed;
             result.Add(new ParsedEducation(
-                institution, degree, ExtractPeriod(entry, vocabulary), entry.RawText,
+                institution, degree, period, entry.RawText,
                 SectionHeading: heading,
                 RoutedEntriesBefore: routedBefore,
-                Description: EntryDescription.Text(entry.Text, degree, institution, entry.Above, entry.BelowTexts)));
+                Description: DescriptionOf(parsed)));
         }
 
         return result;
@@ -432,78 +465,105 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // section carrying that occurrence's heading (#2249; the #856 routing, so MaxSections does not gate
     // it, and MaxEntries bounds it). A line containing the person's name is never read as an entry
     // header.
-    private readonly record struct TypedEntryParse(IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSection> Routed);
+    private readonly record struct TypedEntryParse(
+        IReadOnlyList<OccurrenceEntry> Entries, IReadOnlyList<ParsedSection> Routed, bool ReadsADot);
 
     // An entry with the evidence of where it stands (#2357): its occurrence's heading verbatim, and how
     // many entries that occurrence's free section already holds when the entry is reached. Facts the
     // reading pass already has in hand, carried out so the automatic save can keep an entry it cannot
     // build in the user's own section, in its place. Never a routing decision: that is Application's.
-    private readonly record struct OccurrenceEntry(Entry Entry, string Heading, int RoutedEntriesBefore);
+    // Its fields are read here once, with the entry (#2574).
+    private readonly record struct OccurrenceEntry(
+        Entry Entry, EntryReading Fields, string Heading, int RoutedEntriesBefore);
+
+    private static string? DescriptionOf(OccurrenceEntry entry) => EntryDescription.Text(
+        entry.Entry.Text, entry.Fields.Title, entry.Fields.Organization, entry.Entry.Above, entry.Entry.BelowTexts);
+
+    private readonly record struct EntryReading(string? Title, string? Organization, string? Period);
+
+    private static EntryReading ReadFields(Entry entry, EntryVocabulary vocabulary)
+    {
+        var (title, organization) = EntryFields(entry, vocabulary);
+        return new EntryReading(title, organization, ExtractPeriod(entry, vocabulary));
+    }
 
     private static TypedEntryParse TypedEntries(
-        List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary)
+        List<TypedSegment> segments, ParsedSectionKind kind, string? fullName, EntryVocabulary vocabulary, bool readsDots)
     {
         var parse = ReadOccurrences(
-            segments, kind, vocabulary, lines => SplitTypedEntries(lines, kind, fullName, vocabulary));
+            segments, kind, vocabulary, readsDots, lines => SplitTypedEntries(lines, kind, fullName, vocabulary));
 
         // Routing never leaves a typed kind with no entry (senior-cto-advisor 2026-11-29, R3): such a
         // kind reads as it did before #2347, one entry per blank-line run and no lead.
         return parse.Entries.Count == 0 && parse.Routed.Count > 0
             ? ReadOccurrences(
-                segments, kind, vocabulary,
+                segments, kind, vocabulary, readsDots,
                 lines => new TypedSplit(SplitEntries(lines, fullName, vocabulary).Entries, []))
             : parse;
     }
 
     private static TypedEntryParse ReadOccurrences(
-        List<TypedSegment> segments, ParsedSectionKind kind, EntryVocabulary vocabulary,
+        List<TypedSegment> segments, ParsedSectionKind kind, EntryVocabulary vocabulary, bool readsDots,
         Func<IReadOnlyList<CvLine>, TypedSplit> splitBody)
     {
         var entries = new List<OccurrenceEntry>();
         var routed = new List<ParsedSection>();
+        var readsADot = false;
         foreach (var segment in segments)
         {
             if (segment.Kind != kind || segment.Body.Length == 0)
                 continue;
 
-            var split = splitBody(segment.BodyLines);
-            var routedEntries = new List<ParsedSectionEntry>();
-            foreach (var group in split.Lead)
-                Route(group);
-
-            foreach (var entry in split.Entries)
-            {
-                if (kind != ParsedSectionKind.Education)
-                {
-                    entries.Add(new OccurrenceEntry(entry, segment.Heading, routedEntries.Count));
-                    continue;
-                }
-
-                // #2358: an education is described by its own lines and the runs below it. The lines
-                // attached above it (rule 3) are routed: a sentence that opens a run may belong to the
-                // education before it as well as to this one, and nothing in the text says which. The
-                // lines EducationRuns detaches are routed too. The entry's own place is between the two.
-                if (entry.Above.Count > 0)
-                    Route(entry.Above);
-
-                var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
-                entries.Add(new OccurrenceEntry(
-                    ToEntry(reading.Own, [], reading.Below), segment.Heading, routedEntries.Count));
-                foreach (var group in reading.Detached)
-                    Route(Texts(group));
-            }
-
-            if (routedEntries.Count > 0)
-                routed.Add(new ParsedSection(segment.Heading, routedEntries));
-
-            void Route(IReadOnlyList<string> group)
-            {
-                if (routedEntries.Count < MaxEntries)
-                    routedEntries.Add(new ParsedSectionEntry(null, group));
-            }
+            Occurrence Read(IReadOnlyList<CvLine> body) => ReadOccurrence(splitBody(body), kind, segment.Heading, vocabulary);
+            var occurrence = readsDots ? ReadWithDots(segment.BodyLines, kind, vocabulary, Read) : Read(segment.BodyLines);
+            readsADot |= occurrence.ReadsADot;
+            entries.AddRange(occurrence.Entries);
+            if (occurrence.Routed.Count > 0)
+                routed.Add(new ParsedSection(segment.Heading, occurrence.Routed));
         }
 
-        return new TypedEntryParse(entries, routed);
+        return new TypedEntryParse(entries, routed, readsADot);
+    }
+
+    private static Occurrence ReadOccurrence(
+        TypedSplit split, ParsedSectionKind kind, string heading, EntryVocabulary vocabulary)
+    {
+        var entries = new List<OccurrenceEntry>();
+        var routedEntries = new List<ParsedSectionEntry>();
+        foreach (var group in split.Lead)
+            Route(group);
+
+        foreach (var entry in split.Entries)
+        {
+            if (kind != ParsedSectionKind.Education)
+            {
+                Add(entry);
+                continue;
+            }
+
+            // #2358: an education is described by its own lines and the runs below it. The lines
+            // attached above it (rule 3) are routed: a sentence that opens a run may belong to the
+            // education before it as well as to this one, and nothing in the text says which. The
+            // lines EducationRuns detaches are routed too. The entry's own place is between the two.
+            if (entry.Above.Count > 0)
+                Route(entry.Above);
+
+            var reading = EducationRuns.Read(entry.Source, entry.Below, vocabulary);
+            Add(ToEntry(reading.Own, [], reading.Below));
+            foreach (var group in reading.Detached)
+                Route(Texts(group));
+        }
+
+        return new Occurrence(entries, routedEntries);
+
+        void Add(Entry entry) =>
+            entries.Add(new OccurrenceEntry(entry, ReadFields(entry, vocabulary), heading, routedEntries.Count));
+
+        void Route(IReadOnlyList<string> group)
+        {
+            if (routedEntries.Count < MaxEntries)
+                routedEntries.Add(new ParsedSectionEntry(null, group));
+        }
     }
 
     // #856: the outcome of parsing a typed list block. Kept = the short atoms that stay skills/
@@ -670,7 +730,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     private static TypedSplit SplitTypedEntries(
         IReadOnlyList<CvLine> lines, ParsedSectionKind kind, string? excludedName, EntryVocabulary vocabulary)
     {
-        var runs = BlankLineRuns(lines);
+        var runs = WordListText.Read(BlankLineRuns(lines), kind, vocabulary);
         var lead = new List<IReadOnlyList<string>>();
         var entries = new List<EntryBuilder>();
 
@@ -789,16 +849,21 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         if (entry.Lines.Count == 0)
             return (null, null);
 
+        // #2465: a Word list item read as the entry's text is no field of its header.
+        var secondIsText = entry.Source.Count > 1 && entry.Source[1].IsListText;
+
         // #2420: an employer line above its role line. Read before the split, which would take the
         // employer's own place ("Exempel AB, Göteborg") for the second field, and before the reading below, to
         // which a school is no organisation.
-        if (vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
+        if (!secondIsText
+            && vocabulary.EmployerFirst.TryReadStacked(entry.Lines, out var stackedRole, out var stackedEmployer))
             return (NullIfEmpty(stackedRole), NullIfEmpty(stackedEmployer));
 
         // #2353 (senior-cto-advisor D8): a role line above an organisation line above the period. The
         // vocabularies read the second line as the organisation, so each line is one field, read whole
         // ("Test Analyst, QA" is one role). A first line that names an organisation itself is read below.
         if (entry.Lines.Count >= 3
+            && !secondIsText
             && !DatePatterns.IsDateOnlyLine(entry.Lines[0])
             && !vocabulary.IsOrganisation(entry.Lines[0])
             && IsOrganisationLineByVocabulary(entry.Lines[1], vocabulary)
@@ -979,7 +1044,7 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
         // uppdragsgivare..."), so relocating would do exactly that on the fixture that motivated
         // the change. A third line that has to be searched for is guessing, not relocating. The
         // 2026-06-23 slot-order bind is untouched — nothing here decides WHICH side is the role.
-        var orgCandidate = entry.Lines.Count >= 2 ? entry.Lines[1].Trim() : null;
+        var orgCandidate = entry.Lines.Count >= 2 && !secondIsText ? entry.Lines[1].Trim() : null;
         // Ask the shared PREDICATE, not the reduction: the reduced value is discarded here, so
         // spelling this as `StripTrailingDate(x).Length > 0` would give the question a second
         // spelling in production while the answer has one home. Behaviour-identical by definition
@@ -1271,8 +1336,6 @@ internal sealed partial class HeadingDrivenResumeSegmenter(CvParsingLexiconData 
     // second copy is how a recognition rule grows two homes that disagree (8b.4b, Blocker B1).
     // Local aliases keep every existing call site unchanged.
     private static Regex EmailRegex() => ContactPatterns.Email();
-
-    private static Regex PhoneRegex() => ContactPatterns.Phone();
 
     private static Regex DateRangeRegex() => DatePatterns.DateRange();
 

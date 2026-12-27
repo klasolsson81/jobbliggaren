@@ -42,6 +42,7 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
 
     private const string ContactNameMarker = "PII-NAMN-CONTACT-7731";
     private const string RawTextMarker = "PII-RÅTEXT-MARKÖR-9914";
+    private const string LinkAtRestMarker = "LinkedIn: lank-klartext-5582";
 
     // ── Seeding ──────────────────────────────────────────────────────────
 
@@ -59,7 +60,7 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
 
     private static ParsedResumeContent RichContent() =>
         new(
-            new ParsedContact(ContactNameMarker, "anna@example.com", "070-1234567", "Stockholm"),
+            new ParsedContact(ContactNameMarker, "anna@example.com", "070-1234567", "Stockholm", [LinkAtRestMarker]),
             profile: "Erfaren backend-utvecklare.",
             experience:
             [
@@ -138,7 +139,8 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
 
     private static void ShouldDeepEqual(ParsedResumeContent actual, ParsedResumeContent expected)
     {
-        actual.Contact.ShouldBe(expected.Contact); // record value-equality (no collections)
+        actual.Contact.Links.ShouldBe(expected.Contact.Links);
+        (actual.Contact with { Links = [] }).ShouldBe(expected.Contact with { Links = [] });
         actual.Profile.ShouldBe(expected.Profile);
 
         actual.Experience.Count.ShouldBe(expected.Experience.Count);
@@ -200,6 +202,12 @@ public class ParsedResumeEncryptionTests(WorkerTestFixture fixture)
         rawText.ShouldNotBeNull();
         rawText.ShouldStartWith("v1:");
         rawText.ShouldNotContain(RawTextMarker, Case.Sensitive);
+
+        // #2356: a profile link stands in no column of the row, present or future.
+        var row = await RawScalarAsync(
+            verifyDb, $"SELECT parsed_resumes::text FROM parsed_resumes WHERE id = '{id.Value}'", ct);
+        row.ShouldNotBeNull();
+        row.ShouldNotContain(LinkAtRestMarker, Case.Sensitive);
     }
 
     // ── 3. Non-PII jsonb metadata persists and re-reads ─────────────────

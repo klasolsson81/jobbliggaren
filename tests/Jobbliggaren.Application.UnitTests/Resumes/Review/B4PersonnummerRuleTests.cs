@@ -2,6 +2,7 @@ using Jobbliggaren.Application.KnowledgeBank.Abstractions;
 using Jobbliggaren.Application.Resumes.Common;
 using Jobbliggaren.Application.Resumes.Review.Abstractions;
 using Jobbliggaren.Application.UnitTests.Common;
+using Jobbliggaren.Domain.JobSeekers;
 using Jobbliggaren.Domain.Privacy;
 using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
@@ -106,6 +107,107 @@ public class B4PersonnummerRuleTests
 
         b4.Verdict.ShouldBe(CriterionVerdict.Warn);
         Observation(b4).ShouldEndWith("Inget personnummer hittat i själva CV-texten.");
+    }
+
+    // A file the reader got no main text from, as the import writes it (CvImportAnalysis).
+    private static ParsedResume Unread(ParseFallbackReason reason, PersonnummerScanOutcome? personnummer = null) =>
+        WithoutSections(string.Empty, ParseConfidence.Failed(reason), personnummer);
+
+    private static ParsedResume WithoutSections(
+        string rawText, ParseConfidence confidence, PersonnummerScanOutcome? personnummer = null) =>
+        ParsedResume.Create(
+            JobSeekerId.New(), "CV_Anna_Andersson.pdf", "application/pdf", ResumeLanguage.Sv,
+            ParsedResumeContent.Empty, rawText, confidence,
+            personnummer ?? PersonnummerScanOutcome.None, [], FakeDateTimeProvider.Default).Value;
+
+    // Text without a heading was read, so B4 judges it.
+    [Fact]
+    public async Task Staging_Passes_WhenTheTextWasReadButHasNoHeadings()
+    {
+        var parsed = WithoutSections("En rad text utan rubriker.", ParseConfidence.FromSections([]));
+        parsed.Confidence.Fallback.ShouldBe(ParseFallbackReason.NoSectionsDetected);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(parsed));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Pass);
+    }
+
+    [Theory]
+    [InlineData(ParseFallbackReason.ScannedImageNoText)]
+    [InlineData(ParseFallbackReason.ExtractionFailed)]
+    public async Task Staging_IsNotAssessed_WhenTheMainTextWasNeverRead(ParseFallbackReason reason)
+    {
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(reason)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.NotAssessed);
+        b4.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        b4.NotAssessedReason.ShouldBe("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
+    }
+
+    // The header of a Word file whose main text is empty is scanned (#1810).
+    [Fact]
+    public async Task Staging_StillFails_WhenTheMainTextWasNeverReadAndAPersonnummerWasFound()
+    {
+        var found = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876"));
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(ParseFallbackReason.ExtractionFailed, found)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Fail);
+    }
+
+    [Fact]
+    public async Task Staging_FileNameWarnDoesNotSayTheTextIsClean_WhenItWasNeverRead()
+    {
+        var fileName = PersonnummerScanOutcome.FromMatches([], foundInFileName: true);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(Unread(ParseFallbackReason.ScannedImageNoText, fileName)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Observation(b4).ShouldEndWith("CV:ts huvudtext kunde inte läsas, så den är inte kontrollerad.");
+    }
+
+    // #2556: a CV whose text was read, with a page or a part the reader got nothing from.
+    private static ParsedResume PartlyRead(UnreadParts unread, PersonnummerScanOutcome? personnummer = null) =>
+        Resume(confidence: ConfidentConfidence() with { Unread = unread }, personnummer: personnummer);
+
+    public static TheoryData<int[], bool, string> UnreadPartTexts => new()
+    {
+        { [2], false, "Sida 2 i filen kunde inte läsas och är inte kontrollerad." },
+        { [2, 3], false, "Sidorna 2 och 3 i filen kunde inte läsas och är inte kontrollerade." },
+        { [2, 3, 5], false, "Sidorna 2, 3 och 5 i filen kunde inte läsas och är inte kontrollerade." },
+        { [], true, "En del av filen kunde inte läsas och är inte kontrollerad." },
+    };
+
+    [Theory]
+    [MemberData(nameof(UnreadPartTexts))]
+    public async Task Staging_IsNotAssessedAndNamesThePart_WhenAPartWasNeverRead(int[] pages, bool otherPart, string reason)
+    {
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts(pages, otherPart))));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.NotAssessed);
+        b4.NotAssessedKind.ShouldBe(NotAssessedKind.InsufficientData);
+        b4.NotAssessedReason.ShouldBe(reason);
+    }
+
+    [Fact]
+    public async Task Staging_StillFails_WhenAPartWasNeverReadAndAPersonnummerWasFound()
+    {
+        var found = PersonnummerScanOutcome.FromMatches(PersonnummerScanner.Scan("811218-9876"));
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts([2], false), found)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Fail);
+    }
+
+    [Fact]
+    public async Task Staging_FileNameWarnDoesNotSayTheTextIsClean_WhenAPartWasNeverRead()
+    {
+        var fileName = PersonnummerScanOutcome.FromMatches([], foundInFileName: true);
+
+        var b4 = await B4Async(CvReviewContext.FromParsed(PartlyRead(new UnreadParts([2], false), fileName)));
+
+        b4.Verdict.ShouldBe(CriterionVerdict.Warn);
+        Observation(b4).ShouldEndWith("Sida 2 i filen kunde inte läsas och är inte kontrollerad.");
     }
 
     [Fact]

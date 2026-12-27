@@ -81,7 +81,7 @@ public static class ResumeContentLinearizer
 
     private static string BuildContact(PersonalInfo info)
     {
-        string?[] lines = [info.FullName, info.Email, info.Phone, info.Location];
+        string?[] lines = [info.FullName, info.Email, info.Phone, info.Location, .. info.Links];
         return string.Join('\n', lines.Where(l => !string.IsNullOrWhiteSpace(l)));
     }
 

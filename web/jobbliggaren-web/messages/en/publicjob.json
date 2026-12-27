@@ -62,6 +62,10 @@
     "published": "Published",
     "location": "Location",
     "lastApplication": "Last day to apply",
+    "about": {
+      "title": "Not finding what you are looking for?",
+      "body": "Jobbliggaren has job vacancies across Sweden, in everything from health care and education to construction, transport and IT. You can filter by location and occupation group, and when you are logged in also search with your own words."
+    },
     "empty": {
       "title": "No job vacancies right now",
       "body": "Try again in a moment."
@@ -91,6 +95,10 @@
     "lede": "Junior roles, trainee programmes and IT jobs that need no experience.",
     "metaDescription": "Open junior IT jobs right now, for example as a junior systems developer, developer or tester, trainee programmes and jobs that ask for no previous experience. The ads come from Platsbanken and the list is updated continuously.",
     "count": "{count, plural, one {open job} other {open jobs}}",
+    "about": {
+      "title": "How the jobs are chosen",
+      "body": "Jobbliggaren's list of junior IT jobs covers systems development, testing, support, operations and IT security, among other areas. An IT ad that asks for no experience is included only once we have judged that it is a junior job."
+    },
     "empty": {
       "title": "No junior IT jobs right now",
       "body": "Check again in a few days."

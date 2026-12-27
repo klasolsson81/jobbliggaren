@@ -356,6 +356,7 @@ public sealed class CorpusGenerator(CorpusConfig? config = null)
     {
         var parts = new List<string?> { rawText, content.Profile,
             content.Contact.FullName, content.Contact.Email, content.Contact.Phone, content.Contact.Location };
+        parts.AddRange(content.Contact.Links);
         foreach (var e in content.Experience) { parts.Add(e.Title); parts.Add(e.Organization); parts.Add(e.Period); parts.Add(e.RawText); }
         foreach (var ed in content.Education) { parts.Add(ed.Institution); parts.Add(ed.Degree); parts.Add(ed.Period); parts.Add(ed.RawText); parts.Add(ed.Description); }
         parts.AddRange(content.Skills);

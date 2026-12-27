@@ -53,17 +53,27 @@ public sealed class UpdateMasterContentCommandHandler(
             throw new NotFoundException("CV hittades inte.");
         }
 
+        // #2356: links the client did not state stay as they are, so a form that does not show them
+        // cannot erase them. Before the guard, so nothing is stored unscanned.
+        var submitted = command.Content with
+        {
+            PersonalInfo = command.Content.PersonalInfo with
+            {
+                Links = command.Content.PersonalInfo.Links ?? resume.MasterVersion.Content.PersonalInfo.Links,
+            },
+        };
+
         // #499 (ADR 0074 Invariant 1): re-run the personnummer guard on the user-submitted
         // content BEFORE it becomes canonical Resume Master content. UpdateMasterContent runs
         // only structural ValidateContent, so without this a personnummer typed into the master
         // edit would reach an unflagged canonical Resume (render/PDF). Same shared guard as
         // promote (highest-priority PII first — before ToDomain/ValidateContent). Owner already
         // resolved above, so this never runs for a cross-user request.
-        var guard = ResumeContentPersonnummerGuard.Check(command.Content);
+        var guard = ResumeContentPersonnummerGuard.Check(submitted);
         if (guard.IsFailure)
             return guard;
 
-        var content = ResumeContentMapper.ToDomain(command.Content);
+        var content = ResumeContentMapper.ToDomain(submitted);
         var updated = resume.UpdateMasterContent(content, clock);
         if (updated.IsFailure)
             return updated;

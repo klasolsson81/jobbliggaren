@@ -100,8 +100,16 @@ public sealed class LayoutCorpusReportTests
     ///
     /// <para>Bumped to <c>dd6145c6</c> on 2026-12-25 (#2358), in the same commit as the regeneration that
     /// adds the two education arms.</para>
+    ///
+    /// <para>Bumped to <c>c361605e</c> on 2026-12-26 (#2356), in the same commit as the regeneration that
+    /// adds the two profile-link arms.</para>
+    /// <para>Bumped to <c>541e38b3</c> on 2026-12-26 (#2465), in the same commit as the regeneration that adds
+    /// the Word list arm.</para>
+    ///
+    /// <para>Bumped to <c>bdc7ab8d</c> on 2026-12-27 (#2574), in the same commit as the regeneration that
+    /// adds the five middle-dot arms.</para>
     /// </summary>
-    private const string BaseCommit = "dd6145c6";
+    private const string BaseCommit = "bdc7ab8d";
 
     [Fact]
     public async Task LayoutCorpus_FromBytes_EmitsReport()

@@ -27,7 +27,7 @@ public class CvSizeTests
     public void Of_Content_CountsEveryFieldThatHoldsText()
     {
         var content = new ResumeContent(
-            new PersonalInfo("a", "b", "c", "d"),
+            new PersonalInfo("a", "b", "c", "d", ["x"]),
             [new Experience("e", "f", null, null, "g\nh", "i")],
             [new Education("j", "k", null, null, "l", "v\nw")],
             [new Skill("m", null)],
@@ -38,7 +38,7 @@ public class CvSizeTests
             "u");
 
         // Every letter, the second "m" and the line break inside each of the two descriptions.
-        CvSize.Of(content).ShouldBe(new CvSize(26, 25));
+        CvSize.Of(content).ShouldBe(new CvSize(27, 26));
     }
 
     [Theory]

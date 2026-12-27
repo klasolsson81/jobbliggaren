@@ -17,7 +17,7 @@ internal static class GetParsedResumeMapper
     /// on this DTO: no <c>JsonStringEnumConverter</c> is configured, so an enum member would
     /// serialise as its integer and the FE contract is on the .NET names.</param>
     public static ParsedResumeDetailDto ToDetailDto(
-        this ParsedResume resume, AutoPromoteBlockReason? blockReason) =>
+        this ParsedResume resume, AutoPromoteBlockReason? blockReason, bool hasOriginal) =>
         new(
             Id: resume.Id.Value,
             Status: resume.Status.ToString(),
@@ -28,14 +28,15 @@ internal static class GetParsedResumeMapper
                 resume.Personnummer.Found,
                 resume.Personnummer.Count,
                 resume.Personnummer.Kinds.Select(k => k.ToString()).ToList()),
-            Content: ToContentDto(resume.Content, resume.Personnummer.Found),
+            Content: ToContentDto(resume.Content, resume.LinksToShow(), resume.Personnummer.Found),
             OccupationProposals: resume.OccupationProposals
                 .Where(ProposableOccupations.MayPropose)
                 .Select(p => new OccupationProposalDto(p.ConceptId, p.Label, p.MatchedOn, p.ApproximateYears))
                 .ToList(),
             CreatedAt: resume.CreatedAt,
             UpdatedAt: resume.UpdatedAt,
-            BlockReason: blockReason?.ToString());
+            BlockReason: blockReason?.ToString(),
+            HasOriginal: hasOriginal);
 
     private static ParseConfidenceDto ToConfidenceDto(ParseConfidence confidence) =>
         new(
@@ -44,13 +45,16 @@ internal static class GetParsedResumeMapper
             confidence.Fallback.ToString(),
             confidence.Sections
                 .Select(s => new SectionConfidenceDto(s.Kind.ToString(), s.Level.ToString(), s.Evidence))
-                .ToList());
+                .ToList(),
+            UnreadPartsDto.From(confidence.Unread));
 
-    private static ParsedContentDto ToContentDto(ParsedResumeContent content, bool personnummerFound) =>
+    private static ParsedContentDto ToContentDto(
+        ParsedResumeContent content, IReadOnlyList<string> links, bool personnummerFound) =>
         new(
             new ParsedContactDto(
                 content.Contact.FullName, content.Contact.Email,
-                content.Contact.Phone, content.Contact.Location),
+                content.Contact.Phone, content.Contact.Location,
+                links),
             content.Profile,
             content.Experience
                 .Select(e => new ParsedExperienceDto(e.Title, e.Organization, e.Period, e.RawText))

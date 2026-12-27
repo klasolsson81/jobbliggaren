@@ -1,4 +1,5 @@
 using Jobbliggaren.Application.JobAds.Abstractions;
+using Jobbliggaren.Domain.Resumes.Parsing;
 
 namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 
@@ -9,19 +10,30 @@ namespace Jobbliggaren.Application.Resumes.Commands.ImportResume;
 /// the unconfirmed SSYK proposals. No CV-PII (no parsed content, no raw text) crosses
 /// this boundary.
 /// </summary>
+/// <param name="CanStoreOriginal">Whether this file may be stored as an original at all: the reader read
+/// all of it.</param>
 public sealed record ImportResumeResponse(
     Guid ParsedResumeId,
     string DetectedLanguage,
     ParseConfidenceDto Confidence,
     PersonnummerScanDto Personnummer,
-    IReadOnlyList<OccupationCandidate> OccupationProposal);
+    IReadOnlyList<OccupationCandidate> OccupationProposal,
+    bool CanStoreOriginal);
 
 /// <summary>Document + per-section parse confidence (OQ5), explainable not opaque.</summary>
 public sealed record ParseConfidenceDto(
     string Overall,
     bool RequiresManualReview,
     string Fallback,
-    IReadOnlyList<SectionConfidenceDto> Sections);
+    IReadOnlyList<SectionConfidenceDto> Sections,
+    UnreadPartsDto Unread);
+
+/// <summary>The parts of the file the reader did not read (#2556): a PDF's page numbers, or that some part of a
+/// Word file was skipped. Numbers only.</summary>
+public sealed record UnreadPartsDto(IReadOnlyList<int> Pages, bool HasOtherPart)
+{
+    public static UnreadPartsDto From(UnreadParts unread) => new(unread.Pages, unread.HasOtherPart);
+}
 
 /// <summary>One section's confidence verdict + cited (non-PII) evidence.</summary>
 public sealed record SectionConfidenceDto(

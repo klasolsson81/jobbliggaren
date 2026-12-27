@@ -30,20 +30,19 @@ public class DocxEmptyParagraphTests
     public void ExtractAndSegment_ABareEmptyParagraph_ReadsBothJobsAndNothingElse(string shape) =>
         Read(Body(shape, Bare)).ShouldBe(Jobs);
 
+    // The reader knows the list items, so the blank line above them is no longer read as a new job (#2465).
+    [Fact]
+    public void ExtractAndSegment_AFormattedEmptyParagraphAboveANativeList_ReadsBothJobsAndNothingElse() =>
+        Read(Body(NativeList, Formatted)).ShouldBe(Jobs);
+
     // Known limit, #2465. A change that makes a row here read right makes #1805 worth opening again.
     [Theory]
-    [InlineData(NativeList)]
     [InlineData(DateBelow)]
     [InlineData(InlineSkills)]
     public void ExtractAndSegment_AFormattedEmptyParagraph_InventsOrLosesAJob(string shape)
     {
         (string?, string?, string?)[] expected = shape switch
         {
-            NativeList =>
-            [
-                ("Testledare", "Exempel AB", "2020 - 2023"), ("Testade betalflöden", "Byggde testmiljö", null),
-                ("Testare", "Prov AB", "2017 - 2020"), ("Skrev testfall", "Rapporterade fel", null),
-            ],
             DateBelow =>
             [
                 ("Testledare", "Exempel AB", null), ("Testare", "Prov AB", "2020 - 2023"), (null, null, "2017 - 2020"),
@@ -80,9 +79,9 @@ public class DocxEmptyParagraphTests
     private static (string?, string?, string?)[] Read(string body)
     {
         var bytes = DocxStoryFixture.Build(Lines("Anna Andersson") + body);
-        var text = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None).RawText;
+        var extraction = PdfPigOpenXmlCvTextExtractor.Extract(bytes, CvFileKind.Docx, CancellationToken.None);
 
         return [.. new HeadingDrivenResumeSegmenter(CvParsingLexiconLoader.Load(), CvParsingLexiconFixture.Places())
-            .Segment(text).Content.Experience.Select(e => (e.Title, e.Organization, e.Period))];
+            .Segment(extraction.RawText, extraction.Provenance).Content.Experience.Select(e => (e.Title, e.Organization, e.Period))];
     }
 }

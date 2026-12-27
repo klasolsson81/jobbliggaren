@@ -171,6 +171,8 @@ const BACKUP_RECIPIENT: ReadonlyArray<{ key: string; sv: string; en: string }> =
 // The sentence in list.3 about a file that could not be read whole came with #2556 and is not part of that ruling:
 // security-auditor ruled it on 2026-12-26 and Klas approved this wording the same day. It says "notice" and "during
 // the import" because the original is withheld only where the import itself sees an unread part.
+// "In the file" in the same item is Klas's wording of 2026-12-27 (#2556), read by security-auditor that day: the check
+// also reads text beside the CV's main text.
 const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> = [
   {
     key: "privacy.sections.2.paragraphs.2",
@@ -184,8 +186,8 @@ const CV_IMPORT_REPLAY: ReadonlyArray<{ key: string; sv: string; en: string }> =
   },
   {
     key: "privacy.sections.2.list.3",
-    sv: "Din uppladdade originalfil av cv:t. När du importerar ett cv sparar vi filen du laddade upp i original och krypterad, så att du kan ladda ner den igen och senare arbeta vidare från den. Märker vi vid importen att vi inte kan läsa hela filen sparas den inte. Tjänsten kan också läsa den sparade filen för att hitta och rätta fel i cv-importen, på det sätt som beskrivs ovan. Hittar vi ett personnummer i filens text sparas filen bara om du uttryckligen godkänner det när du laddar upp den; utan ditt godkännande sparas den inte. Kontrollen är regelbaserad och kan missa ett nummer, till exempel ett som skrivits på ett ovanligt sätt eller som ligger i en bild. En fil som du har sparat trots att vi hittade ett personnummer i den läses inte för att hitta och rätta fel. Du kan när som helst ångra ditt val genom att ta bort utkastet eller cv:t, då raderas filen direkt.",
-    en: "Your uploaded original CV file. When you import a CV, we store the file you uploaded in its original form and encrypted, so you can download it again and later continue working from it. If we notice during the import that we cannot read the whole file, it is not stored. The service may also read the stored file to find and correct faults in the CV import, in the way described above. If we find a personal identity number in the file's text, the file is stored only if you explicitly approve it when you upload the file; without your approval it is not stored. The check is rule-based and can miss a number, for example one written in an unusual way or contained in an image. A file you saved even though we found a personal identity number in it is not read to find and correct faults. You can withdraw your choice at any time by removing the draft or the CV, and the file is then deleted immediately.",
+    sv: "Din uppladdade originalfil av cv:t. När du importerar ett cv sparar vi filen du laddade upp i original och krypterad, så att du kan ladda ner den igen och senare arbeta vidare från den. Märker vi vid importen att vi inte kan läsa hela filen sparas den inte. Tjänsten kan också läsa den sparade filen för att hitta och rätta fel i cv-importen, på det sätt som beskrivs ovan. Hittar vi ett personnummer i filen sparas filen bara om du uttryckligen godkänner det när du laddar upp den; utan ditt godkännande sparas den inte. Kontrollen är regelbaserad och kan missa ett nummer, till exempel ett som skrivits på ett ovanligt sätt eller som ligger i en bild. En fil som du har sparat trots att vi hittade ett personnummer i den läses inte för att hitta och rätta fel. Du kan när som helst ångra ditt val genom att ta bort utkastet eller cv:t, då raderas filen direkt.",
+    en: "Your uploaded original CV file. When you import a CV, we store the file you uploaded in its original form and encrypted, so you can download it again and later continue working from it. If we notice during the import that we cannot read the whole file, it is not stored. The service may also read the stored file to find and correct faults in the CV import, in the way described above. If we find a personal identity number in the file, the file is stored only if you explicitly approve it when you upload the file; without your approval it is not stored. The check is rule-based and can miss a number, for example one written in an unusual way or contained in an image. A file you saved even though we found a personal identity number in it is not read to find and correct faults. You can withdraw your choice at any time by removing the draft or the CV, and the file is then deleted immediately.",
   },
   {
     key: "terms.sections.4.paragraphs.1",
@@ -232,10 +234,13 @@ const WITHDRAWN_BY_CV_IMPORT_REPLAY: ReadonlyArray<{ catalogue: unknown; locale:
   { catalogue: en, locale: "en", claim: "We do not use your content for any other purpose" },
 ];
 
-// #1815.
+// #1815. The last two came with #2556: the check also reads text that stands outside the CV's main text, so the
+// policy says "in the file" (Klas, 2026-12-27).
 const WITHDRAWN_PERSONNUMMER_CLAIM: ReadonlyArray<{ catalogue: unknown; locale: string; claim: string }> = [
   { catalogue: sv, locale: "sv", claim: "Innehåller filens text ett personnummer" },
   { catalogue: en, locale: "en", claim: "If the file's text contains a personal identity number" },
+  { catalogue: sv, locale: "sv", claim: "ett personnummer i filens text" },
+  { catalogue: en, locale: "en", claim: "a personal identity number in the file's text" },
 ];
 
 function read(catalogue: unknown, key: string): unknown {

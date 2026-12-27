@@ -72,6 +72,11 @@ public class DocxTextOutsideRunsTests
         FlagCount(Extract(Body, Part("document", Relationships + "diagramData", content))).ShouldBe(flags);
     }
 
+    // #2556: of a drawing only the labels are read as its text. The rest of the part is scanned beside them.
+    [Fact]
+    public void Extract_DocxTextOfADrawingThatIsNoLabel_IsScanned() =>
+        FlagCount(Extract(Body, Part("document", Relationships + "chart", "<c:f>" + Pnr + "</c:f>"))).ShouldBe(1);
+
     public static TheoryData<string, string> TextInsideAStory() => new()
     {
         { "an equation", Para(Kept("Anna"), "<m:oMath><m:r><m:t>811218</m:t></m:r><m:r><m:t>-9876</m:t></m:r></m:oMath>") },

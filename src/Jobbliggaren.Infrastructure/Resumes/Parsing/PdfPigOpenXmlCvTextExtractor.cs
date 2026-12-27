@@ -447,6 +447,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         // #2556: a part outside the main text was not read, or not to its end: the reader rejected it, or it stands past a limit.
         public bool HasUnreadPart { get; set; }
 
+        // The main text and the other stories. Of a drawing only the labels are read.
         public HashSet<ZipArchiveEntry> PartsRead { get; } = [];
 
         public ZipArchiveEntry? Part(Uri partUri)
@@ -608,7 +609,7 @@ internal static class PdfPigOpenXmlCvTextExtractor
         CancellationToken cancellationToken)
     {
         var listed = new Queue<StoryPart>(drawings);
-        var read = package.PartsRead;
+        var read = new HashSet<ZipArchiveEntry>();
         while (listed.TryDequeue(out var drawing))
         {
             if (!read.Add(drawing.Entry))

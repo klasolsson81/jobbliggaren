@@ -421,6 +421,30 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         saved.GetProperty("items").GetArrayLength().ShouldBe(0);
     }
 
+    // The refusal names the field, so it comes before the import: nothing is saved.
+    [Fact]
+    public async Task POST_import_with_too_long_a_name_is_refused_and_saves_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(
+            CvDocxFixtures.BuildDocx("Testa Testsson"), "cv.docx", DocxContentType,
+            acknowledged: null, name: new string('a', Resume.MaxNameLength + 1));
+
+        var before = await ParsedCountAsync(ct);
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ParsedCountAsync(ct)).ShouldBe(before);
+    }
+
+    private async Task<int> ParsedCountAsync(CancellationToken ct)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ParsedResumes
+            .IgnoreQueryFilters().CountAsync(ct);
+    }
+
     private sealed class FailingReconciler : IResumeReviewReconciler
     {
         public ValueTask ReconcileAsync(

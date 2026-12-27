@@ -111,6 +111,21 @@ public class DocxTextBesideStoriesTests
             + "<w:sdtContent><w:p><w:r><w:t>" + CvText + "</w:t></w:r></w:p></w:sdtContent></w:sdt>"),
         ["default of a form field"] = () => Body(
             "<w:fldChar w:fldCharType='begin'><w:ffData><w:textInput><w:default w:val='" + Number + "'/></w:textInput></w:ffData></w:fldChar>"),
+        ["tip of a link"] = () => Body(
+            "<w:fldChar w:fldCharType='begin'/><w:instrText> HYPERLINK \"https://example.com\" \\o \"" + Number + "\" </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["plain text"] = () => With("notes.txt", "Nr " + Number + " slut"),
+        ["plain text in UTF-16"] = () => With(Cv(), ("notes.txt", Encoding.Unicode.GetBytes("Nr " + Number))),
+        ["XML after a blank"] = () => With("customXml/item1", " <a>" + Number + "</a>"),
+        ["description of a table in a building block"] = () => With(
+            "word/glossary/document.xml",
+            $"<w:glossaryDocument {W}><w:tbl><w:tblPr><w:tblDescription w:val='{Number}'/></w:tblPr></w:tbl></w:glossaryDocument>"),
+        ["text for a picture in a building block"] = () => With(
+            "word/glossary/document.xml",
+            $"<w:glossaryDocument {W}><v:shape xmlns:v='urn:schemas-microsoft-com:vml' alt='{Number}'/></w:glossaryDocument>"),
+        ["tip of a link in a drawing"] = () => With(
+            "word/diagrams/data1.xml",
+            "<a:p xmlns:a='http://schemas.openxmlformats.org/drawingml/2006/main'><a:r><a:rPr><a:hlinkClick tooltip='" + Number
+            + "'/></a:rPr><a:t>x</a:t></a:r></a:p>"),
         ["cell in two formats"] = () => With(Cv(), ("word/embeddings/a.xlsx", Workbook(
             "x</t></si><si><r><rPr><b/></rPr><t>70000</t></r><r><rPr><i/></rPr><t>00001</t></r></si><si><t>x"))),
         ["workbook behind a chart"] = () => With(Cv(), ("word/embeddings/Microsoft_Excel_Sheet1.xlsx", Workbook(Number))),
@@ -131,6 +146,7 @@ public class DocxTextBesideStoriesTests
         ["digital signature"] = () => With(
             "_xmlsignatures/sig1.xml",
             "<Signature xmlns='http://www.w3.org/2000/09/xmldsig#'><X509Certificate>AAAA</X509Certificate></Signature>"),
+        ["rejected lists"] = () => With("word/numbering.xml", "<!DOCTYPE a><a/>"),
         ["more numbers than are kept"] = () => With(
             "customXml/item1.xml", "<a>" + new string('7', PersonnummerCandidates.MaxKeptChars + 1) + "</a>"),
     };
@@ -157,6 +173,9 @@ public class DocxTextBesideStoriesTests
             "word/settings.xml", $"<w:settings {W}><w:rsids><w:rsid w:val='{Number}'/></w:rsids></w:settings>"),
         ["code of a link"] = () => Body(
             "<w:fldChar w:fldCharType='begin'/><w:instrText> HYPERLINK \"tel:" + Number + "\" </w:instrText><w:fldChar w:fldCharType='end'/>"),
+        ["bookmark a program named"] = () => Body(
+            "<w:bookmarkStart w:id='1' w:name='__RefHeading___Toc1_" + Number + "'/>"
+            + "<w:fldChar w:fldCharType='begin'/><w:instrText> PAGEREF __RefHeading___Toc1_" + Number + " </w:instrText><w:fldChar w:fldCharType='end'/>"),
         ["workbook with settings for a printer"] = () => With(
             Cv(), ("word/embeddings/a.xlsx", Workbook("x", ("xl/printerSettings/printerSettings1.bin", [1, 2, 3])))),
         ["rejected styles"] = () => With("word/styles.xml", "<!DOCTYPE a><a/>"),
@@ -166,6 +185,7 @@ public class DocxTextBesideStoriesTests
             "word/media/image1.svg", $"<svg xmlns='http://www.w3.org/2000/svg'><path d='M {Number} 0'/></svg>"),
         ["drawing by hand"] = () => With(
             "word/ink/ink1.xml", $"<i:ink xmlns:i='http://www.w3.org/2003/InkML'><i:trace>{Number}</i:trace></i:ink>"),
+        ["picture stored as data"] = () => With(Cv(), ("word/media/image1.bin", [0xFF, 0xD8, 0xFF, 0xE0, 1, 2])),
         ["picture"] = () => With(Cv(), ("word/media/image1.jpeg", [0xFF, 0xD8, 0xFF, 0xE0, .. Encoding.ASCII.GetBytes(Number)])),
     };
 

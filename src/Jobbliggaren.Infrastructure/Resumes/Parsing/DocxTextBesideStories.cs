@@ -1,6 +1,7 @@
 using System.Collections.Frozen;
 using System.IO.Compression;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Xml;
 using Jobbliggaren.Infrastructure.Common.IO;
 
@@ -14,7 +15,7 @@ namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 /// <para>A part that cannot be read, or that holds a certificate, makes the file one that is not read in full. The
 /// address of a link is no text.</para>
 /// </summary>
-internal sealed class DocxTextBesideStories
+internal sealed partial class DocxTextBesideStories
 {
     // A workbook in the file is a package of its own. One inside that one is not read.
     private const int MaxDepth = 1;
@@ -41,19 +42,26 @@ internal sealed class DocxTextBesideStories
 
     // Attributes that hold text somebody wrote, on any of Office's elements.
     private static readonly FrozenSet<string> TextAttributes = FrozenSet.Create(
-        StringComparer.Ordinal, "name", "displayName", "descr", "title", "displayText", "value", "v", "author");
+        StringComparer.Ordinal, "name", "displayName", "descr", "title", "displayText", "value", "v", "author",
+        "tooltip", "string", "alt");
 
     // Elements whose value is such a text: a document variable, a list's own numbering, the label and the choices of a
-    // content control, the default and the help of a form field, and a smart tag.
+    // content control, the default, the choices and the help of a form field, a smart tag, and what a table is about.
     private static readonly FrozenSet<string> TextInValue = FrozenSet.Create(
-        StringComparer.Ordinal, "docVar", "lvlText", "alias", "tag", "listItem", "default", "statusText", "helpText", "attr");
+        StringComparer.Ordinal, "docVar", "lvlText", "alias", "tag", "listItem", "default", "statusText", "helpText", "attr",
+        "listEntry", "tblCaption", "tblDescription");
 
     // Inside a paragraph a number may go on from one run of text into the next.
     private static readonly FrozenSet<string> EndsWordText = FrozenSet.Create(StringComparer.Ordinal, "p", "tab", "br", "cr", "tc");
 
     // They hold no text, so the file is read in full without them.
     private static readonly FrozenSet<string> FormattingParts = FrozenSet.Create(
-        StringComparer.OrdinalIgnoreCase, "styles.xml", "stylesWithEffects.xml", "numbering.xml", "fontTable.xml", "webSettings.xml");
+        StringComparer.OrdinalIgnoreCase, "styles.xml", "stylesWithEffects.xml", "fontTable.xml", "webSettings.xml");
+
+    // Pictures, fonts, sound and film. A printer's settings are the one ".bin" that is no data.
+    private static readonly FrozenSet<string> MediaExtensions = FrozenSet.Create(
+        StringComparer.OrdinalIgnoreCase, ".jpg", ".jpeg", ".jfif", ".png", ".gif", ".bmp", ".tif", ".tiff", ".emf", ".wmf",
+        ".wdp", ".webp", ".ico", ".heic", ".odttf", ".ttf", ".otf", ".fntdata", ".wav", ".mp3", ".m4a", ".mp4", ".mov", ".avi", ".bin");
 
     private readonly PersonnummerCandidates _numbers = new();
     private readonly XmlReaderSettings _settings;
@@ -74,7 +82,7 @@ internal sealed class DocxTextBesideStories
     public string TextNotIn(string text) => _numbers.NotIn(text);
 
     /// <param name="archive">The Word file.</param>
-    /// <param name="alreadyRead">The parts read as the CV's stories and drawings.</param>
+    /// <param name="alreadyRead">The parts read as the CV's stories.</param>
     /// <param name="settings">Hardened: the file is not trusted.</param>
     /// <param name="budget">What all the parts together may unpack to.</param>
     /// <param name="cancellationToken">Stops the read.</param>
@@ -100,6 +108,9 @@ internal sealed class DocxTextBesideStories
                     case Kind.Xml:
                         ReadXml(part, alreadyRead.Contains(part));
                         break;
+                    case Kind.Other:
+                        ReadBytes(part);
+                        break;
                     case Kind.Package when depth < MaxDepth:
                         using (var inner = new ZipArchive(Capped(part), ZipArchiveMode.Read))
                             Read(inner.Entries, alreadyRead, depth + 1);
@@ -118,6 +129,7 @@ internal sealed class DocxTextBesideStories
 
     private enum Kind
     {
+        Media,
         Other,
         Xml,
         Package,
@@ -128,21 +140,25 @@ internal sealed class DocxTextBesideStories
     private Kind KindOf(ZipArchiveEntry part)
     {
         if (part.FullName.EndsWith(".rels", StringComparison.OrdinalIgnoreCase))
-            return Kind.Other;
+            return Kind.Media;
 
-        Span<byte> first = stackalloc byte[2];
+        Span<byte> first = stackalloc byte[4];
         using var stream = Capped(part);
         var read = stream.ReadAtLeast(first, first.Length, throwOnEndOfStream: false);
         return first[..read] switch
         {
-            [] => Kind.Other,
-            [(byte)'<', ..] or [0xEF, 0xBB] or [0xFE, 0xFF] or [0xFF, 0xFE] => Kind.Xml,
-            [(byte)'P', (byte)'K'] => Kind.Package,
+            [] => Kind.Media,
+            // A picture, whatever its name: JPEG, PNG, GIF, TIFF and EMF.
+            [0xFF, 0xD8, ..] or [0x89, (byte)'P', ..] or [(byte)'G', (byte)'I', (byte)'F', (byte)'8']
+                or [(byte)'I', (byte)'I', 0x2A, 0] or [(byte)'M', (byte)'M', 0, 0x2A] or [1, 0, 0, 0] => Kind.Media,
+            [(byte)'<', ..] or [0xEF, 0xBB, ..] or [0xFE, 0xFF, ..] or [0xFF, 0xFE, ..] => Kind.Xml,
+            [(byte)'P', (byte)'K', ..] => Kind.Package,
             // An older Office file, and what a workbook in Excel's binary format consists of.
-            [0xD0, 0xCF] => Kind.Binary,
+            [0xD0, 0xCF, ..] => Kind.Binary,
             _ when part.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) => Kind.Xml,
             _ when part.FullName.EndsWith(".bin", StringComparison.OrdinalIgnoreCase)
                 && !part.Name.StartsWith("printerSettings", StringComparison.OrdinalIgnoreCase) => Kind.Binary,
+            _ when MediaExtensions.Contains(Path.GetExtension(part.Name)) => Kind.Media,
             _ => Kind.Other,
         };
     }
@@ -155,6 +171,24 @@ internal sealed class DocxTextBesideStories
 
     private ByteCappedReadStream Capped(ZipArchiveEntry part) => new(part.Open(), _budget);
 
+    // A part of no known kind, such as a plain text. It is not kept in memory, whatever its length.
+    private void ReadBytes(ZipArchiveEntry part)
+    {
+        using var stream = new BufferedStream(Capped(part), 65_536);
+        var run = new StringBuilder();
+        while (stream.ReadByte() is >= 0 and var value)
+        {
+            _cancellationToken.ThrowIfCancellationRequested();
+            if (value is (>= '0' and <= '9') or ' ' or '\t' or '-' or '+' && run.Length < PersonnummerCandidates.MaxKeptChars)
+                run.Append((char)value);
+            // Every other byte of a text in UTF-16.
+            else if (value != 0)
+                Keep(run);
+        }
+
+        Keep(run);
+    }
+
     // Of a part that is read as the CV only what that reading leaves out: attributes and the codes of fields.
     private void ReadXml(ZipArchiveEntry part, bool textIsRead)
     {
@@ -163,6 +197,8 @@ internal sealed class DocxTextBesideStories
         var text = new StringBuilder();
         var code = new StringBuilder();
         var inCode = false;
+        // How a piece of a text looks. It stands inside the piece and does not end the text.
+        int? looks = null;
         var more = reader.Read();
         while (more)
         {
@@ -181,13 +217,17 @@ internal sealed class DocxTextBesideStories
                         KeepCode(code);
 
                     KeepAttributes(reader);
-                    if (EndsText(reader))
+                    if (looks is null && !IsWord(reader) && reader is { LocalName: "rPr", IsEmptyElement: false })
+                        looks = reader.Depth;
+                    else if (looks is null && EndsText(reader))
                         Keep(text);
 
                     break;
                 case XmlNodeType.EndElement:
                     inCode = false;
-                    if (EndsText(reader))
+                    if (looks == reader.Depth)
+                        looks = null;
+                    else if (looks is null && EndsText(reader))
                         Keep(text);
 
                     break;
@@ -207,10 +247,9 @@ internal sealed class DocxTextBesideStories
         KeepCode(code);
     }
 
-    // The addresses of the file's links once more, the points of a drawing by hand, and how a piece of a text looks.
+    // The addresses of the file's links once more, and the points of a drawing by hand.
     private static bool IsSkipped(XmlReader reader) =>
-        reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace }
-        || (reader.LocalName == "rPr" && !IsWord(reader));
+        reader is { LocalName: "HLinks", NamespaceURI: PropertiesNamespace } or { NamespaceURI: InkNamespace };
 
     private static bool IsWord(XmlReader reader) => reader.NamespaceURI is WordNamespace or StrictWordNamespace;
 
@@ -218,7 +257,7 @@ internal sealed class DocxTextBesideStories
         IsWord(reader)
             ? EndsWordText.Contains(reader.LocalName)
             // The runs of a text in a cell or a drawing.
-            : !(reader.LocalName is "r" or "t" && IsOffice(reader));
+            : !(reader.LocalName is "r" or "t" or "rPr" && IsOffice(reader));
 
     private static bool IsOffice(XmlReader reader) =>
         OfficeNamespaces.Any(name => reader.NamespaceURI.StartsWith(name, StringComparison.Ordinal));
@@ -229,12 +268,9 @@ internal sealed class DocxTextBesideStories
         text.Clear();
     }
 
-    // The code of a link holds its address.
     private void KeepCode(StringBuilder code)
     {
-        if (!code.ToString().AsSpan().TrimStart().StartsWith("HYPERLINK", StringComparison.OrdinalIgnoreCase))
-            Keep(code);
-
+        _numbers.Keep(AddressOrMadeName().Replace(code.ToString(), " x "));
         code.Clear();
     }
 
@@ -251,6 +287,10 @@ internal sealed class DocxTextBesideStories
             if (reader.Prefix == "xmlns" || reader.Name == "xmlns")
                 continue;
 
+            // The program made this name, and may have put a long number in it. Nobody can type one that starts so.
+            if (element == "bookmarkStart" && reader.Value.StartsWith('_'))
+                continue;
+
             if (element == "fldSimple" && reader.LocalName == "instr")
                 KeepCode(new StringBuilder(reader.Value));
             else if (!office || TextAttributes.Contains(reader.LocalName)
@@ -260,4 +300,8 @@ internal sealed class DocxTextBesideStories
 
         reader.MoveToElement();
     }
+
+    // In the code of a field: the address of a link, and a bookmark the program named.
+    [GeneratedRegex("""HYPERLINK\s+"[^"]*"|\b_\w+""", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase)]
+    private static partial Regex AddressOrMadeName();
 }

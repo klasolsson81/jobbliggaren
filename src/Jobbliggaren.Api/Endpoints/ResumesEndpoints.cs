@@ -27,6 +27,7 @@ using Jobbliggaren.Application.Resumes.Review.Queries.ReviewParsedResume;
 using Jobbliggaren.Application.Resumes.Review.Queries.ReviewResume;
 using Jobbliggaren.Application.Resumes.Sections.Queries.GetCvSectionSuggestions;
 using Jobbliggaren.Domain.Common;
+using Jobbliggaren.Domain.Resumes;
 using Mediator;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
@@ -146,6 +147,10 @@ public static class ResumesEndpoints
             var nameOverride = form["name"].ToString();
             if (string.IsNullOrWhiteSpace(nameOverride))
                 nameOverride = null;
+
+            // Before the import, so that a refused name leaves nothing saved.
+            if (nameOverride is { Length: > Resume.MaxNameLength })
+                return DomainError.Validation("Resume.NameTooLong", "Namn får vara max 200 tecken.").ToProblemResult();
 
             var fileBytes = new byte[file.Length];
             await using (var upload = file.OpenReadStream())

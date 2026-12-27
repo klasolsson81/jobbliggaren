@@ -97,12 +97,33 @@ export function updateFollowedCompanyNotificationConsent(input: {
 /**
  * #2413 — sets the current user's e-mail consent, the channel every notification mail passes
  * through (GDPR Art. 6(1)(a)/7, default OFF; turning it off is the Art. 7(3) withdrawal). A
- * consent of its own beside the two above, hence its own endpoint. The body carries only `{ enabled }`.
+ * consent of its own beside the two above, hence its own endpoint. The body carries `{ enabled }` and, when the
+ * caller has one, the version of the text it was given under (#1665).
  */
 export function updateNotificationMailConsent(input: {
   enabled: boolean;
+  textVersion?: string;
 }): Promise<ApiResult<void>> {
   return putNotificationSetting("/api/v1/me/notification-mail-consent", {
+    enabled: input.enabled,
+    ...(input.textVersion !== undefined && { textVersion: input.textVersion }),
+  });
+}
+
+/** #1665 — whether the report lists the current user's good matches (default OFF). Its own choice, hence its own endpoint. */
+export function updateGoodMatchReportMail(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/good-match-report-mail", {
+    enabled: input.enabled,
+  });
+}
+
+/** #1665 — whether the report lists the current user's top matches (default OFF). Its own choice, hence its own endpoint. */
+export function updateTopMatchReportMail(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/top-match-report-mail", {
     enabled: input.enabled,
   });
 }
@@ -133,6 +154,15 @@ export function updateMatchSummaryMail(input: {
   enabled: boolean;
 }): Promise<ApiResult<void>> {
   return putNotificationSetting("/api/v1/me/match-summary-mail", {
+    enabled: input.enabled,
+  });
+}
+
+/** #1665 — the periodic report on or off, whatever it contains. A pause: no consent or choice under it is written. */
+export function updatePeriodicReportMail(input: {
+  enabled: boolean;
+}): Promise<ApiResult<void>> {
+  return putNotificationSetting("/api/v1/me/periodic-report-mail", {
     enabled: input.enabled,
   });
 }

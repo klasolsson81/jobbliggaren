@@ -55,6 +55,8 @@ const BOUND: ReadonlyArray<{ row: string; key: string; sv: string; en: string }>
   { row: "6", key: "resumes.consent.save", sv: "Spara filen ändå", en: "Save the file anyway" },
   { row: "6", key: "resumes.consent.decline", sv: "Spara inte filen", en: "Do not save the file" },
   { row: "6", key: "resumes.consent.saving", sv: "Sparar filen…", en: "Saving the file…" },
+  // Shown in the same dialog when a number stands outside the CV's main text (#2556), so it is bound with it.
+  { row: "6", key: "resumes.personnummer.outsideText", sv: "{count, plural, one {Personnumret står} other {Minst ett av personnumren står}} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper.", en: "{count, plural, one {The personal identity number is} other {At least one of the personal identity numbers is}} outside the CV's main text. It may, for example, be in the header or footer, a form field, a comment, a tracked change or the file's properties." },
   { row: "6", key: "resumes.consent.privacyLink", sv: "Så hanterar vi personnummer", en: "How we handle personal identity numbers" },
 ];
 
@@ -84,7 +86,7 @@ describe("legally bound copy (ADR 0144 Decision 4)", () => {
   });
 
   it("row 6: resumes.consent has exactly the pinned keys", () => {
-    const pinned = BOUND.filter((b) => b.row === "6").map((b) => b.key).sort();
+    const pinned = BOUND.map((b) => b.key).filter((key) => key.startsWith("resumes.consent.")).sort();
     expect(leafKeys(read(sv, "resumes.consent"), "resumes.consent").sort()).toEqual(pinned);
     expect(leafKeys(read(en, "resumes.consent"), "resumes.consent").sort()).toEqual(pinned);
   });

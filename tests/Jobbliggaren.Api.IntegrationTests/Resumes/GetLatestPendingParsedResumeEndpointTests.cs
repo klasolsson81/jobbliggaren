@@ -98,6 +98,9 @@ public class GetLatestPendingParsedResumeEndpointTests(ApiFactory factory)
         var gaps = json.GetProperty("gaps");
         gaps.ValueKind.ShouldBe(JsonValueKind.Object);
         gaps.GetProperty("hasFullName").ValueKind.ShouldBe(JsonValueKind.False);
+
+        // #2556: the stub file gives no text, and the web reads the value by its name.
+        json.GetProperty("reading").GetString().ShouldBe("NoText");
     }
 
     [Fact]

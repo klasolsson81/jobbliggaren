@@ -58,16 +58,16 @@
     "errorTooLarge": "Filen är för stor. Maxstorlek är 10 MB.",
     "errorNoFile": "Välj en fil att importera.",
     "errorUnreadWithPersonnummer": "Vi hittade {found, plural, one {ett personnummer} other {# personnummer}} i filen och kunde inte läsa CV-texten i den. Ta bort {found, plural, one {personnumret} other {dem}}, se till att texten i filen går att markera och ladda upp den igen.",
-    "personnummerAndUnreadPages": "Vi hittade {found, plural, one {ett personnummer} other {# personnummer}} i filen. Ta bort {found, plural, one {det} other {dem}} och ladda upp filen igen. Vi kunde inte läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}, så filen sparas inte.",
+    "personnummerAndUnreadPages": "Vi hittade {found, plural, one {ett personnummer} other {# personnummer}} i filen. Ta bort {found, plural, one {det} other {dem}} och ladda upp filen igen. Vi kunde inte läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}{hasOtherPart, select, true {{count, plural, one { och} other { samt}} en annan del av filen, så den} other {, så filen}} sparas inte.",
     "personnummerAndUnreadPart": "Vi hittade {found, plural, one {ett personnummer} other {# personnummer}} i filen. Ta bort {found, plural, one {det} other {dem}} och ladda upp filen igen. Vi kunde inte läsa hela filen, så den sparas inte.",
-    "fileNotSavedPages": "Filen är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}} i den.",
+    "fileNotSavedPages": "Filen är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}{hasOtherPart, select, true {{count, plural, one { och} other { samt}} en annan del av filen} other { i den}}.",
     "fileNotSavedPart": "Filen är inte sparad, eftersom vi inte kunde läsa hela filen.",
     "errorGeneric": "Något gick fel vid importen. Försök igen om en stund.",
     "errorUnauthorized": "Du är inte inloggad.",
     "errorRateLimited": "För många uppladdningar. Vänta {seconds, plural, one {# sekund} other {# sekunder}} och försök igen."
   },
   "unreadParts": {
-    "fileNotSavedPages": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}} i den. Granskningen gäller bara det vi kunde läsa.",
+    "fileNotSavedPages": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa {count, plural, one {sida {pages}} other {sidorna {pages}}}{hasOtherPart, select, true {{count, plural, one { och} other { samt}} en annan del av filen} other { i den}}. Granskningen gäller bara det vi kunde läsa.",
     "fileNotSavedPart": "Filen du laddade upp är inte sparad, eftersom vi inte kunde läsa hela filen. Granskningen gäller bara det vi kunde läsa."
   },
   "consent": {
@@ -217,7 +217,8 @@
   "personnummer": {
     "regionLabel": "Personnummer hittat i ditt CV",
     "title": "Ta bort personnummer",
-    "body": "Vi hittade {count, plural, one {# förekomst} other {# förekomster}} av det som ser ut som personnummer."
+    "body": "Vi hittade {count, plural, one {# förekomst} other {# förekomster}} av det som ser ut som personnummer.",
+    "outsideText": "{count, plural, one {Personnumret står} other {Minst ett av personnumren står}} utanför CV:ts huvudtext. Det kan till exempel stå i sidhuvudet eller sidfoten, i ett formulärfält, i en kommentar, i en spårad ändring eller i filens egenskaper."
   },
   "contentForm": {
     "personalInfoLabel": "Personuppgifter",

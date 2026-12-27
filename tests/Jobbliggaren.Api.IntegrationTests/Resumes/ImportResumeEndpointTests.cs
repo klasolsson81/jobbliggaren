@@ -6,10 +6,15 @@ using DocumentFormat.OpenXml;
 using DocumentFormat.OpenXml.Wordprocessing;
 using Jobbliggaren.Api.IntegrationTests.Helpers;
 using Jobbliggaren.Api.IntegrationTests.Infrastructure;
+using Jobbliggaren.Application.Resumes.Review.Abstractions;
+using Jobbliggaren.Domain.Resumes;
 using Jobbliggaren.Domain.Resumes.Parsing;
 using Jobbliggaren.Infrastructure.Persistence;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Shouldly;
 
 namespace Jobbliggaren.Api.IntegrationTests.Resumes;
@@ -290,6 +295,7 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         var personnummer = json.GetProperty("personnummer");
         personnummer.GetProperty("found").GetBoolean().ShouldBeTrue();
         personnummer.GetProperty("count").GetInt32().ShouldBeGreaterThanOrEqualTo(1);
+        personnummer.GetProperty("foundOutsideText").GetBoolean().ShouldBeFalse();
 
         // Auto-promote stays pending on the personnummer (never lifts — 5b B3/B4).
         json.GetProperty("outcome").GetString().ShouldBe("LeftPending");
@@ -331,6 +337,39 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         (await ReviewSaysItHasAnOriginalAsync(parsedId, ct)).ShouldBeTrue();
     }
 
+    // #2556 — the CV's text does not show the number, but the file that would be kept holds it.
+    [Theory]
+    [InlineData("cv.pdf", null, false)]
+    [InlineData("cv.pdf", true, true)]
+    [InlineData("cv.docx", null, false)]
+    [InlineData("cv.docx", true, true)]
+    public async Task POST_import_pnr_beside_the_text_is_found_and_the_file_needs_consent(
+        string fileName, bool? acknowledged, bool stored)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = fileName == "cv.pdf"
+            ? FileForm(
+                CvPdfFixtures.WithTitle(CvPdfFixtures.DeveloperThenWarehouseCv, $"CV {ValidPersonnummer}"),
+                fileName, CvPdfFixtures.ContentType, acknowledged, name: null)
+            : FileForm(
+                CvDocxFixtures.WithTitle(CvDocxFixtures.ConfidentSwedishDeveloperCv(), $"CV {ValidPersonnummer}"),
+                fileName, DocxContentType, acknowledged, name: null);
+
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("personnummer").GetProperty("count").GetInt32().ShouldBe(1);
+        json.GetProperty("personnummer").GetProperty("foundOutsideText").GetBoolean().ShouldBeTrue();
+        json.GetProperty("blockReason").GetString().ShouldBe("PersonnummerPresent");
+        json.GetProperty("canStoreOriginal").GetBoolean().ShouldBeTrue();
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBe(stored);
+        (await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct))
+            .GetProperty("personnummer").GetProperty("foundOutsideText").GetBoolean().ShouldBeTrue();
+    }
+
     // #2358 — a line too long for any field is left out of the saved CV (ADR 0194, known limits). The CV is
     // saved all the same, and the original that holds the line is kept.
     [Fact]
@@ -356,6 +395,79 @@ public class ImportResumeEndpointTests(ApiFactory factory)
         saved.ShouldContain("Exempeluniversitetet");
         saved.ShouldNotContain("Exempelstad");
         saved.ShouldNotContain("Raaaa");
+    }
+
+    // The import and the automatic save are two transactions. When the second fails the first is saved, so the answer
+    // is a CV left pending and never "nothing was saved". The reconciler completes or throws (its contract).
+    [Fact]
+    public async Task POST_import_whose_automatic_save_fails_answers_that_the_cv_is_left_pending()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var logs = new CapturingLoggerProvider();
+        using var host = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.RemoveAll<IResumeReviewReconciler>();
+            services.AddScoped<IResumeReviewReconciler, FailingReconciler>();
+        }));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = _client.DefaultRequestHeaders.Authorization;
+        var docx = CvDocxFixtures.BuildDocx(
+            "Testa Testsson", "testa@example.com", "Arbetslivserfarenhet", "Testledare — Kund Ett AB", "2020 – 2023",
+            "Ledde testarbetet.");
+        using var form = FileForm(docx, "cv.docx", DocxContentType);
+
+        var response = await client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var json = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        json.GetProperty("outcome").GetString().ShouldBe("LeftPending");
+        json.GetProperty("blockReason").ValueKind.ShouldBe(JsonValueKind.Null);
+        json.GetProperty("resumeId").ValueKind.ShouldBe(JsonValueKind.Null);
+
+        // The answer hides the failure from the user, so the log is where it is seen.
+        logs.Logs.ShouldContain(log =>
+            log.Level >= LogLevel.Error && log.Message.Contains("AutoPromoteParsedResumeCommand", StringComparison.Ordinal));
+
+        // What the answer rests on: the draft can be opened, its file is stored, and no CV was saved.
+        var parsedId = json.GetProperty("parsedResumeId").GetString()!;
+        (await OriginalFileCapturedAsync(parsedId, ct)).ShouldBeTrue();
+        var draft = await _client.GetFromJsonAsync<JsonElement>($"/api/v1/resumes/parsed/{parsedId}", ct);
+        draft.GetProperty("blockReason").ValueKind.ShouldBe(JsonValueKind.Null);
+        var saved = await _client.GetFromJsonAsync<JsonElement>("/api/v1/resumes", ct);
+        saved.GetProperty("items").GetArrayLength().ShouldBe(0);
+    }
+
+    // The refusal names the field, so it comes before the import: nothing is saved.
+    [Fact]
+    public async Task POST_import_with_too_long_a_name_is_refused_and_saves_nothing()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await AuthenticateAsync(ct);
+        using var form = FileForm(
+            CvDocxFixtures.BuildDocx("Testa Testsson"), "cv.docx", DocxContentType,
+            acknowledged: null, name: new string('a', Resume.MaxNameLength + 1));
+
+        var before = await ParsedCountAsync(ct);
+        var response = await _client.PostAsync("/api/v1/resumes/import", form, ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ParsedCountAsync(ct)).ShouldBe(before);
+    }
+
+    private async Task<int> ParsedCountAsync(CancellationToken ct)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().ParsedResumes
+            .IgnoreQueryFilters().CountAsync(ct);
+    }
+
+    private sealed class FailingReconciler : IResumeReviewReconciler
+    {
+        public ValueTask ReconcileAsync(
+            Resume resumeAggregate, IReadOnlyCollection<string>? autoResolveCriteria, CancellationToken cancellationToken) =>
+            throw new InvalidOperationException("The ledger could not be written.");
     }
 
     // Known limit, ADR 0192 D19: below a dated entry that lacks a field, an undated entry written as two Word list

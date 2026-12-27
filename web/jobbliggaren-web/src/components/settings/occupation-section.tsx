@@ -345,9 +345,10 @@ export function OccupationSection({
           "candidates" renderas INTE här (de blev chips ovan via pre-add). I
           dialogen finns en knapp som triggar; i wizarden kör autoSuggest. */}
       <div role="status">
-        {localUpload && (
+        {/* Gone while a new file is chosen, so that the same sentence about that one is announced. */}
+        {localUpload && !uploadOpen && (
           <UploadedFileNotice
-            outcome={localUpload}
+            file={localUpload}
             className="mt-3 max-w-[68ch] text-body-sm text-text-primary"
           />
         )}

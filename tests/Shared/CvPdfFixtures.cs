@@ -169,6 +169,15 @@ public static class CvPdfFixtures
             });
         });
 
+    /// <summary><see cref="HeadingsInPlace"/> with <paramref name="title"/> as the document's title (#2556): text the
+    /// file holds and its pages do not show.</summary>
+    public static byte[] WithTitle(IReadOnlyList<string> lines, string title) =>
+        Document(layers => layers.PrimaryLayer().Column(col =>
+        {
+            foreach (var line in lines)
+                Slot(col, line, Headings.Contains(line));
+        })).WithMetadata(new DocumentMetadata { Title = title }).GeneratePdf();
+
     /// <summary>One page that holds a picture and no text layer, as a scanner writes it.</summary>
     public static byte[] ScannedPage() =>
         Render(layers => layers.PrimaryLayer().Image(Placeholders.Image(400, 560)));
@@ -205,12 +214,14 @@ public static class CvPdfFixtures
             text.FontSize(12);
     }
 
-    private static byte[] Render(Action<LayersDescriptor> build) =>
+    private static byte[] Render(Action<LayersDescriptor> build) => Document(build).GeneratePdf();
+
+    private static QuestDocument Document(Action<LayersDescriptor> build) =>
         QuestDocument.Create(container => container.Page(page =>
         {
             page.Size(PageSizes.A4);
             page.Margin(40f);
             page.DefaultTextStyle(t => t.FontSize(10));
             page.Content().Layers(build);
-        })).GeneratePdf();
+        }));
 }

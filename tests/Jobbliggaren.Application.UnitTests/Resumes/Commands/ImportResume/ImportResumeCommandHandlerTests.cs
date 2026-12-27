@@ -89,7 +89,7 @@ public class ImportResumeCommandHandlerTests
     }
 
     private ImportResumeCommandHandler CreateSut(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, FakeDateTimeProvider.Default, _reader, _segmenter,
+        new(db, _currentUser, FakeDateTimeProvider.Default, _reader,
             _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
     private static ImportResumeCommand PdfCommand(
@@ -109,29 +109,9 @@ public class ImportResumeCommandHandlerTests
 
     private void StubReader(CvExtractionResult extraction) =>
         _reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(_ => new ValueTask<CvFileReading>(new CvFileReading(extraction, _layout)));
-
-    [Fact]
-    public async Task Handle_PassesTheExtractorsLineProvenanceToTheSegmenter()
-    {
-        // The extractor measures geometry in the same pass as the text (#2353); the segmenter reads
-        // it at import only, so the handler is the one place that can lose it.
-        var db = TestAppDbContextFactory.Create();
-        await SeedJobSeekerAsync(db);
-        const string rawText = "Anna Andersson\nanna@example.com";
-        var provenance = CvTextProvenance.For(rawText,
-            [new CvLineProvenance(null, 72.0, 3.05), new CvLineProvenance(null, 72.0, 3.05)]);
-        StubReader(new CvExtractionResult(rawText, CvExtractionStatus.Extracted, string.Empty, string.Empty)
-        {
-            Provenance = provenance,
-        });
-        StubSegmenter(ConfidentSegmentation());
-        StubDeriver();
-
-        await CreateSut(db).Handle(PdfCommand(), CancellationToken.None);
-
-        _segmenter.Received(1).Segment(rawText, Arg.Is<CvTextProvenance>(p => ReferenceEquals(p, provenance)));
-    }
+            .Returns(_ => new ValueTask<CvFileReading>(new CvFileReading(
+                extraction, _layout,
+                CvFileReading.HoldsText(extraction) ? _segmenter.Segment(extraction.RawText, extraction.Provenance) : null)));
 
     private void StubSegmenter(ResumeSegmentationResult result) =>
         _segmenter.Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>()).Returns(result);
@@ -937,7 +917,7 @@ public class ImportResumeCommandHandlerTests
         await SeedJobSeekerAsync(db);
         var docx = DocxStoryFixture.Build(Para(
             "<w:r><w:drawing><wp:inline><wp:docPr id=\"1\" name=\"Bild\" descr=\"Sida ett av ett CV\"/></wp:inline></w:drawing></w:r>"));
-        var extraction = (await new InProcessCvFileReader()
+        var extraction = (await new InProcessCvFileReader(_segmenter)
             .ReadAsync(docx, CvFileKind.Docx, TestContext.Current.CancellationToken)).Extraction;
         extraction.Status.ShouldBe(CvExtractionStatus.Empty);
         extraction.ScanText.Trim().ShouldBe("Sida ett av ett CV");
@@ -1079,7 +1059,7 @@ public class ImportResumeCommandHandlerTests
         var currentUser = Substitute.For<ICurrentUser>();
         currentUser.UserId.Returns((Guid?)null);
         var sut = new ImportResumeCommandHandler(
-            db, currentUser, FakeDateTimeProvider.Default, _reader, _segmenter,
+            db, currentUser, FakeDateTimeProvider.Default, _reader,
             _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId, _requestContext);
 
         await Should.ThrowAsync<UnauthorizedException>(
@@ -1103,8 +1083,8 @@ public class ImportResumeCommandHandlerTests
     // ===============================================================
 
     private ImportResumeCommandHandler CreateSutWithTheRealExtractor(Infrastructure.Persistence.AppDbContext db) =>
-        new(db, _currentUser, FakeDateTimeProvider.Default, new InProcessCvFileReader(),
-            _segmenter, _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId,
+        new(db, _currentUser, FakeDateTimeProvider.Default, new InProcessCvFileReader(_segmenter),
+            _deriver, _experienceDeriver, _skillResolver, NeverProposedSkills, Lexicon, _sealer, _correlationId,
             _requestContext);
 
     private static ImportResumeCommand DocxCommand(byte[] docx) =>

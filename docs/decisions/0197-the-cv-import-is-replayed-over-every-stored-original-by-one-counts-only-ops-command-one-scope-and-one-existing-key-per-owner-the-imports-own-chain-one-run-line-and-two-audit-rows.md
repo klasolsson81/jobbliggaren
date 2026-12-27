@@ -985,6 +985,10 @@ Additive. It adds one name to the list of the Amendment above and changes no rul
 - **The name of the class.** `OccupationsThatTellAnAffiliation` is now `NeverProposedOccupations`, because health is no affiliation.
 - **The boundary.** The proposal-rule digest has moved, which declares the occupation boundary. The keys are still five. No run is allowed by this section.
 
+## Amendment 2026-12-27 (#2556): the reader process segments the text
+
+Changes D2 on one point. The process that opens the file (#2538) now also segments its text and returns the sections with it, so what a text costs to segment has the same limits of time and memory as what the file costs to read. `CvImportAnalysis` no longer takes `IResumeSegmenter`, and no host registers one. The personnummer scan of the returned text still comes before the sections are used for anything. A text that cannot be segmented in time is refused as a file that took too long, and nothing is stored.
+
 ## References
 
 - **Local reports (gitignored):** `docs/reviews/2026-12-01-2365-l8a-design.md` (the design and, as Part 2, the screening) · `docs/reviews/2026-12-01-2365-l8a-precode-security-auditor.md` · `docs/reviews/2026-12-01-2365-l8a-precode-dotnet-architect.md` · `docs/reviews/2026-11-30-2365-senior-cto-advisor.md` (Addendum 1, Decision 7) · `docs/reviews/2026-11-30-2365-l3-l8a-security-auditor.md` (section 6 and Tillägg 1) · `docs/research/2026-07-10-dpia-659-original-cv-photos.md`.

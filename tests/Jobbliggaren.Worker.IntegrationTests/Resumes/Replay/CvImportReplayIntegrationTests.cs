@@ -320,7 +320,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
     {
         await _lab.ResetAsync(Ct);
         await SeedTenEligibleAsync();
-        var segmenter = new QuotingSegmenter();
+        QuotingReader? reader = null;
         var stdout = new StringWriter();
         var stderr = new StringWriter();
         var (originalOut, originalError) = (Console.Out, Console.Error);
@@ -330,7 +330,8 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         {
             Console.SetOut(stdout);
             Console.SetError(stderr);
-            await using var replay = Replay(services => services.AddSingleton<IResumeSegmenter>(segmenter));
+            await using var replay = Replay(services => services
+                .Decorate<ICvFileReader>((inner, _) => reader = new QuotingReader(inner)));
             record = await _lab.RunAsync(replay, Ct);
         }
         finally
@@ -342,7 +343,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
         // Every file failed in the chain, so none reached an outcome.
         record.Result.ShouldBe(CvImportReplayResult.BelowFloor);
         // The text each file gave the chain did carry the sentinel, so its absence below means something.
-        segmenter.TextsWithTheSentinel.ShouldBe(10);
+        reader.ShouldNotBeNull().TextsWithTheSentinel.ShouldBe(10);
         _journal.Opens.Count.ShouldBe(10);
         _journal.Plaintexts.ShouldAllBe(buffer => buffer.All(b => b == 0));
         var everything = string.Join(
@@ -351,7 +352,7 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
                 .. (await _lab.ReplayAuditRowsAsync(Ct)).Select(row => row.Payload)]);
         everything.ShouldNotContain(CvImportReplayLab.Sentinel);
         everything.ShouldNotContain(CvImportReplayLab.SyntheticPersonnummer);
-        everything.ShouldNotContain(nameof(QuotingSegmenter));
+        everything.ShouldNotContain(nameof(QuotingReader));
     }
 
     [Fact]
@@ -612,14 +613,16 @@ public sealed class CvImportReplayIntegrationTests(WorkerTestFixture fixture) : 
 
     // Throws what a careless parser would: the text it was reading, in its message, in an inner
     // exception and in its data.
-    private sealed class QuotingSegmenter : IResumeSegmenter
+    private sealed class QuotingReader(ICvFileReader inner) : ICvFileReader
     {
         private int _textsWithTheSentinel;
 
         public int TextsWithTheSentinel => _textsWithTheSentinel;
 
-        public ResumeSegmentationResult Segment(string rawText, CvTextProvenance provenance)
+        public async ValueTask<CvFileReading> ReadAsync(
+            ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken)
         {
+            var rawText = (await inner.ReadAsync(file, kind, cancellationToken)).Extraction.RawText;
             if (rawText.Contains(CvImportReplayLab.Sentinel, StringComparison.Ordinal))
                 Interlocked.Increment(ref _textsWithTheSentinel);
 

@@ -1,8 +1,8 @@
 namespace Jobbliggaren.Infrastructure.Resumes.Parsing;
 
 /// <summary>
-/// What reading one CV file may cost (#2538). A real CV uses a small part of each; a file that reaches one is
-/// refused whole.
+/// What reading one CV file and segmenting its text may cost (#2538). A real CV uses a small part of each; a file
+/// that reaches one is refused whole.
 /// </summary>
 internal static class PdfReaderLimits
 {
@@ -21,6 +21,14 @@ internal static class PdfReaderLimits
     /// <summary>How many bytes of CV files this process handles before it returns their memory.</summary>
     public const long BytesBeforeMemoryIsReturned = 4L * 1024 * 1024;
 
-    /// <summary>The most a reader may answer: room for the longest text it returns, twice.</summary>
-    public const int AnswerBytes = 16 * 1024 * 1024;
+    /// <summary>The most a reader may answer about the file itself: room for the longest text it returns, twice.</summary>
+    public const int ReadingBytes = 16 * 1024 * 1024;
+
+    /// <summary>
+    /// The most its sections may take. The longest text gives 2 MB, or 5 MB in Chinese. As objects they take many
+    /// times the memory, and this process shares its container with every request.
+    /// </summary>
+    public const int SectionsBytes = 8 * 1024 * 1024;
+
+    public const int AnswerBytes = ReadingBytes + SectionsBytes;
 }

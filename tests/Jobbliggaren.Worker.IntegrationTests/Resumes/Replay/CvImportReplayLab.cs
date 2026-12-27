@@ -216,7 +216,6 @@ internal sealed class CvImportReplayLab(WorkerTestFixture fixture) : IAsyncDispo
             currentUser,
             clock,
             chain.GetRequiredService<ICvFileReader>(),
-            chain.GetRequiredService<IResumeSegmenter>(),
             deriver,
             new OccupationExperienceDeriver(deriver, clock),
             chain.GetRequiredService<ISkillResolver>(),

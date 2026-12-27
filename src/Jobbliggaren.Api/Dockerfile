@@ -17,7 +17,11 @@ COPY src/Jobbliggaren.Infrastructure/Jobbliggaren.Infrastructure.csproj src/Jobb
 COPY src/Jobbliggaren.PdfReader/Jobbliggaren.PdfReader.csproj src/Jobbliggaren.PdfReader/
 COPY src/Jobbliggaren.Api/Jobbliggaren.Api.csproj src/Jobbliggaren.Api/
 
-RUN dotnet restore src/Jobbliggaren.Api/Jobbliggaren.Api.csproj
+# #2556: the CV reader is started for every import, and most of its time was compiling its code. ReadyToRun compiles it
+# here instead, for the platform this image is built for.
+RUN dotnet restore src/Jobbliggaren.Api/Jobbliggaren.Api.csproj \
+    --use-current-runtime \
+    /p:PublishReadyToRun=true
 
 # Källkod
 COPY src/Jobbliggaren.Domain/ src/Jobbliggaren.Domain/
@@ -30,6 +34,9 @@ RUN --mount=type=secret,id=sixlabors_license,required=true dotnet publish src/Jo
     -c Release \
     -o /app/publish \
     --no-restore \
+    --use-current-runtime \
+    --self-contained false \
+    /p:PublishReadyToRun=true \
     /p:UseAppHost=false \
     /p:SixLaborsLicenseFile=/run/secrets/sixlabors_license
 

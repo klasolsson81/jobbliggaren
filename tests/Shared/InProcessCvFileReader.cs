@@ -4,16 +4,14 @@ using Jobbliggaren.Infrastructure.Resumes.Parsing;
 namespace Jobbliggaren.TestSupport;
 
 /// <summary>
-/// The production extractor and layout analyser, called here and not in the reader process. For a test about what
+/// What the reader process does with a file, done here and not in the reader process. For a test about what
 /// a CV's text leads to: starting a process for each file is slow, and on a machine short of memory one can miss the
 /// reader's deadline and fail a test that is not about it. <c>CvFileReaderTests</c> pins that the process returns the
 /// same reading, and tests the deadline.
 /// </summary>
-internal sealed class InProcessCvFileReader : ICvFileReader
+internal sealed class InProcessCvFileReader(IResumeSegmenter segmenter) : ICvFileReader
 {
     public ValueTask<CvFileReading> ReadAsync(
         ReadOnlyMemory<byte> file, CvFileKind kind, CancellationToken cancellationToken) =>
-        ValueTask.FromResult(new CvFileReading(
-            PdfPigOpenXmlCvTextExtractor.Extract(file, kind, cancellationToken),
-            PdfPigCvLayoutAnalyzer.Analyze(file, kind, cancellationToken)));
+        ValueTask.FromResult(PdfReaderProcess.Read(file, kind, () => segmenter, cancellationToken));
 }

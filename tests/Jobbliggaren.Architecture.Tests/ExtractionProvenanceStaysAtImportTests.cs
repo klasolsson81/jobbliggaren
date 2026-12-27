@@ -7,8 +7,8 @@ namespace Jobbliggaren.Architecture.Tests;
 
 /// <summary>
 /// #2353: the extractor's per-line geometry (<c>CvTextProvenance</c>, <c>CvLineProvenance</c>) is
-/// CV-derived and exists at import only. The extractor builds it, the import hands it on and the
-/// segmenter reads it. Code anywhere else naming the types could persist, log or return it.
+/// CV-derived and exists at import only. The extractor builds it and the segmenter reads it, in the reader
+/// process. Code anywhere else naming the types could persist, log or return it.
 /// </summary>
 public class ExtractionProvenanceStaysAtImportTests
 {
@@ -49,7 +49,7 @@ public class ExtractionProvenanceStaysAtImportTests
     ];
 
     private static readonly string[] Owners =
-        ["CvImportAnalysis", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
+        ["PdfReaderProcess", "PdfPigOpenXmlCvTextExtractor", "HeadingDrivenResumeSegmenter"];
 
     private static readonly string[] AllowedNamespaces =
     [

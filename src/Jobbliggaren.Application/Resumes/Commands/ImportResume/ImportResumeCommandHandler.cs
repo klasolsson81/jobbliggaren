@@ -34,7 +34,6 @@ public sealed class ImportResumeCommandHandler(
     ICurrentUser currentUser,
     IDateTimeProvider clock,
     ICvFileReader reader,
-    IResumeSegmenter segmenter,
     IOccupationCodeDeriver occupationDeriver,
     IOccupationExperienceDeriver occupationExperienceDeriver,
     ISkillResolver skillResolver,
@@ -77,11 +76,11 @@ public sealed class ImportResumeCommandHandler(
                 "Resume.UnsupportedFileFormat",
                 "Filformatet stöds inte. Ladda upp en PDF- eller Word-fil (DOCX)."));
 
-        // 1. The chain from the bytes to what the CV proposes: extract, personnummer scan of the text,
-        //    segment, occupation candidates, skill proposals. One chain, shared with the counts-only
+        // 1. The chain from the bytes to what the CV proposes: read, personnummer scan of the text,
+        //    occupation candidates, skill proposals. One chain, shared with the counts-only
         //    replay (CvImportAnalysis), so the two cannot read a file differently.
         var analysis = await new CvImportAnalysis(
-                reader, segmenter, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
+                reader, occupationDeriver, skillResolver, neverProposedSkills, lexicon)
             .AnalyzeAsync(command.FileBytes, kind, cancellationToken);
         var extraction = analysis.Extraction;
         var content = analysis.Content;

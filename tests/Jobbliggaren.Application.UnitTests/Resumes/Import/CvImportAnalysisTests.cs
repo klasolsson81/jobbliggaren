@@ -34,7 +34,6 @@ public class CvImportAnalysisTests
         var result = await AnalyzeAsync();
 
         result.Segmented.ShouldBeTrue();
-        _segmenter.Received(1).Segment(Arg.Any<string>(), Arg.Any<CvTextProvenance>());
     }
 
     [Theory]
@@ -51,7 +50,6 @@ public class CvImportAnalysisTests
         var result = await AnalyzeAsync();
 
         result.Segmented.ShouldBeFalse();
-        _segmenter.DidNotReceiveWithAnyArgs().Segment(default!, default!);
     }
 
     // #2365: the deriver still reads the office, which the bransch picker answers with. The chain drops it.
@@ -115,11 +113,13 @@ public class CvImportAnalysisTests
 
     private void Extracts(CvExtractionResult extraction) =>
         _reader.ReadAsync(Arg.Any<ReadOnlyMemory<byte>>(), Arg.Any<CvFileKind>(), Arg.Any<CancellationToken>())
-            .Returns(new ValueTask<CvFileReading>(new CvFileReading(extraction, CvLayoutMetrics.NotApplicable(1))));
+            .Returns(_ => new ValueTask<CvFileReading>(new CvFileReading(
+                extraction, CvLayoutMetrics.NotApplicable(1),
+                CvFileReading.HoldsText(extraction) ? _segmenter.Segment(extraction.RawText, extraction.Provenance) : null)));
 
     private ValueTask<CvImportAnalysisResult> AnalyzeAsync() =>
         new CvImportAnalysis(
-                _reader, _segmenter, _deriver, Substitute.For<ISkillResolver>(),
+                _reader, _deriver, Substitute.For<ISkillResolver>(),
                 NeverProposedSkillConceptsLoader.Load(), CvParsingLexiconFixture.Port())
             .AnalyzeAsync(new byte[] { 1 }, CvFileKind.Pdf, CancellationToken.None);
 }

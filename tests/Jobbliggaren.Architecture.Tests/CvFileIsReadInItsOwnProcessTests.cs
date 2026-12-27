@@ -32,6 +32,14 @@ public class CvFileIsReadInItsOwnProcessTests
             .Except([Parsing + type], StringComparer.Ordinal)
             .ShouldBe([Parsing + "PdfReaderProcess"]);
 
+    // #2556: what a text costs to segment has the same bounds as what the file costs to read.
+    [Fact]
+    public void Only_the_reader_process_segments_a_text() =>
+        Users(called => called.Name == "Segment" && called.DeclaringType.FullName is
+                "Jobbliggaren.Application.Resumes.Abstractions.IResumeSegmenter" or Parsing + "HeadingDrivenResumeSegmenter")
+            .Except([Parsing + "HeadingDrivenResumeSegmenter"], StringComparer.Ordinal)
+            .ShouldBe([Parsing + "PdfReaderProcess"]);
+
     private static List<string> Users(Func<MethodReference, bool> wanted)
     {
         var users = new HashSet<string>(StringComparer.Ordinal);

@@ -597,10 +597,8 @@ public static class DependencyInjection
 
     /// <summary>
     /// CV import and parsing: <see cref="Resumes.Parsing.CvFileReader"/> (<c>ICvFileReader</c>; PdfPig
-    /// and Open XML stay in this assembly, and a PDF is opened only in the reader process), and
-    /// <see cref="Resumes.Parsing.HeadingDrivenResumeSegmenter"/>
-    /// (<c>IResumeSegmenter</c>, a string algorithm over the embedded lexicon). All are
-    /// stateless singletons over immutable data.
+    /// and Open XML stay in this assembly, and a PDF is opened only in the reader process). That process also
+    /// segments the text, so no host has an <c>IResumeSegmenter</c> (#2556).
     /// </summary>
     public static IServiceCollection AddCvParsing(this IServiceCollection services)
     {
@@ -610,11 +608,9 @@ public static class DependencyInjection
             Jobbliggaren.Application.Resumes.Abstractions.ICvFileReader,
             Resumes.Parsing.CvFileReader>();
         services.AddCvLexicon();
-        // #2343: constructed here, so a missing or malformed place asset stops the host at start.
-        services.AddSingleton(Resumes.Parsing.CvPlaceLexiconLoader.Load());
-        services.AddSingleton<
-            Jobbliggaren.Application.Resumes.Abstractions.IResumeSegmenter,
-            Resumes.Parsing.HeadingDrivenResumeSegmenter>();
+        // #2343: a missing or malformed place asset stops the host at start and not the first import. Only the reader
+        // process uses it.
+        _ = Resumes.Parsing.CvPlaceLexiconLoader.Load();
         return services;
     }
 
